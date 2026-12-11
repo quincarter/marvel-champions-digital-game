@@ -353,17 +353,31 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   incoming own run replaces a local copy of the same run only when its stamp is equal to or ahead of the copy's
   (`compareStamps`); a run that is behind or diverged leaves the copy alone (the player can still Replace it from a table or
   delete it, and the own run stays on its device and in the cloud, so nothing is lost silently). Sync's `apply` reports such
-  a key as kept, and the engine records the remote version as seen but not held (an entry marked deleted), so a kept key is
-  never read as "synced and now gone" and never turns into a pushed delete (the entry also carries `kept`, so the engine can tell it
-  from a remote delete). It is looked at again when the remote record changes, and when the copy is gone (deleted, or replaced:
-  `LocalSaveData.keptKeys` no longer lists it), when the engine pulls the run again: it applies as a run this device lacks, or goes
-  through the keep check against the replacement. **A copy kept against an own run in the cloud cannot be promoted.** Sync marks
-  the copy row (`online.cloudRun: "held"`, written without a new revision or line), so the copy cannot become a run that pushes
-  with the cloud's version as its base and overwrites the other device's run. `promoteCopy` answers `cloud-run`; Continue online and
-  the host bind say "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from
-  a table." A replaced or newer copy carries the flag on as `recheck` (still refused) until the next sync looks again; a copy
-  deleted or replaced by an own run loses it with the row, a cloud delete of the run clears it, and an import drops it (sync's
-  memory is forgotten by an import, and the next sync sets it afresh). The same goes for an incoming copy row an older build left in the cloud. A local backup (export) does
+  a key as kept (only for an incoming own run; an incoming copy row an older build left in the cloud is reported separately, as ignored),
+  and the engine records the remote version as seen but not held (an entry marked deleted), so a kept key is never read as "synced
+  and now gone" and never turns into a pushed delete. A kept entry also carries `kept`, so the engine can tell it from a remote
+  delete; an ignored copy row is recorded the same way without it, so it is settled and never pulled again. A kept key is looked at
+  again when the remote record changes, and when the copy is gone (deleted or replaced: `LocalSaveData.keptKeys` no longer lists
+  it): the engine then lowers its saved cursor to that record and forgets the key as seen in the same step, so a pull that fails
+  still starts from there next time and the run is never lost. The run then applies as a run this device lacks, or goes through the
+  keep check against the replacement. **The engine, not the flag, keeps a run from pushing over the cloud's.** For a campaign run
+  on both sides (`db:mc-campaigns:campaigns:<id>`) where either row carries a portable line, `#guardRun` compares the stamps
+  (`compareStamps`): local ahead pushes, local behind applies, equal does nothing, and a diverged or unproven pair is kept apart:
+  no push, no apply, and an entry that records the cloud run's stamp (`SyncedEntry.against`) and the local hash, so no round
+  re-pulls or loops on it. It is compared again when the cloud's run moves or this device writes the row; a local write pushes only
+  once it is ahead of the stamp it was held against, and a delete of the cloud's run puts a held row back. This covers every path
+  to a promoted row that never met the cloud's run (delete then store then promote, an import then a promote, a promote before the
+  first sync). Two runs with no line on either side (written before lines existed) keep the engine's old last-writer-wins, since
+  that two-device path predates stamps and a legacy stamp can only read as diverged. **A copy kept against an own run in the
+  cloud cannot be promoted from here either:** sync marks the copy row (`online.cloudRun: "held"`, written without a new
+  revision or line, so it skips `stampedWrite` on purpose), `promoteCopy` answers `cloud-run`, and Continue online and the host
+  bind say "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table."
+  That flag is a UI hint and a first line of defence, nothing more. A replaced or newer copy carries it on as `recheck` (still
+  refused) until the next sync looks again; a copy deleted or replaced by an own run loses it with the row. A stale flag is
+  cleared at the end of every successful sync for any copy whose key holds no `kept` entry (the cloud's run was deleted, never
+  seen, or the space changed), and by `settleCloudRuns()` in one transaction when syncing stops (unlink, delete cloud data). An
+  import turns `held` into `recheck` (sync's memory is forgotten by an import; the next sync decides afresh, and clears it if no
+  cloud run is held against the copy). A local backup (export) does
   include copies, as the player's own file; an import stores each copy by `storeCopy`'s rule: it never replaces an own run or
   a newer or diverged copy, a copy the device holds that the file lacks stays, a file's own run replaces a held copy unconditionally (an import is the player's own
   file, where sync replaces only an equal or older copy), and copies past `MAX_ONLINE_COPIES` are skipped. The import returns how many copies it kept out and skipped (`ImportOutcome`).

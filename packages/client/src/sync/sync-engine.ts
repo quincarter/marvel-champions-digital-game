@@ -43,6 +43,7 @@ import { CLIENT_VERSION } from "../version.js";
 import { SYNC_EXCLUDED_KEYS, canonicalJson, hashValue } from "./sync-local.js";
 import { DEFAULT_MERGERS } from "./sync-merge.js";
 import { isNewerVersion } from "../engine/app-version.js";
+import { compareStamps, stampOf, type CampaignStamp, type StampSource } from "../campaign/campaign-stamp.js";
 import { openRecord, recordKeyOf, sealRecord, type RecordWriter } from "./sync-records.js";
 import type {
   ConflictChoice,
@@ -50,6 +51,7 @@ import type {
   LocalSaveData,
   LogicalRecord,
   SyncedEntry,
+  SyncMeta,
   SyncStateStore,
 } from "./sync-types.js";
 import type { SpaceInfo, SyncBatchResult, SyncChanges } from "@mc/sync-worker/sync-protocol";
@@ -183,6 +185,22 @@ export function keptAdjusted(key: string, local: unknown, remote: unknown): unkn
   const marked = (value: unknown): boolean =>
     typeof value === "object" && value !== null && (value as { adjusted?: unknown }).adjusted === true;
   return marked(local) && !marked(remote) ? { ...remote, adjusted: true } : remote;
+}
+
+const CAMPAIGN_ROWS = "db:mc-campaigns:campaigns:";
+
+/** The stamp of a campaign run's value (never a copy's), and whether the value carries a portable line. */
+function runStampOf(value: unknown): { stamp: CampaignStamp; line: boolean } | null {
+  const row = value as Partial<StampSource> | null;
+  if (!row || typeof row !== "object" || typeof row.id !== "string" || row.online?.role === "copy") return null;
+  const source: StampSource = {
+    id: row.id,
+    revision: row.revision ?? 0,
+    writeId: row.writeId ?? "",
+    ...(row.line ? { line: row.line } : {}),
+    ...(row.online ? { online: row.online } : {}),
+  };
+  return { stamp: stampOf(source), line: row.line !== undefined };
 }
 
 interface KeyState {
@@ -325,7 +343,7 @@ class Run {
     // A different build may read what the last one could not: pull again from the lowest such record, once.
     const stale = [...this.#parked.values()].filter((p) => p.build !== this.#build);
     this.#refetchFrom = stale.length ? Math.max(0, Math.min(...stale.map((p) => p.version)) - 1) : null;
-    await this.#releaseKept();
+    await this.#releaseKept(meta);
 
     for (let round = 1; round <= MAX_SYNC_ROUNDS; round++) {
       this.#fullState = null;
@@ -347,7 +365,7 @@ class Run {
         epoch: this.#epoch,
       });
       // A copy made for "keep both" is a new local game still to upload.
-      if (!plan.copied || round === MAX_SYNC_ROUNDS) return this.#result();
+      if (!plan.copied || round === MAX_SYNC_ROUNDS) return this.#finish();
     }
     return this.#result({ kind: "retry-later" });
   }
@@ -357,17 +375,32 @@ class Run {
    * is forgotten as seen, and pulled again from its version: the player's own run then applies as a run this device lacks, or goes
    * through the keep check again against a replacement copy. Without this the run would wait for the other device to write again.
    */
-  async #releaseKept(): Promise<void> {
+  async #releaseKept(meta: SyncMeta): Promise<void> {
     const entries = [...this.#entries.values()].filter((e) => e.kept);
     if (entries.length === 0 || !this.#d.local.keptKeys) return;
     const held = await this.#d.local.keptKeys();
     const released = entries.filter((e) => !held.has(e.key));
     if (released.length === 0) return;
+    // The lower cursor is saved before the release is: if the pull then fails, the next run still starts from it. Saved the other
+    // way round, a failed pull would leave the key forgotten as seen and the cursor past its record, and the run never comes back.
+    const from = Math.max(0, Math.min(...released.map((e) => e.version)) - 1);
+    this.#cursor = Math.min(this.#cursor, from);
+    await this.#d.state.setMeta({ ...meta, cursor: this.#cursor });
     await this.#commit(
       released.map((e) => ({ key: e.key, recordKey: e.recordKey, version: 0, hash: "", stamp: 0, deleted: true })),
     );
-    const from = Math.max(0, Math.min(...released.map((e) => e.version)) - 1);
-    this.#refetchFrom = Math.min(this.#refetchFrom ?? from, from);
+  }
+
+  /**
+   * A successful run ends here: a cloud-run flag on a copy whose key has no `kept` entry is stale (the cloud's run is gone, or this
+   * device never saw it), so it is cleared and the copy can be promoted again.
+   */
+  async #finish(): Promise<SyncRunResult> {
+    if (this.#d.local.settleCloudRuns) {
+      const keep = new Set([...this.#entries.values()].filter((e) => e.kept).map((e) => e.key));
+      await this.#d.local.settleCloudRuns(keep);
+    }
+    return this.#result();
   }
 
   // ---- pull ----------------------------------------------------------------------------------------------------
@@ -655,8 +688,14 @@ class Run {
   async #planPlain(state: KeyState, apply: Apply, pushes: PushItem[]): Promise<void> {
     const { remote, local } = state;
     if (!remote) {
-      if (state.localChanged) this.#pushOf(state, pushes);
-      return;
+      if (!state.localChanged) return;
+      if (state.entry?.against && local) return this.#recheckHeldRun(state, local, state.entry.against, pushes);
+      return this.#pushOf(state, pushes);
+    }
+    if (local && state.key.startsWith(CAMPAIGN_ROWS)) {
+      // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
+      if (remote.deleted && state.entry?.against) return this.#pushOf(state, pushes);
+      if (!remote.deleted && (await this.#guardRun(state, local, remote, apply, pushes))) return;
     }
     if (!state.localChanged) return this.#applyOf(state, apply);
     // Both changed. An edit beats a delete; otherwise the later stamp wins and a tie keeps this device's.
@@ -685,20 +724,81 @@ class Run {
     }
     // No stamp history on this side (a first join, a new space): the cloud's copy wins over this device's defaults.
     if (!remote.deleted && !state.entry && state.stampless) return this.#applyOf(state, apply);
-    if (remote.deleted || local.stamp >= remote.stamp) {
-      // This device's record wins, keeping a mark the other side's carries (`keptAdjusted`: a campaign run).
-      const kept = remote.deleted ? local.value : keptAdjusted(state.key, remote.value, local.value);
-      if (kept === local.value) return this.#pushOf(state, pushes);
-      apply.writes.push({ key: state.key, value: kept });
-      pushes.push({
+    if (remote.deleted || local.stamp >= remote.stamp) return this.#localWins(state, local, remote, apply, pushes);
+    this.#applyOf(state, apply);
+  }
+
+  /** This device's record wins, keeping a mark the other side's carries (`keptAdjusted`: a campaign run). */
+  async #localWins(
+    state: KeyState,
+    local: LogicalRecord,
+    remote: Pulled,
+    apply: Apply,
+    pushes: PushItem[],
+  ): Promise<void> {
+    const kept = remote.deleted ? local.value : keptAdjusted(state.key, remote.value, local.value);
+    if (kept === local.value) return this.#pushOf(state, pushes);
+    apply.writes.push({ key: state.key, value: kept });
+    pushes.push({
+      key: state.key,
+      recordKey: state.recordKey,
+      baseVersion: this.#base(state),
+      record: { ...local, value: kept, hash: await hashValue(kept) },
+    });
+  }
+
+  /**
+   * A campaign run on both sides (docs/online-campaigns.md 6.2): neither side's row replaces the other's unless its stamp is
+   * proven ahead, whatever the clocks say. A promoted copy (or an imported or re-stored one) that never saw the cloud's run would
+   * otherwise push over it. Ahead pushes, behind applies, equal is nothing to do; a diverged or unproven pair is kept apart and
+   * recorded (`SyncedEntry.against`), so no round pushes, applies or re-pulls it, and it is looked at again when either side
+   * moves. Applies only where one side has a portable line: two runs with none (written before lines existed) keep the old
+   * last-writer-wins, since that two-device path predates stamps and a legacy stamp can only ever read as diverged.
+   * Returns whether it settled the key.
+   */
+  async #guardRun(
+    state: KeyState,
+    local: LogicalRecord,
+    remote: Pulled,
+    apply: Apply,
+    pushes: PushItem[],
+  ): Promise<boolean> {
+    const l = runStampOf(local.value);
+    const r = runStampOf(remote.value);
+    if (!l || !r || (!l.line && !r.line)) return false;
+    const order = compareStamps(l.stamp, r.stamp);
+    if (order === "behind") {
+      this.#applyOf(state, apply);
+      return true;
+    }
+    if (order === "ahead") {
+      await this.#localWins(state, local, remote, apply, pushes);
+      return true;
+    }
+    await this.#commit([
+      {
         key: state.key,
         recordKey: state.recordKey,
-        baseVersion: this.#base(state),
-        record: { ...local, value: kept, hash: await hashValue(kept) },
-      });
-      return;
-    }
-    this.#applyOf(state, apply);
+        version: remote.version,
+        hash: local.hash,
+        stamp: local.stamp,
+        deleted: false,
+        ...(order === "equal" ? {} : { against: r.stamp }),
+      },
+    ]);
+    return true;
+  }
+
+  /** This device wrote a run it held back from the cloud's again: it pushes only when it is now ahead of the stamp it was held against. */
+  async #recheckHeldRun(
+    state: KeyState,
+    local: LogicalRecord,
+    against: CampaignStamp,
+    pushes: PushItem[],
+  ): Promise<void> {
+    const l = runStampOf(local.value);
+    if (l && compareStamps(l.stamp, against) === "ahead") return this.#pushOf(state, pushes);
+    await this.#commit([{ ...state.entry!, hash: local.hash, stamp: local.stamp }]);
   }
 
   async #applyAndCommit(apply: Apply): Promise<void> {
@@ -709,12 +809,19 @@ class Run {
     // is recorded as seen, at the remote's version, but not held: a "synced and now gone" key would push a delete of the
     // other device's run. It is looked at again when the remote record moves past this version, or once the copy is gone
     // (`#releaseKept`).
+    // An incoming copy row (`ignored`) is recorded the same way but not marked: nothing waits on it, so it is never pulled again.
     const kept = new Set(result?.kept ?? []);
-    this.#counts.applied += apply.writes.filter((w) => !kept.has(w.key)).length + apply.deletes.length;
+    const ignored = new Set(result?.ignored ?? []);
+    this.#counts.applied +=
+      apply.writes.filter((w) => !kept.has(w.key) && !ignored.has(w.key)).length + apply.deletes.length;
     await this.#commit(
-      kept.size
+      kept.size || ignored.size
         ? apply.entries.map((e) =>
-            kept.has(e.key) ? { ...e, hash: "", stamp: 0, deleted: true, kept: true as const } : e,
+            kept.has(e.key)
+              ? { ...e, hash: "", stamp: 0, deleted: true, kept: true as const }
+              : ignored.has(e.key)
+                ? { ...e, hash: "", stamp: 0, deleted: true }
+                : e,
           )
         : apply.entries,
     );

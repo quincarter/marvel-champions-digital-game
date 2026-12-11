@@ -76,9 +76,12 @@ export interface OnlineCopyMark {
   receivedAt: number;
   /**
    * Set by sync, never by a room: the player's own run of this id is in the cloud (another device of theirs) and sync kept this
-   * copy against it because the run is behind or diverged (docs/online-campaigns.md 6.2). Such a copy cannot be promoted: a
-   * promoted row would push over the other device's run. `held`: sync looked at it; `recheck`: the copy was replaced since, so
-   * the next sync looks again (the flag still refuses a promotion meanwhile). Gone with the row, or when sync replaces it.
+   * copy against it because the run is behind or diverged (docs/online-campaigns.md 6.2). A UI hint and a first line of defence,
+   * not the guarantee: such a copy cannot be promoted from here, but a promoted row that got past it (or never saw the run) is
+   * still held back by the sync engine's stamp check (`#guardRun`), which pushes over the run only when proven ahead. `held`:
+   * sync looked at it; `recheck`: the copy was replaced or imported since, so the next sync looks again (the flag still refuses a
+   * promotion meanwhile). Cleared at the end of any sync that holds no kept run for the copy, when syncing stops, with the row,
+   * or when sync replaces it.
    */
   cloudRun?: "held" | "recheck";
 }

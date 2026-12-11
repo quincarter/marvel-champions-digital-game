@@ -14,7 +14,8 @@ import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import {
   MAX_ONLINE_COPIES,
   decideStoreCopy,
-  withoutCloudRun,
+  markCarryingCloudRun,
+  recheckCloudRun,
   type CampaignRecord,
 } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
@@ -151,17 +152,22 @@ async function writeDatabase(
               }
               if (verdict !== "store" && verdict !== "equal") {
                 outcome.copiesKept++;
-                if (held) store.put(withoutCloudRun(held));
+                if (held) store.put(recheckCloudRun(held));
                 continue;
               }
               // A new row (no held copy) is the only one that adds to the count; a replaced copy was counted already.
               if (!isOnlineCopy(held)) copies++;
             }
-            // Sync state is forgotten by an import, so a flag `cloudRun` set under it is too: the next sync looks afresh.
-            store.put(stampedWrite(withoutCloudRun(row as object), held));
+            // Sync state is forgotten by an import, so the next sync looks at a flagged copy afresh: its flag becomes `recheck`
+            // (a promotion stays refused until that sync has seen the cloud's run), and a file copy that replaces it takes the same.
+            const incomingCopy = isOnlineCopy(row) ? (row as CampaignRecord) : null;
+            const next = incomingCopy
+              ? { ...incomingCopy, online: markCarryingCloudRun(incomingCopy.online as OnlineCopyMark, held) }
+              : row;
+            store.put(stampedWrite(next as object, held));
           }
           for (const [id, held] of previous)
-            if (!incoming.has(id) && isOnlineCopy(held)) store.put(withoutCloudRun(held));
+            if (!incoming.has(id) && isOnlineCopy(held)) store.put(recheckCloudRun(held));
         };
         continue;
       }

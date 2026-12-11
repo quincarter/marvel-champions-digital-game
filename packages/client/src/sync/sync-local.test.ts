@@ -561,7 +561,7 @@ describe("an incoming online copy row and a device's own run", () => {
       { rev: 6, id: "w6" },
       { rev: 5, id: "w5" },
     ]);
-    expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [] });
+    expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [], ignored: [] });
     const after = await storage.load("r1");
     expect(after?.name).toBe("run from my other device");
     expect(after?.online).toBeUndefined();
@@ -585,7 +585,7 @@ describe("an incoming online copy row and a device's own run", () => {
     const behind = lineRow("behind", 5, "w5", [{ rev: 5, id: "w5" }]);
     const forked = lineRow("forked", 5, "other", [{ rev: 5, id: "other" }]);
     for (const incoming of [behind, forked]) {
-      expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [KEY] });
+      expect(await local.apply([{ key: KEY, value: incoming }], [])).toEqual({ kept: [KEY], ignored: [] });
       const after = await storage.load("r1");
       expect(after?.name).toBe("copy");
       expect(after?.online?.role).toBe("copy");
@@ -594,11 +594,12 @@ describe("an incoming online copy row and a device's own run", () => {
 
   test("an incoming copy is ignored: it creates no row and replaces no copy (more in sync-copy-over-copy.test.ts)", async () => {
     const { storage, local } = setup();
-    await local.apply([{ key: KEY, value: row("first", copyMark) }], []);
+    // Reported as ignored, never as kept: nothing waits on a copy row, so the engine must not pull it again.
+    expect(await local.apply([{ key: KEY, value: row("first", copyMark) }], [])).toEqual({ kept: [], ignored: [KEY] });
     expect(await storage.load("r1")).toBeNull();
     await storage.storeCopy(row("held") as never, copyMark as never);
     const later = { ...copyMark, stamp: lineStamp("r1", 6) };
-    await local.apply([{ key: KEY, value: row("second", later) }], []);
+    expect(await local.apply([{ key: KEY, value: row("second", later) }], [])).toEqual({ kept: [], ignored: [KEY] });
     expect((await storage.load("r1"))?.name).toBe("held");
   });
 });

@@ -433,6 +433,12 @@ export class SyncService {
     } catch {
       // The state is keyed by space id: a leftover is discarded at the next link.
     }
+    try {
+      // A copy flagged against the cloud's run (docs/online-campaigns.md 6.2) is a plain copy once nothing syncs it any more.
+      await this.#d.local.settleCloudRuns?.();
+    } catch {
+      // The flag is cleared by the next sync's end, or the player's promotion is refused until then.
+    }
     this.status.set({ state: "off", lastSyncedAt: null });
     for (const listener of [...this.#changeListeners]) listener();
   }

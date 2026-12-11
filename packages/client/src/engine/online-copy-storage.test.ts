@@ -562,3 +562,53 @@ describe("IndexedDB replaceCopy under a failing write", () => {
     expect(again.status).toBe("replaced");
   });
 });
+
+describe.each<[string, () => { storage: CampaignStorage; flag: (id: string) => Promise<void> }]>([
+  [
+    "memory",
+    () => {
+      const storage = new MemoryCampaignStorage();
+      return { storage, flag: async (id) => storage.flagCloudRun(id) };
+    },
+  ],
+  [
+    "IndexedDB",
+    () => {
+      const factory = new IDBFactory();
+      const local = new IdbLocalSaveData({ indexedDB: factory, localStorage: null, openGameId: () => null });
+      // What sync does: an own run of the same id arrives that is diverged from the copy, and the copy is kept against it.
+      return {
+        storage: new IdbCampaignStorage(factory),
+        flag: async (id) =>
+          void (await local.apply([{ key: `db:mc-campaigns:campaigns:${id}`, value: record(id) }], [])),
+      };
+    },
+  ],
+])("%s: a copy kept against the cloud's run", (_name, make) => {
+  test("promoting it is refused with cloud-run and leaves the row a copy, until the flag is gone", async () => {
+    const { storage, flag } = make();
+    await storage.storeCopy(record("r1", { name: "fork" }), mark("r1", stamp(4)));
+    await flag("r1");
+    expect(isCloudRunCopy(await storage.load("r1"))).toBe(true);
+    expect(await storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
+    const after = (await storage.load("r1"))!;
+    expect(after.online?.role).toBe("copy");
+    expect(after.name).toBe("fork");
+  });
+
+  test("a copy replacing it carries the flag as recheck, and a promotion is still refused", async () => {
+    const { storage, flag } = make();
+    await storage.storeCopy(record("r1"), mark("r1", stamp(4)));
+    await flag("r1");
+    const held = (await storage.load("r1"))!;
+    const replaced = await storage.replaceCopy(
+      "r1",
+      stampOfRecord(held),
+      record("r1", { name: "next" }),
+      mark("r1", stamp(4, { writeId: "x" })),
+    );
+    expect(replaced.status).toBe("replaced");
+    expect((await storage.load("r1"))?.online).toMatchObject({ cloudRun: "recheck" });
+    expect(await storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
+  });
+});

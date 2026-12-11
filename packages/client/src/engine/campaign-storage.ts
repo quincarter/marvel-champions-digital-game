@@ -337,7 +337,17 @@ export function markCarryingCloudRun(
   return isCloudRunCopy(existing) ? { ...plain, cloudRun: "recheck" } : plain;
 }
 
-/** `row` without the cloud-run flag (a copy that came in from a file: sync decides afresh once it has the cloud's run in view). */
+/**
+ * `row` with a cloud-run flag turned into `recheck` (an import forgets sync's memory, so the next sync looks at the copy again;
+ * the flag keeps refusing a promotion until it has, and sync clears it when no cloud run is held against the copy).
+ */
+export function recheckCloudRun<T extends object>(row: T): T {
+  const online = (row as { online?: OnlineCopyMark }).online;
+  if (online?.role !== "copy" || online.cloudRun === undefined || online.cloudRun === "recheck") return row;
+  return { ...row, online: { ...online, cloudRun: "recheck" } };
+}
+
+/** `row` without the cloud-run flag (a copy that came in from a file: its flag was another device's state). */
 export function withoutCloudRun<T extends object>(row: T): T {
   const online = (row as { online?: OnlineCopyMark }).online;
   if (online?.role !== "copy" || online.cloudRun === undefined) return row;
@@ -593,6 +603,15 @@ export class MemoryCampaignStorage implements CampaignStorage {
   async deleteCopy(id: string): Promise<boolean> {
     if (!isOnlineCopy(this.#campaigns.get(id))) return false;
     return this.#campaigns.delete(id);
+  }
+
+  /**
+   * Flags a held copy as sync does (`OnlineCopyMark.cloudRun`). This storage has no sync, so a test that needs a flagged copy sets
+   * it here, the way `IdbLocalSaveData.apply` does on the real storage.
+   */
+  flagCloudRun(id: string, cloudRun: "held" | "recheck" = "held"): void {
+    const row = this.#campaigns.get(id);
+    if (row?.online?.role === "copy") this.#campaigns.set(id, { ...row, online: { ...row.online, cloudRun } });
   }
 }
 

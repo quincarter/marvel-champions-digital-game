@@ -344,6 +344,33 @@ export class IdbLocalSaveData implements LocalSaveData {
     return keys;
   }
 
+  async settleCloudRuns(keep?: ReadonlySet<string>): Promise<void> {
+    for (const spec of this.#specs) {
+      const campaigns = spec.stores.filter((store) => isCampaignRows(spec.name, store.name));
+      for (const store of campaigns) {
+        const db = await open(this.#deps.indexedDB, spec);
+        try {
+          // One transaction per store: every copy's flag is read and cleared together, so nothing is half cleared.
+          const transaction = db.transaction(store.name, "readwrite");
+          const done = committed(transaction);
+          const rows = transaction.objectStore(store.name);
+          const read = rows.getAll() as IDBRequest<object[]>;
+          read.onsuccess = () => {
+            for (const row of read.result) {
+              if (keep?.has(`db:${spec.name}:${store.name}:${rowKey(store, row)}`)) continue;
+              // Only the mark changes: no new revision or line (the copy stays the same copy to a room and to a stamp).
+              const plain = withoutCloudRun(row);
+              if (plain !== row) rows.put(plain);
+            }
+          };
+          await done;
+        } finally {
+          db.close();
+        }
+      }
+    }
+  }
+
   async apply(write: readonly Write[], deleted: readonly string[]): Promise<ApplyResult> {
     const playing = this.#deps.openGameId();
     if (playing !== null) {
@@ -358,7 +385,12 @@ export class IdbLocalSaveData implements LocalSaveData {
       if (id !== null) this.#cache.delete(id);
     }
     const kept: string[] = [];
-    for (const spec of this.#specs) kept.push(...(await this.#writeDatabase(spec, write, deleted)));
+    const ignored: string[] = [];
+    for (const spec of this.#specs) {
+      const done = await this.#writeDatabase(spec, write, deleted);
+      kept.push(...done.kept);
+      ignored.push(...done.ignored);
+    }
     const storage = this.#deps.localStorage;
     if (storage) {
       for (const key of deleted) if (key.startsWith("ls:")) storage.removeItem(key.slice(3));
@@ -366,7 +398,7 @@ export class IdbLocalSaveData implements LocalSaveData {
         if (key.startsWith("ls:") && typeof value === "string") storage.setItem(key.slice(3), value);
       }
     }
-    return { kept };
+    return { kept, ignored };
   }
 
   /** Rejects records that are malformed or aimed at something sync must not write, before anything is written. */
@@ -394,7 +426,11 @@ export class IdbLocalSaveData implements LocalSaveData {
   }
 
   /** One database's share of an apply, in one transaction. Records of stores this build doesn't have are ignored. */
-  async #writeDatabase(spec: DatabaseSpec, write: readonly Write[], deleted: readonly string[]): Promise<string[]> {
+  async #writeDatabase(
+    spec: DatabaseSpec,
+    write: readonly Write[],
+    deleted: readonly string[],
+  ): Promise<{ kept: string[]; ignored: string[] }> {
     const saves = isSavesSpec(spec);
     const stores = new Map(spec.stores.map((store) => [store.name, store]));
     const mine = (key: string): { store: StoreSpec; key: string } | null => {
@@ -417,9 +453,11 @@ export class IdbLocalSaveData implements LocalSaveData {
       const found = mine(w.key);
       return found ? [{ ...found, value: w.value, logical: w.key }] : [];
     });
-    /** Logical keys of incoming rows this device kept its own row over (an online copy), see `keepsHeld`. */
+    /** Logical keys of incoming own runs this device kept its online copy over, see `keepsHeld`. */
     const kept: string[] = [];
-    if (!gameDeletes.length && !gameWrites.length && !dbDeletes.length && !dbWrites.length) return kept;
+    /** Logical keys of incoming online copies, which are never taken. */
+    const ignored: string[] = [];
+    if (!gameDeletes.length && !gameWrites.length && !dbDeletes.length && !dbWrites.length) return { kept, ignored };
 
     const db = await open(this.#deps.indexedDB, spec);
     try {
@@ -469,9 +507,16 @@ export class IdbLocalSaveData implements LocalSaveData {
             // holds. An incoming own run replaces a local copy only when it is equal to or ahead of it; behind or diverged,
             // the copy stays (reported as kept, so the engine does not take the key as held and later delete it remotely).
             if (keepsHeld(value as object, previous)) {
+              // An incoming copy row is only ignored (nothing waits on it); a run kept against a held copy is looked at again
+              // once the copy is gone, so only that one is reported as kept.
+              if (isOnlineCopy(value as object)) {
+                ignored.push(logical);
+                return;
+              }
               kept.push(logical);
               // The copy remembers that the player's own run is in the cloud: it cannot be promoted over it (`isCloudRunCopy`).
               // Written as it is but for the mark: no new revision or line, so it stays the same copy to a room and to a stamp.
+              // This write deliberately skips `stampedWrite`: a flag is sync's own bookkeeping on the copy, not an edit of the run.
               const mark = (previous as { online?: object } | undefined)?.online as { cloudRun?: string } | undefined;
               if (!isOnlineCopy(value as object) && mark && mark.cloudRun !== "held")
                 rows.put({ ...previous, online: { ...mark, cloudRun: "held" } });
@@ -487,7 +532,7 @@ export class IdbLocalSaveData implements LocalSaveData {
         throw cause;
       }
       await done;
-      return kept;
+      return { kept, ignored };
     } finally {
       db.close();
     }
