@@ -62,6 +62,7 @@ import type { DeckOption } from "../view/deck-list-model.js";
 import {
   onCampaignRelay,
   postRoomCommand,
+  setRoomHostListener,
   setRoomResumeGameListener,
   setChatPopoutListener,
   setChatSentListener,
@@ -79,7 +80,7 @@ import { roomHostFieldsOf } from "../live/room-host-fields.js";
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
-import type { LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
+import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -693,6 +694,44 @@ export async function rejoinRoom(code: string, name?: string): Promise<void> {
 export function onRejoinGame(listener: (gameId: string) => void): () => void {
   setRoomResumeGameListener(listener);
   return () => setRoomResumeGameListener(null);
+}
+
+/**
+ * Host hand-over (#884): `slot` changed hands (`room-host-changed`; `mine` says this device is the new host) or this device
+ * was minted a host token (`room-host-token`, which carries no token here). The session swap itself happens in the room
+ * worker; this is for the screens. Returns the unsubscribe.
+ */
+const hostListeners = new Set<(event: LiveRoomHostOut) => void>();
+export function onRoomHostEvent(listener: (event: LiveRoomHostOut) => void): () => void {
+  hostListeners.add(listener);
+  // Hooked on the first listener, so a screen that never asks costs the worker link nothing.
+  setRoomHostListener((event) => {
+    for (const each of [...hostListeners]) each(event);
+  });
+  return () => {
+    hostListeners.delete(listener);
+    if (hostListeners.size === 0) setRoomHostListener(null);
+  };
+}
+
+/** Host only: the successors of `slot` (seat ids); the room ignores it unless it advertises `succession`. */
+export function orderHosts(slot: string, order: readonly string[]): void {
+  postRoomCommand({ kind: "room-host-order", slot, order });
+}
+
+/** Host only: starts a planned hand-over of `slot` to the holder of seat `to`. */
+export function handOffHost(slot: string, to: string): void {
+  postRoomCommand({ kind: "room-host-handoff", slot, to });
+}
+
+/** A seat holder takes over a vacant `slot` (`RoomState.hostSlots[slot].gen`); the worker judges the claim from its own copy of the game. */
+export function claimHost(slot: string, gen: number): void {
+  postRoomCommand({ kind: "room-host-claim", slot, gen });
+}
+
+/** The offered seat will not host `slot`; `why` is a short lowercase code. */
+export function declineHost(slot: string, gen: number, why?: string): void {
+  postRoomCommand({ kind: "room-host-decline", slot, gen, ...(why === undefined ? {} : { why }) });
 }
 
 /** Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats. */

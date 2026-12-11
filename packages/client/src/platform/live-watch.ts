@@ -14,7 +14,7 @@ import { roomServiceUrl } from "./room-server.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
 import type { RoomGameSalvage } from "../live/room-game-mirror.js";
-import type { LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
+import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
 import { currentRoomDevice } from "./room-device.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -126,6 +126,15 @@ export function setRoomResumeGameListener(listener: ((gameId: string) => void) |
   resumeGameListener = listener;
 }
 
+/**
+ * `platform/room.ts` hears the host hand-over events (#884) through this (one listener): a slot changed hands, or this
+ * device was minted a host token (the secret itself never leaves the worker, so `token` is empty here).
+ */
+let hostListener: ((event: LiveRoomHostOut) => void) | null = null;
+export function setRoomHostListener(listener: ((event: LiveRoomHostOut) => void) | null): void {
+  hostListener = listener;
+}
+
 let popoutListener: ((open: boolean) => void) | null = null;
 let chatSentListener: ((cid: string) => void) | null = null;
 
@@ -212,6 +221,10 @@ function spawn(): boolean {
     }
     if (event.data.kind === "room-campaign") {
       for (const listener of [...campaignListeners]) listener(event.data.message);
+      return;
+    }
+    if (event.data.kind === "room-host-token" || event.data.kind === "room-host-changed") {
+      hostListener?.(event.data);
       return;
     }
     if (event.data.kind === "room-resume-game") {

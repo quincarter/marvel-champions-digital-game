@@ -13,9 +13,6 @@ import type {
   DeckRefusalCode,
   ProposalRefusal,
   HostActivityStep,
-  HostLogProof,
-  HostLogStamp,
-  LobbyMod,
   VillainCursorState,
   TablePlan,
   RoomBuild,
@@ -128,15 +125,12 @@ export type LiveRoomIn =
   | { readonly kind: "room-host-order"; readonly slot: string; readonly order: readonly string[] }
   /** Host only: starts a planned hand-over of `slot` to the holder of seat `to`. */
   | { readonly kind: "room-host-handoff"; readonly slot: string; readonly to: string }
-  /** A seat holder will host `slot`: answers `RoomState.hostOffer` or takes over a vacant slot. `stamp`, `proof` and `mods` are `assessTakeover`'s `ready` fields. */
-  | {
-      readonly kind: "room-host-claim";
-      readonly slot: string;
-      readonly gen: number;
-      readonly stamp: HostLogStamp;
-      readonly proof?: HostLogProof;
-      readonly mods: readonly LobbyMod[];
-    }
+  /**
+   * This seat holder takes over a vacant `slot` at generation `gen` (`RoomState.hostSlots[slot].gen`). The worker judges
+   * the claim from its own mirror (`assessTakeover`) and sends it; an offer is answered by the worker on its own, so this
+   * is only for a slot nobody was offered.
+   */
+  | { readonly kind: "room-host-claim"; readonly slot: string; readonly gen: number }
   /** The offered seat will not host `slot`; `why` is a short lowercase code (`HOST_WHY_PATTERN`), e.g. the `TakeoverDecline`. */
   | { readonly kind: "room-host-decline"; readonly slot: string; readonly gen: number; readonly why?: string }
   /** Host only (issue #881): the answer to a seat holder's request (`RoomState.requests`), once the host has done what it asks. */
@@ -255,6 +249,7 @@ export type LiveRoomIn =
 
 /** The live-room worker to main (and, as `LiveStatusMessage`, to the presence worker). */
 export type LiveRoomOut =
+  | LiveRoomHostOut
   | { readonly kind: "status"; readonly status: LiveStatus }
   | { readonly kind: "room"; readonly state: RoomState }
   /** The answer to a `room-decks-request`: the lists, or null when the room did not answer or this is not the host. */
@@ -300,8 +295,9 @@ export type LiveRoomOut =
   | { readonly kind: "chat-sent"; readonly cid: string };
 
 /**
- * Host hand-over events (#884) the live-room worker posts to main. Not part of `LiveRoomOut` yet: the controller, which
- * acts on them (P9), adds them to that union together with its handlers in `platform/live-watch.ts`.
+ * Host hand-over events (#884). The room session raises them to the controller (`RoomSessionDeps.onHost`), which acts
+ * on them and posts them to main as part of `LiveRoomOut`. The host token is a secret that never leaves the worker: the
+ * copy main gets has `token` empty (`redactedHostEvent`).
  */
 export type LiveRoomHostOut =
   /**
@@ -318,6 +314,11 @@ export type LiveRoomHostOut =
       readonly hostSeat?: string;
       readonly mine: boolean;
     };
+
+/** The copy of a hand-over event that goes to main: a `room-host-token` keeps its slot and generation and loses the secret. */
+export function redactedHostEvent(event: LiveRoomHostOut): LiveRoomHostOut {
+  return event.kind === "room-host-token" ? { ...event, token: "" } : event;
+}
 
 /** The room worker to a guest's watcher, over the follow port: what a room socket would have delivered. */
 export type RoomFeedOut =

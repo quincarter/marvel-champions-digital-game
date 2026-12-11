@@ -123,6 +123,17 @@ export interface RoomSessionDeps {
    * The session swap that acts on them is the controller's.
    */
   readonly onHost?: (event: LiveRoomHostOut) => void;
+  /**
+   * Host hand-over (#884): this host session's token is no longer honoured in a room that advertised `succession` (the
+   * welcome says this device is not the host): another device was committed to host. The session does not end (that is
+   * the `gone` of a room that does not know the token); the controller swaps it for a guest session. Absent: it ends as `gone`.
+   */
+  readonly onDemoted?: () => void;
+  /**
+   * Host hand-over (#884): a game message changed the mirror of the table this device follows while a `hostOffer` is open
+   * for it, so a candidate that had to wait (`assessTakeover` `wait`) looks again.
+   */
+  readonly onMirror?: () => void;
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
@@ -176,6 +187,8 @@ export class RoomSession {
    * watched table (`watchTable`) shows what has already arrived.
    */
   readonly #mirrors = new Map<string, GameMirror>();
+  /** Each table's log epoch as the room last said it (`log`, `rewind`); a successor's claim names it (#884). */
+  readonly #epochs = new Map<string, number>();
   /** A watcher's explicit choice of table (`watchTable`), for a device with no seat and no table of its own. */
   #watchOverride: string | null = null;
   /** After a (re)connect and until the lobby arrives, the lobby we hold is of the old connection: keep the view. */
@@ -792,6 +805,19 @@ export class RoomSession {
     this.#publish();
   }
 
+  /**
+   * What a successor judges its claim from (#884): the mirror of the table this device follows, the table's log epoch as
+   * the room last said it (absent from an older room) and its admission id. The mirror is the session's own: read, never kept.
+   */
+  takeoverView(): {
+    readonly mirror: GameMirror;
+    readonly epoch: number | undefined;
+    readonly gid: string | undefined;
+  } {
+    const table = this.#model.view;
+    return { mirror: this.#mirrorOf(table), epoch: this.#epochs.get(table), gid: this.#model.table?.gid };
+  }
+
   #mirrorOf(table: string): GameMirror {
     let mirror = this.#mirrors.get(table);
     if (!mirror) {
@@ -1372,6 +1398,11 @@ export class RoomSession {
 
   #onMessage(message: ServerMessage): void {
     if (message.ch === "room" && message.kind === "welcome" && this.role === "host" && message.you.role !== "host") {
+      if (this.#deps.onDemoted && message.caps.includes("succession")) {
+        // The room honours hand-over, so a token it no longer knows was revoked by a commit: this device was demoted.
+        this.#deps.onDemoted();
+        return;
+      }
       // A token the room no longer honours silently joins as a watcher: this room is not ours to stream into.
       this.#over("gone");
       return;
@@ -1563,6 +1594,9 @@ export class RoomSession {
     }
     if (message.ch === "game" && "table" in message) {
       const result = this.#mirrorOf(message.table).apply(message);
+      if ((message.kind === "log" || message.kind === "rewind") && message.epoch !== undefined)
+        this.#epochs.set(message.table, message.epoch);
+      if (result === "applied" && message.table === this.#model.view && this.#model.hostOffer) this.#deps.onMirror?.();
       if (result === "gap") {
         // Not a log this side can follow: the room sends a fresh one on the next connection.
         this.#reconnect();
