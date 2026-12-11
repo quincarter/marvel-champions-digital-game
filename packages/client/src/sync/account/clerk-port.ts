@@ -37,11 +37,23 @@ const NOT_FOUND = "form_identifier_not_found";
 const errorCode = (error: unknown): string | undefined =>
   (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
+/**
+ * The SDK never moves the page: the app owns the address. Without routers of our own, Clerk's `setActive` (which
+ * `handleRedirectCallback` calls once a provider's return completes a sign-in or sign-up) sends the window to its
+ * after-sign-in URL ("/" by default), sees the page unloading and returns without making the new session active, so the
+ * Account page found no session and said "Sign-in did not finish" (beta, 2026-12-11). With these no-op routers a
+ * same-origin navigation does nothing, `setActive` finishes, and the page strips the return marker itself.
+ */
+export const CLERK_LOAD_OPTIONS = {
+  routerPush: () => undefined,
+  routerReplace: () => undefined,
+} as const;
+
 /** Loads the real SDK. Called only from `AccountService.open()`, and only with a publishable key. */
 export const loadClerk: ClerkLoader = async (publishableKey) => {
   const { Clerk } = await import("@clerk/clerk-js");
   const clerk = new Clerk(publishableKey);
-  await clerk.load();
+  await clerk.load(CLERK_LOAD_OPTIONS);
   /** Which email attempt is waiting for its code. */
   let pending: "sign-in" | "sign-up" | null = null;
 
