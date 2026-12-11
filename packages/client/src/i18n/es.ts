@@ -4672,6 +4672,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "combat.retaliateShort": "R{n}",
   // #1424: avisos en los mensajes de combate.
   "combat.retaliateHits": "Represalia {n}: {name} recibe {damage} de daño",
+  "combat.retaliateMaybe": "Represalia {n}: {name} puede recibir daño",
   "combat.retaliateDefeats": "Represalia {n}: {name} recibe {damage} de daño y es derrotado",
   "combat.attackedPlain": "Está siendo atacado",
   "combat.attackedDamage": "Está siendo atacado: {damage} de daño",

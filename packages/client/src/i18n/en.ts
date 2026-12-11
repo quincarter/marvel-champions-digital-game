@@ -4591,6 +4591,7 @@ export const en = {
   "combat.retaliateShort": "R{n}",
   // #1424: reminders on the combat prompts.
   "combat.retaliateHits": "Retaliate {n}: {name} takes {damage} damage",
+  "combat.retaliateMaybe": "Retaliate {n}: {name} may take damage",
   "combat.retaliateDefeats": "Retaliate {n}: {name} takes {damage} damage and is defeated",
   "combat.attackedPlain": "Being attacked",
   "combat.attackedDamage": "Being attacked: {damage} damage",
