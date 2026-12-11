@@ -28,6 +28,6 @@ export function gearOf(packId: string): PackGearModel | null {
 export function settingsSheetOf(packId: string): ModSettingsSheetModel | null {
   const block = modPackSettingsRowsOf(packId, loadedPacks(), savedPackSettings, artLanguageNow(), houseRulesNow());
   return block
-    ? { heading: block.name, kicker: t("modStore.settings.kicker"), closeLabel: t("common.close"), rows: block.rows }
+    ? { heading: block.name, kicker: t("modStore.settings.gear"), closeLabel: t("common.close"), rows: block.rows }
     : null;
 }
