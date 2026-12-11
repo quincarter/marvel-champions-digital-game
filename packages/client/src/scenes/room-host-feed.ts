@@ -9,6 +9,8 @@
 import { onLanguageChange } from "../language-change.js";
 import { onRoomHostEvent, onRoomState, roomState } from "../platform/room.js";
 import { HOST_CHANGED_MS, hostChangedText, type HostChangedNote } from "../view/host-handover-model.js";
+import { onHandBack } from "../view/campaign-handback.js";
+import { t } from "../i18n/translate.js";
 import { hostNoticeOf } from "../view/host-notice-model.js";
 import { setHostPromptEntry, type HostPromptEntry } from "../view/room-host-prompt.js";
 
@@ -52,6 +54,20 @@ export function startRoomHostFeed(): () => void {
   const stops = [
     onRoomState(draw),
     onLanguageChange(draw),
+    // A campaign host whose run could not be promoted handed the table on, or has nobody to hand it to (#1445).
+    onHandBack((kind) => {
+      if (kind === "clear") {
+        // No longer stranded (promoted, or the table moved on): the lasting note goes.
+        if (note?.until === Infinity) note = null;
+      } else {
+        // "Stay": the device is left hosting what it cannot promote, so its note stays up until that changes.
+        note = {
+          text: t(kind === "offered" ? "room.host.banner.handedBack" : "room.host.banner.cannotHandBack"),
+          until: kind === "offered" ? Date.now() + HOST_CHANGED_MS * 2 : Infinity,
+        };
+      }
+      draw();
+    }),
     onRoomHostEvent((event) => {
       if (event.kind !== "room-host-changed") return;
       note = { text: hostChangedText(roomState(), event), until: Date.now() + HOST_CHANGED_MS };

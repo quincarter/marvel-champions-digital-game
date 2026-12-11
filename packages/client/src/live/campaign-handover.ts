@@ -306,6 +306,8 @@ export interface HandoverRoomView {
   readonly roomId: string | null;
   /** The run the room's settings bind, or null. */
   readonly runId: string | null;
+  /** The generation of the table slot this device hosts (null when it does not): a change starts the promotion afresh. */
+  readonly hostGen?: number | null;
 }
 
 export interface HandoverTriggerDeps<S extends HandoverRoomView> {
@@ -326,6 +328,13 @@ export interface HandoverTriggerDeps<S extends HandoverRoomView> {
    * with no copy is not final: it runs again when a copy arrives or moves on.
    */
   readonly roomCopyKey?: (state: S) => string | null;
+  /**
+   * The promotion ended in a refusal that waiting will not cure (the run's line, its state or a missing pack, or a `changed`
+   * / `cap` that used its tries). The caller hands the table to another seat, since a host that cannot promote its run leaves
+   * a campaign room stranded, and keeps its own once-per-generation latch (this may be called again for the same refusal on a
+   * newer room copy). Not called for `unreadable` or `no-run`: the room's copy may still arrive.
+   */
+  readonly onFinalRefusal?: (state: S, reason: HandoverRefusal) => void;
   /** True while this device is itself binding a run to the room (`hostCampaignRun`), which promotes its own copy. */
   readonly hosting: () => boolean;
   readonly now: () => number;
@@ -356,6 +365,8 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
   let room: string | null = null;
   let running: Promise<void> | null = null;
   let done: string | null = null;
+  /** The host generation the last state carried: a new one (handed the table again, or demoted) starts the promotion afresh. */
+  let hostGen: number | null | undefined;
   /** An own run's check, tied to the room copy it judged against (never set when no copy was known). */
   let ownDone: string | null = null;
   /** The last refusal of a promotion, tied to the room copy it was made against; retried when that changes, and a bounded number of times when it does not. */
@@ -391,6 +402,8 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
           tries: refused?.key === key ? refused.tries + 1 : 1,
           final: refusal !== "cap" && refusal !== "changed",
         };
+        const spent = refused.final || refused.tries >= 3;
+        if (spent && refusal !== "unreadable" && refusal !== "no-run") deps.onFinalRefusal?.(state, refusal);
       }
     } catch {
       // A storage error is retried on the next state.
@@ -408,7 +421,17 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
         done = null;
         ownDone = null;
         refused = null;
+        hostGen = undefined;
         room = ended ? null : state.roomId;
+      }
+      // A device handed the table again at a new generation tries its own run again: what was decided at the last one is void.
+      if (state.hostGen !== undefined && state.hostGen !== hostGen) {
+        if (hostGen !== undefined) {
+          done = null;
+          ownDone = null;
+          refused = null;
+        }
+        hostGen = state.hostGen;
       }
       if (arm && (deps.now() - arm.at > armMs || (arm.roomId !== null && arm.roomId !== state.roomId))) arm = null;
       if (ended || state.role !== "host" || state.connection !== "connected" || !state.runId) return;

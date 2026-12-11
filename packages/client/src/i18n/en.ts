@@ -1563,6 +1563,9 @@ export const en = {
   "room.host.banner.offerBody": "The room asked you to host. Taking over as soon as the game is ready.",
   "room.host.banner.decline": "Decline",
   "room.host.banner.changedMe": "You're hosting now.",
+  "room.host.banner.handedBack": "Your campaign run could not take over, so the table was offered to another player.",
+  "room.host.banner.cannotHandBack":
+    "Your campaign run could not take over and no one else here can host. You stay host; check the campaign screen.",
   "room.host.banner.changedName": "{name} is hosting now.",
   "room.host.banner.takingOver": "Taking over…",
   "room.host.banner.takingOverTeam": "{team} is taking over…",

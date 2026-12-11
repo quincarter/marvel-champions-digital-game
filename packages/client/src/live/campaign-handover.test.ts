@@ -342,6 +342,7 @@ describe("handover trigger (state-based)", () => {
     let hosting = false;
     const results = [...(opts.results ?? [null])];
     const calls: { roomId: string | null; last: boolean }[] = [];
+    const final: { roomId: string | null; reason: HandoverRefusal }[] = [];
     const trigger = createHandoverTrigger<View>({
       stored: async () => opts.stored ?? "copy",
       handOver: async (state, last) => {
@@ -352,14 +353,60 @@ describe("handover trigger (state-based)", () => {
       ...(opts.roomCopyKey ? { roomCopyKey: opts.roomCopyKey } : {}),
       hosting: () => hosting,
       now: () => now,
+      onFinalRefusal: (state, reason) => final.push({ roomId: state.roomId, reason }),
     });
     return {
       trigger,
       calls,
+      final,
       advance: (ms: number) => (now += ms),
       setHosting: (value: boolean) => (hosting = value),
     };
   }
+
+  test("a final refusal is reported, not repeated on later states, and again at a new host generation", async () => {
+    const t = make({ results: ["diverged", "diverged"] });
+    t.trigger.arm("A");
+    t.trigger.observe({ ...hostIn("A"), hostGen: 4 });
+    await t.trigger.idle();
+    t.trigger.observe({ ...hostIn("A"), hostGen: 4 });
+    await t.trigger.idle();
+    expect(t.final).toEqual([{ roomId: "A", reason: "diverged" }]);
+    // Handed the table again (demoted, then re-promoted): the promotion is tried afresh and its refusal reported again.
+    t.trigger.observe({ ...hostIn("A"), hostGen: null });
+    t.trigger.observe({ ...hostIn("A"), hostGen: 6 });
+    await t.trigger.idle();
+    expect(t.final).toHaveLength(2);
+  });
+
+  test("unreadable and no-run wait for the room's copy and are never handed back", async () => {
+    for (const reason of ["unreadable", "no-run"] as const) {
+      const t = make({ results: [reason, reason, reason] });
+      t.trigger.arm("A");
+      t.trigger.observe(hostIn("A"));
+      await t.trigger.idle();
+      expect(t.final).toEqual([]);
+    }
+  });
+
+  test("a changed refusal is retried first and only handed back once its tries are used", async () => {
+    const t = make({ results: ["changed", "changed", "changed", "changed", "changed", "changed"] });
+    t.trigger.arm("A");
+    for (let i = 0; i < 3; i++) {
+      t.trigger.observe(hostIn("A"));
+      await t.trigger.idle();
+      expect(t.final).toHaveLength(i < 2 ? 0 : 1);
+    }
+    expect(t.final).toEqual([{ roomId: "A", reason: "changed" }]);
+  });
+
+  test("a promotion that succeeds reports nothing", async () => {
+    const t = make({ results: [null] });
+    t.trigger.arm("A");
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.final).toEqual([]);
+  });
 
   test("promotes after the token, once the host session is up", async () => {
     const t = make();

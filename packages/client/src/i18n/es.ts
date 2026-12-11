@@ -1589,6 +1589,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.host.banner.offerBody": "La sala te pidió que seas el anfitrión. Lo serás en cuanto la partida esté lista.",
   "room.host.banner.decline": "Rechazar",
   "room.host.banner.changedMe": "Ahora eres el anfitrión.",
+  "room.host.banner.handedBack": "Tu campaña no pudo tomar el papel, así que la mesa se ofreció a otro jugador.",
+  "room.host.banner.cannotHandBack":
+    "Tu campaña no pudo tomar el papel y nadie más aquí puede ser anfitrión. Sigues como anfitrión; revisa la pantalla de la campaña.",
   "room.host.banner.changedName": "{name} es el anfitrión ahora.",
   "room.host.banner.takingOver": "Tomando el papel…",
   "room.host.banner.takingOverTeam": "{team} está tomando el papel…",

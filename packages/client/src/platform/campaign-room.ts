@@ -44,6 +44,7 @@ import {
 } from "../live/campaign-handover.js";
 import { staleResultOf } from "../live/campaign-between-host.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
+import { announceHandBack, createHandBack, ownGenOf, type HandBackPlan } from "../view/campaign-handback.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { appSession, campaignService } from "../session.js";
@@ -64,6 +65,7 @@ import { divergedHoldersOf, hostIdOf, resumeOfRoom, type DivergedHolder } from "
 import type { ResumeStatus } from "../live/campaign-resume.js";
 import type { KeepReport } from "../live/campaign-copy-keeper.js";
 import {
+  handOffHost,
   onCampaignRequest,
   onRoomHostEvent,
   onRoomState,
@@ -385,6 +387,11 @@ async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusa
   const now = roomState();
   const between = betweenResumeOf(now.campaignBetween, runId, campaignRevOf(result.record));
   publishCampaignCopy(result.record);
+  // A promotion that succeeds ends any lasting "stay host" note, even at the generation it was shown for.
+  if (strandedGen !== null) {
+    strandedGen = null;
+    announceHandBack("clear");
+  }
   setHandover({
     status: "ready",
     runId,
@@ -398,7 +405,9 @@ async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusa
 }
 
 /** Promotes the successor's run from the room's state (`createHandoverTrigger`): survives a reload, a retry and a late module. */
-const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: string | null }>({
+const handoverTrigger = createHandoverTrigger<
+  RoomState & { readonly runId: string | null; readonly hostGen?: number | null }
+>({
   stored: async (runId) => {
     const record = await campaignService().load(runId);
     return record ? (record.online?.role === "copy" ? "copy" : "run") : "missing";
@@ -418,9 +427,64 @@ const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: stri
   },
   hosting: () => hostingRun > 0,
   now: () => Date.now(),
+  // The run cannot be promoted and waiting will not change it: the table goes to another seat (or this device says it stays).
+  onFinalRefusal: () => handBackTable(),
 });
+
+/** What this device has handed on or been refused, per room and run (`view/campaign-handback.ts`). */
+const handBack = createHandBack();
+/** The generation at which this device announced it was left hosting a table it cannot promote, while it is. */
+let strandedGen: number | null = null;
+
+/** Runs a hand-back plan: the room's planned hand-over to the next seat, or the lasting "stay host" note. */
+function applyHandBack(plan: HandBackPlan): void {
+  if (plan.kind === "skip") return;
+  if (plan.kind === "stay") {
+    strandedGen = ownGenOf(roomState());
+    announceHandBack("stay");
+    return;
+  }
+  handOffHost(plan.slot, plan.to);
+  announceHandBack("offered");
+  // An offer the room never acknowledged counts as refused once its window passes, with no state change to say so.
+  watchOffer();
+}
+
+let offerWatch: ReturnType<typeof setInterval> | null = null;
+/** Looks at the offer once a second while it is out (its window starts at the first look, so a slow link is not skipped). */
+function watchOffer(): void {
+  if (offerWatch !== null) return;
+  offerWatch = setInterval(() => {
+    observeHandBack(roomState());
+    if (!handBack.waiting() && offerWatch !== null) {
+      clearInterval(offerWatch);
+      offerWatch = null;
+    }
+  }, 1000);
+}
+
+/**
+ * A new host whose run could not be promoted hands the table on with the room's planned hand-over (`room-host-handoff`), to the
+ * next present seat after its own in the successor order, once per room, run and generation. An offer that is refused, declined
+ * or lapses moves on to the following seat (`observeHandBack`); with every seat tried the device stays host and the note stays.
+ */
+function handBackTable(): void {
+  const room = roomState();
+  applyHandBack(handBack.refused(room, room.settings?.campaign?.runId ?? "", Date.now()));
+}
+
+/** Each room state while an offer from this device is out: the next seat when it ended unanswered; clears a lasting note. */
+function observeHandBack(state: RoomState): void {
+  if (state.role === "none") handBack.reset();
+  const plan = handBack.observe(state, Date.now());
+  if (plan) applyHandBack(plan);
+  if (strandedGen !== null && ownGenOf(state) !== strandedGen) {
+    strandedGen = null;
+    announceHandBack("clear");
+  }
+}
 const checkHandover = (state: RoomState): void =>
-  handoverTrigger.observe({ ...state, runId: state.settings?.campaign?.runId ?? null });
+  handoverTrigger.observe({ ...state, runId: state.settings?.campaign?.runId ?? null, hostGen: ownGenOf(state) });
 
 /** A `campaign-between` row that arrives after the promotion corrects what the ready hand-over says of the steps. */
 function refreshHandover(state: RoomState): void {
@@ -460,6 +524,7 @@ function subscribe(): void {
   onRoomState((state) => {
     noteGuest(state);
     checkHandover(state);
+    observeHandBack(state);
     refreshHandover(state);
     if (state.role === "none" && handover.status !== "idle") setHandover({ status: "idle" });
     setRoomBoundRunId(visibleBound(state));

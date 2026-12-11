@@ -893,6 +893,21 @@ describe("the hand-over commit fences the table before its first await (review o
     });
   });
 
+  it("a host that has just taken over can hand the table straight on, and the next seat claims it (#1445)", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    await t.claim(t.ann);
+    const token = t.ann.of("host-token")[0]!.token;
+    // The new host arrives on its token (which ends the reattach window) and, its run unable to promote, offers the table on.
+    const host = await t.join("Ann again", { token });
+    await t.send(host, { ch: "room", kind: "host-handoff", slot: "t1", to: "s3" });
+    expect(host.refusals).toEqual([]);
+    expect(t.bea.last("host-offer")).toMatchObject({ slot: "t1", gen: 1 });
+    await t.claim(t.bea, { gen: 1 });
+    expect(t.bea.refusals).toEqual([]);
+    expect(t.bea.of("host-token")).toHaveLength(1);
+  });
+
   it("a planned offer's seat that fails its final judgement ends the offer at once and thaws: the old host appends again", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
