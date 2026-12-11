@@ -721,6 +721,67 @@ describe("the hand-over commit fences the table before its first await (review o
     }
   });
 
+  it("a request queued behind the commit is refused when its sender became the host meanwhile, and a demoted host's campaign-have is judged as a guest's", async () => {
+    const t = await table();
+    const seats = ["s1", "s2", "s3"].map((id) => ({ id, label: `Hero ${id}` }));
+    const campaign = { runId: "run-1", campaignId: "c", name: "Run", issue: "Issue 1", heroes: ["a", "b", "c"] };
+    await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { askToSit: true, mods: [], campaign }, seats });
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s3" });
+    const slow = slowDigest();
+    try {
+      slow.arm();
+      const claiming = t.claim(t.bea);
+      await slow.reached;
+      const stamp = { branch: "run-1", rev: 3, writeId: "w3", ancestry: [] };
+      const queued = [
+        t.send(t.ann, { ch: "room", kind: "campaign-answer", runId: "run-1", rev: 1, ref: 7, key: "k", picked: ["a"] }),
+        t.send(t.h, { ch: "room", kind: "campaign-have", runId: "run-1", stamp }),
+      ];
+      // Ann is made the organizer while her request waits (the lobby turn is held by the commit).
+      (t.room as unknown as { makeHost(id: string, table: undefined, organizer: boolean): void }).makeHost(
+        t.ann.id,
+        undefined,
+        true,
+      );
+      slow.release();
+      await claiming;
+      await Promise.all(queued);
+      expect(t.ann.of("refused")).toEqual([expect.objectContaining({ reason: "not-allowed", ref: 7 })]);
+      // The demoted host still holds seat s1, so its stamp is accepted as a guest's, and its record keeps the new role
+      // (the attachment is rewritten from the current record, not the one captured before the lock).
+      expect(t.h.refusals).toEqual([]);
+      expect(t.bea.last("campaign-have")).toMatchObject({ from: t.h.id });
+      expect(t.h.attachment).toMatchObject({ role: "watcher", campaignHave: expect.anything() });
+    } finally {
+      slow.restore();
+    }
+  });
+
+  it("room-close from a host demoted during the dispatch's awaits is refused and the room stays open", async () => {
+    const t = await table();
+    const internals = t.room as unknown as {
+      loadLobby(): Promise<unknown>;
+      makeHost(id: string, table: undefined, organizer: boolean): void;
+    };
+    const real = internals.loadLobby.bind(t.room);
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const spy = vi.spyOn(internals, "loadLobby").mockImplementationOnce(async () => {
+      await gate;
+      return real();
+    });
+    try {
+      const closing = t.send(t.h, { ch: "room", kind: "room-close" });
+      internals.makeHost(t.h.id, undefined, false);
+      open();
+      await closing;
+      expect(t.h.refusals).toEqual(["not-allowed"]);
+      expect(t.bea.of("closed")).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("a planned offer's seat that fails its final judgement ends the offer at once and thaws: the old host appends again", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });

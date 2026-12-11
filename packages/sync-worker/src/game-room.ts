@@ -3026,7 +3026,7 @@ export class GameRoomLogic {
     }
     this.sockets.set(participant.id, socket);
     // The room's own record is current (a promotion to table host is not yet on an old attachment's copy).
-    const who = this.participants.get(participant.id)!;
+    let who = this.participants.get(participant.id)!;
     if (message.ch === "room" && message.kind === "latency") return this.latency(who, message.ms);
     // An anonymous watch-link watcher (#1021) only watches: it may change what it follows, and nothing else.
     if (who.watchOnly && !(message.ch === "room" && message.kind === "follow")) {
@@ -3038,6 +3038,15 @@ export class GameRoomLogic {
       const lobby = await this.loadLobby();
       if (lobby) this.broadcastLobby(lobby);
     }
+    // The record is read again after those awaits: a hand-over committed during them may have demoted the sender, and the
+    // host-only paths below (room-close, plan, activity, pod) check its role outside any lobby turn.
+    const fresh = this.participants.get(participant.id);
+    if (!fresh) {
+      this.refuse(socket, "not-allowed");
+      socket.close(1008, "not in the room");
+      return;
+    }
+    who = fresh;
 
     if (message.ch === "room" && message.kind === "room-close") {
       // Only the room's host (the organizer in an Epic room) closes it.
@@ -4537,6 +4546,8 @@ export class GameRoomLogic {
   ): Promise<void> {
     if (who.role !== "host" || this.meta?.code === undefined) return this.refuse(socket, "not-allowed");
     await this.loadPlan();
+    // Judged again after the load: a hand-over may have demoted the sender while it ran.
+    if (this.participants.get(who.id)?.role !== "host") return this.refuse(socket, "not-allowed");
     const incoming = message.plan;
     const next: TablePlan | null = incoming
       ? {
