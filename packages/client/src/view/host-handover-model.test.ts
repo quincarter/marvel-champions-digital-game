@@ -6,7 +6,7 @@ import {
   hostCandidates,
   hostChangedText,
   mayClaim,
-  pruneOrder,
+  presentOrder,
   takingOverNotice,
   toggleCoHost,
   triedLine,
@@ -24,7 +24,13 @@ const seat = (id: string, over: Partial<RoomSeat> = {}): RoomSeat =>
     ...over,
   }) as RoomSeat;
 
-const slot = (over: Partial<HostSlotView> = {}): HostSlotView => ({ state: "present", gen: 1, tried: [], ...over });
+const slot = (over: Partial<HostSlotView> = {}): HostSlotView => ({
+  state: "present",
+  gen: 1,
+  tried: [],
+  order: [],
+  ...over,
+});
 
 function room(over: Partial<RoomState> = {}): RoomState {
   return {
@@ -60,8 +66,8 @@ describe("co-host and hand-over candidates", () => {
     expect(toggleCoHost(["a", "b", "c"], "d")).toEqual(["a", "b", "c"]);
   });
 
-  it("drops seats that are no longer candidates", () => {
-    expect(pruneOrder(["s2", "gone"], [{ seat: "s2", name: "x" }])).toEqual(["s2"]);
+  it("numbers only the seats that are candidates, without dropping the others from the order", () => {
+    expect(presentOrder(["s2", "gone"], [{ seat: "s2", name: "x" }])).toEqual(["s2"]);
   });
 });
 

@@ -95,6 +95,42 @@ describe("LobbyScreen", () => {
   });
 });
 
+describe("a vacant host slot's countdown", () => {
+  const vacant = (claimsFrom: number) =>
+    ({
+      code: "AAA111",
+      role: "guest",
+      connection: "connected",
+      succession: true,
+      seats: [],
+      chat: [],
+      settings: null,
+      hostSlots: { t1: { state: "vacant", gen: 2, tried: [], order: [], claimsFrom } },
+    }) as never;
+
+  it("draws again when claims open, and not after the visit ended", () => {
+    const { screen, store, visit } = setup();
+    screen.onState(vacant(Date.now() + 5000));
+    const before = store.revision;
+    vi.advanceTimersByTime(4000);
+    expect(store.revision).toBe(before);
+    vi.advanceTimersByTime(1100);
+    expect(store.revision).toBeGreaterThan(before);
+    visit.end();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("is cancelled with the visit when it ends before claims open", () => {
+    const { screen, store, visit } = setup();
+    screen.onState(vacant(Date.now() + 5000));
+    const before = store.revision;
+    visit.end();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(6000);
+    expect(store.revision).toBe(before);
+  });
+});
+
 describe("a delayed call from a stale screen", () => {
   it("does nothing after the visit ended and the lobby was entered again", () => {
     const first = setup();

@@ -33,17 +33,21 @@ export class McRoomLobbyPage extends LitElement {
     model: { attribute: false },
     mode: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
+    banner: { type: Boolean, reflect: true },
   };
 
   declare model: LobbyPageModel | null;
   declare mode: string;
   declare compact: boolean;
+  /** A host hand-over line is up (mirrors `model.hostBanner`, so the compact layout keeps a row for it). */
+  declare banner: boolean;
 
   constructor() {
     super();
     this.model = null;
     this.mode = "tabs";
     this.compact = false;
+    this.banner = false;
   }
 
   /** The scroll region of a panel, from the section's own typed `scroller`; null while the panel is not drawn. */
@@ -72,6 +76,7 @@ export class McRoomLobbyPage extends LitElement {
     if (changed.has("model") && this.model) {
       this.mode = this.model.mode;
       this.compact = this.model.compact;
+      this.banner = this.model.hostBanner !== null && this.model.hostBanner !== undefined;
     }
     const art = this.model?.backdrop;
     if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);

@@ -14,19 +14,24 @@ const seat = (id: string, over: Partial<RoomSeat> = {}): RoomSeat =>
     ...over,
   }) as RoomSeat;
 
-function ctx(over: Partial<RoomState>, coHosts: readonly string[] = []) {
+function ctx(over: Partial<RoomState>, order: readonly string[] = []) {
   const room = {
     ...NO_ROOM,
     role: "host",
     connection: "connected",
     succession: true,
     seats: [seat("s1", { mine: true }), seat("s2"), seat("s3")],
+    hostSlots: { t1: { state: "hosted", gen: 1, tried: [], order } },
     ...over,
   } as RoomState;
   const api = { orderHosts: vi.fn(), handOffHost: vi.fn(), claimHost: vi.fn(), declineHost: vi.fn() };
   const ops = { confirm: vi.fn() };
   const actions = new Map<string, () => void>();
-  const st = { room, coHosts, hostChanged: null as null | { text: string; until: number } };
+  const st = {
+    room,
+    coHostsSent: null as null | { from: readonly string[]; order: readonly string[]; until: number },
+    hostChanged: null as null | { text: string; until: number },
+  };
   return { ctx: { st, api, ops, actions } as unknown as ModelCtx, api, ops, actions, st };
 }
 
@@ -50,10 +55,38 @@ describe("the host's Co-hosts and Hand over groups", () => {
     hostingGroups(c.ctx);
     c.actions.get("cohost:s2")!();
     expect(c.api.orderHosts).toHaveBeenLastCalledWith("t1", ["s3", "s2"]);
-    expect(c.st.coHosts).toEqual(["s3", "s2"]);
+    // Until the room answers, the picker shows what was sent; a second press builds on it.
     hostingGroups(c.ctx);
     c.actions.get("cohost:s3")!();
     expect(c.api.orderHosts).toHaveBeenLastCalledWith("t1", ["s2"]);
+  });
+
+  it("builds on the room's order and keeps a co-host who is away in it", () => {
+    const c = ctx({ seats: [seat("s1", { mine: true }), seat("s2"), seat("s3", { holderConnected: false })] }, [
+      "s3",
+      "s4",
+    ]);
+    hostingGroups(c.ctx);
+    c.actions.get("cohost:s2")!();
+    expect(c.api.orderHosts).toHaveBeenLastCalledWith("t1", ["s3", "s4", "s2"]);
+  });
+
+  it("shows the room's order again once the room answers or a sent order lapses", () => {
+    const c = ctx({}, ["s3"]);
+    hostingGroups(c.ctx);
+    c.actions.get("cohost:s2")!();
+    const detail = (): unknown[] =>
+      hostingGroups(c.ctx)[0]!
+        .items.filter((i) => i.kind === "choice")
+        .map((i) => i.kind === "choice" && i.detail);
+    expect(detail()).toEqual(["Co-host 2", "Co-host 1"]);
+    // The room's order moved on (or never changed and the wait ran out): the picker shows the room's.
+    c.st.coHostsSent = { ...c.st.coHostsSent!, until: 0 };
+    expect(detail()).toEqual(["Not a co-host", "Co-host 1"]);
+  });
+
+  it("offers nothing in an Epic room", () => {
+    expect(hostingGroups(ctx({ epic: {} as never }).ctx)).toEqual([]);
   });
 
   it("asks before handing over, and sends handOffHost only on confirm", () => {
@@ -72,7 +105,7 @@ describe("the host's Co-hosts and Hand over groups", () => {
   });
 
   it("shows Handing over and turns the rows off while a hand-over is in flight", () => {
-    const c = ctx({ hostSlots: { t1: { state: "handing-over", gen: 1, tried: [] } } });
+    const c = ctx({ hostSlots: { t1: { state: "handing-over", gen: 1, tried: [], order: [] } } });
     const items = hostingGroups(c.ctx)[1]!.items;
     expect(items[0]).toMatchObject({ kind: "text", text: "Handing over…" });
     expect(
@@ -86,7 +119,7 @@ describe("the hand-over banner model", () => {
     const c = ctx({
       role: "guest",
       seats: [seat("s1", { mine: true })],
-      hostSlots: { t1: { state: "vacant", gen: 4, tried: [], claimsFrom: 0 } },
+      hostSlots: { t1: { state: "vacant", gen: 4, tried: [], order: [], claimsFrom: 0 } },
     });
     const banner = hostBannerModel(c.ctx, 1000)!;
     expect(banner.claim?.stop).toBe(HOST_CLAIM_KEY);
@@ -96,7 +129,11 @@ describe("the hand-over banner model", () => {
 
   it("wires Decline on an offer to declineHost", () => {
     const offer = { slot: "t1", gen: 2, count: 1, epoch: 0, gid: "g", collect: false, until: 9 };
-    const c = ctx({ role: "guest", hostOffer: offer, hostSlots: { t1: { state: "offered", gen: 2, tried: [] } } });
+    const c = ctx({
+      role: "guest",
+      hostOffer: offer,
+      hostSlots: { t1: { state: "offered", gen: 2, tried: [], order: [] } },
+    });
     const banner = hostBannerModel(c.ctx, 0)!;
     expect(banner.kind).toBe("offer");
     expect(banner.decline?.stop).toBe(HOST_DECLINE_KEY);
@@ -105,6 +142,8 @@ describe("the hand-over banner model", () => {
   });
 
   it("is null when the host is present and nothing changed", () => {
-    expect(hostBannerModel(ctx({ hostSlots: { t1: { state: "present", gen: 1, tried: [] } } }).ctx, 0)).toBeNull();
+    expect(
+      hostBannerModel(ctx({ hostSlots: { t1: { state: "present", gen: 1, tried: [], order: [] } } }).ctx, 0),
+    ).toBeNull();
   });
 });

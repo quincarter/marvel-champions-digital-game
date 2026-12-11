@@ -34,17 +34,22 @@ export function seatName(room: RoomState, seat: string): string {
 
 /** Whether the room offers host hand-over and this device is its host: the only case the co-host picker and Hand over show. */
 export const canArrangeHosts = (room: RoomState): boolean =>
-  room.succession && room.role === "host" && room.connection === "connected";
+  room.succession && room.epic === null && room.role === "host" && room.connection === "connected";
 
 /** The other seated players who are here now (a co-host or a hand-over target), in seat order. */
 export function hostCandidates(room: RoomState): readonly HostCandidate[] {
+  // Epic's per-table hosts and the organizer role come with their own pieces (P13/P14).
+  if (room.epic) return [];
   return room.seats
     .filter((seat) => seat.holder !== null && !seat.mine && seat.holderConnected)
     .map((seat) => ({ seat: seat.id, name: seatName(room, seat.id) }));
 }
 
-/** An order with seats that are no longer candidates dropped (they left or sat out). */
-export function pruneOrder(order: readonly string[], candidates: readonly HostCandidate[]): readonly string[] {
+/** The co-host order the room holds for the standard table (seat ids, absent seats included; the room skips them). */
+export const roomCoHostOrder = (room: RoomState): readonly string[] => room.hostSlots[HOST_SLOT]?.order ?? [];
+
+/** The seats of `order` that are candidates now, for numbering what the picker shows (the order itself is never pruned). */
+export function presentOrder(order: readonly string[], candidates: readonly HostCandidate[]): readonly string[] {
   const here = new Set(candidates.map((each) => each.seat));
   return order.filter((seat) => here.has(seat));
 }

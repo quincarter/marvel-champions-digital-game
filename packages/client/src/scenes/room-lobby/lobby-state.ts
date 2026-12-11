@@ -74,8 +74,13 @@ export class LobbyState {
   notKept: KeepReport | null = null;
   /** Continue online could not bind its run: the lobby says why until a run is bound. */
   bindFailed: BindFailure | null = null;
-  /** The co-hosts the host picked, in order (seat ids): what `orderHosts` last sent, kept for the picker. */
-  coHosts: readonly string[] = [];
+  /**
+   * The co-host order the host just sent, shown until the room answers: `from` is the order the room held when it was sent.
+   * The picker reads the room's own order (`HostSlotView.order`); this only bridges the wait, and is dropped once the room's
+   * order changes, a refusal arrives, or `until` (device clock, ms) passes.
+   */
+  coHostsSent: { readonly from: readonly string[]; readonly order: readonly string[]; readonly until: number } | null =
+    null;
   /** "[Name] is hosting now", for a few seconds after the room said the host changed. */
   hostChanged: HostChangedNote | null = null;
   /** The host's activity line while it animates: its words without the dots, and the dots now. */
@@ -102,7 +107,7 @@ export class LobbyState {
     this.chatToEnd = 0;
     this.covered = 0;
     this.activity = null;
-    this.coHosts = [];
+    this.coHostsSent = null;
     this.hostChanged = null;
     this.keep = null;
     this.notKept = null;
