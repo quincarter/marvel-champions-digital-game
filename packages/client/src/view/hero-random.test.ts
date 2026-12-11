@@ -73,11 +73,13 @@ describe("randomHeroCandidatesOf", () => {
       option("b", "B", { kind: "userBuilt" }),
       option("community:1", "C", { kind: "imported" }),
     ];
-    const from = (setting: "any" | "precon" | "built") =>
+    const from = (setting: "any" | "precon" | "built" | "build") =>
       ids(randomHeroCandidatesOf(decks, none, { text: "" }, null, undefined, null, setting));
     expect(from("any")).toEqual(["a", "b", "community:1"]);
     expect(from("precon")).toEqual(["a"]);
     expect(from("built")).toEqual(["b", "community:1"]);
+    // Built: only the Your decks list (built and imported), never the community decks.
+    expect(from("build")).toEqual(["b"]);
   });
 
   // Code review on #916: the text changes before the search worker answers for it.

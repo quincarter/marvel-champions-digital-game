@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
 import "../../../components/save-data/mc-save-data-actions/mc-save-data-actions.js";
 import "../../../components/save-data/mc-save-data-confirm/mc-save-data-confirm.js";
+import "../../../components/save-data/mc-save-data-mods/mc-save-data-mods.js";
 import "../../../components/save-data/mc-save-data-receive/mc-save-data-receive.js";
 import "../../../components/save-data/mc-save-data-send/mc-save-data-send.js";
 import "../../../components/save-data/mc-save-data-status/mc-save-data-status.js";
@@ -13,7 +14,8 @@ import { McSaveDataPageStyles } from "./mc-save-data-page.styles.js";
 /**
  * # Save data (page)
  * Settings ▸ Save data as one element that composes sections and holds no state: the ink `mc-top-bar`, then the step
- * (the seven action rows, the replace confirm, Send or Receive) and the status line under it. The body scrolls natively, so
+ * (the seven action rows, the replace confirm, Send or Receive, or the mods an import found missing) and the status line
+ * under it. The body scrolls natively, so
  * a short screen (a phone held sideways) never draws one control over another. The scene mounts it, sets `model` and
  * hears `mc-save-data`.
  *
@@ -61,6 +63,8 @@ export class McSaveDataPage extends LitElement {
         return html`<mc-save-data-send .input=${step.send}></mc-save-data-send>`;
       case "receive":
         return html`<mc-save-data-receive .input=${step.receive}></mc-save-data-receive>`;
+      case "mods":
+        return html`<mc-save-data-mods .input=${step.mods}></mc-save-data-mods>`;
       case "busy":
         return nothing;
     }

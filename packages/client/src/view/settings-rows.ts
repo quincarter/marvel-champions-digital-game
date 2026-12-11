@@ -846,7 +846,7 @@ export const cardHoverScaleLabels = (): Readonly<Record<CardHoverScale, string>>
 // so either can sit louder than the other.
 // ---------------------------------------------------------------------------
 
-export const VOLUME_STEPS = ["0", "25", "50", "75", "100"] as const;
+export const VOLUME_STEPS = ["0", "5", "10", "20", "30", "40", "50", "75", "100"] as const;
 export type VolumeStep = (typeof VOLUME_STEPS)[number];
 
 export interface VolumeRowInfo {

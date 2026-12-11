@@ -16,5 +16,7 @@ export function sampleSaveFile(games = 40): SaveFile {
       },
     },
     localStorage: { "mc-unlocks": "{}" },
+    platform: "windows",
+    packs: [{ id: "fan-rule", version: "1.0.0", name: "Fan Rule", kind: "house-rule", fromStore: true }],
   };
 }

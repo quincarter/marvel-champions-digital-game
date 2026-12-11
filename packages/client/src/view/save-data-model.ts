@@ -2,7 +2,10 @@
  * Settings ▸ Save data: the pure decisions behind `scenes/save-data.ts` — which step is showing, the status line
  * after each outcome, and the wording of the replace confirm. The scene draws these and does the I/O.
  */
+import type { SaveDataModRow, SaveDataModsInput } from "../components/save-data/save-data.types.js";
+import type { ReinstallItem, ReinstallOutcome } from "../save-data/mod-reinstall.js";
 import { describeSaveFileSummary, saveFileSummaryOf, type SaveFile } from "../save-data/save-file.js";
+import type { SavedPack } from "../save-data/saved-packs.js";
 import type { TransferStep } from "./save-transfer-model.js";
 import { t } from "../i18n/translate.js";
 
@@ -14,12 +17,59 @@ export const exportRowDetail = (): string => t("saveData.exportRowDetail");
 export const importRowTitle = (): string => t("saveData.importRowTitle");
 export const importRowDetail = (): string => t("saveData.importRowDetail");
 
+/**
+ * After an import whose file lists mods this device lacks (issue #1424 §2): the data is already in, and the page waits
+ * on Reinstall or Done before it reloads. `outcomes` fills in as a reinstall runs; `ran` once it has.
+ */
+export interface ModsStep {
+  readonly kind: "mods";
+  readonly available: readonly ReinstallItem[];
+  readonly unavailable: readonly SavedPack[];
+  /** The catalog could not be read (offline, nothing cached): every mod is unavailable. */
+  readonly offline: boolean;
+  readonly outcomes: ReadonlyMap<string, ReinstallOutcome>;
+  readonly running: boolean;
+  readonly ran: boolean;
+}
+
 /** A step is the file waiting for the player's yes/no, the send or receive screen, or nothing (the action rows). */
 export type SaveDataStep =
   | { readonly kind: "menu" }
   | { readonly kind: "confirm"; readonly file: SaveFile }
   | { readonly kind: "busy" }
+  | ModsStep
   | TransferStep;
+
+/** What the missing-mods step shows: the catalog's mods first, in the file's order, then the ones it lacks. */
+export function modsInputOf(step: ModsStep): SaveDataModsInput {
+  const row = (pack: SavedPack, state: SaveDataModRow["state"]): SaveDataModRow => ({
+    id: pack.id,
+    name: pack.name,
+    version: `v${pack.version}`,
+    state,
+    stateLabel: t(`saveData.mods.state.${state}`),
+  });
+  const rows = [
+    ...step.available.map(({ pack }, i) => {
+      const outcome = step.outcomes.get(pack.id);
+      // The one after the last that finished is the one installing.
+      const installing = step.running && outcome === undefined && i === step.outcomes.size;
+      return row(pack, outcome ?? (installing ? "installing" : "missing"));
+    }),
+    ...step.unavailable.map((pack) => row(pack, "unavailable")),
+  ];
+  return {
+    title: t("saveData.mods.title"),
+    body: step.running
+      ? t("saveData.mods.progress", { done: step.outcomes.size + 1, total: step.available.length })
+      : t("saveData.mods.body"),
+    note: step.offline ? t("saveData.mods.offline") : null,
+    rows,
+    reinstallLabel: step.available.length > 0 && !step.ran ? t("saveData.mods.reinstall") : null,
+    doneLabel: t("saveData.mods.done"),
+    busy: step.running,
+  };
+}
 
 /** One line under the buttons: what just happened. `error` is drawn with a "Problem:" word as well as color. */
 export interface SaveDataStatus {

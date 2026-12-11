@@ -6,6 +6,9 @@
  * (wording from `view/save-data-model.ts`); only "Replace" writes anything, then reloads so every store re-reads
  * what it was just given. The I/O lives in `save-data/`; this scene only hands the page its model and calls it.
  *
+ * A file that lists mods this device lacks (issue #1424 §2) stops before the reload on the missing-mods step: the list,
+ * with Reinstall missing mods (the Mod Store's own install, from its catalog) and Done, either of which reloads after.
+ *
  * Send to / Receive from another device (issue #276) move the same file through the sync Worker with a short code:
  * Send shows the code, a QR code of the receive link and a countdown; Receive takes a typed code (or one filled in
  * from a `#receive=` link, `save-data/receive-link.ts`) and lands on the same replace confirm as Import. Wording
@@ -17,6 +20,7 @@
  */
 import Phaser from "phaser";
 import "@mc/ui";
+import type { PackIndex } from "@mc/content";
 import type { TransferCode } from "@mc/sync-worker/protocol";
 import "../views/save-data/mc-save-data-page/mc-save-data-page.js";
 import type {
@@ -37,6 +41,12 @@ import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData, importSaveData } from "../save-data/save-data.js";
+import { reinstallPacks, reinstallPlanOf } from "../save-data/mod-reinstall.js";
+import type { SavedPack } from "../save-data/saved-packs.js";
+import { loadCatalog } from "../packs/catalog.js";
+import { sharedPackStore } from "../packs/active-packs.js";
+import { SUPPORTED_DSL_FEATURES } from "../packs/supported-features.js";
+import { CLIENT_VERSION } from "../version.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
@@ -183,6 +193,11 @@ export class SaveDataOverlay extends Phaser.Scene {
       case "back":
         // Nothing is pressed while a file is being written, uploaded or fetched.
         return this.#working ? undefined : this.#close();
+      case "reinstall":
+        return void this.#reinstall();
+      case "done":
+        if (this.#step.kind === "mods" && !this.#working) location.reload();
+        return;
       case "action":
         if (this.#working) return;
         return this.#act(detail.id);
@@ -246,13 +261,18 @@ export class SaveDataOverlay extends Phaser.Scene {
   }
 
   #close(): void {
+    // After an import the data on the device is new: only a reload reads it.
+    if (this.#step.kind === "mods") {
+      location.reload();
+      return;
+    }
     this.#motion.exit(this, () => this.scene.stop());
   }
 
   /** Escape: backs out of the confirm, Send or Receive first, then closes; ignored while something is in flight. */
   #cancel(): void {
     if (this.#working) return;
-    if (this.#step.kind === "menu") this.#close();
+    if (this.#step.kind === "menu" || this.#step.kind === "mods") this.#close();
     else this.#set({ kind: "menu" }, NO_STATUS);
   }
 
@@ -261,6 +281,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     const step = this.#step;
     return (
       step.kind === "busy" ||
+      (step.kind === "mods" && step.running) ||
       (step.kind === "send" && step.phase.kind === "uploading") ||
       (step.kind === "receive" && step.phase === "fetching")
     );
@@ -361,13 +382,49 @@ export class SaveDataOverlay extends Phaser.Scene {
 
   async #replace(file: SaveFile): Promise<void> {
     this.#set({ kind: "busy" }, NO_STATUS);
+    let missing: readonly SavedPack[];
     try {
-      await importSaveData(file);
+      missing = (await importSaveData(file)).missingPacks;
     } catch (error) {
       if (this.sys.isActive()) this.#set({ kind: "menu" }, importFailedStatusOf(error));
       return;
     }
-    location.reload();
+    if (missing.length === 0 || !this.sys.isActive()) {
+      location.reload();
+      return;
+    }
+    // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.
+    let index: PackIndex | null;
+    try {
+      index = (await loadCatalog()).index;
+    } catch {
+      index = null;
+    }
+    const plan = reinstallPlanOf(missing, index, CLIENT_VERSION, SUPPORTED_DSL_FEATURES);
+    if (!this.sys.isActive()) {
+      location.reload();
+      return;
+    }
+    this.#set(
+      { kind: "mods", ...plan, offline: index === null, outcomes: new Map(), running: false, ran: false },
+      NO_STATUS,
+    );
+  }
+
+  /** Reinstall missing mods: each one the catalog offers, in turn, through the Mod Store's install. Nothing is removed. */
+  async #reinstall(): Promise<void> {
+    const step = this.#step;
+    if (step.kind !== "mods" || step.running || step.ran || step.available.length === 0) return;
+    const outcomes = new Map<string, "installed" | "failed">();
+    this.#set({ ...step, running: true, outcomes }, NO_STATUS);
+    await reinstallPacks(step.available, {
+      store: sharedPackStore(),
+      onEach: (id, outcome) => {
+        outcomes.set(id, outcome);
+        if (this.sys.isActive()) this.#set({ ...step, running: true, outcomes: new Map(outcomes) }, NO_STATUS);
+      },
+    });
+    if (this.sys.isActive()) this.#set({ ...step, running: false, ran: true, outcomes }, NO_STATUS);
   }
 
   #clearTicker(): void {

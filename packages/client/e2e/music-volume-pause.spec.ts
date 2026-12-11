@@ -112,7 +112,7 @@ test("issue #243: Pause, and a music volume that is kept between launches", asyn
   const before = (await player(page, "volume"))!;
   await press(page, phone, centre((await player(page, "stopRect", "volume-up"))!));
   await waitFor(
-    async () => ((await player(page, "volume")) === Math.floor(before / 10) * 10 + 10 ? true : null),
+    async () => ((await player(page, "volume")) === nextMark(before) ? true : null),
     "+ steps the volume up",
     5_000,
   );

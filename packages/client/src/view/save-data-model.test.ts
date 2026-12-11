@@ -5,8 +5,10 @@ import {
   exportStatusOf,
   importFailedStatusOf,
   isCancelledShare,
+  modsInputOf,
   NO_STATUS,
   replaceConfirmOf,
+  type ModsStep,
 } from "./save-data-model.js";
 
 const FILE: SaveFile = {
@@ -54,5 +56,57 @@ describe("replace confirm", () => {
     expect(replaceConfirmOf(FILE, true).body).toContain(
       "Sync is on: your other devices keep their saves, and anything only there comes back here.",
     );
+  });
+});
+
+describe("modsInputOf (issue #1424)", () => {
+  const pack = (id: string) => ({ id, version: "1.0.0", name: `Pack ${id}`, kind: "hero", fromStore: true });
+  const step: ModsStep = {
+    kind: "mods",
+    available: [
+      { pack: pack("a"), entry: {} as never },
+      { pack: pack("b"), entry: {} as never },
+    ],
+    unavailable: [pack("c")],
+    offline: false,
+    outcomes: new Map(),
+    running: false,
+    ran: false,
+  };
+
+  test("lists the catalog's mods, then the ones it lacks, and offers Reinstall", () => {
+    const input = modsInputOf(step);
+    expect(input.rows.map((row) => [row.id, row.version, row.state])).toEqual([
+      ["a", "v1.0.0", "missing"],
+      ["b", "v1.0.0", "missing"],
+      ["c", "v1.0.0", "unavailable"],
+    ]);
+    expect(input.rows[2]!.stateLabel).toBe("Not in the Mod Store");
+    expect(input.reinstallLabel).toBe("Reinstall missing mods");
+    expect(input.note).toBeNull();
+    expect(input.busy).toBe(false);
+  });
+
+  test("while running it marks the one installing and counts; once run, Reinstall goes", () => {
+    const running = modsInputOf({ ...step, running: true, outcomes: new Map([["a", "failed"]]) });
+    expect(running.rows.map((row) => row.state)).toEqual(["failed", "installing", "unavailable"]);
+    expect(running.body).toBe("Installing 2 of 2…");
+    expect(running.busy).toBe(true);
+    const done = modsInputOf({
+      ...step,
+      ran: true,
+      outcomes: new Map([
+        ["a", "failed"],
+        ["b", "installed"],
+      ]),
+    });
+    expect(done.rows.map((row) => row.state)).toEqual(["failed", "installed", "unavailable"]);
+    expect(done.reinstallLabel).toBeNull();
+  });
+
+  test("offline: a note, and nothing to reinstall", () => {
+    const input = modsInputOf({ ...step, available: [], unavailable: [pack("a")], offline: true });
+    expect(input.note).toContain("couldn't be reached");
+    expect(input.reinstallLabel).toBeNull();
   });
 });

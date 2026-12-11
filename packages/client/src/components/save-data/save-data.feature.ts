@@ -22,4 +22,6 @@ export const SAVE_DATA_FEATURE = defineFeature<SaveDataEventDetail>(SAVE_DATA_EV
   "new-code": {},
   receive: {},
   "status-export": {},
+  reinstall: {},
+  done: {},
 });

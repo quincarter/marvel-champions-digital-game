@@ -57,4 +57,25 @@ describe("mc-save-data-page", () => {
     bar(el).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     expect(heard).toHaveBeenCalledWith({ type: "back" });
   });
+  it("shows the mods an import found missing", async () => {
+    const el = await mount();
+    el.model = {
+      ...el.model!,
+      status: null,
+      step: {
+        kind: "mods",
+        mods: {
+          title: "Mods missing",
+          body: "B",
+          note: null,
+          rows: [{ id: "x", name: "X", version: "v1.0.0", state: "missing", stateLabel: "In the Mod Store" }],
+          reinstallLabel: "Reinstall missing mods",
+          doneLabel: "Done",
+          busy: false,
+        },
+      },
+    };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-save-data-mods")).not.toBeNull();
+  });
 });

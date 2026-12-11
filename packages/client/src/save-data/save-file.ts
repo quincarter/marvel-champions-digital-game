@@ -10,11 +10,18 @@
  *    since it can't know what changed; an older one restores as-is and the storage class's own migrations
  *    (`migrateSaveMeta` and friends) upgrade its records on read, as they would for data that never left the device.
  *
+ * Fields added later without a version bump are optional, and an older build's parser drops them (it copies only what
+ * it knows), so a file with them still restores there: `platform` (where it was written, `platform-settings.ts`) and
+ * `packs` (the installed mods by id and version, `saved-packs.ts`; issue #1424). A change an older build would
+ * misread is what bumps `version`.
+ *
  * Nothing in here touches storage: `save-data.ts` does the reading and writing, so this stays pure and tested.
  */
 import { artLanguageNow } from "../art/art-source.js";
 import { listAnd, t, tPlural } from "../i18n/translate.js";
+import { isPlayPlatform, type PlayPlatform } from "../platform/play-platform.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
+import { parseSavedPacks, type SavedPack } from "./saved-packs.js";
 
 export const SAVE_FILE_FORMAT = "mc-save-data";
 export const SAVE_FILE_VERSION = 1;
@@ -34,6 +41,10 @@ export interface SaveFile {
   readonly appVersion: string;
   readonly databases: Readonly<Record<string, SavedDatabase>>;
   readonly localStorage: Readonly<Record<string, string>>;
+  /** The platform that wrote the file, when it knew; absent from a file written before the field. */
+  readonly platform?: PlayPlatform | null;
+  /** The mods installed where the file was written (never their bytes); absent from a file written before the field. */
+  readonly packs?: readonly SavedPack[];
 }
 
 export type ParseResult =
@@ -51,6 +62,8 @@ export interface SaveFileSummary {
   readonly unlocks: boolean;
   /** Whether it carries the player's settings (`mc-settings`). */
   readonly settings: boolean;
+  /** How many installed mods it lists (none, or a file written before it listed them, leaves it out of the line). */
+  readonly mods?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,7 +113,7 @@ export function parseSaveFile(text: string): ParseResult {
   if (!isRecord(raw) || raw.format !== SAVE_FILE_FORMAT) {
     return { ok: false, error: t("saveData.err.notSave") };
   }
-  const { version, exportedAt, appVersion, databases, localStorage } = raw;
+  const { version, exportedAt, appVersion, databases, localStorage, platform, packs } = raw;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
     return { ok: false, error: t("saveData.err.noVersion") };
   }
@@ -128,6 +141,7 @@ export function parseSaveFile(text: string): ParseResult {
     entries[key] = value;
   }
 
+  const listed = parseSavedPacks(packs);
   return {
     ok: true,
     file: {
@@ -137,6 +151,9 @@ export function parseSaveFile(text: string): ParseResult {
       appVersion: typeof appVersion === "string" ? appVersion : "unknown",
       databases: known,
       localStorage: entries,
+      // An unknown platform name (a newer build's) reads as unknown, never as an error.
+      ...(platform !== undefined ? { platform: isPlayPlatform(platform) ? platform : null } : {}),
+      ...(listed !== undefined ? { packs: listed } : {}),
     },
   };
 }
@@ -154,6 +171,7 @@ export function saveFileSummaryOf(file: SaveFile): SaveFileSummary {
     campaigns: countOf(file, "mc-campaigns", "campaigns"),
     unlocks: "mc-unlocks" in file.localStorage,
     settings: "mc-settings" in file.localStorage,
+    mods: file.packs?.length ?? 0,
   };
 }
 
@@ -165,6 +183,7 @@ export function describeSaveFileSummary(summary: SaveFileSummary, locale?: strin
     summary.campaigns ? tPlural("saveData.summary.campaigns", summary.campaigns) : null,
     summary.unlocks ? t("saveData.summary.unlocks") : null,
     summary.settings ? t("saveData.summary.settings") : null,
+    summary.mods ? tPlural("saveData.summary.mods", summary.mods) : null,
   ].filter((part): part is string => part !== null);
   const what =
     parts.length === 0

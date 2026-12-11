@@ -128,8 +128,11 @@ export function nowPlayingBanner(icon: Rect, screenWidth: number): Rect {
   return { x: gutter, y: icon.y + icon.height + 10, width: screenWidth - gutter * 2, height: 56 };
 }
 
-/** How far one press of the volume slider's − or + (or an arrow key) moves it, in percent. */
-export const MUSIC_VOLUME_STEP = 10;
+/**
+ * The marks the volume slider's − and + (or an arrow key) land on, in percent: every 5 up to 50, where most of the
+ * useful range is (#1424), then every 10.
+ */
+export const MUSIC_VOLUME_MARKS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100];
 
 /** The music's playback gain for a volume setting (`Settings.musicVolume`, 0–100 percent of `full`). */
 export function musicGainOf(volume: number, full: number): number {
@@ -142,9 +145,12 @@ export function volumeAtTrack(x: number, track: { readonly x: number; readonly w
   return clampMusicVolume(((x - track.x) / track.width) * MUSIC_VOLUME_MAX);
 }
 
-/** One step of the volume down (`-1`) or up (`1`), landing on the step marks: 47 steps up to 50, not 57. */
+/**
+ * One step of the volume down (`-1`) or up (`1`), landing on the next mark (`MUSIC_VOLUME_MARKS`): 47 steps up to 50,
+ * not 52. A stored volume between marks is never changed until a step moves it.
+ */
 export function steppedVolume(volume: number, direction: -1 | 1): number {
-  const marks = clampMusicVolume(volume) / MUSIC_VOLUME_STEP;
-  const next = direction > 0 ? Math.floor(marks) + 1 : Math.ceil(marks) - 1;
-  return clampMusicVolume(next * MUSIC_VOLUME_STEP);
+  const current = clampMusicVolume(volume);
+  if (direction > 0) return MUSIC_VOLUME_MARKS.find((mark) => mark > current) ?? MUSIC_VOLUME_MAX;
+  return [...MUSIC_VOLUME_MARKS].reverse().find((mark) => mark < current) ?? 0;
 }

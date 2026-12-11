@@ -21,7 +21,11 @@ export type SaveDataEventDetail =
   /** Receive's button, or Enter in the code field. */
   | { readonly type: "receive" }
   /** The status line's Export button. */
-  | { readonly type: "status-export" };
+  | { readonly type: "status-export" }
+  /** "Reinstall missing mods" after an import that lists mods this device lacks. */
+  | { readonly type: "reinstall" }
+  /** "Done" after such an import: the page reloads into the imported data. */
+  | { readonly type: "done" };
 
 export function saveDataEvent(detail: SaveDataEventDetail): CustomEvent<SaveDataEventDetail> {
   return new CustomEvent<SaveDataEventDetail>(SAVE_DATA_EVENT, { detail, bubbles: true, composed: true });
@@ -96,11 +100,39 @@ export interface SaveDataStatusInput {
   readonly exportLabel: string | null;
 }
 
+/** Where one missing mod stands: in the catalog, not in it, or how its reinstall went. */
+export type SaveDataModState = "missing" | "unavailable" | "installing" | "installed" | "failed";
+
+export interface SaveDataModRow {
+  readonly id: string;
+  readonly name: string;
+  /** "v1.2.0", the version the file listed. */
+  readonly version: string;
+  readonly state: SaveDataModState;
+  /** The state in words (never colour alone). */
+  readonly stateLabel: string;
+}
+
+/** After an import whose file lists mods this device lacks: the list, Reinstall (while any can be) and Done. */
+export interface SaveDataModsInput {
+  readonly title: string;
+  readonly body: string;
+  /** The catalog could not be reached, in words; or null. */
+  readonly note: string | null;
+  readonly rows: readonly SaveDataModRow[];
+  /** "Reinstall missing mods", or null when nothing can be reinstalled (or it already ran). */
+  readonly reinstallLabel: string | null;
+  readonly doneLabel: string;
+  /** A reinstall is running: both buttons are dimmed and do nothing. */
+  readonly busy: boolean;
+}
+
 export type SaveDataStepInput =
   | { readonly kind: "menu"; readonly actions: SaveDataActionsInput }
   | { readonly kind: "confirm"; readonly confirm: SaveDataConfirmInput }
   | { readonly kind: "send"; readonly send: SaveDataSendInput }
   | { readonly kind: "receive"; readonly receive: SaveDataReceiveInput }
+  | { readonly kind: "mods"; readonly mods: SaveDataModsInput }
   | { readonly kind: "busy" };
 
 export interface SaveDataPageModel {

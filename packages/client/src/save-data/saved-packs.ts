@@ -1,0 +1,76 @@
+/**
+ * The installed mods a save-data file lists (issue #1424 §2). A pack's bytes stay out of the file (they live in the
+ * `mc-packs` database, `packs/pack-store.ts`, and can run to many megabytes); the file names each one instead, so an
+ * import on another device can say which are missing there and reinstall them from the Mod Store's catalog through
+ * the store's own install (`mod-reinstall.ts`). Nothing here ever removes a pack.
+ */
+import { IdbPackStore, type InstalledPack } from "../packs/pack-store.js";
+
+/** One installed pack, as a file lists it. */
+export interface SavedPack {
+  readonly id: string;
+  readonly version: string;
+  /** The pack's name, for the player. */
+  readonly name: string;
+  readonly kind: string;
+  /** It was installed from the Mod Store's catalog (its zip checksum was checked), not sideloaded. */
+  readonly fromStore: boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export function savedPackOf(pack: InstalledPack): SavedPack {
+  return {
+    id: pack.id,
+    version: pack.version,
+    name: pack.manifest.name,
+    kind: pack.manifest.kind,
+    fromStore: pack.source !== undefined,
+  };
+}
+
+/** The installed packs as a file lists them, by id. */
+export function savedPacksOf(installed: readonly InstalledPack[]): SavedPack[] {
+  return installed.map(savedPackOf).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Reads the installed packs from `factory`'s `mc-packs` database and lists them; an unreadable store lists none. */
+export async function readSavedPacks(factory: IDBFactory): Promise<SavedPack[]> {
+  const store = new IdbPackStore({ factory });
+  try {
+    return savedPacksOf(await store.list());
+  } catch {
+    return [];
+  } finally {
+    await store.close().catch(() => undefined);
+  }
+}
+
+/**
+ * A file's `packs` list, checked: an entry without a string id and version is dropped, not refused, so a hand-edited
+ * list never stops the rest of a restore. Undefined when the file has no list (one written before it did).
+ */
+export function parseSavedPacks(raw: unknown): SavedPack[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: SavedPack[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.version !== "string" || item.id === "") continue;
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push({
+      id: item.id,
+      version: item.version,
+      name: typeof item.name === "string" && item.name !== "" ? item.name : item.id,
+      kind: typeof item.kind === "string" ? item.kind : "",
+      fromStore: item.fromStore === true,
+    });
+  }
+  return out;
+}
+
+/** The file's packs this device has no version of (an older or newer one installed counts as there). */
+export function missingPacksOf(listed: readonly SavedPack[], installedIds: ReadonlySet<string>): SavedPack[] {
+  return listed.filter((pack) => !installedIds.has(pack.id));
+}
