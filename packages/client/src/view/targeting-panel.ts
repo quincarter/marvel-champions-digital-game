@@ -21,6 +21,7 @@ import {
   preview,
   remainingHitPoints,
   type BlockedTarget,
+  type BoostedPowerPreview,
   type ChoiceExclusion,
   type Command,
   type EngineDeps,
@@ -295,9 +296,27 @@ export function outcomeLines(
     for (const line of counterOutcome(counter, result.events, breakPoint?.(id) ?? null))
       lines.push(prefix ? `${prefix}: ${line}` : line);
   }
+  // A villainous attacker's or thwarter's facedown boost card (issue #1414): what it adds stays hidden until the power
+  // resolves, so the stat powering the use is shown with "+ ?" for it, as the defend prompt does for an enemy's. It is
+  // the power's stat, not its outcome (a tough status, a Boost ability or a later effect can still change that), so
+  // the plain caveat stays below it.
+  const boosted = result.stop.kind === "hiddenInformation" ? result.boostedPower : undefined;
+  if (boosted) lines.push(...boostedPowerLines(boosted));
   const caveat = stopCaveat(result.stop);
   if (caveat) lines.push(caveat);
   return lines;
+}
+
+/** "ATK 1 + ? for this attack." and what the "?" stands for: the facedown cards still to turn up and all they add. */
+function boostedPowerLines(boosted: BoostedPowerPreview): readonly string[] {
+  const stat = boosted.stat === "atk" ? "ATK" : "THW";
+  const extra = boosted.extraDamage ? `, then ${boosted.extraDamage} additional damage` : "";
+  const power = `${stat} ${boosted.value} + ? for this ${boosted.power}${extra}.`;
+  const cards =
+    boosted.facedownBoostCards === 1
+      ? "? = what a facedown boost card adds: its icons, any Boost ability, amplify."
+      : `? = what ${boosted.facedownBoostCards} facedown boost cards add: their icons, any Boost abilities, amplify.`;
+  return [power, cards];
 }
 
 /**

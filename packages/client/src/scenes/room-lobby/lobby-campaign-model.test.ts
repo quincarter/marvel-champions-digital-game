@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCtx } from "./lobby-buttons.js";
 import { setCampaignCopyTooLarge } from "../../campaign/room-binding.js";
-import { campaignBannerModel } from "./lobby-campaign-model.js";
+import { betweenHoldersOf, campaignBannerModel, seatHoldingUp } from "./lobby-campaign-model.js";
 
 const CAMPAIGN = { runId: "run-1", campaignId: "box", name: "Mutants", issue: "Rise", heroes: ["Storm", "Cyclops"] };
 
@@ -64,5 +64,39 @@ describe("the campaign banner", () => {
     const c = ctx({ host: false, copy: true });
     (c.st.room as { campaignCopy: { runId: string } }).campaignCopy.runId = "other";
     expect(campaignBannerModel(c)!.buttons).toEqual([]);
+  });
+});
+
+describe("who is holding the between-scenarios step up", () => {
+  const between = (step: string, away: number[], runId = "run-1") => ({
+    runId,
+    step,
+    seats: [1, 2, 3].map((n) => ({ seatNumber: n, status: away.includes(n) ? "away" : "deciding" })),
+  });
+  const withBetween = (value: unknown): ModelCtx => {
+    const c = ctx({ host: false });
+    (c.st.room as { campaignBetween?: unknown }).campaignBetween = value;
+    return c;
+  };
+
+  it("names the seats whose holder is away, on the seat rows and the banner", () => {
+    const c = withBetween(between("aftermath", [2, 3]));
+    expect(betweenHoldersOf(c)).toEqual([2, 3]);
+    expect(seatHoldingUp(c, "h1")).toBeNull();
+    expect(seatHoldingUp(c, "h2")).toBe("Holding up the between-scenarios step");
+    expect(campaignBannerModel(c)!.holdingUp).toBe("Waiting on Cyclops, Seat 3 between scenarios.");
+  });
+
+  it("says nothing before the host publishes, once the steps are done, or for another run", () => {
+    for (const value of [undefined, null, between("done", [2]), between("aftermath", [2], "other")]) {
+      const c = withBetween(value);
+      expect(betweenHoldersOf(c)).toEqual([]);
+      expect(seatHoldingUp(c, "h2")).toBeNull();
+      expect(campaignBannerModel(c)!.holdingUp).toBeNull();
+    }
+  });
+
+  it("ignores a seat id that is not a campaign seat", () => {
+    expect(seatHoldingUp(withBetween(between("aftermath", [1])), "s1")).toBeNull();
   });
 });

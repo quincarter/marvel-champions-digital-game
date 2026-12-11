@@ -29,6 +29,9 @@ export interface PauseContext {
   /** The status line in this mode's own words (the phone's full line, the wide menu's shorter one). */
   readonly status: string;
   readonly blindLines: readonly string[];
+  /** A room game's connection line ("Ping 42 ms · Good") and the others' pings (#1419); empty outside one. */
+  readonly roomConnection: string;
+  readonly roomPeople: readonly string[];
   readonly adjusted: boolean;
   /** This device plays a room's game from a seat: Concede leaves the seat, Save & quit leaves. */
   readonly seatGame: boolean;

@@ -128,6 +128,8 @@ export interface LobbyHeaderModel {
   readonly listed: LobbyButtonModel | null;
   /** The connection line ("Reconnecting..."), or null. */
   readonly connection: string | null;
+  /** This device's ping ("Ping 42 ms · Good", or "Last ping 42 ms" while reconnecting), or null (#1419). */
+  readonly ping: string | null;
   /** The keyboard is up over the Chat tab: the strip gives way. */
   readonly hidden: boolean;
 }
@@ -205,6 +207,8 @@ export interface LobbySeatRowModel {
   /** Who holds it: the words, a filled dot while connected, hollow otherwise. */
   readonly holder: { readonly text: string; readonly held: boolean; readonly connected: boolean };
   readonly requestedByMe: string | null;
+  /** "Holding up the between-scenarios step" on a campaign seat whose holder is away at a question; null otherwise. */
+  readonly holdingUp?: string | null;
   /** "Different build", boxed. */
   readonly mismatch: string | null;
   readonly action: LobbyButtonModel | null;
@@ -238,6 +242,10 @@ export interface LobbyPersonModel {
   readonly platform: string | null;
   /** "Seat 1, Seat 2 · Different build". */
   readonly more: string | null;
+  /** Their ping in words, "42 ms · Good" (#1419), or null until they report one. */
+  readonly ping: string | null;
+  /** The ping's band, for a styling hook only: `ping` already says it in words. */
+  readonly pingQuality: "good" | "fair" | "poor" | null;
   /** The one-line form the Epic and Competitive panels show: "Ana (you) · Host · Seat 1". */
   readonly line: string;
 }
@@ -261,6 +269,8 @@ export interface LobbyCampaignModel {
   readonly heroes: string;
   /** A line under the buttons (the log is too large to share), or null. */
   readonly note?: string | null;
+  /** "Waiting on Storm between scenarios." while a hero's player is away at a between-scenarios question; null otherwise. */
+  readonly holdingUp?: string | null;
   /** The campaign log (when the room holds a copy) and, for the host, Stop the campaign. */
   readonly buttons: readonly LobbyButtonModel[];
 }

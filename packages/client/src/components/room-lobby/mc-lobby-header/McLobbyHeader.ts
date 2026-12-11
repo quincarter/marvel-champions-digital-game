@@ -58,6 +58,7 @@ export class McLobbyHeader extends LitElement {
         <span class="code" data-key="room-code">${m.code}</span>
         <mc-lobby-button class="copy" .model=${m.copy}></mc-lobby-button>
         ${m.listed ? html`<mc-lobby-button class="listed" .model=${m.listed}></mc-lobby-button>` : nothing}
+        ${m.ping ? html`<span class="ping" data-key="ping">${m.ping}</span>` : nothing}
         ${m.connection ? html`<span class="connection">${m.connection}</span>` : nothing}
       </div>`;
   }

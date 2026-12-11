@@ -9,6 +9,11 @@ export interface ProgressRequest {
   readonly id: number;
   readonly inputs: ProgressInputs;
   readonly saves: ProgressSaves;
+  /**
+   * The raw text of every `mc-retained-progress:<id>` key (`retained-progress.ts`; the worker has no `localStorage`): the
+   * worker parses them and adds the kept rows of games removed from history to `saves`.
+   */
+  readonly retained?: readonly string[] | null;
 }
 
 export interface ProgressReply {
@@ -75,7 +80,11 @@ export function resetProgressWorkerForTests(): void {
 }
 
 /** The progress result computed in the worker, or null when the main thread should compute it itself. */
-export function progressOffMain(inputs: ProgressInputs, saves: ProgressSaves): Promise<ProgressResult | null> {
+export function progressOffMain(
+  inputs: ProgressInputs,
+  saves: ProgressSaves,
+  retained: readonly string[] | null = null,
+): Promise<ProgressResult | null> {
   const computer = progressWorker();
   if (!computer) return Promise.resolve(null);
   const id = nextId++;
@@ -102,7 +111,7 @@ export function progressOffMain(inputs: ProgressInputs, saves: ProgressSaves): P
       resolve(result);
     });
     try {
-      computer.postMessage({ id, inputs, saves } satisfies ProgressRequest);
+      computer.postMessage({ id, inputs, saves, retained } satisfies ProgressRequest);
     } catch {
       // Something in the saves that can't be cloned: compute here instead.
       clearTimeout(timer);

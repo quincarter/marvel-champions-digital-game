@@ -27,6 +27,7 @@ import "../views/past-games/mc-past-games-route/mc-past-games-route.js";
 import "../views/player-stats/mc-player-stats-route/mc-player-stats-route.js";
 import "../views/rewind/mc-rewind-route/mc-rewind-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
+import "../views/campaign-between/mc-campaign-between-route/mc-campaign-between-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/roster/mc-roster-route/mc-roster-route.js";
 import "../views/run/mc-run-route/mc-run-route.js";
@@ -131,6 +132,7 @@ export function installRouting(
       ["online", () => html`<mc-online-route></mc-online-route>`],
       ["room-lobby", () => html`<mc-room-lobby-route></mc-room-lobby-route>`],
       ["room-decks", () => html`<mc-room-deck-picker-route></mc-room-deck-picker-route>`],
+      ["room-between", () => html`<mc-campaign-between-route></mc-campaign-between-route>`],
       ["scenario", () => html`<mc-scenario-select-route></mc-scenario-select-route>`],
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
       ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],

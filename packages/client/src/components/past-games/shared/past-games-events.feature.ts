@@ -16,6 +16,20 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   close: {},
   action: {
     id: ["string"],
-    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["share", "export", "log", "watch"]),
+    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["share", "export", "remove", "log", "watch"]),
   },
+  "remove-open": {},
+  "remove-toggle": {
+    group: oneOfAt<PastGamesEventDetail, "remove-toggle", "group">()(["platform", "device"]),
+    value: ["string"],
+  },
+  "remove-day": {
+    edge: oneOfAt<PastGamesEventDetail, "remove-day", "edge">()(["from", "to"]),
+    day: ["string"],
+  },
+  "remove-older": {
+    days: ["number"],
+  },
+  "remove-confirm": {},
+  "remove-cancel": {},
 });

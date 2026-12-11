@@ -46,6 +46,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.account]: () => import("./account.js").then((m) => m.AccountScene),
   [SCENES.online]: () => import("./online.js").then((m) => m.OnlineScene),
   [SCENES.roomLobby]: () => import("./room-lobby.js").then((m) => m.RoomLobbyScene),
+  [SCENES.campaignBetween]: () => import("./campaign-between.js").then((m) => m.CampaignBetweenScene),
   [SCENES.roomDeckPicker]: () => import("./room-deck-picker.js").then((m) => m.RoomDeckPickerScene),
   [SCENES.pastGames]: () => import("./past-games.js").then((m) => m.PastGamesScene),
   [SCENES.playerStats]: () => import("./player-stats.js").then((m) => m.PlayerStatsScene),

@@ -18,9 +18,21 @@ const PEOPLE: LobbyPeopleModel = {
       device: "Desk PC",
       platform: "windows",
       more: "Seat 1 · Different build",
+      ping: "42 ms · Good",
+      pingQuality: "good",
       line: "Ana (you) · Host · Seat 1",
     },
-    { id: "p2", name: "Ben", role: "WATCHER", device: null, platform: null, more: null, line: "Ben · Watcher" },
+    {
+      id: "p2",
+      name: "Ben",
+      role: "WATCHER",
+      device: null,
+      platform: null,
+      more: null,
+      ping: null,
+      pingQuality: null,
+      line: "Ben · Watcher",
+    },
   ],
 };
 
@@ -44,6 +56,9 @@ describe("mc-lobby-people", () => {
     expect(ana!.querySelector(".more")?.textContent).toBe("Seat 1 · Different build");
     expect(ben!.querySelector(".device")).toBeNull();
     expect(ben!.querySelector(".more")).toBeNull();
+    expect(ana!.querySelector(".ping")?.textContent).toContain("42 ms · Good");
+    expect(ana!.querySelector(".ping")?.getAttribute("data-quality")).toBe("good");
+    expect(ben!.querySelector(".ping")).toBeNull();
   });
 
   it("draws one line each when compact", async () => {

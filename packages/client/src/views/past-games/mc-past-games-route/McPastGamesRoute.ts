@@ -6,6 +6,8 @@ import type { McPastGamesPage } from "../mc-past-games-page/McPastGamesPage.js";
 import { refreshPackArt } from "../../../art/pack-art.js";
 import type { PastGamesEventDetail } from "../../../components/past-games/shared/past-games-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
+import { forgetDeckInsights } from "../../../progression/card-play.js";
+import { refreshUnlocks } from "../../../progression/progression.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
@@ -24,6 +26,9 @@ import { HOVER_LARGE_ATTRIBUTE, setHoverSource } from "../../../services/hover/h
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
+import { settledGameIdsOf } from "../../../campaign/unfolded-game.js";
+import { IdbCampaignStorage } from "../../../engine/idb-campaign-storage.js";
+import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { PastGamesState, PastGamesStore } from "../../../shared/stores/past-games.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { DrawWaiters } from "../../../view/draw-waiters.js";
@@ -134,6 +139,28 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
       afterDraw: () => draws.next(() => visit.alive),
       page: () => this.#page(),
       later: (fn, ms) => void visit.setTimeout(fn, ms),
+      saves: {
+        delete: async (ids) => {
+          const deleted = await appSession().store.deleteSaves(ids);
+          // Stats read the saves each time they open; the kept per-card insights are read again now. Progress is
+          // refreshed too, though the store kept what the games earned (`progression/retained-progress.ts`), so it holds.
+          forgetDeckInsights();
+          void refreshUnlocks().catch(() => false);
+          return deleted;
+        },
+        list: () => appSession().store.listSaves(),
+        folded: async () => {
+          // Read straight from the store (the service's own load opens a run's packs as a side effect).
+          const storage = new IdbCampaignStorage();
+          const records: CampaignRecord[] = [];
+          for (const summary of await storage.list()) {
+            const record = await storage.load(summary.id);
+            if (record) records.push(record);
+          }
+          // The same reading as the engine core's delete (`settledGameIdsOf`), so what is offered is what goes.
+          return settledGameIdsOf(records, await appSession().store.listSaves());
+        },
+      },
     });
     this.#flow = flow;
     this.#leases = new PictureLeases();
@@ -240,6 +267,7 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
         page,
         st.rows.map((row) => row.id),
         st.popupOpen,
+        st.removal !== null,
       );
       this.#stops = stops;
       this.#handlers = pastGamesFocusHandlers(stops.order, { host, flow });

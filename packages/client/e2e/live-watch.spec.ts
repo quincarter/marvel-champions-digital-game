@@ -124,8 +124,9 @@ test("the board follows the host, the log reads LIVE, and Go live returns to the
     await openWatch(page, live.id);
     await reachBoard(page);
 
-    // A watcher is a plain member of the room: hello without a token, and nothing else goes out.
-    const mine = room.sent.filter((m) => !m.host);
+    // A watcher is a plain member of the room: hello without a token, and nothing else goes out but the keepalive's
+    // ping report (#1419).
+    const mine = room.sent.filter((m) => !m.host && m.kind !== "latency");
     expect(mine.map((m) => m.kind)).toEqual(["hello"]);
     expect(mine[0]).not.toHaveProperty("token");
 

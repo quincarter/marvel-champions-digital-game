@@ -27,4 +27,14 @@ export const AFTERMATH_FEATURE = defineFeature<AftermathEvent>(AFTERMATH_EVENT, 
   },
   retry: {},
   back: {},
+  "room-answer": {
+    seat: ["number"],
+  },
+  "room-hand": {
+    seat: ["number"],
+  },
+  "room-give": {
+    seat: ["number"],
+    participant: ["string"],
+  },
 });

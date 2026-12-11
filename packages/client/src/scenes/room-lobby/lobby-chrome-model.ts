@@ -9,7 +9,14 @@ import type {
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t } from "../../i18n/translate.js";
 import { activityDots, hostActivityWords } from "../../view/room-host-activity.js";
-import { codeShown, connectionWords, participantRows, wordsText, chatOn } from "../../view/room-lobby-model.js";
+import {
+  codeShown,
+  connectionWords,
+  myPingText,
+  participantRows,
+  wordsText,
+  chatOn,
+} from "../../view/room-lobby-model.js";
 import { appSession } from "../../session.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import type { LobbyTable } from "./lobby-table.js";
@@ -57,6 +64,7 @@ export function headerModel(
           )
         : null,
     connection: connection ? wordsText(connection) : null,
+    ping: myPingText(room),
     hidden,
   };
 }

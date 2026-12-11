@@ -35,6 +35,60 @@ function ok(result: SyncRunResult) {
   return result;
 }
 
+describe("pull-only runs (a join's replace before it commits)", () => {
+  test("pull the space's records and send nothing; the next ordinary run pushes what was held back", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    a.local.setDeck("d1", "Deck", 5);
+    ok(await a.sync());
+    const local = new FakeLocal();
+    const state = new FakeState();
+    let pullOnly = true;
+    const b = new SyncEngine({
+      credentials: creds,
+      api: server.api,
+      local,
+      state,
+      now: () => clock,
+      resolveConflict: async () => "keep-both",
+      pullOnly: () => pullOnly,
+    });
+    local.setDeck("d2", "Kept", 6);
+    const batches = server.calls.batch;
+    const cursor = server.cursor;
+    const held = ok(await b.sync());
+    expect(held).toMatchObject({ applied: 1, pushed: 0, batches: 0 });
+    expect(server.calls.batch).toBe(batches);
+    expect(server.cursor).toBe(cursor);
+    expect(local.values.has("db:mc-decks:decks:d1")).toBe(true);
+    // A record still to push holds the cursor, so the next run sees the space's records again.
+    expect(state.metaValue.cursor).toBe(0);
+    expect(state.metaValue.spaceId).toBe(creds.spaceId);
+    pullOnly = false;
+    expect(ok(await b.sync())).toMatchObject({ pushed: 1, applied: 0 });
+    expect(server.liveCount()).toBe(2);
+  });
+
+  test("with nothing to push, the cursor moves on as usual", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    a.local.setDeck("d1", "Deck", 5);
+    ok(await a.sync());
+    const state = new FakeState();
+    const b = new SyncEngine({
+      credentials: creds,
+      api: server.api,
+      local: new FakeLocal(),
+      state,
+      now: () => clock,
+      resolveConflict: async () => "keep-both",
+      pullOnly: () => true,
+    });
+    ok(await b.sync());
+    expect(state.metaValue.cursor).toBe(server.cursor);
+  });
+});
+
 describe("plain records", () => {
   test("the first device pushes, the second pulls", async () => {
     const server = new FakeServer();

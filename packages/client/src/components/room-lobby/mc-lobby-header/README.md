@@ -1,7 +1,7 @@
 # mc-lobby-header
 
 The room lobby's top bar (`mc-top-bar`: Leave with its glyph, the title, the player's role) and the ink code strip under it:
-the room code, Copy link, the host's Live now toggle when the strip has room, and the connection line.
+the room code, Copy link, the host's Live now toggle when the strip has room, the ping line (`model.ping`, small text under the code, nothing when null) and the connection line.
 
 | Property  | Type               | Notes                        |
 | --------- | ------------------ | ---------------------------- |

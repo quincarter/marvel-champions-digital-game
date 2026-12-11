@@ -14,6 +14,50 @@ const h = vi.hoisted(() => ({
   stages: [] as { settling: boolean; skips: number; shown: unknown[]; destroyed: number }[],
   workers: [] as { destroyed: number }[],
   searches: [] as { closed: number; queries: string[] }[],
+  /** The room the run is bound to, if any: its starter and the host's controls. */
+  room: null as null | {
+    pending: Record<string, unknown> | null;
+    between: Record<string, unknown>;
+    calls: unknown[][];
+    listeners: (() => void)[];
+    verdict: { ok: boolean; refused?: string; reason?: string };
+  },
+}));
+
+vi.mock("../../../campaign/room-binding.js", () => ({
+  roomBoundRunId: () => (h.room ? "run-1" : null),
+  betweenHostStarter: () => (h.room ? () => () => undefined : null),
+  betweenHostControls: () => {
+    const room = h.room;
+    if (!room) return null;
+    return {
+      state: () => room.between,
+      hostId: () => "p-1",
+      propose: (...args: unknown[]) => (room.calls.push(["propose", ...args]), room.verdict),
+      lock: async (...args: unknown[]) => (room.calls.push(["lock", ...args]), room.verdict),
+      submitAsHost: async (...args: unknown[]) => (room.calls.push(["submitAsHost", ...args]), room.verdict),
+      candidates: () => [{ id: "p-9", name: "Zed" }],
+      handTo: (...args: unknown[]) => void room.calls.push(["handTo", ...args]),
+      onChange: (listener: () => void) => {
+        room.listeners.push(listener);
+        return () => undefined;
+      },
+    };
+  },
+}));
+vi.mock("./room-model.js", () => ({
+  aftermathRoomViewOf: (input: {
+    pending: { chooser: string } | null;
+    pendingKey: string | null;
+    answering: number | null;
+    refusal: string | null;
+  }) => ({
+    model: null,
+    waiting: {},
+    refusal: input.refusal,
+    bar: input.answering === null ? {} : { answer: input.answering },
+    lockKey: input.pending?.chooser === "group" ? input.pendingKey : null,
+  }),
 }));
 
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: false } }) }));
@@ -72,6 +116,9 @@ vi.mock("./flow.js", () => ({
     loaded = 0;
     constructor(public state: Record<string, unknown>) {
       h.flows.push(this);
+    }
+    betweenSession() {
+      return { view: () => ({ step: "aftermath", pending: h.room?.pending ?? null, record: null }) };
     }
     load(): Promise<void> {
       this.loaded++;
@@ -134,6 +181,7 @@ afterEach(() => {
   h.stages.length = 0;
   h.workers.length = 0;
   h.searches.length = 0;
+  h.room = null;
 });
 
 const flush = async (): Promise<void> => {
@@ -203,6 +251,106 @@ function open() {
     state: flow.state as Record<string, any>,
   };
 }
+
+const roomOf = (pending: Record<string, unknown> | null) => {
+  const room = {
+    pending,
+    between: {
+      step: "aftermath",
+      prompts: [{ seatNumber: 2, seat: "h2", key: "k2", picked: null }],
+      seats: [
+        { seatNumber: 1, holder: "p-1" },
+        { seatNumber: 2, holder: null },
+      ],
+    },
+    calls: [] as unknown[][],
+    listeners: [] as (() => void)[],
+    verdict: { ok: true } as { ok: boolean; refused?: string; reason?: string },
+  };
+  h.room = room;
+  return room;
+};
+
+describe("the Aftermath screen in an online campaign's host", () => {
+  it("keeps the host's own pick local, ignores a guest's column and confirms one hero at a time", () => {
+    roomOf({ chooser: "eachSeat", seatNumber: 1, instructionId: "i", slot: "s" });
+    const { say, flow, state } = open();
+    state.phase = "group";
+    say({ type: "pick", seat: 1, cardId: "c1" });
+    say({ type: "pick", seat: 2, cardId: "c2" });
+    say({ type: "commit" });
+    expect(flow.calls).toEqual([["pick", 1, "c1"], ["confirmSeat"]]);
+  });
+
+  it("answers for an away hero: the pick is local, the bar confirms it through the driver, and a second press waits", async () => {
+    const room = roomOf({ chooser: "eachSeat", seatNumber: 2, instructionId: "i", slot: "s" });
+    const { say, flow, state } = open();
+    state.phase = "group";
+    say({ type: "pick", seat: 2, cardId: "c1" });
+    expect(flow.calls).toEqual([]);
+    say({ type: "room-answer", seat: 2 });
+    say({ type: "pick", seat: 2, cardId: "c2" });
+    expect(flow.calls).toEqual([["pick", 2, "c2"]]);
+    state.group = { decisions: { 2: { kind: "picked", cardId: "c2" } } };
+    say({ type: "commit" });
+    say({ type: "commit" });
+    await flush();
+    expect(room.calls).toEqual([["submitAsHost", { kind: "campaign-answer", seat: "h2", key: "k2", picked: ["c2"] }]]);
+    // Answered: back to ignoring that column.
+    say({ type: "pick", seat: 2, cardId: "c3" });
+    expect(flow.calls).toHaveLength(1);
+  });
+
+  it("words a refusal from its reason code, never the driver's own text", async () => {
+    const room = roomOf({ chooser: "group", seatNumber: null, instructionId: "i", slot: "s" });
+    room.verdict = { ok: false, refused: "stale", reason: "Internal detail" };
+    const { say, state, paint } = open();
+    state.phase = "group";
+    say({ type: "pick", seat: 1, cardId: "c1" });
+    const model = paint() as unknown as { room: { refusal: string } };
+    expect(model.room.refusal).toBe("That was out of date, and the page now shows the latest.");
+  });
+
+  it("proposes the host's pick for a group question and locks it from the bar", async () => {
+    const room = roomOf({ chooser: "group", seatNumber: null, instructionId: "i", slot: "s" });
+    const { say, flow, state } = open();
+    state.phase = "group";
+    say({ type: "pick", seat: 1, cardId: "c1" });
+    say({ type: "decline", seat: 1 });
+    await flush();
+    expect(flow.calls).toEqual([
+      ["pick", 1, "c1"],
+      ["pick", 1, null],
+    ]);
+    expect(room.calls.map((call) => call[0])).toEqual(["propose", "propose"]);
+    expect(room.calls[0]![2]).toEqual(["c1"]);
+    expect(room.calls[1]![2]).toEqual([]);
+    say({ type: "commit" });
+    await flush();
+    expect(room.calls.at(-1)![0]).toBe("lock");
+    expect(flow.calls.at(-1)).toEqual(["pick", 1, null]);
+  });
+
+  it("hands a hero on through the room's own hand-over and redraws when the room changes", async () => {
+    const room = roomOf({ chooser: "eachSeat", seatNumber: 2, instructionId: "i", slot: "s" });
+    const { say, redraw } = open();
+    say({ type: "room-hand", seat: 2 });
+    say({ type: "room-give", seat: 2, participant: "p-9" });
+    expect(room.calls).toEqual([["handTo", 2, "p-9"]]);
+    const before = redraw.mock.calls.length;
+    room.listeners[0]!();
+    await flush();
+    expect(redraw.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("an offline visit has no room controls: picks and the batch commit go straight to the flow", () => {
+    const { say, flow } = open();
+    say({ type: "room-answer", seat: 1 });
+    say({ type: "pick", seat: 2, cardId: "c1" });
+    say({ type: "commit" });
+    expect(flow.calls).toEqual([["pick", 2, "c1"], ["commit"]]);
+  });
+});
 
 describe("the Aftermath screen", () => {
   it("folds the finished game as the visit opens and paints the page at its own size", () => {

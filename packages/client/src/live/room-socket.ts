@@ -6,10 +6,21 @@
  * The socket says hello as soon as it opens and reports "connected" once the room's `welcome` arrives (only then may
  * game messages go out). A dropped socket reconnects with capped exponential backoff and jitter, until `close()` or
  * until the room says it is `closed`. A message of a channel or kind this build does not know is ignored.
+ *
+ * Keepalive (#1419): once a room that lists `ping` welcomes it, the socket sends a plain `ping` frame at once and every
+ * `ROOM_PING_INTERVAL_MS`, times the `pong` (the median of the last three, so one slow answer does not swing it), hands
+ * it to `onLatency`, and reports it to the room when it changed enough. An unanswered ping with nothing at all heard for
+ * two intervals (the Live now socket's rule) means a half-open socket: it is dropped and reconnects like any other drop.
+ * A tick that runs late (a page or worker that was frozen or busy) only pings again: the answer may be queued behind it.
  */
 import {
   ROOM_ID_PATTERN,
+  ROOM_PING,
+  ROOM_PING_INTERVAL_MS,
+  ROOM_PONG,
   ROOM_PROTOCOL_VERSION,
+  MAX_PING_MS,
+  latencyWorthReporting,
   ROOM_TOKEN_PATTERN,
   TABLE_ID_PATTERN,
   type ClientMessage,
@@ -52,13 +63,19 @@ export interface RoomSocketDeps {
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
   readonly random: () => number;
+  /** A monotonic clock in milliseconds for timing the keepalive; `performance.now` when absent. */
+  readonly now?: () => number;
 }
+
+/** How many keepalive answers the reported ping is the median of. */
+export const PING_SAMPLES = 3;
 
 export const defaultSocketDeps = (): RoomSocketDeps => ({
   WebSocket: globalThis.WebSocket as unknown as WebSocketConstructor,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
+  now: () => performance.now(),
 });
 
 /** `https://host` becomes `wss://host/room/<id>/ws` (and `http` becomes `ws`, for `wrangler dev`). */
@@ -101,6 +118,11 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "villain-cursor",
     "table-plan",
     "campaign-copy",
+    "campaign-between",
+    "campaign-answer",
+    "campaign-edit",
+    "campaign-mark",
+    "campaign-result",
   ]),
   pod: new Set(["event", "inbound", "state"]),
   game: new Set([
@@ -164,6 +186,8 @@ export interface RoomSocketOptions {
    * welcome): no reconnect follows, and the caller makes a new room.
    */
   readonly onGone?: () => void;
+  /** A new keepalive measurement (#1419): the round trip to the room server, whole milliseconds, smoothed. */
+  readonly onLatency?: (ms: number) => void;
   readonly deps?: RoomSocketDeps;
 }
 
@@ -175,6 +199,23 @@ export class RoomSocket {
   #attempt = 0;
   #welcomed = false;
   #stopped = false;
+  #pingTimer: unknown = null;
+  /** When the last ping went out, or null (none on this connection yet). */
+  #pingSentAt: number | null = null;
+  /**
+   * The pings in flight, oldest first, each with its send time or null when its answer no longer measures anything (it
+   * was sent before a frozen page or busy worker held the keepalive up). Pongs come back in order on one socket, so each
+   * pong answers the oldest; a new ping goes out only when none is in flight (or the old ones were written off), so a
+   * late pong is never timed against a newer ping.
+   */
+  #pingsOut: (number | null)[] = [];
+  /** When this socket last heard anything (a pong or a message). */
+  #heardAt = 0;
+  /** When the keepalive last ran, to tell a late tick (a frozen page) from a silent link. */
+  #tickAt = 0;
+  #samples: number[] = [];
+  /** The ping the room was last told on this connection (a reconnect is a new participant: it starts over). */
+  #reported: number | null = null;
 
   constructor(options: RoomSocketOptions) {
     this.#options = options;
@@ -195,6 +236,7 @@ export class RoomSocket {
       return;
     }
     this.#socket = socket;
+    this.#stopPing();
     socket.onopen = () => {
       const hello: ClientMessage = {
         v: ROOM_PROTOCOL_VERSION,
@@ -212,12 +254,18 @@ export class RoomSocket {
       socket.send(JSON.stringify(hello));
     };
     socket.onmessage = (event) => {
+      if (this.#socket === socket) this.#heardAt = this.#now();
+      if (event.data === ROOM_PONG) {
+        if (this.#socket === socket) this.#pong();
+        return;
+      }
       const message = parseServerMessage(event.data);
       if (!message) return;
       if (message.ch === "room" && message.kind === "welcome") {
         this.#attempt = 0;
         this.#welcomed = true;
         this.#options.onConnection(true);
+        if (message.caps.includes("ping")) this.#ping(socket, dropped);
       }
       if (message.ch === "room" && message.kind === "closed") {
         this.#stopped = true;
@@ -232,6 +280,7 @@ export class RoomSocket {
       const gone = code === NO_SUCH_ROOM_CLOSE_CODE && !this.#welcomed;
       if (replaced || gone) this.#stopped = true;
       this.#socket = null;
+      this.#stopPing();
       if (this.#welcomed) {
         this.#welcomed = false;
         this.#options.onConnection(false);
@@ -270,6 +319,7 @@ export class RoomSocket {
     this.#timer = null;
     const socket = this.#socket;
     this.#socket = null;
+    this.#stopPing();
     const was = this.#welcomed;
     this.#welcomed = false;
     if (socket) {
@@ -281,6 +331,78 @@ export class RoomSocket {
       }
     }
     if (was) this.#options.onConnection(false);
+  }
+
+  #now(): number {
+    return (this.#deps.now ?? (() => performance.now()))();
+  }
+
+  /** Sends a keepalive now and every interval while this socket lasts; an unanswered one with nothing heard drops it. */
+  #ping(socket: WebSocketLike, dropped: () => void): void {
+    this.#tickAt = this.#now();
+    const tick = (): void => {
+      this.#pingTimer = null;
+      if (this.#socket !== socket || !this.#welcomed) return;
+      const now = this.#now();
+      const late = now - this.#tickAt > ROOM_PING_INTERVAL_MS * 1.5;
+      this.#tickAt = now;
+      const sentAt = this.#pingSentAt;
+      const inFlight = this.#pingsOut.length > 0;
+      if (
+        !late &&
+        inFlight &&
+        sentAt !== null &&
+        this.#heardAt <= sentAt &&
+        now - this.#heardAt >= 2 * ROOM_PING_INTERVAL_MS
+      ) {
+        // Half-open: the last ping got no answer and nothing else came either. Close it and go the way of any drop.
+        socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+        try {
+          socket.close(4001, "no keepalive answer");
+        } catch {
+          // already closed
+        }
+        dropped();
+        return;
+      }
+      // A late tick writes off what is in flight: its answer would time the freeze, not the link.
+      if (late) this.#pingsOut = this.#pingsOut.map(() => null);
+      if (late || !inFlight) {
+        try {
+          socket.send(ROOM_PING);
+          this.#pingSentAt = now;
+          this.#pingsOut.push(now);
+        } catch {
+          // Closing: its close event does the rest.
+        }
+      }
+      this.#pingTimer = this.#deps.setTimer(tick, ROOM_PING_INTERVAL_MS);
+    };
+    tick();
+  }
+
+  #pong(): void {
+    if (this.#pingsOut.length === 0) return;
+    const sentAt = this.#pingsOut.shift();
+    if (sentAt === null || sentAt === undefined) return;
+    const rtt = Math.min(MAX_PING_MS, Math.max(0, Math.round(this.#now() - sentAt)));
+    this.#samples = [...this.#samples, rtt].slice(-PING_SAMPLES);
+    const sorted = [...this.#samples].sort((a, b) => a - b);
+    const ms = sorted[Math.floor((sorted.length - 1) / 2)]!;
+    this.#options.onLatency?.(ms);
+    if (latencyWorthReporting(this.#reported, ms) && this.send({ v: 1, ch: "room", kind: "latency", ms })) {
+      this.#reported = ms;
+    }
+  }
+
+  #stopPing(): void {
+    if (this.#pingTimer !== null) this.#deps.clearTimer(this.#pingTimer);
+    this.#pingTimer = null;
+    this.#pingSentAt = null;
+    this.#pingsOut = [];
+    // A new connection is measured on its own: the old one's samples say nothing about it.
+    this.#samples = [];
+    this.#reported = null;
   }
 
   #scheduleReconnect(): void {
