@@ -23,7 +23,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
@@ -42,6 +42,8 @@ import {
   type SeatOfPlayer,
   type TeamId,
 } from "../live/room-state.js";
+import type { CampaignBetweenState, CampaignEditMsg, CampaignMark } from "../live/campaign-between-types.js";
+import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/campaign-requests.js";
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
 import { RoomPlayWriter } from "./room-play-writer.js";
@@ -59,6 +61,7 @@ import {
 import { currentCardsById, POOL_SCENARIOS } from "../content/pool.js";
 import type { DeckOption } from "../view/deck-list-model.js";
 import {
+  onCampaignRelay,
   postRoomCommand,
   setRoomResumeGameListener,
   setChatPopoutListener,
@@ -78,7 +81,7 @@ import {
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
-import type { UndoBinding } from "../live/live-room-protocol.js";
+import type { LiveRoomIn, LiveRoomOut, UndoBinding } from "../live/live-room-protocol.js";
 import { boundUndoMatches } from "../view/undo-binding.js";
 import { keepHostSettings, keptFromRoom } from "../view/host-settings-memory.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -267,6 +270,19 @@ function publish(next: RoomState): void {
       setTimeout(resyncTablePlan, PLAN_RETRY_MS);
     }
   }
+  // The room turned a between-scenarios request down: it echoes the request's `ref`, which is the one that settles. A refusal
+  // without a ref is some other message's (lobby chatter, a seat claim, a table command) and settles nothing.
+  const refusal = next.refusal;
+  if (refusal?.ref !== undefined && refusal.seq !== prev.refusal?.seq) {
+    if (
+      refusal.reason === "campaign" ||
+      refusal.reason === "rate-limited" ||
+      refusal.reason === "out-of-order" ||
+      refusal.reason === "not-allowed"
+    ) {
+      campaignRequests.refuse(refusal.ref, refusal.reason);
+    }
+  }
   if (
     next.role === "none" ||
     next.connection === "idle" ||
@@ -278,6 +294,8 @@ function publish(next: RoomState): void {
     lastCursor = null;
     lastPlan = null;
     resendPlan = false;
+    // A guest's unanswered requests end with its room session.
+    campaignRequests.clear();
   } else if (next.connection === "reconnecting") {
     resendActivity = true;
     resendPlan = true;
@@ -301,7 +319,8 @@ function publish(next: RoomState): void {
     // A guest joined or reconnected: the room may have forgotten the cursor while it sat idle, closed included (#1017).
     postRoomCommand({ kind: "room-villain-cursor", ...lastCursor });
   }
-  if (next.connection === "ended" && next.code && roomIsOver(next.problem)) forgetRoom(next.code);
+  if (next.connection === "ended" && next.code && roomIsOver(next.problem))
+    forgetRoom(next.code, Date.now(), next.server);
   // `?room=<CODE>` follows the room, whichever way it was entered (hosted, typed code, link, recent room, reload).
   syncRoomAddress(next);
   // This tab's open pop-out window finds its way back to the new worker after a reload (`chat-popout-token.ts`).
@@ -384,6 +403,124 @@ export function reportTablePlan(plan: TablePlan | null): void {
 export function sendCampaignCopy(runId: string, rev: number, record: string): void {
   if (state.role !== "host" || state.connection === "idle") return;
   postRoomCommand({ kind: "room-campaign-copy", runId, rev, record });
+}
+
+/** What the host's between-scenarios driver sends (`BetweenPublishMsg` without its `kind`). */
+export type CampaignBetweenOut = Omit<Extract<LiveRoomIn, { kind: "room-campaign-between" }>, "kind">;
+/** The result of a request, as the host sends it (`campaign-result` without its `kind`). */
+export type CampaignResultOut = Omit<Extract<LiveRoomIn, { kind: "room-campaign-result" }>, "kind">;
+type CampaignRequestRelay = Extract<
+  Extract<LiveRoomOut, { kind: "room-campaign" }>["message"],
+  { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" }
+>;
+
+/**
+ * Host only: sends the between-scenarios state; the room keeps the latest and relays it to everyone. False when it could not
+ * be sent (not the host, or the room's socket is not up), so the driver's own retry applies.
+ */
+export function sendCampaignBetween(between: CampaignBetweenOut): boolean {
+  if (state.role !== "host" || state.connection !== "connected") return false;
+  return postRoomCommand({ kind: "room-campaign-between", ...between });
+}
+
+/**
+ * Host only: calls `handler` with the room's echo of this host's own `campaign-between` (the `seq` it sent, relayed back once
+ * the room stored the state) each time a new one arrives; returns the unsubscribe. This is the driver's `onPublishAcked`.
+ */
+export function onCampaignBetweenAck(
+  handler: (ack: { runId: string; rev: number; seq: number; content: CampaignBetweenState }) => void,
+): () => void {
+  let seen: string | null = null;
+  const look = (room: RoomState): void => {
+    const between = room.campaignBetween;
+    if (!between || between.seq === undefined) return;
+    const key = `${between.runId}|${between.rev}|${between.seq}`;
+    if (key === seen) return;
+    seen = key;
+    handler({ runId: between.runId, rev: between.rev, seq: between.seq, content: between });
+  };
+  look(state);
+  return onRoomState(look);
+}
+
+/** Host only: the answer to a guest's request `ref` (`refused` absent means accepted). */
+export function sendCampaignResult(result: CampaignResultOut): boolean {
+  if (state.role !== "host" || state.connection !== "connected") return false;
+  return postRoomCommand({ kind: "room-campaign-result", ...result });
+}
+
+const campaignRequests = new CampaignRequestTracker({
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
+const campaignRequestListeners = new Set<(message: CampaignRequestRelay) => void>();
+
+/** Listens to the room worker's between-scenarios relay, once, the first time a campaign request or listener needs it. */
+let campaignRelayOn = false;
+function listenToCampaignRelay(): void {
+  if (campaignRelayOn) return;
+  campaignRelayOn = true;
+  onCampaignRelay((message) => {
+    if (message.kind === "campaign-result") {
+      // The room sends a result to the requester alone; one addressed to someone else is never ours, whatever its ref.
+      if (state.me && message.to !== undefined && message.to !== state.me.id) return;
+      campaignRequests.result(message);
+      return;
+    }
+    for (const listener of [...campaignRequestListeners]) listener(message);
+  });
+}
+
+/** Host only: calls `listener` with each guest request the room relays (`seat` stamped by the room); returns the unsubscribe. */
+export function onCampaignRequest(listener: (message: CampaignRequestRelay) => void): () => void {
+  listenToCampaignRelay();
+  campaignRequestListeners.add(listener);
+  return () => void campaignRequestListeners.delete(listener);
+}
+
+/** Guest requests are for the sender's own seat; the room stamps `seat` when it is left out and the sender holds one. */
+const guestRequest = (runId: string, send: (ref: number) => boolean): Promise<CampaignRequestOutcome> =>
+  // A guest with no seat has nothing to answer for: the room would refuse it (`campaign`), so do not wait for that.
+  state.role !== "guest" || state.connection !== "connected" || !state.seats.some((seat) => seat.mine)
+    ? Promise.resolve({ ok: false, refused: "unsent" })
+    : (listenToCampaignRelay(), campaignRequests.start(runId, send));
+
+/**
+ * Guest: answers the pending choice `key` of the bound run (`rev` is the record revision the page last saw). Resolves with
+ * the host's `campaign-result` (accepted, or refused with its reason), or `timeout` / `unsent` / `dropped`.
+ */
+export function sendCampaignAnswer(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly key: string;
+  readonly picked: unknown;
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-answer", ...request, ref }));
+}
+
+/** Guest: a deck, reward, switch or freeze request for my own seat; resolves like `sendCampaignAnswer`. */
+export function sendCampaignEdit(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly edit: CampaignEditMsg["edit"];
+  readonly payload?: unknown;
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-edit", ...request, ref }));
+}
+
+/** Guest: my advisory mark on a group proposal; resolves like `sendCampaignAnswer`. */
+export function sendCampaignMark(request: {
+  readonly runId: string;
+  readonly rev: number;
+  readonly seat?: string;
+  readonly proposalKey: string;
+  readonly mark: CampaignMark;
+}): Promise<CampaignRequestOutcome> {
+  return guestRequest(request.runId, (ref) => postRoomCommand({ kind: "room-campaign-mark", ...request, ref }));
 }
 
 /** The room's plan limit refills one send every two seconds. */
@@ -518,7 +655,7 @@ function unavailable(role: "host" | "guest"): void {
 /** Makes a lobby room and connects as its host. `name` (when given) is saved as the online name; empty: `problem: "no-name"`. */
 export async function hostRoom(name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "host", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-host", name: nameFor(name) })) unavailable("host");
+  if (!postRoomCommand({ kind: "room-host", name: nameFor(name), syncUrl: roomServiceUrl() })) unavailable("host");
 }
 
 /**
@@ -527,7 +664,8 @@ export async function hostRoom(name?: string): Promise<void> {
  */
 export async function joinRoom(codeOrId: string, name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name) })) unavailable("guest");
+  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: roomServiceUrl() }))
+    unavailable("guest");
 }
 
 /**
@@ -536,7 +674,8 @@ export async function joinRoom(codeOrId: string, name?: string): Promise<void> {
  */
 export async function rejoinRoom(code: string, name?: string): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name) })) unavailable("guest");
+  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name), syncUrl: roomServiceUrl() }))
+    unavailable("guest");
 }
 
 /**
@@ -678,6 +817,35 @@ async function sendDeck(seat: string, option: DeckOption, preset: boolean): Prom
  */
 export function chooseDeck(seat: string, option: DeckOption): Promise<ChooseDeckResult> {
   return sendDeck(seat, option, false);
+}
+
+/**
+ * A guest's deck for an online campaign's seat between scenarios (docs/online-campaigns.md section 5.3): built like the table deck,
+ * but sent as a `campaign-edit` the host judges (`deck`: the same hero, legal; `switch`: a hero the box offers). `campaign` carries
+ * the host's refusal or a lost request; the other reasons are the table deck's.
+ */
+export type CampaignDeckResult =
+  | ChooseDeckResult
+  | { readonly ok: false; readonly reason: "campaign"; readonly outcome: CampaignRequestOutcome };
+
+export async function sendCampaignDeck(
+  seat: string,
+  option: DeckOption,
+  edit: "deck" | "switch",
+): Promise<CampaignDeckResult> {
+  const mine = state.seats.find((s) => s.id === seat);
+  const between = state.campaignBetween;
+  if (!mine || !between) return { ok: false, reason: "no-seat" };
+  if (!mine.mine) return { ok: false, reason: "not-allowed" };
+  if (!option.seatable) return { ok: false, reason: "not-seatable" };
+  const built = await deckWorker.deck(
+    option.deck,
+    option.identityName ?? (option.deck.identityCardId as string),
+    loadedPacks(),
+  );
+  if (!built.ok) return { ok: false, reason: built.reason === "too-large" ? "too-large" : "no-worker" };
+  const outcome = await sendCampaignEdit({ runId: between.runId, rev: between.rev, seat, edit, payload: built.deck });
+  return outcome.ok ? { ok: true } : { ok: false, reason: "campaign", outcome };
 }
 
 /** Host only: presets a deck for any seat; the holder may replace it with their own, and it stays through a change of holder. */
@@ -891,7 +1059,10 @@ export async function startGame(
 let lastFeedId = 0;
 
 const followDeps: WatchOpenDeps = {
-  syncUrl: syncServiceUrl(),
+  // Read at each use: the room server can change in Settings (#1395).
+  get syncUrl() {
+    return roomServiceUrl();
+  },
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
   open: async (roomId, syncUrl) => {

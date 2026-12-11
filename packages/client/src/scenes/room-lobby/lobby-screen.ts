@@ -41,6 +41,7 @@ import {
 import { setSeatNote } from "../../view/room-seat-note.js";
 import { clampSeatCount, ROOM_SEATS_DEFAULT, seatSpecsOf } from "../../view/room-table-setup.js";
 import { SCENES } from "../keys.js";
+import { lobbyOpensBetween } from "../campaign-between/entry.js";
 import type { McRoomLobbyPage } from "../../views/room-lobby/mc-room-lobby-page/McRoomLobbyPage.js";
 import type { ModelCtx } from "./lobby-buttons.js";
 import { LobbyActions } from "./lobby-actions.js";
@@ -263,6 +264,8 @@ export class LobbyScreen {
     this.nav.openModePicker(mode, (picked) => recordCall(`chooseMode(${picked})`));
   }
 
+  #toBetween = false;
+
   /** The room's state arrived (public for the tests; the network reaches it through `attach`). */
   onState(state: RoomState): void {
     const { st } = this.#d.store;
@@ -270,6 +273,12 @@ export class LobbyScreen {
     st.room = state;
     if (state.role === "none") return;
     this.#bindCampaign(state);
+    // A guest whose host has begun the steps between scenarios is taken to its page (`campaign-between/entry.ts`), once.
+    if (!st.preview && !this.#toBetween && lobbyOpensBetween(state)) {
+      this.#toBetween = true;
+      this.#d.host.leave(SCENES.campaignBetween);
+      return;
+    }
     // The room was closed under this player (not a finished game): back to Play online, which says so.
     if (state.connection === "ended" && closedUnderPlayer(state.problem) && !st.opening) {
       this.nav.leaveClosed(state.problem!);

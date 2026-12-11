@@ -47,6 +47,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.online,
   SCENES.roomLobby,
   SCENES.roomDeckPicker,
+  SCENES.campaignBetween,
   SCENES.credits,
   SCENES.modStore,
   // Dev-only demo scenes: reachable only through `?screen=…` jumps (`scenes/boot-dev-jump.ts`).
@@ -77,6 +78,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.unlockConfirm,
   SCENES.nameConflict,
   SCENES.onlineName,
+  SCENES.roomServer,
   SCENES.modularCombos,
   SCENES.roomChat,
   SCENES.roomAsk,
@@ -218,6 +220,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
     SCENES.rules,
     SCENES.unlockConfirm,
     SCENES.onlineName,
+    SCENES.roomServer,
   ],
   [SCENES.online]: [SCENES.onlineName, SCENES.optionNotice, SCENES.rejoin],
   [SCENES.saveData]: [SCENES.syncData],

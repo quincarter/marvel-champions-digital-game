@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { GameConflict } from "../sync/sync-types.js";
+import type { JoinPreview } from "../sync/join-preview.js";
 import {
   conflictPromptOf,
+  deviceSavesText,
+  joinExistingButtons,
+  joinExistingDeviceLine,
+  joinExistingSpaceLine,
   groupedInputOf,
   recoveryCodeText,
   syncFailureStatusOf,
@@ -89,12 +94,29 @@ describe("failures", () => {
       { kind: "error", message: "boom" },
       { kind: "link", failure: { kind: "not-found" } },
       { kind: "link", failure: { kind: "damaged", detail: "x" } },
+      { kind: "link-changed" },
     ] as const;
     for (const failure of kinds) {
       const status = syncFailureStatusOf(failure);
       expect(status.tone).toBe("error");
       expect(status.text.length).toBeGreaterThan(3);
     }
+  });
+
+  test("a declined join says nothing; a stale answer says the link changed (#1159)", () => {
+    expect(syncFailureStatusOf({ kind: "cancelled" }).text).toBe("");
+    expect(syncFailureStatusOf({ kind: "link-changed" })).toEqual({
+      tone: "error",
+      text: "The sync link changed while you were choosing. Try again.",
+    });
+  });
+
+  test("a replace undone for a newer build's saves asks for an update, not a later try (PR #1403)", () => {
+    expect(syncFailureStatusOf({ kind: "replace-needs-update" })).toEqual({
+      tone: "error",
+      text: "Another device saved with a newer version of the game, so this device kept its own. Update this one, then try again.",
+    });
+    expect(syncFailureStatusOf({ kind: "replace-incomplete" }).text).toContain("Try again later.");
   });
 });
 
@@ -148,5 +170,81 @@ describe("shared wording", () => {
     const status = syncFailureStatusOf({ kind: "error", message: "IDBTransaction aborted at 0x7f" });
     expect(status.text).not.toContain("IDB");
     expect(status.text).toBe("Sync hit a problem. Try again in a moment.");
+  });
+});
+
+describe("the join prompt (issue #1159)", () => {
+  const device = (over: Partial<JoinPreview["device"]> = {}): JoinPreview["device"] => ({
+    games: 42,
+    finishedGames: 39,
+    gamesInProgress: 3,
+    campaigns: 4,
+    decks: 12,
+    keptProgress: 0,
+    other: 0,
+    ...over,
+  });
+
+  test("counts what this device holds, with the games in progress", () => {
+    expect(joinExistingDeviceLine({ device: device(), spaceBytes: 0 })).toBe(
+      "This device: 42 games (3 in progress), 4 campaigns, 12 decks.",
+    );
+  });
+
+  test("uses the singular, and leaves out a kind this device has none of", () => {
+    expect(deviceSavesText(device({ games: 1, finishedGames: 0, gamesInProgress: 1, campaigns: 1, decks: 1 }))).toBe(
+      "1 game (1 in progress), 1 campaign, 1 deck",
+    );
+    expect(deviceSavesText(device({ games: 0, finishedGames: 0, gamesInProgress: 0, campaigns: 0 }))).toBe("12 decks");
+    expect(deviceSavesText(device({ gamesInProgress: 0, finishedGames: 42 }))).toBe("42 games, 4 campaigns, 12 decks");
+  });
+
+  test("discloses the kept progress of removed games, alone or after the rest", () => {
+    expect(deviceSavesText(device({ keptProgress: 7 }))).toBe(
+      "42 games (3 in progress), 4 campaigns, 12 decks, progress from 7 removed games",
+    );
+    const keptOnly = device({
+      games: 0,
+      finishedGames: 0,
+      gamesInProgress: 0,
+      campaigns: 0,
+      decks: 0,
+      keptProgress: 1,
+    });
+    expect(joinExistingDeviceLine({ device: keptOnly, spaceBytes: 0 })).toBe(
+      "This device: progress from 1 removed game.",
+    );
+  });
+
+  test("says how big the synced space is", () => {
+    expect(joinExistingSpaceLine({ device: device(), spaceBytes: 1.2 * 1024 * 1024 })).toBe(
+      "The synced space already holds saves (about 1.2 MB).",
+    );
+  });
+
+  test("offers replace first (the default), then merge, then cancel", () => {
+    expect(joinExistingButtons().map((b) => b.choice)).toEqual(["replace", "merge", "cancel"]);
+    expect(joinExistingButtons()[0]!.label).toBe("Use the synced saves");
+  });
+
+  test("replace's detail names removed games' kept progress only when this device holds some", () => {
+    expect(joinExistingButtons({ device: device(), spaceBytes: 1 })[0]!.detail).toBe(
+      "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+    );
+    expect(joinExistingButtons({ device: device({ keptProgress: 2 }), spaceBytes: 1 })[0]!.detail).toBe(
+      "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the synced ones.",
+    );
+  });
+
+  test("a prompt waiting on the player is not 'working'; a backup running is", () => {
+    const step = {
+      kind: "join-existing",
+      origin: { kind: "join", input: "x" },
+      preview: { device: device(), spaceBytes: 1 },
+      resolve: () => {},
+      backingUp: false,
+    } as const;
+    expect(syncStepWorking(step)).toBe(false);
+    expect(syncStepWorking({ ...step, backingUp: true })).toBe(true);
   });
 });

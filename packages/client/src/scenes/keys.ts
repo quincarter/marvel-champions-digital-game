@@ -44,6 +44,8 @@ export const SCENES = {
   campaignDeckEdit: "CampaignDeckEdit",
   /** MC16 p. 5's Expert deck freeze (`scenes/campaign/deck-edit.ts` routes here in place of `deckBuilder`). */
   campaignFrozenDeck: "CampaignFrozenDeck",
+  /** A guest's Between scenarios page in an online campaign room (`scenes/campaign-between.ts`, docs/online-campaigns.md section 5.4). */
+  campaignBetween: "CampaignBetween",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */
@@ -138,6 +140,8 @@ export const SCENES = {
   nameConflict: "NameConflictOverlay",
   /** "Your name" for online play (`scenes/online-name.ts`, #880): asked once, changed in Settings. */
   onlineName: "OnlineNameOverlay",
+  /** Which server online rooms use (`scenes/room-server.ts`, #1395): changed in Settings > More. */
+  roomServer: "RoomServerOverlay",
   /** Set up the table's saved modular set combinations: Save and Load (`scenes/modular-combos.ts`, #1383). */
   modularCombos: "ModularCombosOverlay",
   /** In-game room chat (`scenes/room-chat.ts`, #881): a compact sheet over a room game's board. */

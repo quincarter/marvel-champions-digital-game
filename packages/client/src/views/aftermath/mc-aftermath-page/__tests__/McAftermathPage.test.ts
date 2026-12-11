@@ -27,6 +27,7 @@ const base: AftermathPageModel = {
   content: { kind: "columns", columns: [column, { ...column, seat: 2, name: "Rocket", options: [], decline: null }] },
   bar,
   comic: null,
+  room: null,
 };
 
 const stops = (el: Element): string[] =>

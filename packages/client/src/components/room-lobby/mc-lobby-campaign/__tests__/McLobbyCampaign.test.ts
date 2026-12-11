@@ -71,4 +71,12 @@ describe("mc-lobby-campaign", () => {
     );
     expect(seen).toEqual([{ type: "campaign", what: "log" }]);
   });
+
+  it("says who is holding the between-scenarios step up, and nothing without one", async () => {
+    const holding = await mount({ ...MODEL, holdingUp: "Waiting on Storm between scenarios." });
+    expect(holding.shadowRoot!.querySelector(".holding")?.textContent).toBe("Waiting on Storm between scenarios.");
+    document.body.replaceChildren();
+    const quiet = await mount(MODEL);
+    expect(quiet.shadowRoot!.querySelector(".holding")).toBeNull();
+  });
 });

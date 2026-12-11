@@ -28,7 +28,7 @@ import {
   type StoreSpec,
 } from "../save-data/databases.js";
 import { committed, open, savedKeys, settle, type KeyValueStorage } from "../save-data/save-data.js";
-import { LOG_CHUNK, type LocalSaveData, type LogicalRecord } from "./sync-types.js";
+import { LOG_CHUNK, type LogicalRecord, type ReplaceableLocalSaveData } from "./sync-types.js";
 
 /**
  * The `mc-*` localStorage keys that describe this device, not the player: an export keeps them (a restore on the same
@@ -38,7 +38,8 @@ import { LOG_CHUNK, type LocalSaveData, type LogicalRecord } from "./sync-types.
  *  - `mc-update-dismissed`: the release this install's update banner was dismissed for.
  *  - `mc-seats-recommended-collapsed`: a layout choice for this screen.
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen` and `mc-deck-freeze-optin:*` (progress, preferences about the player, and a campaign's choices).
+ * `mc-rank-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
+ * (progress, preferences about the player, and a campaign's choices).
  */
 export const SYNC_EXCLUDED_KEYS: ReadonlySet<string> = new Set([
   "mc-settings",
@@ -165,7 +166,9 @@ function gameIdOf(key: string): string | null {
   return parseGameKey(key)?.id ?? null;
 }
 
-/** Whether a set of a game's records (as `copyGame` takes them) is a campaign game: "keep both" isn't offered for one. */
+/**
+ * Whether a set of a game's records (as `copyGame` takes them) is a campaign game: "keep both" isn't offered for one.
+ */
 export function isCampaignGame(records: readonly { key: string; value: unknown }[]): boolean {
   const meta = records.find((record) => parseGameKey(record.key)?.part === "meta")?.value as GameMeta | undefined;
   return meta?.campaignId != null;
@@ -183,7 +186,7 @@ interface GameCacheEntry {
 
 type Write = { readonly key: string; readonly value: unknown };
 
-export class IdbLocalSaveData implements LocalSaveData {
+export class IdbLocalSaveData implements ReplaceableLocalSaveData {
   readonly #deps: LocalSaveDataDeps;
   readonly #specs: readonly DatabaseSpec[];
   readonly #cache = new Map<string, GameCacheEntry>();
@@ -311,6 +314,117 @@ export class IdbLocalSaveData implements LocalSaveData {
     }
   }
 
+  /**
+   * A join's "replace" deletes with this (`ReplaceableLocalSaveData.deleteUnchanged`): each row is read, compared with
+   * the staged value and deleted inside one transaction per database, so a save edited since the staging snapshot (in
+   * another tab, or by this one) is left, not lost (Codex review, PR #1403). A game is compared by its meta row, as a
+   * snapshot reads it, without the log hash: every command written moves the meta (`sigOf`), the same signal the
+   * snapshot's cache trusts.
+   */
+  async deleteUnchanged(expected: readonly Write[]): Promise<readonly string[]> {
+    const keys = expected.map((record) => record.key);
+    const playing = this.#deps.openGameId();
+    if (playing !== null) {
+      for (const key of keys) {
+        if (gameIdOf(key) === playing)
+          throw new Error(`sync must not write the game being played (${playing}): ${key}`);
+      }
+    }
+    this.#validate([], keys);
+    for (const key of keys) {
+      const id = gameIdOf(key);
+      if (id !== null) this.#cache.delete(id);
+    }
+    const changed: string[] = [];
+    for (const spec of this.#specs) changed.push(...(await this.#deleteUnchangedIn(spec, expected)));
+    const storage = this.#deps.localStorage;
+    if (storage) {
+      for (const { key, value } of expected) {
+        if (!key.startsWith("ls:")) continue;
+        const now = storage.getItem(key.slice(3));
+        if (now === null) continue;
+        if (now === value) storage.removeItem(key.slice(3));
+        else changed.push(key);
+      }
+    }
+    return changed;
+  }
+
+  /** One database's share of `deleteUnchanged`, compared and deleted in one transaction; answers the keys it left. */
+  async #deleteUnchangedIn(spec: DatabaseSpec, expected: readonly Write[]): Promise<string[]> {
+    const saves = isSavesSpec(spec);
+    const stores = new Map(spec.stores.map((store) => [store.name, store]));
+    const rows: { key: string; store: StoreSpec; id: string; value: unknown }[] = [];
+    const games = new Map<string, { meta: unknown; hasMeta: boolean; keys: string[] }>();
+    for (const { key, value } of expected) {
+      const parsed = parseDbKey(key);
+      const store = parsed && parsed.database === spec.name ? stores.get(parsed.store) : undefined;
+      if (parsed && store) rows.push({ key, store, id: parsed.key, value });
+      const game = saves ? parseGameKey(key) : null;
+      if (!game) continue;
+      const entry = games.get(game.id) ?? { meta: undefined, hasMeta: false, keys: [] };
+      entry.keys.push(key);
+      if (game.part === "meta") {
+        const { logHash: _logHash, ...meta } = (value ?? {}) as GameMeta & { logHash?: string };
+        entry.meta = meta;
+        entry.hasMeta = true;
+      }
+      games.set(game.id, entry);
+    }
+    const changed: string[] = [];
+    for (const [id, game] of games) {
+      if (!game.hasMeta) {
+        changed.push(...game.keys);
+        games.delete(id);
+      }
+    }
+    if (rows.length === 0 && games.size === 0) return changed;
+    const db = await open(this.#deps.indexedDB, spec);
+    try {
+      const playing = this.#deps.openGameId();
+      if (saves && playing !== null && games.has(playing)) {
+        throw new Error(`sync must not write the game being played (${playing})`);
+      }
+      const transaction = db.transaction(
+        spec.stores.map((store) => store.name),
+        "readwrite",
+      );
+      const done = committed(transaction);
+      for (const { key, store, id, value } of rows) {
+        const objects = transaction.objectStore(store.name);
+        const at = storeKey(store, id);
+        const read = objects.get(at);
+        read.onsuccess = () => {
+          const row = read.result as unknown;
+          if (row === undefined) return;
+          const carried = isCampaignRows(spec.name, store.name) ? withoutLocalToken(row as object) : row;
+          if (canonicalJson(carried) === canonicalJson(value)) objects.delete(at);
+          else changed.push(key);
+        };
+      }
+      for (const [id, game] of games) {
+        const metas = transaction.objectStore("games");
+        const read = metas.get(id) as IDBRequest<GameMeta | undefined>;
+        read.onsuccess = () => {
+          const meta = read.result;
+          if (meta === undefined) return;
+          const synced = meta.status === "incompatible" ? { ...meta, status: "active" } : meta;
+          if (canonicalJson(synced) !== canonicalJson(game.meta)) {
+            changed.push(...game.keys);
+            return;
+          }
+          metas.delete(id);
+          transaction.objectStore("baselines").delete(id);
+          transaction.objectStore("commands").delete(wholeLog(id));
+        };
+      }
+      await done;
+    } finally {
+      db.close();
+    }
+    return changed;
+  }
+
   /** Rejects records that are malformed or aimed at something sync must not write, before anything is written. */
   #validate(write: readonly Write[], deleted: readonly string[]): void {
     const lsName = (key: string): string | null => (key.startsWith("ls:") ? key.slice(3) : null);
@@ -384,8 +498,10 @@ export class IdbLocalSaveData implements LocalSaveData {
             rows.put(value);
             continue;
           }
-          // A remote campaign row goes through the same write path as a local one: it replaces the row with this device's next
-          // revision and a fresh write id (inside this transaction), so any compensation holding the old token conflicts.
+          // A remote campaign row goes through the same write path as a local one: it replaces the row with this
+          // device's next
+          // revision and a fresh write id (inside this transaction), so any compensation holding the old token
+          // conflicts.
           const key = (value as { id?: string }).id;
           const read = rows.get(key as IDBValidKey) as IDBRequest<object | undefined>;
           read.onsuccess = () =>

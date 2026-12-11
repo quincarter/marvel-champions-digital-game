@@ -55,6 +55,7 @@ export type SettingsItemId =
   | "achievement-popup-place"
   | "hero-art"
   | "online-name"
+  | "room-server"
   | "custom-placement"
   | `house-rule-default:${string}`
   | "achievement-popup-size";
@@ -235,6 +236,7 @@ export function settingsSectionsOf(input: {
         ...(input.discord ? (["discord-presence"] as const) : []),
         "live-watch",
         "online-name",
+        "room-server",
         ...(input.steamInstall ? (["steam-install"] as const) : []),
         ...(input.steamAdd ? (["steam-add"] as const) : []),
         "rules",

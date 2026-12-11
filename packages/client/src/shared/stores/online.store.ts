@@ -19,6 +19,8 @@ export class OnlineStore {
   message: string | null = null;
   /** The public "Live now" rooms last fetched (empty when offline or the fetch failed). */
   live: LiveRoomEntry[] = [];
+  /** The Live now socket's ping to the service in milliseconds (#1419), or null while it is down. */
+  ping: number | null = null;
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */

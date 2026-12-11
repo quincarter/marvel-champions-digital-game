@@ -12,12 +12,12 @@ import {
 } from "@mc/sync-worker/sync-protocol";
 import type { SyncCredentials } from "./sync-credentials.js";
 import type { SyncEngineApi } from "./sync-engine.js";
-import { hashValue, rowStamp } from "./sync-local.js";
+import { canonicalJson, hashValue, rowStamp } from "./sync-local.js";
 import { recordKeyOf, sealRecord } from "./sync-records.js";
 import {
   LOG_CHUNK,
-  type LocalSaveData,
   type LogicalRecord,
+  type ReplaceableLocalSaveData,
   type SyncedEntry,
   type SyncMeta,
   type SyncStateStore,
@@ -163,7 +163,7 @@ export class FakeState implements SyncStateStore {
 
 const GAME = /^game:(.+):(meta|baseline|log:\d+)$/;
 
-export class FakeLocal implements LocalSaveData {
+export class FakeLocal implements ReplaceableLocalSaveData {
   readonly values = new Map<string, unknown>();
   open: string | null = null;
   copies = 0;
@@ -198,6 +198,21 @@ export class FakeLocal implements LocalSaveData {
     this.applied.push({ writes: write.map((w) => w.key), deletes: [...deleted] });
     for (const key of deleted) this.values.delete(key);
     for (const { key, value } of write) this.values.set(key, value);
+  }
+
+  /**
+   * Compares each key with its expected value and deletes the unchanged ones through `apply` (which tests may wrap).
+   */
+  async deleteUnchanged(expected: readonly { key: string; value: unknown }[]) {
+    const unchanged: string[] = [];
+    const changed: string[] = [];
+    for (const { key, value } of expected) {
+      if (!this.values.has(key)) continue;
+      if (canonicalJson(this.values.get(key)) === canonicalJson(value)) unchanged.push(key);
+      else changed.push(key);
+    }
+    if (unchanged.length > 0) await this.apply([], unchanged);
+    return changed;
   }
 
   async copyGame(records: readonly { key: string; value: unknown }[]) {

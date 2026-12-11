@@ -16,14 +16,19 @@ import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { pastGamesFocusOrder } from "../../../view/screen-focus.js";
 
-const ACTIONS = ["watch", "share", "export", "log"].map((action) => `action:${action}`);
+const ACTIONS = ["watch", "share", "export", "log", "remove"].map((action) => `action:${action}`);
 
 export interface PastGamesStops {
   readonly stops: readonly FocusStop[];
   readonly order: readonly string[];
 }
 
-export function pastGamesStopsOf(page: ParentNode, gameIds: readonly string[], popup: boolean): PastGamesStops {
+export function pastGamesStopsOf(
+  page: ParentNode,
+  gameIds: readonly string[],
+  popup: boolean,
+  removing = false,
+): PastGamesStops {
   const stops: FocusStop[] = [];
   for (const [id, stop] of focusStopsOf(page, viewportBox)) {
     if (!stop.element) continue;
@@ -41,8 +46,12 @@ export function pastGamesStopsOf(page: ParentNode, gameIds: readonly string[], p
     });
   }
   const keys = new Set(stops.map((stop) => stop.id));
-  // The popup takes every press: only its own stops are on the route.
-  const order = popup ? ["close", ...ACTIONS] : pastGamesFocusOrder(gameIds).filter((key) => keys.has(key));
+  // The removal sheet (#1159) takes every press: only its own stops, in the order it draws them. Likewise the popup.
+  const order = removing
+    ? stops.map((stop) => stop.id).filter((id) => id.startsWith("remove:"))
+    : popup
+      ? ["close", ...ACTIONS]
+      : pastGamesFocusOrder(gameIds).filter((key) => keys.has(key));
   return { stops, order };
 }
 

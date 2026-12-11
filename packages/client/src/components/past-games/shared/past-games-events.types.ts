@@ -21,7 +21,19 @@ export type PastGamesEventDetail =
   /** The phone popup's close button (or its scrim). */
   | { readonly type: "close" }
   /** One of a game's four actions. */
-  | { readonly type: "action"; readonly id: string; readonly action: PastGameAction };
+  | { readonly type: "action"; readonly id: string; readonly action: PastGameAction }
+  /** "Remove games...": opens the sheet that picks games to delete from the history (#1159). */
+  | { readonly type: "remove-open" }
+  /** A platform or device chip in the removal sheet. */
+  | { readonly type: "remove-toggle"; readonly group: "platform" | "device"; readonly value: string }
+  /** A day typed in the removal sheet's From or To field ("" clears it). */
+  | { readonly type: "remove-day"; readonly edge: "from" | "to"; readonly day: string }
+  /** A preset: games started more than `days` days ago. */
+  | { readonly type: "remove-older"; readonly days: number }
+  /** Remove: delete the games the sheet says. */
+  | { readonly type: "remove-confirm" }
+  /** Cancel (or a tap on the scrim). */
+  | { readonly type: "remove-cancel" };
 
 export function pastGamesEvent(detail: PastGamesEventDetail): CustomEvent<PastGamesEventDetail> {
   return new CustomEvent<PastGamesEventDetail>(PAST_GAMES_EVENT, { detail, bubbles: true, composed: true });

@@ -4,6 +4,9 @@
  * own saying at the foot. It reads and writes `PastGamesStore` and leaves through the visit's `ScreenHost`, so a press after
  * the player left goes nowhere. A focus asked for after a change waits for the draw that shows it (`afterDraw`).
  *
+ * "Remove from history" (#1159) is one sheet (`st.removal`): one game's question, or the filters of several with a live
+ * preview; confirming deletes through `deps.saves` and reads the saves again.
+ *
  * Each action runs against the epoch it began in (`current`): Back bumps it, so a Share or Export still running stands down
  * rather than say or draw anything for a screen that has gone.
  */
@@ -16,10 +19,18 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import type { PastGamesStore } from "../../shared/stores/past-games.store.js";
 import type { AfterDraw } from "../../view/draw-waiters.js";
 import { cardInPacks } from "../../view/game-label-names.js";
-import { PAST_GAME_FILTERS, type PastGameFilter, type PastGameRow } from "../../view/past-games-model.js";
+import { tPlural, t } from "../../i18n/translate.js";
+import { PAST_GAME_NAMES } from "../../view/game-label-names.js";
+import {
+  PAST_GAME_FILTERS,
+  pastGameRowsOf,
+  type PastGameFilter,
+  type PastGameRow,
+} from "../../view/past-games-model.js";
 import { SCENES } from "../keys.js";
 import { PastGamesActions } from "./past-games-actions.js";
 import { buildPastGamesPage, type Busy, type PastGamesPageBuild } from "./past-games-page-model.js";
+import { dayBefore, newRemoval, removableRowsOf, removalSavesOf, type PastGamesRemoval } from "./past-games-removal.js";
 
 /** How far a page (Page Up / Down, a shoulder button) scrolls, as a share of the scroller's height. */
 const PAGE = 0.85;
@@ -45,6 +56,15 @@ export interface PastGamesFlowDeps {
   readonly page: () => PastGamesPageHandle | null;
   /** Runs `fn` after `ms` while the visit lasts. */
   readonly later: (fn: () => void, ms: number) => void;
+  /** The saved games: "Remove from history" deletes finished ones (`SessionStore.deleteSaves`) and reads the list again. */
+  readonly saves: {
+    readonly delete: (gameIds: readonly string[]) => Promise<number>;
+    readonly list: () => Promise<readonly SaveMeta[]>;
+    /** Every game id the campaign logs hold: a campaign game outside them is kept by "Remove from history". */
+    readonly folded: () => Promise<ReadonlySet<string>>;
+  };
+  /** The clock, for the "older than" presets. */
+  readonly now?: () => number;
 }
 
 /** The input device at a draw: the pad is in use; a Steam pad's keyboard hint. */
@@ -116,6 +136,8 @@ export class PastGamesFlow {
       pad: device.pad,
       leases,
       glyphs,
+      removal: st.removal,
+      folded: st.folded,
     });
     if (build.dropSelection) st.kept.selectedId = null;
     st.rows = build.rows;
@@ -134,6 +156,20 @@ export class PastGamesFlow {
     void this.#deps.afterDraw().then((drawn) => {
       if (drawn) this.#revealSelected();
     });
+    void this.#readFolded();
+  }
+
+  /** Reads which games the campaign logs hold; unread (or failed) leaves campaign games out of every removal. */
+  async #readFolded(): Promise<void> {
+    const visit = this.#epoch;
+    try {
+      const folded = await this.#deps.saves.folded();
+      if (!this.#current(visit)) return;
+      this.#st.folded = folded;
+    } catch {
+      return;
+    }
+    this.#deps.store.changed();
   }
 
   /** Scrolls a linked game (`revealId`) to the middle of the list, once its row exists. */
@@ -165,10 +201,122 @@ export class PastGamesFlow {
         return this.closePopup();
       case "action": {
         const row = this.#st.rows.find((r) => r.id === detail.id);
-        if (row) this.#actions.act(row, detail.action);
+        if (!row) return;
+        if (detail.action === "remove") return this.#askRemove(newRemoval("one", row.id));
+        this.#actions.act(row, detail.action);
         return;
       }
+      case "remove-open":
+        return this.#askRemove(newRemoval("many"));
+      case "remove-toggle":
+        return this.#toggleRemoval(detail.group, detail.value);
+      case "remove-day":
+        return this.#dayRemoval(detail.edge, detail.day);
+      case "remove-older":
+        return this.#olderRemoval(detail.days);
+      case "remove-confirm":
+        return void this.#confirmRemoval();
+      case "remove-cancel":
+        return this.#closeRemoval();
     }
+  }
+
+  /** Every listed game, whatever the tab and the search: the removal sheet's candidates. */
+  #candidates(): readonly PastGameRow[] {
+    return removableRowsOf(pastGameRowsOf(this.#st.saves ?? [], PAST_GAME_NAMES, "all"), this.#st.folded);
+  }
+
+  #askRemove(removal: PastGamesRemoval): void {
+    const st = this.#st;
+    // Nothing starts while an action runs, and one question at a time.
+    if (st.busy || st.removal) return;
+    st.removal = removal;
+    this.#deps.store.changed();
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn) this.#deps.focus.focusKey("remove:cancel");
+    });
+  }
+
+  #toggleRemoval(group: "platform" | "device", value: string): void {
+    const removal = this.#st.removal;
+    if (!removal || removal.busy) return;
+    const chosen = group === "platform" ? removal.platforms : removal.devices;
+    if (!chosen.delete(value)) chosen.add(value);
+    this.#deps.store.changed();
+    this.#refocus(`remove:${group}:${value}`);
+  }
+
+  #dayRemoval(edge: "from" | "to", day: string): void {
+    const removal = this.#st.removal;
+    if (!removal || removal.busy) return;
+    removal[edge] = day;
+    if (edge === "to") removal.older = null;
+    this.#deps.store.changed();
+  }
+
+  /** A preset names a "to" day that many days back; pressed again it clears it. */
+  #olderRemoval(days: number): void {
+    const removal = this.#st.removal;
+    if (!removal || removal.busy) return;
+    const on = removal.older === days;
+    removal.older = on ? null : days;
+    removal.to = on ? "" : dayBefore((this.#deps.now ?? Date.now)(), days);
+    this.#deps.store.changed();
+    this.#refocus(`remove:older:${days}`);
+  }
+
+  /** The redraw rebuilds the sheet's controls: the ring goes back to the one just pressed. */
+  #refocus(key: string): void {
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn) this.#deps.focus.focusKey(key);
+    });
+  }
+
+  #closeRemoval(): void {
+    const st = this.#st;
+    const removal = st.removal;
+    if (!removal || removal.busy) return;
+    st.removal = null;
+    this.#deps.store.changed();
+    this.#refocus(removal.mode === "one" ? "action:remove" : "remove-open");
+  }
+
+  /**
+   * Deletes the games the sheet says (the engine's `deleteSaves`: their records go, so stats and every synced device lose
+   * them), reads the saves again and says how many went. A failure keeps the sheet up with the reason.
+   */
+  async #confirmRemoval(): Promise<void> {
+    const st = this.#st;
+    const removal = st.removal;
+    if (!removal || removal.busy) return;
+    const ids = removalSavesOf(removal, this.#candidates()).map((save) => save.id);
+    if (ids.length === 0) return;
+    const visit = this.#epoch;
+    removal.busy = true;
+    removal.error = "";
+    this.#deps.store.changed();
+    let deleted: number;
+    let saves: readonly SaveMeta[];
+    try {
+      deleted = await this.#deps.saves.delete(ids);
+      saves = await this.#deps.saves.list();
+    } catch (cause) {
+      if (!this.#current(visit)) return;
+      // A partial failure may have deleted some games: read the list again so the counts are not stale.
+      const left = await this.#deps.saves.list().catch(() => null);
+      if (!this.#current(visit)) return;
+      if (left) st.saves = left;
+      removal.busy = false;
+      removal.error = t("pastGames.remove.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
+      this.#deps.store.changed();
+      return;
+    }
+    if (!this.#current(visit)) return;
+    st.removal = null;
+    st.saves = saves;
+    this.#deps.store.changed();
+    this.#say(tPlural("pastGames.removed", deleted));
+    this.#refocus(removal.mode === "one" ? "filter:all" : "remove-open");
   }
 
   /** The search box's text changed. */
@@ -198,6 +346,7 @@ export class PastGamesFlow {
 
   /** B / Escape: closes the phone's popup first, then leaves. */
   cancel(): void {
+    if (this.#st.removal) return this.#closeRemoval();
     if (this.#st.popupOpen) return this.closePopup();
     this.back();
   }
@@ -233,7 +382,7 @@ export class PastGamesFlow {
 
   /** LB / RB and the zone keys: the next or previous tab (none under the phone's popup). */
   stepFilter(direction: 1 | -1): void {
-    if (this.#st.popupOpen) return;
+    if (this.#st.popupOpen || this.#st.removal) return;
     const at = PAST_GAME_FILTERS.indexOf(this.#st.kept.filter);
     this.setFilter(PAST_GAME_FILTERS[(at + direction + PAST_GAME_FILTERS.length) % PAST_GAME_FILTERS.length]!);
   }
@@ -251,6 +400,7 @@ export class PastGamesFlow {
   /** The scroller the stick and the Page keys move: the details', or the list (never under the phone's popup). */
   activeScroller(): HTMLElement | null {
     const page = this.#deps.page();
+    if (this.#st.removal) return null;
     if (this.#st.popupOpen || (this.#st.focusKey?.startsWith("action:") ?? false)) return page?.detailsScroller ?? null;
     return page?.listScroller ?? null;
   }

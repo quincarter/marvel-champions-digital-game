@@ -4,7 +4,7 @@
  * `state()` to the main thread whenever a call says something changed.
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
-import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
+import { FIRST_TABLE, pingQuality } from "@mc/sync-worker/room-protocol";
 import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
@@ -18,6 +18,8 @@ import {
   type TablePlan,
   type RoomDeckProblem,
   type RoomConnection,
+  type RoomConnectionNote,
+  MAX_CONNECTION_NOTES,
   type RoomParticipant,
   type RoomProblem,
   type RoomRefusal,
@@ -29,6 +31,7 @@ import {
   type TeamId,
 } from "./room-state.js";
 import type { LobbyState } from "@mc/sync-worker/room-protocol";
+import type { CampaignBetweenState } from "./campaign-between-types.js";
 import { epicStateOf, hostedTableOf } from "./epic-view.js";
 import { readPodState, type PodStateWire } from "./pod-wire.js";
 
@@ -73,7 +76,14 @@ export interface RoomModelOptions {
   readonly linkBase: string;
   readonly roomId?: string;
   readonly code?: string;
+  /** Wall-clock time for the connection log; `Date.now` when absent. */
+  readonly now?: () => number;
 }
+
+/** A ping move smaller than this is not worth a new state of its own (#1419). */
+const PING_SHOWN_STEP_MS = 10;
+
+const pingOf = (ping: number | undefined): { ping?: number } => (ping === undefined ? {} : { ping });
 
 const TEAM_IDS: readonly TeamId[] = ["registration", "resistance"];
 
@@ -101,6 +111,28 @@ function competitiveStateOf(lobby: LobbyState | null, seats: readonly RoomSeat[]
   };
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * A cheap check of the between state the room relays as opaque JSON: lists of objects with the keys a page reads. A state that
+ * fails it (a build mismatch, a bad host) is dropped rather than handed to a page that would throw on it.
+ */
+function isBetweenShape(message: {
+  readonly prompts: readonly unknown[];
+  readonly proposals: readonly unknown[];
+  readonly locked: readonly unknown[];
+  readonly seats: readonly unknown[];
+}): boolean {
+  return (
+    message.prompts.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.proposals.every((item) => isObject(item) && typeof item.key === "string" && Array.isArray(item.options)) &&
+    message.locked.every((item) => typeof item === "string") &&
+    message.seats.every(
+      (item) => isObject(item) && typeof item.seatNumber === "number" && typeof item.seat === "string",
+    )
+  );
+}
+
 export class RoomModel {
   readonly #role: Exclude<RoomRole, "none">;
   readonly #name: string;
@@ -121,6 +153,7 @@ export class RoomModel {
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
+  #campaignBetween: CampaignBetweenState | null = null;
   #refusal: RoomRefusal | null = null;
   #refusalSeq = 0;
   #lastSeat: string | undefined;
@@ -152,7 +185,12 @@ export class RoomModel {
    */
   readonly #deckProblems = new Map<string, RoomDeckProblem & { readonly key: string }>();
 
+  #now: () => number;
+  #myPing: number | null = null;
+  #connectionLog: RoomConnectionNote[] = [];
+
   constructor(options: RoomModelOptions) {
+    this.#now = options.now ?? (() => Date.now());
     this.#role = options.role;
     this.#name = options.name;
     this.#build = options.build;
@@ -328,8 +366,30 @@ export class RoomModel {
     this.#problem = null;
   }
 
+  #note(kind: RoomConnectionNote["kind"], ping?: number): void {
+    const note: RoomConnectionNote = { at: this.#now(), kind, ...(ping !== undefined ? { ping } : {}) };
+    this.#connectionLog = [...this.#connectionLog, note].slice(-MAX_CONNECTION_NOTES);
+  }
+
+  /**
+   * A keepalive measurement (#1419). True when it is worth publishing: the first one, a change of quality, or a move of
+   * at least `PING_SHOWN_STEP_MS` (a wobble of a few milliseconds waits for the next publish). Logs a change of quality.
+   */
+  latency(ms: number): boolean {
+    const before = this.#myPing;
+    if (before === ms) return false;
+    this.#myPing = ms;
+    const newBand = before === null || pingQuality(before) !== pingQuality(ms);
+    if (newBand) this.#note("ping", ms);
+    return newBand || Math.abs(ms - (this.#shownPing ?? ms)) >= PING_SHOWN_STEP_MS;
+  }
+
+  /** The ping the last published state carried, so small moves are not published one by one. */
+  #shownPing: number | null = null;
+
   /** The socket dropped (it retries by itself). */
   dropped(): void {
+    if (this.#connection === "connected") this.#note("dropped");
     // The room resends the host's step to a rejoining socket; an old one must not outlive the connection.
     this.#hostActivity = null;
     // The room resends the host's cursor to a rejoining guest; an old one must not outlive the connection.
@@ -423,6 +483,9 @@ export class RoomModel {
       case "welcome":
         this.#requests = [];
         this.#welcomed = true;
+        // A ping belongs to its connection (#1419): the reconnecting line keeps the last one as "Last ping", but a new
+        // connection measures afresh, and one to a server without the ping capability never shows a stale one as current.
+        this.#myPing = null;
         this.#me = { id: message.you.id, name: message.you.name ?? this.#name };
         this.#participants = message.participants;
         this.#tableInfos.clear();
@@ -430,6 +493,7 @@ export class RoomModel {
         this.#table = this.#tableInfos.get(this.#view) ?? null;
         this.#connection = "connected";
         this.#problem = null;
+        this.#note("connected");
         return true;
       case "roster":
         this.#participants = message.participants;
@@ -477,6 +541,24 @@ export class RoomModel {
         }
         this.#campaignCopy = { runId: message.runId, rev: message.rev, record: message.record };
         return true;
+      case "campaign-between": {
+        // The room keeps the latest per run; for one run a lower `rev` is older (an equal or higher one replaces it).
+        if (!isBetweenShape(message)) return false;
+        const kept = this.#campaignBetween;
+        if (kept && kept.runId === message.runId && message.rev < kept.rev) return false;
+        // The room sends `prompts`, `proposals`, `locked` and `seats` as opaque JSON; this host wrote them in this shape.
+        this.#campaignBetween = {
+          runId: message.runId,
+          rev: message.rev,
+          ...(message.seq === undefined ? {} : { seq: message.seq }),
+          step: message.step,
+          prompts: message.prompts as CampaignBetweenState["prompts"],
+          proposals: message.proposals as CampaignBetweenState["proposals"],
+          locked: message.locked as CampaignBetweenState["locked"],
+          seats: message.seats as CampaignBetweenState["seats"],
+        };
+        return true;
+      }
       case "lobby":
         this.#lobby = {
           code: message.code,
@@ -491,6 +573,9 @@ export class RoomModel {
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
         if (this.#campaignCopy && this.#campaignCopy.runId !== message.settings.campaign?.runId) {
           this.#campaignCopy = null;
+        }
+        if (this.#campaignBetween && this.#campaignBetween.runId !== message.settings.campaign?.runId) {
+          this.#campaignBetween = null;
         }
         return true;
       case "refused": {
@@ -508,6 +593,7 @@ export class RoomModel {
         this.#refusal = {
           reason: message.reason,
           ...(seat ? { seat } : {}),
+          ...(message.ref === undefined ? {} : { ref: message.ref }),
           ...(typeof message.gid === "string" ? { gid: message.gid } : {}),
           seq: ++this.#refusalSeq,
         };
@@ -582,6 +668,8 @@ export class RoomModel {
         ...gapOf(p.build, p.role === "host" || buildMatches(p)),
         ...(p.device ? { device: p.device } : {}),
         seats: seats.filter((s) => s.holder === p.id).map((s) => s.id),
+        // My own row shows this device's latest measurement, fresher than what it last told the room.
+        ...pingOf(p.id === meId && this.#myPing !== null ? this.#myPing : p.ping),
       }));
     const me = this.#participants.find((p) => p.id === meId);
     const code = this.#code;
@@ -596,6 +684,8 @@ export class RoomModel {
       link: joinTarget ? `${this.#linkBase}#join=${joinTarget}` : null,
       me: this.#me,
       participants,
+      myPing: (this.#shownPing = this.#myPing),
+      connectionLog: this.#connectionLog,
       settings: lobby?.settings ?? null,
       rev: lobby?.rev ?? 0,
       seats,
@@ -608,6 +698,7 @@ export class RoomModel {
       villainCursor: this.#villainCursor,
       tablePlan: this.#tablePlan,
       campaignCopy: this.#campaignCopy,
+      campaignBetween: this.#campaignBetween,
       refusal: this.#refusal,
       requests: this.#role === "host" || this.isHost ? this.#requests : [],
       myRequest: this.#role === "guest" && !this.isHost ? this.#ask : null,

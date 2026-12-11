@@ -244,6 +244,7 @@ import {
   guardsAsInitiated,
   pushEffects,
   pushEvents,
+  whenRevealedFormAllows,
 } from "./frames.js";
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
@@ -4636,6 +4637,9 @@ function executeResolveSpecials(
       // A tagged ability resolves only under its own tag (`AbilityTriggerSpec special.tag`).
       if (!resolvableAs(ctx.deps.abilities[ref.id], trigger, effect.tag)) continue;
       if (only && !only.has(ref.id)) continue;
+      // "When Revealed (Hero)" / "(Alter-Ego)": the resolving player's form now, before any of them resolves (#1434).
+      const stepPlayer = controllerOf(ctx.state, id) ?? resolvingPlayer ?? context.controllerId;
+      if (!whenRevealedFormAllows(ctx.state, ctx.deps.abilities[ref.id]!, stepPlayer)) continue;
       // A Forced Interrupt with no enemy activation to be "as if" met is not one this resolves (§3.28).
       if (trigger === "forcedInterrupt" && !asIfActivation(ctx, id, ref.id, asIfPlayer)) continue;
       steps.push({

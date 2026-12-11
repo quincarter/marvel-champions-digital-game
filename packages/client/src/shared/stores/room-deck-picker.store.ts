@@ -19,6 +19,8 @@ export class RoomDeckPickerStore {
   readonly seat: string;
   /** The host presetting a deck for the seat (it may hold another's); false: my own seat. */
   readonly preset: boolean;
+  /** An online campaign's deck edit or hero switch: the deck goes to the host as that request (`RoomDeckPickerData.campaignEdit`). */
+  readonly campaignEdit: RoomDeckPickerData["campaignEdit"];
   /** Dev only: a made-up room is drawn and nothing is sent. */
   readonly preview: boolean;
   /** The room's state, kept current from `onRoomState` (the dev preview's stays as made up). */
@@ -48,6 +50,7 @@ export class RoomDeckPickerStore {
   constructor(data: RoomDeckPickerData) {
     this.seat = data.seat;
     this.preset = data.preset;
+    this.campaignEdit = data.campaignEdit;
     this.preview = __MC_TEST_HOOKS__ && data.preview !== undefined;
     this.room = this.preview ? data.preview! : roomState();
     this.view = readPickerView();

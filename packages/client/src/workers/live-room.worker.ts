@@ -3,6 +3,7 @@
  * The engine worker streams the game to it over a port; the main thread only posts events (`init`, `enabled`) and
  * reads the status the worker posts back. Nothing here touches rendering.
  */
+import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { IdbRoomStore } from "../live/live-room-store.js";
 import { IdbSeatTokenStore } from "../live/room-seat-store.js";
 import { IdbEpicLogStore } from "../live/epic-coordinator.js";
@@ -51,6 +52,7 @@ worker.addEventListener("message", (event) => {
     const { gamePort, presencePort, build, onlineName, device } = message;
     controller = new LiveRoomController({
       syncUrl: message.syncUrl,
+      officialUrl: syncServiceUrl(),
       watchBase: message.watchBase,
       store: new IdbRoomStore(),
       onStatus: (status) => {
@@ -83,6 +85,7 @@ worker.addEventListener("message", (event) => {
               onResumeGame: (gameId) => worker.postMessage({ kind: "room-resume-game", gameId } satisfies LiveRoomOut),
               onDecks: (id, decks) => worker.postMessage({ kind: "room-decks", id, decks }),
               onSalvage: (game) => worker.postMessage({ kind: "room-salvage", ...game } satisfies LiveRoomOut),
+              onCampaign: (message) => worker.postMessage({ kind: "room-campaign", message } satisfies LiveRoomOut),
               onSealed: (sealed, rev) => worker.postMessage({ kind: "sealed", ...sealed, rev } satisfies LiveRoomOut),
             },
           }
@@ -93,6 +96,8 @@ worker.addEventListener("message", (event) => {
     controller.setEnabled(message.enabled);
   } else if (message.kind === "enabled") {
     controller?.setEnabled(message.on);
+  } else if (message.kind === "server") {
+    controller?.setSyncUrl(message.syncUrl);
   } else if (message.kind === "chat-popout-recall") {
     popout.recall();
   } else if (message.kind === "chat-popout-arm") {

@@ -15,10 +15,17 @@ export const McPastGamesSearchStyles = css`
     --search-bar-gap: 6px;
     --search-bar-field-basis: 100%;
   }
+  .buttons {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+  }
   mc-button {
     display: block;
     height: 44px;
-    width: min(100%, 340px);
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 340px;
     --mc-button-size: 13px;
   }
   @container (min-width: 720px) {
@@ -26,8 +33,13 @@ export const McPastGamesSearchStyles = css`
       --search-bar-gap: 10px;
       --search-bar-field-basis: 0%;
     }
+    .buttons {
+      flex: none;
+      width: auto;
+    }
     mc-button {
       flex: none;
+      width: 240px;
     }
   }
 `;

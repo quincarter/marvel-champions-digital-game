@@ -251,6 +251,38 @@ describe("SyncScheduler", () => {
     expect(t.status.get().state).toBe("pending");
   });
 
+  test("pauseRuns holds every new run until released; idle waits out the one going (Codex P1, PR #1403)", async () => {
+    const t = setup([], { hold: true });
+    t.scheduler.start();
+    await flush();
+    expect(t.runs).toHaveLength(1);
+    const release = t.scheduler.pauseRuns();
+    let idle = false;
+    void t.scheduler.idle().then(() => (idle = true));
+    await flush();
+    expect(idle).toBe(false);
+    t.gates.shift()!();
+    await flush();
+    expect(idle).toBe(true);
+    // A change's push, Sync now and Continue all wait for the release.
+    t.change("progress");
+    const now = t.scheduler.syncNow();
+    void t.scheduler.syncBeforeResume("g", 60_000);
+    await t.clock.advance(SYNC_PUSH_INTERVAL_MS + 100);
+    expect(t.runs).toHaveLength(1);
+    const second = t.scheduler.pauseRuns();
+    release();
+    release();
+    await flush();
+    expect(t.runs).toHaveLength(1);
+    second();
+    await flush();
+    // One run for all of them.
+    expect(t.runs).toHaveLength(2);
+    t.gates.shift()!();
+    expect((await now)?.ok).toBe(true);
+  });
+
   test("a change that arrives while a sync runs is pushed afterwards", async () => {
     const t = setup([], { hold: true });
     t.scheduler.start();

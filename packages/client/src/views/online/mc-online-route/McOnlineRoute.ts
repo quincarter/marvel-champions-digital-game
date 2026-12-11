@@ -131,11 +131,19 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened
     // when the tab comes back.
-    const poll = watchLiveRooms((rooms) => {
-      if (!alive() || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
-      store.live = rooms;
-      store.changed();
-    });
+    const poll = watchLiveRooms(
+      (rooms) => {
+        if (!alive() || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
+        store.live = rooms;
+        store.changed();
+      },
+      undefined,
+      (ms) => {
+        if (!alive()) return;
+        store.ping = ms;
+        store.changed();
+      },
+    );
     visit.add(poll.stop);
     visit.listen(document, "visibilitychange", () => poll.refresh());
     this.ready = true;
@@ -169,6 +177,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       code: store.code,
       message: store.message,
       live: store.live,
+      ping: store.ping,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

@@ -5,7 +5,15 @@ export function pauseModel(over: Partial<PausePageModel> = {}): PausePageModel {
   return {
     mode: "wide",
     searching: false,
-    header: { title: "Paused", status: "Round 2 · player phase · Spider-Man", blind: [], note: "", close: null },
+    header: {
+      title: "Paused",
+      status: "Round 2 · player phase · Spider-Man",
+      blind: [],
+      note: "",
+      close: null,
+      connection: "",
+      people: [],
+    },
     menu: [
       { id: "resume", label: "Resume", kind: "primary", span: 2 },
       { id: "full-game-log", label: "Full game log", kind: "onInk", span: 2 },

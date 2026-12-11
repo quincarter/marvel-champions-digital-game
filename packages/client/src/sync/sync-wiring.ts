@@ -11,6 +11,8 @@
 import { CARDS_BY_ID, POOL_SCENARIOS, POOL_STARTER_DECKS, POOL_VERSION } from "../content/pool.js";
 import { appSession } from "../session.js";
 import { setBeforeResume } from "../store/resume-hook.js";
+import { t } from "../i18n/translate.js";
+import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -20,7 +22,8 @@ import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
-import { SyncService } from "./sync-service.js";
+import { IdbReplaceStaging } from "./sync-replace-staging.js";
+import { SyncLockRefused, SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
 
 let service: SyncService | null = null;
@@ -61,6 +64,7 @@ export function syncService(): SyncService {
       openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
     }),
     state: new IdbSyncStateStore(),
+    replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
     // A conflict about another game is not put to the player mid-game: it waits until they leave the table.
@@ -84,6 +88,16 @@ export function startDeviceSync(onTable: () => boolean): void {
     // From here until the table has been and gone, sync leaves this game to its session.
     openGame.begin(gameId);
     return result;
+  });
+  // Past games' removal writes a game's kept progress, then deletes it: no sync run may fall between the two.
+  setSaveRemovalGuard(async (work) => {
+    try {
+      return await sync.whileSyncPaused(work);
+    } catch (error) {
+      // Another tab's sync could not be waited for: nothing was removed, and the sheet says why.
+      if (error instanceof SyncLockRefused) throw new Error(t("pastGames.remove.syncBusy"));
+      throw error;
+    }
   });
   // Records another device changed were written under the in-memory copies of unlocks and guide prefs: read them again
   // so the next local edit builds on what is stored, then tell the screens that list saves.

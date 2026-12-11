@@ -1,0 +1,3 @@
+kind: Added
+body: 'Online play shows ping: your own in the lobby and Pause, everyone''s beside their name in the lobby and Pause, the Live now list''s ping to the server, and the issue report''s connection lines; a room socket that stops answering its keepalive reconnects (#1419).'
+time: 2026-12-10T12:07:11.1905683-05:00

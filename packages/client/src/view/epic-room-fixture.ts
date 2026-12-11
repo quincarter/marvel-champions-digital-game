@@ -63,7 +63,7 @@ export function epicRoomFixture(options: EpicFixtureOptions): RoomState {
   const { as, phase } = options;
   const playing = phase === "playing";
   const participants: RoomParticipant[] = [
-    { id: "o", name: "Mara", role: "host", me: as === "organizer", buildMatches: true, seats: [] },
+    { id: "o", name: "Mara", role: "host", me: as === "organizer", buildMatches: true, seats: [], ping: 41 },
     ...["Ava", "Ben", "Cleo", "Dev", "Esi"].map((name, i): RoomParticipant => ({
       id: `u${i + 1}`,
       name,
@@ -71,6 +71,8 @@ export function epicRoomFixture(options: EpicFixtureOptions): RoomState {
       me: as === "player" && i === 0,
       buildMatches: true,
       seats: [],
+      // Pings for Pause's room lines (#1419).
+      ping: [66, 128, 47, 290, 95][i]!,
     })),
   ];
   const seats: RoomSeat[] = [
@@ -157,6 +159,7 @@ export function epicRoomFixture(options: EpicFixtureOptions): RoomState {
     link: "https://marvel.champions-digital-game.com/#join=8F2CH9",
     me: { id: participants.find((p) => p.me)?.id ?? "w", name: participants.find((p) => p.me)?.name ?? "Watcher" },
     participants,
+    myPing: as === "organizer" ? 41 : as === "player" ? 66 : null,
     settings: {
       playMode: "host",
       undo: "ask",

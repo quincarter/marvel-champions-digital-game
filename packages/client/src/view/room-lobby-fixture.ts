@@ -37,6 +37,8 @@ export interface FixtureExtras {
   readonly tablePlan?: TablePlan | null;
   /** A room that plays a campaign run (`?campaign=1`): the run's heroes are the seats, the host has sent a copy of the log. */
   readonly campaign?: boolean;
+  /** With `campaign`: the host is between scenarios and the heroes after the first are held up by an away player (`&between=1`). */
+  readonly between?: boolean;
 }
 
 /** What the preview shows when it is not told otherwise. */
@@ -45,6 +47,8 @@ export const FIXTURE_TABLE_PLAN: TablePlan = {
   modularSetIds: ["bomb_scare"],
   difficulty: "standard",
 };
+
+const FIXTURE_PINGS: readonly (number | undefined)[] = [72, 164, 312];
 
 export function roomLobbyFixture(
   as: "host" | "guest",
@@ -61,6 +65,7 @@ export function roomLobbyFixture(
       buildMatches: true,
       device: { platform: "windows", form: "desktop" },
       seats: [],
+      ping: 38,
     },
     ...NAMES.map((name, i): RoomParticipant => ({
       id: `p${i + 1}`,
@@ -70,6 +75,8 @@ export function roomLobbyFixture(
       buildMatches: i !== 3,
       ...(DEVICES[i] ? { device: DEVICES[i] } : {}),
       seats: i === 0 ? ["s1"] : [],
+      // A spread of connections for the People list's ping lines (#1419); the last joiner has not reported yet.
+      ...(FIXTURE_PINGS[i] !== undefined ? { ping: FIXTURE_PINGS[i] } : {}),
     })),
   ];
   const deck = (
@@ -175,7 +182,10 @@ export function roomLobbyFixture(
     seq: i,
   }));
   const heroes = ["Spider-Man", "She-Hulk", "Captain Marvel"];
-  const campaignSeats = seats.slice(0, heroes.length).map((seat, i) => ({ ...seat, label: heroes[i]!, deck: null }));
+  // A campaign room's seats are the run's heroes, `h<n>` (`campaignSeatId`).
+  const campaignSeats = seats
+    .slice(0, heroes.length)
+    .map((seat, i) => ({ ...seat, id: `h${i + 1}`, label: heroes[i]!, deck: null }));
   return {
     ...NO_ROOM,
     role: host ? "host" : "guest",
@@ -185,6 +195,7 @@ export function roomLobbyFixture(
     link: "https://marvel.champions-digital-game.com/#join=8F2CH9",
     me: { id: host ? "p0" : "p1", name: host ? "Mara (host)" : "Ava" },
     participants,
+    myPing: host ? 38 : (FIXTURE_PINGS[0] ?? null),
     settings: {
       playMode: "host",
       undo: "ask",
@@ -209,6 +220,28 @@ export function roomLobbyFixture(
     },
     seats: extras.campaign ? campaignSeats : seats,
     campaignCopy: extras.campaign ? { runId: "run-1", rev: 3, record: "{}" } : null,
+    campaignBetween:
+      extras.campaign && extras.between
+        ? {
+            runId: "run-1",
+            rev: 3,
+            step: "aftermath",
+            prompts: [],
+            proposals: [],
+            locked: [],
+            seats: heroes.map((hero, i) => ({
+              seatNumber: i + 1,
+              seat: `h${i + 1}`,
+              hero,
+              holder: `p${i}`,
+              holderName: NAMES[i % 3] ?? null,
+              status: i === 0 ? ("deciding" as const) : ("away" as const),
+              switchOffers: [],
+              freezeOffered: false,
+              frozen: false,
+            })),
+          }
+        : null,
     mySeats: host ? [] : ["s1"],
     chat,
     chatLive: extras.unread ?? 0,

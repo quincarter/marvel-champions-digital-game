@@ -216,10 +216,10 @@ describe("Agent of Thanos (21080)", () => {
 
   it("21080.when-revealed-hero: deals damage to your hero equal to the Spell environments in your play area, or gains surge with none", () => {
     const def = WAVE4_DEPS.abilities["21080.when-revealed-hero"]!;
-    expect(def.trigger).toMatchObject({ kind: "whenRevealed" });
+    // Gated on hero form (read at the reveal, #1434), dealing damage sized by the Spell-in-your-play-area count, with a
+    // surge fallback.
+    expect(def.trigger).toMatchObject({ kind: "whenRevealed", form: "hero" });
     const json = JSON.stringify(def.effects);
-    // Gated on hero form, dealing damage sized by the Spell-in-your-play-area count, with a surge fallback.
-    expect(json).toContain('"form":"hero"');
     expect(json).toContain('"kind":"dealDamage"');
     expect(json).toContain(
       '"kind":"count","query":{"categories":["environment"],"trait":"SPELL","inPlayAreaOf":{"kind":"controller"}}',

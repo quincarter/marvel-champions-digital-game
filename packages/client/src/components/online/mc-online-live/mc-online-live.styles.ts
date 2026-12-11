@@ -9,6 +9,13 @@ export const McOnlineLiveStyles = [
       flex-direction: column;
       gap: 10px;
     }
+    .ping {
+      margin-top: -4px;
+      font-family: var(--mc-font-body);
+      font-weight: 700;
+      font-size: 12px;
+      opacity: 0.8;
+    }
     .rows {
       display: flex;
       flex-direction: column;

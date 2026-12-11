@@ -21,4 +21,6 @@ export interface OnlineLiveModel {
   /** The two lines said when there are no rooms. */
   readonly emptyTitle: string;
   readonly emptyBody: string;
+  /** "Ping to the server 35 ms · Good" (#1419), or null while the list's socket is down. */
+  readonly ping: string | null;
 }

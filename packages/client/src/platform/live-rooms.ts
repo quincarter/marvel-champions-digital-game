@@ -5,7 +5,7 @@
  * network work off the main thread) and an answer is validated entry by entry, at most `LIVE_LIST_MAX` of them.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { roomServiceUrl } from "./room-server.js";
 
 /** The screen asks again this often while it is open. */
 export const LIVE_ROOMS_REFRESH_MS = 20_000;
@@ -27,7 +27,7 @@ export function liveRoomsFromBody(body: unknown): LiveRoomEntry[] {
 }
 
 export async function fetchLiveRooms(
-  baseUrl: string | null = syncServiceUrl(),
+  baseUrl: string | null = roomServiceUrl(),
   fetchFn: FetchLike = (url, init) => fetch(url, init),
 ): Promise<LiveRoomEntry[]> {
   if (!baseUrl) return [];

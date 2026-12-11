@@ -5,11 +5,15 @@
  */
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { t } from "../../i18n/translate.js";
-import { chooseDeck, presetDeck, type RoomState } from "../../platform/room.js";
+import { chooseDeck, presetDeck, sendCampaignDeck, type RoomState } from "../../platform/room.js";
+import { outcomeWords } from "../campaign-between/outcome-words.js";
+import type { RoomDeckPickerData } from "./picker-data.js";
 
 export interface SendArgs {
   readonly seat: string;
   readonly preset: boolean;
+  /** A campaign deck edit or switch: the deck is sent to the host as that request, not as the table deck. */
+  readonly campaignEdit?: RoomDeckPickerData["campaignEdit"];
   readonly preview: boolean;
   readonly deckId: string;
   readonly option: DeckOption;
@@ -38,14 +42,23 @@ export async function sendDeck(args: SendArgs): Promise<SendResult> {
       args.busy(false);
     }
     const calls = ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []);
-    calls.push(`${preset ? "presetDeck" : "chooseDeck"}(${seat},${args.deckId})`);
+    calls.push(
+      args.campaignEdit
+        ? `campaign-${args.campaignEdit.edit}(${seat},${args.deckId})`
+        : `${preset ? "presetDeck" : "chooseDeck"}(${seat},${args.deckId})`,
+    );
     return { kind: "ok" };
   }
   // At once, before anything is built: the press is seen even where the deck takes a while to send.
   args.busy(true);
-  const result = await (preset ? presetDeck : chooseDeck)(seat, option);
+  const result = args.campaignEdit
+    ? await sendCampaignDeck(seat, option, args.campaignEdit.edit)
+    : await (preset ? presetDeck : chooseDeck)(seat, option);
   if (!args.current()) return { kind: "stale" };
   args.busy(false);
+  // The host's own words for what it refused (a campaign hero cannot change, a deck over the limit).
+  if (!result.ok && result.reason === "campaign")
+    return { kind: "refused", note: outcomeWords(result.outcome) ?? t("room.picker.gone") };
   if (result.ok) return { kind: "ok" };
   const held = state.seats.find((s) => s.id === seat);
   const heldDeck = preset && held?.holder != null && held.deck != null && held.deck.preset !== true;

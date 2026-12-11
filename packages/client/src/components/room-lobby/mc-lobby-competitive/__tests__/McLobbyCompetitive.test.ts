@@ -37,7 +37,17 @@ const COMP: LobbyCompetitiveModel = {
     heading: "People",
     compact: true,
     rows: [
-      { id: "p1", name: "Ana (you)", role: "HOST", device: null, platform: null, more: null, line: "Ana (you) · Host" },
+      {
+        id: "p1",
+        name: "Ana (you)",
+        role: "HOST",
+        device: null,
+        platform: null,
+        more: null,
+        ping: null,
+        pingQuality: null,
+        line: "Ana (you) · Host",
+      },
     ],
   },
 };
