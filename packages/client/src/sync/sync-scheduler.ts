@@ -79,7 +79,7 @@ export const SYNC_PUSH_INTERVAL_MS = 80_000;
 export const SYNC_PUSH_BURST = 5;
 export const SYNC_FOCUS_MIN_MS = 60_000;
 
-export const platformTimers: Timers = {
+const platformTimers: Timers = {
   set: (fn, ms) => globalThis.setTimeout(fn, ms),
   clear: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 };

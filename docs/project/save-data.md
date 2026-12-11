@@ -42,11 +42,11 @@ between machines or app versions can corrupt them.
 ## Keeping a copy
 
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on
-  another device. Import replaces what is on that device, after you confirm, and the game reloads at once. Other open tabs of the
-  game reload first and wait until it is done; if one cannot (it is frozen), nothing is replaced and the game asks you to
-  close it. If the file
-  lists mods that device lacks, the reloaded game offers to reinstall them from the Mod Store. Send to another device and Receive from
-  another device do the same over the network.
+  another device. Import replaces what is on that device, after you confirm: the game reloads and puts the file's data in
+  before it starts. Other open tabs of the game reload too (unsaved deck edits in them are lost) and wait until it is
+  done; if one does not answer (it is frozen), nothing is replaced and the game asks you to close it. If the file lists
+  mods that device lacks, the game then offers to reinstall them from the Mod Store. Send to another device and Receive
+  from another device do the same over the network.
 - **Save data → Sync across devices** (optional, with a recovery code) keeps an encrypted copy on the game's sync
   server and keeps your devices in step. The records are gzipped and sealed with AES-256-GCM under a key derived
   from your recovery code, and their names are HMACs, so the server cannot read them

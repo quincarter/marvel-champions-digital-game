@@ -11,12 +11,12 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="mc-boot-loader" lang="es"><p class="mc-boot-line">Preparando…</p></div>';
 });
 
-describe("what a start waiting on another tab's import shows", () => {
+describe("what a start that waits on an import shows", () => {
   test("its line in the loader's language, then the loader's own again", () => {
     const own = document.querySelector(".mc-boot-line")!;
     const wait = bootRestoreWait();
-    wait.show(null);
-    wait.show(null);
+    wait.show("elsewhere", null);
+    wait.show("elsewhere", null);
     // The loader's script still has its own line in hand.
     own.textContent = "Barajando…";
     expect([...document.querySelectorAll(".mc-boot-line")].map((line) => line.textContent)).toEqual([
@@ -32,17 +32,25 @@ describe("what a start waiting on another tab's import shows", () => {
     document.getElementById("mc-boot-loader")!.lang = "en";
     const wait = bootRestoreWait();
     const skip = vi.fn();
-    wait.show(null);
+    wait.show("elsewhere", null);
     expect(document.querySelector("button")).toBeNull();
-    wait.show(skip);
-    wait.show(skip);
+    wait.show("elsewhere", skip);
+    wait.show("elsewhere", skip);
     const buttons = document.querySelectorAll("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.textContent).toBe(en["saveData.restoringElsewhere.start"]);
     buttons[0]!.click();
     expect(skip).toHaveBeenCalledOnce();
-    wait.show(null);
+    wait.show("elsewhere", null);
     expect(document.querySelector("button")).toBeNull();
+  });
+
+  test("this page's own restore has its own line", () => {
+    const wait = bootRestoreWait();
+    wait.show("elsewhere", null);
+    wait.show("here", null);
+    expect(document.querySelector(".mc-boot-line")!.textContent).toBe(es["saveData.restoringHere"]);
+    expect(document.querySelectorAll(".mc-boot-line")).toHaveLength(1);
   });
 
   test("nothing to wait for, nothing touched", () => {
