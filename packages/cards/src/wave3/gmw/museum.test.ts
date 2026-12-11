@@ -339,6 +339,38 @@ describe("Biogram Image (16074)", () => {
     expect(p2AttackResolved).toBeGreaterThan(p2Activated);
     expect(revealedAt).toBeGreaterThan(p2AttackResolved);
   });
+
+  it("[star] Boost on an attack against P1 that P2's hero defends: P2, the defender, reveals it after that attack, not P1 (16074.boost; RRG 1.8 'Defend, Defense' p. 16; FFG ruling 2026-01-26 Ruling 4)", () => {
+    const state = startWave3Game(
+      wave3Scenario("infiltrate-the-museum", {
+        players: [{ starterDeckId: "groot-protection" }, { starterDeckId: "rocket-raccoon-aggression" }],
+        seed: 2026,
+      }),
+    );
+    const heroes = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
+    };
+    const p2Hero = identityOf(heroes, P2);
+    // The villain's first activation is against P1 (boost: Biogram Image); P2's hero steps in as the defender.
+    const staged = stackEncounterDeck(heroes, "16074");
+    const pick = (s: GameState): readonly string[] => {
+      if (s.pendingChoice?.prompt.kind !== "declareDefender") return firstLegal(s);
+      const intervene = s.pendingChoice.playerId === P1 && s.pendingChoice.options.some((o) => o.optionId === p2Hero);
+      return [intervene ? (p2Hero as string) : "decline"];
+    };
+    const { events } = driveEventsPicking(WAVE3_DEPS, staged, pick, endTurn(P1), endTurn(P2));
+    const biogram = instancesOf(staged, "16074")[0]!;
+    const activatedAt = events.findIndex((e) => e.type === "enemyActivated" && e.playerId === P1);
+    const declaredAt = events.findIndex((e) => e.type === "defenderDeclared" && e.defenderInstanceId === p2Hero);
+    const resolvedAt = events.findIndex((e, i) => i > declaredAt && e.type === "attackResolved");
+    const reveals = events.filter((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram);
+    const revealedAt = events.findIndex((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram);
+    expect(declaredAt).toBeGreaterThan(activatedAt);
+    expect(reveals.map((e) => (e as { playerId: string }).playerId)).toEqual([P2]);
+    expect(resolvedAt).toBeGreaterThan(declaredAt);
+    expect(revealedAt).toBeGreaterThan(resolvedAt);
+  });
 });
 
 describe("Inconspicuous Box (16076)", () => {
