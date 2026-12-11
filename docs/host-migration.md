@@ -56,7 +56,7 @@ online campaigns (`docs/online-campaigns.md` section 6) and the owner's plan on 
 ### 2.1 Capability and vocabulary
 
 - New `RoomCapability` `"succession"` (`room-protocol.ts`, next to `ping`). `GameRoomLimits` gets `hostMigration?: boolean`;
-  the Cloudflare Durable Object wrapper (`durable-objects.ts`) sets it only when `HOST_MIGRATION` is `"true"` (staging; production keeps `"false"` until it is ready), and `@mc/room-server` (which shares the wrapper) sets `"false"`, so LAN rooms do not
+  the Cloudflare Durable Object wrapper (`durable-objects.ts`) sets it unless `HOST_MIGRATION` is `"false"`, and `@mc/room-server` (which shares the wrapper) sets that, so LAN rooms do not
   advertise it and are unchanged. A client shows hand-off UI only when `welcome.caps` has it.
 - Words: **hand-over** the whole process. **Slot** the thing being hosted: a table (`t1`, or an Epic table) or the Epic
   organizer role (`@organizer`). **gen** a counter per slot, bumped by every host change. **epoch** stays the room's log
@@ -453,8 +453,8 @@ auto-answered choices, local saves as the fallback) is built as written. These a
 
 ## 5. As built (P1 to P16, 2026-12-11)
 
-All sixteen pieces are built on `feature/host-migration`. The switch is opt-in in `durable-objects.ts` (`hostMigration:
-env.HOST_MIGRATION === "true"`): staging sets `"true"`, production sets `"false"` until the PR's review findings are fixed. **LAN decision:** `@mc/room-server` reuses the same Durable Object wrapper, so it sets
+All sixteen pieces are built on `feature/host-migration`. The switch is on in `durable-objects.ts` (`hostMigration:
+env.HOST_MIGRATION !== "false"`). **LAN decision:** `@mc/room-server` reuses the same Durable Object wrapper, so it sets
 `HOST_MIGRATION: "false"` and keeps its old behavior, as sections 0 and 2.1 say (the server leaves with the host, so a
 successor has nowhere to meet). Turning it on there later is one line. A client that sends no `host-*` message and does not
 know `succession` sees no change (`game-room-lobby.test.ts`, "changes nothing for a client that sends no host-\*

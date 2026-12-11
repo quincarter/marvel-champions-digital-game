@@ -471,9 +471,8 @@ export class GameRoom {
         maxParticipants,
         maxMessageBytes: positive(env?.MAX_ROOM_MESSAGE_BYTES, DEFAULT_GAME_ROOM_LIMITS.maxMessageBytes),
         maxLogBytes: positive(env?.MAX_ROOM_LOG_BYTES, DEFAULT_GAME_ROOM_LIMITS.maxLogBytes),
-        // Host migration (#884) is opt-in: only HOST_MIGRATION "true" turns it on. Production keeps it off until the
-        // PR #1438 review findings land; staging turns it on for previews. The LAN room server sets "false" (2.1).
-        hostMigration: env?.HOST_MIGRATION === "true",
+        // Host migration (#884). The LAN room server shares this wrapper and turns it off (host-migration.md 2.1).
+        hostMigration: env?.HOST_MIGRATION !== "false",
       },
       undefined,
       codeHooks(env),

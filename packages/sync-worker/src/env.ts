@@ -146,7 +146,7 @@ export interface Env {
   MAX_ROOM_MESSAGE_BYTES?: string;
   /** Bytes of commands one room table may hold; defaults to DEFAULT_MAX_ROOM_LOG_BYTES. */
   MAX_ROOM_LOG_BYTES?: string;
-  /** Host migration (#884): rooms offer the `succession` capability only when this is "true". Off in production, on in staging; the LAN server sets "false". */
+  /** Host migration (#884): rooms offer the `succession` capability unless this is "false". The LAN server sets "false". */
   HOST_MIGRATION?: string;
   ALLOWED_ORIGINS?: string;
   /** A secret, not a var. When set, uploads must carry a valid Turnstile token. */
