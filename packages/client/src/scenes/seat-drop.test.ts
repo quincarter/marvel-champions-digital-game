@@ -23,6 +23,7 @@ import { giveUpSeats } from "./seat-drop.js";
 const room = (me: string, holder: string | null, holderConnected = holder !== null): RoomState => ({
   ...NO_ROOM,
   role: "guest",
+  roomId: "room00000001",
   connection: "connected",
   me: { id: me, name: "Ann" },
   mySeats: holder === me ? ["s1"] : [],
@@ -67,6 +68,60 @@ describe("giveUpSeats", () => {
     expect(done).toHaveBeenCalledWith(true);
   });
 
+  it("knows its old self on the new connection when it was already reconnecting at the press", async () => {
+    const done = vi.fn();
+    now = { ...room("a1", "a1"), connection: "reconnecting" };
+    void giveUpSeats(["s1"]).then(done);
+    expect(releaseSeat).not.toHaveBeenCalled();
+    tell(room("a2", "a1", true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).not.toHaveBeenCalled();
+    tell(room("a2", "a2"));
+    expect(releaseSeat).toHaveBeenCalledTimes(1);
+    tell(room("a2", null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    ["another room", { ...room("b1", "b1"), roomId: "room00000002" }],
+    ["no room", NO_ROOM],
+    ["the room's end", { ...room("a1", "a1"), connection: "ended" as const }],
+  ])("stops at once at %s, and releases nothing there", async (_name, next) => {
+    const done = vi.fn();
+    void giveUpSeats(["s1"]).then(done);
+    releaseSeat.mockClear();
+    tell(next);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledWith(false);
+    tell(room("a3", "a3"));
+    expect(releaseSeat).not.toHaveBeenCalled();
+  });
+
+  it("leaves the board to the take-over when this device is made the host", async () => {
+    const done = vi.fn();
+    const visit = new AbortController();
+    void giveUpSeats(["s1"], visit.signal).then(done);
+    releaseSeat.mockClear();
+    tell({ ...room("a2", "a2"), role: "host" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).not.toHaveBeenCalled();
+    visit.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledWith(false);
+    expect(releaseSeat).not.toHaveBeenCalled();
+  });
+
+  it("stops when the table is left", async () => {
+    const done = vi.fn();
+    const visit = new AbortController();
+    void giveUpSeats(["s1"], visit.signal).then(done);
+    visit.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledWith(false);
+    expect(off).toHaveBeenCalledOnce();
+  });
+
   it("is over when someone else has the seat, the player's other device included", async () => {
     const done = vi.fn();
     void giveUpSeats(["s1"]).then(done);
@@ -77,7 +132,7 @@ describe("giveUpSeats", () => {
 
   it("says so when the room never answers", async () => {
     const done = vi.fn();
-    void giveUpSeats(["s1"], 5000).then(done);
+    void giveUpSeats(["s1"], undefined, 5000).then(done);
     await vi.advanceTimersByTimeAsync(5000);
     expect(done).toHaveBeenCalledWith(false);
     expect(off).toHaveBeenCalledOnce();

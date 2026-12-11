@@ -206,3 +206,23 @@ test("Play online offers the seat: on the device that has it, and on the player'
     for (const player of [pc, phone, host]) await player.context.close();
   }
 });
+
+test("a seated guest's Concede frees the seat and stays a watch", async ({ browser, baseURL, room }, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const { host, phone } = await avasTurn(browser, baseURL!, true);
+  try {
+    await phone.page.keyboard.press("Escape");
+    await waitForScene(phone.page, "PauseOverlay");
+    await clickStop(phone.page, "concede", "PauseOverlay");
+    await clickStop(phone.page, "concede-confirm-yes", "PauseOverlay");
+    await waitForLine(phone.page, /^Captain Marvel has no player/, "the table, watched");
+    // The watch must not take the player back to the seat they have just left.
+    await phone.page.waitForTimeout(2500);
+    await waitForLine(phone.page, /^Captain Marvel has no player/, "still watching");
+    expect(await endTurnShown(phone.page)).toBe(false);
+    expect(room.sent.filter((m) => m.kind === "seat-release")).toHaveLength(1);
+  } finally {
+    for (const player of [phone, host]) await player.context.close();
+  }
+});

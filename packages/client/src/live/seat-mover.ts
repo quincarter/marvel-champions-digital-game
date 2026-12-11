@@ -169,7 +169,8 @@ export class SeatMover {
   /** The room could not be reached, or is over: that is what the player is told, not that the claim had no answer. */
   roomOver(): void {
     this.#endClaim();
-    this.#endCodeWait();
+    // (The code sheet may be up, waiting.)
+    if (this.#codeWanted) this.#failCode("no-answer");
   }
 
   /** A room message, after the session's model has it. */

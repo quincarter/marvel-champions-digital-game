@@ -20,33 +20,49 @@ const RELEASE_WAIT_MS = 10_000;
  * Gives the seats up and waits for the room's word that they are free, or someone else's: a watch board opened before it
  * would take them for the player's still and go back to the seat (#886). An empty `mySeats` is not that word, for it
  * empties for a moment on every reconnect; a seat the new connection still holds is released again, since what is said to
- * a closed socket is lost. False when the room has not said so in time.
+ * a closed socket is lost. False when the room has not said so in time, or there is nobody left to ask: the room is over,
+ * this device left it, or `signal` (the visit to the table) aborted.
  */
-export function giveUpSeats(seats: readonly string[], waitMs = RELEASE_WAIT_MS): Promise<boolean> {
+export function giveUpSeats(
+  seats: readonly string[],
+  signal?: AbortSignal,
+  waitMs = RELEASE_WAIT_MS,
+): Promise<boolean> {
   return new Promise((resolve) => {
     let off: (() => void) | null = null;
     let done = false;
-    // This device's participant ids: a new one on every connection.
+    // This device's participant ids, a new one on every connection, and those a release went out under.
     const mine = new Set<string>();
+    const asked = new Set<string>();
+    let roomId: string | null = null;
+    const abort = (): void => finish(false);
     const finish = (freed: boolean): void => {
       done = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
       off?.();
       resolve(freed);
     };
     const timer = setTimeout(() => finish(false), waitMs);
+    if (signal?.aborted) return finish(false);
+    signal?.addEventListener("abort", abort);
     off = onRoomState((room) => {
-      if (done || room.connection !== "connected" || !room.me) return;
+      if (done) return;
+      roomId ??= room.roomId;
+      // (Seat ids repeat between rooms: a seat taken in another one is not this one's to give up.)
+      if (room.role === "none" || room.roomId !== roomId || room.connection === "ended") return finish(false);
+      // (Made the host meanwhile: the take-over, whose word comes right after this, ends the visit and opens the game.)
+      if (room.role === "host" || !room.me) return;
       const me = room.me.id;
+      mine.add(me);
+      if (room.connection !== "connected") return;
       const held = room.seats.filter((s) => seats.includes(s.id));
-      const first = !mine.has(me);
-      if (first && held.some((s) => s.holder === me)) {
-        mine.add(me);
+      if (!asked.has(me) && held.some((s) => s.holder === me)) {
+        asked.add(me);
         for (const s of held) if (s.holder === me) releaseSeat(s.id);
         return;
       }
-      const gone = (s: RoomSeat): boolean =>
-        s.holder === null || (s.holder !== me && !mine.has(s.holder) && s.holderConnected);
+      const gone = (s: RoomSeat): boolean => s.holder === null || (!mine.has(s.holder) && s.holderConnected);
       if (held.every(gone)) finish(true);
     });
     // (The first state comes at once, before there is anything to unsubscribe.)
@@ -54,8 +70,21 @@ export function giveUpSeats(seats: readonly string[], waitMs = RELEASE_WAIT_MS):
   });
 }
 
+/** A Concede is waiting for the room: Pause can still be opened over the table, and a second one would race it. */
+let leaving = false;
+
 /** Leaves the seat and shows the room's game as a watch; the Title if the watch cannot open. */
 export async function leaveSeatForWatch(board: Phaser.Scene): Promise<void> {
+  if (leaving) return;
+  leaving = true;
+  try {
+    await leaveSeat(board);
+  } finally {
+    leaving = false;
+  }
+}
+
+async function leaveSeat(board: Phaser.Scene): Promise<void> {
   const room = roomState();
   if (!handoverOn(room)) {
     // The seat stays theirs and the game waits for them: leaving is going to the Title, which leaves the room.
@@ -64,7 +93,7 @@ export async function leaveSeatForWatch(board: Phaser.Scene): Promise<void> {
   }
   // The table takes no more input from here on: nothing may reach the device's own store once the seat is put away.
   const visit = (board as { holdForLeave?: () => AbortSignal }).holdForLeave?.();
-  const freed = await giveUpSeats(room.mySeats);
+  const freed = await giveUpSeats(room.mySeats, visit);
   // The room made this device its host meanwhile, or the table was left: the screen is another's now.
   if (visit?.aborted) return;
   // The watch is opened first, while the seat still holds the session: the swap happens only when it is ready. With no word
