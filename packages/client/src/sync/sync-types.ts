@@ -55,6 +55,21 @@ export interface SyncMeta {
   readonly epoch: number | null;
 }
 
+/**
+ * The service's view of this device's saves: the engine's, plus the compare-and-delete a join's "replace" deletes with
+ * (`SyncService`, issue #1159).
+ */
+export interface ReplaceableLocalSaveData extends LocalSaveData {
+  /**
+   * Deletes each record in `expected` only if it still holds that value (compared as canonical JSON in the same step
+   * as the delete: one transaction per database, one synchronous step for `localStorage`), and answers the keys it left
+   * because they hold something else now. A key already gone is neither deleted nor answered. A game goes whole: its
+   * records are deleted together when its meta (the `game:<id>:meta` in `expected`) is unchanged, and are all answered
+   * otherwise; a game part without its meta in `expected` is always answered. Throws like `apply`.
+   */
+  deleteUnchanged(expected: readonly { key: string; value: unknown }[]): Promise<readonly string[]>;
+}
+
 export interface SyncStateStore {
   meta(): Promise<SyncMeta>;
   setMeta(meta: SyncMeta): Promise<void>;

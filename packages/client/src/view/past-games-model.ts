@@ -361,8 +361,8 @@ export function seatFatesOf(seats: readonly PastGameSeat[]): {
   return { fell, stood, wiped: seats.length > 0 && fell.length === seats.length };
 }
 
-/** The four per-game actions in the details: Watch, then Share, Export and Log. */
-export const PAST_GAME_ACTIONS = ["watch", "share", "export", "log"] as const;
+/** The per-game actions in the details: Watch, then Share, Export and Log, and under them "Remove from history" (#1159). */
+export const PAST_GAME_ACTIONS = ["watch", "share", "export", "log", "remove"] as const;
 export type PastGameAction = (typeof PAST_GAME_ACTIONS)[number];
 
 const CORE_ASPECTS = ["aggression", "justice", "protection", "leadership", "pool", "basic"] as const;
@@ -458,4 +458,85 @@ export function partialLogStop(
   info: { readonly length: number; readonly total: number; readonly failure: unknown } | null,
 ): number | null {
   return info && (info.failure !== null || info.length < info.total) ? info.length : null;
+}
+
+/**
+ * "Remove games..." (#1159): which of the listed games to delete from the history. A group with nothing chosen does not
+ * narrow (every platform, every device); `from` and `to` are days ("2026-12-09", local time, both ends included) or ""
+ * for no limit. With nothing chosen at all, no game matches: removing everything takes a filter that says so.
+ */
+export interface RemovalCriteria {
+  readonly platforms: ReadonlySet<string>;
+  readonly devices: ReadonlySet<string>;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The platform key of a game whose save does not say where it was played. */
+export const UNKNOWN_PLATFORM = "unknown";
+
+/** Where a game was last played (`SaveMeta.lastPlayedOn.platform`), or `UNKNOWN_PLATFORM`. */
+export const removalPlatformOf = (save: SaveMeta): string => save.lastPlayedOn?.platform ?? UNKNOWN_PLATFORM;
+
+/** The device name a game was last played on, or null (nothing fills it yet, so most games have none). */
+export const removalDeviceOf = (save: SaveMeta): string | null => {
+  const device = save.lastPlayedOn?.device?.trim();
+  return device ? device : null;
+};
+
+export interface RemovalOption {
+  readonly value: string;
+  /** How many of the games it covers. */
+  readonly count: number;
+}
+
+/** The platforms and devices the games came from, most games first (the chips of the filter). */
+export function removalOptionsOf(saves: readonly SaveMeta[]): {
+  readonly platforms: readonly RemovalOption[];
+  readonly devices: readonly RemovalOption[];
+} {
+  const tally = (keys: readonly (string | null)[]): RemovalOption[] => {
+    const counts = new Map<string, number>();
+    for (const key of keys) if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return [...counts]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  };
+  return { platforms: tally(saves.map(removalPlatformOf)), devices: tally(saves.map(removalDeviceOf)) };
+}
+
+/** The start of a local day ("2026-12-09") in ms, or null for blank or not a date. */
+export function dayStartOf(day: string): number | null {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!found) return null;
+  const at = new Date(Number(found[1]), Number(found[2]) - 1, Number(found[3])).getTime();
+  return Number.isNaN(at) ? null : at;
+}
+
+/** Whether the criteria narrow anything (a platform, a device or a date): without it nothing is removed. */
+export const removalHasFilter = (criteria: RemovalCriteria): boolean =>
+  criteria.platforms.size > 0 ||
+  criteria.devices.size > 0 ||
+  dayStartOf(criteria.from) !== null ||
+  dayStartOf(criteria.to) !== null;
+
+/** The games the criteria pick: by where they were last played and the day they were started (`createdAt`). */
+export function removalMatchesOf(saves: readonly SaveMeta[], criteria: RemovalCriteria): readonly SaveMeta[] {
+  if (!removalHasFilter(criteria)) return [];
+  const from = dayStartOf(criteria.from);
+  const day = dayStartOf(criteria.to);
+  // The last day counts whole: up to the start of the day after it (a calendar day, so a long day is not skipped).
+  const to = day === null ? null : new Date(new Date(day).setDate(new Date(day).getDate() + 1)).getTime();
+  return saves.filter((save) => {
+    if (criteria.platforms.size > 0 && !criteria.platforms.has(removalPlatformOf(save))) return false;
+    if (criteria.devices.size > 0 && !criteria.devices.has(removalDeviceOf(save) ?? "")) return false;
+    if (from !== null && save.createdAt < from) return false;
+    if (to !== null && save.createdAt >= to) return false;
+    return true;
+  });
+}
+
+/** What a removal would take: "12 games, 5 wins". A competitive game is played only, as the Wins tab counts it. */
+export function removalPreviewOf(saves: readonly SaveMeta[]): { readonly games: number; readonly wins: number } {
+  return { games: saves.length, wins: saves.filter((save) => inTab(save, "won")).length };
 }

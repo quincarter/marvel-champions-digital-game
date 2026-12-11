@@ -30,10 +30,13 @@ const model = (over: Partial<PastGamesPageModel> = {}): PastGamesPageModel => ({
     clearLabel: "Clear",
     exportLabel: "Export",
     exportDisabled: false,
+    removeLabel: "Remove games…",
+    removeDisabled: false,
   },
   list: { rows: [], empty: "No games yet" },
   details,
   status: "",
+  removal: null,
   ...over,
 });
 
@@ -70,6 +73,29 @@ describe("mc-past-games-page", () => {
     const el = await mount(model({ details: null, status: "Link copied" }));
     expect(el.shadowRoot!.querySelector("mc-past-game-details")).toBeNull();
     expect(el.shadowRoot!.querySelector<HTMLElement & { text: string }>("mc-toast")!.text).toBe("Link copied");
+  });
+
+  it("draws the removal sheet over the page and holds the page inert while it is up", async () => {
+    const removal = {
+      mode: "one",
+      heading: "Remove this game from your history?",
+      body: "It also leaves your stats and every synced device.",
+      groups: [],
+      dates: null,
+      preview: "",
+      cancelLabel: "Keep them",
+      confirmLabel: "Remove game",
+      confirmDisabled: false,
+      busy: false,
+      error: "",
+    } as const;
+    const el = await mount(model({ removal }));
+    const root = el.shadowRoot!;
+    expect(root.querySelector("mc-past-games-remove")).not.toBeNull();
+    expect(root.querySelector(".bar")!.hasAttribute("inert")).toBe(true);
+    expect(root.querySelector(".body")!.hasAttribute("inert")).toBe(true);
+    const free = await mount(model());
+    expect(free.shadowRoot!.querySelector(".body")!.hasAttribute("inert")).toBe(false);
   });
 
   it("says back when the bar's Back is pressed", async () => {

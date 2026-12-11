@@ -732,6 +732,7 @@ describe("screen focus routes", () => {
       "filter:lost",
       "open-file",
       "export-tracker",
+      "remove-open",
       "search",
       "game:a",
       "game:b",
@@ -739,6 +740,7 @@ describe("screen focus routes", () => {
       "action:share",
       "action:export",
       "action:log",
+      "action:remove",
     ]);
   });
 

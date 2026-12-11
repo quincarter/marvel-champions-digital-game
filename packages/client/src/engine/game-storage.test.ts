@@ -12,6 +12,7 @@ import { EngineSessionCore } from "./session-core.js";
 import type { SessionConfig } from "./host.js";
 import { MemoryGameStorage, SAVE_SCHEMA, type GameStorage, type SaveMeta } from "./game-storage.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
+import { MemoryCampaignStorage, type CampaignRecord } from "./campaign-storage.js";
 
 const CONFIG: SessionConfig = {
   scenarioId: "rhino",
@@ -37,6 +38,8 @@ const meta = (id: string, updatedAt: number, overrides: Partial<SaveMeta> = {}):
   campaignNodeId: null,
   ...overrides,
 });
+
+const WIN = { result: "win", reason: "villainDefeated" } as unknown as SaveMeta["outcome"];
 
 const command = (n: number): Command => ({ type: "endTurn", playerId: `p${n}` }) as unknown as Command;
 
@@ -309,6 +312,60 @@ describe.each<[string, () => GameStorage]>([
     expect((await core.activeSaves()).map((game) => game.id)).toEqual(["keep"]);
     // An unknown id is a no-op, like any status change.
     await expect(core.retireSave("nobody")).resolves.toBeUndefined();
+  });
+
+  test("deleteSaves removes finished games' records for good, and leaves games in progress, the open game and strangers alone (#1159)", async () => {
+    const storage = make();
+    await storage.create(meta("done", 5), BASELINE);
+    await storage.setStatus("done", "won");
+    await storage.create(meta("live", 6), BASELINE);
+    await storage.create(meta("old", 7), BASELINE);
+    await storage.setStatus("old", "abandoned");
+    const core = new EngineSessionCore({ storage });
+    await expect(core.deleteSaves(["done", "live", "nobody", "done"])).resolves.toBe(1);
+    expect((await storage.list()).map((game) => game.id).sort()).toEqual(["live", "old"]);
+    expect(await storage.load("done")).toBeNull();
+    // The log and baseline go with the row: a game of the same id can be made again.
+    await storage.create(meta("done", 8), BASELINE);
+    expect((await storage.load("done"))!.commands).toEqual([]);
+    await expect(new EngineSessionCore({ storage: null as never }).deleteSaves(["old"])).resolves.toBe(0);
+  });
+
+  test("deleteSaves keeps a finished campaign game no campaign log holds, and one whose record cannot be read (#1159)", async () => {
+    const storage = make();
+    for (const id of ["unfolded", "folded"]) {
+      await storage.create(meta(id, 5, { campaignId: "c1", campaignNodeId: "n1", outcome: WIN }), BASELINE);
+      await storage.setStatus(id, "won");
+    }
+    const campaigns = new MemoryCampaignStorage();
+    // A run's record id is its own, never the box's: the delete matches a save to its run by box.
+    const record = {
+      campaignId: "c1",
+      id: "campaign-run-1",
+      recordSchema: 1,
+      seats: [],
+      history: [{ nodeId: "n1", at: 9, gameId: "folded" }],
+    } as unknown as CampaignRecord;
+    await campaigns.create(record);
+    const core = new EngineSessionCore({ storage, campaigns });
+    await expect(core.deleteSaves(["unfolded", "folded"])).resolves.toBe(1);
+    expect((await storage.list()).map((game) => game.id)).toEqual(["unfolded"]);
+    // No campaign storage at all: nothing of a campaign is deleted.
+    await storage.create(meta("again", 6, { campaignId: "c1", campaignNodeId: "n1", outcome: WIN }), BASELINE);
+    await storage.setStatus("again", "won");
+    await expect(new EngineSessionCore({ storage }).deleteSaves(["again", "unfolded"])).resolves.toBe(0);
+    // The run deleted: its box has no record left to fold into, so its games are only history and go.
+    const none = new MemoryCampaignStorage();
+    await expect(new EngineSessionCore({ storage, campaigns: none }).deleteSaves(["again", "unfolded"])).resolves.toBe(
+      2,
+    );
+  });
+
+  test("deleteSaves leaves an incompatible game alone", async () => {
+    const storage = make();
+    await storage.create(meta("odd", 5), BASELINE);
+    await storage.setStatus("odd", "incompatible");
+    await expect(new EngineSessionCore({ storage }).deleteSaves(["odd"])).resolves.toBe(0);
   });
 
   test("a status change that gives no time leaves the game's stamp alone (an incompatible mark is not a play)", async () => {

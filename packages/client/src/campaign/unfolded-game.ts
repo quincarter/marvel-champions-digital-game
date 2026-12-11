@@ -96,3 +96,35 @@ function attemptGamesOf(record: CampaignRecord, saves: readonly SaveMeta[]): rea
     )
     .sort((a, b) => b.createdAt - a.createdAt);
 }
+
+/**
+ * Whether a saved game is a campaign game with a result that no campaign log holds: finished (it has an outcome) and
+ * dealt for a campaign, yet absent from `foldedGameIds` (every `history[].gameId` of the campaign's record). Deleting
+ * it would lose that result (`unfoldedGameOf` finds it only by the save itself), so "Remove from history" keeps it.
+ */
+export function isUnfoldedCampaignGame(save: SaveMeta, foldedGameIds: ReadonlySet<string>): boolean {
+  return (
+    save.campaignId !== null && save.campaignId !== undefined && save.outcome !== null && !foldedGameIds.has(save.id)
+  );
+}
+
+/** The game ids every history of the given records holds. */
+export function foldedGameIdsOf(records: readonly CampaignRecord[]): Set<string> {
+  const ids = new Set<string>();
+  for (const record of records) for (const entry of record.history) if (entry.gameId !== null) ids.add(entry.gameId);
+  return ids;
+}
+
+/**
+ * The campaign games of `saves` whose result "Remove from history" cannot lose, for `isUnfoldedCampaignGame`: every
+ * game a stored record's history holds, and every game of a box no stored record runs (no log to fold it into, so its
+ * result is only history). `records` must be every stored record: a save names its box (`SaveMeta.campaignId`, the
+ * box's campaign id), never its run's record id. Engine core and the Past games page both read it, so the page offers
+ * exactly what the core deletes.
+ */
+export function settledGameIdsOf(records: readonly CampaignRecord[], saves: readonly SaveMeta[]): Set<string> {
+  const ids = foldedGameIdsOf(records);
+  const boxes = new Set(records.map((record) => record.campaignId as string));
+  for (const save of saves) if (save.campaignId != null && !boxes.has(save.campaignId)) ids.add(save.id);
+  return ids;
+}

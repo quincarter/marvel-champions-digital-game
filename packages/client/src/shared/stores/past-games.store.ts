@@ -10,6 +10,7 @@
 import type { AnyCard } from "@mc/content";
 import type { SaveMeta } from "../../engine/game-storage.js";
 import type { Busy } from "../../scenes/past-games/past-games-page-model.js";
+import type { PastGamesRemoval } from "../../scenes/past-games/past-games-removal.js";
 import type { PastGameFilter, PastGameRow } from "../../view/past-games-model.js";
 import { RevisionStore } from "./revision-store.js";
 
@@ -53,6 +54,13 @@ export class PastGamesState {
   leaving = false;
   /** A replay is going onto the board: the page no longer lays itself out again on a resize. */
   resizeStopped = false;
+  /** The "Remove from history" sheet (#1159) while it is up: one game's question, or the filters of several. */
+  removal: PastGamesRemoval | null = null;
+  /**
+   * Every game id the campaign logs hold (read with the saves), or null while unread: a campaign game whose result no log
+   * holds is not offered for removal (`removableRowsOf`).
+   */
+  folded: ReadonlySet<string> | null = null;
   /** The key of the stop the focus is on. */
   focusKey: string | null = null;
 
