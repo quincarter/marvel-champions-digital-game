@@ -278,6 +278,16 @@ describe("Game Night Host for a game that changed hands (host-migration 2.13)", 
       expect([...merged[0]!.roomPlay!.friends].sort()).toEqual(["Ann", "Bea"]);
     });
 
+    it("keeps a stale row's friends when the finished base carries no friends field", () => {
+      const formerHost = game("rhino", "lost", ["Hulk"], {
+        status: "active",
+        roomPlay: room({ role: "host", gameKey: "r1:g4", friends: ["Ann"], handedOverTo: { atCount: 5 } }),
+      } as Partial<AchievementSave>);
+      const { friends: _none, ...bare } = room({ role: "guest", gameKey: "r1:g4", mySeats: ["p2"] as PlayerId[] });
+      const finished = game("rhino", "won", ["Hulk"], { roomPlay: bare as RoomPlayRecord });
+      expect(mergeRoomGames([formerHost, finished])[0]!.roomPlay!.friends).toEqual(["Ann"]);
+    });
+
     it("a host row whose record says it was handed over is left out even with no finished row", () => {
       const handed = game("rhino", "lost", ["Hulk"], {
         status: "active",

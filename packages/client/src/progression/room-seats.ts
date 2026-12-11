@@ -105,7 +105,11 @@ export function mergeRoomGames<
     const friends = [...new Set(sources.flatMap((r) => r.roomPlay!.friends ?? []))];
     out.push({
       ...base,
-      roomPlay: { ...base.roomPlay!, mySeats, ...(base.roomPlay!.friends === undefined ? {} : { friends }) },
+      roomPlay: {
+        ...base.roomPlay!,
+        mySeats,
+        ...(base.roomPlay!.friends === undefined && friends.length === 0 ? {} : { friends }),
+      },
     } as T);
   }
   return out;
