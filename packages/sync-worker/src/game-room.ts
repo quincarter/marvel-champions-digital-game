@@ -47,6 +47,8 @@ import {
   vacancyOffer,
   withHandOver,
   withHostPresent,
+  withHostSeatMoved,
+  withSeatAtHost,
   withOffer,
   withOrder,
   withTried,
@@ -58,7 +60,9 @@ import {
   type SeatFacts,
 } from "./game-room-hosting.js";
 import { LogHandoffTally, organizerEligible, organizerStateView } from "./game-room-organizer.js";
+import { normalizeCodeInput } from "./protocol.js";
 import { REPLAY_ID_ALPHABET } from "./replay-protocol.js";
+import { generateRoomCode } from "./room-code.js";
 import {
   CHAT_BACKLOG_LINES,
   HOST_ACTIVITY_BURST,
@@ -114,6 +118,9 @@ import {
   ROOM_PING,
   ROOM_PONG,
   LATENCY_REPORT_MIN_MS,
+  SEAT_CODE_LENGTH,
+  SEAT_CODE_PATTERN,
+  SEAT_CODE_TTL_MS,
   cleanDevice,
   parseClientMessage,
   type ChatLine,
@@ -131,6 +138,7 @@ import {
   type RefusalReason,
   type RoomBuild,
   type RoomCapability,
+  type SeatMoveRef,
   type ServerMessage,
   type TableChecksums,
   type TableInfo,
@@ -169,7 +177,16 @@ export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
 /** What a watch room advertises. */
 export const ROOM_CAPS: readonly RoomCapability[] = ["watch", "ping"];
 /** What a lobby room advertises. */
-export const LOBBY_ROOM_CAPS: readonly RoomCapability[] = ["watch", "chat", "seats", "play", "tables", "teams", "ping"];
+export const LOBBY_ROOM_CAPS: readonly RoomCapability[] = [
+  "watch",
+  "chat",
+  "seats",
+  "play",
+  "tables",
+  "teams",
+  "ping",
+  "seat-move",
+];
 
 /** The room's calls to its code's directory entry (`RoomCode`), made when it moves its expiry or closes. */
 export interface RoomCodeHooks {
@@ -241,6 +258,14 @@ interface StoredSeat extends LobbySeatSpec {
   /** The `seat-facts-request` that word answered. */
   factReq?: number;
   left?: boolean;
+  /**
+   * Moving the seat to another device (#886, docs/seat-moves.md); none of these three ever leaves the room. `ident` is the
+   * SHA-256 of the holder's `hello.seatKey`, `gen` counts the changes of holder (kept through a vacancy, so a claim
+   * made on a stale view never matches), and `moveCode` is the one-time code the holder asked for.
+   */
+  ident?: string;
+  gen?: number;
+  moveCode?: { hash: string; until: number };
   /** The seat's full deck list: only ever sent to the host (`seat-decks`), never in the lobby broadcast. */
   deck?: RoomDeck;
   /** The host chose `deck`: it stays through a change of holder. */
@@ -262,6 +287,17 @@ const FACT_BURST = 8;
 /** `seat-facts-request`: a host's Starts in a row. */
 const FACT_ASK_BURST = 4;
 const FACT_REFILL_SECONDS = 2;
+/** `seat-code-request`: each writes the lobby row. A burst per participant, then one every this many seconds. */
+const SEAT_CODE_BURST = 3;
+const SEAT_CODE_REFILL_SECONDS = 10;
+/** Tries at a claim code, per participant and for the whole room (a guesser who reconnects is a new participant). */
+const SEAT_GUESS_BURST = 5;
+const SEAT_GUESS_REFILL_SECONDS = 10;
+const ROOM_GUESS_BURST = 60;
+const ROOM_GUESS_REFILL_SECONDS = 0.2;
+/** Seats moved in the whole room: each writes the lobby row, and a player's two devices could pass one back and forth. */
+const SEAT_MOVE_BURST = 8;
+const SEAT_MOVE_REFILL_SECONDS = 10;
 const DECK_BYTES = new TextEncoder();
 
 /** What the lobby shows of a deck: everything but the card list. */
@@ -705,6 +741,14 @@ export class GameRoomLogic {
   /** When each participant last claimed a seat without approval (memory only; `CLAIM_COOLDOWN_MS`). */
   private readonly lastClaim = new Map<string, number>();
   private readonly roomDeckBucket = new Map<string, { tokens: number; at: number }>();
+  /** Moving a seat (#886): codes asked for, and tries at one (per participant, and `room` for everyone). Memory only. */
+  private readonly seatCodeBuckets = new Map<string, { tokens: number; at: number }>();
+  private readonly seatGuessBuckets = new Map<string, { tokens: number; at: number }>();
+  /** The `seat-elsewhere` each participant was last sent, so it goes out only when it changes. Memory only. */
+  private readonly elsewhereSent = new Map<string, string>();
+  private readonly seatMoveBucket = new Map<string, { tokens: number; at: number }>();
+  /** Participants whose hello has not had its lobby turn yet: their own seats are not back in their hands. */
+  private readonly joining = new Set<string>();
   /** Sealed submissions each write a row, so they have their own slower bucket. */
   private readonly sealedBuckets = new Map<string, { tokens: number; at: number }>();
   /** The lobby row, loaded on first use; null for a room without a code. */
@@ -2482,7 +2526,18 @@ export class GameRoomLogic {
 
   private lobbyState(lobby: LobbyRow): LobbyState {
     const seats: LobbySeat[] = lobby.seats.map(
-      ({ tokenHash: _hash, deck, deckPreset, presetDeck: _held, wonPreviousGame: _fact, factReq: _req, ...seat }) => {
+      ({
+        tokenHash: _hash,
+        deck,
+        deckPreset,
+        presetDeck: _held,
+        wonPreviousGame: _fact,
+        factReq: _req,
+        ident: _ident,
+        gen: _gen,
+        moveCode: _code,
+        ...seat
+      }) => {
         const requested = this.requests.get(seat.id);
         const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
         const mismatch =
@@ -2546,6 +2601,42 @@ export class GameRoomLogic {
       if (p && !this.isOrganizer(p) && !lobby.seats.some((seat) => seat.holder === id)) this.dropCampaignHave(id, true);
     }
     this.broadcast({ v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
+    this.tellElsewhere(lobby);
+  }
+
+  /**
+   * Tells each device that holds no seat which seats the same player holds on another one (`seat-elsewhere`, #886), when
+   * that changed. Runs after the lobby is sent, so a reconnect's own seats are already back in its hands. A device with
+   * a seat key is always told once, an empty list included, so it never waits for an answer that will not come.
+   */
+  private tellElsewhere(lobby: LobbyRow): void {
+    for (const p of this.participants.values()) {
+      if (p.seatIdent === undefined || this.joining.has(p.id)) continue;
+      const holds = lobby.seats.some((seat) => seat.holder === p.id);
+      const found = holds ? [] : this.seatsOfIdent(lobby, p.seatIdent);
+      // Two people on one identity, each with a seat: no one device may take both, so neither is offered.
+      const many = !lobby.settings.multiSeat && new Set(found.map((seat) => seat.holder)).size > 1;
+      const seats = many ? [] : found;
+      const sent = this.elsewhereSent.get(p.id);
+      if (holds && sent === undefined) continue;
+      const holder = seats[0]?.holder === undefined ? undefined : this.participants.get(seats[0].holder);
+      const message: ServerMessage = {
+        v: 1,
+        ch: "room",
+        kind: "seat-elsewhere",
+        seats: seats.map((seat) => ({ seat: seat.id, gen: seat.gen ?? 0 })),
+        ...(holder?.device ? { device: holder.device } : {}),
+      };
+      const key = JSON.stringify(message);
+      if (key === sent) continue;
+      this.elsewhereSent.set(p.id, key);
+      this.sendTo(p.id, message);
+    }
+  }
+
+  /** The held seats whose holder last proved this seat key. */
+  private seatsOfIdent(lobby: LobbyRow, ident: string): StoredSeat[] {
+    return lobby.seats.filter((seat) => seat.holder !== undefined && seat.ident === ident);
   }
 
   async exists(): Promise<boolean> {
@@ -2855,8 +2946,12 @@ export class GameRoomLogic {
   }
 
   private rosterList(): Participant[] {
-    // The attachment-only `campaignHave` is the room's, never the roster's.
-    return [...this.participants.values()].map(({ campaignHave: _have, ...rest }) => rest);
+    return [...this.participants.values()].map((p) => this.publicParticipant(p));
+  }
+
+  /** A participant as clients see it: the attachment-only `campaignHave` and `seatIdent` are the room's. */
+  private publicParticipant({ campaignHave: _have, seatIdent: _ident, ...rest }: Participant): Participant {
+    return rest;
   }
 
   /**
@@ -3297,9 +3392,14 @@ export class GameRoomLogic {
     if (table) await this.writeTail(table).catch(() => undefined); // a failed write must not keep the new host out
   }
 
-  /** Whether a presented seat token opens a held seat: such a player is let in even when the room is full. */
-  private async holdsSeatToken(lobby: LobbyRow | null, hashes: readonly string[]): Promise<boolean> {
-    return lobby?.seats.some((seat) => seat.tokenHash !== undefined && hashes.includes(seat.tokenHash)) ?? false;
+  /**
+   * Whether a presented seat token opens a held seat, or the seat key is the one a seat's holder proved (their other
+   * device, #886): such a player is let in even when the room is full.
+   */
+  private holdsSeat(lobby: LobbyRow | null, hashes: readonly string[], ident: string | undefined): boolean {
+    if (!lobby) return false;
+    if (ident !== undefined && this.seatsOfIdent(lobby, ident).length > 0) return true;
+    return lobby.seats.some((seat) => seat.tokenHash !== undefined && hashes.includes(seat.tokenHash));
   }
 
   private async hello(socket: RoomSocket, message: Extract<ClientMessage, { kind: "hello" }>): Promise<void> {
@@ -3331,6 +3431,9 @@ export class GameRoomLogic {
     }
     const device = cleanDevice(message.device);
     const seatHashes = lobbyRoom ? await Promise.all((message.seatTokens ?? []).map(sha256Hex)) : [];
+    // Only the hash is kept: the key itself stays with the player's devices (#886).
+    const seatIdent =
+      lobbyRoom && !anonymousWatcher && message.seatKey !== undefined ? await sha256Hex(message.seatKey) : undefined;
     const lobby = await this.loadLobby();
     // Host succession (#884): once the root slot has a token of its own (a hand-over minted it), only that one opens it
     // and the original is revoked. Without `hostMigration` the lobby never has one, and nothing here applies.
@@ -3363,10 +3466,7 @@ export class GameRoomLogic {
         const brought = this.epic() ? lobby?.organizerTable : undefined;
         if (brought !== undefined) await this.replaceHost(this.hostOf(brought));
       } else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
-      else if (
-        this.participants.size >= this.limits.maxParticipants &&
-        !(await this.holdsSeatToken(lobby, seatHashes))
-      ) {
+      else if (this.participants.size >= this.limits.maxParticipants && !this.holdsSeat(lobby, seatHashes, seatIdent)) {
         full = true;
         return;
       }
@@ -3388,10 +3488,12 @@ export class GameRoomLogic {
         ...(device ? { device } : {}),
         ...(follow ? { follow } : {}),
         ...(anonymousWatcher ? { watchOnly: true as const } : {}),
+        ...(seatIdent !== undefined ? { seatIdent } : {}),
       };
       socket.setParticipant(you);
       this.sockets.set(you.id, socket);
       this.participants.set(you.id, you);
+      this.joining.add(you.id);
     };
     if (isRoomToken && this.limits.hostMigration && lobbyRoom) {
       // Host succession (#884): the hash was judged before the awaits above, and a hand-over may have committed since
@@ -3457,7 +3559,7 @@ export class GameRoomLogic {
       v: 1,
       ch: "room",
       kind: "welcome",
-      you,
+      you: this.publicParticipant(you),
       caps: lobbyRoom ? (this.limits.hostMigration ? [...LOBBY_ROOM_CAPS, "succession"] : LOBBY_ROOM_CAPS) : ROOM_CAPS,
       participants: this.rosterList(),
       tables: [...this.tables.values()].map((t) => this.info(t)),
@@ -4207,6 +4309,14 @@ export class GameRoomLogic {
     return lobby.seats.filter((seat) => seat.holder === id).length;
   }
 
+  /** The seat-move state of a seat whose holder changes to somebody else: their key, a new generation, no old code. */
+  private seatChangedHands(seat: StoredSeat, who: Participant): void {
+    seat.gen = (seat.gen ?? 0) + 1;
+    delete seat.moveCode;
+    if (who.seatIdent !== undefined) seat.ident = who.seatIdent;
+    else delete seat.ident;
+  }
+
   /**
    * Gives the seat to the participant: a new token (only its hash is stored) is returned as a send for the caller to run
    * once the lobby row holding its hash is saved. The caller has checked everything; this changes memory only, so the
@@ -4223,6 +4333,7 @@ export class GameRoomLogic {
       delete seat.wonPreviousGame;
       delete seat.factReq;
     }
+    if (seat.holder !== who.id) this.seatChangedHands(seat, who);
     seat.holder = who.id;
     seat.holderName = who.name ?? "";
     delete seat.takenOver;
@@ -4240,6 +4351,7 @@ export class GameRoomLogic {
   }
 
   private async joinLobbyLocked(socket: RoomSocket, you: Participant, seatHashes: readonly string[]): Promise<void> {
+    this.joining.delete(you.id);
     if (!this.participants.has(you.id)) return;
     const lobby = await this.loadLobby();
     if (!lobby) return;
@@ -4285,6 +4397,9 @@ export class GameRoomLogic {
       }
       seat.holder = you.id;
       seat.holderName = you.name ?? "";
+      // The token proves the holder, so the key this device now has becomes the seat's (signed in since, or in to another
+      // account). A device with none leaves the old one: the player's other devices still find the seat.
+      if (you.seatIdent !== undefined) seat.ident = you.seatIdent;
       delete seat.left;
       // The results the host sent while this seat's holder was away (or whose socket died first).
       for (const result of this.resultLedger.get(seat.id) ?? []) this.sendSocket(socket, result);
@@ -4295,12 +4410,14 @@ export class GameRoomLogic {
         // Nothing was committed. The joiner is told and sent the lobby as it is, so its view and its kept tokens agree.
         this.refuse(socket, "not-saved");
         this.sendSocket(socket, { v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
+        this.tellElsewhere(lobby);
       } else {
         this.broadcastRoster();
         this.broadcastLobby(lobby);
       }
     } else {
       this.sendSocket(socket, { v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
+      this.tellElsewhere(lobby);
     }
     await this.loadBacklog();
     if (lobby.settings.chat && this.backlog.length > 0) {
@@ -4823,8 +4940,10 @@ export class GameRoomLogic {
     if (!lobby) return;
     let changed = false;
     for (const seat of lobby.seats) if (this.dropRequest(seat.id, id)) changed = true;
-    // Requests live in memory: nothing to store.
+    // Requests live in memory: nothing to store. Either way a player's other device hears that the one holding their seat
+    // dropped, in a lobby turn, so never of a claim that is still being saved.
     if (changed) this.broadcastLobby(lobby);
+    else this.tellElsewhere(lobby);
   }
 
   /**
@@ -5285,6 +5404,8 @@ export class GameRoomLogic {
       delete seat.holder;
       delete seat.holderName;
       delete seat.tokenHash;
+      delete seat.ident;
+      delete seat.moveCode;
       delete seat.takenOver;
       delete seat.showsHand;
       delete seat.wonPreviousGame;
@@ -5352,6 +5473,10 @@ export class GameRoomLogic {
         return this.hostDecline(socket, who, lobby, message, before);
       case "host-ready":
         return this.hostReady(socket, who, lobby, message, before);
+      case "seat-code-request":
+        return this.seatCode(socket, who, lobby, message, before);
+      case "seat-claim":
+        return this.seatClaim(socket, who, lobby, message, before);
       case "lobby-set": {
         if (!isHost) return this.refuse(socket, "not-allowed");
         if (message.ifRev !== undefined && (lobby.rev ?? 0) !== message.ifRev) {
@@ -5687,6 +5812,176 @@ export class GameRoomLogic {
         // A stale sealed row is harmless: a new Competitive lobby starts with nothing submitted.
       }
     }
+  }
+
+  /**
+   * `seat-code-request` (#886): a one-time code for every seat the sender holds, to the sender alone. Only its hash is
+   * stored, with when it runs out, so a code outlives the room's sleep. One lobby write.
+   */
+  private async seatCode(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "seat-code-request" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const ask = { rid: message.rid };
+    const mine = lobby.seats.filter((seat) => seat.holder === who.id);
+    if (mine.length === 0) return this.refuse(socket, "not-seated", ask);
+    const now = this.clock();
+    if (!takeToken(this.seatCodeBuckets, who.id, SEAT_CODE_BURST, 1 / SEAT_CODE_REFILL_SECONDS, now)) {
+      return this.refuse(socket, "rate-limited", ask);
+    }
+    const code = generateRoomCode(undefined, SEAT_CODE_LENGTH);
+    const moveCode = { hash: await sha256Hex(code), until: now + SEAT_CODE_TTL_MS };
+    for (const seat of mine) seat.moveCode = { ...moveCode };
+    // Nothing a start judges has changed, and nobody else sees a difference: no revision, no broadcast.
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved", ask);
+    this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-code", code, ttlMs: SEAT_CODE_TTL_MS });
+  }
+
+  /**
+   * `seat-claim` (#886, docs/seat-moves.md): a player takes every seat they hold on another device over to this one. The
+   * proof is the one-time code that device shows, or this socket's seat key. One lobby turn and one write: two devices
+   * racing queue here, the first changes the seats' generation (and spends the code), and the other is refused.
+   *
+   * To the rest of the room this is a reconnect, not a change of player: the deck, readiness, shown hand, a host's
+   * take-over and the lobby's revision all stay, so nothing a start judged is undone.
+   */
+  private async seatClaim(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "seat-claim" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const refuse = (reason: Refusal): void => this.refuse(socket, reason, { rid: message.rid });
+    const now = this.clock();
+    const found =
+      message.code === undefined
+        ? this.seatsByKey(lobby, who, message.seats ?? [])
+        : await this.seatsByCode(lobby, who, message.code, now);
+    if (typeof found === "string") return refuse(found);
+    const { settings } = lobby;
+    if (!this.isOrganizer(who) && !this.sameBuild(who.build, settings)) return refuse("build-mismatch");
+    for (const seat of found) {
+      if (this.holdsElsewhere(lobby, who.id, this.seatTable(seat))) return refuse("other-table");
+      if (this.holdsOtherTeam(lobby, who.id, seat.id, seat.team)) return refuse("other-team");
+      if (await this.switchesSide(lobby, who.id, seat.team)) return refuse("other-team");
+    }
+    // Several seats on the one device (the host allowed it once) move together as they are; they never add up to more.
+    const from = new Set(found.flatMap((seat) => (seat.holder === undefined ? [] : [seat.holder])));
+    if (!settings.multiSeat && this.seatsHeldBy(lobby, who.id) + from.size > 1) return refuse("multi-seat");
+    const ids = found.map((seat) => seat.id);
+    // The device being moved from is in the middle of becoming the host (an offer open to its seat, or a hand-over it has
+    // not finished): its seat stays put until that settles, which is seconds away.
+    for (const row of Object.values(lobby.hosting ?? {})) {
+      const offer = openOffer(row, now);
+      // Until the successor arrives, the role may still go back to the one before it, seat and all.
+      const settling =
+        row.reattachUntil !== undefined && row.reattachUntil > now ? [row.hostSeat, row.prior?.seat] : [];
+      if ([offer?.seat, ...settling].some((id) => id !== undefined && ids.includes(id))) {
+        return refuse("handing-over");
+      }
+    }
+    if (!takeToken(this.seatMoveBucket, "room", SEAT_MOVE_BURST, 1 / SEAT_MOVE_REFILL_SECONDS, now)) {
+      return refuse("rate-limited");
+    }
+    const tokens = await Promise.all(
+      found.map(async (seat) => {
+        const token = newSeatToken();
+        return { seat: seat.id, token, hash: await sha256Hex(token) };
+      }),
+    );
+    const live = lobby.competitive !== undefined && (await this.gameLive());
+    // Nothing awaits from here to the save. The claimant may have left during the hashes.
+    if (!this.participants.has(who.id)) return;
+    const rehosted = new Set<string>();
+    for (const seat of found) {
+      const kept = seat.ident;
+      const old = seat.holder === undefined ? undefined : this.participants.get(seat.holder);
+      this.seatChangedHands(seat, who);
+      // Moved by code to a device with no key of its own: the player's other devices can still take the seat back.
+      if (who.seatIdent === undefined && kept !== undefined) seat.ident = kept;
+      seat.holder = who.id;
+      seat.holderName = who.name ?? "";
+      seat.tokenHash = tokens.find((t) => t.seat === seat.id)!.hash;
+      delete seat.left;
+      for (const slot of [this.seatTable(seat), ORGANIZER_SLOT]) {
+        const fromHost = old !== undefined && this.hostsSlot(old, slot);
+        const hosting = this.hostsSlot(who, slot)
+          ? withSeatAtHost(lobby.hosting, slot, seat.id)
+          : withHostSeatMoved(lobby.hosting, slot, seat.id, this.seatFacts(lobby), fromHost);
+        if (!hosting || hosting === lobby.hosting) continue;
+        lobby.hosting = hosting;
+        rehosted.add(slot);
+      }
+    }
+    if (live) this.noteSides(lobby);
+    if (!(await this.saveLobby(before, false))) {
+      this.tellElsewhere(lobby);
+      return refuse("not-saved");
+    }
+    for (const id of ids) {
+      // The old device's answers stay with it (it is told them as they come); the new one starts from the log.
+      this.resultLedger.delete(id);
+      this.dropRequest(id, who.id);
+    }
+    for (const { seat, token } of tokens)
+      this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token });
+    for (const id of from) {
+      this.sendTo(id, {
+        v: 1,
+        ch: "room",
+        kind: "seat-moved",
+        seats: ids,
+        ...(who.device ? { device: who.device } : {}),
+      });
+    }
+    this.broadcastRoster();
+    this.broadcastLobby(lobby);
+    this.scheduleListing();
+    if (!this.limits.hostMigration) return;
+    for (const slot of rehosted) this.broadcastHostState(lobby, slot);
+    // As for a reconnect: a table with no host may be this device's to take now.
+    for (const slot of new Set(found.map((seat) => this.seatTable(seat)))) {
+      if (this.hostedSlots().includes(slot)) await this.advanceVacancy(lobby, slot, who.id);
+    }
+    this.sendHostStates(socket, lobby, this.participants.get(who.id));
+  }
+
+  /** A key claim's seats: all the player's, exactly as the claimant was told (`seat-elsewhere`), or the refusal. */
+  private seatsByKey(lobby: LobbyRow, who: Participant, refs: readonly SeatMoveRef[]): StoredSeat[] | Refusal {
+    if (who.seatIdent === undefined) return "claimed";
+    const mine = this.seatsOfIdent(lobby, who.seatIdent).filter((seat) => seat.holder !== who.id);
+    const same =
+      mine.length > 0 &&
+      mine.length === refs.length &&
+      mine.every((seat) => refs.some((ref) => ref.seat === seat.id && ref.gen === (seat.gen ?? 0)));
+    return same ? mine : "claimed";
+  }
+
+  /** A code claim's seats: all those of the device showing the code, or the refusal. Every try spends from two buckets. */
+  private async seatsByCode(
+    lobby: LobbyRow,
+    who: Participant,
+    typed: string,
+    now: number,
+  ): Promise<StoredSeat[] | Refusal> {
+    if (!takeToken(this.seatGuessBuckets, who.id, SEAT_GUESS_BURST, 1 / SEAT_GUESS_REFILL_SECONDS, now)) {
+      return "rate-limited";
+    }
+    const code = normalizeCodeInput(typed);
+    if (!SEAT_CODE_PATTERN.test(code)) return "bad-code";
+    // Only a guess that could be right spends from the room's share, so nobody empties it while there is nothing to guess.
+    if (!lobby.seats.some((seat) => seat.moveCode !== undefined && seat.moveCode.until > now)) return "bad-code";
+    if (!takeToken(this.seatGuessBuckets, "room", ROOM_GUESS_BURST, 1 / ROOM_GUESS_REFILL_SECONDS, now)) {
+      return "rate-limited";
+    }
+    const hash = await sha256Hex(code);
+    const holder = lobby.seats.find((seat) => seat.moveCode?.hash === hash && seat.moveCode.until > now)?.holder;
+    if (holder === undefined || holder === who.id) return "bad-code";
+    return lobby.seats.filter((seat) => seat.holder === holder);
   }
 
   /**
@@ -6128,6 +6423,10 @@ export class GameRoomLogic {
     this.campaignRequestBucket.delete(participant.id);
     this.campaignResultBucket.delete(participant.id);
     this.campaignHaveBucket.delete(participant.id);
+    this.seatCodeBuckets.delete(participant.id);
+    this.seatGuessBuckets.delete(participant.id);
+    this.elsewhereSent.delete(participant.id);
+    this.joining.delete(participant.id);
     this.dropCampaignHave(participant.id, true);
     this.broadcastRoster();
     // The host leaving ends its setup status line and its listing.
@@ -6306,6 +6605,11 @@ export class GameRoomLogic {
       this.handoffBuckets.clear();
       this.podState = undefined;
       this.deckBuckets.clear();
+      this.seatCodeBuckets.clear();
+      this.seatGuessBuckets.clear();
+      this.seatMoveBucket.clear();
+      this.elsewhereSent.clear();
+      this.joining.clear();
       this.factBuckets.clear();
       this.factAsks.clear();
       this.roomDeckBucket.clear();

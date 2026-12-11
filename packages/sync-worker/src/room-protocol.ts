@@ -248,7 +248,33 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
  * `host-handoff`, `host-claim`). Only the Cloudflare Durable Object wrapper lists it; a client shows hand-off UI and sends
  * the `host-*` messages only to a room that does.
  */
-export type RoomCapability = "watch" | "chat" | "seats" | "play" | "tables" | "teams" | "ping" | "succession";
+export type RoomCapability =
+  | "watch"
+  | "chat"
+  | "seats"
+  | "play"
+  | "tables"
+  | "teams"
+  | "ping"
+  | "succession"
+  /** A player can move their own seats to another of their devices (#886, docs/seat-moves.md). Every lobby room has it. */
+  | "seat-move";
+
+/**
+ * Moving a seat to another device (#886, docs/seat-moves.md). A claim code is `SEAT_CODE_LENGTH` characters of the room
+ * code alphabet, good once and for `SEAT_CODE_TTL_MS`. A seat key is 32 bytes in base64url that every device on one sync
+ * identity derives for this one room; the room keeps only its SHA-256, and it names no account.
+ */
+export const SEAT_CODE_LENGTH = 6;
+export const SEAT_CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
+export const SEAT_CODE_TTL_MS = 5 * 60 * 1000;
+export const SEAT_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** A seat as a mover names it: `gen` counts its changes of holder, so a claim made on a stale view loses. */
+export interface SeatMoveRef {
+  readonly seat: string;
+  readonly gen: number;
+}
 
 /**
  * Connection quality (#1419). A client sends the plain text frame `ROOM_PING` every `ROOM_PING_INTERVAL_MS` and times
@@ -404,6 +430,11 @@ export interface Participant {
     readonly stamp: CampaignStamp | null;
     readonly seatHint?: string;
   };
+  /**
+   * Internal, never sent to clients (the roster and the welcome strip it): the SHA-256 of the `hello.seatKey`, kept in
+   * the socket attachment so it survives hibernation (docs/seat-moves.md).
+   */
+  readonly seatIdent?: string;
 }
 
 /**
@@ -956,6 +987,11 @@ export type ClientMessage =
       readonly seatTokens?: readonly string[];
       /** Epic rooms: tokens from earlier `table-host-token` messages, which make the sender those tables' host again. */
       readonly tableTokens?: readonly string[];
+      /**
+       * The player's secret for this room, the same on each device of their sync identity (`SEAT_KEY_PATTERN`). It opens no
+       * seat by itself: the room answers with `seat-elsewhere`, and the device asks with `seat-claim`.
+       */
+      readonly seatKey?: string;
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
       readonly caps: readonly RoomCapability[];
@@ -1158,6 +1194,25 @@ export type ClientMessage =
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-request"; readonly seat: string }
   /** Give up a seat you hold, or withdraw a request. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-release"; readonly seat: string }
+  /**
+   * A seat holder asks for a one-time code that moves every seat it holds to another device (`seat-code`, to it alone).
+   * A new code replaces the last. `rid` comes back on a refusal.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-code-request"; readonly rid?: number }
+  /**
+   * Take my seats over from my other device, by exactly one of: `code`, the one-time code it shows; or `seats`, the ones
+   * `seat-elsewhere` listed (this socket's `hello.seatKey` is the proof). All of them move or none. Refused `bad-code` for a wrong,
+   * used or expired code, `claimed` when the seats changed hands since, `build-mismatch`, `multi-seat`, `other-table`,
+   * `other-team`, `handing-over` or `not-saved`, with the claim's `rid`.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "seat-claim";
+      readonly code?: string;
+      readonly seats?: readonly SeatMoveRef[];
+      readonly rid?: number;
+    }
   /** Host only: give a seat to a connected participant. The participant gets a private `seat-token`. */
   | {
       readonly v: 1;
@@ -1639,6 +1694,28 @@ export type ServerMessage =
     }
   /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
+  /** To the seat holder that asked (`seat-code-request`), and to nobody else. `ttlMs` counts from now, whatever its clock says. */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-code"; readonly code: string; readonly ttlMs: number }
+  /**
+   * To a device that holds no seat itself: the seats another device of the same player (the same `hello.seatKey`) holds.
+   * Sent again whenever the list changes; empty when there are none any more.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "seat-elsewhere";
+      readonly seats: readonly SeatMoveRef[];
+      /** The kind of device that holds them, when it is connected and said. */
+      readonly device?: RoomDevice;
+    }
+  /** To the device whose seats moved away: it only watches now, and its tokens for them are spent. */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "seat-moved";
+      readonly seats: readonly string[];
+      readonly device?: RoomDevice;
+    }
   /** To each holder of a seat the host's Start covers: answer with a `seat-fact` per seat you hold, carrying `req`. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "fact-request"; readonly req: number }
   /**
@@ -1964,6 +2041,8 @@ export type RefusalReason =
   | "campaign"
   /** A lobby change could not be saved: nothing changed, and trying again is safe. */
   | "not-saved"
+  /** A `seat-claim` code that is wrong, used, replaced or expired. */
+  | "bad-code"
   /**
    * Host succession (#884). `host-present`: a `host-claim` for a slot whose host is connected and not handing over.
    * `claimed`: another claim committed first (the claim's `gen` is stale). `not-eligible`: the claimant is not connected,
@@ -1988,6 +2067,13 @@ const CHANNELS = new Set(["room", "game", "chat", "pod"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isSeatId = (v: unknown): v is string => typeof v === "string" && SEAT_ID_PATTERN.test(v);
+/** One to `MAX_HELLO_SEAT_TOKENS` different seats, each with the generation the claimant saw. */
+const isSeatMoveRefs = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.length <= MAX_HELLO_SEAT_TOKENS &&
+  v.every((r) => isRecord(r) && isSeatId(r.seat) && Number.isInteger(r.gen) && (r.gen as number) >= 0) &&
+  new Set(v.map((r: SeatMoveRef) => r.seat)).size === v.length;
 const shortString = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 
 /** At most `MAX_CAMPAIGN_BETWEEN_ITEMS` entries (the entries themselves are the host's, opaque to the room). */
@@ -2249,6 +2335,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
             (Array.isArray(m.tableTokens) &&
               m.tableTokens.length <= MAX_HELLO_TABLE_TOKENS &&
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
+          (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":
@@ -2269,6 +2356,15 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:take-over":
     case "room:give-back":
       return ok(isSeatId(m.seat));
+    case "room:seat-code-request":
+      return ok(m.rid === undefined || isCount(m.rid));
+    case "room:seat-claim":
+      return ok(
+        (m.rid === undefined || isCount(m.rid)) &&
+          (m.code === undefined) !== (m.seats === undefined) &&
+          (m.code === undefined || (typeof m.code === "string" && m.code.length <= 32)) &&
+          (m.seats === undefined || isSeatMoveRefs(m.seats)),
+      );
     case "room:host-order":
       return ok(isHostSlot(m.slot) && isHostOrder(m.order));
     case "room:host-handoff":
