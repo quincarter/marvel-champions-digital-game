@@ -85,4 +85,6 @@ nobody moves a seat in writes exactly what it did before.
 - A device that drops between the move being stored and its token arriving has lost the token. With a seat key it presses
   Continue here again; without one the host gives the seat back by name.
 - A device that was offline while its seat moved by code is not told why its seat is gone when it returns.
+- A host whose own hero plays on from another device has two finished rows for that game in a synced history: the host's and
+  the seat's.
 - Finding the room from another device without sync needs the code's link. There is no list of "my rooms" on the server.

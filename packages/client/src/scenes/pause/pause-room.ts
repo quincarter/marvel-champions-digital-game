@@ -7,6 +7,7 @@ import { showHandToggleOf } from "../../view/hand-privacy.js";
 import { handoverOn, roomChatOn } from "../../view/room-prompts.js";
 import { roomCheatsOf } from "../../view/room-strict.js";
 import { inRoomGame } from "../../view/whose-turn.js";
+import { canMoveSeat } from "../../view/seat-move-model.js";
 import { connectionWords, myPingText, participantRows, wordsText } from "../../view/room-lobby-model.js";
 import { pingShort } from "../../view/connection-ping.js";
 import type { RoomState } from "../../live/room-state.js";
@@ -49,6 +50,13 @@ export function flipShowHand(): void {
   const toggle = showHandToggleOf(roomState());
   if (toggle) for (const seat of toggle.seats) setSeatShowsHand(seat, !toggle.on);
 }
+
+/** "Move to another device" in a room game (#886), else null: single player, no room, or no seat of this device's own. */
+export const seatMoveLabelOf = (room: RoomState = roomState()): string | null =>
+  canMoveSeat(room) ? t("seatMove.open") : null;
+
+/** Whether the button is offered, as a string, so Pause redraws when a seat arrives or leaves. */
+export const seatMoveKey = (): string => String(seatMoveLabelOf() !== null);
 
 /** A change to the room's hand sharing or seats, as a string, so Pause redraws only when it matters. */
 export const showHandKey = (): string => JSON.stringify(showHandToggleOf(roomState()));

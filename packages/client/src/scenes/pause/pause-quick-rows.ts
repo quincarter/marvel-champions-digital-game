@@ -40,6 +40,9 @@ export interface QuickHost {
   copyWatchLink(): void;
   showHandLabel(): string | null;
   flipShowHand(): void;
+  /** "Move to another device" (#886), null unless this device holds a seat in a room that can move it. */
+  seatMoveLabel(): string | null;
+  openSeatMove(): void;
 }
 
 /** Other words a player might search Pause's Reference rows by. Searched, never drawn. */
@@ -62,6 +65,7 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
   const cardListSetCount = game ? scenarioCardListOf(game, gameEncounterSets()).length : 0;
   const chat = host.roomChat();
   const showHand = host.showHandLabel();
+  const seatMove = host.seatMoveLabel();
   return [
     {
       id: "villainPhase",
@@ -145,6 +149,16 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
             detail: showHand,
             // Its own full-width row in the expanded Quick reference: a fifth compact cell cannot hold "Mostrar mano".
             open: () => host.flipShowHand(),
+          },
+        ]
+      : []),
+    ...(seatMove
+      ? [
+          {
+            id: "seat-move",
+            title: seatMove,
+            detail: t("seatMove.openNote"),
+            open: () => host.openSeatMove(),
           },
         ]
       : []),

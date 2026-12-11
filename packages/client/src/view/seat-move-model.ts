@@ -1,0 +1,117 @@
+/**
+ * What the screens say about moving the player's own seat between their devices (#886, docs/seat-moves.md), as plain words
+ * and rules over `RoomState.seatMove`: the lobby's banner and settings group, Pause's button, the board's sheet
+ * (`scenes/seat-move.ts`) and Play online's "You have a seat in room ABC123". Nothing here decides who holds a seat.
+ */
+import type { MessageKey } from "../i18n/translate.js";
+import { t } from "../i18n/translate.js";
+import { heroesOfSeats } from "../live/seat-heroes.js";
+import type { RoomState, SeatMoveProblem } from "../live/room-state.js";
+import { deviceText } from "./room-lobby-model.js";
+
+/** What `scenes/seat-move.ts` opens as: the code this device shows, or what happened to the player's seat. */
+export type SeatMoveSheet = "code" | "notice";
+
+type MoveRoom = Pick<RoomState, "roomId" | "role" | "mySeats" | "seatMove">;
+
+const CLAIM_PROBLEMS: Partial<Record<SeatMoveProblem["reason"], MessageKey>> = {
+  "bad-code": "seatMove.problem.code",
+  claimed: "seatMove.problem.claimed",
+  none: "seatMove.problem.none",
+  mods: "seatMove.problem.mods",
+  unsupported: "seatMove.problem.unsupported",
+  "build-mismatch": "seatMove.problem.build",
+  "multi-seat": "seatMove.problem.multi",
+  "other-table": "seatMove.problem.otherTable",
+  "other-team": "seatMove.problem.otherTeam",
+  "handing-over": "seatMove.problem.handing",
+  "rate-limited": "seatMove.problem.rate",
+  "not-saved": "seatMove.problem.notSaved",
+};
+
+/** Why the seat did not move, or no code came, in the player's words. */
+export function seatMoveProblemText(problem: SeatMoveProblem): string {
+  if (problem.what === "code")
+    return t(problem.reason === "rate-limited" ? "seatMove.problem.rate" : "seatMove.problem.noCode");
+  return t(CLAIM_PROBLEMS[problem.reason] ?? "seatMove.problem.failed");
+}
+
+/** This device holds a seat it can hand to another one: "Move to another device" is offered. */
+export const canMoveSeat = (room: MoveRoom): boolean =>
+  room.role !== "none" && room.seatMove.available && room.mySeats.length > 0;
+
+export interface SeatMoveNotice {
+  readonly kind: "moving" | "problem" | "moved" | "elsewhere";
+  readonly heading: string;
+  readonly detail: string | null;
+  /** "Continue here" or "Take it back": `claimSeats()`. Null when only the other device's code could do it. */
+  readonly claim: string | null;
+}
+
+/** What to tell this device about the player's seat on another one, or null when there is nothing to say. */
+export function seatMoveNotice(room: MoveRoom): SeatMoveNotice | null {
+  const { seatMove } = room;
+  if (room.role === "none") return null;
+  if (seatMove.claiming) return { kind: "moving", heading: t("seatMove.claiming"), detail: null, claim: null };
+  const { problem, moved, elsewhere } = seatMove;
+  if (problem?.what === "claim") {
+    const again = elsewhere !== null && problem.reason !== "mods" && problem.reason !== "build-mismatch";
+    return {
+      kind: "problem",
+      heading: seatMoveProblemText(problem),
+      detail: null,
+      claim: again ? t("seatMove.continue") : null,
+    };
+  }
+  if (moved) {
+    const device = deviceText(moved.device);
+    return {
+      kind: "moved",
+      heading: device ? t("seatMove.moved", { device }) : t("seatMove.movedNoDevice"),
+      detail: t(elsewhere ? "seatMove.movedDetail" : "seatMove.movedByCode"),
+      claim: elsewhere ? t("seatMove.takeBack") : null,
+    };
+  }
+  if (elsewhere) {
+    const device = deviceText(elsewhere.device);
+    return {
+      kind: "elsewhere",
+      heading: device ? t("seatMove.elsewhere", { device }) : t("seatMove.elsewhereNoDevice"),
+      detail: t("seatMove.elsewhereDetail"),
+      claim: t("seatMove.continue"),
+    };
+  }
+  return null;
+}
+
+/**
+ * Names the notice a sheet was opened for, so the board opens one once and not on every room message; null while there is
+ * none. A claim under way has none of its own: the sheet that asked is still up.
+ */
+export function seatMoveNoticeKey(room: MoveRoom): string | null {
+  const { seatMove, roomId } = room;
+  if (room.role === "none" || seatMove.claiming) return null;
+  if (seatMove.problem?.what === "claim") return `${roomId}:problem:${seatMove.problem.seq}`;
+  if (seatMove.moved) return `${roomId}:moved:${seatMove.moved.seats.join()}`;
+  if (seatMove.elsewhere) return `${roomId}:elsewhere:${seatMove.elsewhere.seats.join()}`;
+  return null;
+}
+
+/**
+ * Whether a guest's board shows the wrong view of the room's game: a watch while the device now has a hero to play (its
+ * seat came here, or the host gave it one), or a seat's view after the player's other device took that seat.
+ */
+export function boardMustFollowSeat(
+  room: Pick<RoomState, "role" | "started" | "gameOver" | "seats" | "mySeats" | "seatMove">,
+  view: "seat" | "watch",
+): boolean {
+  if (room.role !== "guest" || !room.started || room.gameOver) return false;
+  return view === "watch"
+    ? heroesOfSeats(room).length > 0
+    : room.mySeats.length === 0 && room.seatMove.moved !== null && room.seats.length > 0;
+}
+
+/** What `SCENES.seatMove` is launched with. */
+export interface SeatMoveSheetData {
+  readonly sheet: SeatMoveSheet;
+}

@@ -465,7 +465,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
   // `?screen=room-lobby&as=host|guest`: a room's lobby over a made-up room (`view/room-lobby-fixture.ts`); presses are recorded in `__mcRoomCalls`, never sent.
   if (screen === "room-lobby") {
-    const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
+    const { roomLobbyFixture, seatMoveOf } = await import("../view/room-lobby-fixture.js");
     const lobby = roomLobbyFixture(params.get("as") === "guest" ? "guest" : "host", variantOf(params.get("v")), {
       // `&activity=table&scenario=Rhino` shows the host's setup status line; `&unread=5` marks the latest 5 chat lines unread.
       ...(params.get("activity")
@@ -483,6 +483,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ...(params.get("campaign") === "1" ? { campaign: true } : {}),
       // `&campaign=1&between=1`: the host is between scenarios and two heroes' players are away at a question.
       ...(params.get("campaign") === "1" && params.get("between") === "1" ? { between: true } : {}),
+      // `&seatmove=available|elsewhere|moved|byCode|problem|moving`: the player's seat on another device (#886).
+      ...(seatMoveOf(params.get("seatmove")) ? { seatMove: seatMoveOf(params.get("seatmove"))! } : {}),
       // `&campaign=1&resume=blocked|diverged|catching|newer|current|none`: the Resume panel (host) or the copy status line (guest).
       ...(params.get("campaign") === "1" && resumeOf(params.get("resume"))
         ? { resume: resumeOf(params.get("resume"))! }
@@ -546,6 +548,42 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       });
     };
     return { key: SCENES.roomChat, data: { draft: params.get("draft") ?? "" } };
+  }
+  // `?screen=seat-move&state=code|asking|expired|moved|elsewhere|problem` (issue #886, dev only): the move-a-seat sheet over
+  // a made-up room. `code`/`asking`/`expired` are the device that has the seat; the rest are the notice on a device without.
+  if (screen === "seat-move" && __MC_TEST_HOOKS__) {
+    const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
+    const { previewRoomState } = await import("../platform/room.js");
+    const { NO_SEAT_MOVE } = await import("../live/room-state.js");
+    const state = params.get("state") ?? "code";
+    const base = roomLobbyFixture("guest", "decks");
+    const other = { seats: ["s1"], device: { platform: "web", form: "desktop" } } as const;
+    const seatMove = { ...NO_SEAT_MOVE, available: true };
+    const holder = state === "code" || state === "asking" || state === "expired";
+    const code = (until: number) => ({
+      code: "XK7Q2M",
+      until,
+      link: `https://marvel.champions-digital-game.com/#join=${base.code ?? "ABC234"}&claim=XK7Q2M`,
+    });
+    previewRoomState({
+      ...base,
+      started: true,
+      mySeats: holder ? ["s1"] : [],
+      seatMove:
+        state === "code"
+          ? { ...seatMove, code: code(Date.now() + 252_000) }
+          : state === "expired"
+            ? { ...seatMove, code: code(Date.now() - 1000) }
+            : state === "moved"
+              ? { ...seatMove, moved: other }
+              : state === "elsewhere"
+                ? { ...seatMove, elsewhere: other }
+                : state === "problem"
+                  ? { ...seatMove, elsewhere: other, problem: { what: "claim", reason: "claimed", seq: 1 } }
+                  : seatMove,
+    });
+    const sheet = holder ? "code" : "notice";
+    return { key: SCENES.seatMove, data: { sheet } };
   }
   // `?screen=room-deck-picker&as=guest|host`: the deck picker for a seat of the made-up room (a guest's own seat, or the host's Set deck on seat 2).
   if (screen === "room-deck-picker") {
@@ -747,14 +785,16 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // made-up room around it and no room service. The host holds Captain Marvel (p2), the guest Spider-Man (p1), who acts
   // first, so the host's board shows the guest's hand (face down unless `hands=1`); `as=guest` is the guest's view.
   if (screen === "room-hands-board" && __MC_TEST_HOOKS__) {
-    const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
+    const { roomLobbyFixture, seatMoveOf } = await import("../view/room-lobby-fixture.js");
     const { previewRoomState } = await import("../platform/room.js");
     // Tips off, so the screenshot shows the table and not a first-run toast.
     const { guidePrefs, setGuidePrefs } = await import("../guide/guide-store.js");
     const { withLevel } = await import("../guide/guide-prefs.js");
     setGuidePrefs(withLevel(guidePrefs(), "hints"));
     const host = params.get("as") !== "guest";
-    const base = roomLobbyFixture(host ? "host" : "guest", "decks");
+    // `&seatmove=` as the lobby's (#886); `&pause=1` opens Pause over the board (scenes/boot.ts).
+    const moved = seatMoveOf(params.get("seatmove"));
+    const base = roomLobbyFixture(host ? "host" : "guest", "decks", moved ? { seatMove: moved } : {});
     const seat = (id: string, player: string, mine: boolean, holder: string, name: string, label: string) => ({
       ...base.seats[0]!,
       id,
@@ -828,7 +868,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=online`: Play online.
   // `&closed=host`: with the "room closed" notice over it (the guest of a room the host closed lands here).
   // `&continue=1`: the notice also offers "Continue in single player" (for a made-up saved game id; pressing it fails).
+  // `&seat=ABC234`: the "You have a seat in room ABC234 / Continue here" card (#886): a made-up sync link and seat beacon.
   if (screen === "online") {
+    const seat = params.get("seat");
+    if (seat) {
+      localStorage.setItem("mcsync.code", "dev-seat-preview");
+      localStorage.setItem("mc-online-seat", JSON.stringify({ code: seat.toUpperCase(), at: Date.now() }));
+    }
     const closed = params.get("closed") === "host";
     const data: OnlineData = closed
       ? {

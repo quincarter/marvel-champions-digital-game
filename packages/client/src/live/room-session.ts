@@ -64,6 +64,7 @@ import {
 import { GameMirror, type RoomGameSalvage } from "./room-game-mirror.js";
 import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
+import { SeatMover, type SeatClaimBy } from "./seat-mover.js";
 import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
 import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
@@ -114,6 +115,8 @@ export interface RoomSessionDeps {
   readonly seatStore: SeatTokenStore;
   /** Where the organizer keeps the pod coordinator's log (Epic Multiplayer). Absent: the coordinator is not saved. */
   readonly epicStore?: EpicLogStore;
+  /** This player's key for a room (`live/seat-key.ts`); absent or null without a sync identity, or off the official server. */
+  readonly seatKey?: (roomId: string) => Promise<string | null> | null;
   readonly onState: (state: RoomState) => void;
   /** Competitive host: the room's `sealed` answer (both scenarios). Goes to this device's main thread, never into a state. */
   readonly onSealed?: (sealed: { readonly registration: unknown; readonly resistance: unknown }, rev: number) => void;
@@ -199,6 +202,8 @@ export class RoomSession {
   #socket: RoomSocket | null = null;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
+  #seatKey: string | null = null;
+  readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
   #hooks: GameHooks | null = null;
   /**
@@ -289,12 +294,44 @@ export class RoomSession {
       linkBase: deps.linkBase,
       ...(deps.now ? { now: deps.now } : {}),
     });
+    this.#mover = new SeatMover({
+      say: (message) => this.#socket?.send(message) ?? false,
+      publish: () => this.#publish(),
+      now: deps.now ?? Date.now,
+      linkBase: deps.linkBase,
+      setTimer: this.#timers.setTimer,
+      clearTimer: this.#timers.clearTimer,
+    });
     // Records of rooms never come back to would pile up: drop the ones past the room's own idle limit.
     void deps.seatStore.sweep?.((deps.now ?? Date.now)()).catch(() => {});
   }
 
   state(): RoomState {
-    return this.#model.state();
+    const state = this.#model.state();
+    return { ...state, seatMove: this.#mover.state(state) };
+  }
+
+  /** Takes the player's seats over from their other device, by its claim code or the sync identity both share. */
+  claimSeats(by: SeatClaimBy, mods: readonly LobbyMod[]): void {
+    this.#mover.claim(by, mods, this.#moveFacts());
+  }
+
+  #moveFacts(): Pick<RoomState, "code" | "settings" | "mySeats"> {
+    const { lobby, meId, code } = this.#model;
+    return {
+      code,
+      settings: lobby?.settings ?? null,
+      mySeats: (lobby?.seats ?? []).filter((s) => meId !== null && s.holder === meId).map((s) => s.id),
+    };
+  }
+
+  /** Asks the room for a claim code that moves this device's seats to another one. */
+  requestSeatCode(): void {
+    this.#mover.requestCode();
+  }
+
+  dismissSeatMoveProblem(): void {
+    this.#mover.dismissProblem();
   }
 
   /** The room server this session was built on (#1395); every create, resolve, connect and resume of it uses this one. */
@@ -384,6 +421,9 @@ export class RoomSession {
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
+    const key = this.#deps.seatKey?.(result.room.roomId);
+    if (key) await this.#loadSeatKey(key);
+    if (generation !== this.#generation) return;
     this.#connect(result.room.roomId);
   }
 
@@ -399,8 +439,11 @@ export class RoomSession {
     });
   }
 
-  /** Guest: `target` is a room code (looked up) or a room id (a link's own). */
-  async startGuest(target: string): Promise<void> {
+  /** Guest: `target` is a room code (looked up) or a room id (a link's own); `move` takes the player's seats over there. */
+  async startGuest(
+    target: string,
+    move: { readonly continueSeat?: boolean; readonly mods?: readonly LobbyMod[] } = {},
+  ): Promise<void> {
     const generation = ++this.#generation;
     this.#publish();
     const baseUrl = this.#deps.syncUrl;
@@ -408,6 +451,9 @@ export class RoomSession {
     const parsed = parseJoinTarget(target);
     if (!parsed) return this.#fail("not-found");
     let roomId: string;
+    // A link with a claim code, or Continue here, asks for the seats as soon as the room's lobby is here.
+    const seatCode = "code" in parsed ? parsed.seatCode : undefined;
+    if (seatCode || move.continueSeat) this.claimSeats(seatCode ? { code: seatCode } : "continue", move.mods ?? []);
     if ("roomId" in parsed) roomId = parsed.roomId;
     else {
       const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
@@ -436,6 +482,7 @@ export class RoomSession {
     this.#socket = null;
     this.#hooks = null;
     this.#coordinator?.dispose();
+    this.#mover.dispose();
     this.unfollow();
     for (const mirror of this.#mirrors.values()) mirror.clear();
     this.#answerDecks(null);
@@ -1335,7 +1382,7 @@ export class RoomSession {
   #offerTimerUntil: number | null = null;
 
   #publish(): void {
-    this.#deps.onState(this.#model.state());
+    this.#deps.onState(this.state());
     this.#armOfferTimer();
   }
 
@@ -1371,6 +1418,8 @@ export class RoomSession {
   }
 
   async #loadTokens(roomId: string): Promise<void> {
+    const key = this.#deps.seatKey?.(roomId);
+    if (key) await this.#loadSeatKey(key);
     try {
       const record = await this.#deps.seatStore.load(roomId);
       if (!record) return;
@@ -1406,6 +1455,10 @@ export class RoomSession {
         Object.entries(this.#tokens)
           .filter(([key]) => !key.startsWith(TABLE_KEY))
           .map(([, token]) => token),
+      seatKey: () => {
+        this.#mover.connecting(this.#seatKey !== null);
+        return this.#seatKey;
+      },
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
@@ -1725,6 +1778,7 @@ export class RoomSession {
       // Private to this device: kept and presented on the next hello, never shown.
       this.#tokens[message.seat] = message.token;
       this.#saveTokens();
+      this.#mover.tokenCame();
       return;
     }
     if (message.ch === "room" && message.kind === "seat-decks") {
@@ -1745,6 +1799,12 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "fact-request") {
       void this.#answerFacts(message.req);
       return;
+    }
+    if (this.#mover.takeRefusal(message)) return;
+    if (message.ch === "room" && message.kind === "seat-moved") {
+      // Spent: the room made new ones for the device that has the seats now.
+      for (const seat of message.seats) delete this.#tokens[seat];
+      this.#saveTokens();
     }
     if (message.ch === "room" && message.kind === "refused" && this.role === "guest")
       this.#deps.onRefused?.(message.reason);
@@ -1777,6 +1837,7 @@ export class RoomSession {
       this.#handoffSaved = null;
     }
     const changed = this.#model.onMessage(message);
+    if (message.ch === "room") this.#mover.onMessage(message, this.#moveFacts());
     if (
       this.#podClearAt !== null &&
       message.ch === "room" &&
@@ -1893,6 +1954,14 @@ export class RoomSession {
       }
     }
     if (dropped) this.#saveTokens();
+  }
+
+  async #loadSeatKey(key: Promise<string | null>): Promise<void> {
+    try {
+      this.#seatKey = await key;
+    } catch {
+      this.#seatKey = null;
+    }
   }
 
   #guestMessage(message: ServerMessage): void {

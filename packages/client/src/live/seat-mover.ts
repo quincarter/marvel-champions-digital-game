@@ -1,0 +1,289 @@
+/**
+ * Moving the player's seats between their devices (#886, docs/seat-moves.md), for one room session in the live-room worker:
+ * the claim code the old device shows, the seats the room says are on another device, and the claim the new one makes. It
+ * holds no seat token (the session does) and decides nothing the room decides: a claim is asked once, and the room answers
+ * with the seats' tokens or a refusal.
+ */
+import {
+  ROOM_PROTOCOL_VERSION,
+  type ClientMessage,
+  type LobbyMod,
+  type SeatMoveRef,
+  type ServerMessage,
+} from "@mc/sync-worker/room-protocol";
+import { joinTextOf } from "./room-socket.js";
+import type { RoomState, SeatMoveProblem, SeatMoveState } from "./room-state.js";
+
+/** Claims number their requests from here, far above a guest's asks, so a refusal names one or the other. */
+const FIRST_RID = 1_000_000;
+/** The room answers in well under a second; past this the player is told, and can try again. */
+export const SEAT_ANSWER_MS = 15_000;
+
+/** What a claim goes by: the code the other device shows, or the sync identity both share. */
+export type SeatClaimBy = { readonly code: string } | "continue";
+
+export interface SeatMoverDeps {
+  readonly say: (message: ClientMessage) => boolean;
+  readonly publish: () => void;
+  readonly now: () => number;
+  readonly linkBase: string;
+  readonly setTimer: (run: () => void, ms: number) => unknown;
+  readonly clearTimer: (handle: unknown) => void;
+}
+
+/** What the mover reads of the room as the session's model has it. */
+type RoomFacts = Pick<RoomState, "code" | "settings" | "mySeats">;
+
+export class SeatMover {
+  readonly #d: SeatMoverDeps;
+  #available = false;
+  #elsewhere: SeatMoveState["elsewhere"] = null;
+  #refs: readonly SeatMoveRef[] = [];
+  /** The room has answered this connection's seat key (`seat-elsewhere`, empty or not). */
+  #told = false;
+  /** This device showed the room a seat key on this connection, so the room will answer it. */
+  #keyed = false;
+  #code: { readonly code: string; readonly until: number } | null = null;
+  #codeTimer: unknown = null;
+  #moved: SeatMoveState["moved"] = null;
+  #problem: SeatMoveProblem | null = null;
+  #problemSeq = 0;
+  /** The claim the player asked for, until the seats are here or the room refuses it: a dropped socket asks again. */
+  #wanted: { readonly by: SeatClaimBy; readonly mods: readonly LobbyMod[] } | null = null;
+  /** The request number of the claim, or code request, in flight on this connection. */
+  #claimRid: number | null = null;
+  #codeRid: number | null = null;
+  #claimTimer: unknown = null;
+  #codeAskTimer: unknown = null;
+  /** The seats held when the claim went out: one more than these is the claim's. */
+  #had: readonly string[] = [];
+  /** The claim's token came: the lobby that shows the seat here is next, on this connection or the one after. */
+  #landed = false;
+  #arrived: readonly string[] = [];
+  /** The player asked for a code and has none yet: a dropped socket asks again. */
+  #codeWanted = false;
+  #nextRid = FIRST_RID;
+
+  constructor(deps: SeatMoverDeps) {
+    this.#d = deps;
+  }
+
+  state(room: RoomFacts): SeatMoveState {
+    const held = room.mySeats.length > 0;
+    const code = this.#code && this.#code.until > this.#d.now() && held ? this.#code : null;
+    return {
+      available: this.#available,
+      elsewhere: held ? null : this.#elsewhere,
+      code:
+        code && room.code
+          ? { ...code, link: `${this.#d.linkBase}#join=${joinTextOf({ code: room.code, seatCode: code.code })}` }
+          : null,
+      moved: held ? null : this.#moved,
+      arrived: this.#arrived,
+      claiming: this.#wanted !== null,
+      problem: this.#problem,
+    };
+  }
+
+  /** Whether the hello about to go out carries a seat key. */
+  connecting(keyed: boolean): void {
+    this.#keyed = keyed;
+  }
+
+  /** The player's press (or the link they opened): take the seats over once the room has said enough to ask. */
+  claim(by: SeatClaimBy, mods: readonly LobbyMod[], room: RoomFacts): void {
+    // The same claim pressed twice is one claim.
+    if (this.#wanted && this.#claimRid !== null && JSON.stringify(this.#wanted.by) === JSON.stringify(by)) return;
+    this.#wanted = { by, mods };
+    this.#endClaimWait();
+    this.#landed = false;
+    this.#problem = null;
+    this.#advance(room);
+    this.#d.publish();
+  }
+
+  /** The player's press on the old device: a new code (it replaces the last one). */
+  requestCode(): void {
+    if (!this.#available || this.#codeWanted) return;
+    this.#codeWanted = true;
+    this.#problem = null;
+    // Counted from the press: a socket that never comes back must not leave the sheet waiting.
+    this.#codeAskTimer = this.#d.setTimer(() => {
+      this.#codeAskTimer = null;
+      this.#failCode("no-answer");
+    }, SEAT_ANSWER_MS);
+    this.#askCode();
+    this.#d.publish();
+  }
+
+  #askCode(): void {
+    if (!this.#codeWanted || this.#codeRid !== null) return;
+    const rid = this.#nextRid++;
+    if (this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-code-request", rid })) this.#codeRid = rid;
+  }
+
+  #endCodeWait(): void {
+    this.#codeWanted = false;
+    this.#codeRid = null;
+    if (this.#codeAskTimer !== null) this.#d.clearTimer(this.#codeAskTimer);
+    this.#codeAskTimer = null;
+  }
+
+  #failCode(reason: SeatMoveProblem["reason"]): void {
+    this.#endCodeWait();
+    this.#problem = { what: "code", reason, seq: ++this.#problemSeq };
+    this.#d.publish();
+  }
+
+  #endClaimWait(): void {
+    this.#claimRid = null;
+    if (this.#claimTimer !== null) this.#d.clearTimer(this.#claimTimer);
+    this.#claimTimer = null;
+  }
+
+  /** The room gave this device a seat's token (the session keeps it): a claim in flight has its answer. */
+  tokenCame(): void {
+    if (this.#claimRid !== null) this.#landed = true;
+  }
+
+  /** A room message, after the session's model has it. */
+  onMessage(message: ServerMessage, room: RoomFacts): void {
+    if (message.ch !== "room") return;
+    switch (message.kind) {
+      case "welcome":
+        this.#available = message.caps.includes("seat-move");
+        // What it said last stays on screen until it says again (it answers every key); the claim waits for the answer.
+        if (!this.#keyed) this.#elsewhere = null;
+        this.#refs = [];
+        this.#told = false;
+        this.#endClaimWait();
+        this.#codeRid = null;
+        break;
+      case "seat-code": {
+        this.#endCodeWait();
+        this.#code = { code: message.code, until: this.#d.now() + message.ttlMs };
+        this.#armCodeTimer(message.ttlMs);
+        this.#d.publish();
+        return;
+      }
+      case "seat-elsewhere":
+        this.#told = true;
+        this.#refs = message.seats;
+        this.#elsewhere =
+          message.seats.length > 0
+            ? { seats: message.seats.map((s) => s.seat), ...(message.device ? { device: message.device } : {}) }
+            : null;
+        this.#advance(room);
+        this.#d.publish();
+        return;
+      case "seat-moved":
+        this.#moved = { seats: message.seats, ...(message.device ? { device: message.device } : {}) };
+        this.#code = null;
+        this.#clearCodeTimer();
+        this.#endCodeWait();
+        this.#d.publish();
+        return;
+      case "lobby": {
+        this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
+        const came = room.mySeats.filter((seat) => !this.#had.includes(seat));
+        if (this.#wanted && came.length > 0 && (this.#landed || this.#claimRid !== null)) {
+          this.#arrived = [...this.#arrived, ...came];
+          this.#wanted = null;
+          this.#landed = false;
+          this.#endClaimWait();
+        }
+        if (room.mySeats.length > 0) {
+          this.#moved = null;
+          this.#askCode();
+        } else if (this.#codeWanted) this.#endCodeWait();
+        break;
+      }
+      default:
+        return;
+    }
+    this.#advance(room);
+  }
+
+  /** A refusal of this mover's own request: kept here, not in the lobby's refusal line. */
+  takeRefusal(message: ServerMessage): boolean {
+    if (message.ch !== "room" || message.kind !== "refused" || message.rid === undefined) return false;
+    if (message.rid === this.#claimRid) {
+      this.#fail({ what: "claim", reason: message.reason });
+      return true;
+    }
+    if (message.rid === this.#codeRid) {
+      this.#failCode(message.reason);
+      return true;
+    }
+    // An answer to a request of an earlier connection: nobody is waiting for it.
+    return message.rid >= FIRST_RID;
+  }
+
+  dismissProblem(): void {
+    if (!this.#problem) return;
+    this.#problem = null;
+    this.#d.publish();
+  }
+
+  dispose(): void {
+    this.#clearCodeTimer();
+    this.#endClaimWait();
+    this.#endCodeWait();
+  }
+
+  #fail(problem: Omit<SeatMoveProblem, "seq">): void {
+    this.#wanted = null;
+    this.#landed = false;
+    this.#endClaimWait();
+    this.#problem = { ...problem, seq: ++this.#problemSeq };
+    this.#d.publish();
+  }
+
+  /** Sends the wanted claim once the lobby is known and, for a shared identity, the room has said where the seats are. */
+  #advance(room: RoomFacts): void {
+    const wanted = this.#wanted;
+    if (!wanted || this.#landed || this.#claimRid !== null || !room.settings) return;
+    if (!this.#available) return this.#fail({ what: "claim", reason: "unsupported" });
+    const { settings } = room;
+    // The room cannot read packs: a device that could not play the seat never takes it from the one that can.
+    const missing = settings.mods.some(
+      (mod) => !wanted.mods.some((have) => have.id === mod.id && have.version === mod.version),
+    );
+    if (missing) return this.#fail({ what: "claim", reason: "mods" });
+    if (wanted.by === "continue") {
+      if (!this.#told) {
+        if (!this.#keyed) this.#fail({ what: "claim", reason: "no-key" });
+        return;
+      }
+      if (this.#refs.length === 0) {
+        // Its own token had the seat all along: there is nothing to move.
+        if (room.mySeats.length > 0) this.#wanted = null;
+        else this.#fail({ what: "claim", reason: "none" });
+        return;
+      }
+    }
+    const rid = this.#nextRid++;
+    const proof = wanted.by === "continue" ? { seats: this.#refs } : { code: wanted.by.code };
+    if (!this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-claim", ...proof, rid })) return;
+    this.#claimRid = rid;
+    this.#had = room.mySeats;
+    this.#claimTimer = this.#d.setTimer(() => {
+      this.#claimTimer = null;
+      this.#fail({ what: "claim", reason: "no-answer" });
+    }, SEAT_ANSWER_MS);
+  }
+
+  #armCodeTimer(ms: number): void {
+    this.#clearCodeTimer();
+    this.#codeTimer = this.#d.setTimer(() => {
+      this.#codeTimer = null;
+      this.#code = null;
+      this.#d.publish();
+    }, ms);
+  }
+
+  #clearCodeTimer(): void {
+    if (this.#codeTimer !== null) this.#d.clearTimer(this.#codeTimer);
+    this.#codeTimer = null;
+  }
+}

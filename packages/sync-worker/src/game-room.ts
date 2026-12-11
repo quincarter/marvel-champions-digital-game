@@ -5392,7 +5392,7 @@ export class GameRoomLogic {
     if (who.role === "host") await this.touchHost();
     // A participant's lobby messages are rate limited, so a loop of requests cannot flood the room.
     if (!takeToken(this.lobbyBuckets, who.id, LOBBY_MESSAGE_BURST, 2, this.clock())) {
-      return this.refuse(socket, "rate-limited");
+      return this.refuse(socket, "rate-limited", "rid" in message ? { rid: message.rid } : {});
     }
     const { settings } = lobby;
     const before = this.lobbyBefore(lobby);

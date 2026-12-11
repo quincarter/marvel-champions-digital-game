@@ -448,6 +448,43 @@ export interface HostOfferView {
   readonly until: number;
 }
 
+/** Why a seat did not move, or no claim code came: the room's refusal, or what this device found itself. */
+export interface SeatMoveProblem {
+  readonly what: "claim" | "code";
+  /** `mods`: the room uses mods this device lacks. `none`: no other device holds a seat. `unsupported`: an older room server.
+   * `no-key`: this device could show the room no sync identity, so it cannot say. `no-answer`: the room never replied. */
+  readonly reason: RefusalReason | "mods" | "none" | "unsupported" | "no-key" | "no-answer";
+  /** Rises with each problem, so the same one twice is told twice. */
+  readonly seq: number;
+}
+
+/** Moving the player's seats between their devices (#886, docs/seat-moves.md). */
+export interface SeatMoveState {
+  /** The room can do it (`seat-move` capability). */
+  readonly available: boolean;
+  /** The same player's seats on another device, which this one can take over; null when there are none. */
+  readonly elsewhere: { readonly seats: readonly string[]; readonly device?: RoomDevice } | null;
+  /** The claim code this device shows, with this device's own clock for when it runs out, and the link that carries it. */
+  readonly code: { readonly code: string; readonly until: number; readonly link: string } | null;
+  /** This device's seats moved to another one; null again once it holds a seat. */
+  readonly moved: { readonly seats: readonly string[]; readonly device?: RoomDevice } | null;
+  /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
+  readonly arrived: readonly string[];
+  /** A claim the player asked for has not been answered yet. */
+  readonly claiming: boolean;
+  readonly problem: SeatMoveProblem | null;
+}
+
+export const NO_SEAT_MOVE: SeatMoveState = {
+  available: false,
+  elsewhere: null,
+  code: null,
+  moved: null,
+  arrived: [],
+  claiming: false,
+  problem: null,
+};
+
 export interface RoomState {
   /**
    * The room server the session is on (#1395), set by the live-room worker on every state of a room it has: the main
@@ -535,6 +572,7 @@ export interface RoomState {
   readonly hostSlots: Readonly<Record<string, HostSlotView>>;
   /** An offer to host that is aimed at this device and still open, or null. */
   readonly hostOffer: HostOfferView | null;
+  readonly seatMove: SeatMoveState;
 }
 
 export const NO_ROOM: RoomState = {
@@ -574,6 +612,7 @@ export const NO_ROOM: RoomState = {
   succession: false,
   hostSlots: {},
   hostOffer: null,
+  seatMove: NO_SEAT_MOVE,
 };
 
 /** At most this many chat lines are kept in `RoomState.chat`. */

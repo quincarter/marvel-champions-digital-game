@@ -1,0 +1,403 @@
+import { describe, expect, it } from "vitest";
+import { LiveRoomController } from "./live-room-controller.js";
+import { MemorySeatTokenStore } from "./room-seat-store.js";
+import type { RoomState } from "./room-state.js";
+import type { RoomSocketDeps, WebSocketLike } from "./room-socket.js";
+import { seatKeyFor } from "./seat-key.js";
+import { SEAT_ANSWER_MS } from "./seat-mover.js";
+
+/** Moving a seat between a player's devices (#886), from the device's side: the room is this fake socket. */
+class FakeSocket implements WebSocketLike {
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  onopen: ((event: unknown) => void) | null = null;
+  onmessage: ((event: { readonly data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+  sent: { ch: string; kind: string; [k: string]: unknown }[] = [];
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
+  }
+  close(): void {
+    this.readyState = 3;
+  }
+  say(message: object): void {
+    this.onmessage?.({ data: JSON.stringify({ v: 1, ch: "room", ...message }) });
+  }
+  welcome(caps: string[] = ["watch", "seats", "seat-move"]): void {
+    this.readyState = 1;
+    this.onopen?.({});
+    this.say({
+      kind: "welcome",
+      you: { id: "me", role: "watcher", name: "Ann" },
+      caps,
+      participants: [{ id: "me", role: "watcher", name: "Ann", build: BUILD }],
+      tables: [],
+    });
+  }
+  lobby(holder: string | null, mods: object[] = []): void {
+    this.say({
+      kind: "lobby",
+      code: "ABC234",
+      settings: { playMode: "strict", tableRules: {}, mods, multiSeat: false, chat: true, ...BUILD },
+      seats: [{ id: "s1", label: "", ...(holder ? { holder } : {}) }],
+    });
+  }
+  of(kind: string) {
+    return this.sent.filter((m) => m.kind === kind);
+  }
+  drop(): void {
+    this.readyState = 3;
+    this.onclose?.({ code: 1006 });
+  }
+}
+
+const BUILD = { appVersion: "1.0.0", contentVersion: "p1" };
+const MASTER = new Uint8Array(32).fill(7);
+const REFS = [{ seat: "s1", gen: 3 }];
+const OFFICIAL = "https://sync.example";
+/** The key is made by WebCrypto, off the microtask queue. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+function setup(options: { seatMasterComing?: boolean } = {}) {
+  FakeSocket.all = [];
+  const states: RoomState[] = [];
+  const timers: { run: () => void; live: boolean; ms: number }[] = [];
+  const clock = { now: 1_000 };
+  const socket: RoomSocketDeps = {
+    WebSocket: FakeSocket,
+    setTimer: (run, ms) => {
+      const timer = { run, live: true, ms };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimer: (timer) => {
+      (timer as { live: boolean }).live = false;
+    },
+    random: () => 0.5,
+  };
+  const seatStore = new MemorySeatTokenStore();
+  const controller = new LiveRoomController({
+    syncUrl: OFFICIAL,
+    officialUrl: OFFICIAL,
+    watchBase: "https://web.example/",
+    onStatus: () => undefined,
+    socket,
+    now: () => clock.now,
+    room: {
+      build: BUILD,
+      seatStore,
+      ...(options.seatMasterComing ? { seatMasterComing: true } : {}),
+      onState: (state) => states.push(state),
+      onDecks: () => undefined,
+      resolveRoomCode: async () => ({ ok: true as const, roomId: "room00000002" }),
+    },
+  });
+  controller.setEnabled(true);
+  const join = async (extra: object = {}, target = "ABC234", master: Uint8Array | null = MASTER) => {
+    if (master) controller.onRoomCommand({ kind: "seat-master", master });
+    controller.onRoomCommand({ kind: "room-join", target, name: "Ann", mods: [], ...extra });
+    await settle();
+    return FakeSocket.all.at(-1)!;
+  };
+  const fire = (ms: number) => {
+    for (const timer of timers.filter((t) => t.live && t.ms === ms)) {
+      timer.live = false;
+      timer.run();
+    }
+  };
+  return { controller, states, timers, clock, seatStore, join, fire, last: () => states.at(-1)!.seatMove };
+}
+
+describe("the key shown to the room", () => {
+  it("goes in the hello, only to the official server, and only with an identity", async () => {
+    const t = setup();
+    const socket = await t.join();
+    socket.welcome();
+    expect(socket.sent[0]).toMatchObject({ kind: "hello", seatKey: await seatKeyFor(MASTER, "room00000002") });
+
+    const none = setup();
+    const plain = await none.join({}, "ABC234", null);
+    plain.welcome();
+    expect(Object.keys(plain.sent[0]!)).not.toContain("seatKey");
+
+    const lan = setup();
+    const home = await lan.join({ syncUrl: "http://192.168.1.5:8787" });
+    home.welcome();
+    expect(Object.keys(home.sent[0]!)).not.toContain("seatKey");
+  });
+
+  it("waits for a master that main said is coming, but not forever", async () => {
+    const t = setup({ seatMasterComing: true });
+    t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Ann" });
+    await settle();
+    expect(FakeSocket.all).toHaveLength(0);
+    t.controller.onRoomCommand({ kind: "seat-master", master: MASTER });
+    await settle();
+    FakeSocket.all[0]!.welcome();
+    expect(FakeSocket.all[0]!.sent[0]).toHaveProperty("seatKey");
+
+    const late = setup({ seatMasterComing: true });
+    late.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Ann" });
+    await settle();
+    late.fire(3000);
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+});
+
+describe("Continue here", () => {
+  it("claims the seats the room names, once, and ends when they are here", async () => {
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    expect(t.last().claiming).toBe(true);
+    socket.welcome();
+    socket.lobby("phone");
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    socket.say({ kind: "seat-elsewhere", seats: REFS, device: { platform: "android", form: "phone" } });
+    expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
+    expect(t.last()).toMatchObject({ claiming: true, elsewhere: { seats: ["s1"], device: { platform: "android" } } });
+    socket.say({ kind: "seat-elsewhere", seats: REFS });
+    expect(socket.of("seat-claim")).toHaveLength(1);
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.lobby("me");
+    expect(t.last()).toMatchObject({ claiming: false, elsewhere: null, moved: null, problem: null });
+  });
+
+  it("is never made without the player asking", async () => {
+    const t = setup();
+    const socket = await t.join();
+    socket.welcome();
+    socket.lobby("phone");
+    socket.say({ kind: "seat-elsewhere", seats: REFS });
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
+  });
+
+  it("is asked again on the next connection when the socket dropped before the answer", async () => {
+    const t = setup();
+    const first = await t.join({ continueSeat: true });
+    first.welcome();
+    first.lobby("phone");
+    first.say({ kind: "seat-elsewhere", seats: REFS });
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    expect(second).not.toBe(first);
+    second.welcome();
+    second.lobby("phone");
+    const again = [{ seat: "s1", gen: 4 }];
+    second.say({ kind: "seat-elsewhere", seats: again });
+    expect(second.of("seat-claim")).toMatchObject([{ seats: again }]);
+  });
+
+  it("says so when no device has a seat there, or this one has no identity", async () => {
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    socket.welcome();
+    socket.lobby(null);
+    socket.say({ kind: "seat-elsewhere", seats: [] });
+    expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "none" } });
+
+    const none = setup();
+    const plain = await none.join({ continueSeat: true }, "ABC234", null);
+    plain.welcome();
+    plain.lobby("phone");
+    expect(none.last()).toMatchObject({ claiming: false, problem: { reason: "no-key" } });
+  });
+
+  it("never takes the seat onto a device without the room's mods, or from a room that cannot move one", async () => {
+    const mods = [{ id: "fan", version: "1" }];
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    socket.welcome();
+    socket.lobby("phone", mods);
+    socket.say({ kind: "seat-elsewhere", seats: REFS });
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    expect(t.last().problem).toMatchObject({ reason: "mods" });
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods });
+    expect(socket.of("seat-claim")).toHaveLength(1);
+
+    const old = setup();
+    const room = await old.join({ continueSeat: true });
+    room.welcome(["watch", "seats"]);
+    room.lobby("phone");
+    expect(old.last()).toMatchObject({ available: false, problem: { reason: "unsupported" } });
+  });
+
+  it("keeps a refused claim out of the lobby's own refusal line", async () => {
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    socket.welcome();
+    socket.lobby("phone");
+    socket.say({ kind: "seat-elsewhere", seats: REFS });
+    socket.say({ kind: "refused", reason: "claimed", rid: socket.of("seat-claim")[0]!["rid"] });
+    expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "claimed" } });
+    expect(t.states.at(-1)!.refusal).toBeNull();
+    t.controller.onRoomCommand({ kind: "room-seat-move-dismiss" });
+    expect(t.last().problem).toBeNull();
+  });
+});
+
+describe("a claim that does not go to plan", () => {
+  const claimed = async () => {
+    const t = setup();
+    const socket = await t.join({ continueSeat: true });
+    socket.welcome();
+    socket.lobby("phone");
+    socket.say({ kind: "seat-elsewhere", seats: REFS });
+    return { t, socket };
+  };
+
+  it("is asked once however often it is pressed, and gives up when the room never answers", async () => {
+    const { t, socket } = await claimed();
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    expect(socket.of("seat-claim")).toHaveLength(1);
+    t.fire(SEAT_ANSWER_MS);
+    expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "no-answer" } });
+  });
+
+  it("names the seats that came by it, so they count as the player's own", async () => {
+    const { t, socket } = await claimed();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.lobby("me");
+    expect(t.last().arrived).toEqual(["s1"]);
+    socket.lobby("pc");
+    expect(t.last().arrived).toEqual([]);
+    // Given by the host: nothing arrived from another device.
+    socket.lobby("me");
+    expect(t.last().arrived).toEqual([]);
+  });
+
+  it("ends well when the socket drops between the token and the lobby", async () => {
+    const { t, socket } = await claimed();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    second.say({ kind: "seat-elsewhere", seats: [] });
+    second.lobby("me");
+    expect(second.of("seat-claim")).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, arrived: ["s1"], problem: null });
+  });
+
+  it("is still made by a device that holds another seat already", async () => {
+    const t = setup();
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    const both = (s2: string) =>
+      socket.say({
+        kind: "lobby",
+        code: "ABC234",
+        settings: { playMode: "strict", tableRules: {}, mods: [], multiSeat: true, chat: true, ...BUILD },
+        seats: [
+          { id: "s1", label: "", holder: "me" },
+          { id: "s2", label: "", holder: s2 },
+        ],
+      });
+    both("tablet");
+    expect(socket.of("seat-claim")).toMatchObject([{ code: "7K4PQ2" }]);
+    both("tablet");
+    expect(t.last().claiming).toBe(true);
+    both("me");
+    expect(t.last()).toMatchObject({ claiming: false, arrived: ["s2"] });
+  });
+
+  it("keeps saying where the seat is through a reconnect", async () => {
+    const t = setup();
+    const first = await t.join();
+    first.welcome();
+    first.lobby("phone");
+    first.say({ kind: "seat-elsewhere", seats: REFS });
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    second.lobby("phone");
+    expect(t.last().elsewhere).toMatchObject({ seats: ["s1"] });
+    second.say({ kind: "seat-elsewhere", seats: [] });
+    expect(t.last().elsewhere).toBeNull();
+  });
+});
+
+describe("a claim code", () => {
+  it("is asked for again after a drop, and says so when none comes", async () => {
+    const t = setup();
+    const first = await t.join();
+    first.welcome();
+    first.lobby("me");
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms !== SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    second.welcome();
+    second.lobby("me");
+    expect(second.of("seat-code-request")).toHaveLength(1);
+    t.fire(SEAT_ANSWER_MS);
+    expect(t.last().problem).toMatchObject({ what: "code", reason: "no-answer" });
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    expect(second.of("seat-code-request")).toHaveLength(2);
+  });
+
+  it("in the join target is claimed as soon as the lobby is known", async () => {
+    const t = setup();
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    socket.lobby("phone");
+    expect(socket.of("seat-claim")).toMatchObject([{ code: "7K4PQ2" }]);
+  });
+
+  it("is shown to the holder with its link, until it runs out", async () => {
+    const t = setup();
+    const socket = await t.join();
+    socket.welcome();
+    socket.lobby("me");
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    expect(socket.of("seat-code-request")).toHaveLength(1);
+    socket.say({ kind: "seat-code", code: "7K4PQ2", ttlMs: 300_000 });
+    expect(t.last().code).toEqual({
+      code: "7K4PQ2",
+      until: 301_000,
+      link: "https://web.example/#join=ABC234-7K4PQ2",
+    });
+    t.clock.now = 301_000;
+    t.fire(300_000);
+    expect(t.last().code).toBeNull();
+  });
+});
+
+describe("the device the seat left", () => {
+  it("forgets its token, is told where the seat went, and can take it back", async () => {
+    const t = setup();
+    const socket = await t.join();
+    socket.welcome();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(32) });
+    socket.lobby("me");
+    await settle();
+    expect(Object.keys((await t.seatStore.load("room00000002"))?.tokens ?? {})).toEqual(["s1"]);
+    socket.say({ kind: "seat-moved", seats: ["s1"], device: { platform: "windows", form: "desktop" } });
+    socket.lobby("pc");
+    socket.say({ kind: "seat-elsewhere", seats: REFS, device: { platform: "windows", form: "desktop" } });
+    await settle();
+    expect(Object.keys((await t.seatStore.load("room00000002"))?.tokens ?? {})).toEqual([]);
+    expect(t.states.at(-1)!.mySeats).toEqual([]);
+    expect(t.last()).toMatchObject({ moved: { seats: ["s1"], device: { platform: "windows" } } });
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
+    socket.lobby("me");
+    expect(t.last()).toMatchObject({ moved: null, elsewhere: null, claiming: false });
+  });
+});

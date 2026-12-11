@@ -10,6 +10,7 @@ import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-room
 import { clearRoomAddress } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
+import { parseJoinTarget } from "../../live/room-socket.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
 import { roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
@@ -96,6 +97,8 @@ export class OnlineFlow {
         return this.#typed(detail.text);
       case "live":
         return this.startJoin(detail.target);
+      case "continue":
+        return this.startJoin(detail.target, { continueSeat: true });
     }
   }
 
@@ -252,17 +255,23 @@ export class OnlineFlow {
     });
   }
 
-  startJoin(target: string): void {
+  /**
+   * Joins `target` (a room code, with a claim code after a dash, or a room id). `continueSeat`: takes the player's seat in
+   * that room over from their other device (#886), as Play online's "Continue here" does.
+   */
+  startJoin(target: string, options: { readonly continueSeat?: boolean } = {}): void {
     const { store } = this.#d;
     // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
     if (store.busy || this.#resuming) return;
     // No connection (or no service): said here before a name is asked for.
     if (this.#offline()) return;
     this.#withName(() => {
-      store.joining = target;
+      // Only the room's own code: a claim code after it is a secret, and forgetting a room is by its code alone.
+      const room = parseJoinTarget(target);
+      store.joining = room && "code" in room ? room.code : target;
       store.busy = "join";
       store.message = null;
-      void joinRoom(target);
+      void (options.continueSeat ? joinRoom(target, undefined, { continueSeat: true }) : joinRoom(target));
       this.#watchFor();
       store.changed();
     });

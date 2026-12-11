@@ -195,7 +195,11 @@ export class BootScene extends Phaser.Scene {
           } satisfies SetCardsData);
           this.scene.bringToTop(SCENES.setCards);
         }
-        if (params.get("screen") === "pause") this.scene.launch(SCENES.pause);
+        if (
+          params.get("screen") === "pause" ||
+          (params.get("screen") === "room-hands-board" && params.get("pause") === "1")
+        )
+          this.scene.launch(SCENES.pause);
         if (params.get("screen") === "board" && params.get("guidedemo") === "1") {
           this.scene.launch(SCENES.guideSpotlightDemo);
         }
