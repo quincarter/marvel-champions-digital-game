@@ -2943,6 +2943,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pause.adjusted": "Ajustada: no cuenta para las estadísticas",
   "pause.resume": "Reanudar",
   "pause.fullGameLog": "Registro completo",
+  "pause.room": "Sala",
   "pause.rulesReference": "Referencia de reglas",
   "pause.yourStats": "Tus estadísticas",
   "pause.saveQuit": "Guardar y salir",

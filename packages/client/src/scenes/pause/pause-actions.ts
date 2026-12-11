@@ -8,6 +8,8 @@ import { withLevel, type GuideLevel } from "../../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
+import { handOffHost, orderHosts, roomState } from "../../platform/room.js";
+import { coHostChange, type CoHostsSent, HOST_SLOT, hostCandidates } from "../../view/host-handover-model.js";
 import { appSession } from "../../session.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
@@ -55,6 +57,12 @@ const LEAVE_OVERLAYS = [
 export class PauseActions {
   /** Wide: "Full game log" swaps the Rules reference for the fuller retained log. Phone: the "Game log" row swaps the Table/Guide group. */
   logExpanded = false;
+  /** The host's Room section (#884) is open in place of the rules / log (wide) or the Table group (phone). */
+  roomOpen = false;
+  /** The player a hand-over is being confirmed for, while its confirm shows. */
+  handOverTo: string | null = null;
+  /** The co-host order just sent, shown until the room answers. */
+  coHostsSent: CoHostsSent | null = null;
   /** Phone: the rows under the Reference toggle are open. */
   quickExpanded = false;
   confirmingConcede = false;
@@ -126,6 +134,8 @@ export class PauseActions {
         if (target !== undefined) void this.#undoTo(target);
         return;
       }
+      case "room-host":
+        return this.#roomHost(detail.id);
       case "quick-toggle":
         this.quickExpanded = !this.#api.quickOpen();
         this.fromTop = true;
@@ -163,6 +173,8 @@ export class PauseActions {
         return this.resume();
       case "full-game-log":
         return this.toggleFullGameLog();
+      case "room":
+        return this.toggleRoom();
       case "rules-reference":
         return this.#openRules({ initialTab: "glossary" });
       case "settings":
@@ -221,6 +233,39 @@ export class PauseActions {
       search.setQuery("");
       this.logExpanded = true;
     } else this.logExpanded = !this.logExpanded;
+    if (this.logExpanded) this.roomOpen = false;
+    this.#api.draw();
+  }
+
+  /** The Room button: the host's co-host picker and Hand over open where the rules and the log are, or close again (#884). */
+  toggleRoom(): void {
+    const search = this.#api.search();
+    if (search?.searching) {
+      this.#api.page()?.searchField?.restoreValue("");
+      search.setQuery("");
+      this.roomOpen = true;
+    } else this.roomOpen = !this.roomOpen;
+    if (this.roomOpen) this.logExpanded = false;
+    this.handOverTo = null;
+    this.fromTop = true;
+    this.#api.draw();
+  }
+
+  /** A press in the Room section: a co-host toggled, a player picked for hand-over, or its confirm answered. */
+  #roomHost(id: string): void {
+    const room = roomState();
+    const [kind, seat] = id.split(/:(.*)/s);
+    if (kind === "cohost" && seat) {
+      const change = coHostChange(room, this.coHostsSent, seat, Date.now());
+      if (!change) return;
+      this.coHostsSent = change.sent;
+      orderHosts(HOST_SLOT, change.order);
+    } else if (kind === "handover" && seat) {
+      this.handOverTo = hostCandidates(room).some((who) => who.seat === seat) ? seat : null;
+    } else if (id === "handover-yes" && this.handOverTo !== null) {
+      handOffHost(HOST_SLOT, this.handOverTo);
+      this.handOverTo = null;
+    } else if (id === "handover-cancel") this.handOverTo = null;
     this.#api.draw();
   }
 

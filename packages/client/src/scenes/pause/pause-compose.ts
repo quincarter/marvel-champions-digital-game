@@ -11,6 +11,7 @@ import type {
 import { t } from "../../i18n/translate.js";
 import { logLineWords } from "../../view/pause-log-window.js";
 import { groupPauseResults } from "../../view/pause-search.js";
+import { pauseRoomStops } from "./pause-room-host.js";
 import { pauseFocusOrder } from "../../view/screen-focus.js";
 import { guideRowDetailOf, type GuideRowInfo } from "../../view/settings-rows.js";
 import type { SettingsSearchResult } from "../../view/settings-search.js";
@@ -51,6 +52,7 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
       ...(c.cancelGlyph ? { glyph: c.cancelGlyph } : {}),
     },
     onInk("full-game-log", t("pause.fullGameLog"), 2, { selected: c.logExpanded }),
+    ...(c.roomHost ? [onInk("room", t("pause.room"), 2, { selected: c.roomOpen })] : []),
     onInk("rules-reference", t("pause.rulesReference")),
     onInk("settings", t("settings.title"), 1),
     // A room game's chat takes the stats slot: its stop keeps the id, so the focus route is the same (#881).
@@ -75,6 +77,17 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
 function phoneFooter(c: PauseContext): PauseMenuItem[] {
   return [
     { id: "resume", label: t("pause.resume"), kind: "primary", span: 2 },
+    ...(c.roomHost
+      ? [
+          {
+            id: "room" as const,
+            label: t("pause.room"),
+            kind: "onInk" as const,
+            span: 2 as const,
+            selected: c.roomOpen,
+          },
+        ]
+      : []),
     { id: "save-quit", label: c.quitLabel, kind: "onInk", span: 1 },
     { id: "concede", label: t("pause.concede"), kind: "onInk", span: 1 },
   ];
@@ -307,6 +320,7 @@ export function composePause(c: PauseContext): ComposedPause {
           : null,
       guideRows: afterLevel.map(guideSwitch),
     },
+    room: c.roomOpen ? c.roomHost : null,
     confirm: c.confirmingConcede
       ? {
           sentence: c.concedeSentence,
@@ -317,30 +331,38 @@ export function composePause(c: PauseContext): ComposedPause {
   };
 
   const searchResultIds = results ? { searchResultIds: results.stops } : {};
+  const roomStops = c.roomOpen && c.roomHost ? { roomStops: pauseRoomStops(c.roomHost) } : {};
+  const roomButton = { roomButton: c.roomHost !== null };
   const order = phone
     ? pauseFocusOrder({
         ...searchResultIds,
+        ...roomStops,
+        ...roomButton,
         kind: "phone",
         quickReferenceIds: compactFirst.map((row) => row.id),
-        momentIds: c.logExpanded ? momentIds : [],
-        tableRowIds: c.logExpanded
-          ? []
-          : [...c.cardSize.options.map((option) => `card-size:${option.value}`), ...c.tableRows.map((row) => row.id)],
-        guideRowIds: c.logExpanded
-          ? []
-          : [
-              ...(levelRow && levelRow.kind === "segmented"
-                ? levelRow.options.map((option) => `guide-level:${option.value}`)
-                : []),
-              ...afterLevel.map((row) => row.id),
-            ],
+        momentIds: c.logExpanded && !c.roomOpen ? momentIds : [],
+        tableRowIds:
+          c.logExpanded || c.roomOpen
+            ? []
+            : [...c.cardSize.options.map((option) => `card-size:${option.value}`), ...c.tableRows.map((row) => row.id)],
+        guideRowIds:
+          c.logExpanded || c.roomOpen
+            ? []
+            : [
+                ...(levelRow && levelRow.kind === "segmented"
+                  ? levelRow.options.map((option) => `guide-level:${option.value}`)
+                  : []),
+                ...afterLevel.map((row) => row.id),
+              ],
         confirmingConcede: c.confirmingConcede,
-        guidedRunActive: c.guidedRunActive && !c.logExpanded,
+        guidedRunActive: c.guidedRunActive && !c.logExpanded && !c.roomOpen,
       })
     : pauseFocusOrder({
         ...searchResultIds,
+        ...roomStops,
+        ...roomButton,
         kind: "wide",
-        keywordIds: c.logExpanded ? [] : c.entries.map((entry) => entry.id),
+        keywordIds: c.logExpanded || c.roomOpen ? [] : c.entries.map((entry) => entry.id),
         momentIds,
         confirmingConcede: c.confirmingConcede,
         guidedRunActive: c.guidedRunActive,

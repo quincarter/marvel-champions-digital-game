@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { NO_ROOM, type HostSlotView, type RoomSeat, type RoomState } from "../live/room-state.js";
 import {
   canArrangeHosts,
+  coHostChange,
+  CO_HOST_PENDING_MS,
+  shownCoHostOrder,
   competitiveHostNotice,
   hostBannerView,
   hostCandidates,
@@ -210,5 +213,29 @@ describe("Competitive rooms (answer 2A)", () => {
     expect(hostBannerView(std, null, 0)!.detail).toBe("Finding a new host…");
     expect(hostChangedText(std, { host: "p-s2", mine: false })).toBe("Ana is hosting now.");
     expect(competitiveHostNotice(comp())).toBeNull();
+  });
+});
+
+describe("the co-host order shown and sent", () => {
+  const withOrder = (order: string[]) => room({ role: "host", hostSlots: { t1: slot({ order }) } });
+
+  it("shows the room's order, or the one just sent until the room answers or the pending time passes", () => {
+    const r = withOrder(["s2"]);
+    expect(shownCoHostOrder(r, null, 0)).toEqual(["s2"]);
+    const sent = { from: ["s2"], order: [], until: 100 };
+    expect(shownCoHostOrder(r, sent, 50)).toEqual([]);
+    expect(shownCoHostOrder(r, sent, 100)).toEqual(["s2"]);
+    expect(shownCoHostOrder(withOrder(["s9"]), sent, 50)).toEqual(["s9"]);
+  });
+
+  it("toggles from what the room holds and says what to send and keep", () => {
+    const r = withOrder(["gone"]);
+    const change = coHostChange(r, null, "s2", 10)!;
+    expect(change.order).toEqual(["gone", "s2"]);
+    expect(change.sent).toEqual({ from: ["gone"], order: ["gone", "s2"], until: 10 + CO_HOST_PENDING_MS });
+  });
+
+  it("changes nothing when the order is full and the seat is not in it", () => {
+    expect(coHostChange(withOrder(["a", "b", "c"]), null, "s2", 0)).toBeNull();
   });
 });

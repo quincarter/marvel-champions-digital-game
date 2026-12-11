@@ -2894,6 +2894,7 @@ export const en = {
   "pause.adjusted": "Adjusted: not counted toward stats",
   "pause.resume": "Resume",
   "pause.fullGameLog": "Full game log",
+  "pause.room": "Room",
   "pause.rulesReference": "Rules reference",
   "pause.yourStats": "Your stats",
   "pause.saveQuit": "Save & quit",

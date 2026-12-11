@@ -10,13 +10,13 @@ import type {
 import { t } from "../../i18n/translate.js";
 import {
   canArrangeHosts,
+  coHostChange,
   hostBannerView,
   hostCandidates,
   HOST_SLOT,
   hostSlotOf,
   presentOrder,
-  roomCoHostOrder,
-  toggleCoHost,
+  shownCoHostOrder as shownOrder,
 } from "../../view/host-handover-model.js";
 import { keyed, type ModelCtx } from "./lobby-buttons.js";
 import type { LobbyState } from "./lobby-state.js";
@@ -24,18 +24,9 @@ import type { LobbyState } from "./lobby-state.js";
 export const HOST_CLAIM_KEY = "host:claim";
 export const HOST_DECLINE_KEY = "host:decline";
 
-const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((seat, at) => seat === b[at]);
-
-/** How long a sent order is shown before the room has answered. */
-export const CO_HOST_PENDING_MS = 4000;
-
 /** The order the picker shows: the room's, or the one just sent while the room has not answered yet. */
-export function shownCoHostOrder(st: Pick<LobbyState, "room" | "coHostsSent">, now: number): readonly string[] {
-  const held = roomCoHostOrder(st.room);
-  const sent = st.coHostsSent;
-  return sent && sameOrder(sent.from, held) && sent.until > now ? sent.order : held;
-}
+export const shownCoHostOrder = (st: Pick<LobbyState, "room" | "coHostsSent">, now: number): readonly string[] =>
+  shownOrder(st.room, st.coHostsSent, now);
 
 /** The hand-over line under the header, or null while the room is not changing hands. */
 export function hostBannerModel(ctx: ModelCtx, now: number = Date.now()): LobbyHostBannerModel | null {
@@ -85,12 +76,10 @@ export function hostingGroups(ctx: ModelCtx): LobbySettingsGroup[] {
             const key = `cohost:${who.seat}`;
             const at = present.indexOf(who.seat);
             ctx.actions.set(key, () => {
-              // From what the room holds (or just got from us), never from a pruned copy: absent co-hosts keep their place.
-              const base = shownCoHostOrder(st, Date.now());
-              const next = toggleCoHost(base, who.seat);
-              if (sameOrder(next, base)) return;
-              st.coHostsSent = { from: roomCoHostOrder(st.room), order: next, until: Date.now() + CO_HOST_PENDING_MS };
-              api.orderHosts(HOST_SLOT, next);
+              const change = coHostChange(st.room, st.coHostsSent, who.seat, Date.now());
+              if (!change) return;
+              st.coHostsSent = change.sent;
+              api.orderHosts(HOST_SLOT, change.order);
             });
             return {
               kind: "choice",

@@ -242,3 +242,39 @@ export function hostChangedText(
 export function takingOverNotice(room: RoomState): string | null {
   return room.succession && room.role !== "host" && room.hostOffer ? t("room.host.banner.takingOver") : null;
 }
+
+/** Whether two co-host orders list the same seats in the same places. */
+export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((seat, at) => seat === b[at]);
+
+/** How long a sent order is shown before the room has answered. */
+export const CO_HOST_PENDING_MS = 4000;
+
+/** A co-host order this device just sent: what the room held then, what was sent, and when to stop showing it (device clock, ms). */
+export interface CoHostsSent {
+  readonly from: readonly string[];
+  readonly order: readonly string[];
+  readonly until: number;
+}
+
+/** The order the picker shows: the room's, or the one just sent while the room has not answered yet. */
+export function shownCoHostOrder(room: RoomState, sent: CoHostsSent | null, now: number): readonly string[] {
+  const held = roomCoHostOrder(room);
+  return sent && sameOrder(sent.from, held) && sent.until > now ? sent.order : held;
+}
+
+/**
+ * Pressing `seat` in the picker: the order to send and the pending note to keep, or null when nothing would change. Built
+ * from what the room holds (or just got from us), never from a pruned copy, so absent co-hosts keep their place.
+ */
+export function coHostChange(
+  room: RoomState,
+  sent: CoHostsSent | null,
+  seat: string,
+  now: number,
+): { readonly order: readonly string[]; readonly sent: CoHostsSent } | null {
+  const base = shownCoHostOrder(room, sent, now);
+  const order = toggleCoHost(base, seat);
+  if (sameOrder(order, base)) return null;
+  return { order, sent: { from: roomCoHostOrder(room), order, until: now + CO_HOST_PENDING_MS } };
+}

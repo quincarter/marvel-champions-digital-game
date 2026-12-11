@@ -33,7 +33,7 @@ import { rulesGlossaryOf } from "../view/rules-reference.js";
 import { guideRowInfoOf, cardSizeRowInfoOf, settingsRowInfoOf } from "../view/settings-rows.js";
 import { guidePrefs, onGuidePrefsChange } from "../guide/guide-store.js";
 import { appSession } from "../session.js";
-import { onRoomState } from "../platform/room.js";
+import { onRoomState, roomState } from "../platform/room.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { OverlayMotion } from "../ui/transitions.js";
@@ -58,6 +58,7 @@ import {
   showHandKey,
   showHandLabelOf,
 } from "./pause/pause-room.js";
+import { pauseRoomHostOf, pauseRoomKey } from "./pause/pause-room-host.js";
 import { blindSheetOf, statusLineOf, wideStatusLineOf } from "./pause/pause-status.js";
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-pause-page"]>;
@@ -121,9 +122,10 @@ export class PauseOverlay extends Phaser.Scene {
       linkShown = shown;
       if (this.sys.isActive()) this.#draw();
     });
-    let handKey = showHandKey() + roomConnectionKey();
+    const hostKey = (): string => pauseRoomKey(roomState(), this.#actions, Date.now());
+    let handKey = showHandKey() + roomConnectionKey() + hostKey();
     const roomOff = onRoomState(() => {
-      const key = showHandKey() + roomConnectionKey();
+      const key = showHandKey() + roomConnectionKey() + hostKey();
       if (key === handKey) return;
       handKey = key;
       if (this.sys.isActive()) this.#draw();
@@ -254,6 +256,12 @@ export class PauseOverlay extends Phaser.Scene {
     actions.guideRows = guideRowInfoOf(guidePrefs());
     this.#glyphs.reset();
     const room = roomConnectionOf();
+    const roomHost = pauseRoomHostOf(roomState(), actions, Date.now());
+    // The host stopped being the host (a hand-over finished): the section and its pending confirm go with it.
+    if (!roomHost) {
+      actions.roomOpen = false;
+      actions.handOverTo = null;
+    }
     return {
       mode,
       hasGame: withGame,
@@ -274,6 +282,8 @@ export class PauseOverlay extends Phaser.Scene {
       guidedRunActive: actions.guidedRunActive(),
       watchLinkLabel: pauseWatchLinkOf(liveStatus()) !== null ? watchLinkLabelOf(actions.linkCopied, false) : null,
       showHandLabel: showHandLabelOf(true),
+      roomHost,
+      roomOpen: actions.roomOpen,
       quickRows: quickRowsOf(actions.quick),
       query: this.#search?.query ?? "",
       searching: this.#search?.searching ?? false,
