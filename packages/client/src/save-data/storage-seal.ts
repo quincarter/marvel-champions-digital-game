@@ -6,7 +6,7 @@
  * do nothing for an `mc-*` key while it holds (`clear` does nothing at all). Keys that are not `mc-*` (the recovery code, an
  * account session) and the ones about this machine (`isDeviceLocalKey`: the desktop crash guard clears its mark as the page
  * goes) are written as ever. It covers `localStorage` in this page only: not IndexedDB, and not another tab, which is told
- * to reload instead (`other-tabs.ts`).
+ * to reload instead (`session-gate.ts`).
  */
 import { SAVED_LOCAL_STORAGE_PREFIX } from "./databases.js";
 import { isDeviceLocalKey } from "./platform-settings.js";
