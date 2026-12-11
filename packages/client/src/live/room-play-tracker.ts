@@ -124,7 +124,8 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
     cheats: base.cheats || record.cheats,
     ...((record.handedOver ?? base.handedOver) ? { handedOver: (record.handedOver ?? base.handedOver)! } : {}),
     ...((record.hosted ?? base.hosted) ? { hosted: (record.hosted ?? base.hosted)! } : {}),
-    ...((record.handedOverTo ?? base.handedOverTo)
+    // A device that hosts again (the game was handed back to it) is not a stale copy: an earlier run's hand-away is dropped.
+    ...(record.role !== "host" && (record.handedOverTo ?? base.handedOverTo)
       ? { handedOverTo: (record.handedOverTo ?? base.handedOverTo)! }
       : {}),
   };
@@ -171,7 +172,8 @@ function seedHandover(
     stretches,
     logCount: total,
     ...(persisted.handedOver ? { handedOver: persisted.handedOver } : {}),
-    ...(persisted.handedOverTo ? { handedOverTo: persisted.handedOverTo } : {}),
+    // A device that reloads as the host again holds the game: its earlier hand-away no longer makes its save stale.
+    ...(!host && persisted.handedOverTo ? { handedOverTo: persisted.handedOverTo } : {}),
   };
 }
 
@@ -316,11 +318,13 @@ export function trackHostChange(
   };
   const logCount = Math.max(before.logCount, change.atCount);
   if (change.to === "host") {
+    // Hosting again after handing the game away: this device holds it now, so its save is no stale copy.
+    const { handedOverTo: _away, ...kept } = before;
     return {
       ...tracker,
       role: "host",
       handover: {
-        ...before,
+        ...kept,
         logCount,
         stretches: [...before.stretches, [change.atCount, null]],
         handedOver: { from: change.from ?? "", atCount: change.atCount },

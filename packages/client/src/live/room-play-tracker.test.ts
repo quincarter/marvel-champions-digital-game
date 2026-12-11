@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { RoomPlayRecord } from "../engine/room-play.js";
-import { hostedAQuarter } from "../engine/room-play.js";
+import { hostedAQuarter, staleHostRowIds } from "../engine/room-play.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
 import { NO_ROOM, type RoomSeat, type RoomState } from "./room-state.js";
 import {
@@ -407,6 +407,31 @@ describe("hand-over bookkeeping across a reload and the session swap (host-migra
     expect(end).toMatchObject({ role: "host", handedOver: { from: "old", atCount: 300 } });
     expect(end.hosted).toMatchObject({ commands: 700, total: 1000 });
     expect(hostedAQuarter(end)).toBe(true);
+  });
+
+  test("handed away and back: the save is the active host's again, after a reload too, and not stale", () => {
+    let t = trackRoomState(null, host()).tracker;
+    t = trackHostChange(trackLogCount(t, 100), { to: "guest", atCount: 100 });
+    const away = recordOf(t!)!;
+    expect(away.handedOverTo).toEqual({ atCount: 100 });
+    t = trackHostChange(trackLogCount(t, 200), { to: "host", atCount: 200, from: "b" });
+    const back = recordOf(trackLogCount(t, 210)!)!;
+    expect(back).toMatchObject({
+      role: "host",
+      hosted: {
+        stretches: [
+          [0, 100],
+          [200, null],
+        ],
+      },
+    });
+    expect(back.handedOverTo).toBeUndefined();
+    // Merged over the earlier save that still says handed away: the host's record wins.
+    expect(mergeRoomPlay(away, back).handedOverTo).toBeUndefined();
+    // Reloaded as host from a record that (from an older build) still carries the hand-away: it is dropped.
+    const reloaded = trackRoomState(null, host(), { ...back, handedOverTo: { atCount: 100 } }).tracker;
+    expect(recordOf(trackLogCount(reloaded, 220)!)!.handedOverTo).toBeUndefined();
+    expect(staleHostRowIds([{ id: "r1", status: "active", roomPlay: mergeRoomPlay(away, back) }]).size).toBe(0);
   });
 
   test("a record of another game seeds nothing", () => {
