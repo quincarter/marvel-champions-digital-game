@@ -331,6 +331,7 @@ export async function campaignHostPreflight(state: RoomState = roomState()): Pro
       load: (id) => service.load(id),
       hydrate: (record) => hydrateCampaignRecord(record, loadedPacks()),
       hostable: (record) => campaignRecordCanHost(record),
+      copyCount: async () => (await service.storage.list()).filter((row) => row.online?.role === "copy").length,
     },
     { runId, roomCopy: state.campaignCopy ?? lastGuest.copy },
   );
@@ -405,7 +406,7 @@ const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: stri
   handOver: (state, last) => handOver(state, last),
   roomCopyKey: (state) => {
     const copy = state.campaignCopy ?? lastGuest.copy;
-    return copy ? `${copy.runId}@${copy.rev}` : null;
+    return copy ? `${copy.runId}@${copy.rev}#${copy.record.length}` : null;
   },
   checkOwnRun: async (state) => {
     const runId = state.settings?.campaign?.runId;

@@ -238,6 +238,27 @@ describe("the successor's run during a scenario", () => {
     expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true });
   });
 
+  test("preflight: a stored copy kept against the cloud's run, or a full store, is refused before the claim", async () => {
+    const cloud = rig();
+    await cloud.storage.storeCopy(hostRun(4), copyMark(lineAt(4)));
+    cloud.storage.flagCloudRun(ID);
+    expect(await checkSuccessorRun(cloud.deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "cloud-run",
+    });
+    // Flagged and the room is ahead: the replacement keeps the flag, so it is refused too.
+    expect(await checkSuccessorRun(cloud.deps, { runId: ID, roomCopy: roomCopyOf(6) })).toEqual({
+      ok: false,
+      reason: "cloud-run",
+    });
+    const full = rig();
+    const deps = { ...full.deps, copyCount: async () => 20 };
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({ ok: false, reason: "cap" });
+    // A copy already stored for this run is no new row: the cap does not apply.
+    await full.storage.storeCopy(hostRun(4), copyMark(lineAt(4)));
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toMatchObject({ ok: true });
+  });
+
   test("a won copy is not promoted, and a copy kept against the cloud's run is refused", async () => {
     const won = rig();
     await won.storage.storeCopy({ ...hostRun(4), status: "won" }, copyMark(lineAt(4)));
@@ -388,14 +409,30 @@ describe("handover trigger (state-based)", () => {
     expect(checked).toEqual([null, null, "r1@6"]);
   });
 
-  test("a changed answer is retried once, then not asked again", async () => {
-    const t = make({ results: ["changed", "changed"] });
+  test("a refused promotion is retried when a valid room copy arrives, and not looped on the same one", async () => {
+    let copy = "bad";
+    const t = make({ results: ["unreadable", "unreadable", null], roomCopyKey: () => copy });
     t.trigger.observe(hostIn("A"));
     await t.trigger.idle();
-    expect(t.calls.map((c) => c.last)).toEqual([false, true]);
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(1);
+    copy = "good";
     t.trigger.observe(hostIn("A"));
     await t.trigger.idle();
     expect(t.calls).toHaveLength(2);
+  });
+
+  test("a changed answer is retried once in a run, and only a bounded number of runs on unchanged inputs", async () => {
+    const t = make({ results: Array.from({ length: 40 }, () => "changed" as const) });
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls.map((c) => c.last)).toEqual([false, true]);
+    for (let i = 0; i < 10; i++) {
+      t.trigger.observe(hostIn("A"));
+      await t.trigger.idle();
+    }
+    expect(t.calls).toHaveLength(6);
   });
 
   test("a changed answer followed by success stops after the retry", async () => {

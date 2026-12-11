@@ -12,7 +12,7 @@
 import type { CampaignBetweenStep } from "./campaign-between-types.js";
 import { newestHolder, stampOf, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, PromoteOutcome, StoreCopyOutcome } from "../engine/campaign-storage.js";
-import { stampOfRecord } from "../engine/campaign-storage.js";
+import { isCloudRunCopy, MAX_ONLINE_COPIES, stampOfRecord } from "../engine/campaign-storage.js";
 
 /** The room's relayed copy (`RoomState.campaignCopy`): the record as JSON. */
 export interface RoomCopy {
@@ -168,11 +168,24 @@ export type HandoverCheck =
  * also what an ordinary host reloading sees.
  */
 export async function checkSuccessorRun(
-  deps: Pick<HandoverDeps, "load" | "hydrate" | "hostable">,
+  deps: Pick<HandoverDeps, "load" | "hydrate" | "hostable"> & {
+    /** How many online copies this device keeps now (the cap applies to a room copy that would be a new row). */
+    readonly copyCount?: () => Promise<number>;
+  },
   input: HandoverInput,
 ): Promise<HandoverCheck> {
   const plan = await planSuccessorRun(deps, input);
   if (!plan.ok) return plan;
+  // The promotion's own prerequisites, so the claim is not made for a run that then cannot be promoted. They are checked again
+  // at the commit (`promoteSuccessorRun`), where the storage has the last word.
+  if (plan.kind !== "own-run") {
+    const target = plan.kind === "own-copy" ? plan.own : (plan.own ?? plan.roomRecord);
+    if (target && target.status !== "active") return { ok: false, reason: "not-active" };
+    if (plan.own && isCloudRunCopy(plan.own)) return { ok: false, reason: "cloud-run" };
+    if (plan.kind === "room" && !plan.own && deps.copyCount && (await deps.copyCount()) >= MAX_ONLINE_COPIES) {
+      return { ok: false, reason: "cap" };
+    }
+  }
   return { ok: true, source: plan.kind === "room" ? "room" : "own", stamp: plan.stamp };
 }
 
@@ -337,6 +350,9 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
   let done: string | null = null;
   /** An own run's check, tied to the room copy it judged against (never set when no copy was known). */
   let ownDone: string | null = null;
+  /** The last refusal of a promotion, tied to the room copy it was made against; retried when that changes, and a bounded number of times when it does not. */
+  let refused: { key: string; tries: number; final: boolean } | null = null;
+  const keyOf = (state: S): string => `${state.roomId}|${state.runId}|${deps.roomCopyKey?.(state) ?? ""}`;
 
   async function run(state: S, runId: string): Promise<void> {
     try {
@@ -353,9 +369,21 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
         return;
       }
       if (deps.hosting()) return;
+      const key = keyOf(state);
       let refusal = await deps.handOver(state, false);
       if (refusal === "changed") refusal = await deps.handOver(state, true);
-      done = `${state.roomId}|${runId}`;
+      // Only a promotion that happened is remembered for the room. A refusal waits for a different room copy (or, for a storage
+      // race or a full store that may have cleared, a few more tries on the same one) rather than blocking the session.
+      if (refusal === null) {
+        done = `${state.roomId}|${runId}`;
+        refused = null;
+      } else {
+        refused = {
+          key,
+          tries: refused?.key === key ? refused.tries + 1 : 1,
+          final: refusal !== "cap" && refusal !== "changed",
+        };
+      }
     } catch {
       // A storage error is retried on the next state.
     }
@@ -371,11 +399,13 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
         arm = null;
         done = null;
         ownDone = null;
+        refused = null;
         room = ended ? null : state.roomId;
       }
       if (arm && (deps.now() - arm.at > armMs || (arm.roomId !== null && arm.roomId !== state.roomId))) arm = null;
       if (ended || state.role !== "host" || state.connection !== "connected" || !state.runId) return;
       if (running || done === `${state.roomId}|${state.runId}`) return;
+      if (refused && refused.key === keyOf(state) && (refused.final || refused.tries >= 3)) return;
       if (ownDone !== null && ownDone === `${state.roomId}|${state.runId}|${deps.roomCopyKey?.(state) ?? ""}`) return;
       const runId = state.runId;
       const current = run(state, runId).finally(() => {
