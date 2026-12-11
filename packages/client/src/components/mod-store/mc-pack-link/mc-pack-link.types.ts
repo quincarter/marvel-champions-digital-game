@@ -1,0 +1,16 @@
+/** One pack a pack's page links to, already translated. */
+export interface PackLinkModel {
+  readonly id: string;
+  /** The pack's name; the id itself for a pack the catalog does not list. */
+  readonly name: string;
+  /** The pack's cover or thumbnail URL (held by a lease while shown); null while it loads or when there is none. */
+  readonly src: string | null;
+  /** Names where `src` came from (a pack file key), so a stale URL is asked for again. */
+  readonly retry?: string;
+  /** The pack's initial, said where the picture would be. */
+  readonly letter: string;
+}
+
+export interface McPackLinkProps {
+  link: PackLinkModel | null;
+}

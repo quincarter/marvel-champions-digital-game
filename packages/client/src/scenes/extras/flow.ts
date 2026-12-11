@@ -11,6 +11,7 @@ import type { ExtrasEventDetail, ExtrasPlayerAction } from "../../components/ext
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { hasDesktopWindow } from "../../platform/desktop-window.js";
+import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { setPackSetting } from "../../packs/pack-settings-store.js";
 import { extras } from "../../progression/progression.js";
@@ -18,6 +19,8 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
 import type { ExtrasStore } from "../../shared/stores/extras.store.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
+import { HOUSE_RULE_DEFAULT_SETTING } from "../../view/mod-settings-model.js";
+import { nextSettingsAfterHouseRuleDefault } from "../../view/settings-rows.js";
 import type { AfterDraw } from "../../view/draw-waiters.js";
 import { EXTRAS_PAGE_TAB_IDS, type ExtrasPageTab, type ExtrasTileView } from "../../view/extras-model.js";
 import { formFactorFor } from "../../view/layout.js";
@@ -198,6 +201,17 @@ export class ExtrasFlow {
 
   /** A switch or cell on the Mod settings tab: saved only for a setting a loaded pack declares, with a value it allows. */
   #modSetting(packId: string, settingId: string, value: boolean | string): void {
+    // A house rule's "on by default" switch (#1424): the same setting Settings held, `houseRulesDefault`.
+    const rules = installedSetupHouseRules();
+    if (settingId === HOUSE_RULE_DEFAULT_SETTING && rules.some((rule) => rule.id === packId)) {
+      const session = appSession();
+      const next = nextSettingsAfterHouseRuleDefault(session.settings, packId, rules);
+      if (next !== session.settings) {
+        session.settings = next;
+        this.#deps.store.changed();
+      }
+      return;
+    }
     const setting = loadedPacks()
       .find((pack) => pack.id === packId)
       ?.settings?.find((one) => one.id === settingId);

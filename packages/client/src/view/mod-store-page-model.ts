@@ -7,6 +7,7 @@
  */
 import type { FilterChip } from "@mc/ui";
 import { t } from "../i18n/translate.js";
+import { FAN_PACKS_DRIVE_URL } from "../site/site-urls.js";
 import {
   MOD_STORE_TABS,
   emptyTextOf,
@@ -27,6 +28,7 @@ import {
 import { MOD_NOTICE_BUTTONS, MOD_NOTICE_LINES, modNoticeControlLabelOf, modStoreBetaCaption } from "./mod-notice.js";
 import type { UpdateAllBar } from "./mod-store-update-all.js";
 import type { PackThumb, PackTileModel } from "../components/mod-store/mc-pack-tile/mc-pack-tile.types.js";
+import type { MoreLinksModel } from "../components/mod-store/mc-mod-more-links/mc-mod-more-links.types.js";
 import type { PackFeatureModel } from "../components/mod-store/mc-pack-feature/mc-pack-feature.types.js";
 import type { ModNoticeLineModel } from "../components/mod-store/mc-mod-notice/mc-mod-notice.types.js";
 import type {
@@ -169,6 +171,19 @@ export interface BrowseInput {
   /** Goes up when a new filter sends the grid back to its top. */
   readonly scrollFrom: number;
   readonly thumbOf: (tile: ModStoreTile) => PackThumb;
+  /** The shared Drive folder of fan packs; its link shows only when not empty. Default: `FAN_PACKS_DRIVE_URL`. */
+  readonly driveUrl?: string;
+}
+
+/** The footer row: where more fan packs are posted, the game's Discord always and a shared Drive folder once it has an address. */
+export function moreLinksOf(driveUrl: string = FAN_PACKS_DRIVE_URL): MoreLinksModel {
+  return {
+    caption: t("modStore.more.caption"),
+    links: [
+      { id: "discord", label: t("modStore.more.discord") },
+      ...(driveUrl ? [{ id: "drive" as const, label: t("modStore.more.drive") }] : []),
+    ],
+  };
 }
 
 /** The browse view's model. A phone keeps its finders behind the magnifier unless a search, tag or creator narrows the list. */
@@ -184,6 +199,7 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
     toggle: { shown: finding, open, label: t("modStore.finders") },
     offline: input.offline && status === "ready" ? t("modStore.offline") : null,
     updateBar: status === "ready" && tab !== "credits" ? input.updateBar : null,
+    more: moreLinksOf(input.driveUrl),
   };
   const message = (text: string, retryLabel = ""): BrowseModel => ({
     ...base,

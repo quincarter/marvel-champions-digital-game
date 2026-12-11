@@ -29,7 +29,14 @@ import {
   loadStatusOf,
   type GalleryCard,
 } from "../../view/pack-gallery-model.js";
-import { galleryHeadingOf, packBodyOf, packStatusOf, packTitleOf } from "../../view/mod-store-detail-model.js";
+import { includedPacksOf, requiredPacksOf } from "../../view/mod-store-box-set.js";
+import {
+  galleryHeadingOf,
+  packBodyOf,
+  packLinksOf,
+  packStatusOf,
+  packTitleOf,
+} from "../../view/mod-store-detail-model.js";
 import type { PackDetailModel } from "../../components/mod-store/mc-pack-detail/mc-pack-detail.types.js";
 import type { PackFacesModel } from "../../components/mod-store/mc-pack-faces/mc-pack-faces.types.js";
 import type { GalleryTileModel } from "../../components/mod-store/mc-pack-card/mc-pack-card.types.js";
@@ -182,6 +189,12 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     pictures: picturesModel,
     title: packTitleOf(tile, page, failed),
     textId: `text:${tile.id}`,
+    links: packLinksOf({
+      requires: entry ? requiredPacksOf(entry) : [],
+      includes: entry ? includedPacksOf(entry) : [],
+      tileOf: (id) => ctl.tilesOf("all").find((one) => one.id === id),
+      thumbOf: (one) => pictures.thumbOf(one),
+    }),
     body: packBodyOf(loadStatus, page.body),
     status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),

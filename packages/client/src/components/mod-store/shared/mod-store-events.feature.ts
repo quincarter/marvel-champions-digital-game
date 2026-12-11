@@ -36,6 +36,9 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   "open-pack": {
     id: ["string"],
   },
+  link: {
+    id: oneOfAt<ModStoreEventDetail, "link", "id">()(["discord", "drive"]),
+  },
   creator: {
     name: ["string"],
   },

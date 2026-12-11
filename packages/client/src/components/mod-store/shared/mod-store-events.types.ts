@@ -32,6 +32,8 @@ export type ModStoreEventDetail =
   | { readonly type: "retry" }
   /** A pack tile: its page opens. */
   | { readonly type: "open-pack"; readonly id: string }
+  /** A link out of the store, on the browse view's footer row: `discord` (the game's) or `drive` (the shared fan packs folder). */
+  | { readonly type: "link"; readonly id: "discord" | "drive" }
   /** A creator on Credits: their packs show on All. */
   | { readonly type: "creator"; readonly name: string }
   /** A button of a pack's page. */

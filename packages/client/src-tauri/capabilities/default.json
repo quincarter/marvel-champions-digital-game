@@ -34,7 +34,9 @@
         { "url": "https://marvelcdb.com/*" },
         { "url": "https://marvel.champions-digital-game.com/*" },
         { "url": "https://champions-digital-game.com/*" },
-        { "url": "https://gideonsgaming.com/*" }
+        { "url": "https://gideonsgaming.com/*" },
+        { "url": "https://discord.gg/*" },
+        { "url": "https://drive.google.com/*" }
       ]
     }
   ]

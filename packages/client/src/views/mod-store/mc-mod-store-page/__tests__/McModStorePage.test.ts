@@ -16,6 +16,7 @@ const browse = (over: Partial<BrowseModel> = {}): BrowseModel => ({
   offline: null,
   updateBar: null,
   finders: null,
+  more: { caption: "More fan packs:", links: [{ id: "discord", label: "Discord" }] },
   body: {
     kind: "grid",
     listId: "grid:all",
@@ -120,6 +121,7 @@ describe("mc-mod-store-page", () => {
           title: { name: "A", byline: "", meta: "", chip: "+ Install", solid: true },
           textId: "text:a",
           body: "",
+          links: null,
           status: { kind: "none" },
           actions: [],
           gallery: null,

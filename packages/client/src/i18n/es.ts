@@ -941,6 +941,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.cardsPreview": "CARTAS  ·  VISTA PREVIA, SIN INSTALAR",
   "modStore.starting": "Iniciando",
   "modStore.clearSearch": "Borrar la búsqueda",
+  "modStore.links.requires": "Requiere",
+  "modStore.links.includes": "Incluye",
+  "modStore.more.caption": "Más paquetes de fans:",
+  "modStore.more.discord": "Discord",
+  "modStore.more.drive": "Carpeta compartida",
   "modStore.finders": "Búsqueda y filtros",
   // A pack's Mod Store page and tile, in the player's language (#1275 follow-up).
   "modStore.kind.hero": "Héroe",
@@ -3747,7 +3752,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "houseRules.tag.many": "Reglas de la casa: {names}",
   "houseRules.short.one": "Regla de la casa",
   "houseRules.short.many": "Reglas de la casa",
-  "settings.houseRulesDefault.row": "{name}: activada por defecto",
+  "settings.houseRulesDefault.row": "Activada por defecto",
   "settings.houseRulesDefault.rowDetail":
     "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",

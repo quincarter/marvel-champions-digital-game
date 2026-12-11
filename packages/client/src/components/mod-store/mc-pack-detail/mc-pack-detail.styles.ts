@@ -68,6 +68,7 @@ export const McPackDetailStyles = css`
   :host([size="wide"]:not([square])) mc-pack-gallery {
     flex: 1 1 0;
   }
+  mc-pack-links,
   mc-pack-status,
   mc-pack-actions {
     flex: none;

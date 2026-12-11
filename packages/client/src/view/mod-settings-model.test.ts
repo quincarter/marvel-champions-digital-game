@@ -61,4 +61,29 @@ describe("mod settings model", () => {
       ["Dark", false],
     ]);
   });
+
+  it("gives a house-rule pack a block with its on-by-default switch first, with or without other settings (#1424)", () => {
+    const rules = [
+      { id: "lost", name: "Lost Traits", description: "Adds traits." },
+      { id: "moon", name: "Moon Knight" },
+    ];
+    const packs = [{ id: "lost", name: "Lost Traits" }, without, withSettings];
+    expect(packsWithSettings(packs, { rules, defaults: [] }).map((pack) => pack.id)).toEqual(["lost", "moon"]);
+    const rows = modSettingsRowsOf(packs, () => undefined, "en", { rules, defaults: ["lost"] });
+    expect(rows.map((row) => row.kind)).toEqual(["heading", "switch", "heading", "switch", "switch", "choice"]);
+    expect(rows[1]).toMatchObject({
+      stop: "mod:lost:house-rule-default",
+      title: "On by default",
+      on: true,
+      state: "ON",
+      action: { type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false },
+    });
+    expect(rows[1]).toMatchObject({ detail: expect.stringContaining("Adds traits.") });
+    expect(rows[3]).toMatchObject({
+      stop: "mod:moon:house-rule-default",
+      on: false,
+      action: { value: true },
+    });
+    expect(rows[4]).toMatchObject({ stop: "mod:moon:hard-mode" });
+  });
 });

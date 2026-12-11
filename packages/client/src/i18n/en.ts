@@ -924,6 +924,11 @@ export const en = {
   "modStore.cardsPreview": "CARDS  ·  PREVIEW, NOT INSTALLED",
   "modStore.starting": "Starting",
   "modStore.clearSearch": "Clear the search",
+  "modStore.links.requires": "Requires",
+  "modStore.links.includes": "Includes",
+  "modStore.more.caption": "More fan packs:",
+  "modStore.more.discord": "Discord",
+  "modStore.more.drive": "Shared Drive",
   "modStore.finders": "Search and filters",
   // A pack's Mod Store page and tile, in the player's language (#1275 follow-up).
   "modStore.kind.hero": "Hero",
@@ -3669,7 +3674,7 @@ export const en = {
   "houseRules.tag.many": "House rules: {names}",
   "houseRules.short.one": "House rule",
   "houseRules.short.many": "House rules",
-  "settings.houseRulesDefault.row": "{name}: on by default",
+  "settings.houseRulesDefault.row": "On by default",
   "settings.houseRulesDefault.rowDetail":
     "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
   "roster.free": "Free",

@@ -146,6 +146,12 @@ describe("browseModelOf", () => {
     expect(model.caption.heading).toBe("Beta");
   });
 
+  it("links to the game's Discord, and to the shared Drive folder only once it has an address", () => {
+    expect(browseModelOf(input()).more?.links.map((link) => link.id)).toEqual(["discord"]);
+    const withDrive = browseModelOf(input({ driveUrl: "https://drive.example/folder" }));
+    expect(withDrive.more?.links.map((link) => link.id)).toEqual(["discord", "drive"]);
+  });
+
   it("folds a phone's finders behind the magnifier until it is pressed or a search narrows the list", () => {
     expect(browseModelOf(input({ phone: true })).finders).toBeNull();
     expect(browseModelOf(input({ phone: true })).toggle).toMatchObject({ shown: true, open: false });

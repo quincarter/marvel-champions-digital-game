@@ -12,6 +12,7 @@ const pack = (over: Partial<PackDetailModel> = {}): PackDetailModel => ({
   title: { name: "X", byline: "by Y", meta: "Hero pack", chip: "+ Install", solid: true },
   textId: "text:x",
   body: "About X.",
+  links: null,
   status: { kind: "none" },
   actions: [{ id: "install", label: "Install", kind: "primary", enabled: true }],
   gallery: {
@@ -28,6 +29,19 @@ const pack = (over: Partial<PackDetailModel> = {}): PackDetailModel => ({
 });
 
 describe("mc-pack-detail", () => {
+  it("lists the packs it requires and includes under the text, and nothing for a pack with none", async () => {
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack() });
+    expect(el.shadowRoot!.querySelector("mc-pack-links")).toBeNull();
+    el.pack = pack({
+      links: {
+        groups: [{ label: "Requires", links: [{ id: "a", name: "A", src: null, letter: "A", openable: true }] }],
+      },
+    });
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-pack-links")).not.toBeNull();
+    el.remove();
+  });
+
   it("composes the pictures, title, text, gallery, status and buttons", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack() });
     const root = el.shadowRoot!;

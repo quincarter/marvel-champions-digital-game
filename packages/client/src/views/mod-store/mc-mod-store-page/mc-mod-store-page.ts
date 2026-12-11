@@ -20,6 +20,7 @@ import "../../../components/mod-store/mc-mod-tabs/mc-mod-tabs.js";
 import "../../../components/mod-store/mc-mod-message/mc-mod-message.js";
 import "../../../components/mod-store/mc-mod-update-bar/mc-mod-update-bar.js";
 import "../../../components/mod-store/mc-mod-finders/mc-mod-finders.js";
+import "../../../components/mod-store/mc-mod-more-links/mc-mod-more-links.js";
 import "../../../components/mod-store/mc-pack-grid/mc-pack-grid.js";
 import "../../../components/mod-store/mc-creator-list/mc-creator-list.js";
 import "../../../components/mod-store/mc-pack-detail/mc-pack-detail.js";
@@ -120,6 +121,7 @@ export class McModStorePage extends ModStoreElement {
               ></mc-creator-list>`
             : html`<mc-mod-message .text=${body.text} .retryLabel=${body.retryLabel}></mc-mod-message>`
       }
+      ${browse.more ? html`<mc-mod-more-links .more=${browse.more}></mc-mod-more-links>` : nothing}
     </div>`;
   }
 
