@@ -1573,6 +1573,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.host.handOver.note": "Pasa el papel de anfitrión a un jugador sentado. Tú sigues en la partida como invitado.",
   "room.host.handOver.detail": "Ceder el papel de anfitrión a este jugador",
   "room.host.handOver.none": "No hay nadie más sentado que pueda tomarlo.",
+  "room.host.handOver.notStarted": "Cede el papel de anfitrión cuando empiece la partida.",
+  "room.host.handOver.ended": "La partida ha terminado, así que no hay nada que ceder.",
   "room.host.handOver.confirmTitle": "¿Ceder el papel de anfitrión?",
   "room.host.handOver.confirmBody": "{name} será el anfitrión de esta partida. Tú sigues sentado como invitado.",
   "room.host.handOver.confirm": "Ceder",

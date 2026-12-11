@@ -66,6 +66,9 @@ export function hostingGroups(ctx: ModelCtx): LobbySettingsGroup[] {
   const order = shownCoHostOrder(st, Date.now());
   const present = presentOrder(order, candidates);
   const handing = hostSlotOf(room)?.state === "handing-over";
+  // The room hands over only a started, unfinished game (it needs the table's header and admission id), so before the
+  // game starts and after it ends the choices stay disabled and say why.
+  const playing = room.started && !room.gameOver;
 
   const coHosts: LobbySettingsItem[] =
     candidates.length === 0
@@ -97,7 +100,15 @@ export function hostingGroups(ctx: ModelCtx): LobbySettingsGroup[] {
     candidates.length === 0
       ? [{ kind: "text", text: t("room.host.handOver.none") }]
       : [
-          { kind: "text", text: handing ? t("room.host.handingOver") : t("room.host.handOver.note"), bold: handing },
+          {
+            kind: "text",
+            text: !playing
+              ? t(room.gameOver ? "room.host.handOver.ended" : "room.host.handOver.notStarted")
+              : handing
+                ? t("room.host.handingOver")
+                : t("room.host.handOver.note"),
+            bold: handing && playing,
+          },
           ...candidates.map((who): LobbySettingsItem => {
             const key = `handover:${who.seat}`;
             ctx.actions.set(key, () =>
@@ -114,7 +125,7 @@ export function hostingGroups(ctx: ModelCtx): LobbySettingsGroup[] {
               title: who.name,
               detail: t("room.host.handOver.detail"),
               selected: false,
-              pressable: !handing,
+              pressable: playing && !handing,
               command: { type: "setting", key },
             };
           }),

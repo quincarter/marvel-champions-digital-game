@@ -22,6 +22,8 @@ function ctx(over: Partial<RoomState>, order: readonly string[] = []) {
     succession: true,
     seats: [seat("s1", { mine: true }), seat("s2"), seat("s3")],
     hostSlots: { t1: { state: "hosted", gen: 1, tried: [], order } },
+    started: true,
+    gameOver: false,
     ...over,
   } as RoomState;
   const api = { orderHosts: vi.fn(), handOffHost: vi.fn(), claimHost: vi.fn(), declineHost: vi.fn() };
@@ -87,6 +89,23 @@ describe("the host's Co-hosts and Hand over groups", () => {
 
   it("offers nothing in an Epic room", () => {
     expect(hostingGroups(ctx({ epic: {} as never }).ctx)).toEqual([]);
+  });
+
+  it("offers the hand-over choices only while a game is started and unfinished, and says why otherwise", () => {
+    const view = (over: Partial<RoomState>) => {
+      const items = hostingGroups(ctx(over).ctx)[1]!.items;
+      return {
+        note: items.find((i) => i.kind === "text"),
+        pressable: items.filter((i) => i.kind === "choice").map((i) => i.kind === "choice" && i.pressable),
+      };
+    };
+    const before = view({ started: false });
+    expect(before.pressable).toEqual([false, false]);
+    expect(before.note).toMatchObject({ text: "Hand over once the game starts." });
+    expect(view({}).pressable).toEqual([true, true]);
+    const after = view({ gameOver: true });
+    expect(after.pressable).toEqual([false, false]);
+    expect(after.note).toMatchObject({ text: "The game is over, so there is nothing to hand over." });
   });
 
   it("asks before handing over, and sends handOffHost only on confirm", () => {

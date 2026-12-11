@@ -1547,6 +1547,8 @@ export const en = {
   "room.host.handOver.note": "Pass hosting to a seated player. You stay in the game as a guest.",
   "room.host.handOver.detail": "Hand hosting to this player",
   "room.host.handOver.none": "Nobody else is seated to take over.",
+  "room.host.handOver.notStarted": "Hand over once the game starts.",
+  "room.host.handOver.ended": "The game is over, so there is nothing to hand over.",
   "room.host.handOver.confirmTitle": "Hand over hosting?",
   "room.host.handOver.confirmBody": "{name} will host this game. You stay seated as a guest.",
   "room.host.handOver.confirm": "Hand over",
