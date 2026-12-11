@@ -17,7 +17,7 @@ import { deriveCredentials } from "./sync-credentials.js";
 import { SyncEngine, type SyncRunResult } from "./sync-engine.js";
 import { FakeServer, FakeState } from "./sync-fakes.js";
 import { IdbLocalSaveData } from "./sync-local.js";
-import { sealRecord } from "./sync-records.js";
+import { recordKeyOf, sealRecord } from "./sync-records.js";
 
 const creds = await deriveCredentials("ABCDEFGHJKMNPQRSTUVWXYZ23");
 
@@ -266,5 +266,94 @@ describe("an own run against a copy of the same run on this device", () => {
     expect(await phone.storage.load("r1")).toBeNull();
     expect(await server.versionOf(creds, campaignKey())).toBe(before);
     expect(server.liveCount()).toBe(1);
+  });
+});
+
+describe("a copy kept against the player's own run in the cloud", () => {
+  /** The PC's own run (two writes, pushed) and a phone holding a copy diverged from it, kept by the phone's sync. */
+  async function kept() {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    const first = stampOfRecord(await pc.storage.create(record("r1", "v1")));
+    await pc.storage.put({ ...(await pc.storage.load("r1"))!, name: "pc v2" });
+    await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+    await pc.sync();
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("table fork");
+    return { server, pc, phone, first };
+  }
+
+  test("it cannot be promoted: the phone pushes nothing and the PC's run is untouched", async () => {
+    const { server, pc, phone } = await kept();
+    expect((await phone.storage.load("r1"))?.online).toMatchObject({ role: "copy", cloudRun: "held" });
+    const before = await server.versionOf(creds, campaignKey());
+    expect(await phone.storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
+    expect((await phone.storage.load("r1"))?.online?.role).toBe("copy");
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    expect((await pc.storage.load("r1"))?.name).toBe("pc v2");
+    expect((await phone.storage.load("r1"))?.name).toBe("table fork");
+  });
+
+  test("deleting it brings the own run on the next sync, with no new write from the PC", async () => {
+    const { server, pc, phone } = await kept();
+    const before = await server.versionOf(creds, campaignKey());
+    expect(await phone.storage.deleteCopy("r1")).toBe(true);
+    expect((await phone.sync()).applied).toBeGreaterThan(0);
+    const run = await phone.storage.load("r1");
+    expect(run?.name).toBe("pc v2");
+    expect(run?.online).toBeUndefined();
+    // Nothing was pushed over the PC's run, and it settles.
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+  });
+
+  test("a copy that replaced it is still refused, and looked at again against the run by the next sync", async () => {
+    const { server, pc, phone } = await kept();
+    const before = await server.versionOf(creds, campaignKey());
+    const held = (await phone.storage.load("r1"))!;
+    const replaced = await phone.storage.replaceCopy(
+      "r1",
+      stampOfRecord(held),
+      record("r1", "other fork"),
+      mark(lineStamp("r1", 9, { writeId: "phone-9b" })),
+    );
+    expect(replaced.status).toBe("replaced");
+    expect((await phone.storage.load("r1"))?.online).toMatchObject({ cloudRun: "recheck" });
+    expect(await phone.storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
+    // The next sync pulls the run again and keeps the new copy against it the same way.
+    expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect((await phone.storage.load("r1"))?.name).toBe("other fork");
+    expect((await phone.storage.load("r1"))?.online).toMatchObject({ role: "copy", cloudRun: "held" });
+    expect(await phone.storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
+    await pc.sync();
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+  });
+
+  test("a replacement copy the run is ahead of is replaced by the run on the next sync", async () => {
+    const { phone, first } = await kept();
+    const held = (await phone.storage.load("r1"))!;
+    // A copy of the run's own first write: behind what the cloud holds.
+    await phone.storage.replaceCopy("r1", stampOfRecord(held), record("r1", "old table copy"), mark(first));
+    await phone.sync();
+    const run = await phone.storage.load("r1");
+    expect(run?.name).toBe("pc v2");
+    expect(run?.online).toBeUndefined();
+  });
+
+  test("a delete of the run in the cloud frees the copy to be promoted", async () => {
+    const { server, pc, phone } = await kept();
+    const recordKey = await recordKeyOf(creds, campaignKey());
+    const version = (await server.versionOf(creds, campaignKey()))!;
+    await server.api.batch(creds, [{ key: recordKey, baseVersion: version, deleted: true }]);
+    await pc.sync();
+    await phone.sync();
+    const copy = await phone.storage.load("r1");
+    expect(copy?.name).toBe("table fork");
+    expect((copy?.online as { cloudRun?: string } | undefined)?.cloudRun).toBeUndefined();
+    expect((await phone.storage.promoteCopy("r1")).status).toBe("ok");
   });
 });

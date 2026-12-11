@@ -15,7 +15,9 @@ import {
   advancedWrite,
   decideReplaceCopy,
   decideStoreCopy,
+  isCloudRunCopy,
   isOnlineCopy,
+  markCarryingCloudRun,
   promotedRowOf,
   summaryOf,
   type CampaignRecord,
@@ -150,7 +152,7 @@ export class IdbCampaignStorage implements CampaignStorage {
   }
 
   async storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap = MAX_ONLINE_COPIES): Promise<StoreCopyOutcome> {
-    const row = copyRowOf(record, mark);
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
@@ -163,7 +165,8 @@ export class IdbCampaignStorage implements CampaignStorage {
       await done;
       return verdict === "cap" ? { status: "cap" } : { status: "kept", reason: verdict };
     }
-    const stored = stampedWrite(row, existing);
+    // A copy that replaces one sync kept against the cloud's run is looked at again by the next sync (`markCarryingCloudRun`).
+    const stored = stampedWrite(copyRowOf(record, markCarryingCloudRun(mark, existing)), existing);
     store.put(stored);
     await done;
     notifySaveDataChanged("campaign");
@@ -177,7 +180,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     mark: OnlineCopyMark,
   ): Promise<ReplaceCopyOutcome> {
     if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
-    const row = copyRowOf(record, mark);
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
@@ -190,7 +193,7 @@ export class IdbCampaignStorage implements CampaignStorage {
       await done;
       return { status: "kept", reason: verdict };
     }
-    const stored = stampedWrite(row, existing);
+    const stored = stampedWrite(copyRowOf(record, markCarryingCloudRun(mark, existing)), existing);
     try {
       store.put(stored);
     } catch (cause) {
@@ -213,6 +216,10 @@ export class IdbCampaignStorage implements CampaignStorage {
     if (current?.online?.role !== "copy" || current.status !== "active") {
       await done;
       return { status: "not-a-copy", current: current ?? null };
+    }
+    if (isCloudRunCopy(current)) {
+      await done;
+      return { status: "cloud-run" };
     }
     const stored = stampedWrite(promotedRowOf(current, branch), current);
     store.put(stored);

@@ -314,6 +314,18 @@ describe("the Dossier screen", () => {
       expect(h.requests).toEqual([]);
     });
 
+    it("says so, and goes nowhere, when sync kept the copy against the player's own run on another device", async () => {
+      const { press, painted, loaded } = open({ runId: "run-1", copy: true });
+      await loaded({ ...COPY, online: { ...COPY.online, cloudRun: "held" } });
+      press({ type: "continue-online" });
+      await vi.waitFor(() =>
+        expect(painted().state.notice).toBe(
+          "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table.",
+        ),
+      );
+      expect(h.requests).toEqual([]);
+    });
+
     it("says so, and goes nowhere, when a pack the copy needs is not installed", async () => {
       h.missing = [{ id: "mod", version: "1" }];
       const { press, painted, loaded } = open({ runId: "run-1", copy: true });

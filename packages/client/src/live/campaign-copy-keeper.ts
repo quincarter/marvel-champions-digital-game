@@ -45,6 +45,8 @@ export interface KeepReport {
   /** The stamp of the copy that was offered (and, when `stored`, the one now on the device). */
   readonly stamp: CampaignStamp;
   readonly outcome: KeepOutcome;
+  /** What `CopyKeeperDeps.queueTag` answered when the store was queued (absent without it). */
+  readonly tag?: number;
 }
 
 export interface CopyKeeperDeps {
@@ -54,6 +56,8 @@ export interface CopyKeeperDeps {
   /** Runs `run` after `ms`; returns the cancel. */
   readonly after: (ms: number, run: () => void) => () => void;
   readonly onReport: (report: KeepReport) => void;
+  /** Read when a store is queued (not when it starts) and handed back in its report, so the caller can tell what had changed since. */
+  readonly queueTag?: () => number;
   /** Overrides {@link KEEPER_QUIET_MS} (tests). */
   readonly quietMs?: number;
   /** Overrides `MAX_LOG_BYTES` (tests). */
@@ -109,27 +113,33 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
     cancelTimer = null;
   };
 
-  const report = (runId: string, stamp: CampaignStamp, outcome: KeepOutcome): void =>
-    deps.onReport({ runId, stamp, outcome });
+  const report = (runId: string, stamp: CampaignStamp, outcome: KeepOutcome, tag: number | undefined): void =>
+    deps.onReport({ runId, stamp, outcome, ...(tag === undefined ? {} : { tag }) });
 
   async function storeOne(
     offer: CopyOffer,
     stamp: CampaignStamp,
     seatNumber: number | null,
     seatGeneration: number,
+    tag: number | undefined,
   ): Promise<void> {
     const runId = offer.record.id === undefined ? "" : String(offer.record.id);
-    if (!runId) return report("", stamp, "invalid");
-    if (recordBytes(offer.record) > maxBytes) return report(runId, stamp, "too-big");
+    if (!runId) return report("", stamp, "invalid", tag);
+    if (recordBytes(offer.record) > maxBytes) return report(runId, stamp, "too-big", tag);
     const mark: OnlineCopyMark = { role: "copy", stamp, runId, receivedAt: deps.now() };
     if (offer.hostName) mark.hostName = clipHostName(offer.hostName);
     if (seatNumber !== null) mark.seatNumber = seatNumber;
     try {
       const result = await deps.store(offer.record, mark);
       if (seatGeneration === generation) tried.set(runId, stamp);
-      report(runId, stamp, result.status === "stored" ? "stored" : result.status === "cap" ? "cap" : result.reason);
+      report(
+        runId,
+        stamp,
+        result.status === "stored" ? "stored" : result.status === "cap" ? "cap" : result.reason,
+        tag,
+      );
     } catch {
-      report(runId, stamp, "failed");
+      report(runId, stamp, "failed", tag);
     }
   }
 
@@ -141,7 +151,8 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
     if (job) {
       const seatNow = seat;
       const seatGeneration = generation;
-      running = running.then(() => storeOne(job.offer, job.stamp, seatNow, seatGeneration));
+      const tag = deps.queueTag?.();
+      running = running.then(() => storeOne(job.offer, job.stamp, seatNow, seatGeneration, tag));
     }
     return running;
   }

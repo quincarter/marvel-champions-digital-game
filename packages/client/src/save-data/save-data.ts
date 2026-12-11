@@ -11,7 +11,12 @@
  */
 import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
-import { MAX_ONLINE_COPIES, decideStoreCopy, type CampaignRecord } from "../engine/campaign-storage.js";
+import {
+  MAX_ONLINE_COPIES,
+  decideStoreCopy,
+  withoutCloudRun,
+  type CampaignRecord,
+} from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -123,10 +128,16 @@ async function writeDatabase(
           // (docs/online-campaigns.md 6.2): a copy never replaces an own run or a newer or diverged copy, and a copy this
           // device holds that the file lacks stays (an import is never what loses one).
           // Copies the device ends with: the ones the file lacks stay, and each file row that is a copy adds one, up to the cap.
+          // A held copy that stays a copy (the file lacks it, or has a copy of it) is counted here and not again in the loop, so the
+          // count never depends on the order of the file's rows.
           let copies = 0;
-          for (const [id, held] of previous) if (!incoming.has(id) && isOnlineCopy(held)) copies++;
+          for (const [id, held] of previous) {
+            if (isOnlineCopy(held) && (!incoming.has(id) || isOnlineCopy(incoming.get(id)))) copies++;
+          }
           for (const [id, row] of incoming) {
             const held = previous.get(id) as CampaignRecord | undefined;
+            // Unlike sync (which replaces a held copy with an own run only when the run is equal or ahead), an import is the
+            // player's own file: it puts the file's own run in a copy's place unconditionally, so that copy is not counted.
             if (isOnlineCopy(row)) {
               const verdict = decideStoreCopy(
                 held,
@@ -140,15 +151,17 @@ async function writeDatabase(
               }
               if (verdict !== "store" && verdict !== "equal") {
                 outcome.copiesKept++;
-                if (held) store.put(held);
-                if (isOnlineCopy(held)) copies++;
+                if (held) store.put(withoutCloudRun(held));
                 continue;
               }
-              copies++;
+              // A new row (no held copy) is the only one that adds to the count; a replaced copy was counted already.
+              if (!isOnlineCopy(held)) copies++;
             }
-            store.put(stampedWrite(row as object, held));
+            // Sync state is forgotten by an import, so a flag `cloudRun` set under it is too: the next sync looks afresh.
+            store.put(stampedWrite(withoutCloudRun(row as object), held));
           }
-          for (const [id, held] of previous) if (!incoming.has(id) && isOnlineCopy(held)) store.put(held);
+          for (const [id, held] of previous)
+            if (!incoming.has(id) && isOnlineCopy(held)) store.put(withoutCloudRun(held));
         };
         continue;
       }

@@ -16,6 +16,9 @@ import {
   MemoryCampaignStorage,
   ONLINE_COPY_RECORD_SCHEMA,
   ReadOnlyCopyError,
+  isCloudRunCopy,
+  markCarryingCloudRun,
+  withoutCloudRun,
   stampOfRecord,
   type CampaignRecord,
   type CampaignStorage,
@@ -55,6 +58,27 @@ const mark = (id: string, s: CampaignStamp, over: Partial<OnlineCopyMark> = {}):
   hostName: "Host",
   receivedAt: 5,
   ...over,
+});
+
+describe("the cloud-run flag on a copy", () => {
+  const flagged = (cloudRun?: "held" | "recheck") =>
+    record("r1", { online: { ...mark("r1", stamp(3)), ...(cloudRun ? { cloudRun } : {}) } });
+  test("only a copy carrying it is a cloud-run copy", () => {
+    expect(isCloudRunCopy(flagged("held"))).toBe(true);
+    expect(isCloudRunCopy(flagged("recheck"))).toBe(true);
+    expect(isCloudRunCopy(flagged())).toBe(false);
+    expect(isCloudRunCopy(null)).toBe(false);
+  });
+  test("a copy replacing a flagged one carries it on as recheck, and one replacing a plain one is plain", () => {
+    expect(markCarryingCloudRun(mark("r1", stamp(4)), flagged("held")).cloudRun).toBe("recheck");
+    expect(markCarryingCloudRun(mark("r1", stamp(4)), flagged()).cloudRun).toBeUndefined();
+    expect(markCarryingCloudRun(mark("r1", stamp(4), { cloudRun: "held" }), null).cloudRun).toBeUndefined();
+  });
+  test("an imported row loses it", () => {
+    expect(withoutCloudRun(flagged("held")).online).not.toHaveProperty("cloudRun");
+    const plain = flagged();
+    expect(withoutCloudRun(plain)).toBe(plain);
+  });
 });
 
 describe.each<[string, () => CampaignStorage]>([

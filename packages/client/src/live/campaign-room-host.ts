@@ -5,7 +5,7 @@
  */
 import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
-import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { isCloudRunCopy, type CampaignRecord } from "../engine/campaign-storage.js";
 import type { Words } from "../view/room-lobby-model.js";
 import type { RoomAdmission } from "./campaign-admission.js";
 import {
@@ -37,7 +37,7 @@ export type HostCampaignResult =
   | { readonly ok: true }
   /** A newer pick took over while this one loaded: nothing was changed and nothing should be shown. */
   | { readonly ok: false; readonly reason: "superseded" }
-  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" };
+  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" | "cloud-run" };
 
 /** What a lobby change for a run carries (`LobbySettingsPatch` and the seat list), each part only when it differs. */
 export interface CampaignLobbyChange {
@@ -140,6 +140,8 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   // An incompatible copy (another log schema or definition version) is not a run this build can play: the picker never
   // offers it, and this is the backstop for a caller that does (it reads as no run to host).
   if (!record || !deps.hostable(record)) return { ok: false, reason: "no-run" };
+  // A copy sync kept against the player's own run in the cloud is not hosted: promoting it would overwrite that run.
+  if (isCloudRunCopy(record)) return { ok: false, reason: "cloud-run" };
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
   const change = campaignLobbyChange(record, room, deps);

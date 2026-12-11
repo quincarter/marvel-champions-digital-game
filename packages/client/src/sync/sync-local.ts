@@ -26,6 +26,7 @@ import {
   stampOf as campaignStampOf,
   type StampSource,
 } from "../campaign/campaign-stamp.js";
+import { withoutCloudRun } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,
@@ -323,6 +324,26 @@ export class IdbLocalSaveData implements LocalSaveData {
     }
   }
 
+  async keptKeys(): Promise<ReadonlySet<string>> {
+    const keys = new Set<string>();
+    for (const spec of this.#specs) {
+      const campaigns = spec.stores.filter((store) => isCampaignRows(spec.name, store.name));
+      if (campaigns.length === 0) continue;
+      const others = new Set(spec.stores.filter((store) => !campaigns.includes(store)).map((store) => store.name));
+      const rows = await this.#readDatabase(spec, others);
+      for (const store of campaigns) {
+        for (const value of rows.get(store.name) ?? []) {
+          if (
+            (value as { online?: { cloudRun?: string } }).online?.cloudRun === "held" &&
+            isOnlineCopy(value as object)
+          )
+            keys.add(`db:${spec.name}:${store.name}:${rowKey(store, value)}`);
+        }
+      }
+    }
+    return keys;
+  }
+
   async apply(write: readonly Write[], deleted: readonly string[]): Promise<ApplyResult> {
     const playing = this.#deps.openGameId();
     if (playing !== null) {
@@ -424,7 +445,11 @@ export class IdbLocalSaveData implements LocalSaveData {
           // A remote delete never removes an online copy: copies are this device's own (docs/online-campaigns.md 6.2).
           const read = rows.get(storeKey(store, key)) as IDBRequest<object | undefined>;
           read.onsuccess = () => {
-            if (!isOnlineCopy(read.result)) rows.delete(storeKey(store, key));
+            if (!isOnlineCopy(read.result)) return void rows.delete(storeKey(store, key));
+            // The copy stays, but the cloud's run it was kept against is gone: it is a plain copy again (it can be promoted).
+            const held = read.result as object;
+            const plain = withoutCloudRun(held);
+            if (plain !== held) rows.put(plain);
           };
         }
         await this.#writeGames(transaction, gameDeletes, gameWrites);
@@ -445,6 +470,11 @@ export class IdbLocalSaveData implements LocalSaveData {
             // the copy stays (reported as kept, so the engine does not take the key as held and later delete it remotely).
             if (keepsHeld(value as object, previous)) {
               kept.push(logical);
+              // The copy remembers that the player's own run is in the cloud: it cannot be promoted over it (`isCloudRunCopy`).
+              // Written as it is but for the mark: no new revision or line, so it stays the same copy to a room and to a stamp.
+              const mark = (previous as { online?: object } | undefined)?.online as { cloudRun?: string } | undefined;
+              if (!isOnlineCopy(value as object) && mark && mark.cloudRun !== "held")
+                rows.put({ ...previous, online: { ...mark, cloudRun: "held" } });
               return;
             }
             rows.put(stampedWrite(value as object, previous));

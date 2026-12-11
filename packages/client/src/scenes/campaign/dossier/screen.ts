@@ -225,6 +225,12 @@ export function startDossierScreen(
       host.draw();
       return;
     }
+    // Sync kept this copy against the player's own run on another of their devices: it cannot be hosted (the bind says the same).
+    if (loaded.record.online?.role === "copy" && loaded.record.online.cloudRun !== undefined) {
+      state.notice = t("room.campaign.fail.cloud-run");
+      host.draw();
+      return;
+    }
     state.notice = null;
     go(SCENES.online, { intent: "host", hostRun: state.data.runId });
   };

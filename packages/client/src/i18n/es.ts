@@ -1702,6 +1702,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.campaign.fail.not-host": "Solo el anfitrión puede elegir una campaña.",
   "room.campaign.fail.no-run": "No se encontró esa campaña en este dispositivo.",
   "room.campaign.fail.mods": "Esta campaña necesita un paquete que no está instalado en este dispositivo.",
+  "room.campaign.fail.cloud-run":
+    "Tu propia campaña está en otro de tus dispositivos. Continúala allí o reemplaza esta copia desde una mesa.",
   "room.campaign.fail.lobby":
     "La sala no aceptó la campaña. Cámbiala a Estándar, revisa la conexión e inténtalo de nuevo.",
   "epic.tab.tables": "Mesas",

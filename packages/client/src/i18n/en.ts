@@ -1673,6 +1673,8 @@ export const en = {
   "room.campaign.fail.not-host": "Only the host can choose a campaign run.",
   "room.campaign.fail.no-run": "That campaign could not be found on this device.",
   "room.campaign.fail.mods": "This campaign needs a pack that is not installed on this device.",
+  "room.campaign.fail.cloud-run":
+    "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table.",
   "room.campaign.fail.lobby":
     "The room did not take the campaign. Switch it to Standard, check the connection and try again.",
   "epic.tab.tables": "Tables",

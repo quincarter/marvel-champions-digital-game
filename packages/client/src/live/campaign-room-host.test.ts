@@ -103,6 +103,15 @@ describe("hostCampaignRunWith", () => {
     expect(setLobby).not.toHaveBeenCalled();
   });
 
+  test("a copy sync kept against the player's own run in the cloud is refused before the lobby changes", async () => {
+    const { made, setLobby } = deps({
+      load: async () =>
+        record({ online: { role: "copy", runId: "run-1", cloudRun: "held" } } as Partial<CampaignRecord>),
+    });
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "cloud-run" });
+    expect(setLobby).not.toHaveBeenCalled();
+  });
+
   test("a mod the run carries that is not loaded here is refused before the lobby changes", async () => {
     const { made, setLobby } = deps({
       load: async () => record({ houseRulePacks: [{ id: "hr", version: "1.0.0" }] }),

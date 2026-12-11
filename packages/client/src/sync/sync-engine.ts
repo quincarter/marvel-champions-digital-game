@@ -325,6 +325,7 @@ class Run {
     // A different build may read what the last one could not: pull again from the lowest such record, once.
     const stale = [...this.#parked.values()].filter((p) => p.build !== this.#build);
     this.#refetchFrom = stale.length ? Math.max(0, Math.min(...stale.map((p) => p.version)) - 1) : null;
+    await this.#releaseKept();
 
     for (let round = 1; round <= MAX_SYNC_ROUNDS; round++) {
       this.#fullState = null;
@@ -349,6 +350,24 @@ class Run {
       if (!plan.copied || round === MAX_SYNC_ROUNDS) return this.#result();
     }
     return this.#result({ kind: "retry-later" });
+  }
+
+  /**
+   * A key this device kept its online copy against (`ApplyResult.kept`) whose copy is no longer held (deleted, or imported over)
+   * is forgotten as seen, and pulled again from its version: the player's own run then applies as a run this device lacks, or goes
+   * through the keep check again against a replacement copy. Without this the run would wait for the other device to write again.
+   */
+  async #releaseKept(): Promise<void> {
+    const entries = [...this.#entries.values()].filter((e) => e.kept);
+    if (entries.length === 0 || !this.#d.local.keptKeys) return;
+    const held = await this.#d.local.keptKeys();
+    const released = entries.filter((e) => !held.has(e.key));
+    if (released.length === 0) return;
+    await this.#commit(
+      released.map((e) => ({ key: e.key, recordKey: e.recordKey, version: 0, hash: "", stamp: 0, deleted: true })),
+    );
+    const from = Math.max(0, Math.min(...released.map((e) => e.version)) - 1);
+    this.#refetchFrom = Math.min(this.#refetchFrom ?? from, from);
   }
 
   // ---- pull ----------------------------------------------------------------------------------------------------
@@ -533,6 +552,8 @@ class Run {
     for (const key of remoteByKey.keys()) keys.add(key);
 
     const adopted: SyncedEntry[] = [];
+    /** Kept keys whose run was deleted in the cloud: the delete is told to the local data, which frees the copy it holds. */
+    const keptDeleted: string[] = [];
     const states = new Map<string, KeyState>();
     for (const key of [...keys].sort()) {
       const local = locals.get(key);
@@ -550,6 +571,7 @@ class Run {
           deleted: remote.deleted,
         };
         adopted.push(entry);
+        if (remote.deleted && this.#entries.get(key)?.kept) keptDeleted.push(key);
         remote = undefined;
       }
       const localChanged = local
@@ -557,6 +579,7 @@ class Run {
         : entry !== undefined && !entry.deleted;
       states.set(key, { key, recordKey, local, entry, remote, localChanged, stampless: stampless.has(key) });
     }
+    if (keptDeleted.length) await this.#d.local.apply([], keptDeleted);
     if (adopted.length) await this.#commit(adopted);
 
     const pushes: PushItem[] = [];
@@ -684,12 +707,15 @@ class Run {
     const result = await this.#d.local.apply(apply.writes, apply.deletes);
     // A key the device kept its own row over (an online copy it holds against an incoming run, docs/online-campaigns.md 6.2)
     // is recorded as seen, at the remote's version, but not held: a "synced and now gone" key would push a delete of the
-    // other device's run. It is looked at again only when the remote record moves past this version.
+    // other device's run. It is looked at again when the remote record moves past this version, or once the copy is gone
+    // (`#releaseKept`).
     const kept = new Set(result?.kept ?? []);
     this.#counts.applied += apply.writes.filter((w) => !kept.has(w.key)).length + apply.deletes.length;
     await this.#commit(
       kept.size
-        ? apply.entries.map((e) => (kept.has(e.key) ? { ...e, hash: "", stamp: 0, deleted: true } : e))
+        ? apply.entries.map((e) =>
+            kept.has(e.key) ? { ...e, hash: "", stamp: 0, deleted: true, kept: true as const } : e,
+          )
         : apply.entries,
     );
   }

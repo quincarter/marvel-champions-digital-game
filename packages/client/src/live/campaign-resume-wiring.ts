@@ -99,8 +99,6 @@ interface Session {
   haveKey: string | null;
   /** Bumped when the device loses its last seat, so a lookup or retry begun before it cannot send a have afterwards. */
   haveEpoch: number;
-  /** The `haveEpoch` when the keeper's latest store began: a copy stored under a seat since given up sends no have. */
-  storeEpoch: number;
   /** Failed storage reads since the last one that answered, and the timer of the next try. */
   haveFailures: number;
   cancelHaveRetry: (() => void) | null;
@@ -207,11 +205,10 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
 
   const makeKeeper = (owner: () => Session | null): CopyKeeper =>
     createCopyKeeper({
-      store: (record, mark) => {
-        const made = owner();
-        if (made !== null) made.storeEpoch = made.haveEpoch;
-        return deps.store(record, mark);
-      },
+      store: (record, mark) => deps.store(record, mark),
+      // Read when the keeper queues the store, like its own seat generation: a copy queued under a seat since given up sends no have,
+      // however late the store runs.
+      queueTag: () => owner()?.haveEpoch ?? 0,
       now: deps.now,
       after: deps.after,
       ...(deps.quietMs === undefined ? {} : { quietMs: deps.quietMs }),
@@ -220,8 +217,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         if (made === null || session !== made) return;
         setReport(next);
         // The stored copy is this device's new stamp: tell the room.
-        if (next.outcome === "stored" && made.storeEpoch === made.haveEpoch)
-          pushHave(next.runId, next.stamp, hintOf(made));
+        if (next.outcome === "stored" && next.tag === made.haveEpoch) pushHave(next.runId, next.stamp, hintOf(made));
       },
     });
 
@@ -235,7 +231,6 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       tableCopy: null,
       haveKey: null,
       haveEpoch: 0,
-      storeEpoch: 0,
       haveFailures: 0,
       cancelHaveRetry: null,
       requested: false,

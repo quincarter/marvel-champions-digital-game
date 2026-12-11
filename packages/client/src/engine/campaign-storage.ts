@@ -317,7 +317,33 @@ export type StoreCopyOutcome =
 /** What `promoteCopy` came to: `not-a-copy` when the row is gone, is not (any longer) a copy, or is not active (a won or lost copy is never promoted). */
 export type PromoteOutcome =
   | { readonly status: "ok"; readonly record: CampaignRecord }
-  | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null };
+  | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null }
+  /** Sync kept this copy against the player's own run of it in the cloud (`OnlineCopyMark.cloudRun`): promoting it would overwrite that run. */
+  | { readonly status: "cloud-run" };
+
+/** Whether sync kept `row` (a copy) against an own run of it in the cloud: it cannot be promoted. */
+export const isCloudRunCopy = (row: CampaignRecord | null | undefined): boolean =>
+  row?.online?.role === "copy" && row.online.cloudRun !== undefined;
+
+/**
+ * `mark` for a row that replaces `existing` (a replacement or a newer copy): it carries the cloud-run flag on as `recheck`, since
+ * the cloud's run is still there and the next sync has to look at the new copy against it. A promotion is refused meanwhile.
+ */
+export function markCarryingCloudRun(
+  mark: OnlineCopyMark,
+  existing: CampaignRecord | null | undefined,
+): OnlineCopyMark {
+  const { cloudRun: _dropped, ...plain } = mark;
+  return isCloudRunCopy(existing) ? { ...plain, cloudRun: "recheck" } : plain;
+}
+
+/** `row` without the cloud-run flag (a copy that came in from a file: sync decides afresh once it has the cloud's run in view). */
+export function withoutCloudRun<T extends object>(row: T): T {
+  const online = (row as { online?: OnlineCopyMark }).online;
+  if (online?.role !== "copy" || online.cloudRun === undefined) return row;
+  const { cloudRun: _dropped, ...rest } = online;
+  return { ...row, online: rest };
+}
 
 /**
  * What `replaceCopy` came to. `kept`: the row was left exactly as it was (`missing`: no row; `own-run`: the row is a run this
@@ -525,12 +551,13 @@ export class MemoryCampaignStorage implements CampaignStorage {
   }
 
   async storeCopy(record: CampaignRecord, mark: OnlineCopyMark, cap = MAX_ONLINE_COPIES): Promise<StoreCopyOutcome> {
-    const row = copyRowOf(record, mark);
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
     const copies = [...this.#campaigns.values()].filter(isOnlineCopy).length;
     const existing = this.#campaigns.get(record.id);
     const verdict = decideStoreCopy(existing, mark, copies, cap);
     if (verdict === "cap") return { status: "cap" };
     if (verdict !== "store") return { status: "kept", reason: verdict };
+    const row = copyRowOf(record, markCarryingCloudRun(mark, existing));
     const stored = stampedWrite(row, existing);
     this.#campaigns.set(record.id, structuredClone(stored));
     return { status: "stored", record: structuredClone(stored) };
@@ -543,10 +570,11 @@ export class MemoryCampaignStorage implements CampaignStorage {
     mark: OnlineCopyMark,
   ): Promise<ReplaceCopyOutcome> {
     if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
-    const row = copyRowOf(record, mark);
+    copyRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
     const existing = this.#campaigns.get(runId);
     const verdict = decideReplaceCopy(existing, expected);
     if (verdict !== "replace") return { status: "kept", reason: verdict };
+    const row = copyRowOf(record, markCarryingCloudRun(mark, existing));
     const stored = stampedWrite(row, existing);
     this.#campaigns.set(runId, structuredClone(stored));
     return { status: "replaced", record: structuredClone(stored) };
@@ -556,6 +584,7 @@ export class MemoryCampaignStorage implements CampaignStorage {
     const current = this.#campaigns.get(id);
     if (current?.online?.role !== "copy" || current.status !== "active")
       return { status: "not-a-copy", current: current ? structuredClone(current) : null };
+    if (isCloudRunCopy(current)) return { status: "cloud-run" };
     const stored = stampedWrite(promotedRowOf(current, branch), current);
     this.#campaigns.set(id, structuredClone(stored));
     return { status: "ok", record: structuredClone(stored) };

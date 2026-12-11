@@ -310,6 +310,11 @@ export async function hostCampaignRun(runId: string): Promise<HostCampaignResult
     if (record.online?.role === "copy") {
       const promoted = await campaignService().promoteCopy(runId);
       if (promoted.status === "ok") record = promoted.record;
+      // Flagged since the check before the bind (sync kept it against the player's own run in the cloud): the room is let go.
+      else if (promoted.status === "cloud-run") {
+        clearCampaignRun();
+        return { ok: false, reason: "cloud-run" };
+      }
     }
     // The guests read the run's log from this copy, so it goes out as soon as the room is bound.
     publishCampaignCopy(record);

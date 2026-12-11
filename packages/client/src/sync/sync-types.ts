@@ -43,6 +43,12 @@ export interface SyncedEntry {
   readonly hash: string;
   readonly stamp: number;
   readonly deleted: boolean;
+  /**
+   * An own run this device kept its online copy against (`ApplyResult.kept`, docs/online-campaigns.md 6.2): recorded as a
+   * delete at the remote's version (`hash: ""`) so the key reads as never held, and marked so the engine can tell it from a
+   * real remote delete and pull the run again once the copy is gone (`LocalSaveData.keptKeys`).
+   */
+  readonly kept?: true;
 }
 
 export interface SyncMeta {
@@ -88,6 +94,12 @@ export interface LocalSaveData {
     write: readonly { key: string; value: unknown }[],
     deleted: readonly string[],
   ): Promise<ApplyResult | undefined | void>;
+  /**
+   * The logical keys of the rows this device holds as online copies kept against an own run in the cloud, as of now. The engine
+   * pulls an own run again when its key had been kept and is no longer here (the copy was deleted, or imported over), so the run
+   * the player owns reaches this device instead of waiting for the other device to write. Absent: this device keeps no copies.
+   */
+  keptKeys?(): Promise<ReadonlySet<string>>;
   /** The game being played on this device right now, whose records sync must not overwrite; null when none. */
   openGameId(): string | null;
   /** Copies a game (all its records) under a new id, for "keep both". Returns the new id. */

@@ -105,6 +105,26 @@ describe("a backup and online copies", () => {
     expect(after?.online).toBeUndefined();
   });
 
+  test("a held copy the file has a row for is counted once, whatever the order of the file's rows", async () => {
+    const from = new IDBFactory();
+    const source = new IdbCampaignStorage(from);
+    // Row keys sort a-y before b-x: the file lists the new copy Y first, then X, which the device already holds.
+    await source.storeCopy(record("a-y", "file Y"), mark("a-y", lineStamp("a-y", 2)));
+    await source.storeCopy(record("b-x", "file X"), mark("b-x", lineStamp("b-x", 9)));
+    const file = await backup(from);
+    const to = new IDBFactory();
+    const here = new IdbCampaignStorage(to);
+    await here.storeCopy(record("b-x", "held X"), mark("b-x", lineStamp("b-x", 2)));
+    for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++)
+      await here.storeCopy(record(`h${i}`, `held ${i}`), mark(`h${i}`, lineStamp(`h${i}`, 2)));
+    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 1 });
+    const rows = await new IdbCampaignStorage(to).list();
+    expect(rows).toHaveLength(MAX_ONLINE_COPIES);
+    // X was replaced by the file's newer copy (it was held, so it is not a new row); Y was the one skipped.
+    expect((await here.load("b-x"))?.name).toBe("file X");
+    expect(await here.load("a-y")).toBeNull();
+  });
+
   test("copies past the device's cap are skipped and counted, and held copies stay", async () => {
     const from = new IDBFactory();
     const source = new IdbCampaignStorage(from);
