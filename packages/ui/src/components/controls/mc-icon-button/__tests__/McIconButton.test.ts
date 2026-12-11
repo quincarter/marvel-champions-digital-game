@@ -54,4 +54,11 @@ describe("mc-icon-button", () => {
     el.press();
     expect(seen).toEqual([]);
   });
+
+  it("draws the person pictures, the signed-in one with a dot", async () => {
+    const plain = await button((b) => (b.icon = "person"));
+    const on = await button((b) => (b.icon = "person-on"));
+    expect(plain.shadowRoot!.querySelectorAll("svg circle").length).toBe(1);
+    expect(on.shadowRoot!.querySelectorAll("svg circle").length).toBe(2);
+  });
 });

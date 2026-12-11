@@ -67,6 +67,18 @@ export const McAccountDevicesStyles = css`
     min-width: 0;
     height: 48px;
   }
+  /* Delete my account: set apart at the bottom, in the red deep tokens (mc-button reads these three locally). */
+  .danger-zone {
+    max-width: 440px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 2px solid var(--mc-line-ink);
+  }
+  mc-button.danger {
+    --fill: var(--mc-fill-red-deep);
+    --ink: var(--mc-text-paper);
+    --line: var(--mc-line-red-deep);
+  }
   .page-actions {
     display: flex;
     flex-direction: column;

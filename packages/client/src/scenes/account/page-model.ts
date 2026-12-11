@@ -46,6 +46,10 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sign-in-incomplete": "account.fail.incomplete",
   "storage-blocked": "account.fail.storage",
   "key-damaged": "account.fail.key",
+  "delete-failed": "account.fail.delete",
+  "delete-unavailable": "account.fail.deleteUnavailable",
+  "sign-in-deleting": "account.fail.signInDeleting",
+  "delete-offline": "account.fail.deleteOffline",
   "sync-busy": "account.fail.syncBusy",
   "no-tab-locks": "account.fail.noTabLocks",
   "sync-changed": "account.fail.syncChanged",
@@ -92,6 +96,18 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           ],
         }
       : null;
+  const deleting =
+    status.kind === "signed-in" && state.confirmDelete
+      ? {
+          heading: t("account.delete.title"),
+          body: t("account.delete.body"),
+          buttons: [
+            { key: "cancel", label: t("account.cancel"), kind: "onInk" as const },
+            { key: "ok", label: t("account.delete.confirm"), kind: "primary" as const },
+          ],
+          tone: "ink" as const,
+        }
+      : null;
   const base = {
     phone,
     bar: {
@@ -103,7 +119,18 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     notice: null,
     signIn: null,
     devices: null,
-    confirm,
+    profile: {
+      heading: t("account.profile.heading"),
+      busy: state.busy,
+      links: [
+        { target: "cloud-sync", label: t("account.profile.cloudSync") },
+        { target: "save-data", label: t("settings.saveData.title") },
+        { target: "stats", label: t("stats.title") },
+        { target: "trophies", label: t("title.trophyRoom") },
+        { target: "past-games", label: t("title.pastGames") },
+      ],
+    },
+    confirm: confirm ?? deleting,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":
@@ -117,6 +144,16 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       return {
         ...base,
         notice: { tone: "error", text: t("account.error"), detail: status.message, action: t("account.tryAgain") },
+      };
+    case "deleting":
+      return {
+        ...base,
+        notice: {
+          tone: "error",
+          text: t("account.deleting.text"),
+          action: null,
+          finish: { label: t("account.deleting.finish"), busy: state.busy },
+        },
       };
     case "recovery-link":
       return {
@@ -145,9 +182,14 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
             disabled: !status.devices.some((device) => !device.current),
           },
           signOutThis: t("account.devices.signOutThis"),
+          deleteAccount: t("account.devices.delete"),
         },
       };
     default: {
+      const notice =
+        status.kind === "signed-out" && status.deleted
+          ? { tone: "info" as const, text: t("account.deleted"), action: null }
+          : null;
       const emailCode = status.kind === "signing-in" && status.method === "email" && status.emailSentTo !== undefined;
       const step =
         status.kind === "signing-in" && !emailCode
@@ -161,6 +203,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         status.kind === "signing-in" && status.method !== "email" ? t(`account.provider.${status.method}`) : "";
       return {
         ...base,
+        notice,
         signIn: {
           step,
           heading: t("account.signIn.heading"),

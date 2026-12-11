@@ -74,8 +74,9 @@ export const ROUTES: readonly RouteDef[] = [
   panel("side-story", "/extras/story", SCENES.sideStoryReader),
   panel("trophies", "/trophies", SCENES.trophyRoom, true),
   panel("stats", "/stats", SCENES.playerStats, true),
-  // Account (#1159): reached only from Cloud sync's Account button, so never a cold-load start (`standalone` false).
-  panel("account", "/account", SCENES.account),
+  // Account (#1159): opened from Cloud sync, the Title's profile button or a provider's return. It needs no hand-off
+  // data (Back goes to Title), so a cold load of /account (a reload, a bookmark, a return that lost its marker) opens it.
+  panel("account", "/account", SCENES.account, true),
   panel("games", "/games", SCENES.pastGames, true),
   panel("online", "/online", SCENES.online, true),
   panel("room-lobby", "/online/lobby", SCENES.roomLobby),

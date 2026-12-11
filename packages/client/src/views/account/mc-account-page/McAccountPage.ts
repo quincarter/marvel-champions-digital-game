@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import "../../../components/account/mc-account-devices/mc-account-devices.js";
+import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
 import { accountEvent } from "../../../components/account/shared/account-events.types.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
@@ -11,7 +12,9 @@ import type { AccountPageModel } from "./mc-account-page.types.js";
  * # Account (page)
  * The whole screen as one element that only composes: the ink top bar (Back and the title), the one line saying an
  * account is optional, then what the state needs: a notice (accounts unavailable, offline, an error with Try again), the
- * sign-in section (`mc-account-sign-in`) or the devices (`mc-account-devices`), and, over everything while it is asked,
+ * sign-in section (`mc-account-sign-in`) or the devices (`mc-account-devices`), "Your profile"
+ * (`mc-account-profile-links`, in every state: the hub's links, above "Delete my account" when signed in), and, over
+ * everything while it is asked,
  * "Keep this device's saves?". It holds no state; the route sets `model` and hears `mc-account` (`AccountEventDetail`).
  *
  * Needs `@mc/ui` defined (`mc-top-bar`, `mc-button`, `mc-confirm-prompt`).
@@ -51,6 +54,8 @@ export class McAccountPage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const notice = m.notice;
+    // "Your profile" is in every state: under the devices (above "Delete my account") when signed in, else last.
+    const profile = html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}
@@ -96,6 +101,17 @@ export class McAccountPage extends LitElement {
                     : nothing
                 }
                 ${
+                  notice.finish
+                    ? html`<mc-button
+                        data-stop="delete-finish"
+                        kind="primary"
+                        ?disabled=${notice.finish.busy}
+                        .label=${notice.finish.label}
+                        @mc-press=${() => this.dispatchEvent(accountEvent({ type: "delete-finish" }))}
+                      ></mc-button>`
+                    : nothing
+                }
+                ${
                   notice.action
                     ? html`<mc-button
                         data-stop="retry"
@@ -109,13 +125,15 @@ export class McAccountPage extends LitElement {
             : nothing
         }
         ${m.signIn ? html`<mc-account-sign-in .model=${m.signIn}></mc-account-sign-in>` : nothing}
-        ${m.devices ? html`<mc-account-devices .model=${m.devices}></mc-account-devices>` : nothing}
+        ${m.devices ? html`<mc-account-devices .model=${m.devices}>${profile}</mc-account-devices>` : html`${profile}`}
       </div>
       ${
         m.confirm
           ? html`<div class="over">
               <mc-confirm-prompt
                 alert
+                .tone=${m.confirm.tone ?? "paper"}
+                ?plain=${m.confirm.tone === "ink"}
                 .heading=${m.confirm.heading}
                 .body=${m.confirm.body}
                 .buttons=${m.confirm.buttons}

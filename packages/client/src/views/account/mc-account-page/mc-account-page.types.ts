@@ -3,6 +3,7 @@ import type {
   AccountDevicesModel,
   AccountSignInModel,
 } from "../../../components/account/shared/account-models.types.js";
+import type { AccountProfileLinksModel } from "../../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
 
 /** The page's one-line notice (unavailable, offline, an error) and its "Try again". */
 export interface AccountNoticeModel {
@@ -16,6 +17,8 @@ export interface AccountNoticeModel {
   readonly choices?: { readonly use: string; readonly keep: string; readonly show: string | null } | null;
   /** The recovery code, shown after "Show the code first" (a line with the code in it), or null. */
   readonly code?: string | null;
+  /** "Finish deleting" (a deletion that started and did not finish), or null. `busy` is true while it runs. */
+  readonly finish?: { readonly label: string; readonly busy: boolean } | null;
 }
 
 /** "Sign out of this device?" over the page. */
@@ -23,6 +26,8 @@ export interface AccountConfirmModel {
   readonly heading: string;
   readonly body: string;
   readonly buttons: readonly PopupButton[];
+  /** `ink`: the dark, destructive tone (Delete account), drawn as a plain one-time question. Default paper. */
+  readonly tone?: "paper" | "ink";
 }
 
 /** Everything the Account page shows. `scenes/account/page-model.ts` builds it from the controller's status. */
@@ -38,5 +43,7 @@ export interface AccountPageModel {
   readonly notice: AccountNoticeModel | null;
   readonly signIn: AccountSignInModel | null;
   readonly devices: AccountDevicesModel | null;
+  /** "Your profile": the hub links, in every state. */
+  readonly profile: AccountProfileLinksModel;
   readonly confirm: AccountConfirmModel | null;
 }
