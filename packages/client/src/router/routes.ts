@@ -12,9 +12,11 @@
  *  - A route change is a `replaceState`, never a push: Back stays the app's own Escape (`platform/back-gesture.ts`),
  *    which every screen already answers with its own parent, a closing sheet or a confirm.
  *  - A cold load of a path starts that screen only when it can start with no hand-off data (`standalone`); any other
- *    path opens Title and the address is rewritten to `/`.
+ *    path opens Title and the address is rewritten to `/`. A sign-in provider's return (`?mc-account=return`) opens
+ *    Account.
  */
 import { SCENES } from "../scenes/keys.js";
+import { isClerkCallbackSearch } from "../sync/account/callback-url.js";
 
 /** What a route shows. `table` keeps the canvas up and the loop awake; `panel` is a screen the loop may sleep on. */
 export type RouteKind = "table" | "panel";
@@ -72,6 +74,8 @@ export const ROUTES: readonly RouteDef[] = [
   panel("side-story", "/extras/story", SCENES.sideStoryReader),
   panel("trophies", "/trophies", SCENES.trophyRoom, true),
   panel("stats", "/stats", SCENES.playerStats, true),
+  // Account (#1159): reached only from Cloud sync's Account button, so never a cold-load start (`standalone` false).
+  panel("account", "/account", SCENES.account),
   panel("games", "/games", SCENES.pastGames, true),
   panel("online", "/online", SCENES.online, true),
   panel("room-lobby", "/online/lobby", SCENES.roomLobby),
@@ -92,6 +96,7 @@ const BY_SCENE: ReadonlyMap<string, RouteDef> = new Map(ROUTES.map((route) => [r
 
 export const TITLE_ROUTE: RouteDef = BY_PATH.get("/")!;
 export const TABLE_ROUTE: RouteDef = BY_PATH.get("/table")!;
+const ACCOUNT_ROUTE: RouteDef = BY_PATH.get("/account")!;
 
 /** The route a screen scene draws, or undefined for an overlay, chrome or a dev-only demo scene. */
 export const routeForScene = (sceneKey: string): RouteDef | undefined => BY_SCENE.get(sceneKey);
@@ -123,8 +128,14 @@ export function addressFor(route: RouteDef, from: Pick<AddressParts, "search" | 
   return `${route.path}${from.search}${from.hash}`;
 }
 
-/** The screen a cold load of `pathname` should start, or null for Title (the path is unknown or needs hand-off data). */
-export function coldStartRoute(pathname: string): RouteDef | null {
+/**
+ * The screen a cold load of `pathname` should start, or null for Title (the path is unknown or needs hand-off data).
+ * The one exception is the return from a sign-in provider (`search` carries its marker, see
+ * `sync/account/callback-url.ts`): the sign-in finishes on the Account page, so that load opens it. A normal start
+ * never matches and loads nothing of accounts.
+ */
+export function coldStartRoute(pathname: string, search = ""): RouteDef | null {
+  if (isClerkCallbackSearch(search)) return ACCOUNT_ROUTE;
   const route = routeForPath(pathname);
   return route && route.standalone && route.id !== TITLE_ROUTE.id ? route : null;
 }

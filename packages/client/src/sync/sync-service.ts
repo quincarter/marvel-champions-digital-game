@@ -42,10 +42,16 @@
  * replace's own first sync is the one run that already holds the lock (`#lockHeldByReplace`). Past games' removal
  * (`whileSyncPaused`) takes the lock as a link change does, so no other tab's run falls between its writes (Codex
  * P1, PR #1403).
+ *
+ * An account link (`sync/account/`) is a link like a code's: signing in (`linkAccount`) and out (`unlinkAccount`) are
+ * link changes under the same lock, and the fence compares the whole stored link (`storedLinkKey`: the code, else the
+ * account session's token and space), so a tab whose link another tab switched to or from an account stops syncing the
+ * old space and takes up the stored link (PR #1423 review).
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
+import { clearAccountSession, loadAccountSession, reconcileAccountTransition } from "./account/account-session.js";
 import { hasDeviceSaves, isSyncedKey, joinPreviewOf, keysToReplace, type JoinPreview } from "./join-preview.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
@@ -175,6 +181,22 @@ export interface SyncServiceDeps {
    * "later" at once, the run goes on, and `hasHeldConflicts()` says one is waiting for them to leave the table.
    */
   readonly onTable?: () => boolean;
+  /** The stored account link's credentials (`sync/account/`), read at boot: no Clerk, no network. */
+  readonly accountCredentials?: () => Promise<SyncCredentials | null>;
+  /**
+   * Signs this device out of the account (the account service's `signOut(true)`: the stored session is cleared, the
+   * Worker told best-effort, saves kept). Unlinking or joining another space while account-linked goes through it, so
+   * the next start does not link the account again. Optional: without it the stored session is still cleared here.
+   * `token` is the session's, read before this service cleared it: an account service built after the clear (the
+   * Account page never opened in this tab) has no session of its own left to revoke.
+   */
+  readonly signOutAccount?: (token: string) => Promise<void>;
+  /**
+   * Asks the Worker whether the stored account session still stands (`GET /auth/devices`; a 401 signs this device out
+   * quietly: session cleared, saves kept, sync off). Called after an account-linked run answers "no such space", which
+   * is how a revoked session reads on the sync routes. Never imports Clerk.
+   */
+  readonly checkAccountSession?: () => Promise<void>;
   readonly newCode?: () => string;
   readonly derive?: (code: string) => Promise<SyncCredentials>;
   readonly onSaveDataChanged?: (listener: (reason: SaveDataChangeReason) => void) => () => void;
@@ -185,6 +207,12 @@ export interface SyncServiceDeps {
   readonly timers?: Timers;
   readonly now?: () => number;
 }
+
+/**
+ * What `linkAccount` answers: linked, the tabs' lock refused (nothing changed), the browser has no Web Locks at all (so
+ * it can never link one safely), or another link stored meanwhile.
+ */
+export type AccountLinkResult = "linked" | "unavailable" | "no-locks" | "superseded";
 
 /** Why a service call failed, in the words a screen has wording for (`view/sync-model.ts`). */
 export type SyncServiceFailure =
@@ -324,8 +352,12 @@ export class SyncService {
   readonly #api: SyncServiceApi;
   readonly #staging: ReplaceStagingStore;
   readonly #locks: LinkLocks;
+  /** The browser has no Web Locks (`refusingLinkLocks`): every link change is refused, for good. */
+  readonly #noLocks: boolean;
   readonly #scheduler: SyncScheduler;
   #code: string | null;
+  /** An account link (`sync/account/`): a device session instead of a recovery code. */
+  #account: SyncCredentials | null = null;
   #engine: SchedulerEngine | null = null;
   #inFlight: Promise<unknown> | null = null;
   readonly #conflictListeners = new Set<(pending: PendingConflict) => void>();
@@ -334,8 +366,8 @@ export class SyncService {
   readonly #changeListeners = new Set<() => void>();
   readonly #resumeListeners = new Set<(checking: boolean) => void>();
   #started = false;
-  /** The engine's own run behind `#engine`'s guarded `sync`, with the code it was built for (`#runGuarded`). */
-  #inner: { readonly code: string; readonly run: () => Promise<SyncRunResult> } | null = null;
+  /** The engine's own run behind `#engine`'s guarded `sync`, with the link it was built for (`linkKeyOf`). */
+  #inner: { readonly link: string; readonly run: () => Promise<SyncRunResult> } | null = null;
   /** Link changes of this tab queued or running (`#exclusiveLink`); runs are skipped while any is. */
   #linkOps = 0;
   /** Aborts of the runs waiting for the tabs' lock, so this tab's own link change never waits behind them. */
@@ -353,6 +385,8 @@ export class SyncService {
    * can't overwrite that staging.
    */
   #recoveryPending = false;
+  /** A replaced recovery code a cancelled sign-in could not put back (`unrestoredRecoveryCode`). */
+  #unrestoredCode: string | null = null;
   /**
    * While a replace's first sync runs: what it has written so far, each recorded in the staging before it is applied
    * (`#recordingLocal`), so an undo deletes only those records. Null at any other time.
@@ -378,6 +412,7 @@ export class SyncService {
     this.#api = deps.api ?? defaultServiceApi;
     this.#staging = deps.replaceStaging ?? new MemoryReplaceStaging();
     this.#locks = (deps.locks === undefined ? browserLinkLocks() : deps.locks) ?? refusingLinkLocks;
+    this.#noLocks = this.#locks === refusingLinkLocks;
     this.status = new SyncStatusStore(OFF_STATUS);
     this.#code = loadSyncCode(deps.storage);
     this.#scheduler = new SyncScheduler({
@@ -394,7 +429,102 @@ export class SyncService {
 
   /** Whether this device is linked to a sync space (a saved recovery code), before or after the engine is up. */
   isOn(): boolean {
+    return this.#code !== null || this.#account !== null;
+  }
+
+  /** Whether the link is a recovery code (an account link has none to show or hand on). */
+  hasRecoveryLink(): boolean {
     return this.#code !== null;
+  }
+
+  /** Whether the link is an account's (a device session, no recovery code). */
+  hasAccountLink(): boolean {
+    return this.#account !== null;
+  }
+
+  /**
+   * Signed in to an account: replaces any recovery-code link and starts syncing with the account's space. A link change
+   * like any other (`#exclusiveLink`), under the tabs' lock, so every other tab's next run sees the new link and stops
+   * syncing the old one (`#fenced`). Links only the session stored now: one a newer sign-in (here or in another tab)
+   * replaced, or a cancelled sign-in cleared, is not linked. `expectedCode`: the recovery code the player agreed to
+   * replace (null: none); a different code stored since (another tab's join) is not replaced, and the session, still
+   * marked `pendingReplace` beside it, is dropped so no later start finishes a switch nobody agreed to. Missing: not
+   * checked. The code a `pendingReplace` session replaces is dropped here, under the lock (`reconcileAccountTransition`).
+   * Answers whether it linked: `unavailable` when the tabs' lock could not be requested (nothing changed), `superseded`
+   * when the link stored now is not the one this sign-in was for.
+   */
+  linkAccount(creds: SyncCredentials, expectedCode?: string | null): Promise<AccountLinkResult> {
+    this.#answerQuestionsLater();
+    return this.#exclusiveLink<AccountLinkResult>(
+      async () => {
+        const storage = this.#d.storage;
+        if (loadAccountSession(storage)?.token !== creds.token) return "superseded";
+        const code = loadSyncCode(storage);
+        if (expectedCode !== undefined && code !== null && code !== expectedCode) {
+          clearAccountSession(storage);
+          return "superseded";
+        }
+        // A marker naming a code other than the stored one drops the session (`reconcileAccountTransition`).
+        if (reconcileAccountTransition(storage) !== null) return "superseded";
+        // `#catchUp` may have taken the stored session up already.
+        if (this.#linkKey() === linkKeyOf(creds)) return "linked";
+        await this.#quiesce();
+        clearSyncCode(storage);
+        this.#code = null;
+        await this.#clearState();
+        this.#account = creds;
+        this.#install(creds);
+        for (const listener of [...this.#changeListeners]) listener();
+        // The first sync runs once this change ends: a run asked for while it holds the lock is skipped.
+        this.#rerunAfterLink = true;
+        return "linked";
+      },
+      true,
+      () => (this.#noLocks ? "no-locks" : "unavailable"),
+    );
+  }
+
+  /**
+   * Signed out of the account (`token`'s session; missing: whichever is linked): stops syncing here, under the tabs'
+   * lock. Local saves stay. `restoreCode`: the recovery code a cancelled sign-in replaced, linked again, unless another
+   * link has been stored since (a newer sign-in, another tab's join), which stands.
+   */
+  unlinkAccount(token?: string, restoreCode?: string | null): Promise<void> {
+    this.#answerQuestionsLater();
+    return this.#exclusiveLink(
+      async () => {
+        const storage = this.#d.storage;
+        // `#catchUp` has run: a session the account service already cleared is no longer linked here.
+        if (this.#account !== null && (token === undefined || this.#account.token === token)) {
+          await this.#stopSyncing();
+        }
+        if (storedLinkKey(storage) !== null) return;
+        await this.#clearState();
+        if (!restoreCode) return;
+        if (!this.#recoveryPending && saveSyncCode(storage, restoreCode) && loadSyncCode(storage) === restoreCode) {
+          await this.#takeUpStoredLink();
+          for (const listener of [...this.#changeListeners]) listener();
+          this.#rerunAfterLink = true;
+          return;
+        }
+        clearSyncCode(storage);
+        // Not put back (storage refused it, or a join's undo is pending): never dropped silently. The status names it,
+        // whatever later statuses say, until a join or setup succeeds, so the player can note it and join with it again.
+        this.#unrestoredCode = restoreCode;
+        this.status.keepUnrestoredCode(restoreCode);
+        this.status.set({ state: "error", lastSyncedAt: null });
+      },
+      true,
+      () => undefined,
+    );
+  }
+
+  /**
+   * The recovery code a cancelled sign-in replaced and could not link again (`unlinkAccount`), kept for this session so
+   * it is not lost (the status line shows it too); null when there is none, or once a join or setup succeeded.
+   */
+  unrestoredRecoveryCode(): string | null {
+    return this.#unrestoredCode;
   }
 
   /** The saved recovery code (ungrouped), for "Show recovery code"; null when sync is off. */
@@ -410,8 +540,12 @@ export class SyncService {
   async start(): Promise<void> {
     if (this.#started) return;
     this.#started = true;
+    let dropped: string | null = null;
     await this.#exclusiveLink(
       async () => {
+        // A crash mid code-to-account switch is finished first, under the lock, so no tab is mid-way through it. A
+        // switch whose agreed code was replaced since is dropped instead, and its session revoked below.
+        dropped = reconcileAccountTransition(this.#d.storage)?.dropped ?? null;
         // Another tab may have changed the link while this one waited for the lock: start from what is stored now.
         const stored = loadSyncCode(this.#d.storage);
         if (stored !== this.#code) {
@@ -425,11 +559,24 @@ export class SyncService {
       // synced this session (its journal, if any, stays for the next start).
       () => this.#holdForRecovery(),
     );
+    // Best effort, never waited on: the account service's sign-out queues a sync unlink behind this start's lock.
+    const revoke = this.#d.signOutAccount;
+    if (dropped !== null && revoke) void revoke(dropped).catch(() => undefined);
     if (this.#code !== null && this.#engine === null) {
       try {
         await this.#engageWith(this.#code);
       } catch {
         // WebCrypto is missing: sync stays off for this session, the code stays saved.
+        this.#engine = null;
+      }
+    } else if (this.#d.accountCredentials && !this.#recoveryPending) {
+      try {
+        const creds = await this.#d.accountCredentials();
+        if (creds) {
+          this.#account = creds;
+          this.#install(creds);
+        }
+      } catch {
         this.#engine = null;
       }
     }
@@ -442,7 +589,16 @@ export class SyncService {
       () => this.#setUp(),
       true,
       () => UNAVAILABLE,
-    );
+    ).then((result) => this.#settledUnrestored(result));
+  }
+
+  /** A join or setup that succeeded links a code the player has in hand: a code not restored earlier is let go. */
+  #settledUnrestored<T extends ServiceResult<object>>(result: T): T {
+    if (result.ok && this.#unrestoredCode !== null) {
+      this.#unrestoredCode = null;
+      this.status.keepUnrestoredCode(null);
+    }
+    return result;
   }
 
   async #setUp(): Promise<ServiceResult<{ readonly recoveryCode: string }>> {
@@ -470,7 +626,7 @@ export class SyncService {
     // The link this join's question (if any) is about: a change to it before the commit makes the answer stale. The
     // stored code too, which another tab may change (`#commitJoin`).
     const generation = this.#linkGeneration;
-    const linked = loadSyncCode(this.#d.storage);
+    const linked = storedLinkKey(this.#d.storage);
     let creds: SyncCredentials;
     try {
       creds = await (this.#d.derive ?? deriveCredentials)(code);
@@ -500,7 +656,7 @@ export class SyncService {
       () => this.#commitJoin(code, creds, choice, { generation, linked }, found.info),
       true,
       () => UNAVAILABLE,
-    );
+    ).then((result) => this.#settledUnrestored(result));
   }
 
   /** A join's changes, once the player chose (`JoinChoice`), run under the link lock. */
@@ -517,10 +673,13 @@ export class SyncService {
     // Any other change to the link meanwhile (a join or setup of another space, an unlink, the cloud copy deleted):
     // the question described what was at stake then, so this join changes nothing (Codex review, PR #1403).
     // Another tab's change counts the same: it may have joined (or replaced onto) a space while the question was open.
-    if (this.#linkGeneration !== asked.generation || loadSyncCode(this.#d.storage) !== asked.linked) {
+    if (this.#linkGeneration !== asked.generation || storedLinkKey(this.#d.storage) !== asked.linked) {
       return { ok: false, failure: { kind: "link-changed" } };
     }
     if (this.#recoveryPending) return STORAGE_FAILURE;
+    // An account link is left first, signed out as well as unsynced, so no later start links the account again. It has
+    // no code to roll back to: the join goes on as onto an unlinked device.
+    if (this.#account !== null) await this.#leaveAccount();
     const previous = this.#code;
     if (!this.#canKeepCode(code, previous)) return STORAGE_FAILURE;
     // Step 2: the old space's runs stop and its state is read, but nothing is cleared until the staging is written.
@@ -827,7 +986,8 @@ export class SyncService {
     this.#answerQuestionsLater();
     return this.#exclusiveLink(
       async () => {
-        await this.#stopSyncing();
+        if (this.#account !== null) await this.#leaveAccount();
+        else await this.#stopSyncing();
         return true;
       },
       true,
@@ -996,8 +1156,8 @@ export class SyncService {
    * tab's link change or run, and fenced (`#fenced`). Null: the run was skipped (the scheduler tries again later).
    * Never waits on this tab's own link change (`#linkOps`) or, unless `wait` (the Sync now button), on another tab.
    */
-  async #runGuarded(code: string, self: SchedulerEngine, wait: boolean): Promise<SyncRunResult | null> {
-    if (this.#lockHeldByReplace) return this.#fenced(code, self);
+  async #runGuarded(link: string, self: SchedulerEngine, wait: boolean): Promise<SyncRunResult | null> {
+    if (this.#lockHeldByReplace) return this.#fenced(link, self);
     if (this.#linkOps > 0) {
       this.#rerunAfterLink = true;
       return null;
@@ -1014,7 +1174,7 @@ export class SyncService {
           if (!granted) return null;
           ran = true;
           this.#lockWaiters.delete(abort);
-          return this.#fenced(code, self);
+          return this.#fenced(link, self);
         },
       );
     } catch (error) {
@@ -1033,12 +1193,12 @@ export class SyncService {
    * instead: the stored link is taken up (`#catchUp`) and, if there is one, synced in its place; the old space is never
    * touched again.
    */
-  async #fenced(code: string, self: SchedulerEngine): Promise<SyncRunResult | null> {
+  async #fenced(link: string, self: SchedulerEngine): Promise<SyncRunResult | null> {
     if (this.#engine !== self || this.#inner === null) return null;
-    if (loadSyncCode(this.#d.storage) === code) return this.#inner.run();
+    if (storedLinkKey(this.#d.storage) === link) return this.#inner.run();
     await this.#catchUp();
     const next = this.#inner;
-    if (!this.#engine || !next || loadSyncCode(this.#d.storage) !== next.code) return null;
+    if (!this.#engine || !next || storedLinkKey(this.#d.storage) !== next.link) return null;
     return next.run();
   }
 
@@ -1050,29 +1210,50 @@ export class SyncService {
    */
   async #catchUp(): Promise<void> {
     if (this.#recoveryPending) return;
-    const view = this.#code;
+    const view = this.#linkKey();
     await this.#recoverReplace();
     if (this.#recoveryPending) {
       // The journal could not be undone: sync stays off this session, this tab's engine included.
       await this.#quiesce();
       return;
     }
-    const stored = loadSyncCode(this.#d.storage);
-    if (stored === view && this.#code === view) return;
+    const stored = storedLinkKey(this.#d.storage);
+    if (stored === view && this.#linkKey() === view) return;
     // This tab's engine still syncs the link it knew: stopped, then the stored one engaged in its place.
     await this.#quiesce();
-    this.#code = stored;
-    if (stored === null) {
-      this.status.set({ state: "off", lastSyncedAt: null });
-    } else if (this.#started) {
-      try {
-        await this.#engageWith(stored);
-      } catch {
-        // WebCrypto is missing: sync stays off for this session, the code stays saved (as `start()` leaves it).
-        this.#engine = null;
-      }
-    }
+    await this.#takeUpStoredLink();
     for (const listener of [...this.#changeListeners]) listener();
+  }
+
+  /**
+   * Engages the link in storage (a recovery code, else an account session), once this tab's engine has stopped
+   * (`#quiesce`). Before `start()` only the code is read; `start()` engages it.
+   */
+  async #takeUpStoredLink(): Promise<void> {
+    const code = loadSyncCode(this.#d.storage);
+    this.#code = code;
+    this.#account = null;
+    try {
+      if (code !== null) {
+        if (this.#started) await this.#engageWith(code);
+      } else if (this.#started && loadAccountSession(this.#d.storage) !== null) {
+        const creds = (await this.#d.accountCredentials?.()) ?? null;
+        if (creds) {
+          this.#account = creds;
+          this.#install(creds);
+        }
+      }
+    } catch {
+      // WebCrypto is missing: sync stays off for this session, the link stays saved (as `start()` leaves it).
+      this.#engine = null;
+    }
+    if (!this.isOn()) this.status.set({ state: "off", lastSyncedAt: null });
+  }
+
+  /** The link this tab syncs, as `storedLinkKey` reads the stored one. */
+  #linkKey(): string | null {
+    if (this.#code !== null) return `code:${this.#code}`;
+    return this.#account === null ? null : linkKeyOf(this.#account);
   }
 
   /**
@@ -1341,6 +1522,7 @@ export class SyncService {
   }
 
   #install(creds: SyncCredentials): void {
+    const link = linkKeyOf(creds);
     const engine = new SyncEngine({
       credentials: creds,
       local: this.#recordingLocal(),
@@ -1354,16 +1536,23 @@ export class SyncService {
       ...(this.#d.now ? { now: this.#d.now } : {}),
     });
     const guarded: SchedulerEngine = {
-      sync: (options) => this.#runGuarded(creds.recoveryCode, guarded, options?.wait === true),
+      sync: (options) => this.#runGuarded(link, guarded, options?.wait === true),
     };
     this.#inner = {
-      code: creds.recoveryCode,
+      link,
       run: () => {
         const run = engine.sync().then((result) => {
           if (result.applied > 0) for (const listener of [...this.#appliedListeners]) listener();
           return result;
         });
         this.#inFlight = run;
+        // A revoked session reads as "no such space": ask the account routes, after the run (a sign-out waits for it).
+        if (this.#account !== null && this.#d.checkAccountSession) {
+          const check = this.#d.checkAccountSession;
+          void run.then((result) => {
+            if (!result.ok && result.failure.kind === "not-found") void check().catch(() => undefined);
+          });
+        }
         return run;
       },
     };
@@ -1458,6 +1647,19 @@ export class SyncService {
   }
 
   /**
+   * Under the tabs' lock: an account link ends with its sign-out, not only its sync, so no later start links it again.
+   * The link and the stored session are dropped here (`#stopSyncing`); the account service's sign-out (which tells the
+   * Worker, then unlinks through this service, so it queues for the lock this holds) is started, not waited for. It is
+   * handed the session's token, read before the clear: the account service may be built only now, from storage.
+   */
+  async #leaveAccount(): Promise<void> {
+    const token = this.#account?.token ?? loadAccountSession(this.#d.storage)?.token;
+    await this.#stopSyncing();
+    const signOut = this.#d.signOutAccount;
+    if (signOut && token) void signOut(token).catch(() => undefined);
+  }
+
+  /**
    * Puts back the sync state `#readState` read. Entries go first and the meta last, so a failure part-way never
    * leaves a cursor without the entries it stands for: on any failure the state is cleared again and false is returned,
    * for the caller to keep the staging and try again at the next start.
@@ -1520,7 +1722,9 @@ export class SyncService {
   /** Forgets the code and the sync state, once runs have stopped (`#quiesce`). */
   async #forget(): Promise<void> {
     clearSyncCode(this.#d.storage);
+    if (this.#account !== null) clearAccountSession(this.#d.storage);
     this.#code = null;
+    this.#account = null;
     try {
       await this.#d.state.clear();
     } catch {
@@ -1565,6 +1769,23 @@ interface ReplaceUndo {
 }
 
 const NOTHING_TO_UNDO: ReplaceUndo = { records: [], pulled: null };
+
+/**
+ * The link stored for every tab, as one comparable key: the recovery code, else the account session (its token and
+ * space). A code takes precedence, as at `start()`: a session still marked `pendingReplace` beside it is a switch not
+ * made yet (`linkAccount` makes it under the tabs' lock).
+ */
+function storedLinkKey(storage: CodeStorage): string | null {
+  const code = loadSyncCode(storage);
+  if (code !== null) return `code:${code}`;
+  const session = loadAccountSession(storage);
+  return session === null ? null : `account:${session.token}:${session.spaceId}`;
+}
+
+/** The key (`storedLinkKey`) of the link `creds` sync: a recovery code's, or an account session's (no code). */
+function linkKeyOf(creds: SyncCredentials): string {
+  return creds.recoveryCode !== "" ? `code:${creds.recoveryCode}` : `account:${creds.token}:${creds.spaceId}`;
+}
 
 /** A join's staging operation id: random, so two tabs never make the same one. */
 function newOperationId(): string {

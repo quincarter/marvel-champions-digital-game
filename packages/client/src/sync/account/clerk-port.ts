@@ -1,0 +1,93 @@
+/**
+ * The small slice of Clerk's browser SDK (`@clerk/clerk-js`, headless: our own screens, no Clerk widgets) the account
+ * service uses, so the service and its tests never import the SDK. `loadClerk` is the only place it is imported, and
+ * only when it is called: the SDK is a dynamic import that no start-up path reaches (accounts are optional and the app
+ * runs fully signed out and offline).
+ */
+
+/** The OAuth providers behind the buttons. */
+export type OAuthStrategy = "oauth_google" | "oauth_discord";
+
+/** What the service needs from a sign-in or sign-up attempt. */
+export interface ClerkAttempt {
+  readonly status: string | null;
+  readonly createdSessionId: string | null;
+}
+
+export interface ClerkPort {
+  /** The active Clerk session, when a sign-in has completed. */
+  readonly session: { getToken(): Promise<string | null> } | null | undefined;
+  /** Starts a provider redirect: the browser leaves for the provider and returns to `returnUrl`. */
+  startOAuth(strategy: OAuthStrategy, returnUrl: string): Promise<void>;
+  /** Completes a provider redirect when the page was opened by one; never navigates. */
+  finishRedirect(): Promise<void>;
+  /** Sends the sign-in code (an existing account) or the sign-up code (a new address). */
+  emailStart(address: string): Promise<void>;
+  /** Checks the typed code and makes the session active. */
+  emailVerify(code: string): Promise<void>;
+  /** Ends the Clerk session (the browser's Clerk cookies); our device session is separate. */
+  signOut(): Promise<void>;
+}
+
+export type ClerkLoader = (publishableKey: string) => Promise<ClerkPort>;
+
+/** Clerk's "no such identifier" code: the address has no account yet, so the same email path becomes a sign-up. */
+const NOT_FOUND = "form_identifier_not_found";
+
+const errorCode = (error: unknown): string | undefined =>
+  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
+
+/** Loads the real SDK. Called only from `AccountService.open()`, and only with a publishable key. */
+export const loadClerk: ClerkLoader = async (publishableKey) => {
+  const { Clerk } = await import("@clerk/clerk-js");
+  const clerk = new Clerk(publishableKey);
+  await clerk.load();
+  /** Which email attempt is waiting for its code. */
+  let pending: "sign-in" | "sign-up" | null = null;
+
+  const activate = async (attempt: ClerkAttempt): Promise<void> => {
+    if (attempt.status !== "complete" || !attempt.createdSessionId) throw new Error("The code was not accepted.");
+    await clerk.setActive({ session: attempt.createdSessionId });
+  };
+
+  return {
+    get session() {
+      return clerk.session;
+    },
+    async startOAuth(strategy, returnUrl) {
+      const signIn = clerk.client?.signIn;
+      if (!signIn) throw new Error("Sign-in is not ready.");
+      await signIn.authenticateWithRedirect({ strategy, redirectUrl: returnUrl, redirectUrlComplete: returnUrl });
+    },
+    async finishRedirect() {
+      // A no-op navigator: the page strips the callback marker from the URL itself.
+      await clerk.handleRedirectCallback({}, async () => undefined);
+    },
+    async emailStart(address) {
+      const client = clerk.client;
+      if (!client) throw new Error("Sign-in is not ready.");
+      try {
+        await client.signIn.create({ strategy: "email_code", identifier: address });
+        pending = "sign-in";
+      } catch (error) {
+        if (errorCode(error) !== NOT_FOUND) throw error;
+        await client.signUp.create({ emailAddress: address });
+        await client.signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+        pending = "sign-up";
+      }
+    },
+    async emailVerify(code) {
+      const client = clerk.client;
+      if (!client || pending === null) throw new Error("No code was sent.");
+      const attempt =
+        pending === "sign-in"
+          ? await client.signIn.attemptFirstFactor({ strategy: "email_code", code })
+          : await client.signUp.attemptEmailAddressVerification({ code });
+      await activate(attempt);
+      pending = null;
+    },
+    async signOut() {
+      await clerk.signOut();
+    },
+  };
+};

@@ -1,0 +1,923 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AccountSession } from "@mc/sync-worker/account-protocol";
+import {
+  AccountService,
+  isClerkCallbackUrl,
+  type AccountServiceDeps,
+  type AccountSyncLink,
+} from "./account-service.js";
+import { ACCOUNT_SESSION_STORAGE_KEY, loadAccountSession, storedAccountCredentials } from "./account-session.js";
+import type { ClerkPort } from "./clerk-port.js";
+import type { AccountLinkResult } from "../sync-service.js";
+import { SYNC_CODE_STORAGE_KEY } from "../sync-credentials.js";
+
+const ACCOUNT_ID = "a".repeat(32);
+const DEVICE_ID = "b".repeat(16);
+const TOKEN = `mca.${ACCOUNT_ID}.${DEVICE_ID}.${"s".repeat(43)}`;
+const DATA_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+const SPACE_ID = "c".repeat(32);
+const RECOVERY_CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
+
+const wireDevice = (id: string) => ({
+  id,
+  name: `Device ${id}`,
+  platform: "web" as const,
+  createdAt: 1,
+  lastSeen: 2,
+});
+
+const SESSION: AccountSession = {
+  sessionToken: TOKEN,
+  accountId: ACCOUNT_ID,
+  spaceId: SPACE_ID,
+  dataKey: DATA_KEY,
+  devices: [wireDevice(DEVICE_ID), wireDevice("d".repeat(16))],
+  currentDeviceId: DEVICE_ID,
+};
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+    map,
+  };
+}
+
+const jsonResponse = (status: number, body?: unknown) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+interface Harness {
+  readonly service: AccountService;
+  readonly storage: ReturnType<typeof memoryStorage>;
+  readonly fetch: ReturnType<typeof vi.fn>;
+  readonly loadClerk: ReturnType<typeof vi.fn>;
+  readonly clerk: { port: ClerkPort; signOut: ReturnType<typeof vi.fn>; getToken: ReturnType<typeof vi.fn> };
+  readonly sync: AccountSyncLink & {
+    linkAccount: ReturnType<typeof vi.fn>;
+    unlinkAccount: ReturnType<typeof vi.fn>;
+    recovery: boolean;
+  };
+  readonly clearLocalData: ReturnType<typeof vi.fn>;
+  readonly replaceUrl: ReturnType<typeof vi.fn>;
+  online: boolean;
+  url: string;
+}
+
+function harness(
+  options: {
+    stored?: boolean;
+    key?: string | undefined;
+    recovery?: boolean;
+    routes?: (url: string, init: RequestInit) => Response | undefined;
+  } = {},
+): Harness {
+  const storage = memoryStorage({
+    ...(options.stored
+      ? {
+          [ACCOUNT_SESSION_STORAGE_KEY]: JSON.stringify({
+            token: TOKEN,
+            accountId: ACCOUNT_ID,
+            spaceId: SPACE_ID,
+            dataKey: DATA_KEY,
+          }),
+        }
+      : {}),
+    // A recovery-code link is a stored code, which the sign-in asks about (`#complete` reads storage).
+    ...(options.recovery ? { [SYNC_CODE_STORAGE_KEY]: RECOVERY_CODE } : {}),
+  });
+  const signOut = vi.fn(async () => undefined);
+  const getToken = vi.fn(async () => "clerk-jwt");
+  const port: ClerkPort = {
+    session: { getToken },
+    startOAuth: vi.fn(async () => undefined),
+    finishRedirect: vi.fn(async () => undefined),
+    emailStart: vi.fn(async () => undefined),
+    emailVerify: vi.fn(async () => undefined),
+    signOut,
+  };
+  const loadClerk = vi.fn(async () => port);
+  const fetchFn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = String(input);
+    const custom = options.routes?.(url, init);
+    if (custom) return custom;
+    const path = url.replace("https://sync.test", "");
+    const method = init.method ?? "GET";
+    if (path === "/auth/session" && method === "POST") return jsonResponse(201, SESSION);
+    if (path === "/auth/session" && method === "DELETE") return jsonResponse(204);
+    if (path === "/auth/devices" && method === "GET") {
+      return jsonResponse(200, { devices: SESSION.devices, currentDeviceId: DEVICE_ID });
+    }
+    return jsonResponse(404, { reason: "not-found", error: "no" });
+  });
+  const sync = {
+    recovery: options.recovery ?? false,
+    hasRecoveryLink() {
+      return this.recovery;
+    },
+    recoveryCode() {
+      return this.recovery ? "ABCDEFGHJKMNPQRSTUVWXYZ23" : null;
+    },
+    linkAccount: vi.fn(async (): Promise<AccountLinkResult> => "linked"),
+    unlinkAccount: vi.fn(async () => undefined),
+  };
+  const clearLocalData = vi.fn(async () => undefined);
+  const replaceUrl = vi.fn();
+  const state = { online: true, url: "https://game.test/account" };
+  const deps: AccountServiceDeps = {
+    storage,
+    sync,
+    baseUrl: () => "https://sync.test",
+    fetch: fetchFn as unknown as typeof fetch,
+    publishableKey: "key" in options ? options.key : "pk_test",
+    loadClerk,
+    isOnline: () => state.online,
+    device: () => ({ platform: "web", name: "Test browser" }),
+    currentUrl: () => state.url,
+    replaceUrl,
+    clearLocalData,
+  };
+  const service = new AccountService(deps);
+  return {
+    service,
+    storage,
+    fetch: fetchFn,
+    loadClerk,
+    clerk: { port, signOut, getToken },
+    sync,
+    clearLocalData,
+    replaceUrl,
+    get online() {
+      return state.online;
+    },
+    set online(value: boolean) {
+      state.online = value;
+    },
+    get url() {
+      return state.url;
+    },
+    set url(value: string) {
+      state.url = value;
+    },
+  };
+}
+
+describe("account service", () => {
+  it("imports nothing and fetches nothing until open(), even with a stored session", () => {
+    const h = harness({ stored: true });
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.service.status().kind).toBe("signed-in");
+  });
+
+  it("is unavailable without a publishable key and never loads Clerk", async () => {
+    const h = harness({ key: undefined });
+    expect(h.service.status().kind).toBe("unavailable");
+    await h.service.open();
+    await h.service.signInWith("google");
+    expect(h.service.status().kind).toBe("unavailable");
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("reads offline when there is no network, without loading Clerk or throwing", async () => {
+    const h = harness();
+    h.online = false;
+    await h.service.open();
+    expect(h.service.status().kind).toBe("offline");
+    expect(h.loadClerk).not.toHaveBeenCalled();
+  });
+
+  it("reads offline when the SDK cannot be loaded at a sign-in press", async () => {
+    const h = harness();
+    h.loadClerk.mockRejectedValueOnce(new Error("Failed to fetch dynamically imported module"));
+    await h.service.open();
+    await h.service.signInWith("google");
+    expect(h.service.status().kind).toBe("offline");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("opens signed out with a key: no Clerk and no request until a sign-in is pressed, then Clerk loads once", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    await h.service.signInWith("google");
+    h.service.cancelSignIn();
+    await h.service.signInWith("google");
+    expect(h.loadClerk).toHaveBeenCalledTimes(1);
+  });
+
+  it("email sign-in stores the session, links sync and drops the Clerk session", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.emailStart(" me@example.com ");
+    expect(h.service.status()).toEqual({ kind: "signing-in", method: "email", emailSentTo: "me@example.com" });
+    await h.service.emailVerify("123456");
+    const status = h.service.status();
+    expect(status.kind).toBe("signed-in");
+    if (status.kind !== "signed-in") return;
+    expect(status.accountId).toBe(ACCOUNT_ID);
+    expect(status.devices.map((d) => [d.id, d.current])).toEqual([
+      [DEVICE_ID, true],
+      ["d".repeat(16), false],
+    ]);
+    expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+    expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+    const creds = h.sync.linkAccount.mock.calls[0]![0] as { spaceId: string; token: string };
+    expect(creds.spaceId).toBe(SPACE_ID);
+    expect(creds.token).toBe(TOKEN);
+    const post = h.fetch.mock.calls.find(([url]) => String(url).endsWith("/auth/session"))!;
+    expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({
+      clerkToken: "clerk-jwt",
+      device: { platform: "web", name: "Test browser" },
+    });
+    expect(h.clerk.signOut).toHaveBeenCalled();
+  });
+
+  it("a stored session syncs on a later start without loading Clerk", async () => {
+    const h = harness({ stored: true });
+    const creds = await storedAccountCredentials(h.storage);
+    expect(creds?.spaceId).toBe(SPACE_ID);
+    expect(creds?.token).toBe(TOKEN);
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("open() with a stored session lists devices without loading Clerk", async () => {
+    const h = harness({ stored: true });
+    await h.service.open();
+    expect(h.loadClerk).not.toHaveBeenCalled();
+    const status = h.service.status();
+    expect(status.kind === "signed-in" && status.devices.length).toBe(2);
+  });
+
+  it("a 401 clears the session quietly and keeps local saves", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(401, { reason: "unauthorized", error: "x" }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+    expect(h.clearLocalData).not.toHaveBeenCalled();
+  });
+
+  it("stays signed in with the last known state when offline", async () => {
+    const h = harness({ stored: true });
+    h.online = false;
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-in");
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("sign-out keeps local saves when asked, and tells the Worker", async () => {
+    const h = harness({ stored: true });
+    await h.service.signOut(true);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    expect(h.sync.unlinkAccount).toHaveBeenCalled();
+    expect(h.clearLocalData).not.toHaveBeenCalled();
+    expect(
+      h.fetch.mock.calls.some(([url, init]) => String(url).endsWith("/auth/session") && init.method === "DELETE"),
+    ).toBe(true);
+  });
+
+  it("sign-out signs out locally even when the Worker is unreachable, and clears saves when told to", async () => {
+    const h = harness({ stored: true });
+    h.fetch.mockRejectedValue(new TypeError("offline"));
+    await h.service.signOut(false);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.clearLocalData).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not drop a recovery-code link without asking", async () => {
+    const h = harness({ recovery: true });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status().kind).toBe("recovery-link");
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    await h.service.resolveRecoveryLink(true);
+    expect(h.service.status().kind).toBe("signed-in");
+    expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the stored session while it replaces a recovery code, and clears the mark once linked", async () => {
+    const h = harness({ recovery: true });
+    let during: string | null = null;
+    h.sync.linkAccount.mockImplementation(async () => {
+      during = h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY);
+      return "linked";
+    });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    await h.service.resolveRecoveryLink(true);
+    expect(JSON.parse(during ?? "{}")).toMatchObject({ pendingReplace: true, replacesCode: RECOVERY_CODE });
+    const settled = JSON.parse(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY) ?? "{}");
+    expect(settled.pendingReplace).toBeUndefined();
+    expect(settled.replacesCode).toBeUndefined();
+  });
+
+  it("asks about the stored recovery code even when this tab's sync has not caught up with it", async () => {
+    const h = harness();
+    // Another tab joined a code: storage has it, this tab's sync does not know yet.
+    h.storage.setItem(SYNC_CODE_STORAGE_KEY, RECOVERY_CODE);
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status().kind).toBe("recovery-link");
+    expect(h.service.recoveryCode()).toBe(RECOVERY_CODE);
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    await h.service.resolveRecoveryLink(true);
+    expect(h.sync.linkAccount).toHaveBeenCalledWith(expect.objectContaining({ token: TOKEN }), RECOVERY_CODE);
+  });
+
+  it("keeping the recovery code ends the sign-in and leaves sync alone", async () => {
+    const h = harness({ recovery: true });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    await h.service.resolveRecoveryLink(false);
+    expect(h.service.status().kind).toBe("signed-out");
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    expect(h.clerk.signOut).toHaveBeenCalled();
+  });
+
+  it("handles a provider return only when the URL carries the marker", async () => {
+    const normal = harness();
+    await normal.service.open();
+    expect(normal.clerk.port.finishRedirect).not.toHaveBeenCalled();
+
+    const back = harness();
+    back.url = "https://game.test/account?mc-account=return&__clerk_status=verified";
+    await back.service.open();
+    expect(back.clerk.port.finishRedirect).toHaveBeenCalledTimes(1);
+    expect(back.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    expect(back.service.status().kind).toBe("signed-in");
+  });
+
+  it("sends the player to the provider and back to a marked return URL", async () => {
+    const h = harness();
+    await h.service.open();
+    await h.service.signInWith("discord");
+    expect(h.clerk.port.startOAuth).toHaveBeenCalledWith(
+      "oauth_discord",
+      "https://game.test/account?mc-account=return",
+    );
+    expect(h.service.status()).toEqual({ kind: "signing-in", method: "discord" });
+  });
+
+  it("device actions map to the routes", async () => {
+    const other = "d".repeat(16);
+    const h = harness({
+      stored: true,
+      routes: (url, init) => {
+        const list = { devices: SESSION.devices, currentDeviceId: DEVICE_ID };
+        if (url.endsWith(`/auth/devices/${other}`) && init.method === "PATCH") return jsonResponse(200, list);
+        if (url.endsWith(`/auth/devices/${other}`) && init.method === "DELETE") return jsonResponse(204);
+        if (url.endsWith("/auth/devices?others=1")) return jsonResponse(200, list);
+        return undefined;
+      },
+    });
+    await h.service.open();
+    await h.service.renameDevice(other, "Deck");
+    await h.service.signOutDevice(other);
+    await h.service.signOutOthers();
+    const calls = h.fetch.mock.calls.map(
+      ([url, init]) => `${init.method ?? "GET"} ${String(url).replace("https://sync.test", "")}`,
+    );
+    expect(calls).toContain(`PATCH /auth/devices/${other}`);
+    expect(calls).toContain(`DELETE /auth/devices/${other}`);
+    expect(calls).toContain("DELETE /auth/devices?others=1");
+    expect(h.service.status().kind).toBe("signed-in");
+  });
+
+  it("says a refused sign-in hit the network's daily limit, and Try again goes back to the ways in", async () => {
+    const limited = jsonResponse(429, { reason: "rate-limited", error: "x" });
+    const h = harness({
+      routes: (url, init) => (url.endsWith("/auth/session") && init.method === "POST" ? limited : undefined),
+    });
+    await h.service.open();
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "sign-in-limit" });
+    expect(h.sync.linkAccount).not.toHaveBeenCalled();
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("says a refused device request hit the hourly request limit", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(429, { reason: "rate-limited", error: "x" }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+    expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(true);
+  });
+
+  it("leaves other failures uncoded, with the service's message", async () => {
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        url.endsWith("/auth/devices") ? jsonResponse(400, { reason: "bad-request", error: "Nope." }) : undefined,
+    });
+    await h.service.open();
+    expect(h.service.status()).toEqual({ kind: "error", message: "Nope." });
+  });
+
+  it("a failed provider start, then Try again, shows the ways in again (Clerk already loaded)", async () => {
+    const h = harness();
+    await h.service.open();
+    (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("blocked"));
+    await h.service.signInWith("google");
+    expect(h.service.status()).toMatchObject({ kind: "error", message: "blocked" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    // Leaving the page and coming back is the same open().
+    (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("blocked"));
+    await h.service.signInWith("discord");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("a refused email code, a failed send and a failed session trade each recover through open()", async () => {
+    const h = harness({
+      routes: (url, init) =>
+        url.endsWith("/auth/session") && init.method === "POST" ? jsonResponse(500, { error: "x" }) : undefined,
+    });
+    await h.service.open();
+    (h.clerk.port.emailStart as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("no mail"));
+    await h.service.emailStart("me@example.com");
+    expect(h.service.status().kind).toBe("error");
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    await h.service.emailStart("me@example.com");
+    (h.clerk.port.emailVerify as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("wrong code"));
+    await h.service.emailVerify("000000");
+    expect(h.service.status()).toMatchObject({ kind: "error", message: "wrong code" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+    await h.service.emailStart("me@example.com");
+    await h.service.emailVerify("123456");
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "unreachable" });
+    await h.service.open();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
+  it("a signed-in error goes back to the device list on open(), even offline", async () => {
+    let limited = false;
+    const h = harness({
+      stored: true,
+      routes: (url) =>
+        limited && url.endsWith("/auth/devices")
+          ? jsonResponse(429, { reason: "rate-limited", error: "x" })
+          : undefined,
+    });
+    await h.service.open();
+    limited = true;
+    await h.service.refreshDevices();
+    expect(h.service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+    h.online = false;
+    await h.service.open();
+    const status = h.service.status();
+    expect(status.kind === "signed-in" && status.devices.length).toBe(2);
+  });
+
+  it("gives the service's own failures codes the page can word", async () => {
+    const disabled = harness({
+      routes: (url, init) =>
+        url.endsWith("/auth/session") && init.method === "POST" ? jsonResponse(503, { reason: "disabled" }) : undefined,
+    });
+    await disabled.service.open();
+    await disabled.service.emailStart("me@example.com");
+    await disabled.service.emailVerify("1");
+    // A service with accounts off is "unavailable", not an error.
+    expect(disabled.service.status().kind).toBe("unavailable");
+
+    const noSession = harness();
+    await noSession.service.open();
+    await noSession.service.emailStart("me@example.com");
+    (noSession.clerk.port as { session: unknown }).session = null;
+    await noSession.service.emailVerify("1");
+    expect(noSession.service.status()).toMatchObject({ kind: "error", code: "sign-in-incomplete" });
+
+    const blocked = harness();
+    blocked.storage.setItem = () => {
+      throw new Error("denied");
+    };
+    await blocked.service.open();
+    await blocked.service.emailStart("me@example.com");
+    await blocked.service.emailVerify("1");
+    expect(blocked.service.status()).toMatchObject({ kind: "error", code: "storage-blocked" });
+    expect(
+      blocked.fetch.mock.calls.some(([url, init]) => String(url).endsWith("/auth/session") && init.method === "DELETE"),
+    ).toBe(true);
+  });
+
+  it("a marked return strips the marker from the address whatever else open() does", async () => {
+    for (const options of [{ stored: true }, { key: undefined }]) {
+      const h = harness(options);
+      h.url = "https://game.test/account?mc-account=return&__clerk_status=verified&keep=1";
+      await h.service.open();
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account?keep=1");
+    }
+  });
+
+  describe("a provider return", () => {
+    const RETURN = "https://game.test/account?mc-account=return&__clerk_status=verified";
+
+    it("keeps the marker offline and finishes the return on Try again", async () => {
+      const h = harness();
+      h.url = RETURN;
+      h.online = false;
+      await h.service.open();
+      expect(h.service.status().kind).toBe("offline");
+      expect(h.replaceUrl).not.toHaveBeenCalled();
+      h.online = true;
+      await h.service.open();
+      expect(h.clerk.port.finishRedirect).toHaveBeenCalledTimes(1);
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+      expect(h.service.status().kind).toBe("signed-in");
+    });
+
+    it("keeps the marker when the SDK fails to load", async () => {
+      const h = harness();
+      h.url = RETURN;
+      h.loadClerk.mockRejectedValueOnce(new Error("chunk"));
+      await h.service.open();
+      expect(h.service.status().kind).toBe("offline");
+      expect(h.replaceUrl).not.toHaveBeenCalled();
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+    });
+
+    it("keeps the marker after a dropped connection but drops it after Clerk's own refusal", async () => {
+      const dropped = harness();
+      dropped.url = RETURN;
+      (dropped.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new TypeError("network"));
+      await dropped.service.open();
+      expect(dropped.service.status().kind).toBe("error");
+      expect(dropped.replaceUrl).not.toHaveBeenCalled();
+
+      const refused = harness();
+      refused.url = RETURN;
+      (refused.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ message: "expired" }],
+      });
+      await refused.service.open();
+      expect(refused.service.status().kind).toBe("error");
+      expect(refused.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    });
+
+    it("trades the session when Clerk says the player is already signed in", async () => {
+      const h = harness();
+      h.url = RETURN;
+      (h.clerk.port.finishRedirect as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ code: "session_exists", message: "You're already signed in." }],
+      });
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
+    });
+
+    it("trades a leftover session when a provider button meets one", async () => {
+      const h = harness();
+      (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+        errors: [{ code: "session_exists" }],
+      });
+      await h.service.signInWith("google");
+      expect(h.service.status().kind).toBe("signed-in");
+    });
+  });
+
+  it('exposes the recovery code for "Show the code first"', () => {
+    expect(harness({ recovery: true }).service.recoveryCode()).toBe("ABCDEFGHJKMNPQRSTUVWXYZ23");
+    expect(harness().service.recoveryCode()).toBeNull();
+  });
+
+  describe("sign-out wait", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("goes on after about three seconds when the Worker does not answer the DELETE", async () => {
+      vi.useFakeTimers();
+      const h = harness({ stored: true });
+      h.fetch.mockImplementation(() => new Promise(() => undefined));
+      const done = h.service.signOut(true);
+      await vi.advanceTimersByTimeAsync(3100);
+      await done;
+      expect(h.service.status().kind).toBe("signed-out");
+      expect(h.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    });
+  });
+
+  describe("Cancel during a sign-in", () => {
+    const deferred = <T>() => {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    it("an email send that answers after Cancel leaves the ways in", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = deferred<void>();
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent.promise);
+      const start = h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      h.service.cancelSignIn();
+      sent.resolve();
+      await start;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    it("a session trade that answers after Cancel keeps nothing, links nothing and revokes the session", async () => {
+      const made = deferred<Response>();
+      const h = harness();
+      h.fetch.mockImplementationOnce(() => made.promise);
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      const verify = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      made.resolve(jsonResponse(201, SESSION));
+      await verify;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.linkAccount).not.toHaveBeenCalled();
+      const revoke = h.fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+      expect(String(revoke?.[0])).toBe("https://sync.test/auth/session");
+      expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("a cancelled sign-in whose sync link answers late revokes only its own session, never a newer one", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<AccountLinkResult>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+      h.service.cancelSignIn();
+
+      // A second sign-in (B) trades its own session and stores it while A's link is still out.
+      const deviceB = "e".repeat(16);
+      const tokenB = `mca.${ACCOUNT_ID}.${deviceB}.${"t".repeat(43)}`;
+      h.fetch.mockImplementationOnce(async () =>
+        jsonResponse(201, { ...SESSION, sessionToken: tokenB, currentDeviceId: deviceB }),
+      );
+      await h.service.emailStart("me@example.com");
+      const b = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(loadAccountSession(h.storage)?.token).toBe(tokenB));
+      // B's link waits for A's, so A's late link can't land over it.
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+      linkA.resolve("linked");
+      await a;
+      await b;
+
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(loadAccountSession(h.storage)?.token).toBe(tokenB);
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(2);
+      expect((h.sync.linkAccount.mock.calls[1]![0] as { token: string }).token).toBe(tokenB);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      const revoked = h.fetch.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
+        .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+      expect(revoked).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("a cancelled sign-in whose sync link answers late, with no newer sign-in, undoes its own link", async () => {
+      const h = harness();
+      await h.service.open();
+      const linkA = deferred<AccountLinkResult>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      const a = h.service.emailVerify("123456");
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.service.cancelSignIn();
+      linkA.resolve("linked");
+      await a;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledTimes(1);
+      const revoke = h.fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "DELETE");
+      expect(new Headers((revoke![1] as RequestInit).headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    });
+
+    it("a cancelled sign-in that had replaced a recovery code asks sync to link that code again", async () => {
+      const h = harness({ recovery: true });
+      await h.service.open();
+      const linkA = deferred<AccountLinkResult>();
+      h.sync.linkAccount.mockImplementationOnce(() => linkA.promise);
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      const a = h.service.resolveRecoveryLink(true);
+      await vi.waitFor(() => expect(h.sync.linkAccount).toHaveBeenCalledTimes(1));
+      h.sync.recovery = false;
+      h.service.cancelSignIn();
+      linkA.resolve("linked");
+      await a;
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN, "ABCDEFGHJKMNPQRSTUVWXYZ23");
+    });
+
+    it("a sign-in after a cancelled one still finishes", async () => {
+      const h = harness();
+      await h.service.open();
+      const sent = deferred<void>();
+      vi.mocked(h.clerk.port.emailStart).mockReturnValueOnce(sent.promise);
+      const first = h.service.emailStart("me@example.com");
+      await vi.waitFor(() => expect(h.clerk.port.emailStart).toHaveBeenCalled());
+      h.service.cancelSignIn();
+      sent.resolve();
+      await first;
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(loadAccountSession(h.storage)?.token).toBe(TOKEN);
+      expect(h.sync.linkAccount).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the session another tab stored (PR #1423 review)", () => {
+    const OTHER = `mca.${ACCOUNT_ID}.${"e".repeat(16)}.${"t".repeat(43)}`;
+    const storeSession = (h: Harness, token: string) =>
+      h.storage.setItem(
+        ACCOUNT_SESSION_STORAGE_KEY,
+        JSON.stringify({ token, accountId: ACCOUNT_ID, spaceId: SPACE_ID, dataKey: DATA_KEY }),
+      );
+    const bearers = (h: Harness, method: string) =>
+      h.fetch.mock.calls
+        .filter(([, init]) => ((init as RequestInit | undefined)?.method ?? "GET") === method)
+        .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+
+    it("a 401 for this tab's older session leaves the newer session another tab stored", async () => {
+      const h = harness({
+        stored: true,
+        routes: (url) =>
+          url.endsWith("/auth/devices") ? jsonResponse(401, { reason: "unauthorized", error: "x" }) : undefined,
+      });
+      storeSession(h, OTHER);
+      await h.service.refreshDevices();
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it("open() follows the session stored now: a newer one is the one refreshed, a cleared one reads signed out", async () => {
+      const h = harness({ stored: true });
+      storeSession(h, OTHER);
+      await h.service.open();
+      expect(h.service.status().kind).toBe("signed-in");
+      expect(bearers(h, "GET")).toEqual([`Bearer ${OTHER}`]);
+      h.storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+      await h.service.open();
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    /** A's device list held until released; B, another tab's sign-in, is taken up by open() meanwhile. */
+    const lateAnswerForA = async () => {
+      const h = harness({ stored: true });
+      let answer!: (response: Response) => void;
+      h.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+      const listA = h.service.refreshDevices();
+      await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(1));
+      storeSession(h, OTHER);
+      await h.service.open();
+      expect(bearers(h, "GET")).toEqual([`Bearer ${TOKEN}`, `Bearer ${OTHER}`]);
+      const statusB = h.service.status();
+      expect(statusB.kind).toBe("signed-in");
+      return { h, listA, answer, statusB };
+    };
+
+    it("a late 401 for the session this tab held before leaves the one it took up since stored, linked, signed in", async () => {
+      const { h, listA, answer, statusB } = await lateAnswerForA();
+      answer(jsonResponse(401, { reason: "unauthorized", error: "x" }));
+      await listA;
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+      expect(h.service.status()).toEqual(statusB);
+    });
+
+    it("a late device list for the session this tab held before is not shown under the one it took up since", async () => {
+      const { h, listA, answer, statusB } = await lateAnswerForA();
+      const stale = [{ ...SESSION.devices[0]!, id: "f".repeat(16), name: "Old session's device" }];
+      answer(jsonResponse(200, { devices: stale, currentDeviceId: "f".repeat(16) }));
+      await listA;
+      expect(h.service.status()).toEqual(statusB);
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+    });
+
+    it("a session taken up while leaving the old one unlinks keeps its signed-in state", async () => {
+      const h = harness({
+        stored: true,
+        routes: (url, init) =>
+          url.endsWith("/auth/devices") && String(new Headers(init?.headers).get("authorization")) === `Bearer ${TOKEN}`
+            ? jsonResponse(401, { reason: "unauthorized", error: "x" })
+            : undefined,
+      });
+      let unlinked!: () => void;
+      h.sync.unlinkAccount.mockImplementationOnce(() => new Promise<void>((resolve) => (unlinked = resolve)));
+      const leaving = h.service.refreshDevices();
+      await vi.waitFor(() => expect(h.sync.unlinkAccount).toHaveBeenCalledWith(TOKEN));
+      storeSession(h, OTHER);
+      await h.service.open();
+      const statusB = h.service.status();
+      expect(statusB.kind).toBe("signed-in");
+      unlinked();
+      await leaving;
+      expect(h.service.status()).toEqual(statusB);
+      expect(loadAccountSession(h.storage)?.token).toBe(OTHER);
+    });
+
+    it("sync's sign-out revokes the session it names, even one this service never held", async () => {
+      const h = harness();
+      await h.service.signOut(true, TOKEN);
+      expect(bearers(h, "DELETE")).toEqual([`Bearer ${TOKEN}`]);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("sync did not link the sign-in (PR #1423 review)", () => {
+    const signInReplacing = async (h: Harness) => {
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      await h.service.resolveRecoveryLink(true);
+    };
+    const revoked = (h: Harness) =>
+      h.fetch.mock.calls
+        .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
+        .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+
+    it("the tabs' lock refused: the session is not kept or left open, and the page says to try again", async () => {
+      const h = harness({ recovery: true });
+      h.sync.linkAccount.mockResolvedValueOnce("unavailable");
+      await signInReplacing(h);
+      expect(h.sync.linkAccount).toHaveBeenCalledWith(
+        expect.objectContaining({ token: TOKEN }),
+        "ABCDEFGHJKMNPQRSTUVWXYZ23",
+      );
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "sync-busy" });
+      // No code beside an unmarked session: nothing at the next start reads as a finished switch.
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("a browser with no Web Locks says so, and keeps nothing", async () => {
+      const h = harness({ recovery: true });
+      h.sync.linkAccount.mockResolvedValueOnce("no-locks");
+      await signInReplacing(h);
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "no-tab-locks" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("another tab's link change with no session of its own: the page says sync changed", async () => {
+      const h = harness();
+      h.sync.linkAccount.mockResolvedValueOnce("superseded");
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "sync-changed" });
+      expect(loadAccountSession(h.storage)).toBeNull();
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+    });
+
+    it("another tab's sign-in stored meanwhile: it stands, and the page shows it as signed in", async () => {
+      const h = harness();
+      const token = `mca.${ACCOUNT_ID}.${"e".repeat(16)}.${"t".repeat(43)}`;
+      const newer = JSON.stringify({ token, accountId: ACCOUNT_ID, spaceId: SPACE_ID, dataKey: DATA_KEY });
+      h.sync.linkAccount.mockImplementationOnce(async () => {
+        h.storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, newer);
+        return "superseded";
+      });
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.sync.linkAccount).toHaveBeenCalledWith(expect.objectContaining({ token: TOKEN }), null);
+      expect(h.service.status()).toMatchObject({ kind: "signed-in", accountId: ACCOUNT_ID });
+      expect(h.storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).toBe(newer);
+      expect(revoked(h)).toEqual([`Bearer ${TOKEN}`]);
+      expect(h.sync.unlinkAccount).not.toHaveBeenCalled();
+    });
+  });
+
+  it("recognizes only marked URLs as a callback", () => {
+    expect(isClerkCallbackUrl("https://game.test/")).toBe(false);
+    expect(isClerkCallbackUrl("https://game.test/account?mc-account=return")).toBe(true);
+    expect(isClerkCallbackUrl("https://game.test/?__clerk_status=verified")).toBe(true);
+  });
+});

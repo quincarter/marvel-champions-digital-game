@@ -51,6 +51,8 @@ export const SCENES = {
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */
   trophyRoom: "TrophyRoom",
   playerStats: "PlayerStats",
+  /** Account (`scenes/account.ts`, #1159): sign in, devices and sign-out; reached only from Cloud sync's Account button. */
+  account: "Account",
   /** Past games (`scenes/past-games.ts`, #706): finished games to watch, share or export, reached from Title. */
   pastGames: "PastGames",
   /** Play online (`scenes/online.ts`, #880): Host a room or Join one by its code. */

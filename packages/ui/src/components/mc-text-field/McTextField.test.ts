@@ -121,3 +121,31 @@ describe("mc-text-field", () => {
     expect(inner(el).getAttribute("maxlength")).toBe("24");
   });
 });
+
+describe("mc-text-field input hints", () => {
+  it("keeps type text, autocomplete off and no inputmode by default", async () => {
+    const el = await field();
+    expect(inner(el).getAttribute("type")).toBe("text");
+    expect(inner(el).getAttribute("autocomplete")).toBe("off");
+    expect(inner(el).hasAttribute("inputmode")).toBe(false);
+  });
+
+  it("passes type, autocomplete and inputmode to a one-line input", async () => {
+    const el = document.createElement("mc-text-field");
+    el.setAttribute("type", "email");
+    el.setAttribute("autocomplete", "email");
+    el.setAttribute("inputmode", "numeric");
+    document.body.append(el);
+    await el.updateComplete;
+    expect(inner(el).getAttribute("type")).toBe("email");
+    expect(inner(el).getAttribute("autocomplete")).toBe("email");
+    expect(inner(el).getAttribute("inputmode")).toBe("numeric");
+  });
+
+  it("treats any other type as text", async () => {
+    const el = await field();
+    (el as unknown as { type: string }).type = "password";
+    await el.updateComplete;
+    expect(inner(el).getAttribute("type")).toBe("text");
+  });
+});

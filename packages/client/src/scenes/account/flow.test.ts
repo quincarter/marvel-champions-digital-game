@@ -1,0 +1,221 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ControlGlyphs } from "../../dom/control-glyphs.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
+import { state } from "../../shared/stores/signals.js";
+import type { AccountController, AccountStatus } from "../../shared/stores/account.store.types.js";
+import { AccountFlow } from "./flow.js";
+
+const glyphs = { glyph: () => undefined } as unknown as ControlGlyphs;
+const size = { width: 1024, height: 768 };
+const DEVICES = [
+  { id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true },
+  { id: "b", name: "Phone", platform: "android", createdAt: 1, lastSeen: 3, current: false },
+] as const;
+
+function fake(initial: AccountStatus) {
+  const status = state<AccountStatus>(initial);
+  const calls: string[] = [];
+  const log =
+    (name: string) =>
+    async (...args: unknown[]) => {
+      calls.push([name, ...args].join(":"));
+    };
+  const controller: AccountController = {
+    status: () => status.get(),
+    open: log("open"),
+    signInWith: log("signInWith"),
+    emailStart: log("emailStart"),
+    emailVerify: log("emailVerify"),
+    resolveRecoveryLink: log("resolveRecoveryLink"),
+    cancelSignIn: () => void calls.push("cancelSignIn"),
+    recoveryCode: () => "ABCDEFGHJKMNPQRSTUVWXYZ23",
+    signOut: log("signOut"),
+    renameDevice: log("renameDevice"),
+    signOutDevice: log("signOutDevice"),
+    signOutOthers: log("signOutOthers"),
+    refreshDevices: log("refreshDevices"),
+  };
+  return { controller, calls, status };
+}
+
+function setup(initial: AccountStatus, from?: string) {
+  const f = fake(initial);
+  setAccountController(f.controller);
+  const leave = vi.fn();
+  const host = { leave } as unknown as ScreenHost;
+  const store = new AccountStore();
+  const flow = new AccountFlow({ host, store, ...(from ? { from } : {}) });
+  return { ...f, flow, store, leave };
+}
+
+afterEach(() => setAccountController(null));
+
+describe("AccountFlow", () => {
+  it("draws unavailable with no controller", () => {
+    setAccountController(null);
+    const flow = new AccountFlow({ host: {} as ScreenHost, store: new AccountStore() });
+    const model = flow.build(size, glyphs);
+    expect(model.notice?.text).toMatch(/aren't offered/);
+    expect(model.signIn).toBeNull();
+    expect(model.optional).toMatch(/optional/);
+  });
+
+  it("calls the controller for each way in", async () => {
+    const t = setup({ kind: "signed-out" });
+    t.flow.heard({ type: "sign-in", method: "google" });
+    await Promise.resolve();
+    expect(t.calls).toEqual(["signInWith:google"]);
+    t.flow.heard({ type: "email-open" });
+    t.flow.heard({ type: "email-input", value: " a@b.co " });
+    expect(t.flow.build(size, glyphs).signIn?.step).toBe("email-address");
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.flow.heard({ type: "email-send" });
+    await vi.waitFor(() => expect(t.calls).toContain("emailStart:a@b.co"));
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.status.set({ kind: "signing-in", method: "email", emailSentTo: "a@b.co" });
+    expect(t.flow.build(size, glyphs).signIn?.step).toBe("email-code");
+    t.flow.heard({ type: "code-input", value: "123456" });
+    t.flow.heard({ type: "code-verify" });
+    await vi.waitFor(() => expect(t.calls).toContain("emailVerify:123456"));
+  });
+
+  it("cancels a sign-in under way", () => {
+    const t = setup({ kind: "signing-in", method: "google" });
+    expect(t.flow.build(size, glyphs).signIn?.step).toBe("waiting");
+    t.flow.heard({ type: "cancel" });
+    expect(t.calls).toEqual(["cancelSignIn"]);
+  });
+
+  it("renames, signs a device out and signs the others out", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    t.flow.heard({ type: "rename-start", id: "b" });
+    t.flow.heard({ type: "rename-input", value: "Tablet" });
+    const row = t.flow.build(size, glyphs).devices?.rows[1];
+    expect(row?.renaming?.value).toBe("Tablet");
+    t.flow.heard({ type: "rename-save" });
+    await vi.waitFor(() => expect(t.store.st.renaming).toBeNull());
+    t.flow.heard({ type: "device-sign-out", id: "b" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.flow.heard({ type: "sign-out-others" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    expect(t.calls).toEqual(["renameDevice:b:Tablet", "signOutDevice:b", "signOutOthers"]);
+    const devices = t.flow.build(size, glyphs).devices!;
+    expect(devices.rows[0]).toMatchObject({ current: true, signOut: "" });
+    expect(devices.rows[0]!.meta).toMatch(/Windows/);
+  });
+
+  it("keeps the typed device name when a rename fails, and drops it when it works", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    t.controller.renameDevice = async () => {
+      t.status.set({ kind: "error", message: "x", code: "request-limit" });
+    };
+    t.flow.heard({ type: "rename-start", id: "b" });
+    t.flow.heard({ type: "rename-input", value: "Tablet" });
+    t.flow.heard({ type: "rename-save" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.flow.build(size, glyphs);
+    expect(t.store.st.renaming).toEqual({ id: "b", name: "Tablet" });
+    t.status.set({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    expect(t.flow.build(size, glyphs).devices?.rows[1]?.renaming?.value).toBe("Tablet");
+    t.controller.renameDevice = async () => undefined;
+    t.flow.heard({ type: "rename-save" });
+    await vi.waitFor(() => expect(t.store.st.renaming).toBeNull());
+  });
+
+  it("asks before signing this device out, and always keeps its saves", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    t.flow.heard({ type: "sign-out-this" });
+    expect(t.calls).toEqual([]);
+    expect(t.flow.build(size, glyphs).confirm?.heading).toBe("Sign out of this device?");
+    t.flow.heard({ type: "confirm", answer: "cancel" });
+    expect(t.calls).toEqual([]);
+    t.flow.heard({ type: "sign-out-this" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    await vi.waitFor(() => expect(t.calls).toEqual(["signOut:true"]));
+  });
+
+  it("answers the recovery-code question", async () => {
+    const t = setup({ kind: "recovery-link" });
+    const notice = t.flow.build(size, glyphs).notice;
+    expect(notice?.choices).toEqual({
+      use: "Use my account",
+      keep: "Keep the recovery code",
+      show: "Show the code first",
+    });
+    expect(notice?.code).toBeNull();
+    t.flow.heard({ type: "recovery", replace: true });
+    await vi.waitFor(() => expect(t.calls).toEqual(["resolveRecoveryLink:true"]));
+  });
+
+  it("shows the recovery code before the player decides, and drops it when the question goes", () => {
+    const t = setup({ kind: "recovery-link" });
+    t.flow.heard({ type: "recovery-show" });
+    const notice = t.flow.build(size, glyphs).notice;
+    expect(notice?.code).toBe("Your recovery code: ABCDE-FGHJK-MNPQR-STUVW-XYZ23");
+    expect(notice?.choices?.show).toBeNull();
+    expect(t.calls).toEqual([]);
+    t.status.set({ kind: "signed-out" });
+    t.flow.build(size, glyphs);
+    expect(t.store.st.recoveryCode).toBeNull();
+  });
+
+  it("offers Google and Discord on the web", () => {
+    expect(setup({ kind: "signed-out" }).flow.build(size, glyphs).signIn?.providers).toBe(true);
+  });
+
+  it("words the service's own failures in the page's language, with no raw English detail", () => {
+    for (const [code, words] of [
+      ["unreachable", /can't be reached/],
+      ["service-off", /turned off/],
+      ["sign-in-incomplete", /did not finish/],
+      ["storage-blocked", /storage is blocked/],
+      ["key-damaged", /could not use your account's key/],
+      ["sync-busy", /busy in another tab/],
+      ["no-tab-locks", /can't keep sync safe across tabs; update it/],
+      ["sync-changed", /^Sync changed in another tab\. Try again\.$/],
+    ] as const) {
+      const notice = setup({ kind: "error", message: "raw english", code }).flow.build(size, glyphs).notice;
+      expect(notice?.text, code).toMatch(words);
+      expect(notice?.detail, code).toBeUndefined();
+      expect(notice?.action, code).toBe("Try again");
+    }
+  });
+
+  it("shows a generic error line with the raw message and retries by opening again", async () => {
+    const t = setup({ kind: "error", message: "HTTP 500" });
+    const notice = t.flow.build(size, glyphs).notice;
+    expect(notice).toMatchObject({ text: "Something went wrong. Try again.", detail: "HTTP 500", action: "Try again" });
+    t.flow.heard({ type: "retry" });
+    await vi.waitFor(() => expect(t.calls).toEqual(["open"]));
+  });
+
+  it("words a rate limit itself: the daily sign-in limit and the hourly request limit, no raw detail", () => {
+    const signIn = setup({ kind: "error", message: "x", code: "sign-in-limit" }).flow.build(size, glyphs).notice;
+    expect(signIn).toMatchObject({
+      tone: "error",
+      text: "Too many sign-ins from this network today. Try again tomorrow. Your games and recovery-code sync keep working.",
+      action: "Try again",
+    });
+    expect(signIn?.detail ?? null).toBeNull();
+    const requests = setup({ kind: "error", message: "x", code: "request-limit" }).flow.build(size, glyphs).notice;
+    expect(requests).toMatchObject({ text: "Too many requests. Try again later.", action: "Try again" });
+  });
+
+  it("says offline and unavailable in one line, with Back to where the player came from", () => {
+    const t = setup({ kind: "offline" }, "Title");
+    expect(t.flow.build(size, glyphs).notice?.text).toMatch(/need a connection/);
+    t.flow.heard({ type: "back" });
+    expect(t.leave).toHaveBeenCalledWith("Title", {});
+  });
+
+  it("closes the question, then a rename, then the email step, before it leaves", () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES }, "Title");
+    t.store.st.confirmSignOut = true;
+    t.flow.cancel();
+    expect(t.store.st.confirmSignOut).toBe(false);
+    expect(t.leave).not.toHaveBeenCalled();
+    t.flow.cancel();
+    expect(t.leave).toHaveBeenCalledOnce();
+  });
+});

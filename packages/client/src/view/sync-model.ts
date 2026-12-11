@@ -136,7 +136,9 @@ export const unlinkBody = (): string => t("sync.unlinkBody");
  * first run.
  */
 export function syncStatusDisplay(linked: boolean, status: SyncStatus, now: number): string {
-  return linked && status.state === "off" ? t("sync.starting") : syncStatusText(status, now);
+  return linked && status.state === "off" && status.unrestoredCode === undefined
+    ? t("sync.starting")
+    : syncStatusText(status, now);
 }
 
 export const deleteTitle = (): string => t("sync.deleteTitle");
@@ -147,9 +149,12 @@ export function syncStatusText(status: SyncStatus, now: number): string {
   return statusLine(status, now);
 }
 
-/** A caution mark in words, never color alone: states a player should look at are prefixed. */
+/**
+ * A caution mark in words, never color alone: states a player should look at are prefixed, and so is a recovery code
+ * that could not be linked again.
+ */
 export function syncStatusNeedsAttention(status: SyncStatus): boolean {
-  return status.state === "error" || status.state === "offline";
+  return status.state === "error" || status.state === "offline" || status.unrestoredCode !== undefined;
 }
 
 function linkFailureText(failure: TransferFailure): string {
