@@ -34,6 +34,8 @@ import {
   createHandoverTrigger,
   handoverPhaseOf,
   promoteSuccessorRun,
+  checkSuccessorRun,
+  type HandoverCheck,
   refreshedHandover,
   type CampaignHandover,
   type HandoverRefusal,
@@ -321,6 +323,25 @@ function noteGuest(state: RoomState): void {
  * stored `campaign-between` row says where the steps stood (`campaignHandover().between`), and the Aftermath's driver numbers
  * its publishes above it.
  */
+/**
+ * Read-only: can this device host the campaign run bound to the room, judged against the room's relayed copy (docs/host-migration.md
+ * 2.14)? The controller calls it BEFORE it claims the host token / revokes the old host. Writes nothing. Null when the room is
+ * not bound to a campaign run (not a campaign room: nothing to judge, claim as usual).
+ */
+export async function campaignHostPreflight(state: RoomState = roomState()): Promise<HandoverCheck | null> {
+  const runId = state.settings?.campaign?.runId;
+  if (!runId) return null;
+  const service = campaignService();
+  return checkSuccessorRun(
+    {
+      load: (id) => service.load(id),
+      hydrate: (record) => hydrateCampaignRecord(record, loadedPacks()),
+      hostable: (record) => campaignRecordCanHost(record),
+    },
+    { runId, roomCopy: state.campaignCopy ?? lastGuest.copy },
+  );
+}
+
 async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusal | null> {
   const runId = state.settings?.campaign?.runId;
   if (!runId) return null;
@@ -370,6 +391,13 @@ const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: stri
     return record ? (record.online?.role === "copy" ? "copy" : "run") : "missing";
   },
   handOver: (state, last) => handOver(state, last),
+  checkOwnRun: async (state) => {
+    const runId = state.settings?.campaign?.runId;
+    const check = await campaignHostPreflight(state);
+    if (!runId || !check || check.ok) return null;
+    setHandover({ status: "refused", runId, reason: check.reason });
+    return check.reason;
+  },
   hosting: () => hostingRun > 0,
   now: () => Date.now(),
 });

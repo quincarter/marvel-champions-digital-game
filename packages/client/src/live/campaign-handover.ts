@@ -111,11 +111,21 @@ function parseCopy(copy: RoomCopy, runId: string): CampaignRecord | null {
   }
 }
 
-/**
- * The run the successor hosts, promoted. Never writes before it has decided: a refusal leaves the storage as it was, except
- * that the room's copy may already have been stored as this device's copy (an ordinary seat holder's copy, harmless).
- */
-export async function promoteSuccessorRun(deps: HandoverDeps, input: HandoverInput): Promise<HandoverRun> {
+type Plan =
+  | {
+      readonly ok: true;
+      readonly kind: "own-run" | "own-copy" | "room";
+      readonly own: CampaignRecord | null;
+      readonly roomRecord: CampaignRecord | null;
+      readonly stamp: CampaignStamp;
+    }
+  | { readonly ok: false; readonly reason: HandoverRefusal };
+
+/** Read-only: which run would be hosted and from where, judging a run the device already owns by the same lineage rules as a copy. */
+async function planSuccessorRun(
+  deps: Pick<HandoverDeps, "load" | "hydrate" | "hostable">,
+  input: HandoverInput,
+): Promise<Plan> {
   const { runId } = input;
   const own = await deps.load(runId);
   const ownStamp = own ? stampOfRecord(own) : null;
@@ -131,27 +141,68 @@ export async function promoteSuccessorRun(deps: HandoverDeps, input: HandoverInp
   ]);
   if (ranked.newest === null) return { ok: false, reason: "no-run" };
   // A line that is neither the newest nor an ancestor of it: nothing silently wins. (Both present and unrelated.)
+  // This holds for a run the device owns as much as for a copy (docs/host-migration.md 2.14).
   if (ranked.diverged.length > 0) return { ok: false, reason: "diverged" };
 
   if (ranked.newestIds.includes("own") && own && ownStamp) {
     // The device's own line is the newest (equal to the room's, or ahead of a copy that lagged).
-    if (own.online?.role !== "copy") {
-      // A run this device already writes: hosted as it is, and the rev counter continues from its own line.
-      return deps.hostable(own)
-        ? { ok: true, record: own, source: "own", promoted: false, stamp: ownStamp }
-        : { ok: false, reason: "mods" };
-    }
     if (!deps.hostable(own)) return { ok: false, reason: "mods" };
-    return promotedResult(deps, runId, "own");
+    return { ok: true, kind: own.online?.role === "copy" ? "own-copy" : "own-run", own, roomRecord, stamp: ownStamp };
   }
 
   // The room's copy is the newest. A run this device holds is never replaced by a copy.
   if (!roomRecord || !roomStamp) return { ok: false, reason: "no-run" };
   if (own && own.online?.role !== "copy") return { ok: false, reason: "own-run-behind" };
   if (!deps.hostable(deps.hydrate(roomRecord))) return { ok: false, reason: "mods" };
+  return { ok: true, kind: "room", own, roomRecord, stamp: roomStamp };
+}
+
+/** What `checkSuccessorRun` found: hostable (with the stamp it judged) or the refusal. */
+export type HandoverCheck =
+  | { readonly ok: true; readonly source: "own" | "room"; readonly stamp: CampaignStamp }
+  | { readonly ok: false; readonly reason: HandoverRefusal };
+
+/**
+ * Read-only preflight, safe to call BEFORE the room's old host is revoked (docs/host-migration.md 2.14): whether this device can
+ * host the run against the room's relayed copy. Writes nothing. It covers a run the device already owns: one behind the room
+ * (`own-run-behind`) or on another line (`diverged`) is refused. A run that is equal to or ahead of the room's is fine, which is
+ * also what an ordinary host reloading sees.
+ */
+export async function checkSuccessorRun(
+  deps: Pick<HandoverDeps, "load" | "hydrate" | "hostable">,
+  input: HandoverInput,
+): Promise<HandoverCheck> {
+  const plan = await planSuccessorRun(deps, input);
+  if (!plan.ok) return plan;
+  return { ok: true, source: plan.kind === "room" ? "room" : "own", stamp: plan.stamp };
+}
+
+const sameStamp = (a: CampaignStamp, b: CampaignStamp): boolean =>
+  a.branch === b.branch && a.rev === b.rev && a.writeId === b.writeId;
+
+/**
+ * The run the successor hosts, promoted. Never writes before it has decided: a refusal leaves the storage as it was, except
+ * that the room's copy may already have been stored as this device's copy (an ordinary seat holder's copy, harmless). The
+ * chosen stamp is checked again when the promotion or the binding commits; a row that moved on meanwhile is `changed`.
+ */
+export async function promoteSuccessorRun(deps: HandoverDeps, input: HandoverInput): Promise<HandoverRun> {
+  const { runId } = input;
+  const plan = await planSuccessorRun(deps, input);
+  if (!plan.ok) return plan;
+
+  if (plan.kind === "own-run" && plan.own) {
+    // A run this device already writes (and passed the lineage check): hosted as it is, rev counter continues from its own line.
+    const again = await deps.load(runId);
+    if (!again || !sameStamp(stampOfRecord(again), plan.stamp)) return { ok: false, reason: "changed" };
+    return { ok: true, record: again, source: "own", promoted: false, stamp: plan.stamp };
+  }
+  if (plan.kind === "own-copy") return promotedResult(deps, runId, "own", plan.stamp);
+
+  const { roomRecord } = plan;
+  if (!roomRecord) return { ok: false, reason: "no-run" };
   const mark: OnlineCopyMark = {
     role: "copy",
-    stamp: roomStamp,
+    stamp: plan.stamp,
     runId,
     receivedAt: deps.now(),
     ...(input.seatNumber === undefined ? {} : { seatNumber: input.seatNumber }),
@@ -163,16 +214,24 @@ export async function promoteSuccessorRun(deps: HandoverDeps, input: HandoverInp
   if (stored.status === "kept" && stored.reason !== "equal") {
     return { ok: false, reason: stored.reason === "diverged" ? "diverged" : "changed" };
   }
-  return promotedResult(deps, runId, "room");
+  return promotedResult(deps, runId, "room", plan.stamp);
 }
 
-async function promotedResult(deps: HandoverDeps, runId: string, source: "own" | "room"): Promise<HandoverRun> {
+async function promotedResult(
+  deps: HandoverDeps,
+  runId: string,
+  source: "own" | "room",
+  chosen: CampaignStamp,
+): Promise<HandoverRun> {
   const promoted = await deps.promote(runId);
   if (promoted.status === "cloud-run") return { ok: false, reason: "cloud-run" };
   if (promoted.status === "not-a-copy") {
     return { ok: false, reason: promoted.current && promoted.current.status !== "active" ? "not-active" : "changed" };
   }
-  return { ok: true, record: promoted.record, source, promoted: true, stamp: stampOfRecord(promoted.record) };
+  // The stamp judged is the stamp bound: a row that moved on between the decision and the commit is not hosted silently.
+  const stamp = stampOfRecord(promoted.record);
+  if (!sameStamp(stamp, chosen)) return { ok: false, reason: "changed" };
+  return { ok: true, record: promoted.record, source, promoted: true, stamp };
 }
 
 /** Where the between-scenarios steps stand for a hand-over: the room's stored row against the run the successor holds. */
@@ -235,6 +294,11 @@ export interface HandoverTriggerDeps<S extends HandoverRoomView> {
    * the refusal, or null when the run is promoted.
    */
   readonly handOver: (state: S, last: boolean) => Promise<HandoverRefusal | null>;
+  /**
+   * Judges a run this device already owns (stored row `run`) against the room's copy, read-only. A refusal is shown and the run
+   * is not hosted; null leaves it as it is (an ordinary host, a reload, or a successor whose own run is the newest).
+   */
+  readonly checkOwnRun?: (state: S) => Promise<HandoverRefusal | null>;
   /** True while this device is itself binding a run to the room (`hostCampaignRun`), which promotes its own copy. */
   readonly hosting: () => boolean;
   readonly now: () => number;
@@ -270,7 +334,12 @@ export function createHandoverTrigger<S extends HandoverRoomView>(deps: Handover
     try {
       if (deps.hosting()) return;
       const row = await deps.stored(runId);
-      if (row === "run" || deps.hosting()) return;
+      if (row === "run") {
+        if (deps.checkOwnRun && !deps.hosting()) await deps.checkOwnRun(state);
+        done = `${state.roomId}|${runId}`;
+        return;
+      }
+      if (deps.hosting()) return;
       let refusal = await deps.handOver(state, false);
       if (refusal === "changed") refusal = await deps.handOver(state, true);
       done = `${state.roomId}|${runId}`;

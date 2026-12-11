@@ -15,6 +15,7 @@ import {
 } from "../engine/campaign-storage.js";
 import {
   betweenResumeOf,
+  checkSuccessorRun,
   createHandoverTrigger,
   handoverPhaseOf,
   promoteSuccessorRun,
@@ -169,6 +170,42 @@ describe("the successor's run during a scenario", () => {
     expect(result).toMatchObject({ ok: true, source: "own", promoted: false });
   });
 
+  test("a run the device owns that diverged from the room's line is refused, and preflight agrees", async () => {
+    const own = hostRun(4, "zz");
+    const { deps } = rig({ load: async () => own });
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "diverged",
+    });
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "diverged",
+    });
+  });
+
+  test("preflight: an owned run behind the room is refused, an equal or newer one is hostable, nothing is written", async () => {
+    const { storage, deps } = rig({ load: async () => hostRun(2) });
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(6) })).toEqual({
+      ok: false,
+      reason: "own-run-behind",
+    });
+    expect(await storage.load(ID)).toBeNull();
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(2) })).toMatchObject({
+      ok: true,
+      source: "own",
+    });
+    expect(await checkSuccessorRun(deps, { runId: ID, roomCopy: null })).toMatchObject({ ok: true, source: "own" });
+  });
+
+  test("the chosen stamp is checked again at the commit: a run that moved on meanwhile is `changed`", async () => {
+    let calls = 0;
+    const { deps } = rig({ load: async () => hostRun(calls++ === 0 ? 5 : 6) });
+    expect(await promoteSuccessorRun(deps, { runId: ID, roomCopy: roomCopyOf(4) })).toEqual({
+      ok: false,
+      reason: "changed",
+    });
+  });
+
   test("a won copy is not promoted, and a copy kept against the cloud's run is refused", async () => {
     const won = rig();
     await won.storage.storeCopy({ ...hostRun(4), status: "won" }, copyMark(lineAt(4)));
@@ -237,7 +274,13 @@ describe("handover trigger (state-based)", () => {
     runId: "r1",
     ...over,
   });
-  function make(opts: { stored?: "copy" | "run" | "missing"; results?: (HandoverRefusal | null)[] } = {}) {
+  function make(
+    opts: {
+      stored?: "copy" | "run" | "missing";
+      results?: (HandoverRefusal | null)[];
+      checkOwnRun?: (state: View) => Promise<HandoverRefusal | null>;
+    } = {},
+  ) {
     let now = 0;
     let hosting = false;
     const results = [...(opts.results ?? [null])];
@@ -248,6 +291,7 @@ describe("handover trigger (state-based)", () => {
         calls.push({ roomId: state.roomId, last });
         return results.shift() ?? null;
       },
+      ...(opts.checkOwnRun ? { checkOwnRun: opts.checkOwnRun } : {}),
       hosting: () => hosting,
       now: () => now,
     });
@@ -280,11 +324,13 @@ describe("handover trigger (state-based)", () => {
     }
   });
 
-  test("a run this device already writes is left as it is", async () => {
-    const t = make({ stored: "run" });
+  test("a run this device already writes is not promoted, but its lineage is judged", async () => {
+    const checked: (string | null)[] = [];
+    const t = make({ stored: "run", checkOwnRun: async (s) => (checked.push(s.roomId), "own-run-behind") });
     t.trigger.observe(hostIn("A"));
     await t.trigger.idle();
     expect(t.calls).toHaveLength(0);
+    expect(checked).toEqual(["A"]);
   });
 
   test("a changed answer is retried once, then not asked again", async () => {
