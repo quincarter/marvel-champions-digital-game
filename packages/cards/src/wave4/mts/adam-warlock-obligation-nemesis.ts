@@ -12,7 +12,6 @@ import {
   eventPlayer,
   exhaust,
   exists,
-  firstPlayer,
   forcedResponse,
   identityOf,
   ifThen,
@@ -70,7 +69,7 @@ export const ADAM_WARLOCK_OBLIGATION_NEMESIS = defineAbilities({
     exhaust(identityOf(eventPlayer)),
     stun(identityOf(eventPlayer)),
   ),
-  "21068.boost": boost(revealCard(self, firstPlayer)),
+  "21068.boost": boost(revealCard(self)),
 
   // Zealot of Truth (21069) — Mystic (data). Threat cannot be removed from the Universal Church of Truth side
   // scheme. [star] Boost: Put Zealot of Truth into play engaged with you.
