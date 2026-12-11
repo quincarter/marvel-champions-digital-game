@@ -11,7 +11,7 @@ import type {
 import { t } from "../../i18n/translate.js";
 import { logLineWords } from "../../view/pause-log-window.js";
 import { groupPauseResults } from "../../view/pause-search.js";
-import { pauseRoomStops } from "./pause-room-host.js";
+import { pauseRoomStops } from "./pause-room.js";
 import { pauseFocusOrder } from "../../view/screen-focus.js";
 import { guideRowDetailOf, type GuideRowInfo } from "../../view/settings-rows.js";
 import type { SettingsSearchResult } from "../../view/settings-search.js";

@@ -2,19 +2,25 @@
  * Pause's Room section for the host (#884): the co-host picker and Hand over hosting, built from the room's state with the
  * rules and words of `view/host-handover-model.ts` (the same ones the lobby's settings use, so the two cannot disagree).
  * Pure: `RoomState` and what Pause remembers in, a `PauseRoomInput` out (null unless this device is the host of a room that
- * offers hand-over). Pause itself is a lazily loaded scene, so nothing offline reaches this file.
+ * offers hand-over). Single player and offline never load this file: Pause `import()`s it only once the room advertises `succession`
+ * (docs/host-migration.md section 0).
  */
 import type { PauseRoomInput, PauseRoomRowInput } from "../../components/pause/pause.types.js";
 import { t } from "../../i18n/translate.js";
 import type { RoomState } from "../../live/room-state.js";
+import { handOffHost, orderHosts } from "../../platform/room.js";
 import {
   canArrangeHosts,
+  coHostChange,
   type CoHostsSent,
+  HOST_SLOT,
   hostCandidates,
   hostSlotOf,
   presentOrder,
   shownCoHostOrder,
 } from "../../view/host-handover-model.js";
+
+export { pauseRoomStops } from "./pause-room.js";
 
 /** What Pause remembers between draws: the order just sent, and the player a hand-over is being confirmed for. */
 export interface PauseRoomHostState {
@@ -89,15 +95,33 @@ export function pauseRoomHostOf(room: RoomState, st: PauseRoomHostState, now: nu
   };
 }
 
-/** The stops the section draws, in order (the focus route's). */
-export function pauseRoomStops(input: PauseRoomInput): readonly string[] {
-  return [
-    ...input.coHosts.rows.map((row) => row.stop),
-    ...input.handOver.rows.map((row) => row.stop),
-    ...(input.handOver.confirm ? [input.handOver.confirm.yes.stop, input.handOver.confirm.cancel.stop] : []),
-  ];
-}
-
 /** The pieces of what the section shows that make Pause redraw when the room changes them (a string, for a cheap compare). */
 export const pauseRoomKey = (room: RoomState, st: PauseRoomHostState, now: number): string =>
   JSON.stringify(pauseRoomHostOf(room, st, now));
+
+/** A press in the Room section: a co-host toggled, a player picked for hand-over, or its confirm answered. Returns what Pause remembers next. */
+export function pauseRoomHostPress(
+  room: RoomState,
+  st: PauseRoomHostState,
+  id: string,
+  now: number,
+): PauseRoomHostState {
+  const [kind, seat] = id.split(/:(.*)/s);
+  if (kind === "cohost" && seat) {
+    const change = coHostChange(room, st.coHostsSent, seat, now);
+    if (!change) return { coHostsSent: st.coHostsSent, handOverTo: st.handOverTo };
+    orderHosts(HOST_SLOT, change.order);
+    return { coHostsSent: change.sent, handOverTo: st.handOverTo };
+  }
+  if (kind === "handover" && seat)
+    return {
+      coHostsSent: st.coHostsSent,
+      handOverTo: hostCandidates(room).some((who) => who.seat === seat) ? seat : null,
+    };
+  if (id === "handover-yes" && st.handOverTo !== null) {
+    handOffHost(HOST_SLOT, st.handOverTo);
+    return { coHostsSent: st.coHostsSent, handOverTo: null };
+  }
+  if (id === "handover-cancel") return { coHostsSent: st.coHostsSent, handOverTo: null };
+  return { coHostsSent: st.coHostsSent, handOverTo: st.handOverTo };
+}

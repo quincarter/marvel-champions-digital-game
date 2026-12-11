@@ -8,8 +8,8 @@ import { withLevel, type GuideLevel } from "../../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
-import { handOffHost, orderHosts, roomState } from "../../platform/room.js";
-import { coHostChange, type CoHostsSent, HOST_SLOT, hostCandidates } from "../../view/host-handover-model.js";
+import { roomState } from "../../platform/room.js";
+import type { CoHostsSent } from "../../view/host-handover-model.js";
 import { appSession } from "../../session.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
@@ -61,6 +61,8 @@ export class PauseActions {
   roomOpen = false;
   /** The player a hand-over is being confirmed for, while its confirm shows. */
   handOverTo: string | null = null;
+  /** The room-host module, loaded by the scene only for a room that offers hand-over (null in single player and offline). */
+  roomHost: typeof import("./pause-room-host.js") | null = null;
   /** The co-host order just sent, shown until the room answers. */
   coHostsSent: CoHostsSent | null = null;
   /** Phone: the rows under the Reference toggle are open. */
@@ -253,19 +255,11 @@ export class PauseActions {
 
   /** A press in the Room section: a co-host toggled, a player picked for hand-over, or its confirm answered. */
   #roomHost(id: string): void {
-    const room = roomState();
-    const [kind, seat] = id.split(/:(.*)/s);
-    if (kind === "cohost" && seat) {
-      const change = coHostChange(room, this.coHostsSent, seat, Date.now());
-      if (!change) return;
-      this.coHostsSent = change.sent;
-      orderHosts(HOST_SLOT, change.order);
-    } else if (kind === "handover" && seat) {
-      this.handOverTo = hostCandidates(room).some((who) => who.seat === seat) ? seat : null;
-    } else if (id === "handover-yes" && this.handOverTo !== null) {
-      handOffHost(HOST_SLOT, this.handOverTo);
-      this.handOverTo = null;
-    } else if (id === "handover-cancel") this.handOverTo = null;
+    // The section only shows once the module loaded, so a press finds it; without it there is nothing to answer.
+    const next = this.roomHost?.pauseRoomHostPress(roomState(), this, id, Date.now());
+    if (!next) return;
+    this.coHostsSent = next.coHostsSent;
+    this.handOverTo = next.handOverTo;
     this.#api.draw();
   }
 

@@ -18,8 +18,8 @@ const HOST_MIGRATION_MODULES = [
   "view/host-handover-model.ts",
 ];
 
-/** Boot entry, and the screens a player with no network reaches: Title, Setup and a local game's board. */
-const OFFLINE_ENTRIES = ["main.ts", "scenes/title.ts", "scenes/board.ts"];
+/** Boot entry, and the screens a player with no network reaches: Title, Setup and a local game's board and its Pause. */
+const OFFLINE_ENTRIES = ["main.ts", "scenes/title.ts", "scenes/board.ts", "scenes/pause.ts"];
 
 const STATIC_IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\s+from\s+)?["'](\.[^"']+)["']/gm;
 
