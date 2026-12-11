@@ -32,11 +32,22 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   },
   "sign-out-others": {},
   "sign-out-this": {},
+  "delete-account": {},
+  "delete-finish": {},
   confirm: {
     answer: oneOfAt<AccountEventDetail, "confirm", "answer">()(["cancel", "ok"]),
   },
   recovery: {
     replace: ["boolean"],
+  },
+  "profile-link": {
+    target: oneOfAt<AccountEventDetail, "profile-link", "target">()([
+      "stats",
+      "trophies",
+      "cloud-sync",
+      "save-data",
+      "past-games",
+    ]),
   },
   "recovery-show": {},
 });

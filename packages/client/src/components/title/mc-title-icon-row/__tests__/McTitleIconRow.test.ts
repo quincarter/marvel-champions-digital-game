@@ -47,4 +47,26 @@ describe("mc-title-icon-row", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector("mc-icon-button")).toBeNull();
   });
+
+  it("draws the profile button's person and its signed-in dot, and reports its press", async () => {
+    const el = document.createElement("mc-title-icon-row");
+    el.input = {
+      buttons: [
+        { key: "chrome:profile", icon: "person", name: "Perfil" },
+        { key: "chrome:report", icon: "bug", name: "Informar" },
+      ],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const profile = el.shadowRoot!.querySelector<HTMLElement>('[data-stop="chrome:profile"]')!;
+    expect(profile.getAttribute("icon")).toBe("person");
+    expect(profile.getAttribute("aria-label")).toBe("Perfil");
+    const seen: unknown[] = [];
+    el.addEventListener("mc-pressed", (e) => seen.push(e.detail.action));
+    profile.click();
+    expect(seen).toEqual(["chrome:profile"]);
+    el.input = { buttons: [{ key: "chrome:profile", icon: "person-on", name: "Perfil" }] };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-stop="chrome:profile"]')!.getAttribute("icon")).toBe("person-on");
+  });
 });

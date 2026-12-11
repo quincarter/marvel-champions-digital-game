@@ -129,6 +129,58 @@ describe("mc-account-page", () => {
     ]);
   });
 
+  it("puts Delete my account at the bottom, asks what goes, and answers the question", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const first = await mount({ kind: "signed-in", accountId: "x", devices });
+    press(first.el, "delete-account");
+    expect(first.seen).toEqual([{ type: "delete-account" }]);
+    expect(deep(first.el.shadowRoot!, "cancel")).toBeNull();
+    document.body.replaceChildren();
+    const { el, seen } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.confirmDelete = true));
+    expect(text(el)).toMatch(/Delete your account\?/);
+    expect(text(el)).toMatch(/cannot be undone/);
+    const prompt = el.shadowRoot!.querySelector("mc-confirm-prompt")!;
+    prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "ok" }, bubbles: true, composed: true }));
+    prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "cancel" }, bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "confirm", answer: "ok" },
+      { type: "confirm", answer: "cancel" },
+    ]);
+  });
+
+  it("disables Delete my account while an action is out", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const { el, seen } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.busy = true));
+    press(el, "delete-account");
+    expect(seen).toEqual([]);
+  });
+
+  it("offers Finish deleting for a deletion that did not finish, and disables it while busy", async () => {
+    const { el, seen } = await mount({ kind: "deleting", accountId: "x" });
+    expect(text(el)).toMatch(/started but did not finish/);
+    expect(deep(el.shadowRoot!, "delete-account")).toBeNull();
+    press(el, "delete-finish");
+    expect(seen).toEqual([{ type: "delete-finish" }]);
+    document.body.replaceChildren();
+    const busy = await mount({ kind: "deleting", accountId: "x" }, (st) => (st.busy = true));
+    expect(deep(busy.el.shadowRoot!, "delete-finish")).toHaveProperty("disabled", true);
+  });
+
+  it("draws the delete question in the destructive ink tone", async () => {
+    const devices = [{ id: "a", name: "Desk", platform: "windows", createdAt: 1, lastSeen: 2, current: true }] as const;
+    const { el } = await mount({ kind: "signed-in", accountId: "x", devices }, (st) => (st.confirmDelete = true));
+    expect(el.shadowRoot!.querySelector("mc-confirm-prompt")!.getAttribute("tone")).toBe("ink");
+  });
+
+  it("tells a deleted account once, over the ways in", async () => {
+    const { el } = await mount({ kind: "signed-out", deleted: true });
+    expect(text(el)).toMatch(/Your account was deleted/);
+    expect(deep(el.shadowRoot!, "google") ?? deep(el.shadowRoot!, "email")).not.toBeNull();
+    document.body.replaceChildren();
+    const plain = await mount({ kind: "signed-out" });
+    expect(text(plain.el)).not.toMatch(/was deleted/);
+  });
+
   it("goes Back from the bar", async () => {
     const { el, seen } = await mount({ kind: "unavailable" });
     el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(new CustomEvent("mc-press"));
@@ -191,5 +243,36 @@ describe("mc-account-page", () => {
       { type: "confirm", answer: "ok" },
       { type: "confirm", answer: "cancel" },
     ]);
+  });
+
+  it("shows Your profile with its five links in every state, accounts offered or not", async () => {
+    for (const kind of ["unavailable", "offline", "signed-out"] as const) {
+      const { el } = await mount({ kind });
+      expect(text(el)).toMatch(/Your profile/);
+      for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"])
+        expect(deep(el.shadowRoot!, `profile:${target}`), `${kind} ${target}`).not.toBeNull();
+    }
+    const { el } = await mount({ kind: "unavailable" });
+    expect(deep(el.shadowRoot!, "sign-in-google")).toBeNull();
+    expect(text(el)).toMatch(/aren't offered/);
+  });
+
+  it("relays a profile link press as profile-link with its target", async () => {
+    const { el, seen } = await mount({ kind: "signed-out" });
+    press(el, "profile:stats");
+    press(el, "profile:past-games");
+    expect(seen).toEqual([
+      { type: "profile-link", target: "stats" },
+      { type: "profile-link", target: "past-games" },
+    ]);
+  });
+
+  it("puts Your profile above Delete my account when signed in", async () => {
+    const { el } = await mount({ kind: "signed-in", accountId: "x", devices: [] });
+    const devices = el.shadowRoot!.querySelector("mc-account-devices")!;
+    expect(devices.querySelector("mc-account-profile-links")).not.toBeNull();
+    const slot = devices.shadowRoot!.querySelector("slot")!;
+    const danger = devices.shadowRoot!.querySelector(".danger-zone")!;
+    expect(slot.compareDocumentPosition(danger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

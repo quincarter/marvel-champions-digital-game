@@ -9,6 +9,7 @@
  *   holds no account data: the status and the devices are the controller's, read on every draw.
  */
 import type { AccountController, AccountStatus } from "./account.store.types.js";
+import { loadAccountSession } from "../../sync/account/account-session.js";
 import { RevisionStore } from "./revision-store.js";
 import { state } from "./signals.js";
 
@@ -29,6 +30,27 @@ export function setAccountController(next: AccountController | null): void {
 /** The controller, or null; a read inside a render is tracked. */
 export const accountController = (): AccountController | null => controller.get();
 
+/**
+ * Whether this device is signed in to an account, for the Title's profile button. Never loads Clerk or the account
+ * service:
+ * a running controller's status, or the session stored on this device (`mcsync.account`). A storage
+ * that can't be read is signed out.
+ */
+export function accountSignedIn(): boolean {
+  if (controller.get()?.status().kind === "signed-in") return true;
+  try {
+    return loadAccountSession(globalThis.localStorage) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether an account operation is running (the controller's, so it outlives any one visit to the page); a tracked read. */
+export function accountBusy(): boolean {
+  void changes.get();
+  return controller.get()?.busy() ?? false;
+}
+
 /** What the page draws: the controller's status, or `unavailable` when there is no controller. */
 export function accountStatus(): AccountStatus {
   void changes.get();
@@ -45,6 +67,8 @@ export class AccountState {
   renaming: { readonly id: string; name: string } | null = null;
   /** "Sign out of this device" was pressed: the "Sign out of this device?" question is up. */
   confirmSignOut = false;
+  /** "Delete my account" was pressed: the "Delete your account?" question is up. */
+  confirmDelete = false;
   /** "Show the code first" was pressed on the recovery-link question: the recovery code shows in the notice. */
   recoveryCode: string | null = null;
   /** An action is in flight: its buttons are inert until it answers. */

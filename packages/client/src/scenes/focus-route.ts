@@ -47,6 +47,7 @@ export const CHROME_LANGUAGE_STOP = "chrome:language";
  * route (#735).
  */
 export const CHROME_THEME_STOP = "chrome:theme";
+export const CHROME_PROFILE_STOP = "chrome:profile";
 
 const CHROME_STOPS: ReadonlySet<string> = new Set([
   CHROME_MUSIC_STOP,

@@ -12,6 +12,7 @@
  *   DELETE /auth/devices/:id   sign another device out (or this one) -> 204
  *   DELETE /auth/devices?others=1  sign every other device out, keeping this one -> { devices, currentDeviceId }
  *   DELETE /auth/session       sign this device out -> 204
+ *   DELETE /auth/account       delete the whole account -> AccountDeleted (200); retry after a 502, 500 or 409
  * All but the first carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
  * `/sync/<spaceId>...` for its account's own space, in place of a recovery-code token.
  */
@@ -78,6 +79,20 @@ export interface AccountSession {
   readonly currentDeviceId: string;
 }
 
+/**
+ * The answer to `DELETE /auth/account`: the sync space, the Clerk user (one Clerk no longer knew counts), the identity
+ * mappings and the account are gone, and so is every device session. The Worker deletes the Clerk user itself, so it
+ * needs CLERK_SECRET_KEY: without it the route answers 503 `delete-unavailable` and touches nothing.
+ *
+ * Once deletion has begun the account is `deleting`: a valid session of it answers 409 `deleting` on every route but
+ * this one (the client retries the delete, it does not sign out), a Clerk sign-in that resolves to it finishes the
+ * deletion and answers 410 `deleted` (or 409 `deleting` when a step failed, retryable), and an Account object alarm
+ * finishes an abandoned deletion on its own.
+ */
+export interface AccountDeleted {
+  readonly deleted: true;
+}
+
 export interface DeviceList {
   readonly devices: readonly AccountDevice[];
   readonly currentDeviceId: string;
@@ -89,7 +104,15 @@ export type AccountErrorReason =
       TransferErrorReason,
       "disabled" | "origin" | "bad-request" | "rate-limited" | "turnstile" | "not-found" | "server"
     >
-  | "unauthorized";
+  | "unauthorized"
+  /** 502: Clerk refused or failed the user deletion; nothing else was removed past the sync space, so retry. */
+  | "upstream"
+  /** 409: the account is being deleted; retry `DELETE /auth/account` (a sign-in finishes it too). */
+  | "deleting"
+  /** 410: the sign-in's account was being deleted and now is gone; sign in again for a fresh account. */
+  | "deleted"
+  /** 503: `DELETE /auth/account` needs CLERK_SECRET_KEY, which this Worker lacks. */
+  | "delete-unavailable";
 
 export interface AccountError {
   readonly reason: AccountErrorReason;

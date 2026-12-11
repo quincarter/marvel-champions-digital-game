@@ -6,8 +6,15 @@
  *            `kv`, and the data key and the space's bearer token (random) sealed under the Worker secret
  *            (see account-crypto.ts)
  *   `d:<id>` one device session: the SHA-256 of its token (never the token), platform, name, createdAt, lastSeen
+ *            `deleting` is set when the owner asks to delete the account (see `beginDelete`): from then on only the
+ *            delete route authenticates, and `finishDelete` clears the whole object
+ *   `deleted` the tombstone `finishDelete` leaves in place of everything else: `open` refuses the id for good, so a
+ *            sign-in that resolved the id before the deletion finished cannot make the account again. Account ids are
+ *            random and never reused, so it blocks nobody else. It is written before the other rows go and every
+ *            reader checks it first, so a deletion that fails part-way never leaves the old rows without it.
  * `AccountDirectoryLogic` is one sign-in identity (the object named by `clerk:<user id>`): one row, the account id it
- * points at, chosen by the first caller and then fixed.
+ * points at, chosen by the first caller and then fixed. Once the account is deleted the row becomes a `deleted`
+ * tombstone (see `forget`), written before the mapping goes and read before it.
  */
 
 import {
@@ -32,8 +39,20 @@ import {
   toHex,
   type SealedKey,
 } from "./account-crypto.js";
+import { deleteAllExcept } from "./storage-fence.js";
 import type { KeyValueStorage } from "./env.js";
 import { constantTimeEqual, hashProof } from "./room.js";
+
+/** A deletion that has begun is retried by an alarm this long after the last try, so an abandoned one finishes. */
+export const DELETE_RETRY_MS = 60 * 60 * 1000;
+
+/** What the Worker needs to remove the rest of a deleting account. */
+export interface DeletePlan {
+  readonly accountId: string;
+  readonly spaceId: string;
+  readonly spaceToken: string;
+  readonly identities: string[];
+}
 
 /** `lastSeen` is rewritten at most this often, so a busy sync writes no row for it. */
 export const LAST_SEEN_GRANULARITY_MS = 60 * 60 * 1000;
@@ -49,6 +68,8 @@ interface AccountMeta {
   readonly key: SealedKey;
   /** The account space's bearer token (random), sealed. */
   readonly spaceToken: SealedKey;
+  /** Set once deletion has begun; a deleting account answers every route but the delete ones as `deleting` (409). */
+  readonly deleting?: true;
 }
 
 interface Unlocked {
@@ -101,6 +122,15 @@ export class AccountLogic {
   }
 
   /**
+   * A deleting account always has its retry alarm. `beginDelete` sets the alarm before the mark, but a crash or a
+   * failed write between the two (or an alarm lost some other way) could still leave the mark alone: any route that
+   * sees the mark without an alarm sets one, so finishing the deletion never waits on the player coming back.
+   */
+  private async ensureDeleteAlarm(now: number): Promise<void> {
+    if ((await this.storage.getAlarm()) === null) await this.storage.setAlarm(now + DELETE_RETRY_MS);
+  }
+
+  /**
    * Opens the account's sealed values with the current secret, else the previous one (a rotation in progress). When
    * the previous secret, or an older key version, was needed, they are re-sealed under the current secret and version
    * (unless another request already re-sealed them). Null when neither secret opens them.
@@ -132,8 +162,18 @@ export class AccountLogic {
    * links the identity if it is new to the account, and returns a fresh device session. The oldest-seen device is
    * signed out once the account holds MAX_DEVICES_PER_ACCOUNT, and devices idle for DEVICE_IDLE_EXPIRY_MS are dropped.
    */
-  async open(accountId: string, identity: string, device: DeviceInfo, now: number): Promise<AccountSession | null> {
+  async open(
+    accountId: string,
+    identity: string,
+    device: DeviceInfo,
+    now: number,
+  ): Promise<AccountSession | "deleting" | "deleted" | null> {
+    if (await this.storage.get("deleted")) return "deleted";
     let meta = await this.storage.get<AccountMeta>("meta");
+    if (meta && meta.accountId === accountId && meta.deleting) {
+      await this.ensureDeleteAlarm(now);
+      return "deleting";
+    }
     if (meta && meta.accountId !== accountId) return null;
     let unlocked: Unlocked | null = null;
     if (!meta) {
@@ -150,6 +190,8 @@ export class AccountLogic {
         key: await sealDataKey(this.secret, accountId, dataKey),
         spaceToken: await sealSpaceToken(this.secret, accountId, spaceToken),
       };
+      // A deletion may have finished, or begun clearing, during the awaits above.
+      if (await this.storage.get("deleted")) return "deleted";
       meta = await this.storage.get<AccountMeta>("meta");
       if (!meta) {
         await this.storage.put("meta", created);
@@ -159,14 +201,6 @@ export class AccountLogic {
     }
     unlocked ??= await this.unlock(accountId, meta);
     if (!unlocked) return null;
-    meta = unlocked.meta;
-    if (!meta.identities.includes(identity)) {
-      // Re-read at the write, so two sign-ins linking different identities both land.
-      meta =
-        (await this.updateMeta((current) =>
-          current.identities.includes(identity) ? null : { ...current, identities: [...current.identities, identity] },
-        )) ?? meta;
-    }
     const dataKey = unlocked.dataKey;
 
     const id = toHex(crypto.getRandomValues(new Uint8Array(8)));
@@ -180,6 +214,26 @@ export class AccountLogic {
       createdAt: now,
       lastSeen: now,
     };
+    // That was the last crypto await. The crypto above can let a deletion begin (`beginDelete` marks `deleting`) or
+    // finish, so re-check both here: from this read to the session write below there are only storage awaits, which
+    // a Durable Object's input gate never interleaves with another request, so `beginDelete`'s mark lands either
+    // before this check (refused) or after the session is written (and the deletion removes it with the rest). A
+    // sign-in mid-deletion therefore never signs a device out, the deleting device included.
+    const [tombstone, current] = await Promise.all([
+      this.storage.get("deleted"),
+      this.storage.get<AccountMeta>("meta"),
+    ]);
+    if (tombstone || !current) return "deleted";
+    if (current.deleting) {
+      await this.ensureDeleteAlarm(now);
+      return "deleting";
+    }
+    meta = current;
+    if (!meta.identities.includes(identity)) {
+      // Linked from what is stored now, so two sign-ins linking different identities both land.
+      meta = { ...meta, identities: [...meta.identities, identity] };
+      await this.storage.put("meta", meta);
+    }
     const all = await this.devices();
     const expired = all.filter((d) => now - d.lastSeen >= DEVICE_IDLE_EXPIRY_MS);
     if (expired.length > 0) await this.storage.delete(expired.map((d) => `d:${d.id}`));
@@ -200,19 +254,27 @@ export class AccountLogic {
     };
   }
 
-  /** The session's account meta and device row, or null (wrong, unknown, signed-out or idle token). */
+  /**
+   * The session's account meta and device row, or null (wrong, unknown, signed-out or idle token). A valid session of
+   * a deleting account is "deleting" (not null) unless `allowDeleting`: it is still its owner, who must be told.
+   */
   private async authenticate(
     accountId: string,
     token: string,
     now: number,
-  ): Promise<{ meta: AccountMeta; device: DeviceRow } | null> {
+    allowDeleting = false,
+  ): Promise<{ meta: AccountMeta; device: DeviceRow } | "deleting" | null> {
     const parsed = parseSessionToken(token);
     if (!parsed || parsed.accountId !== accountId) return null;
     const hash = await hashProof(token);
-    const [meta, device] = await Promise.all([
+    const [tombstone, meta, device] = await Promise.all([
+      this.storage.get("deleted"),
       this.storage.get<AccountMeta>("meta"),
       this.storage.get<DeviceRow>(`d:${parsed.deviceId}`),
     ]);
+    // A deletion that failed part-way leaves the tombstone beside old rows: only the delete routes (which finish it)
+    // still see them.
+    if (tombstone && !allowDeleting) return null;
     if (!meta || meta.accountId !== accountId || !device) return null;
     if (!constantTimeEqual(hash, device.hash)) return null;
     // Idle past DEVICE_IDLE_EXPIRY_MS since `lastSeen`: signed out, and the row goes.
@@ -220,12 +282,16 @@ export class AccountLogic {
       await this.storage.delete(`d:${device.id}`);
       return null;
     }
+    if (meta.deleting) {
+      await this.ensureDeleteAlarm(now);
+      if (!allowDeleting) return "deleting";
+    }
     return { meta, device };
   }
 
-  async list(accountId: string, token: string, now: number): Promise<DeviceList | null> {
+  async list(accountId: string, token: string, now: number): Promise<DeviceList | null | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
-    if (!auth) return null;
+    if (!auth || auth === "deleting") return auth;
     return { devices: (await this.devices()).map(toDevice), currentDeviceId: auth.device.id };
   }
 
@@ -236,9 +302,9 @@ export class AccountLogic {
     deviceId: string,
     name: string,
     now: number,
-  ): Promise<DeviceList | null | "missing"> {
+  ): Promise<DeviceList | null | "missing" | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
-    if (!auth) return null;
+    if (!auth || auth === "deleting") return auth;
     const target = await this.storage.get<DeviceRow>(`d:${deviceId}`);
     if (!target) return "missing";
     await this.storage.put(`d:${deviceId}`, { ...target, name });
@@ -246,16 +312,16 @@ export class AccountLogic {
   }
 
   /** Signs a device out (this one or another); its token stops working at once. */
-  async revoke(accountId: string, token: string, deviceId: string, now: number): Promise<boolean | null> {
+  async revoke(accountId: string, token: string, deviceId: string, now: number): Promise<boolean | null | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
-    if (!auth) return null;
+    if (!auth || auth === "deleting") return auth;
     return (await this.storage.delete(`d:${deviceId}`)) === true;
   }
 
   /** Signs every device but this one out. */
-  async revokeOthers(accountId: string, token: string, now: number): Promise<DeviceList | null> {
+  async revokeOthers(accountId: string, token: string, now: number): Promise<DeviceList | null | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
-    if (!auth) return null;
+    if (!auth || auth === "deleting") return auth;
     const others = (await this.devices()).filter((d) => d.id !== auth.device.id);
     if (others.length > 0) await this.storage.delete(others.map((d) => `d:${d.id}`));
     return { devices: [toDevice(auth.device)], currentDeviceId: auth.device.id };
@@ -266,13 +332,87 @@ export class AccountLogic {
    * space; null otherwise (the caller cannot tell a wrong space from a signed-out session). Touches `lastSeen` at most
    * once an hour.
    */
-  async authorizeSpace(accountId: string, token: string, spaceId: string, now: number): Promise<string | null> {
+  async authorizeSpace(
+    accountId: string,
+    token: string,
+    spaceId: string,
+    now: number,
+  ): Promise<string | null | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
+    if (auth === "deleting") return auth;
     if (!auth || auth.meta.spaceId !== spaceId) return null;
     if (now - auth.device.lastSeen >= LAST_SEEN_GRANULARITY_MS) {
       await this.storage.put(`d:${auth.device.id}`, { ...auth.device, lastSeen: now });
     }
     return (await this.unlock(accountId, auth.meta))?.spaceToken ?? null;
+  }
+
+  /**
+   * Step one of deleting the account: marks it `deleting` (so no other route works and no device can sync or sign in)
+   * and returns what the Worker needs to remove the rest: the space id with its bearer token and the linked identities.
+   * Safe to call again after a crash or a failed step: the devices are still there, so the same session authenticates.
+   * Null when the session is bad.
+   */
+  async beginDelete(accountId: string, token: string, now: number): Promise<DeletePlan | null> {
+    const auth = await this.authenticate(accountId, token, now, true);
+    if (!auth || auth === "deleting") return null;
+    const unlocked = await this.unlock(accountId, auth.meta);
+    if (!unlocked) return null;
+    // If nothing finishes the deletion (a lost answer, a crash, a Clerk outage, the player gone), this alarm does. It
+    // is set before the mark, so a crash or failed write between the two leaves at worst an alarm on an account that
+    // is not deleting, which `alarm()` ignores (`resumeDelete` is null), never a mark with no alarm.
+    await this.storage.setAlarm(now + DELETE_RETRY_MS);
+    const marked = await this.updateMeta((current) => (current.deleting ? null : { ...current, deleting: true }));
+    const meta = marked ?? unlocked.meta;
+    return { accountId, spaceId: meta.spaceId, spaceToken: unlocked.spaceToken, identities: meta.identities };
+  }
+
+  /**
+   * The same plan without a session, for the two callers that already proved who is asking: a Clerk sign-in that
+   * resolved to this account, and the account's own alarm. Null unless deletion has begun (it never starts one).
+   */
+  async resumeDelete(accountId: string | null): Promise<DeletePlan | null> {
+    const meta = await this.storage.get<AccountMeta>("meta");
+    if (!meta || (accountId !== null && meta.accountId !== accountId) || !meta.deleting) return null;
+    const unlocked = await this.unlock(meta.accountId, meta);
+    if (!unlocked) return null;
+    return {
+      accountId: meta.accountId,
+      spaceId: unlocked.meta.spaceId,
+      spaceToken: unlocked.spaceToken,
+      identities: unlocked.meta.identities,
+    };
+  }
+
+  /**
+   * The last step: removes every row (devices, sealed keys, meta). Only a session of an account that is `deleting`
+   * may do it, so it cannot be skipped past `beginDelete`. False when the session is bad or deletion never began
+   * (which also is what a second, concurrent delete sees after the first one finished: the caller counts that as done).
+   */
+  async finishDelete(accountId: string, token: string, now: number): Promise<boolean> {
+    const auth = await this.authenticate(accountId, token, now, true);
+    if (!auth || auth === "deleting" || !auth.meta.deleting) return false;
+    await this.clear();
+    return true;
+  }
+
+  /** `finishDelete` for `resumeDelete`'s callers: false when the account is not deleting (or already gone). */
+  async completeDelete(accountId: string | null): Promise<boolean> {
+    const meta = await this.storage.get<AccountMeta>("meta");
+    if (!meta || (accountId !== null && meta.accountId !== accountId) || !meta.deleting) return false;
+    await this.clear();
+    return true;
+  }
+
+  /**
+   * Leaves only the `deleted` tombstone, so the id can never be signed in to again. The tombstone goes in first: if a
+   * later step fails, every reader already refuses the account, and the alarm (still set until the end) or another
+   * delete call finishes the job.
+   */
+  private async clear(): Promise<void> {
+    await this.storage.put("deleted", true);
+    await deleteAllExcept(this.storage, "deleted");
+    await this.storage.deleteAlarm();
   }
 
   /** Test and diagnostics: the account's meta with the key left sealed. */
@@ -285,11 +425,30 @@ export class AccountLogic {
 export class AccountDirectoryLogic {
   constructor(private readonly storage: KeyValueStorage) {}
 
-  /** The account this identity points at; the first caller's `candidate` becomes it, and every later call gets the same. */
-  async resolve(candidate: string): Promise<string> {
+  /**
+   * The account this identity points at; the first caller's `candidate` becomes it, and every later call gets the same.
+   * `"deleted"` once the identity's account was deleted.
+   */
+  async resolve(candidate: string): Promise<string | "deleted"> {
+    // The tombstone first: a `forget` that failed after writing it may have left the old mapping.
+    if (await this.storage.get("deleted")) return "deleted";
     const existing = await this.storage.get<string>("account");
     if (existing) return existing;
     await this.storage.put("account", candidate);
     return candidate;
+  }
+
+  /**
+   * Replaces the mapping with a `deleted` tombstone, for good. Deletion only gets here once Clerk has confirmed the
+   * user is gone (deleted, or 404), and Clerk never reuses a user id, so no real sign-in can come from this identity
+   * again; the tombstone stops a Clerk token issued before the deletion from mapping it to a new account. A player who
+   * signs up again gets a new Clerk user id and so a new identity. A mapping to another account is left alone.
+   */
+  async forget(accountId: string): Promise<void> {
+    const existing = await this.storage.get<string>("account");
+    if (existing && existing !== accountId) return;
+    // Tombstone first, then the mapping: there is no moment with neither, and a retry finds the same mapping.
+    await this.storage.put("deleted", { accountId });
+    await this.storage.delete("account");
   }
 }

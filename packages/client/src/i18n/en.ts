@@ -4136,6 +4136,7 @@ export const en = {
   "title.icon.language": "Card language",
   "title.icon.music": "Music",
   "title.icon.report": "Report an issue",
+  "title.icon.profile": "Profile",
   "title.icon.store": "Mod Store",
   "title.icon.discord": "Discord",
   // Inspect (scenes/inspect.ts, components/inspect)
@@ -4489,6 +4490,8 @@ export const en = {
   "sync.account": "Account",
   "account.title": "Account",
   "account.back": "Back",
+  "account.profile.heading": "Your profile",
+  "account.profile.cloudSync": "Cloud sync",
   "account.optional": "An account is optional. Your recovery code keeps working, with or without one.",
   "account.unavailable": "Accounts aren't offered in this version. Your recovery code still works.",
   "account.offline":
@@ -4545,6 +4548,20 @@ export const en = {
   "account.fail.incomplete": "Sign-in did not finish. Try again.",
   "account.fail.storage": "This browser can't keep the sign-in (its storage is blocked), so nothing was signed in.",
   "account.fail.key": "This device could not use your account's key, so nothing was signed in.",
+  "account.devices.delete": "Delete my account",
+  "account.delete.title": "Delete your account?",
+  "account.delete.body":
+    "This deletes your account, its devices and its synced saves in the cloud. The saves on this device stay on it. This cannot be undone.",
+  "account.delete.confirm": "Delete account",
+  "account.deleted": "Your account was deleted. The saves on this device stay on it.",
+  "account.fail.delete":
+    "Deleting your account started but did not finish, so some of it may already be gone. Try again to finish it.",
+  "account.fail.deleteUnavailable": "Deleting accounts isn't available right now. Nothing was changed.",
+  "account.fail.signInDeleting": "This account's deletion is still finishing. Try again later.",
+  "account.deleting.text":
+    "Deleting your account started but did not finish. Finish deleting it to remove the rest. The saves on this device stay on it.",
+  "account.deleting.finish": "Finish deleting",
+  "account.fail.deleteOffline": "Deleting your account needs a connection. Nothing was changed.",
   "account.fail.syncBusy": "Device sync is busy in another tab, so the sign-in wasn't kept. Try again.",
   "account.fail.noTabLocks": "This browser can't keep sync safe across tabs; update it to use an account.",
   "account.fail.syncChanged": "Sync changed in another tab. Try again.",

@@ -273,7 +273,10 @@ describe("AppRouter cold start", () => {
 
   it("a normal cold start never reads as a provider's return", () => {
     expect(new AppRouter(envAt("/?game=zz")).takeColdStart()).toBeNull();
-    expect(new AppRouter(envAt("/account")).takeColdStart()).toBeNull();
+  });
+
+  it("opens Account for a direct load of /account, marker or not", () => {
+    expect(new AppRouter(envAt("/account")).takeColdStart()?.scene).toBe(SCENES.account);
   });
 
   it("opens Title for an unknown path, or one that needs hand-off data, and rewrites the address when it lands", () => {

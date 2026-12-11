@@ -122,6 +122,9 @@ describe("failures", () => {
     expect(await failure(json(503, { reason: "disabled", error: "off" }))).toBe("unavailable");
     expect(await failure(json(403, { reason: "origin", error: "no" }))).toBe("unavailable");
     expect(await failure(json(500, { reason: "server", error: "oops" }))).toBe("unavailable");
+    // A 409 `deleting` (the account's deletion started, #1159) pauses sync quietly: it retries with backoff and never
+    // clears the session (only a 401 on the account routes does that).
+    expect(await failure(json(409, { reason: "deleting", error: "unfinished" }))).toBe("unavailable");
   });
 
   test("rate-limited and blocked carry Retry-After when the service sends it", async () => {

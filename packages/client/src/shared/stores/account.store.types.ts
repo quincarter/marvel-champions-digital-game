@@ -40,6 +40,14 @@ export type AccountErrorCode =
   | "storage-blocked"
   /** The account's data key could not be used (damaged, or no WebCrypto). */
   | "key-damaged"
+  /** "Delete my account" failed after the service started it (502 or 500): it needs finishing. */
+  | "delete-failed"
+  /** The service can't delete the sign-in right now (503): nothing was touched. */
+  | "delete-unavailable"
+  /** Sign-in answered 409 `deleting`: the account's deletion is still finishing. */
+  | "sign-in-deleting"
+  /** "Delete my account" needs the network. */
+  | "delete-offline"
   /** Device sync's lock was held by another tab, so the sign-in was not kept; trying again can work. */
   | "sync-busy"
   /** This browser has no Web Locks, so device sync can't keep tabs apart and no account can be linked. */
@@ -52,7 +60,13 @@ export type AccountStatus =
   | { readonly kind: "unavailable" }
   /** No network: the page says so; nothing else changes. */
   | { readonly kind: "offline" }
-  | { readonly kind: "signed-out" }
+  /** `deleted`: the account was just deleted from this page (a one-time notice; the next visit forgets it). */
+  | { readonly kind: "signed-out"; readonly deleted?: true }
+  /**
+   * The account's deletion started on the service and did not finish (a 409 `deleting` from any account route, or a failed
+   * delete). The device session is kept; the page offers "Finish deleting" (`deleteAccount()` again), and sync stays off.
+   */
+  | { readonly kind: "deleting"; readonly accountId: string }
   /** A sign-in is under way (a provider's page is open, or a code was sent). */
   | { readonly kind: "signing-in"; readonly method: SignInMethod; readonly emailSentTo?: string }
   | {
@@ -72,6 +86,11 @@ export type AccountStatus =
 export interface AccountController {
   /** Read on every draw (a signal underneath). */
   status(): AccountStatus;
+  /**
+   * True while an operation (sign-in, sign-out, deletion, a device change) runs. It belongs to the service, so a page
+   * opened again mid-operation sees it too; the service refuses a second operation while one runs.
+   */
+  busy(): boolean;
   /**
    * Called every time the page opens, and by Try again: puts a failed or offline page back to the ways in (or the
    * devices), reads a signed-in device's list, and finishes a provider's return. It never loads the sign-in SDK for a
@@ -95,4 +114,10 @@ export interface AccountController {
   signOutDevice(id: string): Promise<void>;
   signOutOthers(): Promise<void>;
   refreshDevices(): Promise<void>;
+  /**
+   * Deletes the account, its devices and its synced saves in the cloud (asked first by the page). On success this device
+   * signs out, keeps its own saves and the status is `signed-out` with `deleted`; a failure is an `error` (503: nothing
+   * changed; 502 or 500: the deletion started and needs another try), and a 409 `deleting` is the `deleting` status.
+   */
+  deleteAccount(): Promise<void>;
 }
