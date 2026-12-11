@@ -44,7 +44,12 @@ export class McPackLink extends ModStorePress implements McPackLinkProps {
     if (!link) return nothing;
     return html`<div class="picture">
         <mc-picture-tile
-          .picture=${{ src: link.src, missing: link.letter, ...(link.retry ? { retry: link.retry } : {}) }}
+          .picture=${{
+            src: link.src,
+            missing: link.letter,
+            ...(link.fit === "cover" ? { cover: { x: 0.5, y: 0.3 } } : {}),
+            ...(link.retry ? { retry: link.retry } : {}),
+          }}
           .frame=${0}
         ></mc-picture-tile>
       </div>

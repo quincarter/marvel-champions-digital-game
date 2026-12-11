@@ -146,10 +146,14 @@ describe("browseModelOf", () => {
     expect(model.caption.heading).toBe("Beta");
   });
 
-  it("links to the game's Discord, and to the shared Drive folder only once it has an address", () => {
-    expect(browseModelOf(input()).more?.links.map((link) => link.id)).toEqual(["discord"]);
-    const withDrive = browseModelOf(input({ driveUrl: "https://drive.example/folder" }));
-    expect(withDrive.more?.links.map((link) => link.id)).toEqual(["discord", "drive"]);
+  it("shows each footer link only once it has an address, and no footer row while neither does", () => {
+    expect(browseModelOf(input({ driveUrl: "", discordUrl: "" })).more).toBeNull();
+    const discordOnly = browseModelOf(input({ driveUrl: "", discordUrl: "https://discord.example/fans" }));
+    expect(discordOnly.more?.links.map((link) => link.id)).toEqual(["discord"]);
+    const driveOnly = browseModelOf(input({ driveUrl: "https://drive.example/folder", discordUrl: "" }));
+    expect(driveOnly.more?.links.map((link) => link.id)).toEqual(["drive"]);
+    const both = browseModelOf(input({ driveUrl: "https://drive.example/folder", discordUrl: "https://d.example" }));
+    expect(both.more?.links.map((link) => link.id)).toEqual(["discord", "drive"]);
   });
 
   it("folds a phone's finders behind the magnifier until it is pressed or a search narrows the list", () => {

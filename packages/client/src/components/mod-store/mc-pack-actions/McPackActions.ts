@@ -1,10 +1,12 @@
-import { html, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
+import "../mc-pack-gear/mc-pack-gear.js";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { McPackActionsStyles } from "./mc-pack-actions.styles.js";
 import type { McPackActionsProps } from "./mc-pack-actions.types.js";
 import type { PackAction } from "../../../view/mod-store-model.js";
+import type { PackGearModel } from "./mc-pack-actions.types.js";
 import type { ModStoreSize } from "../shared/mod-store-size.types.js";
 
 /**
@@ -14,8 +16,10 @@ import type { ModStoreSize } from "../shared/mod-store-size.types.js";
  * id (Remove and its confirmation are different actions, so one never lends its element to the other), and a press is
  * resolved against the current list.
  *
+ * A pack that has settings also gets the gear (`mc-pack-gear`) after the buttons, at the end of the row.
+ *
  * @element mc-pack-actions
- * @fires mc-mod-store - `{ type: "pack-action", action }`.
+ * @fires mc-mod-store - `{ type: "pack-action", action }`, and `{ type: "mod-settings", pack }` from the gear.
  */
 export class McPackActions extends ModStoreElement implements McPackActionsProps {
   static override styles = [ThemeStyles, McPackActionsStyles];
@@ -23,15 +27,18 @@ export class McPackActions extends ModStoreElement implements McPackActionsProps
   static override properties: PropertyDeclarations = {
     size: { type: String, reflect: true },
     actions: { attribute: false },
+    gear: { attribute: false },
   };
 
   declare size: ModStoreSize;
   declare actions: readonly PackAction[];
+  declare gear: PackGearModel | null;
 
   constructor() {
     super();
     this.size = "wide";
     this.actions = [];
+    this.gear = null;
   }
 
   protected override updated(): void {
@@ -57,6 +64,6 @@ export class McPackActions extends ModStoreElement implements McPackActionsProps
           .reason=${action.reason ?? ""}
           @mc-press=${() => this.#pressed(action.id)}
         ></mc-button>`,
-    )}`;
+    )}${this.gear ? html`<mc-pack-gear .pack=${this.gear.pack} .label=${this.gear.label}></mc-pack-gear>` : nothing}`;
   }
 }

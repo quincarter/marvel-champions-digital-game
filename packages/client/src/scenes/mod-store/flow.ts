@@ -14,7 +14,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ModStoreEventDetail } from "../../components/mod-store/shared/mod-store-events.types.js";
 import type { BulkActionId } from "../../view/mod-store-update-all.js";
 import { openExternal } from "../../platform/platform.js";
-import { FAN_PACKS_DRIVE_URL, GAME_DISCORD_URL } from "../../site/site-urls.js";
+import { FAN_CONTENT_DISCORD_URL, FAN_PACKS_DRIVE_URL } from "../../site/site-urls.js";
 import { modNoticeSeen, rememberModNoticeSeen } from "../../platform/mod-notice-seen.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { ModStoreStore } from "../../shared/stores/mod-store.store.js";
@@ -29,7 +29,9 @@ import { SCENES } from "../keys.js";
 import type { InspectData } from "../inspect.js";
 import type { ModStoreSceneData } from "../mod-store.js";
 import { openReportIssue } from "../report-button.js";
+import { applyModSetting } from "../extras/mod-setting.js";
 import { hoverKeyOf } from "./detail.js";
+import { gearOf } from "./settings-sheet.js";
 import { buildModStorePage, type ModStorePageBuild } from "./page-model.js";
 import { preloadPortraits } from "./notice-portraits.js";
 import type { StorePictures } from "./pictures.js";
@@ -133,6 +135,7 @@ export class ModStoreFlow {
       size,
       ctl: st.ctl,
       noticeOpen: st.notice !== null,
+      settingsPack: st.settings,
       glyphs,
       pictures: this.#deps.pictures,
     });
@@ -148,7 +151,8 @@ export class ModStoreFlow {
     const ctl = st.ctl;
     switch (detail.type) {
       case "back":
-        return ctl.back();
+        // Back or Escape under the settings sheet closes the sheet, not the page behind it.
+        return st.settings ? this.closeSettings() : ctl.back();
       case "about":
         return this.showNotice();
       case "tab": {
@@ -185,8 +189,8 @@ export class ModStoreFlow {
       case "open-pack":
         return ctl.openPack(detail.id);
       case "link": {
-        // The Drive link is only on the page while the folder has an address; a press with none opens nothing.
-        const url = detail.id === "discord" ? GAME_DISCORD_URL : FAN_PACKS_DRIVE_URL;
+        // A link is only on the page while it has an address; a press with none opens nothing.
+        const url = detail.id === "discord" ? FAN_CONTENT_DISCORD_URL : FAN_PACKS_DRIVE_URL;
         if (url) openExternal(url);
         return;
       }
@@ -207,6 +211,16 @@ export class ModStoreFlow {
         if (card) this.inspectCard(card);
         return;
       }
+      case "mod-settings":
+        return this.openSettings(detail.pack);
+      case "mod-settings-close":
+        return this.closeSettings();
+      case "mod-setting":
+        // Only while the sheet is open, for the pack it is open on; saved as the Extras tab saves it.
+        if (st.settings === detail.pack && applyModSetting(detail.pack, detail.setting, detail.value)) {
+          this.#deps.store.changed();
+        }
+        return;
       case "notice":
         return this.answer(detail.answer);
     }
@@ -240,15 +254,16 @@ export class ModStoreFlow {
     if (value !== ctl.filter.text) ctl.setFilter({ ...ctl.filter, text: value });
   }
 
-  /** B or Escape: the heads-up answers as Back, else Back from a pack's page to the list, else the store is left. */
+  /** B or Escape: the heads-up answers as Back, else the settings sheet closes, else Back from a pack's page, else leaves. */
   cancel(): void {
     if (this.#st.notice) this.answer("close");
+    else if (this.#st.settings) this.closeSettings();
     else this.#st.ctl.back();
   }
 
-  /** LB / RB step the tabs (none under the heads-up, nor on a pack's page). */
+  /** LB / RB step the tabs (none under the heads-up or the settings sheet, nor on a pack's page). */
   stepTab(direction: 1 | -1): void {
-    if (this.#st.notice) return;
+    if (this.#st.notice || this.#st.settings) return;
     this.#st.ctl.stepTab(direction);
   }
 
@@ -259,12 +274,38 @@ export class ModStoreFlow {
     this.#deps.host.leave(this.#returnTo);
   }
 
+  // ---- A mod's settings (the gear on its page) ---------------------------------------------------------------------
+
+  /** Whether a mod's settings sheet is up. */
+  get settingsOpen(): boolean {
+    return this.#st.settings !== null;
+  }
+
+  /** The gear: the open pack's settings show over its page, and the focus goes in once they have drawn. */
+  openSettings(packId: string): void {
+    const st = this.#st;
+    if (st.settings || st.notice || st.ctl.packId !== packId || !gearOf(packId)) return;
+    st.settings = packId;
+    this.#deps.store.changed();
+    this.#focusAfterDraw("settings-close");
+  }
+
+  /** Close, Back or B: the sheet goes and the focus returns to the gear that opened it. */
+  closeSettings(): void {
+    const st = this.#st;
+    if (!st.settings) return;
+    st.settings = null;
+    this.#deps.store.changed();
+    this.#focusAfterDraw("gear");
+  }
+
   // ---- The heads-up about mods ----------------------------------------------------------------------------------
 
   /** Deadpool and Spider-Man's heads-up, over the store; `onClose` carries on with what it held back. */
   showNotice(onClose?: () => void): void {
     const st = this.#st;
-    if (st.notice) return;
+    // One overlay at a time: the heads-up waits for the settings sheet to close.
+    if (st.notice || st.settings) return;
     st.notice = { onClose };
     this.#deps.store.changed();
     // Got it takes the focus once the heads-up has drawn.

@@ -50,6 +50,7 @@ const model = (over: Partial<ModStorePageModel> = {}): ModStorePageModel => ({
   },
   browse: browse(),
   detail: null,
+  settings: null,
   notice: null,
   ...over,
 });
@@ -124,6 +125,7 @@ describe("mc-mod-store-page", () => {
           links: null,
           status: { kind: "none" },
           actions: [],
+          gear: null,
           gallery: null,
         },
         notice: {

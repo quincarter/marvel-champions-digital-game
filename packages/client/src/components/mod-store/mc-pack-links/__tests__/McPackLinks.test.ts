@@ -10,11 +10,14 @@ const links = {
     {
       label: "Requires",
       links: [
-        { id: "a", name: "Pack A", src: null, letter: "P", openable: true },
-        { id: "gone", name: "gone", src: null, letter: "G", openable: false },
+        { id: "a", name: "Pack A", src: null, fit: "contain", letter: "P", openable: true },
+        { id: "gone", name: "gone", src: null, fit: "contain", letter: "G", openable: false },
       ],
     },
-    { label: "Includes", links: [{ id: "b", name: "Pack B", src: "blob:b", letter: "P", openable: true }] },
+    {
+      label: "Includes",
+      links: [{ id: "b", name: "Pack B", src: "blob:b", fit: "contain", letter: "P", openable: true }],
+    },
   ],
 };
 

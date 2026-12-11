@@ -32,7 +32,7 @@ export type ModStoreEventDetail =
   | { readonly type: "retry" }
   /** A pack tile: its page opens. */
   | { readonly type: "open-pack"; readonly id: string }
-  /** A link out of the store, on the browse view's footer row: `discord` (the game's) or `drive` (the shared fan packs folder). */
+  /** A link out of the store, on the browse view's footer row: `discord` (the fan-content server) or `drive` (the shared fan packs folder). */
   | { readonly type: "link"; readonly id: "discord" | "drive" }
   /** A creator on Credits: their packs show on All. */
   | { readonly type: "creator"; readonly name: string }
@@ -40,6 +40,12 @@ export type ModStoreEventDetail =
   | { readonly type: "pack-action"; readonly action: PackActionId }
   /** A tap on one of the page's cards: the scene opens Inspect (`key` is the gallery's own key for it). */
   | { readonly type: "card"; readonly key: string }
+  /** The gear on an installed pack's page: that pack's settings open in a sheet over the store (#1424). */
+  | { readonly type: "mod-settings"; readonly pack: string }
+  /** The settings sheet's close button (also B and Back while it is open). */
+  | { readonly type: "mod-settings-close" }
+  /** A switch or cell in the settings sheet, the same press the Extras Mod settings tab raises. */
+  | { readonly type: "mod-setting"; readonly pack: string; readonly setting: string; readonly value: boolean | string }
   /** An answer to the heads-up about mods. */
   | { readonly type: "notice"; readonly answer: ModNoticeAnswer };
 

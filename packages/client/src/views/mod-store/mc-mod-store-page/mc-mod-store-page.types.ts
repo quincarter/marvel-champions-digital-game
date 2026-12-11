@@ -1,6 +1,7 @@
 import type { FilterChip, TabRailTab } from "@mc/ui";
 import type { UpdateAllBar } from "../../../view/mod-store-update-all.js";
 import type { CreatorModel } from "../../../components/mod-store/mc-creator-row/mc-creator-row.types.js";
+import type { ModSettingsSheetModel } from "../../../components/mod-store/mc-mod-settings-sheet/mc-mod-settings-sheet.types.js";
 import type { McModNoticeProps } from "../../../components/mod-store/mc-mod-notice/mc-mod-notice.types.js";
 import type { ModStoreHeaderModel } from "../../../components/mod-store/shared/mod-store-header.types.js";
 import type { ModFindersSearch } from "../../../components/mod-store/mc-mod-finders/mc-mod-finders.types.js";
@@ -62,6 +63,8 @@ export interface ModStorePageModel {
   readonly browse: BrowseModel | null;
   /** A pack's page; null in the browse view. */
   readonly detail: PackDetailModel | null;
+  /** An installed mod's settings over its page (the gear opened it); null while it is shut. */
+  readonly settings: ModSettingsSheetModel | null;
   /** The heads-up about mods over the store; null while it is shut. */
   readonly notice: Omit<McModNoticeProps, "size"> | null;
 }

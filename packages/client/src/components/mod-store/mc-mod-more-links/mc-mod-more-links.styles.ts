@@ -16,6 +16,7 @@ export const McModMoreLinksStyles = css`
   }
   mc-button {
     flex: none;
+    min-height: 44px;
     --mc-button-size: 12px;
   }
 `;

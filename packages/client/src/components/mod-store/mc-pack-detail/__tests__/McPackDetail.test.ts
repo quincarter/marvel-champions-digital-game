@@ -15,6 +15,7 @@ const pack = (over: Partial<PackDetailModel> = {}): PackDetailModel => ({
   links: null,
   status: { kind: "none" },
   actions: [{ id: "install", label: "Install", kind: "primary", enabled: true }],
+  gear: null,
   gallery: {
     heading: "CARDS · 1 card",
     listId: "gallery:x",
@@ -34,7 +35,12 @@ describe("mc-pack-detail", () => {
     expect(el.shadowRoot!.querySelector("mc-pack-links")).toBeNull();
     el.pack = pack({
       links: {
-        groups: [{ label: "Requires", links: [{ id: "a", name: "A", src: null, letter: "A", openable: true }] }],
+        groups: [
+          {
+            label: "Requires",
+            links: [{ id: "a", name: "A", src: null, fit: "contain", letter: "A", openable: true }],
+          },
+        ],
       },
     });
     await el.updateComplete;

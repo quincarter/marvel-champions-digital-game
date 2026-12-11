@@ -58,3 +58,9 @@ export const SIDESTORE_DOCS_URL = "https://docs.sidestore.io";
  * shows its link only while this is not empty.
  */
 export const FAN_PACKS_DRIVE_URL = "";
+/**
+ * The fan-content Discord server, linked from the Mod Store's footer (not the game's own, `GAME_DISCORD_URL`). Empty until
+ * the owner has the invite link: both this and `FAN_PACKS_DRIVE_URL` are filled in then, and the footer shows each link only
+ * while its address is not empty (and the whole row only while one is).
+ */
+export const FAN_CONTENT_DISCORD_URL = "";

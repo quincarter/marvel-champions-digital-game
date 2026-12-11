@@ -64,12 +64,14 @@ export function packLinksOf(input: {
 }): PackLinksModel | null {
   const one = (id: string) => {
     const tile = input.tileOf(id);
-    if (!tile) return { id, name: id, src: null, letter: id.charAt(0).toUpperCase(), openable: false };
+    if (!tile)
+      return { id, name: id, src: null, fit: "contain" as const, letter: id.charAt(0).toUpperCase(), openable: false };
     const thumb = input.thumbOf(tile);
     return {
       id,
       name: tile.name,
       src: thumb.src,
+      fit: thumb.fit,
       ...(thumb.retry ? { retry: thumb.retry } : {}),
       letter: tile.name.charAt(0).toUpperCase(),
       openable: true,

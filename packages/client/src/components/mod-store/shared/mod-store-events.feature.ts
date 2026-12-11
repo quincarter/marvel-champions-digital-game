@@ -54,6 +54,15 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   card: {
     key: ["string"],
   },
+  "mod-settings": {
+    pack: ["string"],
+  },
+  "mod-settings-close": {},
+  "mod-setting": {
+    pack: ["string"],
+    setting: ["string"],
+    value: ["string", "boolean"],
+  },
   notice: {
     answer: oneOfAt<ModStoreEventDetail, "notice", "answer">()(["close", "report"]),
   },

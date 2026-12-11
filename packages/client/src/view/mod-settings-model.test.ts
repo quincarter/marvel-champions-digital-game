@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PackSetting } from "@mc/content";
-import { modSettingsRowsOf, packsWithSettings } from "./mod-settings-model.js";
+import { modSettingsRowsOf, modPackSettingsRowsOf, packsWithSettings } from "./mod-settings-model.js";
 
 const settings: readonly PackSetting[] = [
   {
@@ -85,5 +85,12 @@ describe("mod settings model", () => {
       action: { value: true },
     });
     expect(rows[4]).toMatchObject({ stop: "mod:moon:hard-mode" });
+  });
+
+  it("one pack's block comes without its heading, the same rows the tab draws, and is null for a pack with none", () => {
+    const tab = modSettingsRowsOf([without, withSettings], () => undefined, "en");
+    const block = modPackSettingsRowsOf("moon", [without, withSettings], () => undefined, "en");
+    expect(block).toEqual({ name: "Moon Knight", rows: tab.slice(1) });
+    expect(modPackSettingsRowsOf("plain", [without, withSettings], () => undefined, "en")).toBeNull();
   });
 });

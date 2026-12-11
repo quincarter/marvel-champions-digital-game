@@ -7,7 +7,7 @@
  */
 import type { FilterChip } from "@mc/ui";
 import { t } from "../i18n/translate.js";
-import { FAN_PACKS_DRIVE_URL } from "../site/site-urls.js";
+import { FAN_CONTENT_DISCORD_URL, FAN_PACKS_DRIVE_URL } from "../site/site-urls.js";
 import {
   MOD_STORE_TABS,
   emptyTextOf,
@@ -173,17 +173,23 @@ export interface BrowseInput {
   readonly thumbOf: (tile: ModStoreTile) => PackThumb;
   /** The shared Drive folder of fan packs; its link shows only when not empty. Default: `FAN_PACKS_DRIVE_URL`. */
   readonly driveUrl?: string;
+  /** The fan-content Discord; its link shows only when not empty. Default: `FAN_CONTENT_DISCORD_URL`. */
+  readonly discordUrl?: string;
 }
 
-/** The footer row: where more fan packs are posted, the game's Discord always and a shared Drive folder once it has an address. */
-export function moreLinksOf(driveUrl: string = FAN_PACKS_DRIVE_URL): MoreLinksModel {
-  return {
-    caption: t("modStore.more.caption"),
-    links: [
-      { id: "discord", label: t("modStore.more.discord") },
-      ...(driveUrl ? [{ id: "drive" as const, label: t("modStore.more.drive") }] : []),
-    ],
-  };
+/**
+ * The footer row: where more fan packs are posted. Each link shows only once it has an address (the fan-content Discord, the
+ * shared Drive folder); with neither, there is no row (null), caption included.
+ */
+export function moreLinksOf(
+  driveUrl: string = FAN_PACKS_DRIVE_URL,
+  discordUrl: string = FAN_CONTENT_DISCORD_URL,
+): MoreLinksModel | null {
+  const links = [
+    ...(discordUrl ? [{ id: "discord" as const, label: t("modStore.more.discord") }] : []),
+    ...(driveUrl ? [{ id: "drive" as const, label: t("modStore.more.drive") }] : []),
+  ];
+  return links.length > 0 ? { caption: t("modStore.more.caption"), links } : null;
 }
 
 /** The browse view's model. A phone keeps its finders behind the magnifier unless a search, tag or creator narrows the list. */
@@ -199,7 +205,7 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
     toggle: { shown: finding, open, label: t("modStore.finders") },
     offline: input.offline && status === "ready" ? t("modStore.offline") : null,
     updateBar: status === "ready" && tab !== "credits" ? input.updateBar : null,
-    more: moreLinksOf(input.driveUrl),
+    more: moreLinksOf(input.driveUrl, input.discordUrl),
   };
   const message = (text: string, retryLabel = ""): BrowseModel => ({
     ...base,
@@ -293,7 +299,12 @@ export function noticeModelOf(
  * The focus route's order for the stops the page offers (`keys`, in document order, which is the screen's order): a pack's
  * page puts its buttons before its cards (the buttons are what the page is for), the heads-up offers Got it, then Report.
  */
-export function modStoreFocusOrder(keys: readonly string[], view: "browse" | "pack" | "notice"): readonly string[] {
+export function modStoreFocusOrder(
+  keys: readonly string[],
+  view: "browse" | "pack" | "notice" | "settings",
+): readonly string[] {
+  // The settings sheet: Close, then its switches and cells in the order they are drawn.
+  if (view === "settings") return keys.filter((key) => key === "settings-close" || key.startsWith("mod:"));
   if (view === "notice") return ["close", "report"].filter((key) => keys.includes(key));
   if (view === "browse") return keys;
   const rank = (key: string): number => (key === "back" || key === "about" ? 0 : key.startsWith("action:") ? 1 : 2);
