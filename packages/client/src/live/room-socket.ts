@@ -129,7 +129,7 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "campaign-mark",
     "campaign-result",
   ]),
-  pod: new Set(["event", "inbound", "state"]),
+  pod: new Set(["event", "inbound", "state", "log-handoff"]),
   game: new Set([
     "resend",
     "started",

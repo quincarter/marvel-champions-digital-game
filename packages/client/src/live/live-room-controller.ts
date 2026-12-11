@@ -131,6 +131,9 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
 ]);
 
 /** Refusals of a host claim that a later try can beat: the room could not save, or its lobby moved first. */
+/** The claim of the organizer's slot names no game, so its stamp is a placeholder the room does not judge. */
+const ORGANIZER_STAMP = { gid: "@pod", epoch: 0, count: 0, sum: "-" } as const;
+
 const RETRYABLE_CLAIM_REFUSALS: ReadonlySet<string> = new Set(["not-saved", "lobby-changed"]);
 
 /** Rooms one game may use up (the first, and one replacement for a gone room or a refused token). */
@@ -633,6 +636,7 @@ export class LiveRoomController {
           waiting.resume();
         }
         this.#openWhenTableHosted(session);
+        this.#attachRehomed(session);
       },
       // Host hand-over (#884): a room without `succession` never raises any of these.
       onHost: (event) => this.#onHost(session, event),
@@ -642,6 +646,7 @@ export class LiveRoomController {
       },
       onRefused: (reason) => this.#onRefused(session, reason),
       onMirror: () => this.#answerOffer(session),
+      onHandoff: () => this.#answerOffer(session),
       ...(room.onCampaign
         ? {
             onCampaign: (message: Parameters<NonNullable<RoomSessionDeps["onCampaign"]>>[0]) => {
@@ -684,7 +689,8 @@ export class LiveRoomController {
     // A host who leaves closes its room as far as this device goes: the saved host token, and the game record that names
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
-    if (session.role === "host" && session.code) {
+    // (Not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
+    if (session.role === "host" && session.code && !this.#keepRecords) {
       if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
       void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
@@ -737,10 +743,16 @@ export class LiveRoomController {
    * host this game, waits otherwise (the next state or mirror change looks again, until the offer lapses).
    */
   #answerOffer(session: RoomSession): void {
-    // A device that hosts a slot already (an Epic table host is a guest session the room promoted) is never a successor.
-    if (this.#session !== session || session.role !== "guest" || session.hosting) return;
+    if (this.#session !== session || session.role !== "guest") return;
     const offer = session.state().hostOffer;
     if (!offer) return;
+    // The organizer's slot is open to a table host too (its table comes along): it needs the coordinator's record, not a game.
+    if (offer.slot === ORGANIZER_SLOT) {
+      this.#answerOrganizerOffer(session, offer);
+      return;
+    }
+    // A device that hosts a slot already (an Epic table host is a guest session the room promoted) is never a successor.
+    if (session.hosting) return;
     const key = `${offer.slot}:${offer.gen}`;
     if (this.#answered.has(key)) return;
     this.#attempt(
@@ -800,6 +812,12 @@ export class LiveRoomController {
    * `claimed` and `stale-log` (and the rest) stay answered: the slot moved on, or this mirror can never be right.
    */
   #onRefused(session: RoomSession, reason: string): void {
+    const organizer = this.#organizerClaim;
+    if (organizer?.session === session && this.#session === session && RETRYABLE_CLAIM_REFUSALS.has(reason)) {
+      this.#answered.delete(organizer.key);
+      this.#organizerClaim = null;
+      return;
+    }
     const claim = this.#claim;
     if (!claim || claim.session !== session || this.#session !== session) return;
     if (!RETRYABLE_CLAIM_REFUSALS.has(reason)) return;
@@ -810,10 +828,11 @@ export class LiveRoomController {
   /** A welcome demoted this host (no `host-changed` came): tells the screen the table has another host, token-free. */
   #postDemoted(session: RoomSession): void {
     if (this.#session !== session || session.role !== "host") return;
-    const slot = session.state().hostSlots[FIRST_TABLE];
+    const slotId = session.state().mode === "epic" ? ORGANIZER_SLOT : FIRST_TABLE;
+    const slot = session.state().hostSlots[slotId];
     this.#deps.room?.onHostEvent?.({
       kind: "room-host-changed",
-      slot: FIRST_TABLE,
+      slot: slotId,
       gen: slot?.gen ?? 0,
       host: "",
       ...(slot?.hostSeat === undefined ? {} : { hostSeat: slot.hostSeat }),
@@ -854,6 +873,13 @@ export class LiveRoomController {
     if (this.#session !== session) return;
     const count = this.#countOf(session, event);
     this.#deps.room?.onHostEvent?.(redactedHostEvent(count === undefined ? event : { ...event, count }));
+    if (event.kind === "room-host-token" && event.slot === ORGANIZER_SLOT) {
+      const claim = this.#organizerClaim;
+      if (!claim || claim.session !== session || event.gen < claim.gen) return;
+      this.#organizerClaim = null;
+      void this.#becomeOrganizer(session, event.token);
+      return;
+    }
     if (event.kind === "room-host-token") {
       const claim = this.#claim;
       // Only the answer to the claim this session sent, at its generation or the one the commit made: anything else is stale.
@@ -862,8 +888,16 @@ export class LiveRoomController {
       void this.#becomeHost(session, claim.ready, event.token, claim.slot, event.gen);
       return;
     }
+    // Another device is the Epic organizer now: this one (the old organizer) stands down, keeping its own table if it had one.
+    if (!event.mine && event.slot === ORGANIZER_SLOT) {
+      if (session.role === "host") this.#stepDownOrganizer(session);
+      return;
+    }
     // Another device is the room's host now: a host session stands down. A guest session just shows it.
-    if (!event.mine && session.role === "host" && event.slot === FIRST_TABLE) this.#demote(session);
+    // (An Epic room's host session is the organizer: a table changing hands is the table host's business, not its.)
+    if (!event.mine && session.role === "host" && event.slot === FIRST_TABLE && session.state().mode !== "epic") {
+      this.#demote(session);
+    }
     // An Epic table's host is a guest session the room promoted: it stands down in place, when its own table changed hands.
     else if (!event.mine && session.role === "guest" && session.hosting && session.hostedTable === event.slot) {
       this.#standDown(session);
@@ -991,6 +1025,209 @@ export class LiveRoomController {
     const resume = (): void => this.#deps.room?.onResumeGame?.(gameKey);
     if (session.hostedTable === slot) resume();
     else this.#resumeOnHosting = { session, slot, resume };
+  }
+
+  // -- the Epic organizer's planned hand-off (#884, docs/host-migration.md 2.11, owner answer 3A) ----------------------------
+
+  /** The claim this guest session sent for `@organizer`, waiting for its `host-token`. */
+  #organizerClaim: { readonly session: RoomSession; readonly gen: number; readonly key: string } | null = null;
+  #organizerOffer: object | null = null;
+  #organizerOfferSerial = 0;
+  /** A swap that keeps this device's game streaming (the records are not forgotten with the old session). */
+  #keepRecords = false;
+  /** A game that was re-homed on a new session, waiting for the room to name that session its table's host. */
+  #rehome: { readonly session: RoomSession; readonly live: Live; readonly table: string } | null = null;
+
+  /**
+   * A planned organizer hand-off was offered to this device. The coordinator's record travels to it ahead of the claim
+   * (`RoomSession` saves it as it arrives); the claim goes out once the record is whole and saved. A device that cannot keep
+   * the record (no store) declines, so the offer ends at once and the old organizer carries on. The role needs no game and no
+   * mods (the coordinator is a pure reducer), so there is no stamp to judge: the room ignores the placeholder.
+   */
+  #answerOrganizerOffer(session: RoomSession, offer: object & { readonly gen: number }): void {
+    const gen = offer.gen;
+    // An offer that lapsed and is made again keeps its generation (only a commit moves it): each `host-offer` message is a
+    // new object in the state, which is what tells the two apart.
+    if (this.#organizerOffer !== offer) {
+      this.#organizerOffer = offer;
+      this.#organizerOfferSerial++;
+    }
+    const key = `${ORGANIZER_SLOT}:${gen}:${this.#organizerOfferSerial}`;
+    if (this.#answered.has(key)) return;
+    if (!this.#deps.room?.epicStore) {
+      this.#answered.add(key);
+      session.hostDecline(ORGANIZER_SLOT, gen, "unsupported");
+      return;
+    }
+    if (!session.podHandoffReady(gen)) return;
+    this.#answered.add(key);
+    this.#organizerClaim = { session, gen, key };
+    if (!session.hostClaim(ORGANIZER_SLOT, gen, { stamp: ORGANIZER_STAMP, mods: [] })) {
+      this.#answered.delete(key);
+      this.#organizerClaim = null;
+    }
+  }
+
+  /**
+   * The room made this device the organizer. Its host record (the new token, naming the game it streams if it hosted a
+   * table) is written first; then the guest session is swapped for a host one that resumes as a reloading organizer does:
+   * its coordinator restores from the record the hand-off saved, and its new epoch makes every table sync again. A table it
+   * hosted comes along as the organizer's own table, its game kept streaming over the new session.
+   */
+  async #becomeOrganizer(session: RoomSession, token: string): Promise<void> {
+    const roomId = session.roomId;
+    const code = session.code ?? session.state().code;
+    if (!roomId || !code) return;
+    const server = session.server;
+    const name = session.name;
+    const store = this.#storeAt(server);
+    const live = this.#live?.room === session ? this.#live : null;
+    const table = live ? session.hostedTable : null;
+    const at = (this.#deps.now ?? Date.now)();
+    const gid = live ? await this.#gidOf(live) : undefined;
+    const record: LiveRoomRecord = {
+      gameKey: lobbyRecordKey(code),
+      roomId,
+      hostToken: token,
+      createdAt: at,
+      lastActiveAt: at,
+      code,
+      name,
+      ...(live ? { liveGameKey: live.gameKey } : {}),
+    };
+    const gameRecord: LiveRoomRecord | null = live
+      ? {
+          gameKey: live.gameKey,
+          roomId,
+          hostToken: token,
+          createdAt: at,
+          lastActiveAt: at,
+          code,
+          name,
+          ...(gid ? { gid } : {}),
+        }
+      : null;
+    try {
+      await store?.save(record);
+      if (gameRecord) await store?.save(gameRecord);
+    } catch {
+      // Without a durable record a reload could not organize: stay a guest. The token is kept by nobody, so the pod waits.
+      return;
+    }
+    if (this.#session !== session) return;
+    if (table) session.forgetTableToken(table);
+    if (live && gameRecord) {
+      live.record = gameRecord;
+      this.#detachGame(live);
+    }
+    this.#leftRooms.delete(leftRoomKey(server, roomId));
+    const host = this.#newSession("host", name, server);
+    this.#resumeHostOn(host, record, server, code);
+    if (live && table) this.#rehome = { session: host, live, table };
+  }
+
+  /** The admission id a running game was streaming under: its record's, kept through a re-homing so the publisher reconciles. */
+  async #gidOf(live: Live): Promise<string | undefined> {
+    if (live.record?.gid) return live.record.gid;
+    try {
+      return (await this.#storeAt(live.server)?.load(live.gameKey))?.gid;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The game stops streaming over `live.room` without ending: another session takes it up (`#attachRehomed`). */
+  #detachGame(live: Live): void {
+    live.room = null;
+    live.publisher.onDisconnected();
+    live.pod?.onDisconnected();
+  }
+
+  /**
+   * This organizer was replaced. Its coordinator goes with the session, and its saved pod log is cleared (the successor holds
+   * the record now). A table it hosted stays with it, as a table host over a guest session presenting the table token the
+   * room sent; with none it is a plain guest again.
+   */
+  #stepDownOrganizer(session: RoomSession): void {
+    if (this.#session !== session) return;
+    const table = session.hostedTable;
+    const token = table === null ? null : session.tableTokenOf(table);
+    const roomId = session.roomId;
+    const code = session.code ?? session.state().code;
+    const live = this.#live?.room === session ? this.#live : null;
+    if (table === null || token === null || !live || !roomId || !code) {
+      this.#demote(session);
+      session.clearPodLog();
+      return;
+    }
+    void this.#keepTable(session, table, token, live, roomId, code);
+  }
+
+  async #keepTable(
+    session: RoomSession,
+    table: string,
+    token: string,
+    live: Live,
+    roomId: string,
+    code: string,
+  ): Promise<void> {
+    const server = session.server;
+    const name = session.name;
+    const at = (this.#deps.now ?? Date.now)();
+    const gid = await this.#gidOf(live);
+    // The game's record becomes an Epic table host's (`table`): a reload rejoins as that table's host, never as the organizer.
+    const record: LiveRoomRecord = {
+      gameKey: live.gameKey,
+      roomId,
+      hostToken: token,
+      createdAt: at,
+      lastActiveAt: at,
+      code,
+      name,
+      table,
+      ...(gid ? { gid } : {}),
+    };
+    const store = this.#storeAt(server);
+    try {
+      await store?.save(record);
+      // The room token the lobby record holds is revoked: it must not resume as the organizer.
+      await store?.clear(lobbyRecordKey(code));
+    } catch {
+      if (this.#session === session) {
+        this.#demote(session);
+        session.clearPodLog();
+      }
+      return;
+    }
+    if (this.#session !== session || this.#live !== live) return;
+    live.record = record;
+    this.#detachGame(live);
+    this.#keepRecords = true;
+    let guest: RoomSession;
+    try {
+      guest = this.#newSession("guest", name, server);
+    } finally {
+      this.#keepRecords = false;
+    }
+    session.clearPodLog();
+    this.#mirrorCountSent = -1;
+    this.#leftRooms.delete(leftRoomKey(server, roomId));
+    this.#rehome = { session: guest, live, table };
+    void guest.startGuest(code);
+  }
+
+  /** A re-homed game streams again once the room names its new session the host of that table. */
+  #attachRehomed(session: RoomSession): void {
+    const wait = this.#rehome;
+    if (!wait || wait.session !== session || this.#session !== session) return;
+    if (!session.hosting || session.hostedTable !== wait.table) return;
+    this.#rehome = null;
+    if (this.#live !== wait.live) return;
+    // The room already holds this game's log: the publisher reconciles with it as for any resume.
+    wait.live.publisher.requireAdmittedRoom();
+    const gid = wait.live.record?.gid;
+    if (gid) wait.live.publisher.adoptGid(gid);
+    this.#attachRoom(wait.live, session, gid);
   }
 
   /**

@@ -12,6 +12,8 @@ import { LiveRoomController } from "./live-room-controller.js";
 import { lobbyRecordKey, MemoryRoomStore } from "./live-room-store.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
+import { MemoryEpicLogStore, type EpicLogRecord } from "./epic-coordinator.js";
+import { splitLogRecord } from "./epic-handoff.js";
 import type { Takeover } from "./host-takeover.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 
@@ -97,6 +99,9 @@ function setup(
     withTakeover?: boolean;
     store?: MemoryRoomStore;
     seatStore?: MemorySeatTokenStore;
+    epicStore?: MemoryEpicLogStore;
+    /** The room id a room code resolves to (a guest joining by code). */
+    resolveTo?: string;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -127,12 +132,13 @@ function setup(
     room: {
       build: BUILD,
       seatStore,
+      ...(options.epicStore ? { epicStore: options.epicStore } : {}),
       onlineName: "Me",
       onState: (s) => states.push(s),
       onResumeGame,
       onHostEvent: (e) => hostEvents.push(e),
       createRoom,
-      resolveRoomCode: async () => ({ ok: true as const, roomId: "room00000002" }),
+      resolveRoomCode: async () => ({ ok: true as const, roomId: options.resolveTo ?? "room00000002" }),
       ...(options.withTakeover === false
         ? {}
         : {
@@ -810,5 +816,377 @@ describe("a claimed Epic table host streams as a guest session", () => {
     // The organizer's pieces never ran: the room is not hosted from this device, and the game record keeps its table.
     expect(t.store.records.get(lobbyRecordKey("ABC234"))).toBeUndefined();
     expect(first.store.records.get("newgame1")).toMatchObject({ table: "t2" });
+  });
+});
+
+// -- The Epic organizer: a planned hand-off only (P14, owner answer 3A) -----------------------------------------------
+
+const ORG_TOKEN = "O".repeat(32);
+const POD_RECORD: EpicLogRecord = {
+  roomId: "room00000002",
+  setup: { groups: [{ groupId: "t1", podId: "pa", players: 1 }], shared: { n: 1 } } as never,
+  log: [{ kind: "a" }, { kind: "b" }] as never,
+  savedAt: 1,
+  epoch: 7,
+};
+const handoffParts = (gen = 0, record: EpicLogRecord | null = POD_RECORD) =>
+  splitLogRecord(record, gen)!.map((p) => ({ v: 1, ch: "pod", kind: "log-handoff", ...p }));
+
+/** A plain seat holder at Epic table t2 in a room with succession and an epic store. */
+async function orgGuest(t: ReturnType<typeof setup>): Promise<FakeSocket> {
+  const socket = await epicSeat(t);
+  socket.receive(epicOffer("@organizer"));
+  return socket;
+}
+
+describe("a successor of the Epic organizer", () => {
+  it("claims only once the coordinator's record is whole and saved, then swaps to a host session on the token", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore });
+    const socket = await orgGuest(t);
+    // Nothing to claim with yet.
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([]);
+    const parts = handoffParts(0, {
+      ...POD_RECORD,
+      log: Array.from({ length: 400 }, (_, i) => ({ kind: "e", i })) as never,
+    });
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts.slice(0, -1)) socket.receive(p);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+    socket.receive(parts.at(-1));
+    await flush();
+    const saved = [...epicStore.records.values()];
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ roomId: "room00000002", epoch: 7 });
+    expect(saved[0]!.log).toHaveLength(400);
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([
+      expect.objectContaining({ slot: "@organizer", gen: 0, mods: [] }),
+    ]);
+    // Re-publishing the state never claims twice.
+    socket.receive({ ...epicLobby });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+
+    socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "@organizer", gen: 1, token: ORG_TOKEN });
+    await flush();
+    expect(JSON.stringify(t.hostEvents)).not.toContain("OOOO");
+    expect(t.store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({
+      hostToken: ORG_TOKEN,
+      roomId: "room00000002",
+    });
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(socket);
+    next.welcome("host");
+    expect(next.hello).toMatchObject({ token: ORG_TOKEN });
+    expect(t.last()).toMatchObject({ role: "host" });
+    // It is a host: no game was streamed or resumed (it hosted no table).
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+  });
+
+  it("an empty coordinator is a record too: the saved log is cleared and the claim goes", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    epicStore.records.set("room00000002", { ...POD_RECORD, log: [{ kind: "stale" }] as never });
+    const t = setup({ epicStore });
+    const socket = await orgGuest(t);
+    for (const p of handoffParts(0, null)) socket.receive(p);
+    await flush();
+    expect(epicStore.records.size).toBe(0);
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
+  it("ignores a record sent when no offer is open for it, and a record of another room", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore });
+    const socket = await epicSeat(t);
+    for (const p of handoffParts(0)) socket.receive(p);
+    await flush();
+    expect(epicStore.records.size).toBe(0);
+    socket.receive(epicOffer("@organizer"));
+    for (const p of handoffParts(0, { ...POD_RECORD, roomId: "another" })) socket.receive(p);
+    await flush();
+    expect(epicStore.records.size).toBe(0);
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toEqual([]);
+  });
+
+  it("declines when it has nowhere to keep the record", async () => {
+    const t = setup();
+    const socket = await orgGuest(t);
+    expect(socket.sent.filter((m) => m.kind === "host-decline")).toEqual([
+      expect.objectContaining({ slot: "@organizer", why: "unsupported" }),
+    ]);
+  });
+
+  it("a second offer at the same generation (the first lapsed) takes its own record, not the first one's", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore });
+    const socket = await orgGuest(t);
+    for (const p of handoffParts(0)) socket.receive(p);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+    // The claim was refused (a failed save): inside the same offer it is claimed again with the same record.
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "not-saved" });
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(2);
+    // The offer lapsed and was made again: it needs its own record before it is claimed.
+    socket.receive({ v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 0, state: "present" });
+    socket.receive({ ...epicOffer("@organizer"), count: 1 });
+    const newer = { ...POD_RECORD, log: [{ kind: "a" }, { kind: "b" }, { kind: "c" }] as never };
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(2);
+    for (const p of handoffParts(0, newer)) socket.receive(p);
+    await flush();
+    expect([...epicStore.records.values()][0]!.log).toHaveLength(3);
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(3);
+  });
+
+  it("a table host claims too: its game keeps streaming, over the organizer's session", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore });
+    const socket = await claimedTable(t);
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t2", gen: 1, host: "me", hostSeat: "s4" });
+    socket.receive(roster("host"));
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "table",
+      table: { id: "t2", hostConnected: true, commands: 2, ended: false, hasHeader: true, gid: "gid1" },
+    });
+    await flush();
+    t.controller.onGameMessage(podGame());
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-ready")).toHaveLength(1);
+    t.onResumeGame.mockClear();
+
+    socket.receive(epicOffer("@organizer", 2));
+    for (const p of handoffParts(2)) socket.receive(p);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim" && m.slot === "@organizer")).toHaveLength(1);
+    socket.receive({ v: 1, ch: "room", kind: "host-token", slot: "@organizer", gen: 3, token: ORG_TOKEN });
+    await flush();
+    // The game's record is the organizer's now (no table marker), and the lobby's names the game.
+    const game = t.store.records.get("newgame1")!;
+    expect(game).toMatchObject({ hostToken: ORG_TOKEN, code: "ABC234" });
+    expect(game).not.toHaveProperty("table");
+    expect(t.store.records.get(lobbyRecordKey("ABC234"))).toMatchObject({
+      hostToken: ORG_TOKEN,
+      liveGameKey: "newgame1",
+    });
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(socket);
+    // The new session is the organizer and hosts the claimant's table: the game is not resumed from a save, it carries on.
+    next.welcome("host");
+    next.receive({
+      v: 1,
+      ch: "room",
+      kind: "welcome",
+      you: { id: "me", role: "host", organizer: true, table: "t2", name: "Me" },
+      caps: ["watch", "chat", "seats", "succession", "tables"],
+      participants: roster("host").participants,
+      tables: [{ id: "t2", hostConnected: true, commands: 2, ended: false, hasHeader: true, gid: "gid1" }],
+    });
+    next.receive(epicLobby);
+    await flush();
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+    expect(t.store.records.get("newgame1")).toBeDefined();
+    // The game is attached to the new session: its next command is streamed there, from the room's count.
+    t.controller.onGameMessage({
+      kind: "command",
+      gameKey: "newgame1",
+      command: { type: "test", n: 2 } as never,
+      count: 3,
+    });
+    await flush();
+    expect(next.sent.filter((m) => m.ch === "game" && m.kind === "commands")).toEqual([
+      expect.objectContaining({ table: "t2", from: 2 }),
+    ]);
+  });
+});
+
+const orgRoster = (table?: string) => ({
+  v: 1,
+  ch: "room",
+  kind: "roster",
+  participants: [
+    { id: "me", role: "host", organizer: true, ...(table ? { table } : {}), name: "Me", build: BUILD },
+    { id: "hostB", role: "host", table: "t2", name: "B", build: BUILD },
+  ],
+});
+
+/** The Epic organizer's session (it made the room), with its lobby. */
+async function organizer(t: ReturnType<typeof setup>, table?: string): Promise<FakeSocket> {
+  t.controller.onRoomCommand({ kind: "room-host", name: "Me" });
+  await flush();
+  const socket = FakeSocket.all[0]!;
+  socket.welcome("host");
+  socket.receive(orgRoster(table));
+  socket.receive({
+    ...epicLobby,
+    tables: [{ id: "t1", name: "One", pod: "pa", ...(table ? {} : { host: "hostA" }) }, epicLobby.tables[1]],
+  });
+  await flush();
+  return socket;
+}
+
+const podEvent = (seq: number) => ({
+  v: 1,
+  ch: "pod",
+  kind: "event",
+  table: "t2",
+  seq,
+  event: { type: "sharedVillainDamaged", groupId: "t2", amount: 1 },
+});
+
+describe("the outgoing Epic organizer", () => {
+  it("freezes the pod and sends its record to the offered seat, then thaws when the offer ends", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore });
+    const socket = await organizer(t);
+    const out = () => socket.sent.filter((m) => m.ch === "pod" && m.kind === "inbound");
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "host-state",
+      slot: "@organizer",
+      gen: 0,
+      state: "handing-over",
+      offerUntil: 9,
+    });
+    await flush();
+    await flush();
+    const parts = socket.sent.filter((m) => m.ch === "pod" && m.kind === "log-handoff");
+    expect(parts).toEqual([expect.objectContaining({ gen: 0, part: 0, parts: 1, data: "null" })]);
+    // What a table sends meanwhile is held: the coordinator answers nothing.
+    socket.receive(podEvent(1));
+    await flush();
+    expect(out()).toEqual([]);
+    // The offer lapsed: the held event reaches the coordinator in order.
+    socket.receive({ v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 0, state: "present" });
+    await flush();
+    expect(out()).toHaveLength(1);
+    // And pod events flow again.
+    socket.receive(podEvent(2));
+    await flush();
+    expect(out()).toHaveLength(2);
+  });
+
+  it("a committed hand-off drops what was held and swaps to a guest session, clearing its saved pod log", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    epicStore.records.set("room00000001", { ...POD_RECORD, roomId: "room00000001" });
+    const t = setup({ epicStore });
+    const socket = await organizer(t);
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "host-state",
+      slot: "@organizer",
+      gen: 0,
+      state: "handing-over",
+      offerUntil: 9,
+    });
+    await flush();
+    socket.receive(podEvent(1));
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: "@organizer",
+      gen: 1,
+      host: "other",
+      hostSeat: "s5",
+    });
+    await flush();
+    await flush();
+    expect(t.hostEvents).toContainEqual(
+      expect.objectContaining({ kind: "room-host-changed", slot: "@organizer", mine: false }),
+    );
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(socket);
+    next.welcome("watcher");
+    expect(next.hello.token).toBeUndefined();
+    expect(t.last()).toMatchObject({ role: "guest" });
+    expect(epicStore.records.size).toBe(0);
+    // Nothing the frozen pod held was answered.
+    expect(socket.sent.filter((m) => m.ch === "pod" && m.kind === "inbound")).toEqual([]);
+  });
+
+  it("a table host's change of hands in an Epic room never demotes the organizer", async () => {
+    const t = setup({ epicStore: new MemoryEpicLogStore() });
+    const socket = await organizer(t);
+    socket.receive({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 1, host: "other", hostSeat: "s1" });
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(t.last()).toMatchObject({ role: "host" });
+  });
+
+  it("keeps the table it hosted: a table host session presenting the table token, the game still streaming", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore, resolveTo: "room00000001" });
+    const socket = await organizer(t, "t1");
+    // A resumed game: its record names the room and the admission id the room holds.
+    t.store.records.set("orggame", {
+      gameKey: "orggame",
+      roomId: "room00000001",
+      hostToken: "h".repeat(32),
+      createdAt: 5_000,
+      code: "ABC234",
+      name: "Me",
+      gid: "gid1",
+    });
+    t.controller.onGameMessage({
+      ...podGame(),
+      gameKey: "orggame",
+      room: "room00000001",
+      pod: { ...podGame().pod!, groupId: "t1" },
+    });
+    await flush();
+    await flush();
+    t.store.records.get("orggame");
+    socket.receive({ v: 1, ch: "room", kind: "table-host-token", table: "t1", token: TABLE_TOKEN });
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: "@organizer",
+      gen: 1,
+      host: "other",
+      hostSeat: "s5",
+    });
+    await flush();
+    await flush();
+    // The game's record is a table host's now, the lobby's host record is gone (its token is revoked).
+    expect(t.store.records.get("orggame")).toMatchObject({ table: "t1", hostToken: TABLE_TOKEN });
+    expect(t.store.records.get(lobbyRecordKey("ABC234"))).toBeUndefined();
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(socket);
+    next.readyState = 1;
+    next.onopen?.({});
+    expect(next.hello).not.toHaveProperty("token");
+    expect((next.hello as { tableTokens?: string[] }).tableTokens).toEqual([TABLE_TOKEN]);
+    expect(t.onResumeGame).not.toHaveBeenCalled();
+    // The room names it the table's host: its game streams again, over the new session.
+    next.receive({
+      v: 1,
+      ch: "room",
+      kind: "welcome",
+      you: { id: "me", role: "host", table: "t1", name: "Me" },
+      caps: ["watch", "chat", "seats", "succession", "tables"],
+      participants: [
+        { id: "me", role: "host", table: "t1", name: "Me", build: BUILD },
+        { id: "org2", role: "host", organizer: true, name: "Org", build: BUILD },
+      ],
+      tables: [{ id: "t1", hostConnected: true, commands: 2, ended: false, hasHeader: true, gid: "gid1" }],
+    });
+    next.receive({ ...epicLobby, tables: [{ id: "t1", name: "One", pod: "pa", host: "me" }, epicLobby.tables[1]] });
+    await flush();
+    t.controller.onGameMessage({
+      kind: "command",
+      gameKey: "orggame",
+      command: { type: "test", n: 2 } as never,
+      count: 3,
+    });
+    await flush();
+    expect(next.sent.filter((m) => m.ch === "game" && m.kind === "commands")).toEqual([
+      expect.objectContaining({ table: "t1", from: 2 }),
+    ]);
+    expect(next.sent.filter((m) => m.ch === "game" && m.kind === "end")).toEqual([]);
   });
 });

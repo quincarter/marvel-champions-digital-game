@@ -13,6 +13,9 @@
  */
 import {
   FIRST_TABLE,
+  ORGANIZER_SLOT,
+  POD_BURST,
+  POD_PER_SECOND,
   ROOM_PROTOCOL_VERSION,
   type CampaignStamp,
   type ClientMessage,
@@ -35,6 +38,7 @@ import {
 } from "@mc/sync-worker/room-protocol";
 import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from "./epic-coordinator.js";
 import { seatsAt, withEpicStart } from "./epic-start.js";
+import { LogHandoffReceiver, splitLogRecord, type LogHandoffPart, type LogHandoffResult } from "./epic-handoff.js";
 import type { PodCoordinatorGroupSetup } from "@mc/engine";
 import { aliasTable } from "./table-alias.js";
 import type { RoomTableState } from "./live-publisher.js";
@@ -139,6 +143,11 @@ export interface RoomSessionDeps {
    * for it, so a candidate that had to wait (`assessTakeover` `wait`) looks again.
    */
   readonly onMirror?: () => void;
+  /**
+   * Host hand-over (#884): the coordinator record of a planned organizer hand-off offered to this device arrived whole and
+   * is saved, so the offer can be claimed (`podHandoffReady`).
+   */
+  readonly onHandoff?: () => void;
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
@@ -214,6 +223,20 @@ export class RoomSession {
   /** Each table's latest sync heard while no coordinator existed, delivered once one does (its ack must still go out). */
   #epochToAnnounce = false;
   readonly #pendingSyncs = new Map<string, { readonly seq: number; readonly event: unknown }>();
+  /**
+   * Organizer, planned hand-off (#884): the pod is frozen from the room's `handing-over` state until it commits, ends or
+   * lapses. The coordinator is fed nothing: what the tables send meanwhile is held here (and the room refuses it besides, so
+   * it also stays in each table's outbox). `gen` is the offer's generation.
+   */
+  #podFreeze: { readonly gen: number } | null = null;
+  #heldPod: { readonly table: string; readonly seq: number; readonly event: unknown }[] = [];
+  /** The parts of the record still to send, how many may go at once, and the timer that paces the rest. */
+  #handoffQueue: LogHandoffPart[] = [];
+  #handoffBurst = 0;
+  #handoffTimer: unknown = null;
+  /** Successor: the record being received, and the generation whose record is saved here. */
+  readonly #handoffIn = new LogHandoffReceiver();
+  #handoffSaved: number | null = null;
   /** The tables this device asked to follow (`followTables`); null until it chooses, then the room is told. */
   #followChosen: "all" | readonly string[] | null = null;
   /** The follow last sent, so a lobby message does not repeat it. Cleared on a new connection. */
@@ -564,6 +587,7 @@ export class RoomSession {
 
   /** The organizer gives up a table (plan Q-C (b)); the game goes on without it. */
   dropTable(table: string): void {
+    if (this.#podFreeze) return;
     this.#coordinator?.dropTable(table);
   }
 
@@ -597,6 +621,10 @@ export class RoomSession {
    * it, so a start that failed on storage and recovers later still answers it without another inbound message.
    */
   #receivePod(table: string, seq: number, event: Parameters<EpicCoordinator["receive"]>[2]): void {
+    if (this.#podFreeze) {
+      this.#heldPod.push({ table, seq, event });
+      return;
+    }
     const sync = (event as { type?: string }).type === "podSync";
     if (sync) this.#pendingSyncs.set(table, { seq, event });
     void this.#withCoordinator((coordinator) => {
@@ -1401,6 +1429,10 @@ export class RoomSession {
    * organizer's answers and state; everyone's model takes the shared state.
    */
   #onPod(message: Extract<ServerMessage, { ch: "pod" }>): void {
+    if (message.kind === "log-handoff") {
+      this.#onLogHandoff(message);
+      return;
+    }
     if (message.kind === "event") {
       if (this.role !== "host") return;
       const { table, seq, event } = message;
@@ -1409,6 +1441,124 @@ export class RoomSession {
     }
     if (message.kind === "state" && this.role !== "host" && this.#model.onMessage(message)) this.#publish();
     this.#hooks?.onMessage(message);
+  }
+
+  // -- the organizer's planned hand-off (#884, docs/host-migration.md 2.11, answer 3A) ---------------------------------------
+
+  /**
+   * The room's state for `@organizer`, seen by the organizer: `handing-over` freezes the pod and sends the coordinator's
+   * record to the offered seat; anything else ends a freeze. A generation past the frozen one means the hand-off committed:
+   * what was held is not replayed (this session is about to be swapped for a guest one, and the tables re-send it).
+   */
+  #onOrganizerState(state: string, gen: number): void {
+    const freeze = this.#podFreeze;
+    if (state === "handing-over") {
+      if (freeze?.gen !== gen) void this.#beginHandoff(gen);
+      return;
+    }
+    if (freeze) this.#endFreeze(gen > freeze.gen);
+  }
+
+  async #beginHandoff(gen: number): Promise<void> {
+    this.#cancelHandoffSend();
+    this.#heldPod = [];
+    this.#podFreeze = { gen };
+    // The coordinator is started (restoring its saved log) if it has not been: what is sent is what a reload would hold.
+    await this.#withCoordinator(() => {});
+    if (this.#podFreeze?.gen !== gen || this.#closed) return;
+    if (this.#coordinatorStartFailed) {
+      // Its log cannot be read: handing over from nothing would lose it. The offer lapses and the pod thaws.
+      this.#endFreeze(false);
+      return;
+    }
+    const parts = splitLogRecord(this.#coordinator?.snapshot() ?? null, gen);
+    if (!parts) {
+      this.#endFreeze(false);
+      return;
+    }
+    this.#handoffQueue = parts;
+    this.#handoffBurst = POD_BURST - 10;
+    this.#sendHandoffParts();
+  }
+
+  #sendHandoffParts(): void {
+    const socket = this.#socket;
+    while (this.#handoffQueue.length > 0 && this.#handoffBurst >= 1 && socket) {
+      const part = this.#handoffQueue[0] as LogHandoffPart;
+      if (!socket.send({ v: ROOM_PROTOCOL_VERSION, ch: "pod", kind: "log-handoff", ...part })) break;
+      this.#handoffQueue.shift();
+      this.#handoffBurst -= 1;
+    }
+    if (this.#handoffQueue.length === 0 || this.#handoffTimer !== null) return;
+    // The room's pod limit is a burst, then a steady rate: one part a tick, a little slower than it.
+    this.#handoffTimer = this.#timers.setTimer(
+      () => {
+        this.#handoffTimer = null;
+        this.#handoffBurst = Math.max(this.#handoffBurst, 0) + 1;
+        this.#sendHandoffParts();
+      },
+      Math.ceil(1000 / POD_PER_SECOND) + 10,
+    );
+  }
+
+  #cancelHandoffSend(): void {
+    if (this.#handoffTimer !== null) this.#timers.clearTimer(this.#handoffTimer);
+    this.#handoffTimer = null;
+    this.#handoffQueue = [];
+  }
+
+  /** The freeze is over: the coordinator is fed again (the held events in order) unless the hand-off committed. */
+  #endFreeze(committed: boolean): void {
+    this.#cancelHandoffSend();
+    this.#podFreeze = null;
+    const held = this.#heldPod;
+    this.#heldPod = [];
+    if (committed) return;
+    for (const h of held) this.#receivePod(h.table, h.seq, h.event as Parameters<EpicCoordinator["receive"]>[2]);
+  }
+
+  /** A part of the outgoing organizer's record, offered to this device: saved once whole, then the offer can be claimed. */
+  #onLogHandoff(message: Extract<ServerMessage, { ch: "pod"; kind: "log-handoff" }>): void {
+    if (this.role !== "guest" || this.#model.hostOffer?.slot !== ORGANIZER_SLOT) return;
+    const result = this.#handoffIn.add(message);
+    if (result && this.#handoffSaved !== result.gen) void this.#saveHandoff(result);
+  }
+
+  async #saveHandoff(result: LogHandoffResult): Promise<void> {
+    const store = this.#deps.epicStore;
+    const roomId = this.#model.roomId;
+    if (!store || !roomId) return;
+    try {
+      // A record of another room is nobody's to restore; an empty one clears whatever an earlier game left here.
+      if (result.record && result.record.roomId !== roomId) return;
+      if (result.record) await store.save({ ...result.record, savedAt: (this.#deps.now ?? Date.now)() });
+      else await store.clear(roomId);
+    } catch {
+      return;
+    }
+    if (this.#closed) return;
+    this.#handoffSaved = result.gen;
+    this.#deps.onHandoff?.();
+  }
+
+  /** Successor: the offered organizer record (generation `gen`) is whole and saved on this device. */
+  podHandoffReady(gen: number): boolean {
+    return this.#handoffSaved === gen;
+  }
+
+  /** The pod log this device holds for the room is no use now (it handed the organizer role over). */
+  clearPodLog(): void {
+    const roomId = this.#model.roomId;
+    const store = this.#deps.epicStore;
+    if (!roomId || !store) return;
+    // After a coordinator's own save that may still be under way, or it would write the record back.
+    const written = this.#coordinator?.flushed() ?? Promise.resolve();
+    void written.then(() => store.clear(roomId)).catch(() => {});
+  }
+
+  /** The table host token this session holds for `slot`, or null. Only the controller reads it, to write its record. */
+  tableTokenOf(slot: string): string | null {
+    return this.#tokens[`${TABLE_KEY}${slot}`] ?? null;
   }
 
   /** A seat holder's proposal: the engine worker judges it, with the players behind the seats the room named. */
@@ -1533,7 +1683,20 @@ export class RoomSession {
         return;
       }
     }
+    // A new offer of the organizer slot is a new transfer: what an earlier, lapsed one left is not this one's record.
+    if (message.ch === "room" && message.kind === "host-offer" && message.slot === ORGANIZER_SLOT) {
+      this.#handoffIn.clear();
+      this.#handoffSaved = null;
+    }
     const changed = this.#model.onMessage(message);
+    if (
+      this.role === "host" &&
+      message.ch === "room" &&
+      message.kind === "host-state" &&
+      message.slot === ORGANIZER_SLOT
+    ) {
+      this.#onOrganizerState(message.state, message.gen);
+    }
     if (message.ch === "room" && message.kind === "host-changed" && changed) {
       this.#deps.onHost?.({
         kind: "room-host-changed",

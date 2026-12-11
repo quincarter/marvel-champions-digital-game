@@ -129,6 +129,14 @@ export const MAX_HELLO_TABLE_TOKENS = 4;
 /** The pod channel: one relayed `event` or `inbound` message, and the broadcast `state`, in JSON bytes. */
 export const MAX_POD_EVENT_BYTES = 16 * 1024;
 export const MAX_POD_STATE_BYTES = 32 * 1024;
+/**
+ * A planned Epic organizer hand-off (#884, docs/host-migration.md 2.11): the coordinator's saved log travels from the
+ * organizer to its successor as `pod:log-handoff` parts, relayed untouched and never stored. One part carries at most this
+ * many characters of the record's JSON (it must fit `MAX_POD_EVENT_BYTES` once escaped), and a record has at most
+ * `MAX_LOG_HANDOFF_PARTS` parts.
+ */
+export const MAX_LOG_HANDOFF_CHARS = 4000;
+export const MAX_LOG_HANDOFF_PARTS = 512;
 /** Pod messages per participant: a burst of this many, then `POD_PER_SECOND` a second. */
 export const POD_BURST = 30;
 export const POD_PER_SECOND = 10;
@@ -1379,6 +1387,20 @@ export type ClientMessage =
   /** Organizer only: the shared state for every device's pod strip; broadcast to everyone, the last one kept in memory. */
   | { readonly v: 1; readonly ch: "pod"; readonly kind: "state"; readonly state: unknown }
   /**
+   * Organizer only, during a planned hand-off of `@organizer` (#884): part `part` of `parts` of the coordinator's saved
+   * record, for the seat the open offer names. `gen` is the offer's generation. The room relays it to that seat's holder
+   * only and keeps just a count of the parts it relayed.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "pod";
+      readonly kind: "log-handoff";
+      readonly gen: number;
+      readonly part: number;
+      readonly parts: number;
+      readonly data: string;
+    }
+  /**
    * Show or hide a seat's hand to the table. Its holder may set it; the host may also for a seat it has taken over or one
    * nobody holds (a hero it runs).
    */
@@ -1842,6 +1864,16 @@ export type ServerMessage =
     }
   /** To everyone (and a joiner, the last one the room holds): the organizer's shared pod state. */
   | { readonly v: 1; readonly ch: "pod"; readonly kind: "state"; readonly state: unknown }
+  /** To the seat a planned organizer hand-off is offered to: one part of the outgoing organizer's coordinator record. */
+  | {
+      readonly v: 1;
+      readonly ch: "pod";
+      readonly kind: "log-handoff";
+      readonly gen: number;
+      readonly part: number;
+      readonly parts: number;
+      readonly data: string;
+    }
   | ({ readonly v: 1; readonly ch: "chat"; readonly kind: "said" } & ChatLine)
   /** To a joiner of a lobby room with chat on, after `welcome`: the last `CHAT_BACKLOG_LINES` lines, oldest first. */
   | { readonly v: 1; readonly ch: "chat"; readonly kind: "backlog"; readonly lines: readonly ChatLine[] };
@@ -2388,6 +2420,17 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(isTable(m.table) && isCount(m.seq) && "event" in m);
     case "pod:state":
       return ok("state" in m);
+    case "pod:log-handoff":
+      return ok(
+        isCount(m.gen) &&
+          isCount(m.part) &&
+          isCount(m.parts) &&
+          (m.parts as number) >= 1 &&
+          (m.parts as number) <= MAX_LOG_HANDOFF_PARTS &&
+          (m.part as number) < (m.parts as number) &&
+          typeof m.data === "string" &&
+          m.data.length <= MAX_LOG_HANDOFF_CHARS,
+      );
     case "chat:say":
       return ok(
         typeof m.text === "string" && m.text.length <= MAX_CHAT_LENGTH * 4 && (m.cid === undefined || isChatCid(m.cid)),

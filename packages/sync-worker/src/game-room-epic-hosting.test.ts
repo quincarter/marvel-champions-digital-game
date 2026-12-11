@@ -416,12 +416,6 @@ describe("tables are independent slots", () => {
     expect(t.bo.attachment).toMatchObject({ role: "watcher" });
     expect(t.al.attachment).toMatchObject({ role: "host", table: "t1" });
   });
-
-  it("a table's hand-over leaves the organizer slot refused: that is P14", async () => {
-    const t = await epic();
-    await t.send(t.org, { ch: "room", kind: "host-handoff", slot: "@organizer", to: "s1" });
-    expect(t.org.refusals).toEqual(["not-eligible"]);
-  });
 });
 
 describe("write counts", () => {

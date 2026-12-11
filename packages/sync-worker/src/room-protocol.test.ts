@@ -3,6 +3,8 @@ import {
   MAX_CAMPAIGN_ANCESTOR_RECENT,
   MAX_CAMPAIGN_ANCESTRY,
   MAX_CAMPAIGN_HAVE_BYTES,
+  MAX_LOG_HANDOFF_CHARS,
+  MAX_LOG_HANDOFF_PARTS,
   MAX_CAMPAIGN_RECENT,
   MAX_CAMPAIGN_BETWEEN_BYTES,
   MAX_CAMPAIGN_BETWEEN_ITEMS,
@@ -197,6 +199,21 @@ describe("between-scenarios campaign messages: parsing", () => {
     const have = { v: 1, ch: "room", kind: "campaign-have", runId: uuid, stamp, seatHint: "h4" };
     expect(new TextEncoder().encode(JSON.stringify(have)).length).toBeLessThanOrEqual(MAX_CAMPAIGN_HAVE_BYTES);
     expect(parse(have)).not.toBeNull();
+  });
+});
+
+describe("the organizer hand-off's log parts: parsing", () => {
+  const part = { ch: "pod", kind: "log-handoff", gen: 2, part: 0, parts: 3, data: "{}" };
+
+  it("reads a part and rejects a bad index or total, an over-long or non-string chunk", () => {
+    expect(parse(part)).not.toBeNull();
+    expect(parse({ ...part, part: 3 })).toBeNull();
+    expect(parse({ ...part, parts: 0, part: 0 })).toBeNull();
+    expect(parse({ ...part, parts: MAX_LOG_HANDOFF_PARTS + 1 })).toBeNull();
+    expect(parse({ ...part, gen: -1 })).toBeNull();
+    expect(parse({ ...part, data: 5 })).toBeNull();
+    expect(parse({ ...part, data: "x".repeat(MAX_LOG_HANDOFF_CHARS + 1) })).toBeNull();
+    expect(parse({ ...part, data: "x".repeat(MAX_LOG_HANDOFF_CHARS) })).not.toBeNull();
   });
 });
 
