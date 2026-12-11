@@ -21,6 +21,7 @@ import type {
   ServerMessage,
   TeamId,
 } from "@mc/sync-worker/room-protocol";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { LiveGame, LiveStatus } from "./live-publisher.js";
 import type {
   LobbyPod,
@@ -245,7 +246,9 @@ export type LiveRoomIn =
   /** Brings the chat back from its pop-out window (`live/chat-popout-protocol.ts`): the window is told to close. */
   | { readonly kind: "chat-popout-recall" }
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
-  | { readonly kind: "chat-popout-arm"; readonly token: string };
+  | { readonly kind: "chat-popout-arm"; readonly token: string }
+  /** Host hand-over (#884): the installed packs a takeover of this room may need; sent only while the room has `succession`. */
+  | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] };
 
 /** The live-room worker to main (and, as `LiveStatusMessage`, to the presence worker). */
 export type LiveRoomOut =

@@ -49,6 +49,7 @@ import { RoomPlayWriter } from "./room-play-writer.js";
 import { trackChatSent, trackRoomState, type RoomPlayTracker } from "../live/room-play-tracker.js";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { epicTableConfig } from "../live/epic-start.js";
+import { packsForTakeover, takeoverPacksKey } from "../live/room-takeover-deps.js";
 import { RoomDeckWorker } from "../live/room-deck-check-client.js";
 import { withRequiredPacks } from "../packs/pack-runtime.js";
 import {
@@ -254,9 +255,25 @@ export function talkedAnswer(choice: PendingChoice, local: boolean): string | nu
   return once.answer;
 }
 
+/** The packs last sent to the worker for a takeover (#884); null while none went. */
+let takeoverPacksSent: string | null = null;
+
+/** A room with `succession` gets the installed packs it may need sent to the worker once; any other room sends nothing. */
+function syncTakeoverPacks(next: RoomState): void {
+  if (!next.succession || next.role === "none") {
+    takeoverPacksSent = null;
+    return;
+  }
+  const packs = packsForTakeover(next, loadedPacks());
+  const key = takeoverPacksKey(packs);
+  if (key === takeoverPacksSent || (packs.length === 0 && takeoverPacksSent === null)) return;
+  if (postRoomCommand({ kind: "room-packs", packs })) takeoverPacksSent = key;
+}
+
 function publish(next: RoomState): void {
   const prev = state;
   state = next;
+  syncTakeoverPacks(next);
   trackPlay(next);
   trackTalk(next);
   if (next.role === "host" && next.connection === "connected" && lastPlan) {
