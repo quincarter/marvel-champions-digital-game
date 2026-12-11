@@ -1001,6 +1001,13 @@ export type GameEvent =
        * nothing in the engine reads it back.
        */
       readonly excess?: number;
+      /**
+       * The card the damage came through when it is not its source (`damageSourceCard`: the event, support or upgrade
+       * whose "(attack)" ability dealt it, the attacking identity being the source). Absent when it is the source or
+       * there is none, and on events from older logs. Informational only (player stats); nothing in the engine reads it
+       * back.
+       */
+      readonly viaInstanceId?: InstanceId;
     }
   | {
       readonly type: "damagePrevented";
@@ -1124,6 +1131,13 @@ export type GameEvent =
       readonly sourceInstanceId: InstanceId | null;
       /** No player removed it although a player controls its source (`TriggerEvent removeThreat.noPlayer`). */
       readonly noPlayer?: true;
+      /**
+       * The card whose thwart this removal belongs to when it is not the removal's source (a "(thwart)" event or
+       * support, the thwarting identity being the source; `played-event-results.ts` reads the same card). Absent when
+       * it is the source or there is none, and on events from older logs. Informational only (player stats); nothing in
+       * the engine reads it back.
+       */
+      readonly viaInstanceId?: InstanceId;
     }
   | {
       readonly type: "enemyActivated";

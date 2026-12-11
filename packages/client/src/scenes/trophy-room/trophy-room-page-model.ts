@@ -10,6 +10,7 @@ import {
   trophyHeaderOf,
   trophyRowsOf,
   trophySortLabel,
+  isTrophySearch,
   trophySearchRowsOf,
   trophySorts,
   type TrophyRow,
@@ -68,6 +69,8 @@ function filtersOf(input: TrophyRoomPageInput, sheetOpen: boolean): TrophyFilter
     open: filtersOpen,
     toggleLabel: `${filtersOpen ? "▾" : "▸"} ${t("trophies.sortBy", { sort: trophySortLabel(view) })}${view.hideEarned ? ` · ${t("trophies.hideEarned")}` : ""}`,
     expandLabel: t(allExpanded(view) ? "trophies.collapseAll" : "trophies.expandAll"),
+    // A search lists matches without families, so there is nothing to expand: the button (and its stop) goes.
+    expandShown: !isTrophySearch(input.query),
     // Not `drawFiltersControl`: its Y glyph is the pad's alone, and here the keyboard's Inspect key opens it too.
     toggleGlyph: sheetOpen ? undefined : glyphs.glyph("filters", ["inspect"], "paper", 44),
     expandGlyph: sheetOpen ? undefined : glyphs.glyph("expand", ["expand"], "paper", 44),
@@ -90,7 +93,7 @@ export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageB
   const { size, view, glyphs } = input;
   const { phone } = campaignFrameOf(size);
   const statuses = achievementStatusesNow();
-  const searching = input.query.trim() !== "";
+  const searching = isTrophySearch(input.query);
   // A search lists the matches by relevance across every family, with no headings; else the families.
   const rows = searching ? trophySearchRowsOf(statuses, input.query, view.hideEarned) : trophyRowsOf(statuses, view);
   const open = rows.find((row): row is AchievementRow => row.kind === "achievement" && row.id === input.openId) ?? null;

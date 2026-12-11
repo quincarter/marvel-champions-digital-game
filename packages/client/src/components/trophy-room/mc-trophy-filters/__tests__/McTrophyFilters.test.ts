@@ -51,6 +51,11 @@ describe("mc-trophy-filters", () => {
     expect(el.shadowRoot!.querySelector<HTMLElement & { label: string }>(".toggle")!.label).toBe("▸ Sort: Category ▲");
   });
 
+  it("leaves Expand all out while a search lists its matches", async () => {
+    const el = await mount({ ...model, expandShown: false });
+    expect(stops(el)).toEqual(["filters-toggle"]);
+  });
+
   it("adds a chip per sort and the two directions while open, the chosen ones selected", async () => {
     const el = await mount({ ...model, open: true, sort: "name", descending: true });
     expect(stops(el)).toEqual([

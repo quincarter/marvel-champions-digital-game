@@ -214,7 +214,14 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       visit.add(off);
     // A sync that brings in games from another device counts them at once.
     visit.add(onSyncApplied(() => void flow.load()));
-    visit.add(onLanguageChange(changed));
+    // A language change redraws the page's own words, and reads the saves again: the lists the worker builds (its
+    // translated card and set names) are worded in the language it was asked in (`loadPlayerStats`).
+    visit.add(
+      onLanguageChange(() => {
+        changed();
+        void flow.load();
+      }),
+    );
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     visit.listen(this, "mc-player-stats", (event) => flow.heard((event as CustomEvent<StatsEventDetail>).detail));
     // A part drew on its own (a list's rows): its stops may have changed.

@@ -5,7 +5,11 @@ export interface TrophyListModel {
   readonly rows: readonly TrophyRow[];
   /** A pack heading's words by group id ("From Silly pack"), already translated. */
   readonly groupLabels: Readonly<Record<string, string>>;
-  /** What to say when there are no rows (a search that found nothing, every achievement earned and hidden); none: say nothing. */
+  /**
+   * What to say when there are no rows (a search that found nothing, or every match earned and hidden); none: say
+   * nothing. The families list always has its headings, so an open family whose achievements are all earned and hidden
+   * shows its heading (its count says they are earned) and nothing under it.
+   */
   readonly emptyNote?: string;
 }
 

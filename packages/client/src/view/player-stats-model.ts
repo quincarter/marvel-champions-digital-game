@@ -1877,8 +1877,10 @@ function recordsOf(games: readonly GameFacts[], names: StatsNames, lang: CardLan
   if (seats.length > 0) {
     const damage = seats.reduce((sum, s) => sum + s.damage, 0);
     const thwart = seats.reduce((sum, s) => sum + s.thwart, 0);
-    rows.push(stat("fun:damage", "Damage dealt", damage.toLocaleString("en-US"), "Every hero, every game"));
-    rows.push(stat("fun:thwart", "Threat removed", thwart.toLocaleString("en-US"), "Every hero, every game"));
+    const everyGame = t("stats.fun.everyHeroEveryGame", undefined, lang);
+    const count = (n: number): string => n.toLocaleString("en-US");
+    rows.push(stat("fun:damage", t("stats.fun.damageDealt", undefined, lang), count(damage), everyGame));
+    rows.push(stat("fun:thwart", t("stats.fun.threatRemoved", undefined, lang), count(thwart), everyGame));
     const bySource = damageBySourceRowOf(seats, names, lang);
     if (bySource) rows.push(bySource);
     const drawn = seats.filter((s) => s.drawn !== undefined);
