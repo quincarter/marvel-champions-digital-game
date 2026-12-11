@@ -87,14 +87,16 @@ async function avasTurn(browser: Browser, baseURL: string, synced: boolean) {
   return { host, phone, code };
 }
 
-/** Pause > Move to another device: the code the sheet shows. */
-async function seatCode(page: Page): Promise<string> {
+/** Pause > Move to another device: the claim half of the `ROOM-CLAIM` the sheet shows. */
+async function seatCode(page: Page, room: string): Promise<string> {
   await page.keyboard.press("Escape");
-  await waitForScene(page, "Pause");
-  await clickStop(page, "seat-move", "Pause");
+  await waitForScene(page, "PauseOverlay");
+  await clickStop(page, "seat-move", "PauseOverlay");
   const shown = sheet(page).locator('[data-key="code"]');
   await expect(shown).toBeVisible({ timeout: 15000 });
-  return (await shown.innerText()).replace(/[^0-9A-Z]/g, "");
+  const [code, claim] = (await shown.innerText()).trim().split("-");
+  expect(code).toBe(room);
+  return claim ?? "";
 }
 
 test("a claim code moves the seat mid-turn, and another one moves it back", async ({
@@ -107,37 +109,37 @@ test("a claim code moves the seat mid-turn, and another one moves it back", asyn
   const { host, phone, code } = await avasTurn(browser, baseURL!, false);
   const pc = await device(browser, baseURL!, "Ava");
   try {
-    const claim = await seatCode(phone.page);
+    const claim = await seatCode(phone.page, code);
     expect(claim).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
     await openJoinLink(pc.page, `${code}-${claim}`);
     await waitForScene(pc.page, "Board", 60000);
     await waitForLine(pc.page, MY_TURN, "Ava's turn on the new device");
 
     // The old device is a watcher, says where the seat went, and offers no way to act.
-    await expect(sheet(phone.page)).toContainText("Your seat moved", { timeout: 30000 });
-    await clickStop(phone.page, "close", "SeatMoveOverlay");
+    await expect(sheet(phone.page)).toContainText("Your seat is on your other device now", { timeout: 30000 });
+    await clickStop(phone.page, "watch", "SeatMoveOverlay");
     await waitForLine(phone.page, AVAS_TURN, "the old device watching its own turn");
     await waitForLine(host.page, AVAS_TURN, "the host still seeing Ava's turn");
     expect(await endTurnShown(pc.page), "the new device can end the turn").toBe(true);
     expect(await endTurnShown(phone.page), "the old device cannot").toBe(false);
 
     // And back, still in the same turn: the old device opens a code from the new one.
-    const back = await seatCode(pc.page);
+    const back = await seatCode(pc.page, code);
     expect(back).not.toBe(claim);
     await openJoinLink(phone.page, `${code}-${back}`);
     await waitForScene(phone.page, "Board", 60000);
     await waitForLine(phone.page, MY_TURN, "the seat back on the first device");
-    await expect(sheet(pc.page)).toContainText("Your seat moved", { timeout: 30000 });
+    await expect(sheet(pc.page)).toContainText("Your seat is on your other device now", { timeout: 30000 });
 
     // The turn ends once, from the device that has the seat, and the round goes on.
     const before = room.room()!.logLength();
-    const proposals = () => room.sent.filter((m) => m.kind === "proposal").length;
-    const asked = proposals();
+    const moves = () => room.sent.filter((m) => m.kind === "propose").length;
+    const asked = moves();
     await clickText(phone.page, "End turn", { sceneKey: "Board" });
     await settle(phone.page);
     await clickText(host.page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 45000 });
     expect(room.room()!.logLength()).toBeGreaterThan(before);
-    expect(proposals() - asked, "one move, from one device").toBe(1);
+    expect(moves() - asked, "one move, from one device").toBe(1);
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }
