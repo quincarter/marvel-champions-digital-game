@@ -746,7 +746,11 @@ class Run {
     const { remote, local } = state;
     if (!remote) {
       if (!state.localChanged) return;
-      if (state.entry?.against && local) return this.#recheckHeldRun(state, local, state.entry.against, pushes);
+      // A held fork's row gone here is never a delete of the cloud's run (the row may have gone after #releaseKept looked).
+      if (state.entry?.against) {
+        if (!local) return this.#forgetHeld(state.entry);
+        return this.#recheckHeldRun(state, local, state.entry.against, pushes);
+      }
       return this.#pushOf(state, pushes);
     }
     // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
@@ -874,7 +878,31 @@ class Run {
   ): Promise<void> {
     const l = runStampOf(local.value);
     if (l && compareStamps(l.stamp, against) === "ahead") return this.#pushOf(state, pushes);
+    // Provably behind or equal to the cloud's run: nothing left to hold back from, so the cloud's row applies (as in #releaseKept).
+    if (l && ["behind", "equal"].includes(compareStamps(l.stamp, against)))
+      return this.#forgetHeld(state.entry!, local);
     await this.#commit([{ ...state.entry!, hash: local.hash, stamp: local.stamp }]);
+  }
+
+  /** Drops a held run's entry and lowers the saved cursor below its version, so the cloud's run is pulled and applied as one this device lacks. */
+  async #forgetHeld(entry: SyncedEntry, local?: LogicalRecord): Promise<void> {
+    const from = Math.max(0, entry.version - 1);
+    this.#cursor = Math.min(this.#cursor, from);
+    await this.#d.state.setMeta({ ...(await this.#d.state.meta()), cursor: this.#cursor });
+    // A row still here is recorded as seen at the version before the cloud's, unchanged, so the cloud's row applies over it
+    // (it is provably not ahead); a row gone is forgotten, so the cloud's run comes down as one this device lacks.
+    await this.#commit([
+      local
+        ? {
+            key: entry.key,
+            recordKey: entry.recordKey,
+            version: from,
+            hash: local.hash,
+            stamp: local.stamp,
+            deleted: false,
+          }
+        : { key: entry.key, recordKey: entry.recordKey, version: 0, hash: "", stamp: 0, deleted: true },
+    ]);
   }
 
   async #applyAndCommit(apply: Apply): Promise<void> {

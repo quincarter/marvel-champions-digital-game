@@ -784,4 +784,46 @@ describe("the run guard leaves ordinary runs on the plain sync path", () => {
     expect(await nameOf(pc)).toBe("pc v2");
     for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
   });
+  test("N: a held fork whose row is deleted while the pull is in flight pushes no delete, and the PC's run comes down later", async () => {
+    const { server, pc, phone } = await heldFork();
+    const before = (await server.versionOf(creds, campaignKey()))!;
+    const api = server.api as { changes: typeof server.api.changes };
+    const changes = api.changes;
+    let once = true;
+    api.changes = async (...args: Parameters<typeof changes>) => {
+      if (once) {
+        once = false;
+        await rawRow(phone.factory, (s) => s.delete("r1"));
+      }
+      return changes(...args);
+    };
+    expect((await phone.sync()).pushed).toBe(0);
+    api.changes = changes;
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    await phone.sync();
+    expect(await nameOf(phone)).toBe("pc v2");
+    await pc.sync();
+    expect(await nameOf(pc)).toBe("pc v2");
+  });
+
+  test("O: a held row replaced by an older backup of the cloud's run is released, and the cloud's run applies", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    const older = (await pc.storage.load("r1"))!;
+    await edit(pc, "pc v2");
+    await pc.sync();
+    await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+    await phone.storage.promoteCopy("r1");
+    await edit(phone, "fork played");
+    await phone.sync();
+    await rawRow(phone.factory, (s) => s.put({ ...older, revision: 50, writeId: "imp" }));
+    for (let i = 0; i < 3; i++) await phone.sync();
+    expect(await nameOf(phone)).toBe("pc v2");
+    await edit(pc, "pc v3");
+    await pc.sync();
+    await phone.sync();
+    expect(await nameOf(phone)).toBe("pc v3");
+  });
 });
