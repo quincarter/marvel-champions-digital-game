@@ -23,6 +23,7 @@ async function mount(): Promise<McSaveDataPage> {
       },
     },
     status: { text: "Exported", tone: "ok", exportLabel: null },
+    statusEvent: 1,
   };
   document.body.append(el);
   await el.updateComplete;
@@ -39,7 +40,7 @@ describe("mc-save-data-page", () => {
     expect(el.codeField).toBeNull();
   });
 
-  it("scrolls a new status line into view, and only a new one", async () => {
+  it("scrolls a status into view each time one is set, even with the same text, and never on a redraw", async () => {
     const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
     const el = await mount();
     const drawn = () =>
@@ -50,11 +51,20 @@ describe("mc-save-data-page", () => {
     el.model = { ...el.model!, phone: true };
     await el.updateComplete;
     expect(scrolled).toHaveBeenCalledTimes(1);
-    el.model = { ...el.model!, status: { text: "Problem: unavailable", tone: "error", exportLabel: "Export" } };
+    el.model = {
+      ...el.model!,
+      statusEvent: 2,
+      status: { text: "Problem: unavailable", tone: "error", exportLabel: "Export" },
+    };
     await el.updateComplete;
     await drawn();
     expect(scrolled).toHaveBeenCalledTimes(2);
     expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" });
+    // The same failure again (a second Send with no service) is a new event, so it scrolls again.
+    el.model = { ...el.model!, statusEvent: 3 };
+    await el.updateComplete;
+    await drawn();
+    expect(scrolled).toHaveBeenCalledTimes(3);
     scrolled.mockRestore();
   });
 

@@ -36,8 +36,8 @@ export class McSaveDataPage extends LitElement {
   declare model: SaveDataPageModel | null;
   declare phone: boolean;
 
-  /** The status text last drawn, so only a new one scrolls. */
-  #shownStatus: string | null = null;
+  /** The status event last scrolled to, so a redraw (the countdown, the Sync row) never scrolls again. */
+  #shownEvent: number | null = null;
 
   constructor() {
     super();
@@ -50,17 +50,17 @@ export class McSaveDataPage extends LitElement {
   }
 
   /**
-   * A new status line scrolls into view: on the menu it sits under all seven rows, below the fold of a desktop window,
-   * so a Send that failed would otherwise say nothing the player can see.
+   * A status line set anew (even with the same words) scrolls into view: on the menu it sits under all seven rows, below
+   * the fold of a desktop window, so a Send that failed would otherwise say nothing the player can see.
    */
   protected override updated(): void {
-    const text = this.model?.status?.text ?? null;
-    if (text !== null && text !== this.#shownStatus) {
+    const m = this.model;
+    if (m?.status && m.statusEvent !== this.#shownEvent) {
+      this.#shownEvent = m.statusEvent;
       // Once the line has drawn: before that it has no height yet, and "nearest" would leave it under the fold.
       const status = this.renderRoot.querySelector<McSaveDataStatus>("mc-save-data-status");
       void status?.updateComplete.then(() => status.scrollIntoView?.({ block: "nearest" }));
     }
-    this.#shownStatus = text;
   }
 
   /** The code field on the Receive step, for the scene's caret rules. */
