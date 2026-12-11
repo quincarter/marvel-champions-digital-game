@@ -73,6 +73,7 @@ function setup(data: Record<string, string> = {}, padded = false) {
     selectNone: vi.fn(),
     showFailedInstalls: vi.fn(),
     refuseLink: vi.fn(),
+    pageVisit: 1,
   };
   const st = {
     ctl,
@@ -380,9 +381,10 @@ describe("ModStoreFlow", () => {
     links.checked.mockResolvedValueOnce(false);
     const s = setup();
     s.flow.heard({ type: "open-url", url: "https://example.org/x" });
+    s.ctl.pageVisit = 2; // the player moved on before the refusal: the page the press was on is what is passed
     await Promise.resolve();
     await Promise.resolve();
-    expect(s.ctl.refuseLink).toHaveBeenCalledExactlyOnceWith("https://example.org/x");
+    expect(s.ctl.refuseLink).toHaveBeenCalledExactlyOnceWith("https://example.org/x", 1);
   });
 
   it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {
