@@ -95,6 +95,8 @@ describe("damageDealt.excess (#909)", () => {
       sourceInstanceId: dealt[0]!.sourceInstanceId,
       frameId: expect.anything(),
       excess: 2,
+      // The "(attack)" event card, named for stats; the source is the attacking identity.
+      viaInstanceId: expect.anything(),
     });
     // No overkill on this attack: nothing spills, though the excess is still recorded.
     expect(ofType(after.events, "overkillSpilled")).toEqual([]);
