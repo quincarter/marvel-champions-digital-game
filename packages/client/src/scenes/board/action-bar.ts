@@ -222,14 +222,25 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     const canWhy = Boolean(button && !button.enabled && why);
     let whyLine: Phaser.GameObjects.Container | null =
       canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, rect, cell, why, why) : null;
+    const hideWhy = (): void => {
+      whyLine?.destroy();
+      whyLine = null;
+      if (basicWhyPlate.get(scene)?.action === action) basicWhyPlate.delete(scene);
+    };
+    if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
+    // One reason on the bar at a time (#1444 review): showing this one hides whichever other button's is up, since a
+    // phone tap's line outlives its touch and no hover-off comes to clear it.
     const showWhy = (shown: boolean): void => {
-      if (shown) basicWhyShown.set(scene, action);
-      else if (basicWhyShown.get(scene) === action) basicWhyShown.delete(scene);
-      if (shown && !whyLine && why) whyLine = drawWhyLine(scene, rect, cell, why, why);
-      else if (!shown && whyLine) {
-        whyLine.destroy();
-        whyLine = null;
+      if (!shown) {
+        if (basicWhyShown.get(scene) === action) basicWhyShown.delete(scene);
+        hideWhy();
+        return;
       }
+      const other = basicWhyPlate.get(scene);
+      if (other && other.action !== action) other.hide();
+      basicWhyShown.set(scene, action);
+      if (!whyLine && why) whyLine = drawWhyLine(scene, rect, cell, why, why);
+      if (whyLine) basicWhyPlate.set(scene, { action, hide: hideWhy });
     };
     const basicButton = new McButton(scene, {
       kind: "onInk",
@@ -247,11 +258,12 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
             // A finger's lift ends its touch hover in the same input event as the tap, after it: that hover-off would
             // hide the line the tap just showed, so a phone never saw it (#1441). One from a later frame still hides it.
             onHover: (over: boolean) => {
-              if (!over && basicWhyPressFrame.get(scene) === scene.game.loop.frame) return;
+              const pressed = basicWhyPress.get(scene);
+              if (!over && pressed?.action === action && pressed.frame === scene.game.loop.frame) return;
               showWhy(over);
             },
             onUnavailablePress: () => {
-              basicWhyPressFrame.set(scene, scene.game.loop.frame);
+              basicWhyPress.set(scene, { action, frame: scene.game.loop.frame });
               showWhy(true);
             },
           }
@@ -385,8 +397,10 @@ function drawLoadingSpinner(scene: Phaser.Scene, cell: Rect): void {
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
 const basicWhyShown = new WeakMap<Phaser.Scene, string>();
-/** The frame a greyed basic button was last pressed in, so the same tap's touch hover-off leaves its line up. */
-const basicWhyPressFrame = new WeakMap<Phaser.Scene, number>();
+/** The greyed basic button last pressed and the frame it was in, so that same tap's touch hover-off leaves its line up. */
+const basicWhyPress = new WeakMap<Phaser.Scene, { readonly action: string; readonly frame: number }>();
+/** The one reason plate drawn on the bar right now and how to take it down (`showWhy`). */
+const basicWhyPlate = new WeakMap<Phaser.Scene, { readonly action: string; readonly hide: () => void }>();
 
 /**
  * The line that says why a button is greyed (Undo, Attack, Thwart; or what Undo just did), as a small caution-ruled plate

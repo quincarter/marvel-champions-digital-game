@@ -84,6 +84,35 @@ test("issue #1441: a greyed Recover says why, and Undo takes back SP//dr's chang
   await waitFor(async () => ((await peniForm()) === "hero" ? true : null), "SP//dr in hero form", 15_000);
   await settle(page, { quietMs: 300, maxMs: 2000 });
   if (SHOT) await page.screenshot({ path: `${SHOT}/spdr-flipped-undo-${info.project.name}.png` });
+
+  // In hero form both Recover and Flip are greyed: tapping one then the other leaves only the latest reason up
+  // (#1444 review: a phone tap's plate outlived its touch and stacked under the next one).
+  const reasonOf = async (action: string): Promise<string> => {
+    const mark = await page.evaluate(
+      (a) =>
+        (
+          window as unknown as {
+            __mcBoardDebug: { basicButton: (x: string) => { enabled: boolean; reason: string | null } | null };
+          }
+        ).__mcBoardDebug.basicButton(a),
+      action,
+    );
+    expect(mark?.enabled, `${action} is greyed in hero form`).toBe(false);
+    return mark!.reason!.slice(1);
+  };
+  const recoverWhy = await reasonOf("recover");
+  const flipWhy = await reasonOf("changeForm");
+  const shown = async (text: string): Promise<boolean> => (await findText(page, text, "Board")).length > 0;
+  for (const [key, mine, other] of [
+    ["basic:recover", recoverWhy, flipWhy],
+    ["basic:changeForm", flipWhy, recoverWhy],
+  ] as const) {
+    const rect = (await focusRect(page, key))!;
+    await press(page, phone, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await settle(page, { quietMs: 200, maxMs: 1000 });
+    await waitFor(async () => ((await shown(mine)) ? true : null), `${key}'s reason`, 5_000);
+    expect(await shown(other), `only ${key}'s reason is up`).toBe(false);
+  }
   const undo = await waitFor(() => focusRect(page, "undo"), "the Undo control", 10_000);
   await press(page, phone, undo.x + undo.width / 2, undo.y + undo.height / 2);
   await waitFor(async () => ((await peniForm()) === "alterEgo" ? true : null), "Peni Parker back", 15_000);
