@@ -86,7 +86,8 @@ export interface ModStoreHooks {
   drawSoon(): void;
   /** Open the heads-up about mods; `onClose` carries on with what it held back. */
   showNotice(onClose?: () => void): void;
-  focusKey(key: string): void;
+  /** Focuses the first of `key` (one, or several in order of preference) that is a stop on the page. */
+  focusKey(key: string | readonly string[]): void;
   /** A pad or keyboard player has the focus ring on something. */
   hasFocus(): boolean;
   /** Leaves the store (Back from the browse view). */
@@ -119,11 +120,12 @@ export class ModStoreController {
   filter: ModStoreFilter = EMPTY_FILTER;
   packId: string | null = null;
   /**
-   * The pages a linked pack was reached through, oldest first (the first is the pack opened from the grid's tile): Back pops
+   * The pages a linked pack was reached through, oldest first (the first is the pack opened from the grid's tile), each with
+   * the focus key of the link pressed on it (`link:<group>:<id>`, so a pack in both groups returns to the right one): Back pops
    * one at a time and, with none left, returns to the grid with the focus on the opened pack's tile. Empty for a pack opened
    * from the grid.
    */
-  trail: string[] = [];
+  trail: { readonly id: string; readonly key: string | null }[] = [];
   /** A pack link the desktop app would not open (a host outside its allow-list): its address is shown on the page to copy. */
   refusedLink: string | null = null;
   /** Counts the pages shown, so an answer that comes late for one page is never drawn on another. */
@@ -337,13 +339,21 @@ export class ModStoreController {
       const hadFocus = this.#hooks.hasFocus();
       this.refusedLink = null;
       this.pageVisit += 1;
-      const from = this.trail.pop() ?? null;
+      const entry = this.trail.pop() ?? null;
+      const from = entry?.id ?? null;
       this.packId = from;
       this.confirmingRemove = false;
       this.error = null;
       this.#hooks.draw();
       // Back from a page puts a pad or keyboard player on what they opened: the link on the page they came from, or the tile.
-      if (hadFocus) this.#hooks.focusKey(from ? `link:${opened}` : `tile:${opened}`);
+      // The exact link pressed, else that pack's tile in the other group.
+      if (hadFocus) {
+        this.#hooks.focusKey(
+          entry
+            ? [...new Set([...(entry.key ? [entry.key] : []), `link:requires:${opened}`, `link:includes:${opened}`])]
+            : `tile:${opened}`,
+        );
+      }
       return;
     }
     this.#hooks.leave();
@@ -401,13 +411,15 @@ export class ModStoreController {
     return !open;
   }
 
-  openPack(id: string): void {
+  /** `from` is the focus key of the link pressed (a pack tile of the grid has none), kept to return to on Back. */
+  openPack(id: string, from?: string): void {
     // A link to the pack already open does nothing.
     if (this.packId === id) return;
     this.refusedLink = null;
     this.pageVisit += 1;
     // A pack opened from another's page (a link) remembers that page on the trail; a tile of the grid starts afresh.
-    this.trail = this.packId === null ? [] : [...this.trail, this.packId];
+    this.trail =
+      this.packId === null ? [] : [...this.trail, { id: this.packId, key: from === undefined ? null : from }];
     this.packId = id;
     this.confirmingRemove = false;
     this.error = null;
