@@ -20,7 +20,9 @@ import type { McPackGallery } from "../mc-pack-gallery/McPackGallery.js";
  * One pack's page, composed of its parts: the pictures that lead it, the title block, the scrolling text, a gallery of the
  * pack's cards, the status line and the buttons its state offers. The parts sit in a flex column; on a wide screen the text
  * sits beside the pictures under the title, on a phone (or for a pack with no pictures) under the header, sharing the
- * height with the gallery by 34:66. A pack that requires or includes other packs lists them (small tiles) under the text. The gallery takes the rest, never over the buttons.
+ * height with the gallery by 34:66. A pack that requires or includes other packs lists them (small tiles) under the
+ * text. The gallery takes the rest, never over the buttons. The buttons row ends with the settings gear when the pack has
+ * settings.
  *
  * @element mc-pack-detail
  */
@@ -99,7 +101,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
           : nothing
       }
       <mc-pack-status .status=${pack.status}></mc-pack-status>
-      <mc-pack-actions .size=${this.size} .actions=${pack.actions}></mc-pack-actions>
+      <mc-pack-actions .size=${this.size} .actions=${pack.actions} .gear=${pack.gear}></mc-pack-actions>
     </div>`;
   }
 }

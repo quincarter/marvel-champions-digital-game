@@ -6,7 +6,7 @@ import type { McModMoreLinksProps, MoreLinksModel } from "./mc-mod-more-links.ty
 
 /**
  * # More fan packs
- * A quiet footer row under the store's list: "More fan packs:" and a button for each place they are posted (the game's
+ * A quiet footer row under the store's list: "More fan packs:" and a button for each place they are posted (the fan-content
  * Discord, a shared Drive folder). The scene opens the address outside the game; the element only says which was pressed.
  *
  * @element mc-mod-more-links

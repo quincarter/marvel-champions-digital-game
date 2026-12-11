@@ -118,6 +118,8 @@ export class ModStoreController {
   /** The search box, tag chips, creator and sort (`view/mod-store-browse.ts`), kept across tabs and visits. */
   filter: ModStoreFilter = EMPTY_FILTER;
   packId: string | null = null;
+  /** The pack whose page a linked pack was opened from (one step): Back returns there before the grid. */
+  cameFrom: string | null = null;
   index: PackIndex | null = null;
   offline = false;
   status: "loading" | "ready" | "failed" = "loading";
@@ -174,6 +176,7 @@ export class ModStoreController {
     this.#catalogUrl = start.catalogUrl;
     this.#loadGen++;
     this.packId = start.packId ?? null;
+    this.cameFrom = null;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
@@ -213,7 +216,10 @@ export class ModStoreController {
     if (this.packId === null) return null;
     const tile = this.tilesOf("all").find((one) => one.id === this.packId) ?? null;
     // While the catalog loads a page opened by a dev jump has no tile yet: browse view, keep the id.
-    if (!tile && this.status !== "loading") this.packId = null;
+    if (!tile && this.status !== "loading") {
+      this.packId = null;
+      this.cameFrom = null;
+    }
     return tile;
   }
 
@@ -319,12 +325,14 @@ export class ModStoreController {
     if (this.packId !== null) {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
-      this.packId = null;
+      const from = this.cameFrom;
+      this.packId = from;
+      this.cameFrom = null;
       this.confirmingRemove = false;
       this.error = null;
       this.#hooks.draw();
-      // Back from a page puts a pad or keyboard player on the tile they opened.
-      if (hadFocus) this.#hooks.focusKey(`tile:${opened}`);
+      // Back from a page puts a pad or keyboard player on what they opened: the link on the page they came from, or the tile.
+      if (hadFocus) this.#hooks.focusKey(from ? `link:${opened}` : `tile:${opened}`);
       return;
     }
     this.#hooks.leave();
@@ -383,6 +391,8 @@ export class ModStoreController {
   }
 
   openPack(id: string): void {
+    // A pack opened from another's page (a link) remembers that page for one step; a tile of the grid starts afresh.
+    this.cameFrom = this.packId !== null && this.packId !== id ? this.packId : null;
     this.packId = id;
     this.confirmingRemove = false;
     this.error = null;

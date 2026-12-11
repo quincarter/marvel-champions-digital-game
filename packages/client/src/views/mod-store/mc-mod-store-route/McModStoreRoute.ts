@@ -290,7 +290,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
       if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       const st = store.st;
-      const stops = modStoreStopsOf(page, modStoreViewOf(st.notice !== null, st.detail !== null));
+      const stops = modStoreStopsOf(page, modStoreViewOf(st.notice !== null, st.detail !== null, st.settings !== null));
       this.#stops = stops;
       this.#handlers = modStoreFocusHandlers(stops.order, {
         host,

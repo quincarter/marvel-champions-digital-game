@@ -1,5 +1,6 @@
 import type { PackAction } from "../../../view/mod-store-model.js";
 import type { ModStoreSize } from "../shared/mod-store-size.types.js";
+import type { PackGearModel } from "../mc-pack-actions/mc-pack-actions.types.js";
 import type { PackFacesModel } from "../mc-pack-faces/mc-pack-faces.types.js";
 import type { GallerySectionModel } from "../mc-pack-gallery/mc-pack-gallery.types.js";
 import type { PackLinksModel } from "../mc-pack-links/mc-pack-links.types.js";
@@ -26,6 +27,8 @@ export interface PackDetailModel {
   readonly links: PackLinksModel | null;
   readonly status: PackStatusModel;
   readonly actions: readonly PackAction[];
+  /** The settings gear beside the buttons: set for an installed pack that declares settings (or is a house rule). */
+  readonly gear: PackGearModel | null;
   /** The pack's cards; null when it has none to show. */
   readonly gallery: PackGalleryModel | null;
 }

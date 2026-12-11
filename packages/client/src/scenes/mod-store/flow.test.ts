@@ -21,6 +21,22 @@ vi.mock("../../platform/mod-notice-seen.js", () => ({
   modNoticeSeen: () => seen.value,
   rememberModNoticeSeen: seen.remembered,
 }));
+const links = vi.hoisted(() => ({ drive: "", discord: "", open: vi.fn() }));
+vi.mock("../../platform/platform.js", () => ({ openExternal: links.open }));
+vi.mock("../../site/site-urls.js", () => ({
+  get FAN_CONTENT_DISCORD_URL() {
+    return links.discord;
+  },
+  get FAN_PACKS_DRIVE_URL() {
+    return links.drive;
+  },
+}));
+const sheet = vi.hoisted(() => ({
+  gear: vi.fn((id: string) => (id === "p1" ? { pack: id, label: "Mod settings" } : null)),
+}));
+vi.mock("./settings-sheet.js", () => ({ gearOf: sheet.gear, settingsSheetOf: vi.fn() }));
+const saved = vi.hoisted(() => ({ apply: vi.fn(() => true) }));
+vi.mock("../extras/mod-setting.js", () => ({ applyModSetting: saved.apply }));
 const report = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../report-button.js", () => ({ openReportIssue: report.open }));
 
@@ -29,6 +45,7 @@ function setup(data: Record<string, string> = {}, padded = false) {
   const detach = vi.fn();
   const ctl = {
     filter: { text: "", tags: [], creator: null, sort: "name" },
+    packId: "p1" as string | null,
     begin: vi.fn(),
     attach: vi.fn((given: ModStoreHooks) => {
       hooks = given;
@@ -49,7 +66,13 @@ function setup(data: Record<string, string> = {}, padded = false) {
     selectNone: vi.fn(),
     showFailedInstalls: vi.fn(),
   };
-  const st = { ctl, notice: null as null | { onClose?: () => void }, detail: null as unknown, leaving: false };
+  const st = {
+    ctl,
+    notice: null as null | { onClose?: () => void },
+    detail: null as unknown,
+    leaving: false,
+    settings: null as string | null,
+  };
   const store = { st, changed: vi.fn() };
   const leave = vi.fn();
   const launch = vi.fn();
@@ -316,6 +339,73 @@ describe("ModStoreFlow", () => {
       SCENES.inspect,
       expect.objectContaining({ reference: expect.objectContaining({ title: "Own" }) }),
     );
+  });
+
+  it("the footer's links open the fan-content Discord and the Drive folder, and nothing while an address is empty", () => {
+    links.open.mockClear();
+    const s = setup();
+    s.flow.heard({ type: "link", id: "discord" });
+    s.flow.heard({ type: "link", id: "drive" });
+    expect(links.open).not.toHaveBeenCalled();
+    links.discord = "https://discord.test/fans";
+    s.flow.heard({ type: "link", id: "discord" });
+    expect(links.open).toHaveBeenCalledWith("https://discord.test/fans");
+    links.discord = "";
+    links.open.mockClear();
+    links.drive = "https://drive.test/folder";
+    s.flow.heard({ type: "link", id: "drive" });
+    expect(links.open).toHaveBeenCalledWith("https://drive.test/folder");
+    links.drive = "";
+  });
+
+  it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {
+    const s = setup();
+    s.flow.heard({ type: "mod-settings", pack: "other" });
+    expect(s.st.settings).toBeNull();
+    s.flow.heard({ type: "mod-settings", pack: "p1" });
+    expect(s.st.settings).toBe("p1");
+    expect(s.flow.settingsOpen).toBe(true);
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenCalledWith("settings-close");
+  });
+
+  it("a setting press saves through the shared handler and redraws, for the open pack only", () => {
+    saved.apply.mockClear();
+    const s = setup();
+    s.flow.heard({ type: "mod-setting", pack: "p1", setting: "fast", value: true });
+    expect(saved.apply).not.toHaveBeenCalled();
+    s.flow.heard({ type: "mod-settings", pack: "p1" });
+    s.store.changed.mockClear();
+    s.flow.heard({ type: "mod-setting", pack: "p1", setting: "fast", value: true });
+    expect(saved.apply).toHaveBeenCalledWith("p1", "fast", true);
+    expect(s.store.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("Close, B and Back close the sheet before the page behind it, and the focus returns to the gear", async () => {
+    const s = setup();
+    for (const close of [
+      () => s.flow.heard({ type: "mod-settings-close" }),
+      () => s.flow.cancel(),
+      () => s.flow.heard({ type: "back" }),
+    ]) {
+      s.flow.heard({ type: "mod-settings", pack: "p1" });
+      s.focusKey.mockClear();
+      close();
+      expect(s.st.settings).toBeNull();
+      s.drawn();
+      await flush();
+      expect(s.focusKey).toHaveBeenCalledWith("gear");
+    }
+    expect(s.ctl.back).not.toHaveBeenCalled();
+    expect(s.leave).not.toHaveBeenCalled();
+  });
+
+  it("the heads-up does not open over the sheet", () => {
+    const s = setup();
+    s.flow.heard({ type: "mod-settings", pack: "p1" });
+    s.flow.showNotice();
+    expect(s.st.notice).toBeNull();
   });
 
   it("a hold on a picture opens Inspect, and none while Inspect is already up", () => {

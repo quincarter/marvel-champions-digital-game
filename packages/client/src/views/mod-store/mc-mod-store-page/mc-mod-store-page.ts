@@ -24,12 +24,14 @@ import "../../../components/mod-store/mc-mod-more-links/mc-mod-more-links.js";
 import "../../../components/mod-store/mc-pack-grid/mc-pack-grid.js";
 import "../../../components/mod-store/mc-creator-list/mc-creator-list.js";
 import "../../../components/mod-store/mc-pack-detail/mc-pack-detail.js";
+import "../../../components/mod-store/mc-mod-settings-sheet/mc-mod-settings-sheet.js";
 import "../../../components/mod-store/mc-mod-notice/mc-mod-notice.js";
 import { McModStorePageStyles } from "./mc-mod-store-page.styles.js";
 import { ModStoreResponsiveStyles } from "./responsive.styles.js";
 import type { BrowseModel, ModStorePageModel, ModStoreSize } from "./mc-mod-store-page.types.js";
 import type { McModFinders } from "../../../components/mod-store/mc-mod-finders/McModFinders.js";
 import type { McPackDetail } from "../../../components/mod-store/mc-pack-detail/McPackDetail.js";
+import type { McModSettingsSheet } from "../../../components/mod-store/mc-mod-settings-sheet/McModSettingsSheet.js";
 import type { McPackGrid } from "../../../components/mod-store/mc-pack-grid/McPackGrid.js";
 import type { McCreatorList } from "../../../components/mod-store/mc-creator-list/McCreatorList.js";
 
@@ -65,7 +67,8 @@ export class McModStorePage extends ModStoreElement {
     const detail = root.querySelector<McPackDetail>("mc-pack-detail")?.scrollers ?? [];
     const grid = root.querySelector<McPackGrid>("mc-pack-grid")?.scroller ?? null;
     const credits = root.querySelector<McCreatorList>("mc-creator-list")?.scroller ?? null;
-    return [...detail, ...[grid, credits].filter((one): one is HTMLElement => one !== null)];
+    const sheet = root.querySelector<McModSettingsSheet>("mc-mod-settings-sheet")?.scroller ?? null;
+    return [...(sheet ? [sheet] : []), ...detail, ...[grid, credits].filter((one): one is HTMLElement => one !== null)];
   }
 
   protected override updated(): void {
@@ -170,6 +173,11 @@ export class McModStorePage extends ModStoreElement {
           : model.browse
             ? this.#browse(model.browse)
             : nothing
+      }
+      ${
+        model.settings
+          ? html`<mc-mod-settings-sheet .size=${this.size} .sheet=${model.settings}></mc-mod-settings-sheet>`
+          : nothing
       }
       ${
         model.notice

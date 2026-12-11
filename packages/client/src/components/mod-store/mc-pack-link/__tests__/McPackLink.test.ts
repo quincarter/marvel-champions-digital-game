@@ -5,7 +5,7 @@ import "../mc-pack-link.js";
 import { hear, mount } from "../../shared/__tests__/test-mount.js";
 import type { McPackLink } from "../McPackLink.js";
 
-const link = { id: "ff-hero-a", name: "Hero A", src: "blob:a", letter: "H" };
+const link = { id: "ff-hero-a", name: "Hero A", src: "blob:a", fit: "contain" as const, letter: "H" };
 
 describe("mc-pack-link", () => {
   it("says the pack's name", async () => {

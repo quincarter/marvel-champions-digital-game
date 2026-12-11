@@ -65,3 +65,39 @@ describe("ModStoreController.load", () => {
     expect(ctl.index).toEqual({ name: "normal" });
   });
 });
+
+describe("ModStoreController.back", () => {
+  const hooksOf = () => {
+    const focusKey = vi.fn();
+    const ctl = new ModStoreController();
+    ctl.attach({
+      draw: vi.fn(),
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey,
+      hasFocus: () => true,
+      leave: vi.fn(),
+    });
+    return { ctl, focusKey };
+  };
+
+  it("Back from a pack opened by a link returns to the pack it came from, then to the grid", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith("link:b");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("a pack opened from the grid goes back to the grid with the focus on its tile", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+});

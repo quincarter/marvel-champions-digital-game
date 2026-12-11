@@ -192,6 +192,12 @@ describe("ExtrasFlow", () => {
     expect(s.changed).toHaveBeenCalledTimes(1);
     s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false });
     expect(h.settings.houseRulesDefault).toEqual(["other"]);
+    // The value is what is wanted, not a flip: the same value twice leaves it as it is.
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
+    expect(h.settings.houseRulesDefault).toEqual(["other", "lost"]);
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false });
+    expect(h.settings.houseRulesDefault).toEqual(["other"]);
     s.flow.heard({ type: "mod-setting", pack: "ghost", setting: "house-rule-default", value: true });
     expect(h.settings.houseRulesDefault).toEqual(["other"]);
     expect(h.setPackSetting).not.toHaveBeenCalled();

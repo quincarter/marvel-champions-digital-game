@@ -84,8 +84,25 @@ function rowOf(pack: string, setting: PackSetting, value: boolean | string | und
   };
 }
 
+/** One pack's rows: its "on by default" switch when it is a house rule, then a row per declared setting. */
+function packRowsOf(
+  pack: ModPack,
+  saved: (packId: string) => unknown,
+  lang: string,
+  houseRules?: ModHouseRules,
+): readonly McSettingsRow[] {
+  const rows: McSettingsRow[] = [];
+  const settings = pack.settings ?? [];
+  const values = resolvePackSettingValues(settings, saved(pack.id));
+  const rule = houseRules?.rules.find((one) => one.id === pack.id);
+  if (rule) rows.push(houseRuleDefaultRowOf(rule, houseRules!.defaults));
+  for (const setting of settings) rows.push(rowOf(pack.id, setting, values[setting.id], lang));
+  return rows;
+}
+
 /**
- * The tab's rows. A house-rule pack's block opens with its "on by default" switch (`houseRules`). `saved` reads what is stored for a pack id (`savedPackSettings`); `lang` is the app's language.
+ * The tab's rows. A house-rule pack's block opens with its "on by default" switch (`houseRules`). `saved` reads what
+ * is stored for a pack id (`savedPackSettings`); `lang` is the app's language.
  * Empty when no pack declares a setting and none is a house rule.
  */
 export function modSettingsRowsOf(
@@ -96,12 +113,25 @@ export function modSettingsRowsOf(
 ): readonly McSettingsRow[] {
   const rows: McSettingsRow[] = [];
   for (const pack of packsWithSettings(packs, houseRules)) {
-    const settings = pack.settings ?? [];
-    const values = resolvePackSettingValues(settings, saved(pack.id));
-    rows.push({ kind: "heading", id: `${pack.id}:heading`, text: pack.name });
-    const rule = houseRules?.rules.find((one) => one.id === pack.id);
-    if (rule) rows.push(houseRuleDefaultRowOf(rule, houseRules!.defaults));
-    for (const setting of settings) rows.push(rowOf(pack.id, setting, values[setting.id], lang));
+    rows.push(
+      { kind: "heading", id: `${pack.id}:heading`, text: pack.name },
+      ...packRowsOf(pack, saved, lang, houseRules),
+    );
   }
   return rows;
+}
+
+/**
+ * One pack's block on its own, without the heading (the Mod Store's settings sheet names the pack itself): the same rows the
+ * tab draws for it, so values and the house-rule default behave alike. Null when the pack is not loaded or has none.
+ */
+export function modPackSettingsRowsOf(
+  packId: string,
+  packs: readonly ModPack[],
+  saved: (packId: string) => unknown,
+  lang: string,
+  houseRules?: ModHouseRules,
+): { readonly name: string; readonly rows: readonly McSettingsRow[] } | null {
+  const pack = packsWithSettings(packs, houseRules).find((one) => one.id === packId);
+  return pack ? { name: pack.name, rows: packRowsOf(pack, saved, lang, houseRules) } : null;
 }

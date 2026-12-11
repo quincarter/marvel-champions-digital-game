@@ -927,6 +927,8 @@ export const en = {
   "modStore.links.requires": "Requires",
   "modStore.links.includes": "Includes",
   "modStore.more.caption": "More fan packs:",
+  "modStore.settings.gear": "Mod settings",
+  "modStore.settings.kicker": "Mod settings",
   "modStore.more.discord": "Discord",
   "modStore.more.drive": "Shared Drive",
   "modStore.finders": "Search and filters",

@@ -41,6 +41,7 @@ import type { PackDetailModel } from "../../components/mod-store/mc-pack-detail/
 import type { PackFacesModel } from "../../components/mod-store/mc-pack-faces/mc-pack-faces.types.js";
 import type { GalleryTileModel } from "../../components/mod-store/mc-pack-card/mc-pack-card.types.js";
 import type { ModStoreController } from "./store-controller.js";
+import { gearOf } from "./settings-sheet.js";
 import { ruleCardsOf, ruleFacesOf, type StorePictures } from "./pictures.js";
 
 /** What the popover shows for a card picture beyond its id: the record of a card no pool has, and the picture. */
@@ -184,6 +185,7 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     tile.kind,
   );
   const failed = tile.state === "update" && ctl.failedIds().has(tile.id);
+  const allTiles = ctl.tilesOf("all");
   const model: PackDetailModel = {
     id: tile.id,
     pictures: picturesModel,
@@ -192,12 +194,13 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     links: packLinksOf({
       requires: entry ? requiredPacksOf(entry) : [],
       includes: entry ? includedPacksOf(entry) : [],
-      tileOf: (id) => ctl.tilesOf("all").find((one) => one.id === id),
+      tileOf: (id) => allTiles.find((one) => one.id === id),
       thumbOf: (one) => pictures.thumbOf(one),
     }),
     body: packBodyOf(loadStatus, page.body),
     status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),
+    gear: installed ? gearOf(tile.id) : null,
     gallery:
       cardCount > 0
         ? {
