@@ -172,8 +172,9 @@ test("the music note is reachable by the D-pad from Title, and A opens the playe
   // Up from the first button reaches the top row.
   const seen = await stepPad(page, DPAD_UP, "Title");
   expect(seen[0]).toMatch(/^chrome:/);
-  // The keyboard settles on the note, and the pad presses it.
-  for (let i = 0; i < 4 && (await focusOf()) !== "chrome:music"; i += 1) {
+  // The keyboard settles on the note, and the pad presses it. The wide row is Mod Store, Discord, Account, theme,
+  // language, note, report, so the note can be five steps from wherever Up landed.
+  for (let i = 0; i < 8 && (await focusOf()) !== "chrome:music"; i += 1) {
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(150);
   }
@@ -201,9 +202,9 @@ test("the whole top row and the notice bar answer the pad on Title", async ({ pa
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(150);
   }
-  // Up lands on the icon nearest the menu column: the Discord icon, the row's first, on the wide Title, where the
-  // row ends over the Play online panel; Right walks it to the note.
-  for (let i = 0; i < 5 && (await focusOf()) !== "chrome:music"; i += 1) {
+  // Up lands on the icon nearest the menu column (on the wide Title the row starts with Mod Store and Discord, then
+  // Account, theme and language before the note); Right walks it to the note.
+  for (let i = 0; i < 9 && (await focusOf()) !== "chrome:music"; i += 1) {
     await page.keyboard.press(i === 0 ? "ArrowUp" : "ArrowRight");
     await page.waitForTimeout(150);
   }
