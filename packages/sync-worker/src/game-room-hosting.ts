@@ -28,6 +28,12 @@ export interface HostSlot {
    * slot (a claim is refused `claimed`). P7 clears it when the host connects and, when it runs out, makes the slot vacant.
    */
   reattachUntil?: number;
+  /**
+   * `@organizer` only, set with `reattachUntil` by a planned hand-off: who gave the role up and what it held, so a
+   * successor that never arrives can be undone (the old organizer, still connected, gets the role back). `id` is its
+   * participant id, `table` the table it kept as the organizer's own, `brought` the table the successor brought along.
+   */
+  prior?: { id: string; seat?: string; table?: string; brought?: string };
   /** Seats that refused or declined this vacancy. */
   tried?: { seat: string; why: string }[];
 }
@@ -87,7 +93,7 @@ export function hostStateView(
    * the host returns, so a connected host overrides it) and whether an eligible successor in the order is still to be
    * offered the slot.
    */
-  live?: { now: number; hostConnected: boolean; successorsPending: boolean },
+  live?: { now: number; hostConnected: boolean; successorsPending: boolean; nextSeat?: string },
 ): {
   slot: string;
   gen: number;
@@ -97,6 +103,7 @@ export function hostStateView(
   offerUntil?: number;
   claimsIn?: number;
   successorsPending?: boolean;
+  nextSeat?: string;
   order?: string[];
 } {
   const vacant = row?.vacantAt !== undefined && live?.hostConnected !== true;
@@ -114,6 +121,8 @@ export function hostStateView(
     ...(row?.hostSeat !== undefined ? { hostSeat: row.hostSeat } : {}),
     ...(row?.tried && row.tried.length > 0 ? { tried: row.tried.map((t) => ({ ...t })) } : {}),
     ...(row?.offer ? { offerUntil: row.offer.until } : {}),
+    // The seat the slot is offered to now, or the next one to be offered (public in the roster); never the collect marker.
+    ...(live?.nextSeat !== undefined ? { nextSeat: live.nextSeat } : {}),
     // The order as stored, absent co-hosts included: `successorsOf` skips them only when offering.
     ...(row?.order && row.order.length > 0 ? { order: [...row.order] } : {}),
     // When claims open, as ms from now (a duration, so a device's clock skew does not matter), for a vacancy.
@@ -398,9 +407,10 @@ export function withHandOver(
   tokenHash: string,
   hostSeat: string,
   reattachUntil: number,
+  prior?: HostSlot["prior"],
 ): Hosting {
   const row = hosting?.[slot];
-  const { vacantAt: _vacant, offer: _offer, tried: _tried, ...rest } = row ?? { gen: 0 };
+  const { vacantAt: _vacant, offer: _offer, tried: _tried, prior: _prior, ...rest } = row ?? { gen: 0 };
   // A seat that never showed up stays marked for the rest of this vacancy (until a host connects), or two seats could
   // take the slot and no-show in turn for ever.
   const noShows = (row?.tried ?? []).filter((t) => t.why === "no-show");
@@ -412,6 +422,7 @@ export function withHandOver(
       tokenHash,
       hostSeat,
       reattachUntil,
+      ...(prior ? { prior } : {}),
       ...(noShows.length > 0 ? { tried: noShows } : {}),
     },
   };
@@ -460,7 +471,7 @@ export function withHostPresent(hosting: Hosting | undefined, slot: string): Hos
   const stale =
     row.reattachUntil !== undefined || row.tried !== undefined || (row.offer !== undefined && !row.offer.planned);
   if (!stale) return hosting;
-  const { vacantAt: _v, reattachUntil: _r, tried: _t, ...rest } = row;
+  const { vacantAt: _v, reattachUntil: _r, prior: _p, tried: _t, ...rest } = row;
   const next: HostSlot = { ...rest };
   if (next.offer && !next.offer.planned) delete next.offer;
   return { ...hosting, [slot]: next };

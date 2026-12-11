@@ -132,11 +132,17 @@ export const MAX_POD_STATE_BYTES = 32 * 1024;
 /**
  * A planned Epic organizer hand-off (#884, docs/host-migration.md 2.11): the coordinator's saved log travels from the
  * organizer to its successor as `pod:log-handoff` parts, relayed untouched and never stored. One part carries at most this
- * many characters of the record's JSON (it must fit `MAX_POD_EVENT_BYTES` once escaped), and a record has at most
- * `MAX_LOG_HANDOFF_PARTS` parts.
+ * many characters of the record's JSON (it must fit `MAX_POD_EVENT_BYTES` once escaped). A record has at most
+ * `MAX_LOG_HANDOFF_PARTS` parts, which is derived below from the offer's length and the parts' own pacing.
  */
 export const MAX_LOG_HANDOFF_CHARS = 4000;
-export const MAX_LOG_HANDOFF_PARTS = 512;
+/**
+ * The parts have a rate bucket of their own (a burst, then a steady rate), apart from the pod's events, so a busy pod
+ * cannot starve a hand-off and the sender can pace to it.
+ */
+export const MAX_LOG_HANDOFF_SNAP_CHARS = 32;
+export const LOG_HANDOFF_BURST = 20;
+export const LOG_HANDOFF_PER_SECOND = 8;
 /** Pod messages per participant: a burst of this many, then `POD_PER_SECOND` a second. */
 export const POD_BURST = 30;
 export const POD_PER_SECOND = 10;
@@ -453,6 +459,13 @@ export const MAX_SUCCESSORS = 3;
 export const HOST_GRACE_MS = 60_000;
 /** How long one candidate has to answer a `host-offer` (claim or decline). */
 export const HOST_OFFER_MS = 20_000;
+/**
+ * The most parts one organizer record may have: what the pacing can send inside one offer, halved so a refused part or a
+ * successor that reconnects mid-transfer can have the stream sent again within the same offer.
+ */
+export const MAX_LOG_HANDOFF_PARTS = Math.floor(
+  (LOG_HANDOFF_BURST + (LOG_HANDOFF_PER_SECOND * HOST_OFFER_MS) / 1000) / 2,
+);
 /** After a committed claim, how long the new host has to say `hello { token }` before the slot is vacant again. */
 export const HOST_REATTACH_MS = 30_000;
 /** In `collect` mode (the room's own tail is unverified), how long the arbiter waits for claims before ranking them. */
@@ -1331,7 +1344,18 @@ export type ClientMessage =
    */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "host-order"; readonly slot: string; readonly order: string[] }
   /** Succession. Host only: start a planned hand-over to this seat. */
-  | { readonly v: 1; readonly ch: "room"; readonly kind: "host-handoff"; readonly slot: string; readonly to: string }
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "host-handoff";
+      readonly slot: string;
+      readonly to: string;
+      /**
+       * `@organizer` only: how many `pod:log-handoff` parts the coordinator's record will take. More than
+       * `MAX_LOG_HANDOFF_PARTS` is refused `too-large` before any offer is made.
+       */
+      readonly parts?: number;
+    }
   /**
    * Succession. A seat holder says "I will host": answers a `host-offer`, or is a self-started take-over of a vacant slot.
    * `gen` is the slot's generation the claim was made against; `stamp` where the claimant's log stands; `mods` what it has
@@ -1396,6 +1420,8 @@ export type ClientMessage =
       readonly ch: "pod";
       readonly kind: "log-handoff";
       readonly gen: number;
+      /** Names the snapshot the parts are cut from (a digest of its JSON): parts of two snapshots are never joined. */
+      readonly snap: string;
       readonly part: number;
       readonly parts: number;
       readonly data: string;
@@ -1661,6 +1687,8 @@ export type ServerMessage =
       readonly offerUntil?: number;
       readonly claimsIn?: number;
       readonly successorsPending?: boolean;
+      /** The seat the slot is offered to now, or the next one to be offered (a seat id, public in the roster); absent in collect mode. */
+      readonly nextSeat?: string;
       /** The slot's successor order as the host last set it (seat ids, absent seats included); sent only when non-empty. */
       readonly order?: readonly string[];
     }
@@ -1870,6 +1898,8 @@ export type ServerMessage =
       readonly ch: "pod";
       readonly kind: "log-handoff";
       readonly gen: number;
+      /** Names the snapshot the parts are cut from (a digest of its JSON): parts of two snapshots are never joined. */
+      readonly snap: string;
       readonly part: number;
       readonly parts: number;
       readonly data: string;
@@ -2225,7 +2255,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:host-order":
       return ok(isHostSlot(m.slot) && isHostOrder(m.order));
     case "room:host-handoff":
-      return ok(isHostSlot(m.slot) && isSeatId(m.to));
+      return ok(isHostSlot(m.slot) && isSeatId(m.to) && (m.parts === undefined || isCount(m.parts)));
     case "room:host-claim":
       return ok(
         isHostSlot(m.slot) &&
@@ -2423,6 +2453,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "pod:log-handoff":
       return ok(
         isCount(m.gen) &&
+          typeof m.snap === "string" &&
+          m.snap.length >= 1 &&
+          m.snap.length <= MAX_LOG_HANDOFF_SNAP_CHARS &&
           isCount(m.part) &&
           isCount(m.parts) &&
           (m.parts as number) >= 1 &&

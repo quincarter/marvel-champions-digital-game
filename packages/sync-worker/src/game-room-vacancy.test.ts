@@ -156,6 +156,20 @@ async function table({
   };
 }
 
+describe("host-state names the seat asked next", () => {
+  it("carries the seat the offer is to, then none once the order and teammates are used up", async () => {
+    const t = await table({ order: ["s3"] });
+    await t.dropHost();
+    expect(t.ann.last("host-state")).toMatchObject({ state: "vacant", nextSeat: "s3" });
+    await t.at(GRACE);
+    expect(t.bea.last("host-offer")).toMatchObject({ slot: "t1" });
+    expect(t.ann.last("host-state")).toMatchObject({ state: "offered", nextSeat: "s3" });
+    await t.at(OFFER);
+    // s3 timed out; nobody is left to be asked, so no seat is named and the plain take-over line stands.
+    expect(t.ann.last("host-state")).not.toHaveProperty("nextSeat");
+  });
+});
+
 describe("vacancy and the grace", () => {
   it("marks the slot vacant when a live game's host leaves, arms the alarm for the end of the grace, and refuses a claim inside it", async () => {
     const t = await table();
@@ -166,6 +180,7 @@ describe("vacancy and the grace", () => {
       state: "vacant",
       claimsIn: GRACE,
       successorsPending: true,
+      nextSeat: "s2",
     });
     expect(await t.storage.getAlarm()).toBe(1_000 + GRACE);
     await t.claim(t.ann);

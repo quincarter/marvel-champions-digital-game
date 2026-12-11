@@ -44,14 +44,19 @@ export function organizerStateView(
  */
 export class LogHandoffTally {
   #gen = -1;
+  #snap = "";
   #parts = 0;
   readonly #seen = new Set<number>();
 
-  /** Notes a relayed part. False when it contradicts what was relayed before for this generation (a different total). */
-  note(gen: number, part: number, parts: number): boolean {
+  /**
+   * Notes a relayed part. A part of another snapshot (the organizer reloaded and cut the record again) starts the count
+   * over. False when it contradicts what was relayed before for this snapshot (a different total).
+   */
+  note(gen: number, part: number, parts: number, snap: string): boolean {
     if (parts < 1 || parts > MAX_LOG_HANDOFF_PARTS || part < 0 || part >= parts) return false;
-    if (gen !== this.#gen) {
+    if (gen !== this.#gen || snap !== this.#snap) {
       this.#gen = gen;
+      this.#snap = snap;
       this.#parts = parts;
       this.#seen.clear();
     } else if (parts !== this.#parts) return false;
@@ -66,6 +71,7 @@ export class LogHandoffTally {
 
   clear(): void {
     this.#gen = -1;
+    this.#snap = "";
     this.#parts = 0;
     this.#seen.clear();
   }

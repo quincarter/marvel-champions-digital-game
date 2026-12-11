@@ -10,9 +10,23 @@ import type { EpicLogRecord } from "./epic-coordinator.js";
 /** One part as it goes on the wire (the message minus its envelope). */
 export interface LogHandoffPart {
   readonly gen: number;
+  /** Names the snapshot the part was cut from, so parts of two snapshots are never joined. */
+  readonly snap: string;
   readonly part: number;
   readonly parts: number;
   readonly data: string;
+}
+
+/** A short digest of a snapshot's JSON (FNV-1a with its length): equal records share it, a changed one does not. */
+export function snapshotId(json: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 0x01000193) >>> 0;
+  return `${h.toString(16)}-${json.length.toString(36)}`;
+}
+
+/** How many parts a record takes (what `host-handoff.parts` says, so the room can refuse an oversized one up front). */
+export function logRecordParts(record: EpicLogRecord | null): number {
+  return Math.max(1, Math.ceil(JSON.stringify(record).length / MAX_LOG_HANDOFF_CHARS));
 }
 
 /**
@@ -24,8 +38,10 @@ export function splitLogRecord(record: EpicLogRecord | null, gen: number): LogHa
   const json = JSON.stringify(record);
   const parts = Math.max(1, Math.ceil(json.length / MAX_LOG_HANDOFF_CHARS));
   if (parts > MAX_LOG_HANDOFF_PARTS) return null;
+  const snap = snapshotId(json);
   return Array.from({ length: parts }, (_, part) => ({
     gen,
+    snap,
     part,
     parts,
     data: json.slice(part * MAX_LOG_HANDOFF_CHARS, (part + 1) * MAX_LOG_HANDOFF_CHARS),
@@ -47,14 +63,16 @@ const isRecordShape = (v: unknown): v is EpicLogRecord => {
 };
 
 /** What a completed hand-off held: the coordinator's record, or nothing (it had not started). */
-export type LogHandoffResult = { readonly gen: number; readonly record: EpicLogRecord | null };
+export type LogHandoffResult = { readonly gen: number; readonly snap: string; readonly record: EpicLogRecord | null };
 
 /**
- * Collects the parts of one hand-off. A part of a newer generation starts over; one of an older generation, or one that
- * contradicts the total already seen, is dropped. Parts may arrive in any order and twice.
+ * Collects the parts of one hand-off. A part of a newer generation, or of another snapshot of the record (the organizer
+ * reloaded and cut it again), starts over; one of an older generation, or one that contradicts the total already seen for
+ * its snapshot, is dropped. Parts may arrive in any order and twice.
  */
 export class LogHandoffReceiver {
   #gen = -1;
+  #snap = "";
   #parts = 0;
   #data = new Map<number, string>();
   #done: LogHandoffResult | null = null;
@@ -64,13 +82,14 @@ export class LogHandoffReceiver {
     if (part.gen < this.#gen) return null;
     if (part.parts < 1 || part.parts > MAX_LOG_HANDOFF_PARTS || part.part < 0 || part.part >= part.parts) return null;
     if (typeof part.data !== "string" || part.data.length > MAX_LOG_HANDOFF_CHARS) return null;
-    if (part.gen > this.#gen || part.parts !== this.#parts) {
-      if (part.gen === this.#gen) return null;
+    if (typeof part.snap !== "string" || part.snap.length === 0) return null;
+    if (part.gen > this.#gen || part.snap !== this.#snap) {
       this.#gen = part.gen;
+      this.#snap = part.snap;
       this.#parts = part.parts;
       this.#data = new Map();
       this.#done = null;
-    }
+    } else if (part.parts !== this.#parts) return null;
     this.#data.set(part.part, part.data);
     if (this.#done) return this.#done;
     if (this.#data.size < this.#parts) return null;
@@ -83,8 +102,13 @@ export class LogHandoffReceiver {
       return null;
     }
     if (value !== null && !isRecordShape(value)) return null;
-    this.#done = { gen: this.#gen, record: value };
+    this.#done = { gen: this.#gen, snap: this.#snap, record: value };
     return this.#done;
+  }
+
+  /** The snapshot the parts held now were cut from ("" before the first part). */
+  get snap(): string {
+    return this.#snap;
   }
 
   /** The generation whose record is complete, or null. */
@@ -94,6 +118,7 @@ export class LogHandoffReceiver {
 
   clear(): void {
     this.#gen = -1;
+    this.#snap = "";
     this.#parts = 0;
     this.#data = new Map();
     this.#done = null;

@@ -1,7 +1,16 @@
 /** The Epic organizer's slot: a planned hand-off only, a pause when it is lost (#884, docs/host-migration.md 2.11, answer 3A). */
 import { describe, expect, it } from "vitest";
 import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
-import { HOST_GRACE_MS, HOST_OFFER_MS, type Participant, type RoomBuild, type ServerMessage } from "./room-protocol.js";
+import {
+  HOST_GRACE_MS,
+  HOST_OFFER_MS,
+  HOST_REATTACH_MS,
+  LOG_HANDOFF_BURST,
+  MAX_LOG_HANDOFF_PARTS,
+  type Participant,
+  type RoomBuild,
+  type ServerMessage,
+} from "./room-protocol.js";
 import { MemoryStorage } from "./test-support.js";
 
 const TOKEN = "T".repeat(32);
@@ -138,7 +147,7 @@ async function epic({ orgHostsT1 = false, flag = true }: { orgHostsT1?: boolean;
   /** The old organizer sends its record in `n` parts. */
   const parts = async (gen: number, n: number) => {
     for (let part = 0; part < n; part++)
-      await send(org, { ch: "pod", kind: "log-handoff", gen, part, parts: n, data: `chunk${part}` });
+      await send(org, { ch: "pod", kind: "log-handoff", gen, snap: "sn", part, parts: n, data: `chunk${part}` });
   };
   const claim = (s: FakeSocket, over: Record<string, unknown> = {}) =>
     send(s, {
@@ -176,6 +185,9 @@ async function epic({ orgHostsT1 = false, flag = true }: { orgHostsT1?: boolean;
   };
 }
 
+const send = (t: Awaited<ReturnType<typeof epic>>, extra: Record<string, unknown>) =>
+  t.send(t.org, { ch: "room", kind: "host-handoff", slot: "@organizer", to: "s5", ...extra });
+
 describe("a planned organizer hand-off", () => {
   it("to a table host: the pod freezes, the record reaches only the claimant, and the commit moves the role and its table", async () => {
     const t = await epic({ orgHostsT1: true });
@@ -199,7 +211,7 @@ describe("a planned organizer hand-off", () => {
 
     // A claim before the whole record was relayed is refused and leaves the offer.
     for (const part of [0, 2]) {
-      await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, part, parts: 3, data: "x" });
+      await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part, parts: 3, data: "x" });
     }
     await t.claim(t.bo);
     expect(t.bo.refusals).toEqual(["handing-over", "out-of-order"]);
@@ -211,8 +223,8 @@ describe("a planned organizer hand-off", () => {
   it("commits atomically: new hash, gen + 1, the old token revoked, the old organizer keeps its own table", async () => {
     const t = await epic({ orgHostsT1: true });
     await t.handoff("s3");
-    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, part: 0, parts: 2, data: "a" });
-    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, part: 1, parts: 2, data: "b" });
+    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part: 0, parts: 2, data: "a" });
+    await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part: 1, parts: 2, data: "b" });
     const t1Log = t.room.logLength("t1");
     await t.claim(t.bo);
     expect(t.bo.refusals).toEqual([]);
@@ -339,6 +351,158 @@ describe("a planned organizer hand-off", () => {
     await t.claim(t.bit);
     expect(t.bit.refusals).toEqual(["not-eligible"]);
     expect((await t.lobbyRow())!.hosting!["@organizer"]).not.toHaveProperty("offer");
+  });
+});
+
+describe("an organizer hand-off whose successor never arrives (answer 3A)", () => {
+  it("gives the role back to the old organizer when it is still here: a fresh token, its table back, gen + 1", async () => {
+    const t = await epic({ orgHostsT1: true });
+    await t.handoff("s3");
+    await t.parts(0, 2);
+    await t.claim(t.bo);
+    const successorToken = t.bo.last("host-token")!.token;
+    expect((await t.lobbyRow())!.organizerTable).toBe("t2");
+    // Inside the window nothing is undone.
+    await t.at(HOST_REATTACH_MS - 1000);
+    expect(t.org.of("host-token")).toEqual([]);
+    // The successor never says hello; the window runs out.
+    await t.at(2000);
+    const back = t.org.last("host-token")!;
+    expect(back).toMatchObject({ slot: "@organizer", gen: 2 });
+    expect(back.token).not.toBe(successorToken);
+    expect(t.org.of("host-changed").at(-1)).toMatchObject({ slot: "@organizer", gen: 2, host: t.org.id });
+    const lobby = (await t.lobbyRow())!;
+    expect(lobby.hosting!["@organizer"]).toMatchObject({ gen: 2, tokenHash: await sha256Hex(back.token) });
+    expect(lobby.hosting!["@organizer"]).not.toHaveProperty("reattachUntil");
+    expect(lobby.hosting!["@organizer"]).not.toHaveProperty("prior");
+    // The tables are as they were: t1 the organizer's own, t2 Bo's table again with a token of its own.
+    expect(lobby.organizerTable).toBe("t1");
+    expect(lobby.tables!.find((x) => x.id === "t1")).not.toHaveProperty("hostTokenHash");
+    const t2 = lobby.tables!.find((x) => x.id === "t2")!;
+    expect(t2.host).toBe(t.bo.id);
+    const tableToken = t.bo.last("table-host-token")!;
+    expect(tableToken).toMatchObject({ table: "t2" });
+    expect(t2.hostTokenHash).toBe(await sha256Hex(tableToken.token));
+    expect(t.org.attachment).toMatchObject({ role: "host", organizer: true, table: "t1" });
+    // The old organizer resumes on its fresh token; the successor's token no longer opens the slot.
+    const stale = await t.join("Bo", { token: successorToken });
+    expect(stale.attachment).toMatchObject({ role: "watcher" });
+    const resumed = await t.join("Org", { token: back.token });
+    expect(resumed.attachment).toMatchObject({ role: "host", organizer: true, table: "t1" });
+    expect(resumed.last("host-state")).toMatchObject({ slot: "@organizer", state: "present", gen: 2 });
+    // Nothing is left to wake the room for.
+    expect(await t.storage.getAlarm()).toBeGreaterThan(t.clock.now + 1000);
+  });
+
+  it("leaves the pod paused when the old organizer is gone too", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    await t.parts(0, 1);
+    await t.claim(t.bit);
+    const successorToken = t.bit.last("host-token")!.token;
+    await t.drop(t.org);
+    await t.at(HOST_REATTACH_MS + 1);
+    for (const s of [t.al, t.amy, t.bo, t.bea, t.bit]) expect(s.of("host-token").length).toBe(s === t.bit ? 1 : 0);
+    const row = (await t.lobbyRow())!.hosting!["@organizer"]!;
+    expect(row).toMatchObject({ gen: 1 });
+    expect(row).not.toHaveProperty("reattachUntil");
+    expect(t.bea.last("host-state")).toMatchObject({ slot: "@organizer", state: "vacant", gen: 1 });
+    expect(await t.at(HOST_GRACE_MS * 5)).toBe("rescheduled");
+    for (const s of [t.al, t.amy, t.bo, t.bea]) expect(s.of("host-offer")).toEqual([]);
+    expect(t.bit.of("host-offer")).toHaveLength(1);
+    // The successor's token still opens the slot should it come later.
+    const late = await t.join("Bit", { token: successorToken });
+    expect(late.attachment).toMatchObject({ role: "host", organizer: true });
+    expect(late.last("host-state")).toMatchObject({ slot: "@organizer", state: "present" });
+  });
+
+  it("does nothing when the successor arrives in time", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    await t.parts(0, 1);
+    await t.claim(t.bit);
+    const arrived = await t.join("Bit", { token: t.bit.last("host-token")!.token });
+    await t.at(HOST_REATTACH_MS + 1);
+    expect(t.org.of("host-token")).toEqual([]);
+    expect(arrived.attachment).toMatchObject({ role: "host", organizer: true });
+    expect((await t.lobbyRow())!.hosting!["@organizer"]).toMatchObject({ gen: 1 });
+  });
+});
+
+describe("the organizer's log parts", () => {
+  it("have a rate bucket of their own: a burst of them does not touch the pod's events, and a refused part can be sent again", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    const n = LOG_HANDOFF_BURST + 3;
+    expect(n).toBeLessThanOrEqual(MAX_LOG_HANDOFF_PARTS);
+    await t.parts(0, n);
+    // The burst was relayed, the rest refused `rate-limited`; the pod's own bucket is untouched.
+    expect(t.org.refusals).toEqual(["rate-limited", "rate-limited", "rate-limited"]);
+    expect(t.bit.pods("log-handoff")).toHaveLength(LOG_HANDOFF_BURST);
+    await t.podEvent(t.bo, "t2", 1);
+    expect(t.bo.refusals).toEqual(["handing-over"]);
+    // After the bucket refills the refused parts are sent again; the record is whole once every part was relayed.
+    t.clock.now += 3000;
+    for (let part = LOG_HANDOFF_BURST; part < n; part++) {
+      await t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap: "sn", part, parts: n, data: "x" });
+    }
+    expect(t.org.refusals).toHaveLength(3);
+    expect(t.bit.pods("log-handoff")).toHaveLength(n);
+    await t.claim(t.bit);
+    expect(t.bit.refusals).toEqual([]);
+  });
+
+  it("start over when the snapshot changes: parts of two snapshots never complete a claim", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    const part = (snap: string, p: number) =>
+      t.send(t.org, { ch: "pod", kind: "log-handoff", gen: 0, snap, part: p, parts: 2, data: `${snap}${p}` });
+    await part("a", 0);
+    await part("b", 1);
+    await t.claim(t.bit);
+    expect(t.bit.refusals).toEqual(["out-of-order"]);
+    // Only once the other half of the same snapshot arrives is the record whole.
+    await part("b", 0);
+    await t.claim(t.bit);
+    expect(t.bit.refusals).toEqual(["out-of-order"]);
+    expect((await t.lobbyRow())!.hosting!["@organizer"]).toMatchObject({ gen: 1 });
+  });
+
+  it("an oversized record is refused before any offer, and the pod never freezes", async () => {
+    const t = await epic();
+    await send(t, { parts: MAX_LOG_HANDOFF_PARTS + 1 });
+    expect(t.org.refusals).toEqual(["too-large"]);
+    expect(t.bit.of("host-offer")).toEqual([]);
+    expect((await t.lobbyRow())!.hosting?.["@organizer"]).toBeUndefined();
+    await t.podEvent(t.bo, "t2", 1);
+    expect(t.bo.refusals).toEqual([]);
+    await send(t, { parts: MAX_LOG_HANDOFF_PARTS });
+    expect(t.org.refusals).toEqual(["too-large"]);
+    expect(t.bit.last("host-offer")).toMatchObject({ slot: "@organizer" });
+  });
+
+  it("a successor that reconnects mid-transfer is offered again and the organizer is told to send the record once more", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    await t.parts(0, 3);
+    const seatToken = t.bit.of("seat-token").at(-1)!.token;
+    await t.drop(t.bit);
+    // The record was relayed to a socket that is gone: parts now find no holder.
+    await t.parts(0, 1);
+    expect(t.org.refusals).toEqual(["no-such-participant"]);
+    const heard = t.org.of("host-state").length;
+    const back = await t.join("Bit", { seatTokens: [seatToken] });
+    expect(back.last("host-offer")).toMatchObject({ slot: "@organizer", gen: 0 });
+    // The organizer is told the slot's state again, which makes it send the whole record, and the room's count starts over.
+    expect(t.org.of("host-state").length).toBe(heard + 1);
+    await t.claim(back);
+    expect(back.refusals).toEqual(["out-of-order"]);
+    await t.parts(0, 3);
+    await t.claim(back);
+    // The second claim was judged on a whole record: it was committed.
+    expect(back.refusals).toEqual(["out-of-order"]);
+    expect(back.last("host-token")).toMatchObject({ slot: "@organizer", gen: 1 });
+    expect(back.pods("log-handoff")).toHaveLength(3);
   });
 });
 

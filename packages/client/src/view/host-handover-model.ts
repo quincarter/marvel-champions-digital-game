@@ -47,12 +47,14 @@ const seatOfHolder = (room: RoomState, holder: string): string | undefined =>
   room.seats.find((each) => each.holder === holder && each.team)?.id;
 
 /**
- * Competitive rooms: "[Team] is taking over..." while the departing host's own team is being asked first (answer 2A), or
- * null when the host held no seat or nobody is pending, so the plain "Anyone seated can take over" line stands.
+ * Competitive rooms: "[Team] is taking over..." while that seat's team is being asked (answer 2A), or
+ * null when no single seat is next (collect mode, nobody pending, a seat on no team), so the plain "Anyone seated can take over" line stands.
  */
 function takingOverTeam(room: RoomState, slot: HostSlotView | undefined): string | null {
   if (!slot || (slot.state === "vacant" && slot.successorsPending !== true)) return null;
-  const team = seatTeamWords(room, slot.hostSeat);
+  // The team of the seat the slot is offered to (or next to be): an explicit order may point at the other team, and collect
+  // mode has no single seat, so with no `nextSeat` the plain line stands.
+  const team = seatTeamWords(room, slot.nextSeat);
   return team === null ? null : t("room.host.banner.takingOverTeam", { team });
 }
 

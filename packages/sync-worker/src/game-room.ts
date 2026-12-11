@@ -97,6 +97,9 @@ import {
   MAX_POD_EVENT_BYTES,
   MAX_POD_STATE_BYTES,
   TEAMS,
+  LOG_HANDOFF_BURST,
+  LOG_HANDOFF_PER_SECOND,
+  MAX_LOG_HANDOFF_PARTS,
   POD_BURST,
   POD_PER_SECOND,
   MAX_LOG_BYTES,
@@ -620,6 +623,8 @@ export class GameRoomLogic {
   private readonly resendAsked = new Set<string>();
   /** Pod channel rate: a bucket per participant. Memory only. */
   private readonly podBuckets = new Map<string, { tokens: number; at: number }>();
+  /** The organizer record's parts have a bucket of their own, so pod events cannot starve a hand-off. Memory only. */
+  private readonly handoffBuckets = new Map<string, { tokens: number; at: number }>();
   /** The organizer's last `pod:state`, kept in memory for joiners (never stored; the organizer re-sends on return). */
   private podState: unknown;
   private lastHostMessageAt: number | undefined;
@@ -1052,6 +1057,10 @@ export class GameRoomLogic {
         }),
       };
     }
+    const pending = successorsOf(row, slot, this.seatFacts(lobby));
+    // The seat asked now (a single-seat offer), else the first still to be asked: the banner names that seat's team.
+    const offered = row?.offer && !row.offer.collect && row.offer.seat !== COLLECT_SEAT ? row.offer.seat : undefined;
+    const nextSeat = row?.offer ? offered : pending[0];
     return {
       v: 1,
       ch: "room",
@@ -1059,7 +1068,8 @@ export class GameRoomLogic {
       ...hostStateView(slot, row, {
         now: this.clock(),
         hostConnected: this.hostOf(slot) !== undefined,
-        successorsPending: successorsOf(row, slot, this.seatFacts(lobby)).length > 0,
+        successorsPending: pending.length > 0,
+        ...(nextSeat === undefined ? {} : { nextSeat }),
       }),
     };
   }
@@ -1442,6 +1452,8 @@ export class GameRoomLogic {
     if (!this.epic() || !this.podLive()) return this.refuse(socket, "out-of-order");
     const now = this.clock();
     if (openOffer(lobby.hosting?.[ORGANIZER_SLOT], now)) return this.refuse(socket, "handing-over");
+    // A record that cannot be relayed inside one offer is refused now, before the pod freezes for it.
+    if (message.parts !== undefined && message.parts > MAX_LOG_HANDOFF_PARTS) return this.refuse(socket, "too-large");
     const seat = lobby.seats.find((s) => s.id === message.to);
     if (!seat) return this.refuse(socket, "no-such-seat");
     const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
@@ -1491,6 +1503,85 @@ export class GameRoomLogic {
     lobby.hosting = withoutOffer(lobby.hosting, ORGANIZER_SLOT);
     if (!(await this.saveLobby(before, false))) return;
     this.logHandoff.clear();
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+  }
+
+  /**
+   * The successor of a planned organizer hand-off never said hello inside its window (section 2.11, answer 3A). The role
+   * goes back to the old organizer when its socket is still here: it gets a fresh token (the successor's is revoked by the
+   * hash change, as the first one was), its own table back, and a bumped `gen`, in one lobby put. When it is gone too the
+   * pod stays paused: the window just ends, and the successor's token still opens the slot should it come later.
+   */
+  private async expireOrganizerReattach(lobby: LobbyRow): Promise<void> {
+    const row = lobby.hosting?.[ORGANIZER_SLOT];
+    if (!this.epic() || !row || row.reattachUntil === undefined || row.reattachUntil > this.clock()) return;
+    const before = this.lobbyBefore(lobby);
+    const prior = row.prior;
+    const old = prior ? this.participants.get(prior.id) : undefined;
+    const arrived = this.organizerOf();
+    if (!prior || !old || !this.sockets.has(old.id) || arrived || this.isOrganizer(old)) {
+      // Nobody to give it back to (or the successor is here after all): the window ends; the pod waits (or flows).
+      const next = withHostPresent(lobby.hosting, ORGANIZER_SLOT);
+      if (next !== lobby.hosting) lobby.hosting = next!;
+      if (!(await this.saveLobby(before, false))) return;
+      this.broadcastHostState(lobby, ORGANIZER_SLOT);
+      return;
+    }
+    const token = newSeatToken();
+    const hash = await sha256Hex(token);
+    const claimantId = lobby.seats.find((s) => s.id === row.hostSeat)?.holder;
+    const claimant = claimantId !== undefined ? this.participants.get(claimantId) : undefined;
+    const broughtStored = prior.brought !== undefined ? lobby.tables?.find((t) => t.id === prior.brought) : undefined;
+    const keptStored = prior.table !== undefined ? lobby.tables?.find((t) => t.id === prior.table) : undefined;
+    const broughtToken = broughtStored && claimant ? newSeatToken() : undefined;
+    const broughtHash = broughtToken !== undefined ? await sha256Hex(broughtToken) : undefined;
+    // Nothing awaits from here to the save, so the roster cannot change under the checks above.
+    if (this.organizerOf() || !this.participants.has(old.id)) return;
+    const { prior: _p, reattachUntil: _r, vacantAt: _v, offer: _o, ...rest } = row;
+    lobby.hosting = {
+      ...lobby.hosting,
+      [ORGANIZER_SLOT]: {
+        ...rest,
+        gen: row.gen + 1,
+        tokenHash: hash,
+        ...(prior.seat === undefined ? {} : { hostSeat: prior.seat }),
+      },
+    };
+    // The tables go back as they were: the old organizer's own table is the organizer's again, and the table the
+    // successor brought along is a table with its own host (the successor's) once more.
+    if (keptStored) {
+      delete keptStored.hostTokenHash;
+      delete keptStored.host;
+      lobby.organizerTable = keptStored.id;
+    } else delete lobby.organizerTable;
+    if (broughtStored && broughtHash !== undefined && claimant) {
+      broughtStored.hostTokenHash = broughtHash;
+      broughtStored.host = claimant.id;
+    }
+    if (!(await this.saveLobby(before, false))) return;
+    this.makeHost(old.id, keptStored?.id, true);
+    const gen = lobby.hosting[ORGANIZER_SLOT]!.gen;
+    this.sendTo(old.id, { v: 1, ch: "room", kind: "host-token", slot: ORGANIZER_SLOT, gen, token });
+    if (broughtStored && broughtToken !== undefined && claimant) {
+      this.sendTo(claimant.id, {
+        v: 1,
+        ch: "room",
+        kind: "table-host-token",
+        table: broughtStored.id,
+        token: broughtToken,
+      });
+    }
+    this.broadcast({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: ORGANIZER_SLOT,
+      gen,
+      host: old.id,
+      ...(prior.seat === undefined ? {} : { hostSeat: prior.seat }),
+    });
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
     this.broadcastHostState(lobby, ORGANIZER_SLOT);
   }
 
@@ -1557,15 +1648,22 @@ export class GameRoomLogic {
     const oldTableHash = oldTableToken !== undefined ? await sha256Hex(oldTableToken) : undefined;
     // Nothing awaits from here to the save, so the roster cannot change under the checks above.
     if (this.organizerOf()?.id !== old.id || !this.participants.has(claimant.id)) return "not-eligible";
-    lobby.hosting = withHandOver(lobby.hosting, ORGANIZER_SLOT, hash, seat, now + HOST_REATTACH_MS);
     const oldTable = lobby.organizerTable;
+    const brought = claimant.role === "host" ? claimant.table : undefined;
+    const oldSeat = lobby.hosting?.[ORGANIZER_SLOT]?.hostSeat;
+    // What the old organizer held is kept in the row, so a successor that never arrives can be undone (`resumeOrganizer`).
+    lobby.hosting = withHandOver(lobby.hosting, ORGANIZER_SLOT, hash, seat, now + HOST_REATTACH_MS, {
+      id: old.id,
+      ...(oldSeat === undefined ? {} : { seat: oldSeat }),
+      ...(oldTable === undefined ? {} : { table: oldTable }),
+      ...(brought === undefined ? {} : { brought }),
+    });
     const oldStored = oldTable !== undefined ? lobby.tables?.find((t) => t.id === oldTable) : undefined;
     delete lobby.organizerTable;
     if (oldStored && oldTableHash !== undefined) {
       oldStored.hostTokenHash = oldTableHash;
       oldStored.host = old.id;
     }
-    const brought = claimant.role === "host" ? claimant.table : undefined;
     const broughtStored = brought !== undefined ? lobby.tables?.find((t) => t.id === brought) : undefined;
     if (broughtStored) {
       delete broughtStored.hostTokenHash;
@@ -1625,6 +1723,13 @@ export class GameRoomLogic {
       const offer = openOffer(row, now);
       if (offer && you && lobby.seats.some((s) => s.id === offer.seat && s.holder === you.id)) {
         this.sendSocket(socket, this.organizerOfferMessage(row!));
+        // The successor is back mid-transfer: what it held is gone with its old socket, so the organizer is told again
+        // (the same `host-state`) and sends the whole record once more; the tally starts over with it.
+        if (offer.planned) {
+          this.logHandoff.clear();
+          const organizer = this.organizerOf();
+          if (organizer && organizer.id !== you.id) this.sendTo(organizer.id, message);
+        }
       }
     }
   }
@@ -1674,9 +1779,11 @@ export class GameRoomLogic {
       if (at !== undefined && (earliest === undefined || at < earliest)) earliest = at;
     }
     // The organizer's planned offer ends on the alarm too (it has no table, so no slot above).
-    const organizerOffer = this.lobby?.hosting?.[ORGANIZER_SLOT]?.offer;
-    if (organizerOffer) {
-      const at = organizerOffer.until <= now ? now + 1000 : organizerOffer.until;
+    const organizerRow = this.lobby?.hosting?.[ORGANIZER_SLOT];
+    // ... and so does the successor's reattach window (the old organizer gets the role back when it runs out unused).
+    for (const due of [organizerRow?.offer?.until, organizerRow?.reattachUntil]) {
+      if (due === undefined) continue;
+      const at = due <= now ? now + 1000 : due;
       if (earliest === undefined || at < earliest) earliest = at;
     }
     return earliest;
@@ -5516,12 +5623,13 @@ export class GameRoomLogic {
     if (!this.isOrganizer(who) || !offer?.planned || row?.gen !== message.gen)
       return this.refuse(socket, "not-allowed");
     if (byteSize(message) > MAX_POD_EVENT_BYTES) return this.refuse(socket, "too-large");
-    if (!takeToken(this.podBuckets, who.id, POD_BURST, POD_PER_SECOND, this.clock())) {
+    if (!takeToken(this.handoffBuckets, who.id, LOG_HANDOFF_BURST, LOG_HANDOFF_PER_SECOND, this.clock())) {
       return this.refuse(socket, "rate-limited");
     }
     const holder = this.lobby?.seats.find((s) => s.id === offer.seat)?.holder;
     if (!holder || !this.sockets.has(holder)) return this.refuse(socket, "no-such-participant");
-    if (!this.logHandoff.note(message.gen, message.part, message.parts)) return this.refuse(socket, "bad-message");
+    if (!this.logHandoff.note(message.gen, message.part, message.parts, message.snap))
+      return this.refuse(socket, "bad-message");
     this.sendTo(holder, message);
   }
 
@@ -5563,6 +5671,7 @@ export class GameRoomLogic {
     this.lobbyBuckets.delete(participant.id);
     this.proposalBuckets.delete(participant.id);
     this.podBuckets.delete(participant.id);
+    this.handoffBuckets.delete(participant.id);
     this.deckBuckets.delete(participant.id);
     this.factBuckets.delete(participant.id);
     this.factBuckets.delete(`ask:${participant.id}`);
@@ -5643,6 +5752,7 @@ export class GameRoomLogic {
         if (lobby) {
           for (const slot of this.hostedSlots()) await this.advanceVacancy(lobby, slot).catch(() => undefined);
           await this.expireOrganizerOffer(lobby).catch(() => undefined);
+          await this.expireOrganizerReattach(lobby).catch(() => undefined);
         }
       }).catch(() => undefined);
     }
@@ -5734,6 +5844,7 @@ export class GameRoomLogic {
       this.sealed = undefined;
       this.proposalBuckets.clear();
       this.podBuckets.clear();
+      this.handoffBuckets.clear();
       this.podState = undefined;
       this.deckBuckets.clear();
       this.factBuckets.clear();

@@ -14,8 +14,8 @@
 import {
   FIRST_TABLE,
   ORGANIZER_SLOT,
-  POD_BURST,
-  POD_PER_SECOND,
+  LOG_HANDOFF_BURST,
+  LOG_HANDOFF_PER_SECOND,
   ROOM_PROTOCOL_VERSION,
   type CampaignStamp,
   type ClientMessage,
@@ -38,7 +38,13 @@ import {
 } from "@mc/sync-worker/room-protocol";
 import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from "./epic-coordinator.js";
 import { seatsAt, withEpicStart } from "./epic-start.js";
-import { LogHandoffReceiver, splitLogRecord, type LogHandoffPart, type LogHandoffResult } from "./epic-handoff.js";
+import {
+  LogHandoffReceiver,
+  logRecordParts,
+  splitLogRecord,
+  type LogHandoffPart,
+  type LogHandoffResult,
+} from "./epic-handoff.js";
 import type { PodCoordinatorGroupSetup } from "@mc/engine";
 import { aliasTable } from "./table-alias.js";
 import type { RoomTableState } from "./live-publisher.js";
@@ -234,9 +240,18 @@ export class RoomSession {
   #handoffQueue: LogHandoffPart[] = [];
   #handoffBurst = 0;
   #handoffTimer: unknown = null;
+  /** The whole stream of the hand-off in flight (for sending again), and how many times it was sent again. */
+  #handoffAll: readonly LogHandoffPart[] = [];
+  #handoffResends = 0;
+  /**
+   * Old organizer: the generation of the hand-off it last handed over, while the pod log it kept for it waits to be
+   * cleared. It is cleared once the room shows a generation at or past it `present` (the successor arrived); a refusal of
+   * the successor (it never says hello) gives the role back, and the log is still here to resume from.
+   */
+  #podClearAt: number | null = null;
   /** Successor: the record being received, and the generation whose record is saved here. */
   readonly #handoffIn = new LogHandoffReceiver();
-  #handoffSaved: number | null = null;
+  #handoffSaved: { readonly gen: number; readonly snap: string } | null = null;
   /** The tables this device asked to follow (`followTables`); null until it chooses, then the room is told. */
   #followChosen: "all" | readonly string[] | null = null;
   /** The follow last sent, so a lobby message does not repeat it. Cleared on a new connection. */
@@ -901,7 +916,23 @@ export class RoomSession {
   /** Host: starts a planned hand-over of `slot` to the holder of seat `to`. */
   hostHandoff(slot: string, to: string): void {
     if (!this.#model.succession || !this.#model.isHost) return;
-    this.#say({ ch: "room", kind: "host-handoff", slot, to });
+    if (slot !== ORGANIZER_SLOT) {
+      this.#say({ ch: "room", kind: "host-handoff", slot, to });
+      return;
+    }
+    // The organizer's record is cut into parts to be relayed inside one offer: the room is told how many it will take, and
+    // refuses an oversized one before the pod freezes for it.
+    void this.#withCoordinator(() => {}).then(() => {
+      if (this.#closed) return;
+      const record = this.#coordinator?.snapshot();
+      this.#say({
+        ch: "room",
+        kind: "host-handoff",
+        slot,
+        to,
+        ...(record === undefined || this.#coordinatorStartFailed ? {} : { parts: logRecordParts(record) }),
+      });
+    });
   }
 
   /**
@@ -1453,7 +1484,9 @@ export class RoomSession {
   #onOrganizerState(state: string, gen: number): void {
     const freeze = this.#podFreeze;
     if (state === "handing-over") {
-      if (freeze?.gen !== gen) void this.#beginHandoff(gen);
+      // Told again for the same offer: the successor reconnected, so it holds none of what was sent.
+      if (freeze?.gen === gen) this.#resendHandoff();
+      else void this.#beginHandoff(gen);
       return;
     }
     if (freeze) this.#endFreeze(gen > freeze.gen);
@@ -1476,9 +1509,30 @@ export class RoomSession {
       this.#endFreeze(false);
       return;
     }
-    this.#handoffQueue = parts;
-    this.#handoffBurst = POD_BURST - 10;
+    this.#handoffAll = parts;
+    this.#handoffResends = 0;
+    this.#sendHandoffStream();
+  }
+
+  /** Queues the whole record, from its first part, at the start of the parts' own burst (a little under the room's). */
+  #sendHandoffStream(burst: number = LOG_HANDOFF_BURST - 4): void {
+    this.#cancelHandoffSend();
+    this.#handoffQueue = [...this.#handoffAll];
+    this.#handoffBurst = burst;
     this.#sendHandoffParts();
+  }
+
+  /**
+   * The record has to go again: a part was refused (`rate-limited`), or the successor reconnected mid-transfer and what it
+   * held is gone. The receiver and the room's count take a part twice, so the whole stream is simply sent once more. A
+   * bounded number of times, so a room that keeps refusing cannot make it loop within the offer.
+   */
+  #resendHandoff(refused = false): void {
+    if (!this.#podFreeze || this.#handoffAll.length === 0 || this.#handoffResends >= 4) return;
+    this.#handoffResends += 1;
+    // After a refusal the room's bucket is empty: the parts go at its steady rate, from none in hand. After a reconnect it
+    // is untouched, so the stream starts with a burst again.
+    this.#sendHandoffStream(refused ? 0 : LOG_HANDOFF_BURST - 4);
   }
 
   #sendHandoffParts(): void {
@@ -1497,7 +1551,7 @@ export class RoomSession {
         this.#handoffBurst = Math.max(this.#handoffBurst, 0) + 1;
         this.#sendHandoffParts();
       },
-      Math.ceil(1000 / POD_PER_SECOND) + 10,
+      Math.ceil(1000 / LOG_HANDOFF_PER_SECOND) + 10,
     );
   }
 
@@ -1511,6 +1565,7 @@ export class RoomSession {
   #endFreeze(committed: boolean): void {
     this.#cancelHandoffSend();
     this.#podFreeze = null;
+    this.#handoffAll = [];
     const held = this.#heldPod;
     this.#heldPod = [];
     if (committed) return;
@@ -1520,8 +1575,12 @@ export class RoomSession {
   /** A part of the outgoing organizer's record, offered to this device: saved once whole, then the offer can be claimed. */
   #onLogHandoff(message: Extract<ServerMessage, { ch: "pod"; kind: "log-handoff" }>): void {
     if (this.role !== "guest" || this.#model.hostOffer?.slot !== ORGANIZER_SLOT) return;
+    const before = this.#handoffIn.snap;
     const result = this.#handoffIn.add(message);
-    if (result && this.#handoffSaved !== result.gen) void this.#saveHandoff(result);
+    // Another snapshot of the record began: what was saved from the first is not the record to claim with.
+    if (this.#handoffIn.snap !== before) this.#handoffSaved = null;
+    const saved = this.#handoffSaved;
+    if (result && !(saved?.gen === result.gen && saved.snap === result.snap)) void this.#saveHandoff(result);
   }
 
   async #saveHandoff(result: LogHandoffResult): Promise<void> {
@@ -1537,13 +1596,35 @@ export class RoomSession {
       return;
     }
     if (this.#closed) return;
-    this.#handoffSaved = result.gen;
+    if (this.#handoffIn.snap !== result.snap) return;
+    this.#handoffSaved = { gen: result.gen, snap: result.snap };
     this.#deps.onHandoff?.();
   }
 
   /** Successor: the offered organizer record (generation `gen`) is whole and saved on this device. */
   podHandoffReady(gen: number): boolean {
-    return this.#handoffSaved === gen;
+    return this.#handoffSaved?.gen === gen;
+  }
+
+  /**
+   * Old organizer: keep the pod log until the room shows generation `gen` (or later) `present`, then clear it. The
+   * successor may never arrive; the room then gives the role back (`takeBackOrganizer`), and the log is still here.
+   */
+  clearPodLogWhenPresent(gen: number): void {
+    this.#podClearAt = gen;
+  }
+
+  /**
+   * The role was handed over and the successor has not shown yet (the pod log is being kept for a resume), and `gen` is a
+   * generation the room made after that hand-off: a token of it is the room giving the role back.
+   */
+  canTakeBack(gen: number): boolean {
+    return this.#podClearAt !== null && gen > this.#podClearAt;
+  }
+
+  /** The room gave the organizer role back to this device: the log it kept is the one to resume from. */
+  takeBackOrganizer(): void {
+    this.#podClearAt = null;
   }
 
   /** The pod log this device holds for the room is no use now (it handed the organizer role over). */
@@ -1689,6 +1770,28 @@ export class RoomSession {
       this.#handoffSaved = null;
     }
     const changed = this.#model.onMessage(message);
+    if (
+      this.#podClearAt !== null &&
+      message.ch === "room" &&
+      message.kind === "host-state" &&
+      message.slot === ORGANIZER_SLOT &&
+      message.state === "present" &&
+      message.gen >= this.#podClearAt
+    ) {
+      this.#podClearAt = null;
+      this.clearPodLog();
+    }
+    // A part the room refused for its rate: the record is sent again once the bucket has refilled.
+    if (
+      this.role === "host" &&
+      message.ch === "room" &&
+      message.kind === "refused" &&
+      message.reason === "rate-limited" &&
+      this.#podFreeze &&
+      this.#handoffAll.length > 0
+    ) {
+      this.#resendHandoff(true);
+    }
     if (
       this.role === "host" &&
       message.ch === "room" &&

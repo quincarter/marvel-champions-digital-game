@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EpicCoordinator, MemoryEpicLogStore } from "./epic-coordinator.js";
 import { MAX_LOG_HANDOFF_CHARS } from "@mc/sync-worker/room-protocol";
 import type { EpicLogRecord } from "./epic-coordinator.js";
-import { LogHandoffReceiver, splitLogRecord } from "./epic-handoff.js";
+import { LogHandoffReceiver, logRecordParts, snapshotId, splitLogRecord } from "./epic-handoff.js";
 
 const record = (entries: number): EpicLogRecord => ({
   roomId: "room1",
@@ -26,16 +26,17 @@ describe("the organizer hand-off's record on the wire", () => {
     const shuffled = [...parts].reverse();
     let result = null;
     for (const p of shuffled) result = receiver.add(p) ?? result;
-    expect(result).toEqual({ gen: 4, record: original });
+    const snap = parts[0]!.snap;
+    expect(result).toEqual({ gen: 4, snap, record: original });
     // A repeated part changes nothing.
-    expect(receiver.add(parts[0]!)).toEqual({ gen: 4, record: original });
+    expect(receiver.add(parts[0]!)).toEqual({ gen: 4, snap, record: original });
     expect(receiver.completeGen).toBe(4);
   });
 
   it("a coordinator with nothing yet is one part that says so", () => {
     const parts = splitLogRecord(null, 0)!;
     expect(parts).toHaveLength(1);
-    expect(new LogHandoffReceiver().add(parts[0]!)).toEqual({ gen: 0, record: null });
+    expect(new LogHandoffReceiver().add(parts[0]!)).toEqual({ gen: 0, snap: parts[0]!.snap, record: null });
   });
 
   it("an incomplete record is not a result, and a newer generation starts over", () => {
@@ -45,16 +46,45 @@ describe("the organizer hand-off's record on the wire", () => {
     expect(receiver.add(old[0]!)).toBeNull();
     expect(receiver.completeGen).toBeNull();
     for (const p of next.slice(0, -1)) expect(receiver.add(p)).toBeNull();
-    expect(receiver.add(next.at(-1)!)).toEqual({ gen: 2, record: record(10) });
+    expect(receiver.add(next.at(-1)!)).toEqual({ gen: 2, snap: next[0]!.snap, record: record(10) });
     // A late part of the old generation is dropped.
     expect(receiver.add(old[1]!)).toBeNull();
     expect(receiver.completeGen).toBe(2);
   });
 
+  it("starts over when the snapshot changes: the organizer reloaded mid-hand-off and cut the record again", () => {
+    // Two snapshots of one offer (the same generation) with the same number of parts: mixing them would corrupt the record.
+    const first = splitLogRecord(record(300), 7)!;
+    const second = splitLogRecord({ ...record(300), savedAt: 6 }, 7)!;
+    expect(second).toHaveLength(first.length);
+    expect(second[0]!.snap).not.toBe(first[0]!.snap);
+    const receiver = new LogHandoffReceiver();
+    // Half of the first, then the second sent from its start: only the second's parts count.
+    for (const p of first.slice(0, 2)) expect(receiver.add(p)).toBeNull();
+    let result = null;
+    for (const p of second) result = receiver.add(p) ?? result;
+    expect(result).toEqual({ gen: 7, snap: second[0]!.snap, record: { ...record(300), savedAt: 6 } });
+    // A late part of the first snapshot restarts on that one (never joined to the second's).
+    expect(receiver.add(first[2]!)).toBeNull();
+    expect(receiver.snap).toBe(first[0]!.snap);
+    expect(receiver.completeGen).toBeNull();
+    // Parts that stray across snapshots never complete: the first snapshot's missing parts finish only the first.
+    const rest = first.filter((_, i) => i !== 2);
+    for (const p of rest.slice(0, -1)) receiver.add(p);
+    expect(receiver.add(rest.at(-1)!)).toEqual({ gen: 7, snap: first[0]!.snap, record: record(300) });
+  });
+
+  it("names how many parts a record takes, and a digest that follows the content", () => {
+    expect(logRecordParts(null)).toBe(1);
+    expect(logRecordParts(record(300))).toBe(splitLogRecord(record(300), 0)!.length);
+    expect(snapshotId("abc")).toBe(snapshotId("abc"));
+    expect(snapshotId("abc")).not.toBe(snapshotId("abd"));
+  });
+
   it("refuses a record that is not a coordinator record, and one too large to send", () => {
     const receiver = new LogHandoffReceiver();
-    expect(receiver.add({ gen: 0, part: 0, parts: 1, data: JSON.stringify({ hello: 1 }) })).toBeNull();
-    expect(receiver.add({ gen: 1, part: 0, parts: 1, data: "not json" })).toBeNull();
+    expect(receiver.add({ gen: 0, snap: "s", part: 0, parts: 1, data: JSON.stringify({ hello: 1 }) })).toBeNull();
+    expect(receiver.add({ gen: 1, snap: "s", part: 0, parts: 1, data: "not json" })).toBeNull();
     const huge = { ...record(1), log: ["x".repeat(MAX_LOG_HANDOFF_CHARS * 600)] } as never;
     expect(splitLogRecord(huge, 0)).toBeNull();
   });

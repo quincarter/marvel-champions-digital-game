@@ -169,15 +169,29 @@ describe("Competitive rooms (answer 2A)", () => {
   });
 
   it("names the departing host's team as the one taking over while its teammates are asked first", () => {
-    const offered = comp({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1" }) } });
+    const offered = comp({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1", nextSeat: "s3" }) } });
     const view = hostBannerView(offered, null, 0)!;
     expect(view.heading).toBe("The host left.");
     expect(view.detail).toBe("Registration is taking over…");
     const vacant = comp({
-      hostSlots: { t1: slot({ state: "vacant", hostSeat: "s1", claimsFrom: 500, successorsPending: true }) },
+      hostSlots: {
+        t1: slot({ state: "vacant", hostSeat: "s1", claimsFrom: 500, successorsPending: true, nextSeat: "s3" }),
+      },
     });
     expect(hostBannerView(vacant, null, 0)!.detail).toBe("Registration is taking over…");
     expect(competitiveHostNotice(vacant)).toBe("The host left. Registration is taking over…");
+  });
+
+  it("names the team of the seat the offer is going to, not the departing host's, when an order points at the other team", () => {
+    const toOther = comp({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1", nextSeat: "s4" }) } });
+    expect(hostBannerView(toOther, null, 0)!.detail).toBe("Resistance is taking over…");
+    expect(competitiveHostNotice(toOther)).toBe("The host left. Resistance is taking over…");
+  });
+
+  it("uses the plain line in collect mode (no single seat is next)", () => {
+    const collect = comp({ hostSlots: { t1: slot({ state: "offered", hostSeat: "s1" }) } });
+    expect(hostBannerView(collect, null, 0)!.detail).toBe("Finding a new host…");
+    expect(competitiveHostNotice(collect)).toBe("The host left.");
   });
 
   it("falls back to the plain take-over line when nobody on the host's team is left, or the host held no seat", () => {

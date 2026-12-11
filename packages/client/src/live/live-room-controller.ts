@@ -875,6 +875,12 @@ export class LiveRoomController {
     this.#deps.room?.onHostEvent?.(redactedHostEvent(count === undefined ? event : { ...event, count }));
     if (event.kind === "room-host-token" && event.slot === ORGANIZER_SLOT) {
       const claim = this.#organizerClaim;
+      // No claim of ours, but the pod log kept from a hand-off whose successor never arrived: the room gives the role back.
+      if (!claim && session.canTakeBack(event.gen)) {
+        session.takeBackOrganizer();
+        void this.#becomeOrganizer(session, event.token);
+        return;
+      }
       if (!claim || claim.session !== session || event.gen < claim.gen) return;
       this.#organizerClaim = null;
       void this.#becomeOrganizer(session, event.token);
@@ -890,7 +896,7 @@ export class LiveRoomController {
     }
     // Another device is the Epic organizer now: this one (the old organizer) stands down, keeping its own table if it had one.
     if (!event.mine && event.slot === ORGANIZER_SLOT) {
-      if (session.role === "host") this.#stepDownOrganizer(session);
+      if (session.role === "host") this.#stepDownOrganizer(session, event.gen);
       return;
     }
     // Another device is the room's host now: a host session stands down. A guest session just shows it.
@@ -1144,11 +1150,12 @@ export class LiveRoomController {
   }
 
   /**
-   * This organizer was replaced. Its coordinator goes with the session, and its saved pod log is cleared (the successor holds
-   * the record now). A table it hosted stays with it, as a table host over a guest session presenting the table token the
+   * This organizer was replaced. Its coordinator goes with the session, and its saved pod log is kept until the room shows
+   * the new generation `present` (the successor holds the record then); should the successor never arrive, the room gives
+   * the role back and the log is what this device resumes from. A table it hosted stays with it, as a table host over a guest session presenting the table token the
    * room sent; with none it is a plain guest again.
    */
-  #stepDownOrganizer(session: RoomSession): void {
+  #stepDownOrganizer(session: RoomSession, gen: number): void {
     if (this.#session !== session) return;
     const table = session.hostedTable;
     const token = table === null ? null : session.tableTokenOf(table);
@@ -1157,10 +1164,10 @@ export class LiveRoomController {
     const live = this.#live?.room === session ? this.#live : null;
     if (table === null || token === null || !live || !roomId || !code) {
       this.#demote(session);
-      session.clearPodLog();
+      this.#session?.clearPodLogWhenPresent(gen);
       return;
     }
-    void this.#keepTable(session, table, token, live, roomId, code);
+    void this.#keepTable(session, table, token, live, roomId, code, gen);
   }
 
   async #keepTable(
@@ -1170,6 +1177,7 @@ export class LiveRoomController {
     live: Live,
     roomId: string,
     code: string,
+    gen: number,
   ): Promise<void> {
     const server = session.server;
     const name = session.name;
@@ -1195,7 +1203,7 @@ export class LiveRoomController {
     } catch {
       if (this.#session === session) {
         this.#demote(session);
-        session.clearPodLog();
+        this.#session?.clearPodLogWhenPresent(gen);
       }
       return;
     }
@@ -1209,7 +1217,7 @@ export class LiveRoomController {
     } finally {
       this.#keepRecords = false;
     }
-    session.clearPodLog();
+    guest.clearPodLogWhenPresent(gen);
     this.#mirrorCountSent = -1;
     this.#leftRooms.delete(leftRoomKey(server, roomId));
     this.#rehome = { session: guest, live, table };

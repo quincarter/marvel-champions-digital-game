@@ -102,6 +102,8 @@ function setup(
     epicStore?: MemoryEpicLogStore;
     /** The room id a room code resolves to (a guest joining by code). */
     resolveTo?: string;
+    /** Collects the timers the session sets, so a test can run them. */
+    timers?: (() => void)[];
   } = {},
 ) {
   FakeSocket.all = [];
@@ -110,7 +112,10 @@ function setup(
   const store = options.store ?? new MemoryRoomStore();
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
-    setTimer: () => ({}),
+    setTimer: (run) => {
+      options.timers?.push(run);
+      return {};
+    },
     clearTimer: () => undefined,
     random: () => 0.5,
   };
@@ -1068,10 +1073,10 @@ describe("the outgoing Epic organizer", () => {
     expect(out()).toHaveLength(2);
   });
 
-  it("a committed hand-off drops what was held and swaps to a guest session, clearing its saved pod log", async () => {
+  it("a committed hand-off drops what was held and swaps to a guest session, clearing its saved pod log once the successor is present", async () => {
     const epicStore = new MemoryEpicLogStore();
     epicStore.records.set("room00000001", { ...POD_RECORD, roomId: "room00000001" });
-    const t = setup({ epicStore });
+    const t = setup({ epicStore, resolveTo: "room00000001" });
     const socket = await organizer(t);
     socket.receive({
       v: 1,
@@ -1103,9 +1108,106 @@ describe("the outgoing Epic organizer", () => {
     next.welcome("watcher");
     expect(next.hello.token).toBeUndefined();
     expect(t.last()).toMatchObject({ role: "guest" });
+    // The pod log is kept while the successor has yet to arrive (it may never): only the new generation `present` clears it.
+    // (Put back here: the coordinator's own start-up read of a stale record may already have dropped the first.)
+    epicStore.records.set("room00000001", { ...POD_RECORD, roomId: "room00000001" });
+    next.receive({ v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 1, state: "vacant" });
+    await flush();
+    expect(epicStore.records.size).toBe(1);
+    next.receive({ v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 1, state: "present" });
+    await flush();
+    await flush();
     expect(epicStore.records.size).toBe(0);
     // Nothing the frozen pod held was answered.
     expect(socket.sent.filter((m) => m.ch === "pod" && m.kind === "inbound")).toEqual([]);
+  });
+
+  it("sends the record again after the room refused a part for its rate, at the room's steady pace", async () => {
+    const timers: (() => void)[] = [];
+    const t = setup({ epicStore: new MemoryEpicLogStore(), timers });
+    const socket = await organizer(t);
+    const sentParts = () => socket.sent.filter((m) => m.ch === "pod" && m.kind === "log-handoff");
+    const handingOver = { v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 0, state: "handing-over" };
+    socket.receive(handingOver);
+    await flush();
+    await flush();
+    expect(sentParts()).toHaveLength(1);
+    expect(sentParts()[0]).toMatchObject({ snap: expect.any(String) });
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "rate-limited" });
+    // The room's bucket is empty: nothing goes at once, the stream restarts from its first part on the next tick.
+    expect(sentParts()).toHaveLength(1);
+    for (const run of timers.splice(0)) run();
+    expect(sentParts()).toHaveLength(2);
+    expect(sentParts()[1]).toEqual(sentParts()[0]);
+  });
+
+  it("sends the record again when the room tells it the offer's slot again (the successor reconnected)", async () => {
+    const t = setup({ epicStore: new MemoryEpicLogStore() });
+    const socket = await organizer(t);
+    const sentParts = () => socket.sent.filter((m) => m.ch === "pod" && m.kind === "log-handoff");
+    const handingOver = { v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 0, state: "handing-over" };
+    socket.receive(handingOver);
+    await flush();
+    await flush();
+    expect(sentParts()).toHaveLength(1);
+    socket.receive({ ...handingOver });
+    expect(sentParts()).toHaveLength(2);
+    // A different generation is a new offer, and the freeze it left is not sent for.
+    socket.receive({ ...handingOver, gen: 0, state: "present" });
+    await flush();
+    socket.receive({ ...handingOver });
+    await flush();
+    await flush();
+    expect(sentParts()).toHaveLength(3);
+  });
+
+  it("asks the room to hand over with the number of parts the record takes", async () => {
+    const t = setup({ epicStore: new MemoryEpicLogStore() });
+    const socket = await organizer(t);
+    t.controller.onRoomCommand({ kind: "room-host-handoff", slot: "@organizer", to: "s5" });
+    await flush();
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-handoff")).toEqual([
+      expect.objectContaining({ slot: "@organizer", to: "s5", parts: 1 }),
+    ]);
+  });
+
+  it("resumes as the organizer when the successor never arrived and the room gives the role back", async () => {
+    const epicStore = new MemoryEpicLogStore();
+    const t = setup({ epicStore, resolveTo: "room00000001" });
+    const socket = await organizer(t);
+    socket.receive({ v: 1, ch: "room", kind: "host-state", slot: "@organizer", gen: 0, state: "handing-over" });
+    await flush();
+    socket.receive({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: "@organizer",
+      gen: 1,
+      host: "other",
+      hostSeat: "s5",
+    });
+    await flush();
+    await flush();
+    const next = FakeSocket.all.at(-1)!;
+    next.welcome("watcher");
+    epicStore.records.set("room00000001", { ...POD_RECORD, roomId: "room00000001" });
+    // The window ran out: the room mints the old organizer a fresh token at the next generation. Its log is still here.
+    next.receive({ v: 1, ch: "room", kind: "host-token", slot: "@organizer", gen: 2, token: "N".repeat(32) });
+    await flush();
+    await flush();
+    await flush();
+    const resumed = FakeSocket.all.at(-1)!;
+    expect(resumed).not.toBe(next);
+    resumed.welcome("host");
+    expect(resumed.hello.token).toBe("N".repeat(32));
+    expect(epicStore.records.size).toBe(1);
+    // A device that never handed the role over ignores such a token.
+    const t2 = setup({ epicStore: new MemoryEpicLogStore() });
+    const other = await orgGuest(t2);
+    other.receive({ v: 1, ch: "room", kind: "host-token", slot: "@organizer", gen: 3, token: "M".repeat(32) });
+    await flush();
+    expect(FakeSocket.all.at(-1)).toBe(other);
   });
 
   it("a table host's change of hands in an Epic room never demotes the organizer", async () => {
