@@ -424,6 +424,8 @@ export interface HostSlotView {
   readonly claimsFrom?: number;
   /** An eligible successor in the order is still to be offered the slot, so an ordinary seat may not claim it yet. */
   readonly successorsPending?: boolean;
+  /** The successor order the room holds for the slot (seat ids, absent seats included); empty when none. */
+  readonly order: readonly string[];
 }
 
 /**

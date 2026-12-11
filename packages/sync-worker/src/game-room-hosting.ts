@@ -97,6 +97,7 @@ export function hostStateView(
   offerUntil?: number;
   claimsIn?: number;
   successorsPending?: boolean;
+  order?: string[];
 } {
   const vacant = row?.vacantAt !== undefined && live?.hostConnected !== true;
   const state: HostSlotState = row?.offer
@@ -113,6 +114,8 @@ export function hostStateView(
     ...(row?.hostSeat !== undefined ? { hostSeat: row.hostSeat } : {}),
     ...(row?.tried && row.tried.length > 0 ? { tried: row.tried.map((t) => ({ ...t })) } : {}),
     ...(row?.offer ? { offerUntil: row.offer.until } : {}),
+    // The order as stored, absent co-hosts included: `successorsOf` skips them only when offering.
+    ...(row?.order && row.order.length > 0 ? { order: [...row.order] } : {}),
     // When claims open, as ms from now (a duration, so a device's clock skew does not matter), for a vacancy.
     ...(live && vacant && row?.vacantAt !== undefined
       ? { claimsIn: Math.max(0, row.vacantAt + HOST_GRACE_MS - live.now), successorsPending: live.successorsPending }

@@ -4,7 +4,7 @@
  * `state()` to the main thread whenever a call says something changed.
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
-import { FIRST_TABLE, HOST_COLLECT_MS, HOST_OFFER_MS, pingQuality } from "@mc/sync-worker/room-protocol";
+import { FIRST_TABLE, HOST_COLLECT_MS, HOST_OFFER_MS, isHostOrder, pingQuality } from "@mc/sync-worker/room-protocol";
 import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
@@ -563,6 +563,7 @@ export class RoomModel {
           gen: message.gen,
           ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
           tried: message.tried ?? [],
+          order: isHostOrder(message.order) ? [...message.order] : [],
           ...(message.offerUntil === undefined ? {} : { offerUntil: message.offerUntil }),
           ...(message.claimsIn === undefined ? {} : { claimsFrom: this.#now() + message.claimsIn }),
           ...(message.successorsPending === undefined ? {} : { successorsPending: message.successorsPending }),
@@ -602,6 +603,7 @@ export class RoomModel {
           gen: message.gen,
           ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
           tried: [],
+          order: [],
         });
         if (this.#hostOffer?.slot === message.slot) this.#hostOffer = null;
         return true;

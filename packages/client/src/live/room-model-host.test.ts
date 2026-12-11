@@ -63,10 +63,21 @@ describe("host hand-over view of the room (#884)", () => {
       gen: 2,
       hostSeat: "s1",
       tried: [{ seat: "s2", why: "mods" }],
+      order: [],
       offerUntil: 5,
     });
     expect(m.onMessage(hostState(1, "present"))).toBe(false);
     expect(m.state().hostSlots.t1?.state).toBe("offered");
+  });
+
+  it("keeps the order the room echoes, and drops a malformed one", () => {
+    const m = model(["succession"]);
+    m.onMessage(hostState(0, "present", { order: ["s2", "s3"] }));
+    expect(m.state().hostSlots.t1?.order).toEqual(["s2", "s3"]);
+    m.onMessage(hostState(1, "present", { order: ["s2", "s2"] }));
+    expect(m.state().hostSlots.t1?.order).toEqual([]);
+    m.onMessage(hostState(2, "present"));
+    expect(m.state().hostSlots.t1?.order).toEqual([]);
   });
 
   it("turns the room's claimsIn into this device's clock and keeps successorsPending", () => {
@@ -101,7 +112,7 @@ describe("host hand-over view of the room (#884)", () => {
     expect(m.onMessage({ v: 1, ch: "room", kind: "host-changed", slot: "t1", gen: 4, host: "x", hostSeat: "s2" })).toBe(
       true,
     );
-    expect(m.state().hostSlots.t1).toEqual({ state: "present", gen: 4, hostSeat: "s2", tried: [] });
+    expect(m.state().hostSlots.t1).toEqual({ state: "present", gen: 4, hostSeat: "s2", tried: [], order: [] });
     expect(m.state().hostOffer).toBeNull();
   });
 

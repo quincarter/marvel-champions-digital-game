@@ -1634,6 +1634,8 @@ export type ServerMessage =
       readonly offerUntil?: number;
       readonly claimsIn?: number;
       readonly successorsPending?: boolean;
+      /** The slot's successor order as the host last set it (seat ids, absent seats included); sent only when non-empty. */
+      readonly order?: readonly string[];
     }
   /**
    * Succession. Privately to the new host, after the lobby row is saved and never broadcast (only its SHA-256 is stored):

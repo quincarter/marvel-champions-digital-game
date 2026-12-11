@@ -21,6 +21,11 @@ import {
 const seat = (id: string, over: Partial<SeatFacts> = {}): SeatFacts => ({ id, table: "t1", connected: true, ...over });
 
 describe("withOrder", () => {
+  it("carries the order, absent seats included, and leaves it out when empty", () => {
+    expect(hostStateView("t1", { gen: 0, order: ["s2", "s3"] })).toMatchObject({ order: ["s2", "s3"] });
+    expect(hostStateView("t1", { gen: 0, order: [] })).not.toHaveProperty("order");
+  });
+
   it("creates the row at generation 0 and keeps the rest of it", () => {
     const made = withOrder(undefined, "t1", ["s2"], "s1")!;
     expect(made.t1).toEqual({ gen: 0, order: ["s2"], hostSeat: "s1" });

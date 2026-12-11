@@ -2566,6 +2566,30 @@ describe("host succession: the order row (#884)", () => {
     expect((await storage.get<{ rev?: number }>("lobby"))!.rev).toBe(rev);
   });
 
+  it("echoes the order in host-state, to a later join, and keeps an absent co-host in it", async () => {
+    const { send, room, make, h, ann, bea, join } = await seated(true);
+    await send(room, h, order("t1", ["s2", "s3"]));
+    expect(ann.last("host-state")).toMatchObject({ slot: "t1", order: ["s2", "s3"] });
+    // The first co-host drops: the order still lists it (it is skipped only when the room offers).
+    await room.close(ann);
+    await send(room, h, order("t1", ["s2", "s3"]));
+    const cy = await join(room, { name: "Cy" });
+    expect(cy.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    expect(bea.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    // A woken room says it to a new socket too.
+    const again = await join(make(), { name: "Di" });
+    expect(again.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    // An emptied order is left out of the message.
+    await send(room, h, order("t1", []));
+    expect(bea.last("host-state")).not.toHaveProperty("order");
+  });
+
+  it("sends no order with the flag off", async () => {
+    const { send, room, h, ann } = await seated(false);
+    await send(room, h, order("t1", ["s2"]));
+    expect(ann.of("host-state")).toEqual([]);
+  });
+
   it("keeps the stored rev unchanged by a host-order", async () => {
     const { send, room, h, storage } = await seated(true);
     const rev = (await storage.get<{ rev?: number }>("lobby"))!.rev;
