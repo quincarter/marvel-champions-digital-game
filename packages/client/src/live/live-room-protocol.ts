@@ -13,6 +13,9 @@ import type {
   DeckRefusalCode,
   ProposalRefusal,
   HostActivityStep,
+  HostLogProof,
+  HostLogStamp,
+  LobbyMod,
   VillainCursorState,
   TablePlan,
   RoomBuild,
@@ -119,6 +122,23 @@ export type LiveRoomIn =
   | { readonly kind: "room-competitive"; readonly seats: readonly LobbySeatSpec[]; readonly tieBreaks?: boolean }
   /** Host: asks the room for both teams' sealed scenarios (answered by `LiveRoomOut` `sealed`). */
   | { readonly kind: "room-reveal" }
+  // Host hand-over (#884, docs/host-migration.md 2.2). Each is one call of `platform/room.ts`; the room refuses them unless it
+  // advertised `succession` (`RoomState.succession`), and the session drops them silently without it.
+  /** Host only: the successors of `slot` (a table id or `@organizer`), seat ids, at most `MAX_SUCCESSORS`. A co-host is an order of one. */
+  | { readonly kind: "room-host-order"; readonly slot: string; readonly order: readonly string[] }
+  /** Host only: starts a planned hand-over of `slot` to the holder of seat `to`. */
+  | { readonly kind: "room-host-handoff"; readonly slot: string; readonly to: string }
+  /** A seat holder will host `slot`: answers `RoomState.hostOffer` or takes over a vacant slot. `stamp`, `proof` and `mods` are `assessTakeover`'s `ready` fields. */
+  | {
+      readonly kind: "room-host-claim";
+      readonly slot: string;
+      readonly gen: number;
+      readonly stamp: HostLogStamp;
+      readonly proof?: HostLogProof;
+      readonly mods: readonly LobbyMod[];
+    }
+  /** The offered seat will not host `slot`; `why` is a short lowercase code (`HOST_WHY_PATTERN`), e.g. the `TakeoverDecline`. */
+  | { readonly kind: "room-host-decline"; readonly slot: string; readonly gen: number; readonly why?: string }
   /** Host only (issue #881): the answer to a seat holder's request (`RoomState.requests`), once the host has done what it asks. */
   | { readonly kind: "room-answer"; readonly id: string; readonly accepted: boolean }
   /** Guest only (issue #881): asks the host to undo or change something; the answer arrives as `RoomState.myRequest`. */
@@ -278,6 +298,26 @@ export type LiveRoomOut =
   | { readonly kind: "chat-popout"; readonly open: boolean }
   /** A line was sent from the chat's pop-out window: main keys it by the player phase it was sent in (Q50). */
   | { readonly kind: "chat-sent"; readonly cid: string };
+
+/**
+ * Host hand-over events (#884) the live-room worker posts to main. Not part of `LiveRoomOut` yet: the controller, which
+ * acts on them (P9), adds them to that union together with its handlers in `platform/live-watch.ts`.
+ */
+export type LiveRoomHostOut =
+  /**
+   * The room minted this device the host token of `slot` (`host-token`, private, never part of a
+   * `RoomState`). The main thread imports the claimed game and swaps the session (P9); the worker keeps no copy.
+   */
+  | { readonly kind: "room-host-token"; readonly slot: string; readonly gen: number; readonly token: string }
+  /** Host hand-over (#884): `slot` changed hands (`host-changed`). `mine`: this device is the new host. */
+  | {
+      readonly kind: "room-host-changed";
+      readonly slot: string;
+      readonly gen: number;
+      readonly host: string;
+      readonly hostSeat?: string;
+      readonly mine: boolean;
+    };
 
 /** The room worker to a guest's watcher, over the follow port: what a room socket would have delivered. */
 export type RoomFeedOut =

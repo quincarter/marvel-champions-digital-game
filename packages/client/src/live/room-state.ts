@@ -11,6 +11,7 @@ import type {
   LobbyMode,
   LobbyPod,
   HostActivityStep,
+  HostSlotState,
   DeckRefusalCode,
   LobbySeatSpec,
   LobbySettings,
@@ -30,6 +31,7 @@ import type { CampaignBetweenState } from "./campaign-between-types.js";
 import type { CampaignHave } from "./campaign-resume.js";
 
 export type {
+  HostSlotState,
   TeamId,
   TablePlan,
   ChatLine,
@@ -402,6 +404,39 @@ export interface CompetitiveState {
   readonly rev: number;
 }
 
+/**
+ * One host slot as the room last said it (`host-state`, #884): who hosts a table (or the Epic organizer role) and whether it is
+ * changing hands. Only rooms that advertise the `succession` capability ever fill it.
+ */
+export interface HostSlotView {
+  readonly state: HostSlotState;
+  /** The slot's generation: every host change bumps it, and a claim names the one it was made against. */
+  readonly gen: number;
+  readonly hostSeat?: string;
+  /** Seats that refused or declined this vacancy, and why (a short code). */
+  readonly tried: readonly { readonly seat: string; readonly why: string }[];
+  /** The open offer's deadline, in the room's clock (ms), while one is open. */
+  readonly offerUntil?: number;
+}
+
+/**
+ * A `host-offer` aimed at this device: catch up to `count` commands of `gid` at `epoch`, then claim (`assessTakeover` says
+ * when). `until` is this device's own clock (ms) when it lapses; the room's `host-state` clears it earlier when the slot
+ * moves on.
+ */
+export interface HostOfferView {
+  readonly slot: string;
+  readonly gen: number;
+  readonly count: number;
+  readonly epoch: number;
+  readonly gid: string;
+  /** Collect mode: every eligible seat was offered, and the newest log wins. */
+  readonly collect: boolean;
+  /** Collect mode: the room's verified point (see `TakeoverOffer.room`). */
+  readonly room?: { readonly count: number; readonly checkpoint: number };
+  readonly until: number;
+}
+
 export interface RoomState {
   /**
    * The room server the session is on (#1395), set by the live-room worker on every state of a room it has: the main
@@ -483,6 +518,12 @@ export interface RoomState {
   readonly epic: EpicState | null;
   /** Competitive rooms only (`mode` `competitive`); null in any other. */
   readonly competitive: CompetitiveState | null;
+  /** The room advertised the `succession` capability: host hand-over exists here. False means the two fields below never fill. */
+  readonly succession: boolean;
+  /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
+  readonly hostSlots: Readonly<Record<string, HostSlotView>>;
+  /** An offer to host that is aimed at this device and still open, or null. */
+  readonly hostOffer: HostOfferView | null;
 }
 
 export const NO_ROOM: RoomState = {
@@ -519,6 +560,9 @@ export const NO_ROOM: RoomState = {
   mode: "standard",
   epic: null,
   competitive: null,
+  succession: false,
+  hostSlots: {},
+  hostOffer: null,
 };
 
 /** At most this many chat lines are kept in `RoomState.chat`. */

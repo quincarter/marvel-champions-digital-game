@@ -20,6 +20,9 @@ import {
   type LobbyTableSpec,
   type DeckRefusalCode,
   type HostActivityStep,
+  type HostLogProof,
+  type HostLogStamp,
+  type LobbyMod,
   type VillainCursorState,
   type TablePlan,
   type RoomDeck,
@@ -53,7 +56,7 @@ import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
 import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
-import type { RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
+import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -114,6 +117,12 @@ export interface RoomSessionDeps {
       { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result" }
     >,
   ) => void;
+  /**
+   * Host hand-over (#884): this device was minted a host token (`room-host-token`, private) or `slot` changed hands
+   * (`room-host-changed`; `mine` says the new host is this device). Events only; a room without `succession` sends none.
+   * The session swap that acts on them is the controller's.
+   */
+  readonly onHost?: (event: LiveRoomHostOut) => void;
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
@@ -813,6 +822,46 @@ export class RoomSession {
     }
   }
 
+  /** Host: the successors of `slot` (seat ids, at most `MAX_SUCCESSORS`). Only in a room that advertised `succession`. */
+  hostOrder(slot: string, order: readonly string[]): void {
+    if (!this.#model.succession || !this.#model.isHost) return;
+    this.#say({ ch: "room", kind: "host-order", slot, order: [...order] });
+  }
+
+  /** Host: starts a planned hand-over of `slot` to the holder of seat `to`. */
+  hostHandoff(slot: string, to: string): void {
+    if (!this.#model.succession || !this.#model.isHost) return;
+    this.#say({ ch: "room", kind: "host-handoff", slot, to });
+  }
+
+  /**
+   * A seat holder will host `slot`: answers the offer, or takes a vacant slot. `stamp`, `proof` and `mods` come from
+   * `assessTakeover`'s `ready`. Returns false when it could not be sent (no `succession`, socket down): the caller retries.
+   */
+  hostClaim(
+    slot: string,
+    gen: number,
+    claim: { stamp: HostLogStamp; proof?: HostLogProof; mods: readonly LobbyMod[] },
+  ): boolean {
+    if (!this.#model.succession) return false;
+    return this.#trySay({
+      ch: "room",
+      kind: "host-claim",
+      slot,
+      gen,
+      stamp: claim.stamp,
+      ...(claim.proof ? { proof: claim.proof } : {}),
+      mods: claim.mods,
+    });
+  }
+
+  /** The offered seat will not host `slot` (`why`: a short lowercase code). The offer is closed here at once. */
+  hostDecline(slot: string, gen: number, why?: string): void {
+    if (!this.#model.succession) return;
+    this.#say({ ch: "room", kind: "host-decline", slot, gen, ...(why === undefined ? {} : { why }) });
+    if (this.#model.clearHostOffer(slot)) this.#publish();
+  }
+
   /** Shows or hides a seat's hand to the table; the room refuses a seat this device may not set. */
   showHand(seat: string, on: boolean): void {
     this.#say({ ch: "room", kind: "seat-show-hand", seat, on });
@@ -1335,6 +1384,12 @@ export class RoomSession {
       this.#saveTokens();
       return;
     }
+    if (message.ch === "room" && message.kind === "host-token") {
+      // Private to this device and never kept here: it goes to the controller once, which keeps it with the claimed game.
+      if (this.#model.succession)
+        this.#deps.onHost?.({ kind: "room-host-token", slot: message.slot, gen: message.gen, token: message.token });
+      return;
+    }
     if (message.ch === "pod") {
       this.#onPod(message);
       return;
@@ -1388,6 +1443,16 @@ export class RoomSession {
       }
     }
     const changed = this.#model.onMessage(message);
+    if (message.ch === "room" && message.kind === "host-changed" && this.#model.succession) {
+      this.#deps.onHost?.({
+        kind: "room-host-changed",
+        slot: message.slot,
+        gen: message.gen,
+        host: message.host,
+        ...(message.hostSeat === undefined ? {} : { hostSeat: message.hostSeat }),
+        mine: message.host === this.#model.meId,
+      });
+    }
     if (
       this.role === "host" &&
       ((message.ch === "room" && message.kind === "table") || (message.ch === "game" && message.kind === "end"))
