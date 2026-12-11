@@ -1116,9 +1116,12 @@ function drawConsequentialMarker(
   dim: number,
   stat: "ATK" | "THW",
 ): void {
-  const side = Math.max(14, Math.round(slot.size * 0.42));
-  const x = slot.cx - slot.size / 2 - side * 0.15;
-  const y = slot.cy + slot.size / 2 - side * 0.95;
+  // On a small badge (a phone's) the plate would sit over the stat's own digit: it is smaller and hangs further out of
+  // the lower-left corner, so the number in the badge stays whole.
+  const small = slot.size < 32;
+  const side = Math.max(small ? 12 : 14, Math.round(slot.size * 0.42));
+  const x = slot.cx - slot.size / 2 - side * (small ? 0.4 : 0.15);
+  const y = slot.cy + slot.size / 2 - side * (small ? 0.75 : 0.95);
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, dim).fillRect(x, y, side, side);
   g.lineStyle(2, surface.paper.hex, dim).strokeRect(x, y, side, side);
@@ -1384,8 +1387,13 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
   if (retaliate) {
     const fontPx = Math.max(9, Math.round(size * 0.5));
     const width = Math.max(size, Math.ceil(retaliate.length * fontPx * 0.62) + 6);
-    cursor -= width;
-    drawRetaliateChip(scene, { x: cursor, y: rect.y + 6, width, height: size }, retaliate, fontPx, dim);
+    // A small card (a phone's) with two or three status pips has no room left of them before the cost badge: the chip
+    // goes under the pips, right-aligned, instead of running off the card's left edge.
+    const fits = cursor - width >= rect.x + rect.width * 0.4;
+    const chip: Rect = fits
+      ? { x: cursor - width, y: rect.y + 6, width, height: size }
+      : { x: rect.x + rect.width - 6 - width, y: rect.y + 6 + size + 4, width, height: size };
+    drawRetaliateChip(scene, chip, retaliate, fontPx, dim);
   }
 }
 
