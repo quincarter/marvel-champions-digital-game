@@ -433,9 +433,25 @@ function drawPromptRow(scene: Phaser.Scene, row: Rect, options: ChromeOptions): 
   const buttonTop = stacked ? strip.y + strip.height - 5 - buttonHeight : strip.y + 5;
   let right = stacked ? strip.x + strip.width - 6 : strip.x + strip.width - 6;
   const rects: Rect[] = [];
+  const labelWidth = (label: string): number => {
+    const probe = scene.add.text(
+      0,
+      0,
+      label.toUpperCase(),
+      textStyle({ ...typeRole.label, size: 10 }, surface.ink.hex),
+    );
+    const width = Math.ceil(probe.width) + 32;
+    probe.destroy();
+    return width;
+  };
   for (let index = prompt.actions.length - 1; index >= 0; index -= 1) {
     const action = prompt.actions[index]!;
-    const rect: Rect = { x: right - buttonWidth, y: buttonTop, width: buttonWidth, height: buttonHeight };
+    // A long label ("Host this game") widens its own button rather than being cut to an ellipsis; it never takes more
+    // than 45% of the strip, so the words beside it keep their room.
+    const width = stacked
+      ? buttonWidth
+      : Math.max(buttonWidth, Math.min(labelWidth(action.label), Math.floor(strip.width * 0.45)));
+    const rect: Rect = { x: right - width, y: buttonTop, width, height: buttonHeight };
     rects[index] = rect;
     options.buttons.push(
       new McButton(scene, {
