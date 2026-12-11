@@ -9,6 +9,8 @@ import { FakeLocal, FakeServer, FakeState } from "../sync-fakes.js";
 import { loadSyncCode, saveSyncCode, type SyncCredentials } from "../sync-credentials.js";
 import type { SyncEngineApi } from "../sync-engine.js";
 import { SyncService, type LinkLocks } from "../sync-service.js";
+import { AccountService, type AccountSyncLink } from "./account-service.js";
+import type { ClerkPort } from "./clerk-port.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 
@@ -80,13 +82,75 @@ class FakeLocks implements LinkLocks {
   }
 }
 
+/**
+ * A real account service over `storage` and `sync`, as `account-wiring.ts` builds one, with a Clerk that signs in at
+ * once and a Worker that makes `TOKEN`'s session. `fetch` records every request.
+ */
+function accountOver(storage: MapStorage, sync: AccountSyncLink) {
+  const port: ClerkPort = {
+    session: { getToken: async () => "clerk-jwt" },
+    startOAuth: async () => undefined,
+    finishRedirect: async () => undefined,
+    emailStart: async () => undefined,
+    emailVerify: async () => undefined,
+    signOut: async () => undefined,
+  };
+  const device = "b".repeat(16);
+  const session = JSON.parse(sessionJson()) as { token: string; accountId: string; spaceId: string; dataKey: string };
+  const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const path = String(input).replace("https://sync.test", "");
+    const method = init.method ?? "GET";
+    if (path === "/auth/session" && method === "POST") {
+      const wire = { id: device, name: "Test", platform: "web", createdAt: 1, lastSeen: 2 };
+      return new Response(
+        JSON.stringify({
+          sessionToken: session.token,
+          accountId: session.accountId,
+          spaceId: session.spaceId,
+          dataKey: session.dataKey,
+          devices: [wire],
+          currentDeviceId: device,
+        }),
+        { status: 201 },
+      );
+    }
+    if (path === "/auth/session" && method === "DELETE") return new Response(null, { status: 204 });
+    return new Response(JSON.stringify({ reason: "not-found", error: "no" }), { status: 404 });
+  });
+  const account = new AccountService({
+    storage,
+    sync,
+    baseUrl: () => "https://sync.test",
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    publishableKey: "pk_test",
+    loadClerk: async () => port,
+    isOnline: () => true,
+    device: () => ({ platform: "web", name: "Test" }),
+    currentUrl: () => "https://game.test/account",
+    replaceUrl: () => undefined,
+  });
+  const revoked = () =>
+    fetch.mock.calls
+      .filter(([, init]) => (init as RequestInit | undefined)?.method === "DELETE")
+      .map(([, init]) => new Headers((init as RequestInit).headers).get("authorization"));
+  return { account, fetch, revoked };
+}
+
+/** Signs in by email; with a recovery code linked, answers "Use my account" unless `answer` is false. */
+async function signIn(account: AccountService, answer = true) {
+  await account.open();
+  await account.emailStart("me@example.com");
+  await account.emailVerify("123456");
+  if (answer && account.status().kind === "recovery-link") await account.resolveRecoveryLink(true);
+}
+
 function make(
   options: {
     code?: boolean;
     account?: boolean;
     /** The Worker answers every sync route "no such space", as it does for a revoked session. */
     revoked?: boolean;
-    signOutAccount?: () => Promise<void>;
+    signOutAccount?: (token: string) => Promise<void>;
     checkAccountSession?: () => Promise<void>;
   } = {},
 ) {
@@ -290,6 +354,77 @@ describe("SyncService account link", () => {
     expect(made.storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
   });
 
+  test("unlinking from the Sync screen revokes the session through an account service built only then", async () => {
+    let built: ReturnType<typeof accountOver> | null = null;
+    let service!: SyncService;
+    let storage!: MapStorage;
+    // As `sync-wiring.ts`: the account service is built lazily, from storage, the first time the hook runs.
+    const signOutAccount = async (token: string) => {
+      built ??= accountOver(storage, service);
+      await built.account.signOut(true, token);
+    };
+    const made = make({ account: true, signOutAccount });
+    service = made.service;
+    storage = made.storage;
+    await service.start();
+    expect(await service.unlink()).toBe(true);
+    await vi.waitFor(() => expect(built?.revoked()).toEqual([`Bearer ${TOKEN}`]));
+    expect(storage.map.has(ACCOUNT_SESSION_STORAGE_KEY)).toBe(false);
+    expect(service.isOn()).toBe(false);
+  });
+
+  test("a sign-in the tabs' lock refused keeps the recovery code, and no session is left beside it", async () => {
+    const storage = new MapStorage();
+    saveSyncCode(storage, CODE);
+    let refuse = false;
+    const locks: LinkLocks = {
+      request: (_name, _options, callback) => (refuse ? Promise.reject(new Error("no locks")) : callback(true)),
+    };
+    const service = new SyncService({
+      api: {
+        createSpace: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+        spaceInfo: async () => ({ ok: false as const, failure: { kind: "unavailable" as const } }),
+        deleteSpace: async () => ({ ok: true as const }),
+      },
+      derive: async (code) => ({ ...creds(), recoveryCode: code }),
+      storage,
+      locks,
+      local: new FakeLocal(),
+      state: new FakeState(),
+      engineApi: new FakeServer().api,
+      onSaveDataChanged: () => () => {},
+      accountCredentials: () => storedAccountCredentials(storage),
+    });
+    await service.start();
+    const { account, revoked } = accountOver(storage, service);
+    await signIn(account, false);
+    expect(account.status().kind).toBe("recovery-link");
+    refuse = true;
+    await account.resolveRecoveryLink(true);
+    expect(account.status().kind).toBe("error");
+    expect(loadSyncCode(storage)).toBe(CODE);
+    expect(loadAccountSession(storage)).toBeNull();
+    expect(service.hasAccountLink()).toBe(false);
+    expect(revoked()).toEqual([`Bearer ${TOKEN}`]);
+  });
+
+  test("a replaced code that can't be stored again is kept and shown, never dropped", async () => {
+    const { service, storage } = make({ code: true });
+    await service.start();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, "c".repeat(32), true));
+    await service.linkAccount(creds(), CODE);
+    storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    const setItem = storage.setItem.bind(storage);
+    storage.setItem = (key, value) => {
+      if (key === "mcsync.code") throw new Error("quota");
+      setItem(key, value);
+    };
+    await service.unlinkAccount(TOKEN, CODE);
+    expect(loadSyncCode(storage)).toBeNull();
+    expect(service.unrestoredRecoveryCode()).toBe(CODE);
+    expect(service.status.get()).toMatchObject({ state: "error", unrestoredCode: CODE });
+  });
+
   describe("a crash during a code-to-account switch", () => {
     const session = (pending: boolean) => sessionJson(TOKEN, "c".repeat(32), pending);
     const build = (storage: MapStorage) =>
@@ -430,6 +565,36 @@ describe("SyncService account link", () => {
       expect(t.b.hasAccountLink()).toBe(false);
       expect(t.account.calls.batch).toBe(batches);
       expect(t.servers[WIRE_CODE]!.liveCount()).toBe(2);
+    });
+
+    test("B joins another code while A's player is answering: the account is not linked over it", async () => {
+      const t = await twoTabs("code");
+      let cancelDuringLink = false;
+      // A's account service over A's sync, cancelling (when asked) while the link is out.
+      const sync: AccountSyncLink = {
+        hasRecoveryLink: () => t.a.hasRecoveryLink(),
+        recoveryCode: () => t.a.recoveryCode(),
+        linkAccount: (c, expected) => {
+          if (cancelDuringLink) account.cancelSignIn();
+          return t.a.linkAccount(c, expected);
+        },
+        unlinkAccount: (token, restore) => t.a.unlinkAccount(token, restore),
+      };
+      const { account, revoked } = accountOver(t.storage, sync);
+      await signIn(account, false);
+      expect(account.status().kind).toBe("recovery-link");
+      expect((await t.b.join(WIRE_CODE)).ok).toBe(true);
+      cancelDuringLink = true;
+      await account.resolveRecoveryLink(true);
+      expect(loadSyncCode(t.storage)).toBe(WIRE_CODE);
+      expect(loadAccountSession(t.storage)).toBeNull();
+      expect(t.a.hasAccountLink()).toBe(false);
+      expect(account.status()).toEqual({ kind: "signed-out" });
+      expect(revoked()).toEqual([`Bearer ${TOKEN}`]);
+      // The cancel's unlink did not put the code the player agreed to replace back over the one B joined.
+      await t.a.syncNow();
+      expect(t.a.recoveryCode()).toBe(WIRE_CODE);
+      expect(loadSyncCode(t.storage)).toBe(WIRE_CODE);
     });
   });
 });

@@ -23,6 +23,7 @@ import type {
   AccountStatus,
 } from "../../shared/stores/account.store.types.js";
 import type { CodeStorage, SyncCredentials } from "../sync-credentials.js";
+import type { AccountLinkResult } from "../sync-service.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure } from "./account-api.js";
 import {
@@ -44,9 +45,10 @@ export interface AccountSyncLink {
   recoveryCode(): string | null;
   /**
    * Replaces whatever link there is with the account's, and starts syncing. Links only the session stored now (a newer
-   * sign-in's replaces it), and drops the code a `pendingReplace` session replaces.
+   * sign-in's replaces it), and only over `expectedCode` (the recovery code the player agreed to replace, or null), and
+   * drops the code a `pendingReplace` session replaces. Answers whether it linked.
    */
-  linkAccount(credentials: SyncCredentials): Promise<void>;
+  linkAccount(credentials: SyncCredentials, expectedCode?: string | null): Promise<AccountLinkResult>;
   /**
    * Stops syncing `token`'s session on this device. Local saves stay. `restoreCode`: the recovery code a cancelled
    * sign-in replaced, linked again unless another link was stored since.
@@ -151,6 +153,8 @@ export class AccountService implements AccountController {
   #clerkLoading: Promise<ClerkPort> | null = null;
   #opening: Promise<void> | null = null;
   #awaitingRecoveryChoice = false;
+  /** The recovery code the `recovery-link` question was about: the one "Use my account" agrees to replace. */
+  #askedCode: string | null = null;
   /**
    * The sign-in attempt: a press starts one and Cancel ends it, so work still in flight from a cancelled attempt (an
    * email send, a session trade) sees it is stale after its next await and stops without showing or keeping anything.
@@ -168,7 +172,7 @@ export class AccountService implements AccountController {
    * sign-in at once, but while this is out it holds the busy fence (`#running`) until it settles, so nothing else that
    * touches the link (a profile link, sign-out, a new sign-in) runs beside it.
    */
-  #signInLink: Promise<void> | null = null;
+  #signInLink: Promise<unknown> | null = null;
   readonly #listeners = new Set<Listener>();
   /**
    * The operations in flight (sign-in, exchange, sign-out, deletion, a device change), kept here and not on a page so a
@@ -204,9 +208,12 @@ export class AccountService implements AccountController {
     return this.#running.size > 0;
   }
 
-  /** Runs `work` only when nothing else runs; a conflicting call resolves at once and changes nothing. */
-  async #solo(kind: "signin" | "other", work: () => Promise<void>): Promise<void> {
-    if (this.#running.size > 0) return;
+  /**
+   * Runs `work` only when nothing else runs; a conflicting call resolves at once and changes nothing. `force`: runs it
+   * anyway (sync's own sign-out), still counted as busy while it runs.
+   */
+  async #solo(kind: "signin" | "other", work: () => Promise<void>, force = false): Promise<void> {
+    if (!force && this.#running.size > 0) return;
     const token = {};
     this.#running.set(token, kind);
     this.#changed();
@@ -222,6 +229,7 @@ export class AccountService implements AccountController {
   }
 
   open(): Promise<void> {
+    this.#followStoredSession();
     this.#opening ??= this.#solo("other", () => this.#open()).finally(() => {
       this.#opening = null;
     });
@@ -318,18 +326,25 @@ export class AccountService implements AccountController {
     if (!this.#awaitingRecoveryChoice) return;
     const clerk = this.#clerk;
     if (!replace || !clerk) return this.cancelSignIn();
-    await this.#solo("signin", () => this.#exchange(clerk, this.#attempt));
+    await this.#solo("signin", () => this.#exchange(clerk, this.#attempt, this.#askedCode));
   }
 
-  signOut(keepLocal: boolean): Promise<void> {
-    return this.#solo("other", () => this.#signOut(keepLocal));
+  /**
+   * `token`: the session to end, when sync has already cleared it from storage (`SyncService`'s unlink or join): it is
+   * revoked even if this service never held it (built after the clear), and this device's own session is left only
+   * when it is that one. That sign-out is sync's, not the player's, so it is never refused while another operation
+   * runs (its token would stay open on the Worker); it still counts as busy while it runs.
+   */
+  signOut(keepLocal: boolean, token?: string): Promise<void> {
+    return this.#solo("other", () => this.#signOut(keepLocal, token), token !== undefined);
   }
 
-  async #signOut(keepLocal: boolean): Promise<void> {
-    const session = this.#session;
+  async #signOut(keepLocal: boolean, token?: string): Promise<void> {
+    const own = this.#session?.token;
+    const ending = token ?? own;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
-    if (session) await within(api.deleteSession(this.#api(), session.token), SIGN_OUT_WAIT_MS);
-    await this.#leave();
+    if (ending) await within(api.deleteSession(this.#api(), ending), SIGN_OUT_WAIT_MS);
+    if (token === undefined || token === own) await this.#leave();
     if (!keepLocal) {
       try {
         await this.#d.clearLocalData?.();
@@ -470,6 +485,23 @@ export class AccountService implements AccountController {
     if (attempt === this.#attempt) await this.#complete(clerk, attempt);
   }
 
+  /**
+   * Takes up the session stored now, when another tab signed in, out or again since this one read it: this tab acts on
+   * (refreshes, signs out) the stored session, never an old one. A sign-in in progress here is left to finish.
+   */
+  #followStoredSession(): void {
+    // An operation in flight here (a cancelled sign-in's link and undo among them) settles the session itself.
+    if (this.busy()) return;
+    const stored = loadAccountSession(this.#d.storage);
+    if (stored?.token === this.#session?.token) return;
+    const { kind } = this.#status;
+    if (kind === "signing-in" || kind === "recovery-link" || this.#awaitingRecoveryChoice) return;
+    this.#session = stored;
+    this.#currentDeviceId = null;
+    this.#devicesShown = [];
+    this.#set(stored ? this.#signedInStatus() : { kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+  }
+
   #stripCallback(): void {
     this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
   }
@@ -503,12 +535,14 @@ export class AccountService implements AccountController {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     if (this.#d.sync.hasRecoveryLink()) {
       this.#awaitingRecoveryChoice = true;
+      this.#askedCode = this.#d.sync.recoveryCode();
       return this.#set({ kind: "recovery-link" });
     }
-    await this.#exchange(clerk, attempt);
+    await this.#exchange(clerk, attempt, null);
   }
 
-  async #exchange(clerk: ClerkPort, attempt: number): Promise<void> {
+  /** `replacing`: the recovery code the player agreed to replace (null: there was none to ask about). */
+  async #exchange(clerk: ClerkPort, attempt: number, replacing: string | null): Promise<void> {
     this.#awaitingRecoveryChoice = false;
     const cancelled = () => attempt !== this.#attempt;
     let clerkToken: string | null;
@@ -546,13 +580,13 @@ export class AccountService implements AccountController {
       return;
     }
     // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
-    // a crash between the two is finished at the next start (`reconcileAccountTransition`).
-    const replacing = this.#d.sync.hasRecoveryLink();
-    // The code this sign-in replaces, put back if it is cancelled after the link (`#undoCancelled`).
-    const replaced = replacing ? this.#d.sync.recoveryCode() : null;
-    const stored = replacing
-      ? { ...storedSessionOf(made.session), pendingReplace: true as const }
-      : storedSessionOf(made.session);
+    // a crash between the two is finished at the next start (`reconcileAccountTransition`). The code is the one the
+    // player agreed to replace, put back if the sign-in is cancelled after the link (`#undoCancelled`).
+    const replaced = replacing;
+    const stored =
+      replacing !== null
+        ? { ...storedSessionOf(made.session), pendingReplace: true as const }
+        : storedSessionOf(made.session);
     let credentials: SyncCredentials;
     try {
       credentials = await accountCredentials(stored);
@@ -573,12 +607,14 @@ export class AccountService implements AccountController {
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
     const linking = (async () => {
-      await this.#linked(() => this.#d.sync.linkAccount(credentials));
+      const result = await this.#linked(() => this.#d.sync.linkAccount(credentials, replaced));
       if (cancelled()) await this.#undoCancelled(stored, replaced);
+      return result;
     })();
     this.#signInLink = linking;
+    let linked: AccountLinkResult;
     try {
-      await linking;
+      linked = await linking;
     } finally {
       if (this.#signInLink === linking) this.#signInLink = null;
     }
@@ -587,7 +623,8 @@ export class AccountService implements AccountController {
       await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
       return;
     }
-    if (replacing) {
+    if (linked !== "linked") return this.#notLinked(clerk, stored, linked);
+    if (replaced !== null) {
       const { pendingReplace: _pending, ...settled } = stored;
       // Sync has dropped the mark with the code; written again only while the stored session is still this one.
       if (loadAccountSession(this.#d.storage)?.token === stored.token) saveAccountSession(this.#d.storage, settled);
@@ -599,10 +636,37 @@ export class AccountService implements AccountController {
   }
 
   /** Runs a sync link or unlink after the ones before it. */
-  #linked(run: () => Promise<void>): Promise<void> {
+  #linked<T>(run: () => Promise<T>): Promise<T> {
     const next = this.#syncQueue.then(run);
-    this.#syncQueue = next.catch(() => undefined);
+    this.#syncQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
     return next;
+  }
+
+  /**
+   * Sync did not link the session (`linkAccount`): it is not kept here and not left open on the Worker, and the page
+   * does not say signed in. The tabs' lock refused: nothing changed, the player can try again. Another link stored
+   * meanwhile (a newer sign-in, another tab's join): that one stands, and this sign-in ends quietly.
+   */
+  async #notLinked(
+    clerk: ClerkPort,
+    stored: StoredAccountSession,
+    result: "unavailable" | "superseded",
+  ): Promise<void> {
+    if (loadAccountSession(this.#d.storage)?.token === stored.token) clearAccountSession(this.#d.storage);
+    if (this.#session?.token === stored.token) {
+      this.#session = null;
+      this.#currentDeviceId = null;
+      this.#devicesShown = [];
+    }
+    void clerk.signOut().catch(() => undefined);
+    await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
+    if (result === "unavailable") {
+      return this.#set({ kind: "error", message: "Device sync is busy in another tab, so the sign-in wasn't kept." });
+    }
+    this.#set({ kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
   }
 
   /**
@@ -610,7 +674,9 @@ export class AccountService implements AccountController {
    * only while they are still this attempt's: a newer sign-in that has since stored its own session is left alone
    * (never `signOut`, which acts on whatever session is current). A recovery-code link the attempt replaced
    * (`replaced`) is linked again, unless another link has been stored since. The caller revokes the attempt's own token
-   * afterwards, once the busy fence is let go.
+   * afterwards, once the busy fence is let go. A cancel that lands right after the link may come after sync's first
+   * run, which can already have sent this device's saves to the account's space: they stay there, and the recovery
+   * code's space syncs them again once it is linked back.
    */
   async #undoCancelled(stored: StoredAccountSession, replaced: string | null): Promise<void> {
     if (this.#session?.token === stored.token) {
@@ -665,14 +731,19 @@ export class AccountService implements AccountController {
     this.#set(errorOf(failure, "request-limit"));
   }
 
-  /** Forgets the device session and unlinks sync; local saves stay. `after` is the status to land on. */
+  /**
+   * Forgets this service's device session and unlinks sync; local saves stay. Only its own: a session another tab has
+   * stored since (a 401 here for an older one) is left alone. `after` is the status to land on.
+   */
   async #leave(after?: AccountStatus): Promise<void> {
     const token = this.#session?.token;
-    clearAccountSession(this.#d.storage);
+    if (token !== undefined && loadAccountSession(this.#d.storage)?.token === token) {
+      clearAccountSession(this.#d.storage);
+    }
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
-    await this.#linked(() => this.#d.sync.unlinkAccount(token));
+    if (token !== undefined) await this.#linked(() => this.#d.sync.unlinkAccount(token));
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set(after ?? this.#signedOutStatus());
   }
