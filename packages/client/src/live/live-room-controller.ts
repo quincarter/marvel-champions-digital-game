@@ -141,7 +141,7 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
 /** The claim of the organizer's slot names no game, so its stamp is a placeholder the room does not judge. */
 const ORGANIZER_STAMP = { gid: "@pod", epoch: 0, count: 0, sum: "-" } as const;
 
-const RETRYABLE_CLAIM_REFUSALS: ReadonlySet<string> = new Set(["not-saved", "lobby-changed"]);
+const RETRYABLE_CLAIM_REFUSALS: ReadonlySet<string> = new Set(["not-saved", "lobby-changed", "campaign-changed"]);
 
 /** Rooms one game may use up (the first, and one replacement for a gone room or a refused token). */
 const MAX_ROOMS_PER_GAME = 2;
@@ -971,7 +971,16 @@ export class LiveRoomController {
     this.#answered.add(key);
     this.#claim = { session, slot, gen, ready: result, key };
     this.#claimedCount = result.stamp.count;
-    const claim = { stamp: result.stamp, ...(result.proof ? { proof: result.proof } : {}), mods: result.mods };
+    // The campaign copy the preflight judged (the caller checked the room's copy is still the judged one): the room refuses
+    // the claim `campaign-changed` if the old host stored a newer copy before it commits.
+    const state = session.state();
+    const copy = state.campaignCopy;
+    const claim = {
+      stamp: result.stamp,
+      ...(result.proof ? { proof: result.proof } : {}),
+      mods: result.mods,
+      ...(copy ? { campaign: { runId: copy.runId, rev: copy.rev } } : {}),
+    };
     if (!session.hostClaim(slot, gen, claim)) {
       this.#answered.delete(key);
       this.#claim = null;

@@ -1371,6 +1371,11 @@ export type ClientMessage =
       /** Collect mode: the claimant's checksum at the room's checkpoint (`host-offer.room.checkpoint`), when its own is past it. */
       readonly proof?: HostLogProof;
       readonly mods: readonly LobbyMod[];
+      /**
+       * A campaign-bound room: the room's campaign copy (run and revision) the claimant's preflight approved. The room
+       * refuses `campaign-changed` when the copy it holds differs at the commit (a claim without one counts as "no copy").
+       */
+      readonly campaign?: { readonly runId: string; readonly rev: number };
     }
   /** Succession. The offered seat will not host (no pack, wrong build, the user said no). `why` is a short code (`HOST_WHY_PATTERN`). */
   | {
@@ -1965,7 +1970,12 @@ export type RefusalReason =
   | "not-eligible"
   | "stale-log"
   | "mods-mismatch"
-  | "handing-over";
+  | "handing-over"
+  /**
+   * Host succession (#884). A `host-claim`'s approved campaign copy is not the one the room holds now (the old host stored a
+   * newer one): nothing changed, the claimant judges the new copy and claims again.
+   */
+  | "campaign-changed";
 
 const CHANNELS = new Set(["room", "game", "chat", "pod"]);
 
@@ -2262,7 +2272,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
           isCount(m.gen) &&
           isHostLogStamp(m.stamp) &&
           (m.proof === undefined || isHostLogProof(m.proof)) &&
-          isMods(m.mods),
+          isMods(m.mods) &&
+          (m.campaign === undefined ||
+            (isRecord(m.campaign) && shortString(m.campaign.runId, 128) && isCount(m.campaign.rev))),
       );
     case "room:host-ready":
       return ok(isHostSlot(m.slot));

@@ -119,6 +119,7 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "stale-log": "room.refusal.generic",
   "mods-mismatch": "room.refusal.generic",
   "handing-over": "room.refusal.generic",
+  "campaign-changed": "room.refusal.generic",
 };
 
 /** What to say about the room's last refusal, in plain language. */

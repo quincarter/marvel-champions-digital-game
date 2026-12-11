@@ -813,6 +813,86 @@ describe("the hand-over commit fences the table before its first await (review o
     }
   });
 
+  describe("the campaign copy a claim approved (review of #1438)", () => {
+    const runId = "run-1";
+    const bound = async () => {
+      const t = await table();
+      const seats = ["s1", "s2", "s3"].map((id) => ({ id, label: `Hero ${id}` }));
+      const campaign = { runId, campaignId: "c", name: "Run", issue: "Issue 1", heroes: ["a", "b", "c"] };
+      await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { askToSit: true, mods: [], campaign }, seats });
+      await t.send(t.h, { ch: "room", kind: "campaign-copy", runId, rev: 1, record: "{}" });
+      await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+      return t;
+    };
+    const copy = (t: Awaited<ReturnType<typeof table>>, rev: number) =>
+      t.send(t.h, { ch: "room", kind: "campaign-copy", runId, rev, record: "{}" });
+
+    it("a claim approved at rev 1 is refused campaign-changed once the old host stored rev 2, and claims again at rev 2", async () => {
+      const t = await bound();
+      await copy(t, 2);
+      await t.claim(t.ann, { campaign: { runId, rev: 1 } });
+      expect(t.ann.refusals).toEqual(["campaign-changed"]);
+      expect(t.ann.of("host-token")).toEqual([]);
+      // The offer stands: the claimant claims the copy it now holds and gets the token.
+      await t.claim(t.ann, { campaign: { runId, rev: 2 } });
+      expect(t.ann.refusals).toEqual(["campaign-changed"]);
+      expect(t.ann.of("host-token")).toHaveLength(1);
+    });
+
+    it("a matching rev gets the token", async () => {
+      const t = await bound();
+      await t.claim(t.ann, { campaign: { runId, rev: 1 } });
+      expect(t.ann.refusals).toEqual([]);
+      expect(t.ann.of("host-token")).toHaveLength(1);
+    });
+
+    it("a claim that carries no copy in a room that holds one is refused", async () => {
+      const t = await bound();
+      await t.claim(t.ann);
+      expect(t.ann.refusals).toEqual(["campaign-changed"]);
+      expect(t.ann.of("host-token")).toEqual([]);
+    });
+
+    it("a copy that changes during the hash is caught at the final judgement: refused, no token, the fence released", async () => {
+      const t = await bound();
+      const slow = slowDigest();
+      try {
+        slow.arm();
+        const claiming = t.claim(t.ann, { campaign: { runId, rev: 1 } });
+        await slow.reached;
+        (t.room as unknown as { campaignCopy: unknown }).campaignCopy = { runId, rev: 2, record: "{}" };
+        slow.release();
+        await claiming;
+        expect(t.ann.refusals).toEqual(["campaign-changed"]);
+        expect(t.ann.of("host-token")).toEqual([]);
+        expect((await t.row())!.gen).toBe(0);
+        // The fence is down and the offer stands: the same claimant claims the copy the room holds now.
+        await t.claim(t.ann, { campaign: { runId, rev: 2 } });
+        expect(t.ann.of("host-token")).toHaveLength(1);
+      } finally {
+        slow.restore();
+      }
+    });
+
+    it("the old host's rev 2 queued behind a claim that approved rev 1 lands after it and is refused: the host is demoted", async () => {
+      const t = await bound();
+      const slow = slowDigest();
+      try {
+        slow.arm();
+        const claiming = t.claim(t.ann, { campaign: { runId, rev: 1 } });
+        await slow.reached;
+        const late = copy(t, 2);
+        slow.release();
+        await claiming;
+        await late;
+        expect(t.ann.of("host-token")).toHaveLength(1);
+        expect(t.h.refusals).toEqual(["not-allowed"]);
+      } finally {
+        slow.restore();
+      }
+    });
+  });
+
   it("a planned offer's seat that fails its final judgement ends the offer at once and thaws: the old host appends again", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });

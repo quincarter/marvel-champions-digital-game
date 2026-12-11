@@ -457,6 +457,8 @@ interface HostingOwed {
 interface ClaimProof {
   stamp: { gid: string; epoch: number; count: number; sum: string };
   proof?: { at: number; sum: string };
+  /** The campaign copy the claimant's preflight approved (absent: it approved none). */
+  campaign?: { runId: string; rev: number };
 }
 
 /** A hand-over that did not commit; `judged` is a claim that failed its final judgement (the next claim may go on). */
@@ -1359,6 +1361,8 @@ export class GameRoomLogic {
       checksums: table.checksums,
     });
     if (!proofed) return turnDown("stale-log");
+    // Not a verdict on the claimant: the old host stored a newer campaign copy than the one it approved. The offer stays.
+    if (await this.campaignMoved(lobby, message.campaign)) return this.refuse(socket, "campaign-changed");
     const open = openOffer(row, now);
     if (open?.collect) {
       // Collect mode: the claim is judged now and ranked when the collect window ends (`advanceVacancy`).
@@ -1371,6 +1375,7 @@ export class GameRoomLogic {
         count: message.stamp.count,
         sum: message.stamp.sum,
         ...(message.proof ? { proof: message.proof } : {}),
+        ...(message.campaign ? { campaign: message.campaign } : {}),
       });
       this.collected.set(slot, list);
       return;
@@ -1378,8 +1383,28 @@ export class GameRoomLogic {
     const refused = await this.commitHandOver(claimant.id, seat, slot, table, lobby, before, {
       stamp: message.stamp,
       ...(message.proof ? { proof: message.proof } : {}),
+      ...(message.campaign ? { campaign: message.campaign } : {}),
     });
     if (refused) this.refuse(socket, refused.refused);
+  }
+
+  /**
+   * Whether the campaign copy the room holds differs from the one a claim approved (host migration only). A room not bound
+   * to a campaign has nothing to approve. Absent on both sides is the same copy (no copy was stored, none approved).
+   */
+  private campaignDiffers(lobby: LobbyRow, approved: { runId: string; rev: number } | undefined): boolean {
+    if (!this.limits.hostMigration || lobby.settings.campaign === undefined) return false;
+    const kept = this.campaignCopy;
+    const held = kept !== null && kept.runId === lobby.settings.campaign.runId ? kept : null;
+    if (held === null || approved === undefined) return held !== null || approved !== undefined;
+    return held.runId !== approved.runId || held.rev !== approved.rev;
+  }
+
+  /** `campaignDiffers`, after the stored copy is loaded. */
+  private async campaignMoved(lobby: LobbyRow, approved: { runId: string; rev: number } | undefined): Promise<boolean> {
+    if (!this.limits.hostMigration || lobby.settings.campaign === undefined) return false;
+    await this.loadCampaignCopy();
+    return this.campaignDiffers(lobby, approved);
   }
 
   /**
@@ -1433,6 +1458,12 @@ export class GameRoomLogic {
         if (lobby.seats.find((s) => s.id === seat)?.holder !== claimantId) return skip("not-eligible");
         if (!this.claimSeatsOf(lobby, claimantId, slot).includes(seat)) return skip("not-eligible");
         if (!this.sameBuild(claimant.build, lobby.settings)) return skip("build-mismatch");
+        // The campaign copy the claimant approved is still the room's (a newer one stored meanwhile voids the approval). Not a
+        // verdict on the claimant, so the offer stays and the fence comes down.
+        if (this.campaignDiffers(lobby, claim.campaign)) {
+          failed = { refused: "campaign-changed", judged: false };
+          return;
+        }
         // The claim's own stamp (gid, epoch, count, sum) against the log the room holds now.
         const stamped = judgeStamp(claim.stamp, claim.proof, {
           gid: table.gid,
@@ -1957,6 +1988,7 @@ export class GameRoomLogic {
       count: number;
       sum: string;
       proof?: { at: number; sum: string };
+      campaign?: { runId: string; rev: number };
     }[]
   >();
 
@@ -2286,13 +2318,15 @@ export class GameRoomLogic {
         {
           stamp: { gid: claim.gid, epoch: claim.epoch, count: claim.count, sum: claim.sum },
           ...(claim.proof ? { proof: claim.proof } : {}),
+          ...(claim.campaign ? { campaign: claim.campaign } : {}),
         },
       );
       if (!refused) return true;
       this.sendTo(claim.participant, { v: 1, ch: "room", kind: "refused", reason: refused.refused });
       // Judged again at the commit and no longer good (a seat released during the hash, a log that moved): the next ranked
       // claim gets its turn. Not saved: stop here (the storage is failing), keep the claims, and let the retry rank them again.
-      if (refused.judged) continue;
+      // A claim whose approved campaign copy went stale is out of this round too; it claims again once it has judged the new one.
+      if (refused.judged || refused.refused === "campaign-changed") continue;
       return true;
     }
     // Nobody won: the offer closes, everyone offered is marked, and the take-over is open to any eligible seat.

@@ -593,6 +593,26 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(claims);
   });
 
+  it("the claim names the approved room copy, and a campaign-changed refusal re-runs the check on the new copy and claims again with its rev", async () => {
+    const preflight = vi.fn(async () => null);
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+    socket.receive(offerMessage());
+    await flush();
+    const claims = () => socket.sent.filter((m) => m.kind === "host-claim");
+    expect(claims()).toHaveLength(1);
+    expect(claims()[0]).toMatchObject({ campaign: { runId: "run1", rev: 1 } });
+    // The old host stored rev 2 before the claim was judged: refused, not a permanent decline.
+    socket.receive({ v: 1, ch: "room", kind: "refused", reason: "campaign-changed" });
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 2, record: "{}" });
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(2);
+    expect(claims()).toHaveLength(2);
+    expect(claims()[1]).toMatchObject({ campaign: { runId: "run1", rev: 2 } });
+    expect(socket.sent.some((m) => m.kind === "host-decline")).toBe(false);
+  });
+
   it("a check that throws for a room copy since replaced runs again instead of declining", async () => {
     const waiting: { resolve: (c: HandoverCheck | null) => void; reject: (e: Error) => void }[] = [];
     const preflight = vi.fn(

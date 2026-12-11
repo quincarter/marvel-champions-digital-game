@@ -942,7 +942,13 @@ export class RoomSession {
   hostClaim(
     slot: string,
     gen: number,
-    claim: { stamp: HostLogStamp; proof?: HostLogProof; mods: readonly LobbyMod[] },
+    claim: {
+      stamp: HostLogStamp;
+      proof?: HostLogProof;
+      mods: readonly LobbyMod[];
+      /** The room's campaign copy this claim's preflight approved (a campaign-bound room with a copy). */
+      campaign?: { runId: string; rev: number };
+    },
   ): boolean {
     if (!this.#model.succession) return false;
     return this.#trySay({
@@ -953,6 +959,7 @@ export class RoomSession {
       stamp: claim.stamp,
       ...(claim.proof ? { proof: claim.proof } : {}),
       mods: claim.mods,
+      ...(claim.campaign ? { campaign: claim.campaign } : {}),
     });
   }
 
