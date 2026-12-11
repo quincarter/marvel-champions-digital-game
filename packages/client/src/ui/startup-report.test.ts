@@ -20,6 +20,7 @@ interface Boot {
   stage: string;
   failed: string[];
   hidden: boolean;
+  holding?: boolean;
 }
 
 const boot = (): Boot => (window as unknown as { __mcBoot: Boot }).__mcBoot;
@@ -88,6 +89,16 @@ describe("the startup report (index.html)", () => {
     visibility = "visible";
     vi.advanceTimersByTime(30_000);
     expect(panel()).toContain("The page was in the background while it loaded");
+  });
+
+  it("does not count a start that waits on another tab's import (`save-data/restore-wait.ts`)", () => {
+    run();
+    boot().holding = true;
+    vi.advanceTimersByTime(120_000);
+    expect(panel()).toBeNull();
+    boot().holding = false;
+    vi.advanceTimersByTime(30_000);
+    expect(panel()).not.toBeNull();
   });
 
   it("stays away when the game reaches a screen, and takes a late report down", () => {

@@ -3364,13 +3364,26 @@ export const en = {
   "saveData.exported": "Exported.",
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
-  "saveData.importSyncBusy": "device sync could not be paused for the import, so nothing was replaced; try again",
-  "saveData.importSyncWaiting":
-    "device sync is still busy, maybe waiting for an answer in another open tab of the game. Answer it there or close that tab, then try again. Nothing was replaced",
+  "saveData.importNotKept":
+    "the browser could not keep the file while the game reloads, maybe for lack of space. Nothing was replaced",
+  "saveData.importNoReload":
+    "the game has not reloaded itself, so nothing is replaced yet. Reload it now to finish, or try again later",
+  "saveData.importExpired":
+    "the file waited more than 10 minutes for the game to reload, and you may have played since. Nothing was replaced. Import it again",
+  "saveData.importInterrupted":
+    "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
+  "saveData.importUnfinished":
+    "The import did not finish, maybe for lack of space, so your saved data is incomplete. Try again, or start the game as it is.",
+  "saveData.importOtherTabs":
+    "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.restoringElsewhere":
+    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it.",
+  "saveData.restoringElsewhere.start": "Start anyway",
+  "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
   "saveData.replace.overwritten":
-    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone.",
+    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone. Any other open tab of the game will reload and lose unsaved deck edits.",
   "saveData.replace.syncOn":
     "Sync is on: your other devices keep their saves, and anything only there comes back here.",
   "saveData.replace.confirm": "Replace",
