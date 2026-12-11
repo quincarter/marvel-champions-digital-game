@@ -89,6 +89,8 @@ export class SaveDataOverlay extends Phaser.Scene {
   #anchor: Phaser.GameObjects.Graphics | null = null;
   #step: SaveDataStep = { kind: "menu" };
   #status: SaveDataStatus = NO_STATUS;
+  /** One more each time `#set` sets a status (the page scrolls a new one into view). */
+  #statusEvent = 0;
   /** Once a second while a code is showing: the screen is drawn again for the countdown, until the code runs out. */
   #ticker: Phaser.Time.TimerEvent | null = null;
   /** The stop Start presses on the step now showing, or null (the menu and the replace confirm have none). */
@@ -269,6 +271,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   #set(step: SaveDataStep, status: SaveDataStatus): void {
     this.#step = step;
     this.#status = status;
+    this.#statusEvent += 1;
     this.#draw();
   }
 
@@ -424,6 +427,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       },
       step: input,
       status,
+      statusEvent: this.#statusEvent,
     };
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
