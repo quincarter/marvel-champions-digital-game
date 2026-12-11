@@ -276,9 +276,11 @@
     "ROOMS_TURNSTILE": "false",
     // Accounts (issue #1159) are off until the owner sets the Clerk values below (the parties are required) and
     // the ACCOUNT_KEY_SECRET secret.
-    "ACCOUNTS_ENABLED": "false",
-    "CLERK_ISSUER": "",
-    "CLERK_AUTHORIZED_PARTIES": "",
+    // Production Clerk instance; its sessions only work on champions-digital-game.com, so the parties are the game's own
+    // subdomains (a Netlify address would need a Clerk satellite domain).
+    "ACCOUNTS_ENABLED": "true",
+    "CLERK_ISSUER": "https://clerk.champions-digital-game.com",
+    "CLERK_AUTHORIZED_PARTIES": "https://marvel.champions-digital-game.com,https://beta.champions-digital-game.com",
     // Comma list; a `*` in the host matches a name (or, after a colon, a port). Only these origins get CORS headers.
     // The live game and the beta site (one site, replaced on every merge to main: game-deploy.yml), Netlify previews
     // and aliases, local dev servers, and the Capacitor and Tauri webviews.
