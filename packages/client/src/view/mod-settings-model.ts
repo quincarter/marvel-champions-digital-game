@@ -16,10 +16,12 @@ import type { PackRuntime } from "../packs/pack-runtime.js";
 type ModPack = Pick<PackRuntime, "id" | "name" | "settings">;
 
 /**
- * The setting id a house-rule pack's "on by default" switch presses with (#1424). It is not a declared setting: the value
- * stays where it always was, `Settings.houseRulesDefault`.
+ * The setting id a house-rule pack's "on by default" switch presses with (#1424). It is not a declared setting: its leading
+ * colon is a character the pack schema forbids in a setting id, so no pack can declare it and the row and focus stop
+ * (`mod:<pack>::house-rule-default`) never meet a declared `house-rule-default`. The value stays where it always was,
+ * `Settings.houseRulesDefault`.
  */
-export const HOUSE_RULE_DEFAULT_SETTING = "house-rule-default";
+export const HOUSE_RULE_DEFAULT_SETTING = ":house-rule-default";
 
 /** The installed house rules and which are on by default (`Settings.houseRulesDefault`), for the Mod settings tab. */
 export interface ModHouseRules {

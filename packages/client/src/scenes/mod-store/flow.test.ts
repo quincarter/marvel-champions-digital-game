@@ -360,6 +360,16 @@ describe("ModStoreFlow", () => {
     links.drive = "";
   });
 
+  it("a pack's own link opens outside the game only when it is an https address", () => {
+    links.open.mockClear();
+    const s = setup();
+    s.flow.heard({ type: "open-url", url: "http://example.com/" });
+    s.flow.heard({ type: "open-url", url: "javascript:alert(1)" });
+    expect(links.open).not.toHaveBeenCalled();
+    s.flow.heard({ type: "open-url", url: "https://discord.com/channels/1/2/3" });
+    expect(links.open).toHaveBeenCalledExactlyOnceWith("https://discord.com/channels/1/2/3");
+  });
+
   it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {
     const s = setup();
     s.ctl.packId = "x";

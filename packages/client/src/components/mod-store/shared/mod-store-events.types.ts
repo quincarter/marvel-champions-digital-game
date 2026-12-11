@@ -34,6 +34,8 @@ export type ModStoreEventDetail =
   | { readonly type: "open-pack"; readonly id: string }
   /** A link out of the store, on the browse view's footer row: `discord` (the fan-content server) or `drive` (the shared fan packs folder). */
   | { readonly type: "link"; readonly id: "discord" | "drive" }
+  /** One of a pack's own links (`pack.json` `links`) on its page: the scene opens the https address outside the game. */
+  | { readonly type: "open-url"; readonly url: string }
   /** A creator on Credits: their packs show on All. */
   | { readonly type: "creator"; readonly name: string }
   /** A button of a pack's page. */

@@ -12,12 +12,18 @@ import { quietGuide } from "./wave6-helpers-b.js";
  * Issue #1424: a pack's page in the Mod Store links the packs it includes (here, a box set that includes the sample hero)
  * and a press opens that pack's own page, Back returning to the box; and an installed mod that declares settings shows a
  * gear that opens its settings in a sheet over the store, where a switch saves the same setting Extras' Mod settings tab
- * does. Built from the repo's sample packs, so no community packs are needed.
+ * does. Built from the repo's sample packs, so no community packs are needed. The box also lists two web links (its
+ * `links`), shown as buttons on its page; and Back walks back through every linked page, then to the grid.
+ *
+ * A pack's controls are found by `data-key` (the focus key the route reads); `data-stop` is only on a few controls.
  */
 const SAMPLES = fileURLToPath(new URL("../../../content-packs", import.meta.url));
 const BOX = "sample-scenario";
 const HERO = "sample-hero";
 const SETTING = "hard-mode";
+const LINK = (id: string): string => `#mc-ui [data-scene="ModStore"] mc-pack-link[data-key="link:${id}"]`;
+const WEB_LINK = `#mc-ui [data-scene="ModStore"] mc-pack-web-links mc-button`;
+const DISCORD = "https://discord.com/channels/1/2/3";
 const SHEET = `#mc-ui [data-scene="ModStore"] mc-mod-settings-sheet`;
 
 /** The sample scenario pack as a one-hero box set that also declares a toggle. */
@@ -31,9 +37,23 @@ function boxWithSettings(): string {
     JSON.stringify({
       ...manifest,
       includes: { packs: [HERO] },
+      links: [
+        { label: "Discord thread", url: DISCORD, lang: "en" },
+        { label: "Shared folder", url: "https://drive.google.com/drive/folders/abc" },
+      ],
       settings: [{ id: SETTING, kind: "toggle", default: false, label: { en: "Hard mode", es: "Modo difícil" } }],
     }),
   );
+  return dir;
+}
+
+/** The sample hero as a box set that includes the scenario back: two pages that link to each other. */
+function heroLinkingBack(): string {
+  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-pack-links-back-"));
+  cpSync(join(SAMPLES, HERO), dir, { recursive: true });
+  const path = join(dir, "pack.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  writeFileSync(path, JSON.stringify({ ...manifest, includes: { packs: [BOX] } }));
   return dir;
 }
 
@@ -61,8 +81,25 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
     await waitForScene(page, "ModStore");
     await answerModNotice(page);
     await settle(page);
-    const link = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-link[data-stop="link:${HERO}"]`);
+    const link = page.locator(LINK(HERO));
     await expect(link).toBeVisible({ timeout: 30_000 });
+
+    // The box's own links are buttons; a press opens the address outside the game (a new tab on the web).
+    const webLinks = page.locator(WEB_LINK);
+    await expect(webLinks).toHaveCount(2);
+    await expect(webLinks.first()).toHaveAttribute("data-key", "weblink:0");
+    await page.evaluate(() => {
+      const opened: unknown[] = [];
+      Object.assign(globalThis, { __opened: opened, open: (url: string) => opened.push(url) });
+    });
+    await webLinks.first().click();
+    await waitFor(
+      async () => (await page.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened[0])) ?? null,
+      "the link opens",
+      10_000,
+    );
+    expect(await page.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)).toEqual([DISCORD]);
+
     await link.click();
     await waitFor(
       async () => ((await findText(page, staged.packName[HERO]!, "ModStore")).length > 0 ? true : null),
@@ -101,6 +138,45 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     await expect(gear).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+  }
+});
+
+test("Back walks back through every linked page, then returns to the grid", async ({ page, baseURL }, info) => {
+  test.skip(info.project.name !== "desktop", "the links are checked on the desktop run");
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: heroLinkingBack() });
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?unlock=all&screen=mod-store&pack=${BOX}`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+
+    // The box, then the hero, then the box again through the hero's link: three pages deep.
+    await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 30_000 });
+    await page.locator(LINK(HERO)).click();
+    await expect(page.locator(LINK(BOX))).toBeVisible({ timeout: 10_000 });
+    await page.locator(LINK(BOX)).click();
+    await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 10_000 });
+
+    // Each Back is one page: the hero, the box, then the grid.
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LINK(BOX))).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(LINK(HERO))).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(LINK(BOX))).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-link`)).toHaveCount(0);
+    await expect(page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-tile[data-key="tile:${BOX}"]`)).toBeVisible({
+      timeout: 10_000,
+    });
     expect(errors).toEqual([]);
   } finally {
     staged.dispose();

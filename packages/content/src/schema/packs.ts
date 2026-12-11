@@ -3,6 +3,7 @@
  * store's `index.json` catalog. A pack is data only (§6): card records, ability definitions, scenarios and decks as
  * JSON, plus images. Nothing here imports the engine, so the client, the mod SDK and the build scripts can all read it.
  */
+import type { PackLink } from "./pack-links.js";
 
 /**
  * What a pack adds. `house-rule` (§11.11) adds no card: it changes official cards (`PackHouseRule`) and is switched on
@@ -768,6 +769,11 @@ export interface PackManifest {
    * box set in the store. Optional and data only, like `tags`.
    */
   readonly includes?: PackIncludes;
+  /**
+   * Where the pack's creator posts it or talks about it (`PackLink`): at most `PACK_LINKS_MAX`, `https` only, shown as
+   * buttons on the pack's Mod Store page. Optional and data only, like `tags`; no `PACK_SCHEMA_VERSION` bump.
+   */
+  readonly links?: readonly PackLink[];
   /** Every file in the pack except `pack.json` itself. */
   readonly files: readonly PackFile[];
   readonly totalBytes: number;
@@ -845,6 +851,8 @@ export interface PackPreview {
   readonly decks: readonly PackPreviewDeck[];
   /** The pack's achievements (`PackManifest.achievements`), for the store page's list. */
   readonly achievements?: readonly PackAchievement[];
+  /** The pack's web links (`PackManifest.links`), for the store page before the install. */
+  readonly links?: readonly PackLink[];
 }
 
 /** One pack in the store catalog (§11.5). */

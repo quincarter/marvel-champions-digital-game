@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { creatorsIn } from "./mod-store-browse.js";
 import type { ModStoreTile } from "./mod-store-model.js";
-import { galleryHeadingOf, packBodyOf, packLinksOf, packStatusOf, packTitleOf } from "./mod-store-detail-model.js";
+import {
+  galleryHeadingOf,
+  packBodyOf,
+  packLinksOf,
+  packStatusOf,
+  packTitleOf,
+  packWebLinksOf,
+} from "./mod-store-detail-model.js";
 
 const tile: ModStoreTile = {
   creators: creatorsIn("Bo"),
@@ -107,5 +114,23 @@ describe("packLinksOf", () => {
   it("leaves out a group with no pack, and is null for a pack that links to none", () => {
     expect(packLinksOf({ requires: [], includes: ["b"], tileOf, thumbOf })?.groups).toHaveLength(1);
     expect(packLinksOf({ requires: [], includes: [], tileOf, thumbOf })).toBeNull();
+  });
+});
+
+describe("packWebLinksOf", () => {
+  it("is null without links, else a heading and a keyed button per link with the language marked", () => {
+    expect(packWebLinksOf([])).toBeNull();
+    expect(
+      packWebLinksOf([
+        { label: "Discord thread", url: "https://discord.com/channels/1/2/3" },
+        { label: "Carpeta", url: "https://drive.google.com/x", lang: "es" },
+      ]),
+    ).toEqual({
+      heading: "Links",
+      links: [
+        { key: "weblink:0", label: "Discord thread", url: "https://discord.com/channels/1/2/3" },
+        { key: "weblink:1", label: "Carpeta (ES)", url: "https://drive.google.com/x" },
+      ],
+    });
   });
 });

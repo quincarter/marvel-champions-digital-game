@@ -3,6 +3,7 @@
  * title block, the text and the gallery's count line. The pictures, the cards and what the buttons do are the scene's and
  * the store's; this only says what the page reads, so all of it is tested without a screen.
  */
+import type { PackLink } from "@mc/content";
 import { stepPrefixOf, type InstallStep } from "./mod-store-box-set.js";
 import { t } from "../i18n/translate.js";
 import { progressOf, type ModStoreTile, type PackPage } from "./mod-store-model.js";
@@ -10,6 +11,7 @@ import { galleryCountText, loadStatusText, type LoadStatusLine } from "./pack-ga
 import { stateChipOf } from "./mod-store-page-model.js";
 import type { PackLinksModel } from "../components/mod-store/mc-pack-links/mc-pack-links.types.js";
 import type { PackThumb } from "../components/mod-store/mc-pack-tile/mc-pack-tile.types.js";
+import type { PackWebLinksModel } from "../components/mod-store/mc-pack-web-links/mc-pack-web-links.types.js";
 import type { PackStatusModel } from "../components/mod-store/mc-pack-status/mc-pack-status.types.js";
 import type { PackTitleModel } from "../components/mod-store/mc-pack-title/mc-pack-title.types.js";
 import type { InstallProgress } from "../packs/install-pack.js";
@@ -49,6 +51,22 @@ export function packBodyOf(loadStatus: LoadStatusLine | null, body: string): str
 /** The count line over the gallery: "CARDS  ·  9 cards", or the preview's own heading before an install. */
 export function galleryHeadingOf(installedOrLoaded: boolean, cardCount: number): string {
   return `${t(installedOrLoaded ? "modStore.cards" : "modStore.cardsPreview")}  ·  ${galleryCountText(cardCount)}`;
+}
+
+/**
+ * The creator's own links (`pack.json` `links`) as buttons: the label, with the page's language marked ("ES") when it names
+ * one, and the address. Null when the pack lists none. Only https addresses pass `parsePackLinks`, which the caller used.
+ */
+export function packWebLinksOf(links: readonly PackLink[]): PackWebLinksModel | null {
+  if (links.length === 0) return null;
+  return {
+    heading: t("modStore.links.web"),
+    links: links.map((link, index) => ({
+      key: `weblink:${index}`,
+      label: link.lang ? `${link.label} (${link.lang.toUpperCase()})` : link.label,
+      url: link.url,
+    })),
+  };
 }
 
 /**

@@ -101,3 +101,20 @@ describe("parsePackPreview achievements", () => {
     expect(parsePackPreview(preview(), "demo")!.achievements).toEqual([]);
   });
 });
+
+describe("parsePackPreview links", () => {
+  it("keeps the https links and drops any other address", () => {
+    const parsed = parsePackPreview(
+      preview({
+        links: [
+          { label: "Discord", url: "https://discord.com/channels/1/2/3" },
+          { label: "Plain", url: "http://example.com/" },
+          { label: "Script", url: "javascript:alert(1)" },
+        ],
+      }),
+      "demo",
+    )!;
+    expect(parsed.links).toEqual([{ label: "Discord", url: "https://discord.com/channels/1/2/3" }]);
+    expect(parsePackPreview(preview(), "demo")!.links).toEqual([]);
+  });
+});

@@ -943,6 +943,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.clearSearch": "Borrar la búsqueda",
   "modStore.links.requires": "Requiere",
   "modStore.links.includes": "Incluye",
+  "modStore.links.web": "Enlaces",
   "modStore.more.caption": "Más paquetes de aficionados:",
   "modStore.settings.gear": "Ajustes del mod",
   "modStore.more.discord": "Discord",
