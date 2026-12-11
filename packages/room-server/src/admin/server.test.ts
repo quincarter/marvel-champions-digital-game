@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
@@ -235,6 +239,44 @@ describe("something changing while a password is being checked", () => {
     const body = { current: PASSWORD, next: "another few random words" };
     expect((await browser.call("POST", "/api/password", body)).status).toBe(401);
     expect(store.passwordHash("admin")).toBe("another hash");
+  });
+
+  it("lets no other process (reset-admin) write between the last check and the new session", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "mc-admin-"));
+    const file = join(folder, "admin.sqlite");
+    const shared = new AdminStore(file);
+    const password = (await ensureFirstAdmin(shared, clock))!;
+    const there = createAdminServer({ store: shared, rooms, now: () => clock, log: () => {} });
+    const other = new DatabaseSync(file);
+    other.exec("PRAGMA busy_timeout = 0");
+    const write = (): void => void other.prepare("UPDATE users SET hash = 'another hash'").run();
+    try {
+      const url = `http://127.0.0.1:${await there.listen(0)}/api/sign-in`;
+      const start = shared.startSession.bind(shared);
+      let blocked: unknown = null;
+      vi.spyOn(shared, "startSession").mockImplementation((...args) => {
+        try {
+          write();
+        } catch (error) {
+          blocked = error;
+        }
+        return start(...args);
+      });
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "admin", password }),
+      });
+      expect(res.status).toBe(200);
+      expect(String(blocked)).toContain("locked");
+      // Once the sign-in is done, the other process gets its turn.
+      expect(write).not.toThrow();
+    } finally {
+      other.close();
+      await there.close();
+      shared.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("adds nobody, and resets nobody, for an owner who was demoted", async () => {

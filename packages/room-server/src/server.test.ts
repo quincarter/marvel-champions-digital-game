@@ -32,6 +32,7 @@ async function start(
   name = "Test server",
   trustProxy = false,
   queueLimits?: RoomServerOptions["queueLimits"],
+  rates?: Pick<RoomServerOptions, "roomsPerIpPerDay" | "roomLookupsPerIpPerHour">,
 ) {
   const server = createRoomServer({
     database,
@@ -39,6 +40,7 @@ async function start(
     trustProxy,
     log: () => {},
     ...(queueLimits ? { queueLimits } : {}),
+    ...rates,
   });
   servers.push(server);
   const port = await server.listen(0, "127.0.0.1");
@@ -157,6 +159,65 @@ describe("the room server", () => {
     expect(await stale.next("refused")).toMatchObject({ reason: "build-mismatch" });
 
     for (const c of [host, ...seated, stale]) await c.close();
+  });
+
+  it("runs many rooms at once, each with its own code, people and chat", async () => {
+    const { base, ws, server } = await start();
+    const rooms = await Promise.all(Array.from({ length: 8 }, () => createRoom(base)));
+    expect(new Set(rooms.map((room) => room.code)).size).toBe(8);
+
+    const tables = await Promise.all(
+      rooms.map(async (room, i) => {
+        const caps = ["watch", "chat", "seats"];
+        const host = await connect(`${ws}/room/${room.roomId}/ws`);
+        host.send({ kind: "hello", token: room.hostToken, name: `Host ${i}`, build: BUILD, caps });
+        await host.next("welcome");
+        const guest = await connect(`${ws}/room/${room.roomId}/ws`);
+        guest.send({ kind: "hello", name: `Guest ${i}`, build: BUILD, caps });
+        await guest.next("welcome");
+        return { host, guest };
+      }),
+    );
+    expect(server.health()).toMatchObject({ rooms: 8, sockets: 16 });
+
+    // Every table talks at the same time; each hears its own line and no other table's.
+    tables.forEach(({ guest }, i) =>
+      guest.ws.send(JSON.stringify({ v: 1, ch: "chat", kind: "say", text: `table ${i}` })),
+    );
+    await Promise.all(tables.map(({ host }) => host.next("said")));
+    tables.forEach(({ host }, i) =>
+      expect(host.messages.filter((m) => m.kind === "said").map((m) => m.text)).toEqual([`table ${i}`]),
+    );
+    for (const { host, guest } of tables) await Promise.all([host.close(), guest.close()]);
+  });
+
+  it("caps the rooms and code lookups of one address at 20 a day and 60 an hour, unless its owner says otherwise", async () => {
+    const create = async (base: string) =>
+      (await fetch(`${base}/room`, { method: "POST", headers: { Origin: ORIGIN }, body: '{"lobby":true}' })).status;
+    const lookups = async (base: string, code: string, count: number) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < count; i++)
+        statuses.push((await fetch(`${base}/room/code/${code}`, { headers: { Origin: ORIGIN } })).status);
+      return statuses;
+    };
+    const standard = await start();
+    const { code } = await createRoom(standard.base);
+    for (let i = 1; i < 20; i++) expect(await create(standard.base)).toBe(201);
+    expect(await create(standard.base)).toBe(429);
+    const looked = await lookups(standard.base, code!, 61);
+    expect(looked.slice(0, 60).every((status) => status === 200)).toBe(true);
+    expect(looked[60]).toBe(429);
+
+    const venue = await start(undefined, undefined, undefined, undefined, {
+      roomsPerIpPerDay: 22,
+      roomLookupsPerIpPerHour: 62,
+    });
+    const room = await createRoom(venue.base);
+    for (let i = 1; i < 22; i++) expect(await create(venue.base)).toBe(201);
+    expect(await create(venue.base)).toBe(429);
+    const venueLooked = await lookups(venue.base, room.code!, 63);
+    expect(venueLooked.slice(0, 62).every((status) => status === 200)).toBe(true);
+    expect(venueLooked[62]).toBe(429);
   });
 
   it("refuses an unknown room, a bad id and a foreign origin before the upgrade", async () => {
