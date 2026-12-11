@@ -947,7 +947,13 @@ export class LiveRoomController {
       },
       () => {
         this.#preflighting.delete(key);
-        if (this.#session !== session || !current() || !offered) return;
+        if (this.#session !== session || !current()) return;
+        // A failure for a copy since replaced is no verdict on the room's current one: run again, as the success branch does.
+        if (campaignKeyOf(session.state()) !== judgedKey) {
+          this.#attempt(session, slot, gen, offer, key, current, offered);
+          return;
+        }
+        if (!offered) return;
         this.#answered.add(key);
         session.hostDecline(slot, gen, "campaign-check");
       },

@@ -593,6 +593,26 @@ describe("the campaign preflight before a claim (#884, docs/host-migration.md 2.
     expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(claims);
   });
 
+  it("a check that throws for a room copy since replaced runs again instead of declining", async () => {
+    const waiting: { resolve: (c: HandoverCheck | null) => void; reject: (e: Error) => void }[] = [];
+    const preflight = vi.fn(
+      () => new Promise<HandoverCheck | null>((resolve, reject) => waiting.push({ resolve, reject })),
+    );
+    const t = setup({ campaignPreflight: preflight });
+    const socket = await guest(t);
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 1, record: "{}" });
+    socket.receive(offerMessage());
+    await flush();
+    socket.receive({ v: 1, ch: "room", kind: "campaign-copy", runId: "run1", rev: 2, record: "{}" });
+    waiting[0]!.reject(new Error("timed out"));
+    await flush();
+    expect(socket.sent.some((m) => m.kind === "host-decline" || m.kind === "host-claim")).toBe(false);
+    expect(preflight).toHaveBeenCalledTimes(2);
+    waiting[1]!.resolve(null);
+    await flush();
+    expect(socket.sent.filter((m) => m.kind === "host-claim")).toHaveLength(1);
+  });
+
   it("no-copy waits: nothing is claimed or declined, and the claim goes out once a copy arrives and passes", async () => {
     const preflight = vi.fn(async (state: RoomState): Promise<HandoverCheck | null> =>
       state.campaignCopy ? null : { ok: false, reason: "no-copy" },
