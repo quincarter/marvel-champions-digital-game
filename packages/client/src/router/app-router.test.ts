@@ -262,6 +262,20 @@ describe("AppRouter cold start", () => {
     expect(router.takeColdStart()).toBeNull();
   });
 
+  it("opens Account for a provider's return, once, and keeps the address until the page strips its marker", () => {
+    const env = envAt("/account?mc-account=return&__clerk_status=verified");
+    const router = new AppRouter(env);
+    expect(router.takeColdStart()?.scene).toBe(SCENES.account);
+    expect(router.takeColdStart()).toBeNull();
+    router.commit(sceneRoute(SCENES.account));
+    expect(env.url()).toBe("/account?mc-account=return&__clerk_status=verified");
+  });
+
+  it("a normal cold start never reads as a provider's return", () => {
+    expect(new AppRouter(envAt("/?game=zz")).takeColdStart()).toBeNull();
+    expect(new AppRouter(envAt("/account")).takeColdStart()).toBeNull();
+  });
+
   it("opens Title for an unknown path, or one that needs hand-off data, and rewrites the address when it lands", () => {
     for (const path of ["/nowhere", "/seats", "/table"]) {
       const env = envAt(`${path}?game=zz`);

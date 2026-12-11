@@ -81,6 +81,21 @@ describe("a cold load of a path", () => {
     expect(coldStartRoute("/decks/builder/")?.scene).toBe(SCENES.deckBuilder);
   });
 
+  it("opens Account for a sign-in provider's return, on whatever path it lands, and for nothing else", () => {
+    for (const search of [
+      "?mc-account=return",
+      "?mc-account=return&__clerk_status=verified",
+      "?__clerk_status=verified",
+    ])
+      for (const path of ["/", "/account", "/nowhere"])
+        expect(coldStartRoute(path, search)?.scene, path + search).toBe(SCENES.account);
+    for (const search of ["", "?game=zz", "?mc-account=other", "?lang=es"])
+      expect(coldStartRoute("/", search), search).toBeNull();
+    expect(coldStartRoute("/decks", "?lang=es")?.scene).toBe(SCENES.decks);
+    // The same address with no marker is a normal cold start: /account itself still opens Title.
+    expect(coldStartRoute("/account")).toBeNull();
+  });
+
   it("opens Title for /, an unknown path, and a screen that is entered from another", () => {
     for (const path of ["/", "/nowhere", "/seats", "/table", "/campaign/run", "/scenario"])
       expect(coldStartRoute(path), path).toBeNull();

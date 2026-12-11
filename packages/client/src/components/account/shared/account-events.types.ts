@@ -1,0 +1,55 @@
+/**
+ * Everything the Account page's elements say to the screen: one `mc-account` event (bubbles and composed) whose `detail`
+ * is one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the screen is not taking input.
+ */
+export const ACCOUNT_EVENT = "mc-account";
+
+export type AccountEventDetail =
+  /** Back to the screen that opened this one. */
+  | { readonly type: "back" }
+  /** "Try again" on the error notice. */
+  | { readonly type: "retry" }
+  /** Sign in with Google or Discord. */
+  | { readonly type: "sign-in"; readonly method: "google" | "discord" }
+  /** "Email me a code": the address field opens. */
+  | { readonly type: "email-open" }
+  /** The address field's text. */
+  | { readonly type: "email-input"; readonly value: string }
+  /** "Send the code" (or Enter in the address field). */
+  | { readonly type: "email-send" }
+  /** The code field's text. */
+  | { readonly type: "code-input"; readonly value: string }
+  /** The code's Sign in (or Enter in the code field). */
+  | { readonly type: "code-verify" }
+  /** Leaves the sign-in under way, or the address step. */
+  | { readonly type: "cancel" }
+  | { readonly type: "rename-start"; readonly id: string }
+  | { readonly type: "rename-input"; readonly value: string }
+  | { readonly type: "rename-save" }
+  | { readonly type: "rename-cancel" }
+  | { readonly type: "device-sign-out"; readonly id: string }
+  | { readonly type: "sign-out-others" }
+  /** "Sign out of this device": asks first. */
+  | { readonly type: "sign-out-this" }
+  /** The answer to that question: Sign out (this device's saves always stay) or Cancel. */
+  | { readonly type: "confirm"; readonly answer: "ok" | "cancel" }
+  /** This device syncs by recovery code: use the account instead (`replace`), or keep the code. */
+  | { readonly type: "recovery"; readonly replace: boolean }
+  /** "Show the code first": the recovery code appears in the notice before the player decides. */
+  | { readonly type: "recovery-show" };
+
+export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
+  return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });
+}
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-account": CustomEvent<AccountEventDetail>;
+  }
+}
+
+declare global {
+  interface FeatureEvents {
+    [ACCOUNT_EVENT]: AccountEventDetail;
+  }
+}

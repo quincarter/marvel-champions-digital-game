@@ -72,10 +72,14 @@ import { syncNowAvailableAt } from "../view/sync-chip-model.js";
 import { drawBetaTagBeside } from "../ui/beta-tag.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
+import { appRouter } from "../router/app-router.js";
+import { goToScreen } from "../ui/transitions.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { PressGuard } from "./press-guard.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 import { SCENES } from "./keys.js";
+import type { AccountSceneData } from "./account.js";
+import { accountsOffered } from "../sync/account/accounts-offered.js";
 
 const HEADER_HEIGHT = 60;
 const buttonType = { ...typeRole.label, size: 13 };
@@ -538,7 +542,11 @@ export class SyncDataOverlay extends Phaser.Scene {
       case "join-link":
         y = this.#drawConfirm(
           joinLinkTitle(),
-          syncService().isOn() ? joinLinkSwitchBody() : joinLinkBody(),
+          syncService().hasAccountLink()
+            ? t("sync.joinLinkAccountBody")
+            : syncService().isOn()
+              ? joinLinkSwitchBody()
+              : joinLinkBody(),
           step.phase === "working",
           [
             { id: "cancel", label: t("saveData.cancel"), onClick: () => this.#set({ kind: "home" }, NO_STATUS) },
@@ -557,17 +565,21 @@ export class SyncDataOverlay extends Phaser.Scene {
       case "unlink":
         y = this.#drawConfirm(
           unlinkTitle(),
-          unlinkBody(),
+          syncService().hasAccountLink() ? t("sync.unlinkAccountBody") : unlinkBody(),
           false,
           [
-            {
-              id: "show-first",
-              label: t("sync.showFirst"),
-              onClick: () => {
-                const code = syncService().recoveryCode();
-                if (code) this.#set({ kind: "show-code", code }, NO_STATUS);
-              },
-            },
+            ...(syncService().hasAccountLink()
+              ? []
+              : [
+                  {
+                    id: "show-first",
+                    label: t("sync.showFirst"),
+                    onClick: () => {
+                      const code = syncService().recoveryCode();
+                      if (code) this.#set({ kind: "show-code", code }, NO_STATUS);
+                    },
+                  },
+                ]),
             { id: "cancel", label: t("saveData.cancel"), onClick: () => this.#set({ kind: "home" }, NO_STATUS) },
             { id: "confirm-unlink", label: t("sync.unlink"), onClick: () => void this.#unlink() },
           ],
@@ -678,6 +690,7 @@ export class SyncDataOverlay extends Phaser.Scene {
           label: t("sync.joinWithCode"),
           onClick: () => this.#set({ kind: "join", phase: "typing", input: "" }, NO_STATUS),
         },
+        ...this.#accountButton(),
       ],
       x,
       intro.y + intro.height + 16,
@@ -692,7 +705,13 @@ export class SyncDataOverlay extends Phaser.Scene {
     this.#statusLine = this.add
       .text(x, title.y + title.height + 6, this.#statusText(), textStyle(typeRole.body, surface.paper.hex))
       .setFontSize(14);
-    const intro = this.#paragraph(syncOnIntro(), x, this.#statusLine.y + this.#statusLine.height + 10, width);
+    const accountLinked = syncService().hasAccountLink();
+    const intro = this.#paragraph(
+      accountLinked ? t("sync.accountLinked") : syncOnIntro(),
+      x,
+      this.#statusLine.y + this.#statusLine.height + 10,
+      width,
+    );
     this.#startTicker();
     const code = syncService().recoveryCode();
     const status = syncService().status.get();
@@ -708,23 +727,33 @@ export class SyncDataOverlay extends Phaser.Scene {
           enabled: this.#syncNowEnabled(),
           onClick: () => this.#syncNow(),
         },
-        { id: "sync:link", label: t("sync.linkDevice"), onClick: () => void this.#link() },
-        {
-          id: "sync:show-code",
-          label: t("sync.showCode"),
-          onClick: () => (code ? this.#set({ kind: "show-code", code }, NO_STATUS) : undefined),
-        },
+        // An account link has no recovery code to show or hand on, and its cloud copy is the account's to manage.
+        ...(accountLinked
+          ? []
+          : [
+              { id: "sync:link", label: t("sync.linkDevice"), onClick: () => void this.#link() },
+              {
+                id: "sync:show-code",
+                label: t("sync.showCode"),
+                onClick: () => (code ? this.#set({ kind: "show-code", code }, NO_STATUS) : undefined),
+              },
+            ]),
         {
           id: "sync:unlink",
           label: t("sync.unlinkDevice"),
           onClick: () => this.#set({ kind: "unlink" }, NO_STATUS),
         },
-        {
-          id: "sync:delete",
-          label: t("sync.deleteCloud"),
-          destructive: true,
-          onClick: () => this.#set({ kind: "delete", phase: "asking" }, NO_STATUS),
-        },
+        ...(accountLinked
+          ? []
+          : [
+              {
+                id: "sync:delete",
+                label: t("sync.deleteCloud"),
+                destructive: true,
+                onClick: () => this.#set({ kind: "delete", phase: "asking" }, NO_STATUS),
+              },
+            ]),
+        ...this.#accountButton(),
       ],
       x,
       intro.y + intro.height + 16,
@@ -732,6 +761,33 @@ export class SyncDataOverlay extends Phaser.Scene {
       stops,
       order,
     );
+  }
+
+  /**
+   * The screen Account opens over and returns to: the committed screen, when it is a panel that is up (never the table: a
+   * game in progress is not left for Account). Null hides the button.
+   */
+  #accountFrom(): string | null {
+    const route = appRouter().current;
+    if (route.kind !== "panel") return null;
+    return this.scene.isActive(route.scene) ? route.scene : null;
+  }
+
+  /** Account is its own screen: the overlays over the screen close, then it opens; its Back returns to that screen. */
+  #openAccount(): void {
+    const from = this.#accountFrom();
+    const under = from ? this.scene.get(from) : null;
+    if (!from || !under || this.#working) return;
+    for (const key of [SCENES.syncData, SCENES.saveData, SCENES.settings]) this.scene.stop(key);
+    goToScreen(under, SCENES.account, { from } satisfies AccountSceneData);
+  }
+
+  /** Hidden when the build has no sign-in service (unless this device is already signed in), and off the table. */
+  #accountButton(): ButtonSpec[] {
+    if (!accountsOffered() && !syncService().hasAccountLink()) return [];
+    return this.#accountFrom()
+      ? [{ id: "sync:account", label: t("sync.account"), onClick: () => this.#openAccount() }]
+      : [];
   }
 
   #startTicker(): void {

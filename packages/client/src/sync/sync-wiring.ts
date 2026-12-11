@@ -22,6 +22,7 @@ import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
+import { storedAccountCredentials } from "./account/account-session.js";
 import { IdbReplaceStaging } from "./sync-replace-staging.js";
 import { SyncLockRefused, SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
@@ -67,6 +68,18 @@ export function syncService(): SyncService {
     replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
+    // A signed-in device syncs from its stored session at boot: no Clerk, no network beyond sync itself.
+    accountCredentials: () => storedAccountCredentials(localStorage),
+    // Account code is imported only when an account link needs it (never at boot, never for a recovery-code link).
+    // The session's token comes from sync, which has already cleared it: a service built only now could not revoke it.
+    signOutAccount: async (token) => {
+      const { accountService } = await import("./account/account-wiring.js");
+      await accountService().signOut(true, token);
+    },
+    checkAccountSession: async () => {
+      const { accountService } = await import("./account/account-wiring.js");
+      await accountService().refreshDevices();
+    },
     // A conflict about another game is not put to the player mid-game: it waits until they leave the table.
     onTable: () => gameOnScreen(),
     document,

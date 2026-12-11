@@ -1,0 +1,129 @@
+/**
+ * A typed client for the account routes (`@mc/sync-worker/account-protocol`, issue #1159). Every call answers
+ * `{ ok: true, ... }` or `{ ok: false, failure }`; nothing here throws. `unauthorized` (401) is how a device learns it was
+ * signed out elsewhere, and is the one failure the service acts on instead of showing.
+ */
+import type { AccountError, AccountSession, DeviceInfo, DeviceList } from "@mc/sync-worker/account-protocol";
+
+export const ACCOUNT_TIMEOUT_MS = 20_000;
+
+export type AccountFailure =
+  /** 401: this device's session is gone (signed out from another device, or expired). */
+  | { readonly kind: "unauthorized" }
+  /** No service configured, a network error, a timeout or an answer that makes no sense. */
+  | { readonly kind: "unavailable" }
+  /** 503 `disabled`: the service has accounts off. */
+  | { readonly kind: "disabled" }
+  | { readonly kind: "rate-limited" }
+  | { readonly kind: "error"; readonly message: string };
+
+export type AccountResult<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly failure: AccountFailure };
+
+export interface AccountApiDeps {
+  /** `null` when this build has no sync service. */
+  readonly baseUrl: string | null;
+  readonly fetch: typeof fetch;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+function isDeviceList(value: unknown): value is DeviceList {
+  return isObject(value) && Array.isArray(value.devices) && typeof value.currentDeviceId === "string";
+}
+
+function isSession(value: unknown): value is AccountSession {
+  return (
+    isDeviceList(value) &&
+    typeof (value as Partial<AccountSession>).sessionToken === "string" &&
+    typeof (value as Partial<AccountSession>).accountId === "string" &&
+    typeof (value as Partial<AccountSession>).spaceId === "string" &&
+    typeof (value as Partial<AccountSession>).dataKey === "string"
+  );
+}
+
+async function failureOf(response: Response): Promise<AccountFailure> {
+  let body: Partial<AccountError> | null = null;
+  try {
+    const parsed: unknown = await response.json();
+    body = isObject(parsed) ? (parsed as Partial<AccountError>) : null;
+  } catch {
+    // No JSON body.
+  }
+  if (response.status === 401 || body?.reason === "unauthorized") return { kind: "unauthorized" };
+  if (body?.reason === "disabled") return { kind: "disabled" };
+  if (response.status === 429 || body?.reason === "rate-limited") return { kind: "rate-limited" };
+  if (response.status === 404 || response.status >= 500) return { kind: "unavailable" };
+  return { kind: "error", message: typeof body?.error === "string" ? body.error : `HTTP ${response.status}` };
+}
+
+async function call<T>(
+  deps: AccountApiDeps,
+  path: string,
+  init: RequestInit,
+  token: string | null,
+  accept: number,
+  check: (body: unknown) => T | null,
+): Promise<AccountResult<{ readonly value: T }>> {
+  if (!deps.baseUrl) return { ok: false, failure: { kind: "unavailable" } };
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let response: Response;
+  try {
+    response = await deps.fetch(`${deps.baseUrl}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, failure: { kind: "unavailable" } };
+  }
+  if (response.status !== accept) return { ok: false, failure: await failureOf(response) };
+  try {
+    const value = check(accept === 204 ? null : await response.json());
+    return value === null ? { ok: false, failure: { kind: "unavailable" } } : { ok: true, value };
+  } catch {
+    return { ok: false, failure: { kind: "unavailable" } };
+  }
+}
+
+const json = (body: unknown): RequestInit => ({
+  body: JSON.stringify(body),
+  headers: { "Content-Type": "application/json" },
+});
+
+const none = () => true as const;
+
+/** Trades a Clerk session token for this device's session. */
+export function createSession(deps: AccountApiDeps, clerkToken: string, device: DeviceInfo) {
+  return call(deps, "/auth/session", { method: "POST", ...json({ clerkToken, device }) }, null, 201, (body) =>
+    isSession(body) ? body : null,
+  ).then((got) => (got.ok ? { ok: true as const, session: got.value } : got));
+}
+
+export function deleteSession(deps: AccountApiDeps, token: string) {
+  return call(deps, "/auth/session", { method: "DELETE" }, token, 204, none);
+}
+
+const listOf = (got: AccountResult<{ readonly value: DeviceList }>) =>
+  got.ok ? { ok: true as const, list: got.value } : got;
+
+export function listDevices(deps: AccountApiDeps, token: string) {
+  return call(deps, "/auth/devices", { method: "GET" }, token, 200, (b) => (isDeviceList(b) ? b : null)).then(listOf);
+}
+
+export function renameDevice(deps: AccountApiDeps, token: string, id: string, name: string) {
+  const init: RequestInit = { method: "PATCH", ...json({ name }) };
+  return call(deps, `/auth/devices/${encodeURIComponent(id)}`, init, token, 200, (b) =>
+    isDeviceList(b) ? b : null,
+  ).then(listOf);
+}
+
+export function signOutDevice(deps: AccountApiDeps, token: string, id: string) {
+  return call(deps, `/auth/devices/${encodeURIComponent(id)}`, { method: "DELETE" }, token, 204, none);
+}
+
+export function signOutOthers(deps: AccountApiDeps, token: string) {
+  return call(deps, "/auth/devices?others=1", { method: "DELETE" }, token, 200, (b) =>
+    isDeviceList(b) ? b : null,
+  ).then(listOf);
+}
