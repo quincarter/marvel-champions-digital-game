@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
@@ -21,7 +21,17 @@ import {
   type SessionTimes,
 } from "./session-gate.js";
 import { RESTORE_TRIES, startSession } from "./session-start.js";
-import { clearStagedMark, setStagedMark, stagedMark, stageFile, type MarkStorage } from "./staged-restore.js";
+import {
+  begunRestore,
+  clearStagedMark,
+  dropStagedFile,
+  setStagedMark,
+  STAGED_MS,
+  stagedFile,
+  stagedMark,
+  stageFile,
+  type MarkStorage,
+} from "./staged-restore.js";
 
 type Mode = "shared" | "exclusive";
 interface Claim {
@@ -131,9 +141,10 @@ const TIMES: SessionTimes = {
   longMs: 5000,
   aloneMs: 300,
   answerMs: 80,
-  strayMs: 30,
+  strayMs: 60,
   flushMs: 60,
   reloadMs: 100,
+  reloadAgainMs: 5000,
 };
 /** How long a page that reloads is still there, its worker at work, before its document is gone. */
 const UNLOAD_MS = 25;
@@ -145,6 +156,9 @@ interface PageOptions {
   readonly times?: Partial<SessionTimes>;
   /** `location.reload()` does nothing. */
   readonly deadReload?: boolean;
+  /** How long a reload takes to come, instead of `UNLOAD_MS`. */
+  readonly unloadMs?: number;
+  readonly hungMs?: number;
 }
 
 /** What a tab keeps over its reloads: its options, its `sessionStorage` and what its imports do. */
@@ -162,6 +176,10 @@ class Page {
   readonly gate: SessionGate;
   readonly shown: ("here" | "elsewhere" | null)[] = [];
   skip: (() => void) | null = null;
+  /** The answer to "try again or start the game", while that is asked. */
+  answer: ((again: boolean) => void) | null = null;
+  reloads = 0;
+  readonly #leaving = new Set<() => void>();
   started = false;
   /** `reload()` was called; the document goes `UNLOAD_MS` later. */
   reloading = false;
@@ -209,12 +227,16 @@ class Page {
           this.skip = skip;
           this.shown.push(where);
         },
+        ask: () => new Promise((resolve) => (this.answer = resolve)),
         hide: () => void this.shown.push(null),
       },
       run: async (file) =>
         void (await tab.importData(file, { indexedDB, localStorage: this.storage, platform: "web" })),
-      fail: (failure) => leaveRestoreFailure(failure, this.session),
+      fail: (reason) => leaveRestoreFailure(reason, this.session),
+      reload: () => this.reload(),
       marks: this.session,
+      local: this.storage,
+      hungMs: tab.options.hungMs ?? 5000,
       indexedDB,
     }).then(() => void (this.started = true));
   }
@@ -258,13 +280,16 @@ class Page {
   }
 
   reload(): void {
-    if (!this.alive || this.reloading || this.tab.options.deadReload) return;
+    if (!this.alive) return;
+    this.reloads++;
+    if (this.reloading || this.tab.options.deadReload) return;
     this.reloading = true;
-    setTimeout(() => this.alive && this.renew(), UNLOAD_MS);
+    setTimeout(() => this.alive && this.renew(), this.tab.options.unloadMs ?? UNLOAD_MS);
   }
 
   /** The document goes, with or without a word, and the tab's next one comes. */
   renew(): Page {
+    for (const leaving of this.#leaving) leaving();
     this.browser.close(this);
     return (this.next = new Page(this.browser, this.tab.options, this.tab));
   }
@@ -295,9 +320,15 @@ class Page {
       stage: (id, data) => stageFile(id, data, this.browser.indexedDB),
       mark: (mark) => setStagedMark(mark, this.session),
       unmark: () => clearStagedMark(this.session),
+      drop: async (id) => void (this.alive && (await dropStagedFile(id, this.browser.indexedDB))),
+      onLeaving: (leaving) => {
+        this.#leaving.add(leaving);
+        return () => void this.#leaving.delete(leaving);
+      },
       flush: () => this.gate.flushed(),
       reload: () => this.reload(),
       reloadMs: 100,
+      lateMs: 400,
       // A document that is gone runs no more of this.
     }).catch((error: unknown) => (this.alive ? Promise.reject(error) : new Promise<never>(() => undefined)));
   }
@@ -467,7 +498,7 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     await until(() => a.next !== null && a.current.started && c.current.started);
     expect(held.begun()).toBe(false);
     expect(await savedIn(browser)).toEqual(before);
-    expect(takeRestoreFailure(a.tab.session)).toEqual({ reason: "other-tabs" });
+    expect(takeRestoreFailure(a.tab.session)).toEqual("other-tabs");
     expect(stagedMark(a.tab.session)).toBeNull();
     // What it was sent meanwhile is over: it keeps its page.
     frozen.thaw();
@@ -482,23 +513,61 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     const before = await savedIn(browser);
     void a.restore(await fileWith("restored"));
     await until(() => a.next !== null && a.current.started);
-    expect(takeRestoreFailure(a.tab.session)).toEqual({ reason: "other-tabs" });
+    expect(takeRestoreFailure(a.tab.session)).toEqual("other-tabs");
     expect(await savedIn(browser)).toEqual(before);
     await sleep(200);
-    expect(stuck.tab.session.getItem(CLOSED_FOR_RESTORE)).toBeNull();
+    // Asked once, though it was told again and again.
+    expect(stuck.reloads).toBe(1);
     await stuck.write();
     expect(await savedIn(browser)).toMatchObject({ decks: ["stale"] });
     // It is a session like any other again: it can ask for an import itself.
     expect(await stuck.gate.askOthers()).toEqual({ loose: false });
   });
 
-  test("the importing tab's own reload does nothing: it says so, and a later reload restores nothing", async () => {
+  test("the importing tab's own reload does nothing: it says so, and a reload much later restores nothing", async () => {
     const { browser, tabs } = await openTabs({ deadReload: true }, {});
     const [a, b] = tabs as [Page, Page];
     await expect(a.restore(await fileWith("restored"))).rejects.toMatchObject({ reason: "no-reload" });
     expect(b.reloading).toBe(false);
+    expect(stagedMark(a.tab.session)).toBeNull();
+    await sleep(450);
     await a.renew().starting;
     expect(await savedIn(browser)).toMatchObject({ moves: ["mine", "mine"] });
+    expect(takeRestoreFailure(a.tab.session)).toBeNull();
+  });
+
+  test("a reload slower than the wait for it still restores", async () => {
+    const { browser, tabs } = await openTabs({ unloadMs: 200 }, { unloadMs: 200 });
+    const [a, b] = tabs as [Page, Page];
+    await expect(a.restore(await fileWith("restored"))).rejects.toMatchObject({ reason: "no-reload" });
+    await until(() => a.next !== null && a.current.started && b.current.started);
+    expect(await savedIn(browser)).toEqual(RESTORED);
+    expect(takeRestoreFailure(a.tab.session)).toBeNull();
+    // The other tab's was as slow, and not begun again.
+    expect(b.reloads).toBe(1);
+  });
+
+  test("the reload ends on the browser's offline page and the tab comes back much later: the old file is not imported", async () => {
+    const { browser, tabs } = await openTabs({}, {});
+    const [a, b] = tabs as [Page, Page];
+    const id = "offline";
+    await stageFile(id, await fileWith("restored"), browser.indexedDB);
+    setStagedMark({ id, loose: false }, a.tab.session);
+    browser.close(a);
+    await b.write();
+    const played = await savedIn(browser);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + STAGED_MS + 1000 });
+    try {
+      await a.renew().starting;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await savedIn(browser)).toEqual(played);
+    expect(b.reloading).toBe(false);
+    expect(takeRestoreFailure(a.tab.session)).toBe("expired");
+    expect(stagedMark(a.tab.session)).toBeNull();
+    await sleep(20);
+    expect(await stagedFile(id, browser.indexedDB)).toBeNull();
   });
 
   test("a leaving page waits for its queued writes, but not for ever", async () => {
@@ -587,7 +656,7 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     expect(await savedIn(browser)).toEqual(RESTORED);
   });
 
-  test("the importing tab is closed: the waiting one starts", async () => {
+  test("the importing tab is closed half way: the one that waited finishes the import before it starts", async () => {
     const { browser, tabs } = await openTabs({}, {});
     const [a, b] = tabs as [Page, Page];
     const held = heldImport();
@@ -595,36 +664,79 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     await until(held.begun);
     browser.close(a.current);
     await until(() => b.current.started);
+    expect(await savedIn(browser)).toEqual(RESTORED);
+    expect(begunRestore(b.current.storage)).toBeNull();
   });
 
-  test("an import that ends every page it runs in is given up, and the player is told", async () => {
-    const { tabs } = await openTabs({});
+  test("the app is killed half way: the next launch, however late, finishes the import", async () => {
+    const { browser, tabs } = await openTabs({});
     const [a] = tabs as [Page];
     const held = heldImport();
     void a.restore(await fileWith("restored"), held.run);
     await until(held.begun);
-    for (let page = 1; page < RESTORE_TRIES; page++) {
-      const next = a.current.renew();
-      await sleep(80);
-      expect(next.started).toBe(false);
+    browser.close(a.current);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * STAGED_MS });
+    try {
+      // A new tab, with no mark; and another beside it.
+      const launched = [new Page(browser), new Page(browser)];
+      await until(() => launched.every((page) => page.current.started));
+      expect(launched.map((page) => takeRestoreFailure(page.tab.session))).toEqual([null, null]);
+    } finally {
+      vi.useRealTimers();
     }
-    await a.current.renew().starting;
-    expect(takeRestoreFailure(a.tab.session)).toEqual({ reason: "interrupted" });
-    expect(stagedMark(a.tab.session)).toBeNull();
+    expect(await savedIn(browser)).toEqual(RESTORED);
+    const next = new Page(browser);
+    await next.starting;
+    expect(next.shown).toEqual([null]);
   });
 
-  test("an import that fails: both tabs start, and the one that asked has the reason, once", async () => {
+  test("an import that ends every page it runs in: the player is asked, and starting the game gives it up", async () => {
+    const { browser, tabs } = await openTabs({});
+    const [a] = tabs as [Page];
+    let runs = 0;
+    void a.restore(await fileWith("restored"), () => (runs++, new Promise(() => undefined)));
+    for (let page = 1; page <= RESTORE_TRIES; page++) {
+      await until(() => runs === page);
+      a.current.renew();
+    }
+    await until(() => a.current.answer !== null);
+    expect([runs, a.current.started]).toEqual([RESTORE_TRIES, false]);
+    a.current.answer!(false);
+    await a.current.starting;
+    expect(takeRestoreFailure(a.tab.session)).toBe("interrupted");
+    expect([stagedMark(a.tab.session), begunRestore(a.current.storage)]).toEqual([null, null]);
+    const next = new Page(browser);
+    await next.starting;
+    expect(next.shown).toEqual([null]);
+  });
+
+  test("an import that fails: no tab starts on it until it is done", async () => {
     const { browser, tabs } = await openTabs({}, {});
     const [a, b] = tabs as [Page, Page];
     void a.restore(await fileWith("restored"), () => Promise.reject(new Error("quota")));
-    await until(() => a.next !== null && a.current.started && b.current.started);
-    expect(takeRestoreFailure(a.tab.session)).toEqual({ detail: "quota" });
+    await until(() => a.current.answer !== null);
+    await sleep(100);
+    expect([a.current.started, b.current.started]).toEqual([false, false]);
+    a.tab.importData = importSaveData;
+    a.current.answer!(true);
+    await until(() => a.current.started && b.current.started);
+    expect(await savedIn(browser)).toEqual(RESTORED);
     expect(takeRestoreFailure(a.tab.session)).toBeNull();
-    expect(takeRestoreFailure(b.tab.session)).toBeNull();
-    expect(browser.holders(SESSION_LOCK)).toBe(2);
-    const next = a.current.renew();
-    await next.starting;
-    expect(next.shown).toEqual([null]);
+  });
+
+  test("an import that hangs: the page can be reloaded, not started, and the next one finishes it", async () => {
+    const { browser, tabs } = await openTabs({ hungMs: 100 });
+    const [a] = tabs as [Page];
+    let hung = false;
+    void a.restore(await fileWith("restored"), () => ((hung = true), new Promise(() => undefined)));
+    await until(() => hung);
+    expect(a.current.skip).toBeNull();
+    await until(() => a.current.skip !== null);
+    expect([a.current.started, a.current.shown.at(-1)]).toEqual([false, "here"]);
+    a.tab.importData = importSaveData;
+    a.current.skip!();
+    await until(() => a.current.started);
+    expect(await savedIn(browser)).toEqual(RESTORED);
   });
 });
 
@@ -700,6 +812,9 @@ describe("a session's start", () => {
       await until(() => b.current.skip !== null);
       b.current.skip!();
       await b.current.starting;
+      // It plays beside an import that has begun: nothing finishes that over it later.
+      expect(takeRestoreFailure(b.tab.session)).toBe("interrupted");
+      expect(begunRestore(b.current.storage)).toBeNull();
     });
   }
 });

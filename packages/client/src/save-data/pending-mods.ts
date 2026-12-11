@@ -37,30 +37,23 @@ export function leavePendingMods(
 
 const FAILURE_KEY = "mcrestore.failed";
 
-/** Why the import failed: a reason the page has words for, or the error's own. */
-export interface RestoreFailure {
-  readonly reason?: RestoreRefusal;
-  readonly detail?: string;
-}
-
 export function leaveRestoreFailure(
-  failure: RestoreFailure,
+  reason: RestoreRefusal,
   storage: PendingModsStorage | null = browserStorage(),
 ): void {
   try {
-    storage?.setItem(FAILURE_KEY, JSON.stringify(failure));
+    storage?.setItem(FAILURE_KEY, reason);
   } catch {
     // Nowhere to keep it: the player finds the data as it was.
   }
 }
 
-/** The failure, once: it is removed as it is read. */
-export function takeRestoreFailure(storage: PendingModsStorage | null = browserStorage()): RestoreFailure | null {
+/** Why the import failed, once: it is removed as it is read. */
+export function takeRestoreFailure(storage: PendingModsStorage | null = browserStorage()): RestoreRefusal | null {
   try {
     const raw = storage?.getItem(FAILURE_KEY) ?? null;
-    if (raw === null) return null;
-    storage?.removeItem(FAILURE_KEY);
-    return JSON.parse(raw) as RestoreFailure;
+    if (raw !== null) storage?.removeItem(FAILURE_KEY);
+    return raw as RestoreRefusal | null;
   } catch {
     return null;
   }

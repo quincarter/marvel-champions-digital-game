@@ -46,7 +46,7 @@ import { exportSaveData } from "../save-data/save-data.js";
 import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
 import { requestRestore, RestoreRefused } from "../save-data/restore-request.js";
 import { OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
-import { clearStagedMark, setStagedMark, stageFile } from "../save-data/staged-restore.js";
+import { clearStagedMark, dropStagedFile, setStagedMark, stageFile } from "../save-data/staged-restore.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
@@ -101,7 +101,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   #mounted: MountedElement<HTMLElementTagNameMap["mc-save-data-page"]> | null = null;
   #glyphs!: ControlGlyphs;
   #motion = new OverlayMotion();
-  #anchor: Phaser.GameObjects.Graphics | null = null;
+  #anchor!: Phaser.GameObjects.Graphics;
   #step: SaveDataStep = { kind: "menu" };
   #status: SaveDataStatus = NO_STATUS;
   /** One more each time `#set` sets a status (the page scrolls a new one into view). */
@@ -199,6 +199,8 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.#focusCode = this.#step.kind === "receive" && !this.sys.game.device.input.touch && this.#step.input === "";
     this.#draw(() => {
       if (data.row !== undefined) this.#route?.focusKey(`row:${data.row}`);
+      // Said again now that the page is laid out: it scrolls to a new status, which sits under all the rows.
+      if (failed) this.#set(this.#step, this.#status);
     });
     if (data.syncLink) this.#openSync(data.syncLink);
     if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
@@ -407,6 +409,11 @@ export class SaveDataOverlay extends Phaser.Scene {
         stage: stageFile,
         mark: setStagedMark,
         unmark: clearStagedMark,
+        drop: dropStagedFile,
+        onLeaving: (leaving) => {
+          window.addEventListener("pagehide", leaving);
+          return () => window.removeEventListener("pagehide", leaving);
+        },
         flush: () => sessionGate.flushed(),
         reload: () => location.reload(),
       });
@@ -414,7 +421,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       if (!this.sys.isActive()) return;
       const reason =
         error instanceof OtherSessionsOpen ? "other-tabs" : error instanceof RestoreRefused ? error.reason : null;
-      this.#set({ kind: "menu" }, reason ? restoreFailedStatusOf({ reason }) : importFailedStatusOf(error));
+      this.#set({ kind: "menu" }, reason ? restoreFailedStatusOf(reason) : importFailedStatusOf(error));
     }
   }
 
@@ -506,7 +513,10 @@ export class SaveDataOverlay extends Phaser.Scene {
     };
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
-    this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
+    // Not drawn anew as `enter` expects: from where it ends, or a draw mid-entrance would end it half way, unseen.
+    this.tweens.killTweensOf(this.#anchor);
+    this.#anchor.setAlpha(1).setY(0);
+    this.#motion.enter(this, { scrim: [], panels: [this.#anchor] });
     void this.#render.render(element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));

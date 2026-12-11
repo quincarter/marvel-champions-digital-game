@@ -51,6 +51,26 @@ describe("what a start that waits on an import shows", () => {
     wait.show("here", null);
     expect(document.querySelector(".mc-boot-line")!.textContent).toBe(es["saveData.restoringHere"]);
     expect(document.querySelectorAll(".mc-boot-line")).toHaveLength(1);
+    wait.show("here", () => undefined);
+    expect(document.querySelector("button")!.textContent).toBe(es["title.savesStuckReload"]);
+  });
+
+  test("an import that did not finish: try again, or start the game", async () => {
+    const wait = bootRestoreWait();
+    for (const [index, again] of [true, false].entries()) {
+      const asked = wait.ask();
+      const buttons = [...document.querySelectorAll("button")];
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        es["saveData.mods.retry"],
+        es["saveData.restoringElsewhere.start"],
+      ]);
+      buttons[index]!.click();
+      expect(await asked).toBe(again);
+      wait.show("here", null);
+      expect(document.querySelector("button")).toBeNull();
+    }
+    document.body.innerHTML = "";
+    expect(await bootRestoreWait().ask()).toBe(false);
   });
 
   test("nothing to wait for, nothing touched", () => {

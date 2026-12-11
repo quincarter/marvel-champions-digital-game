@@ -3324,9 +3324,13 @@ export const en = {
   "saveData.importNotKept":
     "the browser could not keep the file while the game reloads, maybe for lack of space. Nothing was replaced",
   "saveData.importNoReload":
-    "the game could not reload itself, so nothing was replaced. Close it, open it again, then try again",
+    "the game has not reloaded itself, so nothing is replaced yet. Reload it now to finish, or try again later",
+  "saveData.importExpired":
+    "the file waited more than 10 minutes for the game to reload, and you may have played since. Nothing was replaced. Import it again",
   "saveData.importInterrupted":
-    "the import was cut off each time it started, and your saved data may be incomplete. Import the file again",
+    "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
+  "saveData.importUnfinished":
+    "The import did not finish, maybe for lack of space, so your saved data is incomplete. Try again, or start the game as it is.",
   "saveData.importOtherTabs":
     "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
   "saveData.restoringElsewhere":

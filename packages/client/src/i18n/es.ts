@@ -3383,9 +3383,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importNotKept":
     "el navegador no pudo conservar el archivo mientras se recarga el juego, quizá por falta de espacio. No se ha reemplazado nada",
   "saveData.importNoReload":
-    "el juego no pudo recargarse, así que no se ha reemplazado nada. Ciérralo, ábrelo de nuevo y vuelve a intentarlo",
+    "el juego no se ha recargado, así que aún no se ha reemplazado nada. Recárgalo ahora para terminar, o inténtalo más tarde",
+  "saveData.importExpired":
+    "el archivo esperó más de 10 minutos a que se recargara el juego, y puede que hayas jugado desde entonces. No se ha reemplazado nada. Impórtalo de nuevo",
   "saveData.importInterrupted":
-    "la importación se interrumpió cada vez que empezó, y tus datos guardados pueden estar incompletos. Importa el archivo de nuevo",
+    "no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Importa el archivo de nuevo",
+  "saveData.importUnfinished":
+    "La importación no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Vuelve a intentarlo o empieza el juego tal como está.",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
