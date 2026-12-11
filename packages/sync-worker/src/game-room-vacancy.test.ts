@@ -1,5 +1,5 @@
 /** Host succession, vacancy, grace, offers and collect mode (#884, docs/host-migration.md P7). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GameRoomLogic, sha256Hex, type RoomCodeHooks, type RoomSocket } from "./game-room.js";
 import { ROOM_IDLE_MS, type Participant, type RoomBuild, type ServerMessage } from "./room-protocol.js";
 import { MemoryStorage } from "./test-support.js";
@@ -412,6 +412,7 @@ describe("collect mode: a room that woke with an unverified tail", () => {
     await t.at(3_000);
     expect(t.ann.of("host-token")).toEqual([]);
     expect(t.bea.of("host-token")).toHaveLength(1);
+    expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s3" });
   });
 
   it("an unproven claim is dropped; equal logs fall to the successor order", async () => {
@@ -595,5 +596,130 @@ describe("hosting wakes and flaps cost little (review of P7)", () => {
     await t.at(GRACE);
     expect(await t.row()).toHaveProperty("offer");
     expect(await t.at(ROOM_IDLE_MS)).toBe("closed");
+  });
+});
+
+describe("the hand-over commit fences the table before its first await (review of #1438)", () => {
+  /** Makes WebCrypto's digest wait for `release()`, from the moment `arm()` is called. */
+  function slowDigest() {
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    let armed = false;
+    let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => (entered = resolve));
+    const spy = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...args: Parameters<typeof real>) => {
+      if (!armed) return real(...args);
+      armed = false;
+      entered();
+      await new Promise<void>((resolve) => (release = resolve));
+      return real(...args);
+    });
+    return {
+      arm: () => (armed = true),
+      reached,
+      release: () => release(),
+      restore: () => spy.mockRestore(),
+    };
+  }
+  const batch = (t: Awaited<ReturnType<typeof table>>, from: number) =>
+    t.send(t.h, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from,
+      commands: [{ n: from }],
+      checksums: { [String(from + 1)]: `s${from + 1}` },
+    });
+
+  it("an old-host batch that arrives while the hash is pending, past the offer's deadline, is refused: the token is for the log it was judged on", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    const slow = slowDigest();
+    try {
+      slow.arm();
+      const claiming = t.claim(t.ann);
+      await slow.reached;
+      // The offer's deadline passes while the hash is pending.
+      t.clock.now += OFFER + 1;
+      await batch(t, 3);
+      expect(t.h.refusals).toEqual(["handing-over"]);
+      slow.release();
+      await claiming;
+      expect(t.ann.of("host-token")).toHaveLength(1);
+      expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
+      // The refused batch never entered the log the token was judged on.
+      expect(t.ann.last("host-offer")).toMatchObject({ count: 3 });
+    } finally {
+      slow.restore();
+    }
+  });
+
+  it("a claim that fails its final judgement releases the fence: the old host appends again", async () => {
+    const t = await table();
+    await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    const slow = slowDigest();
+    try {
+      slow.arm();
+      const claiming = t.claim(t.ann);
+      await slow.reached;
+      // The claimant drops while the hash is pending.
+      const leaving = t.room.close(t.ann); // queues behind the claim's lobby turn
+      slow.release();
+      await claiming;
+      await leaving;
+      expect(t.ann.of("host-token")).toEqual([]);
+      expect((await t.row())!.gen).toBe(0);
+      // The offer's deadline has passed and nothing fences the table now.
+      t.clock.now += OFFER + 1;
+      await t.room.alarm(t.clock.now);
+      await batch(t, 3);
+      expect(t.h.refusals.filter((r) => r === "handing-over")).toEqual([]);
+    } finally {
+      slow.restore();
+    }
+  });
+});
+
+describe("the host's tail write fails as it leaves (review of #1438)", () => {
+  /** Rejects the next put of a key containing `part`, once. */
+  function failOnce(t: Awaited<ReturnType<typeof table>>, ...parts: string[]) {
+    const put = t.storage.put.bind(t.storage) as (...a: unknown[]) => Promise<void>;
+    const left = [...parts];
+    (t.storage as unknown as { put: unknown }).put = (...a: unknown[]) => {
+      const key = typeof a[0] === "string" ? a[0] : Object.keys(a[0] as object).join(",");
+      const at = left.findIndex((p) => key.includes(p));
+      if (at >= 0) {
+        left.splice(at, 1);
+        return Promise.reject(new Error("storage down"));
+      }
+      return put(...a);
+    };
+  }
+
+  it("still marks the slot vacant: a co-host is offered the slot and recovers the log", async () => {
+    const t = await table({ count: 3 });
+    failOnce(t, "tail");
+    await t.dropHost();
+    expect((await t.row())!.vacantAt).toBe(1_000);
+    await t.at(GRACE);
+    // The tail is not stored, so the log is not verified past what was: every eligible seat is asked, to prove its log.
+    const offer = t.ann.of("host-offer").at(-1)!;
+    expect(offer).toMatchObject({ slot: "t1", collect: true, count: 3 });
+    await t.claim(t.ann, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 3, sum: "s0" } });
+    await t.at(3_000);
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
+  });
+
+  it("when the vacancy's own write fails too, the alarm retries it with the time the host left", async () => {
+    const t = await table({ count: 3 });
+    failOnce(t, "tail", "lobby");
+    await t.dropHost();
+    expect((await t.row())!.vacantAt).toBeUndefined();
+    expect(await t.storage.getAlarm()).toBeLessThanOrEqual(2_000);
+    await t.at(1_000);
+    expect((await t.row())!.vacantAt).toBe(1_000);
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
   });
 });

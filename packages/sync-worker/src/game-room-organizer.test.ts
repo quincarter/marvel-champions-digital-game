@@ -343,6 +343,8 @@ describe("a planned organizer hand-off", () => {
     // Both parts were relayed, but never both to the same recipient.
     await t.claim(next);
     await t.claim(t.bit);
+    expect(next.refusals).toEqual(["out-of-order"]);
+    expect(t.bit.refusals).toEqual(["not-eligible"]);
     expect(next.of("host-token")).toEqual([]);
     expect(t.bit.of("host-token")).toEqual([]);
     expect(t.org.attachment).toMatchObject({ organizer: true });
