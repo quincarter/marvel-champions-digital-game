@@ -140,11 +140,9 @@ describe("Crossbones scenario cards", () => {
 
   it("Full Auto's hero-side When Revealed discards cards equal to the villain's own ATK stat (a live ValueSpec)", () => {
     const definition = CROSSBONES_SET["04067.when-revealed-hero"]!;
-    // whenRevealedHero wraps the printed effects in an `ifThen(isHero(), ...)`.
-    const wrapper = definition.effects[0]!;
-    expect(wrapper.kind).toBe("if");
-    const inner = wrapper.kind === "if" ? wrapper.then : [];
-    const discard = inner.find((e) => e.kind === "discardEncounterCards");
+    // whenRevealedHero puts the form on the trigger, read at the reveal (#1434).
+    expect(definition.trigger).toMatchObject({ kind: "whenRevealed", form: "hero" });
+    const discard = definition.effects.find((e) => e.kind === "discardEncounterCards");
     expect(discard).toBeDefined();
     expect(discard).toMatchObject({
       kind: "discardEncounterCards",
