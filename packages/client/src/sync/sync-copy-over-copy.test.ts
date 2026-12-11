@@ -676,6 +676,64 @@ describe("the run guard leaves ordinary runs on the plain sync path", () => {
     });
   }
 
+  for (const [order, pcAt] of [
+    ["newer", 9000],
+    ["older", 1000],
+  ] as const) {
+    test(`N2: the cloud's promoted fork is deleted after the divergence settled (host's fork stamped ${order}): the host's ordinary fork survives and is uploaded`, async () => {
+      const server = new FakeServer();
+      const pc = device(server);
+      const phone = device(server);
+      await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+      await phone.storage.promoteCopy("r1");
+      await phone.storage.put({ ...(await phone.storage.load("r1"))!, name: "fork played", updatedAt: 5000 });
+      expect((await phone.sync()).pushed).toBe(1);
+      await pc.storage.create(record("r1", "v1"));
+      await pc.storage.put({ ...(await pc.storage.load("r1"))!, name: "pc independent", updatedAt: pcAt });
+      for (let i = 0; i < 2; i++) {
+        expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+        expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+      }
+      const version = (await server.versionOf(creds, campaignKey()))!;
+      await server.api.batch(creds, [
+        { key: await recordKeyOf(creds, campaignKey()), baseVersion: version, deleted: true },
+      ]);
+      expect((await pc.sync()).pushed).toBe(1);
+      expect(await nameOf(pc)).toBe("pc independent");
+      expect(await server.versionOf(creds, campaignKey())).toBeGreaterThan(version);
+      for (let i = 0; i < 2; i++) {
+        await phone.sync();
+        await pc.sync();
+      }
+      // The phone's own row was unchanged since its push, so it only catches up with the cloud (the plain apply, as on main).
+      expect(await nameOf(pc)).toBe("pc independent");
+    });
+  }
+
+  test("N3: a held ordinary fork is not replaced when the cloud's promoted run is replaced by another ordinary run", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    const other = device(server);
+    await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+    await phone.storage.promoteCopy("r1");
+    await phone.storage.put({ ...(await phone.storage.load("r1"))!, name: "fork played", updatedAt: 5000 });
+    await phone.sync();
+    await pc.storage.create(record("r1", "v1"));
+    await edit(pc, "pc independent");
+    await pc.sync();
+    const version = (await server.versionOf(creds, campaignKey()))!;
+    await server.api.batch(creds, [
+      { key: await recordKeyOf(creds, campaignKey()), baseVersion: version, deleted: true },
+    ]);
+    await other.storage.create(record("r1", "v1"));
+    await edit(other, "other independent");
+    await edit(other, "other independent 2");
+    await other.sync();
+    for (let i = 0; i < 3; i++) await pc.sync();
+    expect(await nameOf(pc)).toBe("pc independent");
+  });
+
   test("O: an ahead promoted run in the cloud applies over an unchanged ordinary run", async () => {
     const { server, pc, phone } = await pair();
     const host = device(server);

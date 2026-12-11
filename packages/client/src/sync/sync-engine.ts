@@ -749,19 +749,26 @@ class Run {
       if (state.entry?.against && local) return this.#recheckHeldRun(state, local, state.entry.against, pushes);
       return this.#pushOf(state, pushes);
     }
+    // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
+    // Whichever side is the promoted one: the held fork may be an ordinary host's run against a promoted cloud run that is
+    // since deleted, so this sits outside the promoted-row predicate below.
+    if (local && remote.deleted && state.entry?.against && state.key.startsWith(CAMPAIGN_ROWS)) {
+      return this.#pushOf(state, pushes);
+    }
     if (
       local &&
       state.key.startsWith(CAMPAIGN_ROWS) &&
-      (isPromotedRun(local.value) || (!remote.deleted && isPromotedRun(remote.value)))
+      (isPromotedRun(local.value) ||
+        state.entry?.against !== undefined ||
+        (!remote.deleted && isPromotedRun(remote.value)))
     ) {
+      // A held fork (`entry.against`) stays guarded whatever either row is now (an ordinary run may replace the promoted one).
       // A pair with a promoted run (online.role "run") on either side is guarded, in both directions: an original host's ordinary
       // run against a promoted fork from another device must not be settled by last writer wins either. Two ordinary runs take the
       // plain path below, exactly as before the online campaigns: apply when unchanged here, last writer wins otherwise.
       // An unchanged local row falls through to the plain apply even against a diverged promoted remote: nothing here was edited
       // since the last sync, so taking the cloud's row only catches this device up and destroys no work (same as main).
       if (state.localChanged || state.entry?.against) {
-        // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
-        if (remote.deleted && state.entry?.against) return this.#pushOf(state, pushes);
         if (!remote.deleted && (await this.#guardRun(state, local, remote, apply, pushes))) return;
       }
     }

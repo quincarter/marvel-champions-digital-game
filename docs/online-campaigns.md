@@ -368,7 +368,7 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   does nothing, and a diverged or unproven pair is kept apart: no push, no apply, and an entry that records the cloud run's stamp
   (`SyncedEntry.against`) and the local hash, so no round re-pulls or loops on it. It is compared again when the cloud's run moves
   or this device writes the row; a local write pushes only once it is ahead of the stamp it was held against, and a delete of the
-  cloud's run puts a held row back. This covers every path to a promoted row that never met the cloud's run (delete then store then
+  cloud's run puts a held row back, whichever of the two rows was the promoted one (an original host's ordinary fork survives and is uploaded when the cloud's promoted fork is deleted). A held row stays guarded even if the cloud's run is replaced by an ordinary one, so only a proven order applies over it. This covers every path to a promoted row that never met the cloud's run (delete then store then
   promote, an import then a promote, a promote before the first sync). **Every other pair (two ordinary runs, or a row this device has not changed) takes the sync path it had before online
   campaigns:** apply when this device's row is unchanged since its entry (so a device that is simply behind, however many writes
   behind and with or without a line, just applies), and the engine's existing conflict handling (a later stamp wins, a tie keeps this
