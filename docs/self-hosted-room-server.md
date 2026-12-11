@@ -2,7 +2,12 @@
 
 The game's online rooms (hosting, joining by code, watching, Live now) run on the official server by default. You can
 run the same server yourself: on a home server, a NAS, a Raspberry Pi or a small cloud machine. It is the official
-room code (`packages/room-server`), packaged as a Docker image for every game release.
+room code (`packages/room-server`), packaged as a Docker image for every game release from v1.7.0 on:
+`ghcr.io/quincarter/mc-room-server` on GitHub's container registry, and the same image on Docker Hub as
+`lquincarter/mc-room-server`. Use either; the files below use GitHub's. The docs site has this guide too, in English and
+Spanish: [Run your own room server](https://docs.champions-digital-game.com/online/self-hosting/).
+
+One server runs many rooms at the same time, each with its own code, players, watchers and chat.
 
 Only rooms run on your server. Saving to the cloud, moving saves between devices, global win rates and replay links
 keep using the official server.
@@ -38,6 +43,14 @@ curl http://localhost:8787/health
 
 The health check answers with the server's name and version, for example
 `{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"rooms":0,"sockets":0}`.
+
+Without Compose, this is the same server:
+
+```sh
+docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
+```
+
+Compose is the better choice for a server you keep: the settings live in a file, and step 2 adds HTTPS to it.
 
 The image runs on 64-bit Intel and AMD machines and on 64-bit ARM (a Raspberry Pi 4 or 5 with a 64-bit OS).
 
@@ -105,15 +118,38 @@ the same server. Rooms on your server are not listed on the official Live now li
 
 ## Settings
 
-| Variable                 | Default                   | Meaning                                                                    |
-| ------------------------ | ------------------------- | -------------------------------------------------------------------------- |
-| `SERVER_NAME`            | `Room server`             | The name the game shows for your server.                                   |
-| `PORT`                   | `8787`                    | The port inside the container.                                             |
-| `ALLOWED_ORIGINS`        | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too. |
-| `TRUST_PROXY`            | off                       | `true` behind your own reverse proxy (see above).                          |
-| `MAX_ROOM_PARTICIPANTS`  | `25`                      | People one room holds.                                                     |
-| `MAX_ROOM_MESSAGE_BYTES` | `65536`                   | The largest single room message.                                           |
-| `MAX_ROOM_LOG_BYTES`     | 8 MiB                     | The largest game one table holds.                                          |
+Settings are environment variables. In Compose they go under `environment:`; with `docker run`, each one is an `-e`.
+
+**Name your server** with `SERVER_NAME`. Players see the name when they add your server, up to 40 characters of it:
+
+```yaml
+environment:
+  SERVER_NAME: "Friday Game Night"
+```
+
+Then run `docker compose up -d` again to apply it.
+
+| Variable                       | Default                   | Meaning                                                                        |
+| ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
+| `SERVER_NAME`                  | `Room server`             | The name the game shows for your server.                                       |
+| `PORT`                         | `8787`                    | The port inside the container.                                                 |
+| `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
+| `TRUST_PROXY`                  | off                       | `true` behind your own reverse proxy (see above).                              |
+| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                         |
+| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                               |
+| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                              |
+| `SEND_BUFFER_BYTES`            | 256 MiB                   | Memory for messages waiting to go out to slow connections, all rooms together. |
+| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create in 24 hours.                              |
+| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up in an hour.                         |
+
+**Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
+for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
+
+## Not on a self-hosted server yet
+
+Another player taking over when the host leaves (`docs/host-migration.md`) works on the official server only. On yours,
+the game waits for the host to come back; if the host closes the room, each player keeps the game as a single-player
+save.
 
 ## Back up and update
 
