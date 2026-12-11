@@ -471,6 +471,8 @@ export class GameRoom {
         maxParticipants,
         maxMessageBytes: positive(env?.MAX_ROOM_MESSAGE_BYTES, DEFAULT_GAME_ROOM_LIMITS.maxMessageBytes),
         maxLogBytes: positive(env?.MAX_ROOM_LOG_BYTES, DEFAULT_GAME_ROOM_LIMITS.maxLogBytes),
+        // Host migration (#884). The LAN room server shares this wrapper and turns it off (host-migration.md 2.1).
+        hostMigration: env?.HOST_MIGRATION !== "false",
       },
       undefined,
       codeHooks(env),

@@ -26,6 +26,38 @@
  */
 
 import type { KeyValueStorage } from "./env.js";
+import {
+  COLLECT_SEAT,
+  claimBasis,
+  claimableSeats,
+  cloneHosting,
+  hostStateView,
+  hostingDueAt,
+  lastCheckpointOf,
+  isEligible,
+  isHandingOver,
+  judgeStamp,
+  modsCovered,
+  openOffer,
+  rankClaims,
+  rootSlotOf,
+  successorsOf,
+  offerOrderOf,
+  tokenOpensSlot,
+  vacancyOffer,
+  withHandOver,
+  withHostPresent,
+  withOffer,
+  withOrder,
+  withTried,
+  withVacant,
+  withoutOffer,
+  type RankedClaim,
+  type HostSlot,
+  type Hosting,
+  type SeatFacts,
+} from "./game-room-hosting.js";
+import { LogHandoffTally, organizerEligible, organizerStateView } from "./game-room-organizer.js";
 import { REPLAY_ID_ALPHABET } from "./replay-protocol.js";
 import {
   CHAT_BACKLOG_LINES,
@@ -52,7 +84,12 @@ import {
   DECK_MESSAGE_BURST,
   DECK_REFILL_SECONDS,
   FIRST_TABLE,
+  HOST_COLLECT_MS,
+  HOST_GRACE_MS,
+  HOST_OFFER_MS,
+  HOST_REATTACH_MS,
   LOG_PART_BYTES,
+  ORGANIZER_SLOT,
   MAX_CHAT_LENGTH,
   MAX_LOBBY_SEATS,
   MAX_LOBBY_TABLES,
@@ -60,6 +97,9 @@ import {
   MAX_POD_EVENT_BYTES,
   MAX_POD_STATE_BYTES,
   TEAMS,
+  LOG_HANDOFF_BURST,
+  LOG_HANDOFF_PER_SECOND,
+  MAX_LOG_HANDOFF_PARTS,
   POD_BURST,
   POD_PER_SECOND,
   MAX_LOG_BYTES,
@@ -112,6 +152,12 @@ export interface GameRoomLimits {
   readonly maxParticipants: number;
   readonly maxMessageBytes: number;
   readonly maxLogBytes: number;
+  /**
+   * Host succession (#884, docs/host-migration.md section 2.1): the room keeps a hosting row per slot, takes `host-order`
+   * and advertises the `succession` capability. Only the Cloudflare Durable Object wrapper sets it; the room server and
+   * LAN rooms leave it off and behave as before.
+   */
+  readonly hostMigration?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -307,6 +353,8 @@ interface LobbyRow {
   organizerTable?: string;
   /** Bumped by every stored change (settings, a seat's holder or deck); a row stored before it reads as 0. */
   rev?: number;
+  /** Host succession (#884): per slot, the generation, token hash, successor order and vacancy. Absent until used. */
+  hosting?: Hosting;
 }
 
 interface StoredEnd {
@@ -395,6 +443,28 @@ interface Table {
    * the header row, so it survives a wake.
    */
   epoch: number;
+}
+
+/** What a departed host left unwritten for a slot, with its retry back-off. */
+interface HostingOwed {
+  vacancy?: { departed?: string; at: number };
+  tail?: boolean;
+  tries: number;
+  nextAt: number;
+}
+
+/** The claim a hand-over commit judges again after its last await: its stamp and the proof of the room's checkpoint. */
+interface ClaimProof {
+  stamp: { gid: string; epoch: number; count: number; sum: string };
+  proof?: { at: number; sum: string };
+  /** The campaign copy the claimant's preflight approved (absent: it approved none). */
+  campaign?: { runId: string; rev: number };
+}
+
+/** A hand-over that did not commit; `judged` is a claim that failed its final judgement (the next claim may go on). */
+interface CommitRefusal {
+  refused: Refusal;
+  judged: boolean;
 }
 
 export async function sha256Hex(text: string): Promise<string> {
@@ -575,6 +645,8 @@ export class GameRoomLogic {
   private readonly resendAsked = new Set<string>();
   /** Pod channel rate: a bucket per participant. Memory only. */
   private readonly podBuckets = new Map<string, { tokens: number; at: number }>();
+  /** The organizer record's parts have a bucket of their own, so pod events cannot starve a hand-off. Memory only. */
+  private readonly handoffBuckets = new Map<string, { tokens: number; at: number }>();
   /** The organizer's last `pod:state`, kept in memory for joiners (never stored; the organizer re-sends on return). */
   private podState: unknown;
   private lastHostMessageAt: number | undefined;
@@ -593,6 +665,18 @@ export class GameRoomLogic {
   private readonly resultLedger = new Map<string, ServerMessage[]>();
   /** A participant id a seat was reclaimed from, to the id that holds it now, so an answer for the old id still arrives. */
   private readonly successors = new Map<string, string>();
+  /**
+   * Tables whose host hand-over is committing (#884): set before the commit's put and cleared once the old host has been
+   * demoted. The offer is already gone from memory then, so `handingOver` alone no longer freezes the old host's batch that
+   * got past its checks and is waiting on an await; this fence does. Memory only.
+   */
+  private readonly committing = new Set<string>();
+  /**
+   * `proposal-accepted` results the host sent into a planned hand-over's freeze, per table, in order. If the offer ends
+   * unclaimed they are delivered (`thawed`); if the hand-over commits they are dropped (the seats' pending proposals fail
+   * through the epoch carrier). A `proposal-refused` changes nothing and is not held. Memory only.
+   */
+  private readonly heldAcceptances = new Map<string, Extract<ClientMessage, { kind: "proposal-accepted" }>[]>();
   /**
    * Set when sockets were restored after a hibernation: the pending requests above were lost while the sockets stayed
    * open, so the first message handled sends everyone a fresh lobby and the clients ask again (they do on every lobby).
@@ -676,7 +760,14 @@ export class GameRoomLogic {
     private readonly clock: () => number = () => Date.now(),
     private readonly codeHooks?: RoomCodeHooks,
     private readonly directoryHooks?: RoomDirectoryHooks,
-  ) {}
+  ) {
+    this.bornAt = clock();
+  }
+
+  /** When this object was built (a wake or reset): a vacancy carried over it restarts its grace from here. */
+  private readonly bornAt: number;
+  /** A socket was restored into this lifetime (a hibernation wake); none means the object was reset cold. */
+  private restoredAny = false;
 
   // ----------------------------------------------------------------------------------------------------------
   // The "Live now" listing (memory only)
@@ -785,21 +876,57 @@ export class GameRoomLogic {
     await this.storage.put("meta", this.meta);
   }
 
+  /** The first load in flight: every caller awaits the finished load (migration, reset, adoption and its put) as one. */
+  private lobbyLoading: Promise<LobbyRow | null> | undefined;
+
   /** The lobby row (defaults until the host changes something), or null for a room without a code. */
-  private async loadLobby(): Promise<LobbyRow | null> {
-    if (this.lobby !== undefined) return this.lobby;
+  private loadLobby(): Promise<LobbyRow | null> {
+    if (this.lobbyLoading) return this.lobbyLoading;
+    if (this.lobby !== undefined) return Promise.resolve(this.lobby);
+    const loading = this.loadLobbyOnce().finally(() => {
+      if (this.lobbyLoading === loading) this.lobbyLoading = undefined;
+    });
+    this.lobbyLoading = loading;
+    return loading;
+  }
+
+  private async loadLobbyOnce(): Promise<LobbyRow | null> {
     const meta = await this.loadMeta();
     if (!meta?.code) return (this.lobby = null);
     const stored = await this.storage.get<LobbyRow>("lobby");
-    // Another message may have loaded it while this one waited.
     this.lobby ??= stored ?? { settings: { ...DEFAULT_LOBBY_SETTINGS }, seats: [] };
-    this.syncTables(this.lobby);
+    const lobby = this.lobby;
+    this.syncTables(lobby);
+    // A `vacantAt` carried over a reset may be stale (the host came back and it was left, then every socket dropped with
+    // no close handler) or real: either way the grace restarts from the reset, so the old host reconnecting inside it
+    // resumes and a guest's join cannot see an expired grace. Only a real reset does this: a hibernation wake has its
+    // sockets restored (the keepalive does not wake the room, so a quiet room wakes again and again), and restarting the
+    // grace on each would never let it end. Every table is its own slot (an Epic room has several).
+    if (this.limits.hostMigration) {
+      let changed = false;
+      if (!this.restoredAny) {
+        for (const slot of this.tables.keys()) {
+          const carried = lobby.hosting?.[slot];
+          if (carried?.vacantAt !== undefined && carried.vacantAt < this.bornAt && !this.hostOf(slot)) {
+            lobby.hosting = { ...lobby.hosting, [slot]: { ...carried, vacantAt: this.bornAt } };
+            changed = true;
+          }
+        }
+      }
+      if (await this.adoptVacancies(lobby).catch(() => false)) changed = true;
+      if (changed) {
+        // Stored once, best effort, by this one load (no other lobby turn runs before it ends), so a later wake reads the
+        // restarted or adopted vacancy instead of the old row; then the alarm is armed for its grace.
+        await this.storage.put("lobby", lobby).catch(() => undefined);
+        await this.armHosting().catch(() => undefined);
+      }
+    }
     // A lobby stored before the undo setting has none: it reads as its mode's default.
-    this.lobby.settings = {
-      ...this.lobby.settings,
-      undo: lobbyUndoFor(this.lobby.settings.playMode, this.lobby.settings.undo),
+    lobby.settings = {
+      ...lobby.settings,
+      undo: lobbyUndoFor(lobby.settings.playMode, lobby.settings.undo),
     };
-    return this.lobby;
+    return lobby;
   }
 
   /** Makes the in-memory table map match the lobby's Epic tables (a standard lobby has only `t1`). */
@@ -861,6 +988,1386 @@ export class GameRoomLogic {
     return p.role === "host" && (p.organizer === true || !this.epic());
   }
 
+  /** The slot the room's own host token opens (the organizer of an Epic room, else the one table). */
+  private rootSlot(): string {
+    return rootSlotOf(this.epic());
+  }
+
+  /** Whether `who` is the live host of a slot: the organizer for `@organizer`, the table's host for a table. */
+  private hostsSlot(who: Participant, slot: string): boolean {
+    if (who.role !== "host") return false;
+    return slot === ORGANIZER_SLOT ? who.organizer === true : who.table === slot;
+  }
+
+  /** What eligibility and succession need to know about each seat (#884). */
+  private seatFacts(lobby: LobbyRow): SeatFacts[] {
+    return lobby.seats.map((seat) => {
+      const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
+      return {
+        id: seat.id,
+        table: this.seatTable(seat),
+        connected: holder !== undefined && this.sockets.has(holder.id),
+        ...(holder?.role === "host" ? { hosts: true } : {}),
+        ...(holder?.watchOnly ? { watchOnly: true } : {}),
+        ...(seat.left ? { left: true } : {}),
+        ...(seat.team ? { team: seat.team } : {}),
+      };
+    });
+  }
+
+  /**
+   * A `host-order` (host only): the refusal, `null` for no change, or the lobby's new hosting map. Pure over the lobby
+   * and the roster; the caller saves it.
+   */
+  private hostOrder(
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-order" }>,
+  ): Refusal | { hosting: Hosting } | null {
+    const { slot, order } = message;
+    if (slot === ORGANIZER_SLOT ? !this.epic() : !this.tables.has(slot)) return "no-such-table";
+    if (!this.hostsSlot(who, slot)) return "not-allowed";
+    // A host often holds several seats; every one it holds is its own, so none may be a successor.
+    const held = lobby.seats.filter(
+      (seat) => seat.holder === who.id && (slot === ORGANIZER_SLOT || this.seatTable(seat) === slot),
+    );
+    for (const id of order) {
+      const seat = lobby.seats.find((candidate) => candidate.id === id);
+      if (!seat || (slot !== ORGANIZER_SLOT && this.seatTable(seat) !== slot)) return "no-such-seat";
+      if (held.some((h) => h.id === seat.id)) return "not-eligible";
+    }
+    const next = withOrder(lobby.hosting, slot, order, held[0]?.id);
+    return next === lobby.hosting ? null : { hosting: next! };
+  }
+
+  /** Whether a planned hand-over of this table's slot is in flight (its offer is open): the log must not move. */
+  private handingOver(slot: string): boolean {
+    return this.limits.hostMigration === true && isHandingOver(this.lobby?.hosting?.[slot], this.clock());
+  }
+
+  /** Whether the table's log must not move: a planned offer is open, or a hand-over is committing (its fence). */
+  private frozen(slot: string): boolean {
+    return this.committing.has(slot) || this.handingOver(slot);
+  }
+
+  /**
+   * Whether `who` is still the table's host and the log may move. Checked again after every await between a host message's
+   * first checks and its append: the host may have been demoted or the table frozen meanwhile.
+   */
+  private hostMayAppend(who: Participant, table: Table): Refusal | undefined {
+    // Flag off: only the freeze test (inert without the flag), so behaviour matches the code before host migration.
+    if (this.limits.hostMigration === true && this.hostOf(table.id)?.id !== who.id) return "not-allowed";
+    return this.frozen(table.id) ? "handing-over" : undefined;
+  }
+
+  /**
+   * The table a hand-over message names, loaded and ready, or the refusal. Only a started, unfinished game migrates
+   * (section 0). Every table is a slot of its own (an Epic room's tables too, P13); the organizer slot, and the table the
+   * organizer itself hosts with its room token, arrive with P14.
+   */
+  private async hostableTable(slot: string): Promise<Table | Refusal> {
+    if (slot === ORGANIZER_SLOT) return "not-eligible";
+    const table = this.tableOf(slot);
+    if (!table) return "no-such-table";
+    if (this.epic() && this.lobby?.organizerTable === slot) return "not-eligible";
+    await this.ensureLoaded(table);
+    // A replacement log still staging or unsaved has no committed header to carry the new epoch.
+    if (!table.hasHeader || table.ended || table.gid === undefined) return "out-of-order";
+    if (table.staging || table.unsaved || table.headerDirty) return "out-of-order";
+    return table;
+  }
+
+  /** The seats a participant holds at a slot that could host it now. */
+  private claimSeatsOf(lobby: LobbyRow, id: string, slot: string): string[] {
+    const facts = this.seatFacts(lobby);
+    return lobby.seats
+      .filter((seat) => seat.holder === id && facts.some((f) => f.id === seat.id && isEligible(f, slot)))
+      .map((seat) => seat.id);
+  }
+
+  /** Tells everyone what a slot's row says now. */
+  private broadcastHostState(lobby: LobbyRow, slot: string): void {
+    this.broadcast(this.hostStateMessage(lobby, slot));
+  }
+
+  /** The `host-state` of a slot: its row, with what only the room knows (the clock, a connected host, successors left). */
+  private hostStateMessage(lobby: LobbyRow, slot: string): ServerMessage {
+    const row = lobby.hosting?.[slot];
+    if (slot === ORGANIZER_SLOT) {
+      return {
+        v: 1,
+        ch: "room",
+        kind: "host-state",
+        ...organizerStateView(row, {
+          now: this.clock(),
+          hostConnected: this.organizerOf() !== undefined,
+          podLive: this.podLive(),
+        }),
+      };
+    }
+    const pending = successorsOf(row, slot, this.seatFacts(lobby));
+    // The seat asked now (a single-seat offer), else the first still to be asked: the banner names that seat's team.
+    const offered = row?.offer && !row.offer.collect && row.offer.seat !== COLLECT_SEAT ? row.offer.seat : undefined;
+    const nextSeat = row?.offer ? offered : pending[0];
+    return {
+      v: 1,
+      ch: "room",
+      kind: "host-state",
+      ...hostStateView(slot, row, {
+        now: this.clock(),
+        hostConnected: this.hostOf(slot) !== undefined,
+        successorsPending: pending.length > 0,
+        ...(nextSeat === undefined ? {} : { nextSeat }),
+      }),
+    };
+  }
+
+  /**
+   * `host-handoff` (host only): a planned hand-over starts by saving an open offer for the named seat. From that save until
+   * the offer is claimed, declined or expires, proposals and the host's own batches are refused `handing-over`, so the log
+   * the successor builds from is the log it will host.
+   */
+  private async hostHandoff(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-handoff" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const { slot } = message;
+    const current = this.participants.get(who.id);
+    if (!current || !this.hostsSlot(current, slot)) return this.refuse(socket, "not-allowed");
+    if (slot === ORGANIZER_SLOT) return this.organizerHandoff(socket, current, lobby, message, before);
+    // Hook for P7: an offer that outlives HOST_OFFER_MS ends on the room's alarm, which emits `host-state` and `thawed`.
+    const table = await this.hostableTable(slot);
+    if (typeof table === "string") return this.refuse(socket, table);
+    const now = this.clock();
+    if (openOffer(lobby.hosting?.[slot], now)) return this.refuse(socket, "handing-over");
+    const seat = lobby.seats.find((s) => s.id === message.to);
+    if (!seat || this.seatTable(seat) !== slot) return this.refuse(socket, "no-such-seat");
+    // The host's own seats are not candidates: the offer goes to someone else's device.
+    if (!seat.holder || seat.holder === current.id || !this.claimSeatsOf(lobby, seat.holder, slot).includes(seat.id)) {
+      return this.refuse(socket, "not-eligible");
+    }
+    const held = lobby.seats.find((s) => s.holder === current.id && this.seatTable(s) === slot);
+    lobby.hosting = withOffer(
+      lobby.hosting,
+      slot,
+      { seat: seat.id, until: now + HOST_OFFER_MS, planned: true },
+      held?.id,
+    );
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.sendTo(seat.holder, {
+      v: 1,
+      ch: "room",
+      kind: "host-offer",
+      slot,
+      gen: lobby.hosting[slot]!.gen,
+      count: table.commands.length,
+      epoch: table.epoch,
+      gid: table.gid!,
+    });
+    this.broadcastHostState(lobby, slot);
+  }
+
+  /** A refused claim of the open offer's own seat ends that offer, so a planned hand-over's freeze does not wait it out. */
+  private async dropOffer(
+    lobby: LobbyRow,
+    slot: string,
+    seat: string,
+    why: string,
+    before: LobbySnapshot,
+  ): Promise<boolean> {
+    const offer = openOffer(lobby.hosting?.[slot], this.clock());
+    if (!offer || offer.seat !== seat) return false;
+    lobby.hosting = withoutOffer(lobby.hosting, slot, offer.planned ? undefined : { seat, why });
+    if (await this.saveLobby(before, false)) {
+      this.broadcastHostState(lobby, slot);
+      if (offer.planned) {
+        this.thawed(slot);
+        return true;
+      }
+      // A vacancy's offer moves on to the next successor at once.
+      await this.advanceVacancy(lobby, slot);
+    }
+    return false;
+  }
+
+  /** `host-decline`: the offered seat will not host. The offer ends (a planned hand-over's freeze with it). */
+  private async hostDecline(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-decline" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const { slot } = message;
+    if (slot === ORGANIZER_SLOT) return this.organizerDecline(socket, who, lobby, message, before);
+    if (!this.tableOf(slot)) return this.refuse(socket, "no-such-table");
+    const row = lobby.hosting?.[slot];
+    if ((row?.gen ?? 0) !== message.gen) return this.refuse(socket, "claimed");
+    // An Epic table's claimant that cannot host (its import or save failed) gives the table back inside its reattach
+    // window: the slot reopens at once instead of waiting the window out.
+    if (this.epic() && row?.reattachUntil !== undefined && this.isTableClaimant(lobby, who, slot)) {
+      if (!(await this.releaseClaimant(lobby, slot, before, message.why ?? "declined"))) {
+        return this.refuse(socket, "not-saved");
+      }
+      return;
+    }
+    const offer = openOffer(row, this.clock());
+    const own = this.claimSeatsOf(lobby, who.id, slot);
+    if (offer?.collect && own[0] !== undefined) {
+      // A collect-mode offer stays open for the others; this seat is out of it.
+      lobby.hosting = withTried(lobby.hosting, slot, { seat: own[0], why: message.why ?? "declined" });
+      this.collected.set(
+        slot,
+        (this.collected.get(slot) ?? []).filter((c) => c.participant !== who.id),
+      );
+      if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+      this.broadcastHostState(lobby, slot);
+      return;
+    }
+    if (!offer || !own.includes(offer.seat)) return this.refuse(socket, "not-eligible");
+    lobby.hosting = withoutOffer(
+      lobby.hosting,
+      slot,
+      offer.planned ? undefined : { seat: offer.seat, why: message.why ?? "declined" },
+    );
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.broadcastHostState(lobby, slot);
+    if (offer.planned) this.thawed(slot);
+    else await this.advanceVacancy(lobby, slot);
+  }
+
+  /** Whether `who` is the host of Epic table `slot` as the room records it (a hand-over's claimant, promoted in place). */
+  private isTableClaimant(lobby: LobbyRow, who: Participant, slot: string): boolean {
+    return who.role === "host" && who.table === slot && lobby.tables?.find((t) => t.id === slot)?.host === who.id;
+  }
+
+  /**
+   * An Epic table's claimant that never hosted (its reattach window ran out, section 2.5) or gave the table back: it is
+   * demoted, its table token revoked (the hash goes with the row), its seat marked tried, and the slot is vacant again
+   * with a new grace. True when the row was saved; on a failed save memory is as it was.
+   */
+  private async releaseClaimant(lobby: LobbyRow, slot: string, before: LobbySnapshot, why: string): Promise<boolean> {
+    const row = lobby.hosting?.[slot];
+    const stored = lobby.tables?.find((t) => t.id === slot);
+    if (!row || !stored || row.reattachUntil === undefined) return false;
+    const claimant = this.hostOf(slot);
+    delete stored.hostTokenHash;
+    delete stored.host;
+    let next = withVacant(lobby.hosting, slot, this.clock());
+    if (row.hostSeat !== undefined) next = withTried(next, slot, { seat: row.hostSeat, why });
+    lobby.hosting = next;
+    if (!(await this.saveLobby(before, false))) return false;
+    if (claimant) this.makeHost(claimant.id, undefined, false);
+    this.collected.delete(slot);
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
+    this.broadcastHostState(lobby, slot);
+    return true;
+  }
+
+  /**
+   * `host-ready` (Epic): the table host a hand-over promoted in place has its game built and streaming, so its reattach
+   * window ends. Without a window open there is nothing to do.
+   */
+  private async hostReady(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-ready" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const { slot } = message;
+    if (!this.epic() || !this.isTableClaimant(lobby, who, slot)) return this.refuse(socket, "not-allowed");
+    const next = withHostPresent(lobby.hosting, slot);
+    if (next === lobby.hosting) return;
+    lobby.hosting = next!;
+    this.collected.delete(slot);
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.broadcastHostState(lobby, slot);
+  }
+
+  /**
+   * A planned hand-over ended without a claim (declined, expired, or its claim refused): batches and proposals were
+   * refused while it froze the log, so the host is asked to resend from what the room holds.
+   */
+  private thawed(slot: string): void {
+    const table = this.tableOf(slot);
+    if (!table) return;
+    // Acceptances held through the freeze reach their seats first, in the order the host sent them.
+    const held = this.heldAcceptances.get(table.id);
+    this.heldAcceptances.delete(table.id);
+    for (const message of held ?? []) this.relayAnswer(table, message);
+    this.resendAsked.delete(table.id);
+    this.askResend(table.id, table.commands.length);
+  }
+
+  /**
+   * `host-claim`, the arbiter (section 2.5). One lobby turn: claims queue behind the lobby lock, the first committed one
+   * bumps `gen`, and a later claim made against the old `gen` is refused `claimed`. A refusal leaves the slot as it was
+   * (an offer's own seat apart, which ends the offer).
+   *
+   * The commit (sections 2.4 and 2.8 point 6) is one atomic put of the lobby row (the new token's hash and `gen`) and the
+   * table's header row (the epoch, bumped exactly once). Only after it lands is the token minted to the claimant, the old
+   * host demoted and everyone told; when it fails, memory goes back and nothing was sent.
+   */
+  private async hostClaim(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-claim" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const { slot } = message;
+    if (!this.participants.has(who.id)) return;
+    const claimant = this.participants.get(who.id)!;
+    if (slot === ORGANIZER_SLOT) return this.organizerClaim(socket, claimant, lobby, message, before);
+    const table = await this.hostableTable(slot);
+    if (typeof table === "string") return this.refuse(socket, table);
+    // The alarm may not have fired yet: an offer past its deadline moves on before the claim is judged. That may have
+    // saved the lobby, so the rollback copy is taken again.
+    await this.advanceVacancy(lobby, slot);
+    before = this.lobbyBefore(lobby);
+    const row = lobby.hosting?.[slot];
+    // A claim made against an older generation lost the race: another claim committed first.
+    if ((row?.gen ?? 0) !== message.gen) return this.refuse(socket, "claimed");
+    // A device hosts one slot (`bad-table-host`): a host, of this table or another, is not a claimant.
+    if (claimant.role === "host" || claimant.watchOnly) return this.refuse(socket, "not-eligible");
+    const now = this.clock();
+    const pending = successorsOf(row, slot, this.seatFacts(lobby));
+    const basis = claimBasis(
+      row,
+      this.hostOf(table.id) !== undefined,
+      this.claimSeatsOf(lobby, claimant.id, slot),
+      now,
+      pending.length > 0,
+      pending,
+    );
+    if (!basis.ok) return this.refuse(socket, basis.reason);
+    const seat = basis.seat;
+    const turnDown = async (reason: Refusal): Promise<void> => {
+      await this.dropOffer(lobby, slot, seat, reason, before);
+      this.refuse(socket, reason);
+    };
+    if (!this.sameBuild(claimant.build, lobby.settings)) return turnDown("build-mismatch");
+    if (!modsCovered(lobby.settings.mods, message.mods)) return turnDown("mods-mismatch");
+    const proofed = judgeStamp(message.stamp, message.proof, {
+      gid: table.gid,
+      epoch: table.epoch,
+      unverified: table.unverified,
+      count: table.commands.length,
+      checksums: table.checksums,
+    });
+    if (!proofed) return turnDown("stale-log");
+    // Not a verdict on the claimant: the old host stored a newer campaign copy than the one it approved. The offer stays.
+    if (await this.campaignMoved(lobby, message.campaign)) return this.refuse(socket, "campaign-changed");
+    const open = openOffer(row, now);
+    if (open?.collect) {
+      // Collect mode: the claim is judged now and ranked when the collect window ends (`advanceVacancy`).
+      const list = (this.collected.get(slot) ?? []).filter((c) => c.participant !== claimant.id);
+      list.push({
+        participant: claimant.id,
+        seat,
+        gid: message.stamp.gid,
+        epoch: message.stamp.epoch,
+        count: message.stamp.count,
+        sum: message.stamp.sum,
+        ...(message.proof ? { proof: message.proof } : {}),
+        ...(message.campaign ? { campaign: message.campaign } : {}),
+      });
+      this.collected.set(slot, list);
+      return;
+    }
+    const refused = await this.commitHandOver(claimant.id, seat, slot, table, lobby, before, {
+      stamp: message.stamp,
+      ...(message.proof ? { proof: message.proof } : {}),
+      ...(message.campaign ? { campaign: message.campaign } : {}),
+    });
+    if (refused) this.refuse(socket, refused.refused);
+  }
+
+  /**
+   * Whether the campaign copy the room holds differs from the one a claim approved (host migration only). A room not bound
+   * to a campaign has nothing to approve. Absent on both sides is the same copy (no copy was stored, none approved).
+   */
+  private campaignDiffers(lobby: LobbyRow, approved: { runId: string; rev: number } | undefined): boolean {
+    if (!this.limits.hostMigration || lobby.settings.campaign === undefined) return false;
+    const kept = this.campaignCopy;
+    const held = kept !== null && kept.runId === lobby.settings.campaign.runId ? kept : null;
+    if (held === null || approved === undefined) return held !== null || approved !== undefined;
+    return held.runId !== approved.runId || held.rev !== approved.rev;
+  }
+
+  /** `campaignDiffers`, after the stored copy is loaded. */
+  private async campaignMoved(lobby: LobbyRow, approved: { runId: string; rev: number } | undefined): Promise<boolean> {
+    if (!this.limits.hostMigration || lobby.settings.campaign === undefined) return false;
+    await this.loadCampaignCopy();
+    return this.campaignDiffers(lobby, approved);
+  }
+
+  /**
+   * The commit of a hand-over (sections 2.4 and 2.8 point 6), after the claim was judged. Returns a refusal when it was not
+   * committed (nothing was sent, memory is as it was).
+   *
+   * The table is fenced before the first await (the token's hash), not after it: a planned offer's freeze ends at its
+   * deadline, and the old host's batch that lands while the hash is pending would otherwise move the log under a claim
+   * judged against the older one. After the await everything the claim rested on is judged again, immediately before the
+   * atomic put. The fence comes down on every exit, a refusal and a throw included, and a refusal that leaves the table
+   * unfrozen asks the old host to resend what was refused meanwhile.
+   */
+  private async commitHandOver(
+    claimantId: string,
+    seat: string,
+    slot: string,
+    table: Table,
+    lobby: LobbyRow,
+    before: LobbySnapshot,
+    claim: ClaimProof,
+  ): Promise<CommitRefusal | undefined> {
+    // What the claim was judged against, taken before anything awaits.
+    const judged = {
+      gid: table.gid,
+      epoch: table.epoch,
+      count: table.commands.length,
+      gen: lobby.hosting?.[slot]?.gen ?? 0,
+    };
+    const planned = openOffer(lobby.hosting?.[slot], this.clock())?.planned === true;
+    this.committing.add(table.id);
+    let committed = false;
+    let failed: CommitRefusal | undefined;
+    let done: { old: Participant | undefined; epicStored: boolean } | undefined;
+    const token = newSeatToken();
+    try {
+      await (async (): Promise<void> => {
+        const hash = await sha256Hex(token);
+        // A rewind that began before the fence finishes its deletes first (it cannot be refused half way); the log it moved
+        // then fails the stamp below (`stale-log`). A fenced table starts no new one.
+        await this.logWritesSettled(table.id);
+        // A rewind that failed part way may have deleted stored rows the in-memory log still holds: rewrite them from
+        // memory before the table changes hands, or refuse (an eviction would otherwise load a truncated log).
+        if (this.logBroken.has(table.id)) {
+          try {
+            await this.persistChunks(table);
+            await this.writeTail(table);
+            this.logBroken.delete(table.id);
+          } catch {
+            failed = { refused: "not-saved", judged: false };
+            return;
+          }
+        }
+        // A replacement log whose staged rows or header have not all landed (a failed `log` write, or one still in flight)
+        // is not a log to hand over: the commit's header put would make the staged generation the stored game without
+        // its rows. Not a verdict on the claimant: the fence comes down and the offer stays until the log is saved.
+        if (table.staging || table.unsaved || table.headerDirty) {
+          failed = { refused: "not-saved", judged: false };
+          return;
+        }
+        // Judged again at the put: the table, the generation and the claimant's seat are as the claim found them.
+        const skip = (refused: Refusal): void => {
+          failed = { refused, judged: true };
+        };
+        if (this.tableOf(slot) !== table || !table.hasHeader || table.ended) return skip("out-of-order");
+        if (table.gid !== judged.gid || table.epoch !== judged.epoch || table.commands.length !== judged.count) {
+          return skip("stale-log");
+        }
+        if ((lobby.hosting?.[slot]?.gen ?? 0) !== judged.gen) return skip("claimed");
+        const claimant = this.participants.get(claimantId);
+        if (!claimant || claimant.role === "host" || claimant.watchOnly || !this.sockets.has(claimantId)) {
+          return skip("not-eligible");
+        }
+        if (lobby.seats.find((s) => s.id === seat)?.holder !== claimantId) return skip("not-eligible");
+        if (!this.claimSeatsOf(lobby, claimantId, slot).includes(seat)) return skip("not-eligible");
+        if (!this.sameBuild(claimant.build, lobby.settings)) return skip("build-mismatch");
+        // The campaign copy the claimant approved is still the room's (a newer one stored meanwhile voids the approval). Not a
+        // verdict on the claimant, so the offer stays and the fence comes down.
+        if (this.campaignDiffers(lobby, claim.campaign)) {
+          failed = { refused: "campaign-changed", judged: false };
+          return;
+        }
+        // The claim's own stamp (gid, epoch, count, sum) against the log the room holds now.
+        const stamped = judgeStamp(claim.stamp, claim.proof, {
+          gid: table.gid,
+          epoch: table.epoch,
+          unverified: table.unverified,
+          count: table.commands.length,
+          checksums: table.checksums,
+        });
+        if (!stamped) return skip("stale-log");
+        // Nothing awaits from here to the put, so none of the above can change before it.
+        const old = this.hostOf(table.id);
+        const priorEpoch = table.epoch;
+        lobby.hosting = withHandOver(lobby.hosting, slot, hash, seat, this.clock() + HOST_REATTACH_MS);
+        // An Epic table's host token lives on its stored table: the new hash goes into the same lobby row (so the same atomic
+        // put), which revokes the old token for `hello`. Only this table's entry changes. The claimant is promoted in place,
+        // as `lobby-set` promotes an assigned table host (its session stays a guest session holding the table token). The
+        // reattach window stays open all the same (section 2.5): a connected claimant that never builds its game would hold
+        // the table for ever, so the window ends only at its `host-ready` (or a real `hello` on the token), and
+        // `advanceVacancy` demotes a claimant that let it run out.
+        const stored = this.epic() ? lobby.tables?.find((t) => t.id === slot) : undefined;
+        if (stored) {
+          stored.hostTokenHash = hash;
+          stored.host = claimantId;
+        }
+        // The bump is exactly one per hand-over, whether or not it cut anything: its point is to void old receipts. The
+        // row carries the new epoch, memory only after the save: a welcome meanwhile still says the old one.
+        const header = { ...this.headerRow(table), e: priorEpoch + 1 };
+        if (!(await this.saveLobby(before, false, { [headerKey(table.id)]: header }))) {
+          failed = { refused: "not-saved", judged: false };
+          return;
+        }
+        table.epoch = priorEpoch + 1;
+        table.adjustedDirty = false;
+        // Committed. The old host keeps its socket and becomes a guest (a session swap on its device, `host-changed`).
+        if (old) this.makeHost(old.id, undefined, false);
+        if (stored) this.makeHost(claimantId, slot, false);
+        committed = true;
+        done = { old, epicStored: stored !== undefined };
+      })();
+    } catch (error) {
+      // A throw before the commit lands: the fence is down (below) and a planned freeze must not outlive the error.
+      if (!committed && planned && !this.handingOver(slot)) {
+        this.committing.delete(table.id);
+        this.thawed(slot);
+      }
+      throw error;
+    } finally {
+      // The fence holds until the old host is demoted: its batch that passed its checks earlier is refused when it
+      // resumes, and the log the new host builds from is the log the room holds.
+      this.committing.delete(table.id);
+    }
+    if (!committed) {
+      // A planned offer's own seat that fails its final judgement ends the offer at once (as `hostClaim` does for a claim it
+      // turns down), which thaws the table; a planned freeze that is over by now thaws it here. Nothing else was frozen.
+      let thawedAlready = false;
+      if (failed?.judged) thawedAlready = await this.dropOffer(lobby, slot, seat, failed.refused, before);
+      if (planned && !thawedAlready && !this.handingOver(slot)) this.thawed(slot);
+      return failed;
+    }
+    return this.announceHandOver(
+      claimantId,
+      seat,
+      slot,
+      table,
+      lobby,
+      token,
+      done!.old,
+      done!.epicStored,
+      claim.stamp.count,
+    );
+  }
+
+  /** What follows a committed hand-over: the token, the old host's last word, and everyone told. */
+  private async announceHandOver(
+    claimantId: string,
+    seat: string,
+    slot: string,
+    table: Table,
+    lobby: LobbyRow,
+    token: string,
+    old: Participant | undefined,
+    epicStored: boolean,
+    claimedCount: number,
+  ): Promise<undefined> {
+    const stored = epicStored;
+    if (old) await this.writeTail(table).catch(() => undefined); // the departing host's last word is stored, as when it leaves
+    const gen = lobby.hosting![slot]!.gen;
+    this.collected.delete(slot);
+    this.sendTo(claimantId, { v: 1, ch: "room", kind: "host-token", slot, gen, token });
+    // An Epic table's token is also the `table-host-token` a table host's session is built from (section 2.11).
+    if (stored) this.sendTo(claimantId, { v: 1, ch: "room", kind: "table-host-token", table: slot, token });
+    this.broadcast({ v: 1, ch: "room", kind: "host-changed", slot, gen, host: claimantId, hostSeat: seat });
+    // Receipts and presentation state of the old generation: proposal results held for seats, id successors, the cursor.
+    this.dropResults(table, 0);
+    this.heldAcceptances.delete(table.id);
+    // Only this table's seats' id successors: another table's reconnects are not part of this hand-over.
+    const here = new Set(lobby.seats.filter((s) => this.seatTable(s) === slot && s.holder).map((s) => s.holder!));
+    for (const [from, to] of [...this.successors]) if (here.has(to) || here.has(from)) this.successors.delete(from);
+    this.clearCursor(table.id);
+    // The epoch carrier (section 2.2): a cut to the current count that every follower already handles. The old host is
+    // left out: it swaps to a guest session and receives the log afresh. A collect-mode winner can hold more than the
+    // room recovered (`judgeStamp` lets a longer proven log through on an unverified tail): the carrier then carries a
+    // `floor` (the room's own count), and a client that knows it treats it as epoch-only, so every follower holding at
+    // least the floor keeps its whole log until the winner has installed and published its own. If that import fails,
+    // the followers still hold what the room lost and a later takeover can recover it. A follower below the floor
+    // ignores the carrier (its epoch follows the winner's first publish).
+    this.sendGame(
+      table.id,
+      {
+        v: 1,
+        ch: "game",
+        kind: "rewind",
+        table: table.id,
+        to: Math.max(table.commands.length, claimedCount),
+        epoch: table.epoch,
+        // What the room itself holds: a follower with at least that much keeps its own longer prefix and takes the epoch.
+        ...(claimedCount > table.commands.length ? { floor: table.commands.length } : {}),
+      },
+      old?.id,
+    );
+    this.broadcastTable(table);
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
+    this.broadcastHostState(lobby, slot);
+    await this.touchHost().catch(() => undefined);
+    return undefined;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // The Epic organizer's slot (P14, docs/host-migration.md 2.11, owner answer 3A): a planned hand-off only.
+
+  /** The relay count of the planned hand-off's coordinator record (memory only). */
+  private readonly logHandoff = new LogHandoffTally();
+  /** Who the tally's parts were relayed to (participant and seat): a part for anyone else starts the count over. */
+  private logHandoffTo: { participant: string; seat: string } | undefined;
+
+  /** Whether the relayed record is complete for this claimant on this seat (the tally is bound to its recipient). */
+  private logHandoffComplete(gen: number, participant: string, seat: string): boolean {
+    const to = this.logHandoffTo;
+    return to !== undefined && to.participant === participant && to.seat === seat && this.logHandoff.complete(gen);
+  }
+
+  /** An Epic game is running: at least one table has a started, unfinished game. The pod has something to pause. */
+  private podLive(): boolean {
+    if (!this.epic()) return false;
+    for (const table of this.tables.values()) if (table.hasHeader && !table.ended) return true;
+    return false;
+  }
+
+  /** A planned hand-off of the organizer slot is open: the pod's traffic is frozen until it commits, ends or expires. */
+  private organizerHandingOver(): boolean {
+    return (
+      this.limits.hostMigration === true &&
+      (this.organizerCommitting || isHandingOver(this.lobby?.hosting?.[ORGANIZER_SLOT], this.clock()))
+    );
+  }
+
+  /** The organizer hand-off is committing (set before its first await, so the pod cannot move under its checks). */
+  private organizerCommitting = false;
+
+  /** The `host-offer` of the organizer slot: there is no table log to catch up to, only the record the old organizer sends. */
+  private organizerOfferMessage(row: HostSlot): ServerMessage {
+    return {
+      v: 1,
+      ch: "room",
+      kind: "host-offer",
+      slot: ORGANIZER_SLOT,
+      gen: row.gen,
+      count: 0,
+      epoch: 0,
+      gid: "@pod",
+    };
+  }
+
+  /**
+   * `host-handoff` for `@organizer` (host only): saves an open offer for the named seat. From that save until the offer is
+   * claimed, declined or expires, the tables' pod events are refused `handing-over` (they stay in their outboxes), so the
+   * record the organizer sends is the whole of what its coordinator holds. The offer is one lobby write.
+   */
+  private async organizerHandoff(
+    socket: RoomSocket,
+    current: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-handoff" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    if (!this.epic() || !this.podLive()) return this.refuse(socket, "out-of-order");
+    const now = this.clock();
+    if (openOffer(lobby.hosting?.[ORGANIZER_SLOT], now)) return this.refuse(socket, "handing-over");
+    // A record that cannot be relayed inside one offer is refused now, before the pod freezes for it.
+    if (message.parts !== undefined && message.parts > MAX_LOG_HANDOFF_PARTS) return this.refuse(socket, "too-large");
+    const seat = lobby.seats.find((s) => s.id === message.to);
+    if (!seat) return this.refuse(socket, "no-such-seat");
+    const holder = seat.holder ? this.participants.get(seat.holder) : undefined;
+    const facts = this.seatFacts(lobby).find((f) => f.id === seat.id);
+    // A table host may take the role too; the organizer's own seats are not candidates.
+    if (!holder || holder.id === current.id || !facts || !organizerEligible(facts)) {
+      return this.refuse(socket, "not-eligible");
+    }
+    if (!this.sameBuild(holder.build, lobby.settings)) return this.refuse(socket, "build-mismatch");
+    const held = lobby.seats.find((s) => s.holder === current.id);
+    lobby.hosting = withOffer(
+      lobby.hosting,
+      ORGANIZER_SLOT,
+      { seat: seat.id, until: now + HOST_OFFER_MS, planned: true },
+      held?.id,
+    );
+    this.logHandoff.clear();
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.sendTo(holder.id, this.organizerOfferMessage(lobby.hosting[ORGANIZER_SLOT]!));
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+  }
+
+  /** `host-decline` for `@organizer`: the offered seat will not take the role; the offer ends and the pod thaws. */
+  private async organizerDecline(
+    socket: RoomSocket,
+    who: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-decline" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    const row = lobby.hosting?.[ORGANIZER_SLOT];
+    if ((row?.gen ?? 0) !== message.gen) return this.refuse(socket, "claimed");
+    const offer = openOffer(row, this.clock());
+    const own = lobby.seats.filter((s) => s.holder === who.id).map((s) => s.id);
+    if (!offer || !own.includes(offer.seat)) return this.refuse(socket, "not-eligible");
+    lobby.hosting = withoutOffer(lobby.hosting, ORGANIZER_SLOT);
+    if (!(await this.saveLobby(before, false))) return this.refuse(socket, "not-saved");
+    this.logHandoff.clear();
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+  }
+
+  /** A planned hand-off whose offer ran out: it ends, the pod thaws (the tables re-send what was refused). */
+  private async expireOrganizerOffer(lobby: LobbyRow): Promise<void> {
+    const row = lobby.hosting?.[ORGANIZER_SLOT];
+    if (!row?.offer || row.offer.until > this.clock()) return;
+    const before = this.lobbyBefore(lobby);
+    lobby.hosting = withoutOffer(lobby.hosting, ORGANIZER_SLOT);
+    if (!(await this.saveLobby(before, false))) return;
+    this.logHandoff.clear();
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+  }
+
+  /**
+   * The successor of a planned organizer hand-off never said hello inside its window (section 2.11, answer 3A). The role
+   * goes back to the old organizer when its socket is still here: it gets a fresh token (the successor's is revoked by the
+   * hash change, as the first one was), its own table back, and a bumped `gen`, in one lobby put. When it is gone too the
+   * pod stays paused: the window just ends, and the successor's token still opens the slot should it come later.
+   */
+  private async expireOrganizerReattach(lobby: LobbyRow): Promise<void> {
+    const row = lobby.hosting?.[ORGANIZER_SLOT];
+    if (!this.epic() || !row || row.reattachUntil === undefined || row.reattachUntil > this.clock()) return;
+    const before = this.lobbyBefore(lobby);
+    const prior = row.prior;
+    const old = prior ? this.participants.get(prior.id) : undefined;
+    const arrived = this.organizerOf();
+    if (!prior || !old || !this.sockets.has(old.id) || arrived || this.isOrganizer(old)) {
+      // Nobody to give it back to (or the successor is here after all): the window ends; the pod waits (or flows).
+      const next = withHostPresent(lobby.hosting, ORGANIZER_SLOT);
+      if (next !== lobby.hosting) lobby.hosting = next!;
+      if (!(await this.saveLobby(before, false))) return;
+      this.broadcastHostState(lobby, ORGANIZER_SLOT);
+      return;
+    }
+    const token = newSeatToken();
+    const hash = await sha256Hex(token);
+    const claimantId = lobby.seats.find((s) => s.id === row.hostSeat)?.holder;
+    const claimant = claimantId !== undefined ? this.participants.get(claimantId) : undefined;
+    const broughtStored = prior.brought !== undefined ? lobby.tables?.find((t) => t.id === prior.brought) : undefined;
+    const keptStored = prior.table !== undefined ? lobby.tables?.find((t) => t.id === prior.table) : undefined;
+    const broughtToken = broughtStored && claimant ? newSeatToken() : undefined;
+    const broughtHash = broughtToken !== undefined ? await sha256Hex(broughtToken) : undefined;
+    // Nothing awaits from here to the save, so the roster cannot change under the checks above.
+    if (this.organizerOf() || !this.participants.has(old.id)) return;
+    const { prior: _p, reattachUntil: _r, vacantAt: _v, offer: _o, ...rest } = row;
+    lobby.hosting = {
+      ...lobby.hosting,
+      [ORGANIZER_SLOT]: {
+        ...rest,
+        gen: row.gen + 1,
+        tokenHash: hash,
+        ...(prior.seat === undefined ? {} : { hostSeat: prior.seat }),
+      },
+    };
+    // The tables go back as they were: the old organizer's own table is the organizer's again, and the table the
+    // successor brought along is a table with its own host (the successor's) once more.
+    if (keptStored) {
+      delete keptStored.hostTokenHash;
+      delete keptStored.host;
+      lobby.organizerTable = keptStored.id;
+    } else delete lobby.organizerTable;
+    if (broughtStored && broughtHash !== undefined && claimant) {
+      broughtStored.hostTokenHash = broughtHash;
+      broughtStored.host = claimant.id;
+    }
+    if (!(await this.saveLobby(before, false))) return;
+    this.makeHost(old.id, keptStored?.id, true);
+    const gen = lobby.hosting[ORGANIZER_SLOT]!.gen;
+    this.sendTo(old.id, { v: 1, ch: "room", kind: "host-token", slot: ORGANIZER_SLOT, gen, token });
+    if (broughtStored && broughtToken !== undefined && claimant) {
+      this.sendTo(claimant.id, {
+        v: 1,
+        ch: "room",
+        kind: "table-host-token",
+        table: broughtStored.id,
+        token: broughtToken,
+      });
+    }
+    this.broadcast({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: ORGANIZER_SLOT,
+      gen,
+      host: old.id,
+      ...(prior.seat === undefined ? {} : { hostSeat: prior.seat }),
+    });
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+  }
+
+  /**
+   * `host-claim` for `@organizer`: accepted only on the open planned offer, from the seat it names, after the whole
+   * coordinator record was relayed to it. An unplanned loss has no offer, so a claim is refused (`host-present` while the
+   * organizer is connected, else `not-eligible`): the pod waits for the organizer. The table's stamp and the lobby's mods
+   * do not apply to this slot (the coordinator is a pure reducer and the room holds no pod log), so they are not judged.
+   */
+  private async organizerClaim(
+    socket: RoomSocket,
+    claimant: Participant,
+    lobby: LobbyRow,
+    message: Extract<ClientMessage, { kind: "host-claim" }>,
+    before: LobbySnapshot,
+  ): Promise<void> {
+    if (!this.epic() || !this.podLive()) return this.refuse(socket, "out-of-order");
+    // The alarm may not have fired yet: an offer past its deadline ends before the claim is judged.
+    await this.expireOrganizerOffer(lobby);
+    before = this.lobbyBefore(lobby);
+    const row = lobby.hosting?.[ORGANIZER_SLOT];
+    if ((row?.gen ?? 0) !== message.gen) return this.refuse(socket, "claimed");
+    const now = this.clock();
+    const offer = openOffer(row, now);
+    const old = this.organizerOf();
+    if (!offer?.planned) return this.refuse(socket, old ? "host-present" : "not-eligible");
+    const seat = lobby.seats.find((s) => s.id === offer.seat && s.holder === claimant.id);
+    // The seat must still be one the organizer role could go to (connected, not left, not a watcher), as at the hand-off.
+    const facts = seat ? this.seatFacts(lobby).find((f) => f.id === seat.id) : undefined;
+    if (!seat || !facts || !organizerEligible(facts) || claimant.watchOnly || claimant.organizer) {
+      return this.refuse(socket, "not-eligible");
+    }
+    const turnDown = async (reason: Refusal): Promise<void> => {
+      // A claim the room cannot honour ends the offer, so the freeze does not wait out its deadline.
+      lobby.hosting = withoutOffer(lobby.hosting, ORGANIZER_SLOT);
+      if (await this.saveLobby(before, false)) {
+        this.logHandoff.clear();
+        this.broadcastHostState(lobby, ORGANIZER_SLOT);
+      }
+      this.refuse(socket, reason);
+    };
+    if (!this.sameBuild(claimant.build, lobby.settings)) return turnDown("build-mismatch");
+    // The old organizer left mid-way (its coordinator is gone with it): nothing can be committed.
+    if (!old) return turnDown("not-eligible");
+    // The claimant says it holds the record; the room checks it was sent all of it.
+    if (!this.logHandoffComplete(row!.gen, claimant.id, seat.id)) return this.refuse(socket, "out-of-order");
+    const refused = await this.commitOrganizerHandOver(claimant, seat.id, old, lobby, before);
+    if (refused) this.refuse(socket, refused);
+  }
+
+  /**
+   * The commit of an organizer hand-off, one atomic lobby put: the new token's hash and a bumped `gen`, and the tables'
+   * hosts. The table the old organizer hosted stays with it (it gets a table token of its own, as an assigned table host);
+   * a claimant that hosted a table brings it along as the organizer's own table. The old organizer is demoted in place.
+   * Nothing goes out before the put lands; on failure memory is as it was.
+   */
+  private async commitOrganizerHandOver(
+    claimant: Participant,
+    seat: string,
+    old: Participant,
+    lobby: LobbyRow,
+    before: LobbySnapshot,
+  ): Promise<Refusal | undefined> {
+    this.organizerCommitting = true;
+    try {
+      return await this.commitOrganizerFenced(claimant, seat, old, lobby, before);
+    } finally {
+      this.organizerCommitting = false;
+    }
+  }
+
+  /** The organizer commit proper, under the pod's fence (`organizerCommitting`) set before its first await. */
+  private async commitOrganizerFenced(
+    claimant: Participant,
+    seat: string,
+    old: Participant,
+    lobby: LobbyRow,
+    before: LobbySnapshot,
+  ): Promise<Refusal | undefined> {
+    const token = newSeatToken();
+    const hash = await sha256Hex(token);
+    const oldTableToken = lobby.organizerTable !== undefined ? newSeatToken() : undefined;
+    const oldTableHash = oldTableToken !== undefined ? await sha256Hex(oldTableToken) : undefined;
+    // Nothing awaits from here to the save, so the roster cannot change under the checks above.
+    if (this.organizerOf()?.id !== old.id || !this.participants.has(claimant.id)) return "not-eligible";
+    // Final validation at commit: the seat is still the claimant's and eligible, and the record went to this claimant.
+    const seatRow = lobby.seats.find((s) => s.id === seat);
+    const seatFact = this.seatFacts(lobby).find((f) => f.id === seat);
+    if (seatRow?.holder !== claimant.id || !seatFact || !organizerEligible(seatFact)) return "not-eligible";
+    const now = this.clock();
+    const offered = openOffer(lobby.hosting?.[ORGANIZER_SLOT], now);
+    if (!offered?.planned || offered.seat !== seat) return "not-eligible";
+    if (!this.logHandoffComplete(lobby.hosting![ORGANIZER_SLOT]!.gen, claimant.id, seat)) return "out-of-order";
+    const oldTable = lobby.organizerTable;
+    const brought = claimant.role === "host" ? claimant.table : undefined;
+    const oldSeat = lobby.hosting?.[ORGANIZER_SLOT]?.hostSeat;
+    // What the old organizer held is kept in the row, so a successor that never arrives can be undone (`resumeOrganizer`).
+    lobby.hosting = withHandOver(lobby.hosting, ORGANIZER_SLOT, hash, seat, now + HOST_REATTACH_MS, {
+      id: old.id,
+      ...(oldSeat === undefined ? {} : { seat: oldSeat }),
+      ...(oldTable === undefined ? {} : { table: oldTable }),
+      ...(brought === undefined ? {} : { brought }),
+    });
+    const oldStored = oldTable !== undefined ? lobby.tables?.find((t) => t.id === oldTable) : undefined;
+    delete lobby.organizerTable;
+    if (oldStored && oldTableHash !== undefined) {
+      oldStored.hostTokenHash = oldTableHash;
+      oldStored.host = old.id;
+    }
+    const broughtStored = brought !== undefined ? lobby.tables?.find((t) => t.id === brought) : undefined;
+    if (broughtStored) {
+      delete broughtStored.hostTokenHash;
+      delete broughtStored.host;
+      lobby.organizerTable = broughtStored.id;
+    }
+    if (!(await this.saveLobby(before, false))) return "not-saved";
+    // Committed. The old organizer keeps its socket: a guest again, or (it hosted a table) that table's host.
+    this.makeHost(old.id, oldStored ? oldStored.id : undefined, false);
+    this.logHandoff.clear();
+    const gen = lobby.hosting[ORGANIZER_SLOT]!.gen;
+    this.sendTo(claimant.id, { v: 1, ch: "room", kind: "host-token", slot: ORGANIZER_SLOT, gen, token });
+    if (oldStored && oldTableToken !== undefined) {
+      this.sendTo(old.id, { v: 1, ch: "room", kind: "table-host-token", table: oldStored.id, token: oldTableToken });
+    }
+    this.broadcast({
+      v: 1,
+      ch: "room",
+      kind: "host-changed",
+      slot: ORGANIZER_SLOT,
+      gen,
+      host: claimant.id,
+      hostSeat: seat,
+    });
+    this.broadcastLobby(lobby);
+    this.broadcastRoster();
+    this.broadcastHostState(lobby, ORGANIZER_SLOT);
+    await this.touchHost().catch(() => undefined);
+    return undefined;
+  }
+
+  /**
+   * Sends a socket the `host-state` of every slot that has a row (a woken room's state survives in the lobby), and any
+   * offer still open for the participant: an offer sent to a socket that dropped is not lost with it.
+   */
+  private sendHostStates(socket: RoomSocket, lobby: LobbyRow, you?: Participant): void {
+    if (!this.limits.hostMigration) return;
+    const now = this.clock();
+    for (const [slot, row] of Object.entries(lobby.hosting ?? {})) {
+      if (slot === ORGANIZER_SLOT) continue;
+      this.sendSocket(socket, this.hostStateMessage(lobby, slot));
+      const offer = openOffer(row, now);
+      const table = this.tableOf(slot);
+      if (!offer || !you || !table?.hasHeader || table.ended) continue;
+      const own = this.claimSeatsOf(lobby, you.id, slot);
+      const tried = (row.tried ?? []).map((t) => t.seat);
+      const addressed = offer.collect ? own.some((id) => !tried.includes(id)) : own.includes(offer.seat);
+      if (addressed) this.sendSocket(socket, this.offerMessage(slot, row, table));
+    }
+    // The organizer slot (Epic): said when it has a row, or when the pod is paused (a lost organizer).
+    if (this.epic()) {
+      const row = lobby.hosting?.[ORGANIZER_SLOT];
+      const message = this.hostStateMessage(lobby, ORGANIZER_SLOT);
+      if (row !== undefined || (message.kind === "host-state" && message.state !== "present")) {
+        this.sendSocket(socket, message);
+      }
+      const offer = openOffer(row, now);
+      if (offer && you && lobby.seats.some((s) => s.id === offer.seat && s.holder === you.id)) {
+        this.sendSocket(socket, this.organizerOfferMessage(row!));
+        // The successor is back mid-transfer: what it held is gone with its old socket, so the organizer is told again
+        // (the same `host-state`) and sends the whole record once more; the tally starts over with it.
+        if (offer.planned) {
+          this.logHandoff.clear();
+          const organizer = this.organizerOf();
+          if (organizer && organizer.id !== you.id) this.sendTo(organizer.id, message);
+        }
+      }
+    }
+  }
+
+  /** The `host-offer` a slot's open offer sends: what the candidate has to catch up to. */
+  private offerMessage(slot: string, row: HostSlot, table: Table): ServerMessage {
+    const count = table.commands.length;
+    return {
+      v: 1,
+      ch: "room",
+      kind: "host-offer",
+      slot,
+      gen: row.gen,
+      count,
+      epoch: table.epoch,
+      gid: table.gid!,
+      ...(row.offer?.collect
+        ? { collect: true as const, room: { count, checkpoint: lastCheckpointOf(table.checksums, count) } }
+        : {}),
+    };
+  }
+
+  /** Claims gathered in collect mode, per slot: memory only (a wake loses them and the take-over opens instead). */
+  private readonly collected = new Map<
+    string,
+    {
+      participant: string;
+      seat: string;
+      gid: string;
+      epoch: number;
+      count: number;
+      sum: string;
+      proof?: { at: number; sum: string };
+      campaign?: { runId: string; rev: number };
+    }[]
+  >();
+
+  /** When the room's alarm next has hosting work (an offer's deadline, the reattach window, the grace). */
+  private hostingDue(): number | undefined {
+    if (!this.limits.hostMigration) return undefined;
+    const now = this.clock();
+    let earliest: number | undefined;
+    // The earliest deadline across the table slots (one in a standard room, one per table in an Epic one).
+    for (const slot of this.hostedSlots()) {
+      const table = this.tableOf(slot)!;
+      if (!table.hasHeader || table.ended) continue;
+      let row = this.lobby?.hosting?.[slot];
+      // A connected host overrides a stale `vacantAt` (it is not cleared when the host returns): no grace to wait out.
+      if (row?.vacantAt !== undefined && this.hostOf(slot)) {
+        const { vacantAt: _stale, ...rest } = row;
+        row = rest;
+      }
+      const due = hostingDueAt(row, now);
+      // A deadline already past that could not be acted on is retried in a second, not in a loop.
+      const at = due === undefined ? undefined : due <= now ? now + 1000 : due;
+      if (at !== undefined && (earliest === undefined || at < earliest)) earliest = at;
+    }
+    // A vacancy or tail whose write failed is retried on its back-off.
+    for (const owed of this.hostingOwed.values()) {
+      const at = Math.max(owed.nextAt, now);
+      if (earliest === undefined || at < earliest) earliest = at;
+    }
+    // The organizer's planned offer ends on the alarm too (it has no table, so no slot above).
+    const organizerRow = this.lobby?.hosting?.[ORGANIZER_SLOT];
+    // ... and so does the successor's reattach window (the old organizer gets the role back when it runs out unused).
+    for (const due of [organizerRow?.offer?.until, organizerRow?.reattachUntil]) {
+      if (due === undefined) continue;
+      const at = due <= now ? now + 1000 : due;
+      if (earliest === undefined || at < earliest) earliest = at;
+    }
+    return earliest;
+  }
+
+  /** The table slots that have a hosting row (a table's slot is its id), skipping the organizer's own table (P14). */
+  private hostedSlots(): string[] {
+    const rows = this.lobby?.hosting;
+    if (!rows) return [];
+    return Object.keys(rows).filter(
+      (slot) => this.tables.has(slot) && !(this.epic() && this.lobby?.organizerTable === slot),
+    );
+  }
+
+  /** Sets the room's alarm to `at`, or sooner when hosting needs it (the idle and end alarms keep working). */
+  private async setRoomAlarm(at: number): Promise<void> {
+    const due = this.hostingDue();
+    const set = due === undefined ? at : Math.min(at, due);
+    await this.storage.setAlarm(set);
+    this.alarmAt = set;
+  }
+
+  /** The alarm time this object last set (memory only): a lobby save that does not pull the deadline in skips the read. */
+  private alarmAt: number | undefined;
+
+  /** Pulls the alarm in to the next hosting deadline when it is sooner than the one set; never pushes it out. */
+  private async armHosting(): Promise<void> {
+    const due = this.hostingDue();
+    if (due === undefined) return;
+    if (this.alarmAt !== undefined && this.alarmAt <= due) return;
+    const set = await this.storage.getAlarm();
+    if (set === null || set > due) {
+      await this.storage.setAlarm(due);
+      this.alarmAt = due;
+    } else this.alarmAt = set;
+  }
+
+  /**
+   * Hosting writes a departed host left undone, by slot (memory only): its vacancy (with the time it left, so the grace is
+   * counted from then) and/or its tail. The alarm retries them with a back-off (1 s doubling to 60 s) until they land, the
+   * host is back, or the table ends. A wake loses them; `adoptVacancies` rebuilds the vacancy.
+   */
+  private readonly hostingOwed = new Map<string, HostingOwed>();
+
+  /** The host's socket closed on a live game: the slot is vacant from now, and the alarm waits out the grace. */
+  private async markVacant(slot: string, departed?: string, tailFailed = false): Promise<void> {
+    if (!this.limits.hostMigration || !this.tables.has(slot)) return;
+    await this.settleOwed(slot, {
+      vacancy: { ...(departed === undefined ? {} : { departed }), at: this.clock() },
+      ...(tailFailed ? { tail: true } : {}),
+      tries: 0,
+      nextAt: 0,
+    });
+  }
+
+  /**
+   * Stores what is owed for a slot: the tail (when its write failed) and the vacancy row. Whatever fails stays owed with a
+   * later retry time and the alarm is pulled in, so the take-over cannot be lost to one failed write.
+   */
+  private async settleOwed(slot: string, owed: HostingOwed): Promise<void> {
+    // Owed only once a write has failed: a save that lands must not see its own alarm pulled in for a retry.
+    this.hostingOwed.delete(slot);
+    const table = this.tableOf(slot);
+    // A host back (or a game over) ends the debt: its own batches rewrite the tail, and there is no vacancy to mark.
+    if (!table || table.ended || this.hostOf(slot)) return;
+    if (owed.tail) {
+      // The room memory still holds the whole log, so nothing is unverified: the tail is only written again.
+      try {
+        await this.writeTail(table);
+        delete owed.tail;
+      } catch {
+        // Still owed.
+      }
+    }
+    if (owed.vacancy) {
+      const vacancy = owed.vacancy;
+      try {
+        await this.lobbyLock(async () => {
+          const lobby = await this.loadLobby();
+          if (!lobby || !table.hasHeader || table.ended || this.hostOf(slot)) {
+            delete owed.vacancy;
+            return;
+          }
+          // The organizer's own table follows the organizer slot (P14), not a table take-over.
+          if (this.epic() && lobby.organizerTable === slot) {
+            delete owed.vacancy;
+            return;
+          }
+          // A `vacantAt` already there is stale (the host came back and it was left): the new drop overwrites it.
+          const before = this.lobbyBefore(lobby);
+          lobby.hosting = withVacant(lobby.hosting, slot, vacancy.at);
+          // The seat the departing host held (a Competitive teammate is offered first, and the host's own seat is never offered).
+          const left = lobby.hosting[slot]!;
+          const held =
+            vacancy.departed === undefined
+              ? undefined
+              : lobby.seats.find((s) => s.holder === vacancy.departed && this.seatTable(s) === slot);
+          if (left.hostSeat === undefined && held)
+            lobby.hosting = { ...lobby.hosting, [slot]: { ...left, hostSeat: held.id } };
+          if (await this.saveLobby(before, false)) {
+            delete owed.vacancy;
+            this.broadcastHostState(lobby, slot);
+          }
+        });
+      } catch {
+        // Owed still: the alarm retries.
+      }
+    }
+    if (owed.vacancy || owed.tail) {
+      owed.tries += 1;
+      owed.nextAt = this.clock() + Math.min(1000 * 2 ** (owed.tries - 1), 60_000);
+      this.hostingOwed.set(slot, owed);
+      await this.armHosting().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Once per lifetime, at the first lobby load: a live table with no host and nothing recorded about it (the host left while
+   * both its tail and the vacancy write failed, and the room was evicted before the retry) is vacant from the wake: the old
+   * host back inside the grace resumes, else the offers begin.
+   */
+  private async adoptVacancies(lobby: LobbyRow): Promise<boolean> {
+    let adopted = false;
+    for (const [slot, table] of this.tables) {
+      if (this.epic() && lobby.organizerTable === slot) continue;
+      const row = lobby.hosting?.[slot];
+      if (row?.vacantAt !== undefined || row?.offer || row?.reattachUntil !== undefined) continue;
+      await this.ensureLoaded(table);
+      if (!table.hasHeader || table.ended || this.hostOf(slot)) continue;
+      lobby.hosting = { ...lobby.hosting, [slot]: { gen: 0, ...row, vacantAt: this.bornAt } };
+      adopted = true;
+    }
+    return adopted;
+  }
+
+  /** A host connected on the slot's token (the old one back inside the grace, or the new one after a hand-over). */
+  private async hostArrived(lobby: LobbyRow, slot: string): Promise<void> {
+    const next = withHostPresent(lobby.hosting, slot);
+    if (next === lobby.hosting) {
+      // Only a stale `vacantAt` is left in the row (no write): everyone is still told the host is present.
+      if (lobby.hosting?.[slot]?.vacantAt !== undefined || (slot === ORGANIZER_SLOT && this.podLive())) {
+        this.broadcastHostState(lobby, slot);
+      }
+      return;
+    }
+    const before = this.lobbyBefore(lobby);
+    lobby.hosting = next!;
+    this.collected.delete(slot);
+    if (await this.saveLobby(before, false)) this.broadcastHostState(lobby, slot);
+  }
+
+  /**
+   * Moves a slot's vacancy along (sections 2.5 and 2.6), as far as the clock allows. Runs in a lobby turn, from the alarm
+   * and before a claim is judged (the alarm may lag). A planned offer that ran out ends (`host-state`, `thawed`); a
+   * returned host clears the vacancy; a vacancy offer that ran out or was refused is recorded in `tried` and the next
+   * successor gets one; a reattach window that ran out makes the slot vacant again; and once the grace is over the offers
+   * start: one seat at a time down the successor order, or every eligible seat in collect mode when the room's tail is
+   * unverified. With nobody left to offer, nothing changes: the take-over stays open to any eligible seat.
+   */
+  private async advanceVacancy(lobby: LobbyRow, slot: string, quiet?: string): Promise<void> {
+    if (!this.limits.hostMigration || !this.tables.has(slot)) return;
+    if (this.epic() && lobby.organizerTable === slot) return; // P14
+    const table = this.tableOf(slot);
+    if (!table) return;
+    for (let step = 0; step < 12; step++) {
+      const row = lobby.hosting?.[slot];
+      if (!row) return;
+      await this.ensureLoaded(table);
+      if (!table.hasHeader || table.ended) return;
+      const now = this.clock();
+      const before = this.lobbyBefore(lobby);
+      const offer = row.offer;
+      const expired = offer !== undefined && offer.until <= now;
+      const settle = async (next: Hosting): Promise<boolean> => {
+        lobby.hosting = next;
+        if (!(await this.saveLobby(before, false))) return false;
+        this.broadcastHostState(lobby, slot);
+        return true;
+      };
+      if (expired && offer.planned) {
+        if (!(await settle(withoutOffer(lobby.hosting, slot)))) return;
+        this.thawed(slot);
+        continue;
+      }
+      const connected = this.hostOf(slot);
+      if (
+        this.epic() &&
+        row.reattachUntil !== undefined &&
+        connected !== undefined &&
+        connected.id === lobby.tables?.find((t) => t.id === slot)?.host
+      ) {
+        // A claimant promoted in place is connected but not hosting until it says so (`host-ready`, or a `hello`).
+        if (row.reattachUntil > now) return;
+        if (!(await this.releaseClaimant(lobby, slot, before, "no-show"))) return;
+        continue;
+      }
+      if (this.hostOf(slot)) {
+        const next = withHostPresent(lobby.hosting, slot);
+        if (next === lobby.hosting) return;
+        this.collected.delete(slot);
+        await settle(next!);
+        return;
+      }
+      if (expired) {
+        if (offer.collect) {
+          if (await this.resolveCollect(lobby, slot, table)) return;
+          continue;
+        }
+        if (!(await settle(withTried(withoutOffer(lobby.hosting, slot), slot, { seat: offer.seat, why: "timeout" })))) {
+          return;
+        }
+        continue;
+      }
+      if (row.reattachUntil !== undefined && row.reattachUntil <= now) {
+        // The new host never said hello: vacant again (a new grace), and its seat is marked.
+        let next = withVacant(lobby.hosting, slot, now);
+        if (row.hostSeat !== undefined) next = withTried(next, slot, { seat: row.hostSeat, why: "no-show" });
+        if (!(await settle(next))) return;
+        continue;
+      }
+      if (offer || row.reattachUntil !== undefined) return;
+      if (row.vacantAt === undefined || now < row.vacantAt + HOST_GRACE_MS) return;
+      const facts = this.seatFacts(lobby);
+      const collect = table.unverified;
+      const candidates = collect ? claimableSeats(row, slot, facts) : successorsOf(row, slot, facts);
+      const first = candidates[0];
+      if (first === undefined) return;
+      const made = collect
+        ? vacancyOffer(COLLECT_SEAT, now, HOST_COLLECT_MS, true)
+        : vacancyOffer(first, now, HOST_OFFER_MS);
+      this.collected.delete(slot);
+      if (!(await settle(withOffer(lobby.hosting, slot, made)))) return;
+      const message = this.offerMessage(slot, lobby.hosting![slot]!, table);
+      // One offer per device: a holder of several candidate seats is asked once.
+      const asked = new Set<string>();
+      for (const id of collect ? candidates : [first]) {
+        const holder = lobby.seats.find((seat) => seat.id === id)?.holder;
+        if (holder && holder !== quiet && !asked.has(holder)) {
+          asked.add(holder);
+          this.sendTo(holder, message);
+        }
+      }
+      return;
+    }
+  }
+
+  /**
+   * The collect window ended (section 2.6 point 5): rank the claims the room can prove, longest log first, then the
+   * successor order, and commit the first that saves. True when a host was committed (or the save failed and the lobby is
+   * as it was); false when nobody won and the offer is closed, so the take-over is open.
+   */
+  private async resolveCollect(lobby: LobbyRow, slot: string, table: Table): Promise<boolean> {
+    // The claims stay held until something commits or the offer closes: a failed save is retried by the alarm and ranks
+    // the same claims again.
+    // Judged again now, not as stored: the claimant must still hold that exact seat and the seat must still be eligible
+    // (a seat released or marked left during the window, or a watcher, drops out), as `hostClaim` required when it was made.
+    const claims = (this.collected.get(slot) ?? []).filter((c) => {
+      const claimant = this.participants.get(c.participant);
+      if (!claimant || claimant.role === "host" || claimant.watchOnly) return false;
+      if (!this.sockets.has(c.participant)) return false;
+      if (lobby.seats.find((s) => s.id === c.seat)?.holder !== c.participant) return false;
+      if (!this.claimSeatsOf(lobby, c.participant, slot).includes(c.seat)) return false;
+      if (!this.sameBuild(claimant.build, lobby.settings)) return false;
+      // The claim's own stamp (the gid and epoch it was made against) against the log the room holds now.
+      return (
+        table.gid !== undefined &&
+        judgeStamp({ gid: c.gid, epoch: c.epoch, count: c.count, sum: c.sum }, c.proof, {
+          gid: table.gid,
+          epoch: table.epoch,
+          unverified: table.unverified,
+          count: table.commands.length,
+          checksums: table.checksums,
+        })
+      );
+    });
+    const checkpoint = lastCheckpointOf(table.checksums, table.commands.length);
+    const ranked: RankedClaim[] = rankClaims(
+      claims.map((c) => ({ seat: c.seat, count: c.count, sum: c.sum, ...(c.proof ? { proof: c.proof } : {}) })),
+      offerOrderOf(lobby.hosting?.[slot], slot, this.seatFacts(lobby)),
+      (n) => table.checksums[String(n)],
+      checkpoint,
+    );
+    for (const win of ranked) {
+      const claim = claims.find((c) => c.seat === win.seat);
+      if (!claim) continue;
+      const refused = await this.commitHandOver(
+        claim.participant,
+        claim.seat,
+        slot,
+        table,
+        lobby,
+        this.lobbyBefore(lobby),
+        {
+          stamp: { gid: claim.gid, epoch: claim.epoch, count: claim.count, sum: claim.sum },
+          ...(claim.proof ? { proof: claim.proof } : {}),
+          ...(claim.campaign ? { campaign: claim.campaign } : {}),
+        },
+      );
+      if (!refused) return true;
+      this.sendTo(claim.participant, { v: 1, ch: "room", kind: "refused", reason: refused.refused });
+      // Judged again at the commit and no longer good (a seat released during the hash, a log that moved): the next ranked
+      // claim gets its turn. Not saved: stop here (the storage is failing), keep the claims, and let the retry rank them again.
+      // A claim whose approved campaign copy went stale is out of this round too; it claims again once it has judged the new one.
+      if (refused.judged || refused.refused === "campaign-changed") continue;
+      return true;
+    }
+    // Nobody won: the offer closes, everyone offered is marked, and the take-over is open to any eligible seat.
+    this.collected.delete(slot);
+    const before = this.lobbyBefore(lobby);
+    const row = lobby.hosting?.[slot];
+    let next = withoutOffer(lobby.hosting, slot);
+    for (const id of claimableSeats(row, slot, this.seatFacts(lobby))) {
+      next = withTried(next, slot, { seat: id, why: "no-claim" });
+    }
+    lobby.hosting = next;
+    if (!(await this.saveLobby(before, false))) return true;
+    this.broadcastHostState(lobby, slot);
+    return false;
+  }
+
   private organizerOf(): Participant | undefined {
     for (const p of this.participants.values()) if (this.isOrganizer(p)) return p;
     return undefined;
@@ -904,6 +2411,7 @@ export class GameRoomLogic {
         ...(lobby.organizerTable === undefined ? {} : { organizerTable: lobby.organizerTable }),
         ...(lobby.competitive === undefined ? {} : { competitive: lobby.competitive }),
         ...(lobby.rev === undefined ? {} : { rev: lobby.rev }),
+        ...(lobby.hosting === undefined ? {} : { hosting: cloneHosting(lobby.hosting)! }),
       }),
       requests: new Map(this.requests),
       sealed: this.sealed,
@@ -936,14 +2444,21 @@ export class GameRoomLogic {
    * broadcast) goes out before this returns true. When the put fails the lobby in memory goes back to `before`, so the
    * room never holds a seat or a token hash the stored row lacks, and the caller refuses.
    */
-  private async saveLobby(before: LobbySnapshot, bump = true): Promise<boolean> {
+  private async saveLobby(
+    before: LobbySnapshot,
+    bump = true,
+    /** Rows that must land in the same atomic put as the lobby (a hand-over's table header, with its epoch). */
+    also?: Record<string, unknown>,
+  ): Promise<boolean> {
     const lobby = this.lobby;
     if (!lobby) return false;
     // Under the lobby lock the revision in memory is the stored one, so each save is strictly one higher. A re-attach
     // (`bump` false) stores the new holder id without moving the revision: nothing a start judged has changed.
     if (bump) lobby.rev = (lobby.rev ?? 0) + 1;
     try {
-      await this.storage.put("lobby", lobby);
+      if (also) await this.storage.put({ lobby, ...also });
+      else await this.storage.put("lobby", lobby);
+      if (this.limits.hostMigration) await this.armHosting().catch(() => undefined);
     } catch {
       lobby.settings = before.row.settings;
       lobby.seats = before.row.seats;
@@ -951,7 +2466,7 @@ export class GameRoomLogic {
       // only change after a successful save, so there is nothing to undo there).
       // Competitive: the teams, readiness and reveal state, and the sealed scenarios in memory, go back with them.
       this.sealed = before.sealed;
-      for (const key of ["tables", "pods", "organizerTable", "competitive"] as const) {
+      for (const key of ["tables", "pods", "organizerTable", "competitive", "hosting"] as const) {
         if (before.row[key] === undefined) delete lobby[key];
         else (lobby as unknown as Record<string, unknown>)[key] = before.row[key];
       }
@@ -1059,6 +2574,7 @@ export class GameRoomLogic {
   restore(socket: RoomSocket): void {
     const participant = socket.getParticipant();
     if (!participant) return;
+    this.restoredAny = true;
     this.sockets.set(participant.id, socket);
     this.participants.set(participant.id, participant);
     const have = participant.campaignHave;
@@ -1591,7 +3107,7 @@ export class GameRoomLogic {
     }
     this.sockets.set(participant.id, socket);
     // The room's own record is current (a promotion to table host is not yet on an old attachment's copy).
-    const who = this.participants.get(participant.id)!;
+    let who = this.participants.get(participant.id)!;
     if (message.ch === "room" && message.kind === "latency") return this.latency(who, message.ms);
     // An anonymous watch-link watcher (#1021) only watches: it may change what it follows, and nothing else.
     if (who.watchOnly && !(message.ch === "room" && message.kind === "follow")) {
@@ -1603,6 +3119,15 @@ export class GameRoomLogic {
       const lobby = await this.loadLobby();
       if (lobby) this.broadcastLobby(lobby);
     }
+    // The record is read again after those awaits: a hand-over committed during them may have demoted the sender, and the
+    // host-only paths below (room-close, plan, activity, pod) check its role outside any lobby turn.
+    const fresh = this.participants.get(participant.id);
+    if (!fresh) {
+      this.refuse(socket, "not-allowed");
+      socket.close(1008, "not in the room");
+      return;
+    }
+    who = fresh;
 
     if (message.ch === "room" && message.kind === "room-close") {
       // Only the room's host (the organizer in an Epic room) closes it.
@@ -1611,6 +3136,19 @@ export class GameRoomLogic {
     }
     if (message.ch === "chat") return this.say(socket, who, message.text, message.cid);
     if (message.ch === "pod") return this.pod(socket, who, message);
+    // Succession (#884): the four host-* messages are lobby messages (rate limited, one lobby turn). Without the room's
+    // `hostMigration` flag they are refused as before.
+    if (
+      message.ch === "room" &&
+      !this.limits.hostMigration &&
+      (message.kind === "host-order" ||
+        message.kind === "host-handoff" ||
+        message.kind === "host-claim" ||
+        message.kind === "host-ready" ||
+        message.kind === "host-decline")
+    ) {
+      return this.refuse(socket, "not-allowed");
+    }
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);
@@ -1639,6 +3177,8 @@ export class GameRoomLogic {
     if (who.role !== "host" || who.table !== message.table || !table) {
       return this.refuse(socket, "not-allowed");
     }
+    // The same freeze holds the host's own batches: its late ones are refused, and it resends if the offer ends unclaimed.
+    if (this.frozen(table.id)) return this.refuse(socket, "handing-over");
     // A phase's cursor belongs to the game it was shown in: a new game, a rewound one or a finished one has none.
     if (message.kind === "start" || message.kind === "rewind" || message.kind === "end") {
       this.clearCursor(message.table, participant.id);
@@ -1656,8 +3196,9 @@ export class GameRoomLogic {
     if (isLog && "lobbyRev" in message && message.lobbyRev !== undefined) {
       await this.lobbyLock(async () => {
         // The host may have left while this waited.
-        if (!this.participants.has(who.id)) return;
-        await this.game(socket, who, table, message, true);
+        const current = this.participants.get(who.id);
+        if (!current) return;
+        await this.game(socket, current, table, message, true);
       });
       return;
     }
@@ -1700,6 +3241,8 @@ export class GameRoomLogic {
       ...(ask.ref === undefined ? {} : { ref: ask.ref }),
       ...(ask.gid === undefined ? {} : { gid: ask.gid }),
     });
+    // A planned hand-over's freeze is a normal state, not noise (#884): its refusals never close a socket.
+    if (reason === "handing-over") return;
     if (!HARD_REFUSALS.has(reason)) {
       const now = this.clock();
       const seen = this.softRefusals.get(socket);
@@ -1763,7 +3306,8 @@ export class GameRoomLogic {
     if (socket.getParticipant()) return this.refuse(socket, "bad-message");
     const meta = await this.loadMeta();
     if (!meta) return socket.close(1011, "no such room");
-    const isRoomToken = message.token !== undefined && (await sha256Hex(message.token)) === meta.hostTokenHash;
+    const presentedHash = message.token === undefined ? undefined : await sha256Hex(message.token);
+    let isRoomToken = presentedHash !== undefined && presentedHash === meta.hostTokenHash;
     // A lobby room needs a name from everyone; any other room ignores `hello.name`, as watching always did.
     const lobbyRoom = meta.code !== undefined;
     const given = lobbyRoom ? clip(cleanText(message.name ?? "").replace(/\s+/g, " "), MAX_NAME_LENGTH).trim() : "";
@@ -1788,6 +3332,12 @@ export class GameRoomLogic {
     const device = cleanDevice(message.device);
     const seatHashes = lobbyRoom ? await Promise.all((message.seatTokens ?? []).map(sha256Hex)) : [];
     const lobby = await this.loadLobby();
+    // Host succession (#884): once the root slot has a token of its own (a hand-over minted it), only that one opens it
+    // and the original is revoked. Without `hostMigration` the lobby never has one, and nothing here applies.
+    const hostingRow = this.limits.hostMigration && lobby ? lobby.hosting?.[this.rootSlot()] : undefined;
+    if (hostingRow?.tokenHash !== undefined && presentedHash !== undefined) {
+      isRoomToken = tokenOpensSlot(hostingRow, meta.hostTokenHash, presentedHash);
+    }
     // An Epic table's host token (only a lobby in Epic mode has any): the sender hosts that table, and only that one.
     let tokenTable: string | undefined;
     let tableHashes: string[] = [];
@@ -1801,52 +3351,93 @@ export class GameRoomLogic {
     await this.flushAdjusted();
 
     // A valid host token (the room's, or a table's) is always let in, whatever the room holds, and takes the old host
-    // socket's place.
-    if (isRoomToken) await this.replaceHost(this.organizerOf());
-    else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
-    else if (this.participants.size >= this.limits.maxParticipants && !(await this.holdsSeatToken(lobby, seatHashes))) {
+    // socket's place. The participant is built and inserted in the same step as the replacement, so nothing can slip
+    // between them.
+    let follow: string[] | undefined;
+    let you!: Participant;
+    let full = false;
+    const admit = async (): Promise<void> => {
+      if (isRoomToken) {
+        await this.replaceHost(this.organizerOf());
+        // A hand-over's claimant that hosted a table brings it along: its old table-host connection gives way to the new one.
+        const brought = this.epic() ? lobby?.organizerTable : undefined;
+        if (brought !== undefined) await this.replaceHost(this.hostOf(brought));
+      } else if (tokenTable !== undefined) await this.replaceHost(this.hostOf(tokenTable));
+      else if (
+        this.participants.size >= this.limits.maxParticipants &&
+        !(await this.holdsSeatToken(lobby, seatHashes))
+      ) {
+        full = true;
+        return;
+      }
+      // A replacement header the room could not store yet is retried before the welcome says what each table holds.
+      for (const t of this.tables.values()) await this.repairHeader(t).catch(() => undefined);
+      // Read after the awaits above (a lobby-set may have switched the mode during them), as the hello always did.
+      const epic = this.epic();
+      const hosted = isRoomToken ? (epic ? lobby?.organizerTable : FIRST_TABLE) : tokenTable;
+      if (Array.isArray(message.follow)) {
+        if (message.follow.every((t) => this.tables.has(t))) follow = [...new Set(message.follow)];
+        else this.refuse(socket, "no-such-table");
+      }
+      you = {
+        id: randomId(),
+        role: isRoomToken || tokenTable !== undefined ? "host" : "watcher",
+        ...(hosted !== undefined ? { table: hosted } : {}),
+        ...(isRoomToken && epic ? { organizer: true as const } : {}),
+        ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
+        ...(device ? { device } : {}),
+        ...(follow ? { follow } : {}),
+        ...(anonymousWatcher ? { watchOnly: true as const } : {}),
+      };
+      socket.setParticipant(you);
+      this.sockets.set(you.id, socket);
+      this.participants.set(you.id, you);
+    };
+    if (isRoomToken && this.limits.hostMigration && lobbyRoom) {
+      // Host succession (#884): the hash was judged before the awaits above, and a hand-over may have committed since
+      // (even the first one, when there was no row to see). It is judged again inside a lobby turn, together with the
+      // replacement and the insertion, so a revoked token is never welcomed as host and never closes the new host's
+      // socket; it is let in as a plain participant (and meets the `full` check) instead.
+      await this.lobbyLock(async () => {
+        isRoomToken = tokenOpensSlot(this.lobby?.hosting?.[this.rootSlot()], meta.hostTokenHash, presentedHash!);
+        await admit();
+        // The host is back (inside the grace) or arrived (after a hand-over): the vacancy and the reattach window end.
+        if (isRoomToken && this.lobby && !full)
+          await this.hostArrived(this.lobby, this.rootSlot()).catch(() => undefined);
+      });
+    } else {
+      await admit();
+    }
+    if (full) {
       this.refuse(socket, "full");
       socket.close(1013, "full");
       return;
     }
-
-    // A replacement header the room could not store yet is retried before the welcome says what each table holds.
-    for (const t of this.tables.values()) await this.repairHeader(t).catch(() => undefined);
-
-    const epic = this.epic();
-    const hosted = isRoomToken ? (epic ? lobby?.organizerTable : FIRST_TABLE) : tokenTable;
-    let follow: string[] | undefined;
-    if (Array.isArray(message.follow)) {
-      if (message.follow.every((t) => this.tables.has(t))) follow = [...new Set(message.follow)];
-      else this.refuse(socket, "no-such-table");
-    }
-    const you: Participant = {
-      id: randomId(),
-      role: isRoomToken || tokenTable !== undefined ? "host" : "watcher",
-      ...(hosted !== undefined ? { table: hosted } : {}),
-      ...(isRoomToken && epic ? { organizer: true as const } : {}),
-      ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
-      ...(device ? { device } : {}),
-      ...(follow ? { follow } : {}),
-      ...(anonymousWatcher ? { watchOnly: true as const } : {}),
-    };
-    socket.setParticipant(you);
-    this.sockets.set(you.id, socket);
-    this.participants.set(you.id, you);
-    if (tokenTable !== undefined) {
+    const hostedTable = tokenTable;
+    if (hostedTable !== undefined) {
       // The table was found before the lobby turn: a queued lobby-set may since have replaced the tables or rotated this
       // table's token, so the table and its hash are looked up again inside the turn. A token that no longer opens it,
       // or a host the row cannot record, leaves the joiner no host (two hosts of one table must not exist).
       const refusal = await this.lobbyLock(async (): Promise<Refusal | null> => {
         const current = this.lobby;
-        const stored = current?.tables?.find((t) => t.id === tokenTable);
+        const stored = current?.tables?.find((t) => t.id === hostedTable);
         if (!current || !stored || stored.hostTokenHash === undefined || !tableHashes.includes(stored.hostTokenHash)) {
           return "bad-table-host";
         }
-        if (stored.host === you.id) return null;
+        // Host succession (#884): the table's host is back inside the grace, or arrived after a hand-over, so its vacancy
+        // and reattach window end in the same write that records it.
+        const arrived = this.limits.hostMigration ? withHostPresent(current.hosting, hostedTable) : current.hosting;
+        if (stored.host === you.id && arrived === current.hosting) {
+          if (current.hosting?.[hostedTable]?.vacantAt !== undefined) this.broadcastHostState(current, hostedTable);
+          return null;
+        }
         const before = this.lobbyBefore(current);
         stored.host = you.id;
-        return (await this.saveLobby(before)) ? null : "not-saved";
+        if (arrived) current.hosting = arrived;
+        this.collected.delete(hostedTable);
+        if (!(await this.saveLobby(before))) return "not-saved";
+        if (this.limits.hostMigration) this.broadcastHostState(current, hostedTable);
+        return null;
       });
       if (refusal) {
         this.participants.delete(you.id);
@@ -1867,12 +3458,26 @@ export class GameRoomLogic {
       ch: "room",
       kind: "welcome",
       you,
-      caps: lobbyRoom ? LOBBY_ROOM_CAPS : ROOM_CAPS,
+      caps: lobbyRoom ? (this.limits.hostMigration ? [...LOBBY_ROOM_CAPS, "succession"] : LOBBY_ROOM_CAPS) : ROOM_CAPS,
       participants: this.rosterList(),
       tables: [...this.tables.values()].map((t) => this.info(t)),
     });
     this.broadcastRoster();
     if (lobbyRoom) await this.joinLobby(socket, you, seatHashes);
+    // A co-host who comes back after the grace is offered the slot now, not at someone's claim. The offer saved here
+    // reaches it through `sendHostStates` below, so it is not sent twice.
+    if (lobbyRoom && this.limits.hostMigration && you.role !== "host" && this.hostedSlots().length > 0) {
+      await this.lobbyLock(async () => {
+        const lobby = this.lobby;
+        if (!lobby) return;
+        for (const slot of this.hostedSlots()) {
+          // In an Epic room only the tables this joiner holds a seat at can offer it anything; the others are left alone.
+          if (this.epic() && !lobby.seats.some((s) => s.holder === you.id && this.seatTable(s) === slot)) continue;
+          await this.advanceVacancy(lobby, slot, you.id);
+        }
+      }).catch(() => undefined);
+    }
+    if (lobbyRoom && this.lobby) this.sendHostStates(socket, this.lobby, you);
     this.scheduleListing();
     if (lobbyRoom && this.podState !== undefined) {
       this.sendSocket(socket, { v: 1, ch: "pod", kind: "state", state: this.podState });
@@ -1963,6 +3568,9 @@ export class GameRoomLogic {
     >,
     lockHeld = false,
   ): Promise<void> {
+    // The awaits since the handler's checks (a load, the host stamp) may have let a hand-over commit.
+    const gone = this.hostMayAppend(host, table);
+    if (gone) return this.refuse(socket, gone);
     try {
       await this.gameMessage(socket, host, table, message, lockHeld);
     } finally {
@@ -2201,6 +3809,9 @@ export class GameRoomLogic {
         if (!checksums) return this.refuse(socket, "bad-message");
         if (table.overflow) return this.refuse(socket, "too-large");
         await this.flushLifecycle().catch(() => undefined);
+        // Right before appending: a hand-over that committed during the awaits above has demoted this host.
+        const demoted = this.hostMayAppend(host, table);
+        if (demoted) return this.refuse(socket, demoted);
         if (!table.hasHeader || message.from !== table.commands.length) {
           this.refuse(socket, "out-of-order");
           this.askResend(table.id, table.hasHeader ? table.commands.length : 0);
@@ -2267,58 +3878,103 @@ export class GameRoomLogic {
         }
         const cut = message.to < table.commands.length;
         const keep = Math.floor(message.to / ROOM_CHUNK_COMMANDS);
-        if (cut) await this.dropTail(table);
-        if (keep < table.persisted) {
-          await this.dropChunks(table, keep);
-        }
-        table.commands.length = message.to;
-        // A held result for a command in the cut range (an acceptance a away seat never saw) must not come back and
-        // credit whatever is played at that position next, even if it is byte-identical.
-        this.dropResults(table, message.to);
-        // A flagged rewind latches the game as adjusted. A cut already rewrites the header (new epoch), which carries the
-        // latch; one that cuts nothing writes it best effort, and a failed write still reaches readers in memory (the
-        // next header write, or a flagged end, stores it).
-        if (message.adjusted === true && !table.gameAdjusted) {
-          table.gameAdjusted = true;
-          table.adjustedDirty = true;
-        }
-        if (cut) await this.bumpEpoch(table);
-        else await this.flushAdjusted();
-        for (const key of Object.keys(table.checksums)) if (Number(key) > message.to) delete table.checksums[key];
-        table.bytes = sizeOfAll(table.commands);
-        // An Undo past the end reopens the game: the end alarm is cancelled and the idle one re-armed.
-        // A rewind to the current count reopens too: a resumed host whose game is not over says so that way.
-        const reopened = table.ended;
-        if (reopened) this.reopenInMemory(table);
-        // The room holds the cut log, so watchers are told before any write that may fail.
-        this.sendGame(
-          table.id,
-          {
-            v: 1,
-            ch: "game",
-            kind: "rewind",
-            table: table.id,
-            to: message.to,
-            epoch: table.epoch,
-            ...(message.adjusted === true ? { adjusted: true as const } : {}),
-          },
-          host.id,
-        );
-        this.broadcastTable(table);
-        // What remains of the cut chunk is the new tail: store it, or an evicted room would serve only the frozen chunks.
-        if (reopened) this.lifecycleDirty = true;
-        try {
-          if (cut) await this.writeTail(table);
-        } finally {
-          // Reopening is stored whether or not the tail write landed, so the old end alarm cannot close a resumed room.
-          await this.flushLifecycle();
-        }
-        return;
+        // Authority is judged once, before the first delete, and the rewind then runs to its end as one tracked write: a
+        // hand-over that fences the table meanwhile waits for it (`commitHandOver` awaits `logWrites`) and then finds the log
+        // moved (a stale claim). Refusing half way would leave the deletes in storage while memory keeps the longer log, and
+        // an eviction would then load a truncated one.
+        const gone = this.hostMayAppend(host, table);
+        if (gone) return this.refuse(socket, gone);
+        const running = this.rewindLog(host, table, message, cut, keep);
+        this.trackLogWrite(table.id, running);
+        return running;
       }
       case "end": {
         await this.endTable(table, message.outcome ?? null, false, message.adjusted === true);
         return;
       }
+    }
+  }
+
+  /** In-flight destructive log writes (a rewind's deletes) per table: a hand-over commit waits for them before it judges. */
+  private readonly logWrites = new Map<string, Set<Promise<void>>>();
+  /** Tables whose last tracked log write failed part way: their stored rows may lag memory until rewritten. */
+  private readonly logBroken = new Set<string>();
+
+  private trackLogWrite(tableId: string, write: Promise<void>): void {
+    const set = this.logWrites.get(tableId) ?? new Set<Promise<void>>();
+    this.logWrites.set(tableId, set);
+    const done = write.then(
+      () => {
+        this.logBroken.delete(tableId);
+      },
+      () => {
+        this.logBroken.add(tableId);
+      },
+    );
+    set.add(done);
+    void done.then(() => {
+      set.delete(done);
+      if (set.size === 0 && this.logWrites.get(tableId) === set) this.logWrites.delete(tableId);
+    });
+  }
+
+  /** Resolves once every tracked log write of the table in flight now has settled. */
+  private async logWritesSettled(tableId: string): Promise<void> {
+    const set = this.logWrites.get(tableId);
+    if (set && set.size > 0) await Promise.all([...set]);
+  }
+
+  /** A rewind after its authority check: the deletes, the cut, the new epoch and the tail, uninterrupted. */
+  private async rewindLog(
+    host: Participant,
+    table: Table,
+    message: Extract<ClientMessage, { ch: "game"; kind: "rewind" }>,
+    cut: boolean,
+    keep: number,
+  ): Promise<void> {
+    if (cut) await this.dropTail(table);
+    if (keep < table.persisted) await this.dropChunks(table, keep);
+    table.commands.length = message.to;
+    // A held result for a command in the cut range (an acceptance a away seat never saw) must not come back and
+    // credit whatever is played at that position next, even if it is byte-identical.
+    this.dropResults(table, message.to);
+    // A flagged rewind latches the game as adjusted. A cut already rewrites the header (new epoch), which carries the
+    // latch; one that cuts nothing writes it best effort, and a failed write still reaches readers in memory (the
+    // next header write, or a flagged end, stores it).
+    if (message.adjusted === true && !table.gameAdjusted) {
+      table.gameAdjusted = true;
+      table.adjustedDirty = true;
+    }
+    if (cut) await this.bumpEpoch(table);
+    else await this.flushAdjusted();
+    for (const key of Object.keys(table.checksums)) if (Number(key) > message.to) delete table.checksums[key];
+    table.bytes = sizeOfAll(table.commands);
+    // An Undo past the end reopens the game: the end alarm is cancelled and the idle one re-armed.
+    // A rewind to the current count reopens too: a resumed host whose game is not over says so that way.
+    const reopened = table.ended;
+    if (reopened) this.reopenInMemory(table);
+    // The room holds the cut log, so watchers are told before any write that may fail.
+    this.sendGame(
+      table.id,
+      {
+        v: 1,
+        ch: "game",
+        kind: "rewind",
+        table: table.id,
+        to: message.to,
+        epoch: table.epoch,
+        ...(message.adjusted === true ? { adjusted: true as const } : {}),
+      },
+      host.id,
+    );
+    this.broadcastTable(table);
+    // What remains of the cut chunk is the new tail: store it, or an evicted room would serve only the frozen chunks.
+    if (reopened) this.lifecycleDirty = true;
+    try {
+      if (cut) await this.writeTail(table);
+    } finally {
+      // Reopening is stored whether or not the tail write landed, so the old end alarm cannot close a resumed room.
+      await this.flushLifecycle();
     }
   }
 
@@ -2435,13 +4091,13 @@ export class GameRoomLogic {
             ...(first.overflow ? { overflow: true } : {}),
           };
       await this.storage.put("meta", this.meta);
-      await this.storage.setAlarm(endedAt + ROOM_END_GRACE_MS);
+      await this.setRoomAlarm(endedAt + ROOM_END_GRACE_MS);
     } else {
       const { endedAt: _endedAt, roomEndedAt: _roomEndedAt, adjusted: _adjusted, ...rest } = this.meta;
       this.meta = multi ? { ...rest } : { ...rest, ended: false, outcome: null, overflow: false };
       await this.storage.put("meta", this.meta);
       const last = Math.max(this.lastHostMessageAt ?? 0, this.meta.lastHostAt ?? this.meta.createdAt);
-      await this.storage.setAlarm(last + ROOM_IDLE_MS);
+      await this.setRoomAlarm(last + ROOM_IDLE_MS);
       this.scheduleListing();
     }
     this.lifecycleDirty = false;
@@ -2700,7 +4356,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       await this.loadCampaignBetween();
@@ -2772,7 +4431,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Judged again inside the turn: a sender promoted to host while this waited has no request to make.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (this.isOrganizer(current)) return this.refuse(socket, "not-allowed", { ref: message.ref });
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId)
         return this.refuse(socket, "out-of-order", { ref: message.ref });
@@ -2825,7 +4487,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // The role is read again inside the turn (a hand-over may have changed it while this waited).
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      who = current;
       const lobby = await this.loadLobby();
       const bound = lobby?.settings.campaign?.runId;
       if (bound === undefined) return this.refuse(socket, "out-of-order");
@@ -2883,7 +4548,10 @@ export class GameRoomLogic {
       return Promise.resolve();
     }
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
       const seat = lobby.seats.find((s) => s.id === message.seat);
@@ -2935,7 +4603,10 @@ export class GameRoomLogic {
     }
     // In a lobby turn, so a `lobby-set` that clears or swaps the campaign cannot interleave with the load and the write.
     return this.lobbyLock(async () => {
-      if (!this.participants.has(who.id)) return;
+      // Host only, judged again inside the turn: a hand-over may have demoted the sender while this waited.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      if (!this.isOrganizer(current)) return this.refuse(socket, "not-allowed");
       const lobby = await this.loadLobby();
       // The copy belongs to the run the lobby names now.
       if (lobby?.settings.campaign?.runId !== message.runId) return this.refuse(socket, "out-of-order");
@@ -2992,6 +4663,8 @@ export class GameRoomLogic {
   ): Promise<void> {
     if (who.role !== "host" || this.meta?.code === undefined) return this.refuse(socket, "not-allowed");
     await this.loadPlan();
+    // Judged again after the load: a hand-over may have demoted the sender while it ran.
+    if (this.participants.get(who.id)?.role !== "host") return this.refuse(socket, "not-allowed");
     const incoming = message.plan;
     const next: TablePlan | null = incoming
       ? {
@@ -3566,7 +5239,12 @@ export class GameRoomLogic {
       }
     >,
   ): Promise<void> {
-    return this.lobbyLock(() => this.lobbyMessageLocked(socket, who, message));
+    return this.lobbyLock(() => {
+      // The role is read again inside the turn: `who` was captured before the lock, and a hand-over committed while this
+      // waited may have demoted (or promoted) the sender, whose queued message must not run with the old role.
+      const current = this.participants.get(who.id);
+      return current ? this.lobbyMessageLocked(socket, current, message) : Promise.resolve();
+    });
   }
 
   private async lobbyMessageLocked(
@@ -3650,6 +5328,30 @@ export class GameRoomLogic {
     let applyRoom: (() => void) | undefined;
 
     switch (message.kind) {
+      case "host-order": {
+        // The role is read again inside the turn: `who` was captured before the lock.
+        const current = this.participants.get(who.id);
+        if (!current) return;
+        const ordered = this.hostOrder(current, lobby, message);
+        if (typeof ordered === "string") return this.refuse(socket, ordered);
+        if (ordered === null) return;
+        lobby.hosting = ordered.hosting;
+        // The order changes nothing a start judged, so the revision stays (like a seat fact).
+        if (!(await this.saveLobby(before, false))) {
+          this.refuse(socket, "not-saved");
+          return;
+        }
+        this.broadcastHostState(lobby, message.slot);
+        return;
+      }
+      case "host-handoff":
+        return this.hostHandoff(socket, who, lobby, message, before);
+      case "host-claim":
+        return this.hostClaim(socket, who, lobby, message, before);
+      case "host-decline":
+        return this.hostDecline(socket, who, lobby, message, before);
+      case "host-ready":
+        return this.hostReady(socket, who, lobby, message, before);
       case "lobby-set": {
         if (!isHost) return this.refuse(socket, "not-allowed");
         if (message.ifRev !== undefined && (lobby.rev ?? 0) !== message.ifRev) {
@@ -4141,6 +5843,8 @@ export class GameRoomLogic {
     if (!taken) return this.refuse(socket, "rate-limited", askId);
     await this.ensureLoaded(table);
     if (!table.hasHeader || table.ended) return this.refuse(socket, "out-of-order", askId);
+    // A planned hand-over keeps the log still while the successor builds its engine (#884, section 2.5): seats retry.
+    if (this.frozen(table.id)) return this.refuse(socket, "handing-over", askId);
     // A bound Undo asked on a log the room has since cut or replaced is for a table that is gone.
     if (message.kind === "request" && message.epoch !== undefined && message.epoch !== table.epoch) {
       return this.refuse(socket, "out-of-order", askId);
@@ -4192,13 +5896,32 @@ export class GameRoomLogic {
   ): void {
     const table = this.tableOf(message.table);
     if (who.role !== "host" || who.table !== message.table || !table) return this.refuse(socket, "not-allowed");
+    // The freeze that holds the log still holds the host's proposal results too: a hand-over fails every pending proposal
+    // once, and a result sent into the freeze would be for a log the successor may not have.
+    // A refusal changes nothing, so it goes through. An acceptance is held and delivered if the offer ends unclaimed.
+    if (message.kind === "proposal-accepted" && this.frozen(table.id)) {
+      // Only a planned offer's freeze is held through; a commit in flight drops them anyway.
+      const held = this.heldAcceptances.get(table.id) ?? [];
+      held.push(message);
+      this.heldAcceptances.set(table.id, held);
+      return;
+    }
+    const refused = this.relayAnswer(table, message);
+    if (refused) this.refuse(socket, refused);
+  }
+
+  /** Delivers a host's proposal result or request answer to the participant it names; the refusal when it cannot. */
+  private relayAnswer(
+    table: Table,
+    message: Extract<ClientMessage, { kind: "proposal-refused" | "proposal-accepted" | "request-answer" }>,
+  ): Refusal | undefined {
     let to = message.to;
     for (let hops = 0; hops < 8 && !this.participants.has(to) && this.successors.has(to); hops++) {
       to = this.successors.get(to)!;
     }
     const seat = this.lobby?.seats.find((s) => s.holder === to);
     const result = message.kind !== "request-answer";
-    if (!this.participants.has(to) && !(result && seat)) return this.refuse(socket, "no-such-participant");
+    if (!this.participants.has(to) && !(result && seat)) return "no-such-participant";
     let out: ServerMessage;
     if (message.kind === "proposal-refused") {
       out = {
@@ -4237,6 +5960,7 @@ export class GameRoomLogic {
       this.resultLedger.set(seat.id, ledger);
     }
     this.sendTo(to, out);
+    return undefined;
   }
 
   // ----------------------------------------------------------------------------------------------------------
@@ -4274,6 +5998,7 @@ export class GameRoomLogic {
   private pod(socket: RoomSocket, who: Participant, message: Extract<ClientMessage, { ch: "pod" }>): void {
     if (!this.epic()) return this.refuse(socket, "not-allowed");
     const organizer = this.isOrganizer(who);
+    if (message.kind === "log-handoff") return this.relayLogHandoff(socket, who, message);
     if (message.kind === "state") {
       if (!organizer) return this.refuse(socket, "not-allowed");
       if (byteSize(message.state) > MAX_POD_STATE_BYTES) return this.refuse(socket, "too-large");
@@ -4290,6 +6015,8 @@ export class GameRoomLogic {
       // From a table's own host; the organizer's own table needs no relay (the coordinator is on its device).
       if (who.role !== "host" || who.table !== message.table) return this.refuse(socket, "not-allowed");
       if (organizer) return;
+      // A planned organizer hand-off freezes the pod: the event stays in its table's outbox and is sent again.
+      if (this.organizerHandingOver()) return this.refuse(socket, "handing-over");
       if (!takeToken(this.podBuckets, who.id, POD_BURST, POD_PER_SECOND, this.clock())) {
         return this.refuse(socket, "rate-limited");
       }
@@ -4320,6 +6047,35 @@ export class GameRoomLogic {
       seq: message.seq,
       event: message.event,
     });
+  }
+
+  /**
+   * `pod:log-handoff` (organizer only, during its planned hand-off): one part of the coordinator's record goes to the holder
+   * of the offered seat and nowhere else. The room keeps only that it relayed the part.
+   */
+  private relayLogHandoff(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { ch: "pod"; kind: "log-handoff" }>,
+  ): void {
+    const row = this.lobby?.hosting?.[ORGANIZER_SLOT];
+    const offer = openOffer(row, this.clock());
+    if (!this.isOrganizer(who) || !offer?.planned || row?.gen !== message.gen)
+      return this.refuse(socket, "not-allowed");
+    if (byteSize(message) > MAX_POD_EVENT_BYTES) return this.refuse(socket, "too-large");
+    if (!takeToken(this.handoffBuckets, who.id, LOG_HANDOFF_BURST, LOG_HANDOFF_PER_SECOND, this.clock())) {
+      return this.refuse(socket, "rate-limited");
+    }
+    const holder = this.lobby?.seats.find((s) => s.id === offer.seat)?.holder;
+    if (!holder || !this.sockets.has(holder)) return this.refuse(socket, "no-such-participant");
+    // The tally belongs to one recipient: a seat that changed hands starts the count over for the new holder.
+    if (this.logHandoffTo?.participant !== holder || this.logHandoffTo.seat !== offer.seat) {
+      this.logHandoff.clear();
+      this.logHandoffTo = { participant: holder, seat: offer.seat };
+    }
+    if (!this.logHandoff.note(message.gen, message.part, message.parts, message.snap))
+      return this.refuse(socket, "bad-message");
+    this.sendTo(holder, message);
   }
 
   /** One line of chat: lobby rooms with chat on, at most 280 characters, 1 a second with a burst of 5 per participant. */
@@ -4360,6 +6116,7 @@ export class GameRoomLogic {
     this.lobbyBuckets.delete(participant.id);
     this.proposalBuckets.delete(participant.id);
     this.podBuckets.delete(participant.id);
+    this.handoffBuckets.delete(participant.id);
     this.deckBuckets.delete(participant.id);
     this.factBuckets.delete(participant.id);
     this.factBuckets.delete(`ask:${participant.id}`);
@@ -4384,11 +6141,36 @@ export class GameRoomLogic {
       this.resendAsked.delete(participant.table);
       if (table) {
         this.broadcastTable(table);
-        await this.flushAdjusted();
-        await this.writeTail(table);
-        // A pending end follows the tail it was waiting for.
-        await this.flushLifecycle();
+        let tailStored = true;
+        try {
+          await this.flushAdjusted();
+          await this.writeTail(table);
+        } catch {
+          // The tail did not land. Memory still holds the whole log (the table is not `unverified`, which means the room
+          // lost it), so the log stays recoverable from here; the tail is owed and the vacancy below still starts.
+          tailStored = false;
+        }
+        try {
+          // A pending end follows the tail it was waiting for: never stored over a tail that did not land.
+          if (tailStored) await this.flushLifecycle();
+        } catch {
+          // Still dirty: the alarm retries it.
+        } finally {
+          // A live game with no host: the slot is vacant from now, and the alarm waits out the grace. Whatever failed
+          // above, the departed host is already out of the roster, so nothing else would ever start the vacancy.
+          await this.markVacant(participant.table, participant.id, !tailStored);
+        }
       }
+    }
+    // The organizer is gone (planned or not): everyone is told the pod waits. Derived from the connection: no write.
+    if (
+      participant.role === "host" &&
+      participant.organizer &&
+      this.limits.hostMigration &&
+      this.lobby &&
+      this.podLive()
+    ) {
+      this.broadcastHostState(this.lobby, ORGANIZER_SLOT);
     }
     await this.withdrawRequests(participant.id);
   }
@@ -4398,6 +6180,7 @@ export class GameRoomLogic {
    * memory), or 5 minutes after every table ended. When the time has not come the alarm moves out, one row.
    */
   async alarm(now: number): Promise<"closed" | "rescheduled" | "gone"> {
+    this.alarmAt = undefined; // the alarm that set it has fired
     await this.flushLifecycle().catch(() => undefined);
     const meta = await this.loadMeta();
     if (!meta) return "gone";
@@ -4409,7 +6192,7 @@ export class GameRoomLogic {
         await this.shutdown("ended");
         return "closed";
       }
-      await this.storage.setAlarm(closeAt);
+      await this.setRoomAlarm(closeAt);
       await this.refreshCode(meta, closeAt);
       return "rescheduled";
     }
@@ -4419,16 +6202,35 @@ export class GameRoomLogic {
       await this.shutdown("idle");
       return "closed";
     }
-    await this.storage.setAlarm(due);
+    // Hosting's deadlines ride on the same alarm: a planned offer's end, the grace, the offers, the reattach window.
+    if (this.limits.hostMigration) {
+      for (const [slot, owed] of [...this.hostingOwed]) if (owed.nextAt <= now) await this.settleOwed(slot, owed);
+      await this.lobbyLock(async () => {
+        const lobby = await this.loadLobby();
+        // Every table is its own slot: each moves along on its own clock, and one's failure leaves the others alone.
+        if (lobby) {
+          for (const slot of this.hostedSlots()) await this.advanceVacancy(lobby, slot).catch(() => undefined);
+          await this.expireOrganizerOffer(lobby).catch(() => undefined);
+          await this.expireOrganizerReattach(lobby).catch(() => undefined);
+        }
+      }).catch(() => undefined);
+    }
+    await this.setRoomAlarm(due);
     await this.refreshCode(meta, due);
     return "rescheduled";
   }
 
+  /** The room expiry last sent to the code directory (memory only; a wake sends it once more). */
+  private codeSentUntil: number | undefined;
+
   /** Moves the lobby code's expiry to the room's own, so the two match. A failed call leaves the old expiry. */
   private async refreshCode(meta: RoomMeta, expiresAt: number): Promise<void> {
     if (!meta.code || !meta.roomId) return;
+    // An early wake for hosting (grace, offers) leaves the expiry as it was: it is sent again only when it moved.
+    if (this.codeSentUntil === expiresAt) return;
     try {
       await this.codeHooks?.refresh(meta.code, meta.roomId, expiresAt + ROOM_CODE_MARGIN_MS);
+      this.codeSentUntil = expiresAt;
     } catch {
       // The directory entry expires on its own alarm.
     }
@@ -4501,6 +6303,7 @@ export class GameRoomLogic {
       this.sealed = undefined;
       this.proposalBuckets.clear();
       this.podBuckets.clear();
+      this.handoffBuckets.clear();
       this.podState = undefined;
       this.deckBuckets.clear();
       this.factBuckets.clear();

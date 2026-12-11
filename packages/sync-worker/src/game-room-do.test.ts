@@ -52,3 +52,17 @@ describe("GameRoom socket cap", () => {
     expect((await room.fetch(new Request("https://room/room/AAAAAAAAAAAA/ws"))).status).toBe(426);
   });
 });
+
+describe("GameRoom host migration switch (#884)", () => {
+  const build = (env: Record<string, string>) => {
+    const storage = new MemoryStorage();
+    const room = new GameRoom({ storage, acceptWebSocket() {}, getWebSockets: () => [] }, env as never);
+    return (room as unknown as { room: { limits: { hostMigration?: boolean } } }).room.limits.hostMigration;
+  };
+  it("is on for the Durable Object wrapper by default, so production rooms offer succession", () => {
+    expect(build({})).toBe(true);
+  });
+  it("is off when the LAN room server sets HOST_MIGRATION to false", () => {
+    expect(build({ HOST_MIGRATION: "false" })).toBe(false);
+  });
+});

@@ -4,8 +4,12 @@
  */
 import {
   assignSeat,
+  claimHost,
+  declineHost,
   denySeat,
   giveBackSeat,
+  handOffHost,
+  orderHosts,
   releaseSeat,
   requestSeat,
   say,
@@ -29,6 +33,11 @@ export interface RoomApi {
   readonly setCompetitive: typeof setCompetitive;
   readonly setTeam: typeof setTeam;
   readonly setTeamReady: typeof setTeamReady;
+  /** Host hand-over (#884). */
+  readonly orderHosts: typeof orderHosts;
+  readonly handOffHost: typeof handOffHost;
+  readonly claimHost: typeof claimHost;
+  readonly declineHost: typeof declineHost;
 }
 
 export const REAL_API: RoomApi = {
@@ -43,6 +52,10 @@ export const REAL_API: RoomApi = {
   setCompetitive,
   setTeam,
   setTeamReady,
+  orderHosts,
+  handOffHost,
+  claimHost,
+  declineHost,
 };
 
 /** Appends one call to the list the e2e specs read; nothing in a shipped build, which has no preview. */

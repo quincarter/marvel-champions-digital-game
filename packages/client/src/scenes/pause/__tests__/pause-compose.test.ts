@@ -24,6 +24,8 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   guidedRunActive: false,
   watchLinkLabel: null,
   showHandLabel: null,
+  roomHost: null,
+  roomOpen: false,
   quickRows: [
     { id: "glossary", title: "Keyword glossary", detail: "2 terms", enabled: true },
     { id: "music", title: "Music", detail: "", compact: true, enabled: true },
@@ -134,5 +136,45 @@ describe("composePause", () => {
     expect(none.model.results!.note).not.toBe("");
     expect(none.model.results!.groups.map((g) => g.rows.length)).toEqual([1]);
     expect(none.order).toContain("result:pause-glossary-search");
+  });
+
+  describe("the host's Room section (#884)", () => {
+    const roomHost = {
+      heading: "Room",
+      coHosts: {
+        heading: "Co-hosts",
+        note: "",
+        rows: [
+          {
+            stop: "room:cohost:s2",
+            title: "Ana",
+            detail: "",
+            selected: false,
+            disabled: false,
+            action: { type: "room-host" as const, id: "cohost:s2" },
+          },
+        ],
+      },
+      handOver: { heading: "Hand over", note: "", busy: false, rows: [], confirm: null },
+    };
+
+    it("adds a Room button for the host, and none otherwise", () => {
+      expect(composePause(context()).model.menu.map((i) => i.id)).not.toContain("room");
+      const wide = composePause(context({ roomHost })).model.menu.map((i) => i.id);
+      expect(wide.slice(0, 3)).toEqual(["resume", "full-game-log", "room"]);
+      const phone = composePause(context({ mode: "phone", roomHost })).model.menu.map((i) => i.id);
+      expect(phone).toEqual(["resume", "room", "save-quit", "concede"]);
+    });
+
+    it("draws the section only while open, and its stops replace the keywords or the Table rows", () => {
+      expect(composePause(context({ roomHost })).model.room).toBeNull();
+      const wide = composePause(context({ roomHost, roomOpen: true }));
+      expect(wide.model.room).toBe(roomHost);
+      expect(wide.order).toContain("room");
+      expect(wide.order.slice(-2)).toEqual(["search", "room:cohost:s2"]);
+      const phone = composePause(context({ mode: "phone", roomHost, roomOpen: true }));
+      expect(phone.order).toContain("room:cohost:s2");
+      expect(phone.order.some((key) => key.startsWith("table:"))).toBe(false);
+    });
   });
 });

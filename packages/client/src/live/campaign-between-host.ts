@@ -250,6 +250,30 @@ function legalPick(choice: CampaignPendingChoice, picked: readonly string[]): bo
 const groupOf = (choice: Pick<CampaignPendingChoice, "instructionId" | "slot">): string =>
   `${choice.instructionId}\u0000${choice.slot}`;
 
+/**
+ * The `stale` answer to a guest request that reached a host with no between-scenarios driver running: a new host between a
+ * hand-over and its Aftermath (docs/host-migration.md 2.14), or one whose table is mid-scenario. The request was made against
+ * a driver that is gone, so the guest asks again from the state the room shows. `to` is who the room says sent it, `rev` the
+ * run's revision as this host holds it. Null when the request names no sender or no usable `ref` (nobody to answer).
+ */
+export function staleResultOf(
+  msg: { readonly runId: string; readonly ref: number; readonly seat: string },
+  to: string | undefined,
+  rev: number,
+): BetweenResultMsg | null {
+  if (!to || !Number.isInteger(msg.ref) || msg.ref < 0) return null;
+  return {
+    kind: "campaign-result",
+    to,
+    runId: msg.runId,
+    rev,
+    ref: msg.ref,
+    seat: msg.seat,
+    refused: "stale",
+    reason: "The room changed hands; reloading its state.",
+  };
+}
+
 /** Starts the driver on a session. The host's screen keeps running as it does offline; this only listens and publishes. */
 export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   const { session, service } = deps;

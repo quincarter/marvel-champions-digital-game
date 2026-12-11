@@ -319,7 +319,13 @@ export type PromoteOutcome =
   | { readonly status: "ok"; readonly record: CampaignRecord }
   | { readonly status: "not-a-copy"; readonly current: CampaignRecord | null }
   /** Sync kept this copy against the player's own run of it in the cloud (`OnlineCopyMark.cloudRun`): promoting it would overwrite that run. */
-  | { readonly status: "cloud-run" };
+  | { readonly status: "cloud-run" }
+  /** `expected` was given and the stored copy is no longer at that stamp: nothing was written. */
+  | { readonly status: "changed"; readonly current: CampaignRecord };
+
+/** Whether the stored copy has moved off the stamp the caller judged (`promoteCopy`'s `expected`). */
+export const promoteStampMoved = (current: CampaignRecord, expected: CampaignStamp | undefined): boolean =>
+  expected !== undefined && compareStamps(stampOfRecord(current), expected) !== "equal";
 
 /** Whether sync kept `row` (a copy) against an own run of it in the cloud: it cannot be promoted. */
 export const isCloudRunCopy = (row: CampaignRecord | null | undefined): boolean =>
@@ -375,6 +381,38 @@ export function decideReplaceCopy(
   if (existing.online?.role !== "copy") return "own-run";
   return compareStamps(stampOfRecord(existing), expected) === "equal" ? "replace" : "changed";
 }
+
+/**
+ * What `replaceRun` came to. `kept`: the row was left exactly as it was (`missing`: no row; `not-a-run`: the row is a copy,
+ * never replaced here; `changed`: its stamp is no longer the one the caller agreed to discard; `not-newer`: the room's stamp
+ * is not ahead of it).
+ */
+export type ReplaceRunOutcome =
+  | { readonly status: "replaced"; readonly record: CampaignRecord }
+  | { readonly status: "kept"; readonly reason: "missing" | "not-a-run" | "changed" | "not-newer" };
+
+/**
+ * The decision of `replaceRun`, pure so both storages share it: only a stored run (not a copy) whose stamp still equals
+ * `expected`, and that the room's stamp is ahead of, is replaced.
+ */
+export function decideReplaceRun(
+  existing: CampaignRecord | null | undefined,
+  expected: CampaignStamp,
+  room: CampaignStamp,
+): "replace" | "missing" | "not-a-run" | "changed" | "not-newer" {
+  if (!existing) return "missing";
+  if (existing.online?.role === "copy") return "not-a-run";
+  const mine = stampOfRecord(existing);
+  if (compareStamps(mine, expected) !== "equal") return "changed";
+  return compareStamps(room, mine) === "ahead" ? "replace" : "not-newer";
+}
+
+/**
+ * The row `replaceRun` writes: the room's record as an ordinary run whose line is the room's stamp (`promotedRowOf` over
+ * `copyRowOf`), so its stamp equals the room's and the next write of its own continues the rev counter.
+ */
+export const replacementRunRowOf = (record: CampaignRecord, mark: OnlineCopyMark): CampaignRecord =>
+  promotedRowOf(copyRowOf(record, mark));
 
 /**
  * The decision of `storeCopy`, pure so both storages share it: a copy replaces only an equal or descendant copy, never an
@@ -497,10 +535,23 @@ export interface CampaignStorage {
     mark: OnlineCopyMark,
   ): Promise<ReplaceCopyOutcome>;
   /**
+   * Replaces this device's own run `runId` with the room's newer version (`record` already validated and hydrated, `mark` the
+   * room's stamp and `runId` its id) in ONE transaction ("Take the room's version", docs/host-migration.md 2.14), only when the
+   * stored row is a run (not a copy), its stamp still equals `expected` and `mark.stamp` is ahead of it. The row written is
+   * `promotedRowOf(copyRowOf(record, mark))`: its stamp is the room's and its own next write continues the rev counter. Any
+   * refusal leaves the row exactly as it was; a throwing storage leaves it untouched too.
+   */
+  replaceRun(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceRunOutcome>;
+  /**
    * Turns a stored copy into an ordinary run this device writes (docs/online-campaigns.md 6.2: at bind, not before): the mark
    * becomes `promotionOf(copy, the revision after this write)`. The only write that changes a copy row besides `storeCopy`.
    */
-  promoteCopy(id: string, branch?: string): Promise<PromoteOutcome>;
+  promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome>;
   /** Removes a copy row (how a player frees one of the 20). Never removes a run; answers whether a row went. */
   deleteCopy(id: string): Promise<boolean>;
 }
@@ -590,11 +641,28 @@ export class MemoryCampaignStorage implements CampaignStorage {
     return { status: "replaced", record: structuredClone(stored) };
   }
 
-  async promoteCopy(id: string, branch?: string): Promise<PromoteOutcome> {
+  async replaceRun(
+    runId: string,
+    expected: CampaignStamp,
+    record: CampaignRecord,
+    mark: OnlineCopyMark,
+  ): Promise<ReplaceRunOutcome> {
+    if (record.id !== runId) throw new Error(`replacement is run ${record.id}, not ${runId}`);
+    const row = replacementRunRowOf(record, mark); // a mark for another run is a bug, whatever the verdict
+    const existing = this.#campaigns.get(runId);
+    const verdict = decideReplaceRun(existing, expected, mark.stamp);
+    if (verdict !== "replace") return { status: "kept", reason: verdict };
+    const stored = stampedWrite(row, existing);
+    this.#campaigns.set(runId, structuredClone(stored));
+    return { status: "replaced", record: structuredClone(stored) };
+  }
+
+  async promoteCopy(id: string, branch?: string, expected?: CampaignStamp): Promise<PromoteOutcome> {
     const current = this.#campaigns.get(id);
     if (current?.online?.role !== "copy" || current.status !== "active")
       return { status: "not-a-copy", current: current ? structuredClone(current) : null };
     if (isCloudRunCopy(current)) return { status: "cloud-run" };
+    if (promoteStampMoved(current, expected)) return { status: "changed", current: structuredClone(current) };
     const stored = stampedWrite(promotedRowOf(current, branch), current);
     this.#campaigns.set(id, structuredClone(stored));
     return { status: "ok", record: structuredClone(stored) };

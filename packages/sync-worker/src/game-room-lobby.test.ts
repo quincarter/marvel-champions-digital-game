@@ -70,12 +70,19 @@ interface SetupOptions {
    * which cover the request, approve and deny flow; the claim flow (the room's default) has its own tests.
    */
   askToSit?: boolean;
+  /** The room's `hostMigration` limit (the Durable Object wrapper's), off for the room server and LAN. */
+  hostMigration?: boolean;
 }
 
-async function setup({ lobby = true, hooks, askToSit = true }: SetupOptions = {}) {
+async function setup({ lobby = true, hooks, askToSit = true, hostMigration }: SetupOptions = {}) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
-  const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+  const limits = {
+    maxParticipants: 25,
+    maxMessageBytes: 64 * 1024,
+    maxLogBytes: 8 * 1024 * 1024,
+    ...(hostMigration === undefined ? {} : { hostMigration }),
+  };
   const make = () => new GameRoomLogic(storage, limits, () => clock.now, hooks);
   const room = make();
   await room.create(await sha256Hex(TOKEN), clock.now, lobby ? { code: CODE, roomId: ROOM_ID } : undefined);
@@ -2479,5 +2486,265 @@ describe("guests claim an open seat unless the host has them ask (Quin, 2026-11-
     const h = await host();
     await lobbySet(h, { settings: { askToSit: "yes" } });
     expect(h.refusals).toEqual(["bad-message"]);
+  });
+});
+
+describe("host succession: the order row (#884)", () => {
+  const order = (slot: string, ids: string[]) => ({ ch: "room", kind: "host-order", slot, order: ids });
+  /** A host, two seated guests (s2 held by Ann, s3 by Bea) and the host's own seat s1. */
+  async function seated(hostMigration: boolean) {
+    const t = await setup({ hostMigration });
+    const h = await t.host();
+    await t.lobbySet(h, { seats: t.seats("s1", "s2", "s3") });
+    await t.send(t.room, h, { ch: "room", kind: "seat-request", seat: "s1" });
+    await t.send(t.room, h, { ch: "room", kind: "seat-request", seat: "s1" });
+    const ann = await t.join(t.room, { name: "Ann" });
+    const bea = await t.join(t.room, { name: "Bea" });
+    await t.send(t.room, ann, { ch: "room", kind: "seat-request", seat: "s2" });
+    await t.send(t.room, bea, { ch: "room", kind: "seat-request", seat: "s3" });
+    return { ...t, h, ann, bea };
+  }
+
+  it("advertises succession only when the room's flag is on", async () => {
+    const on = await setup({ hostMigration: true });
+    expect((await on.host()).last("welcome")!.caps).toEqual([...LOBBY_ROOM_CAPS, "succession"]);
+    const off = await setup();
+    expect((await off.host()).last("welcome")!.caps).toEqual(LOBBY_ROOM_CAPS);
+    const plain = await setup({ lobby: false, hostMigration: true });
+    expect((await plain.join(plain.room)).last("welcome")!.caps).toEqual(ROOM_CAPS);
+  });
+
+  it("stores the host's order, broadcasts host-state, and keeps it across a wake", async () => {
+    const { send, room, make, storage, h, ann, join } = await seated(true);
+    await send(room, h, order("t1", ["s2", "s3"]));
+    expect(h.refusals).toEqual([]);
+    expect(ann.last("host-state")).toMatchObject({ slot: "t1", gen: 0, state: "present" });
+    const stored = await storage.get<{ hosting?: Record<string, { order?: string[] }> }>("lobby");
+    expect(stored?.hosting?.t1?.order).toEqual(["s2", "s3"]);
+    // The public lobby never carries the row.
+    expect(JSON.stringify(ann.last("lobby"))).not.toContain("hosting");
+
+    const woken = make();
+    const again = await join(woken, { name: "Cy" });
+    expect(again.last("host-state")).toMatchObject({ slot: "t1", state: "present" });
+    expect(await storage.get("lobby")).toMatchObject({ hosting: { t1: { order: ["s2", "s3"] } } });
+  });
+
+  it("refuses a non-host, a missing seat, the host's own seat and an unknown slot", async () => {
+    const { send, room, h, ann } = await seated(true);
+    await send(room, ann, order("t1", ["s3"]));
+    expect(ann.refusals).toEqual(["not-allowed"]);
+    await send(room, h, order("t1", ["s9"]));
+    await send(room, h, order("t1", ["s1"]));
+    await send(room, h, order("t2", []));
+    await send(room, h, order("@organizer", []));
+    expect(h.refusals).toEqual(["no-such-seat", "not-eligible", "no-such-table", "no-such-table"]);
+    expect(h.of("host-state")).toEqual([]);
+  });
+
+  it("rolls the row back, in storage and in memory, when the lobby save fails", async () => {
+    const { send, room, h, ann, storage } = await seated(true);
+    await send(room, h, order("t1", ["s2"]));
+    const states = ann.of("host-state").length;
+    const rev = (await storage.get<{ rev?: number }>("lobby"))!.rev;
+    const put = storage.put.bind(storage);
+    storage.put = (async (...args: Parameters<typeof put>) => {
+      if ((args[0] as unknown) === "lobby") throw new Error("down");
+      return put(...args);
+    }) as typeof storage.put;
+    await send(room, h, order("t1", ["s3"]));
+    expect(h.refusals).toEqual(["not-saved"]);
+    expect(ann.of("host-state")).toHaveLength(states);
+    storage.put = put;
+    expect(await storage.get("lobby")).toMatchObject({ hosting: { t1: { order: ["s2"] } } });
+    // Memory went back too: re-sending the stored order is "no change" (no save, no broadcast). A memory that kept
+    // ["s3"] would store and broadcast it here.
+    await send(room, h, order("t1", ["s2"]));
+    expect(h.refusals).toEqual(["not-saved"]);
+    expect(ann.of("host-state")).toHaveLength(states);
+    // The stored revision never moved: an order is not something a start judged.
+    expect((await storage.get<{ rev?: number }>("lobby"))!.rev).toBe(rev);
+  });
+
+  it("echoes the order in host-state, to a later join, and keeps an absent co-host in it", async () => {
+    const { send, room, make, h, ann, bea, join } = await seated(true);
+    await send(room, h, order("t1", ["s2", "s3"]));
+    expect(ann.last("host-state")).toMatchObject({ slot: "t1", order: ["s2", "s3"] });
+    // The first co-host drops: the order still lists it (it is skipped only when the room offers).
+    await room.close(ann);
+    await send(room, h, order("t1", ["s2", "s3"]));
+    const cy = await join(room, { name: "Cy" });
+    expect(cy.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    expect(bea.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    // A woken room says it to a new socket too.
+    const again = await join(make(), { name: "Di" });
+    expect(again.last("host-state")).toMatchObject({ order: ["s2", "s3"] });
+    // An emptied order is left out of the message.
+    await send(room, h, order("t1", []));
+    expect(bea.last("host-state")).not.toHaveProperty("order");
+  });
+
+  it("sends no order with the flag off", async () => {
+    const { send, room, h, ann } = await seated(false);
+    await send(room, h, order("t1", ["s2"]));
+    expect(ann.of("host-state")).toEqual([]);
+  });
+
+  it("keeps the stored rev unchanged by a host-order", async () => {
+    const { send, room, h, storage } = await seated(true);
+    const rev = (await storage.get<{ rev?: number }>("lobby"))!.rev;
+    await send(room, h, order("t1", ["s2", "s3"]));
+    expect((await storage.get<{ rev?: number }>("lobby"))!.rev).toBe(rev);
+  });
+
+  it("lists none of the seats the host holds, and clears hostSeat when it holds none", async () => {
+    const t = await setup({ hostMigration: true });
+    const h = await t.host();
+    const hid = h.last("welcome")!.you.id;
+    await t.lobbySet(h, { settings: { multiSeat: true }, seats: t.seats("s1", "s2", "s3") });
+    await t.send(t.room, h, { ch: "room", kind: "seat-assign", seat: "s1", participant: hid });
+    await t.send(t.room, h, { ch: "room", kind: "seat-assign", seat: "s2", participant: hid });
+    const row = async () =>
+      (await t.storage.get<{ hosting?: Record<string, { hostSeat?: string; order?: string[] }> }>("lobby"))!.hosting
+        ?.t1;
+    // Neither seat the host holds may be a successor.
+    await t.send(t.room, h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
+    await t.send(t.room, h, { ch: "room", kind: "host-order", slot: "t1", order: ["s1"] });
+    expect(h.refusals).toEqual(["not-eligible", "not-eligible"]);
+    await t.send(t.room, h, { ch: "room", kind: "host-order", slot: "t1", order: ["s3"] });
+    expect(await row()).toMatchObject({ hostSeat: "s1", order: ["s3"] });
+    // The host gives up its seats: the stale hostSeat goes.
+    await t.send(t.room, h, { ch: "room", kind: "seat-release", seat: "s1" });
+    await t.send(t.room, h, { ch: "room", kind: "seat-release", seat: "s2" });
+    await t.send(t.room, h, { ch: "room", kind: "host-order", slot: "t1", order: ["s3", "s2"] });
+    expect((await row())!.hostSeat).toBeUndefined();
+    expect((await row())!.order).toEqual(["s3", "s2"]);
+  });
+
+  it("judges the root token again inside the hello's turn: a hand-over committed in flight demotes it", async () => {
+    const make = async () => {
+      const t = await seated(true);
+      const next = "N".repeat(32);
+      const nextHash = await sha256Hex(next);
+      const woken = t.make();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let armed = true;
+      const get = t.storage.get.bind(t.storage) as (k: string) => Promise<unknown>;
+      t.storage.get = (async (key: string) => {
+        if (armed && typeof key === "string" && key.endsWith(":header")) {
+          armed = false;
+          await gate;
+        }
+        return get(key);
+      }) as typeof t.storage.get;
+      // What P5's commit does: the slot's own token hash, in memory and in storage, while the hello is in flight.
+      const commit = async () => {
+        const lobby = (woken as unknown as { lobby: { hosting?: Record<string, unknown> } }).lobby;
+        lobby.hosting = { t1: { gen: 1, tokenHash: nextHash } };
+        await t.storage.put("lobby", structuredClone(lobby));
+      };
+      return { ...t, next, woken, release, commit };
+    };
+
+    // Race A: no row existed when the hello began, and the old token is revoked before it is welcomed.
+    const a = await make();
+    const old = a.join(a.woken, { token: TOKEN, name: "Hosty" });
+    await vi.waitFor(() => expect((a.woken as unknown as { lobby?: unknown }).lobby).toBeTruthy());
+    await a.commit();
+    a.release();
+    const oldSocket = await old;
+    expect(oldSocket.last("welcome")!.you.role).toBe("watcher");
+    expect(oldSocket.last("welcome")!.you.table).toBeUndefined();
+
+    // Race B: the new host is already connected; the revoked token must not close its socket.
+    const b = await make();
+    const stale = b.join(b.woken, { token: TOKEN, name: "Hosty" });
+    await vi.waitFor(() => expect((b.woken as unknown as { lobby?: unknown }).lobby).toBeTruthy());
+    await b.commit();
+    const fresh = b.join(b.woken, { token: b.next, name: "Ann" });
+    b.release();
+    const [staleSocket, freshSocket] = await Promise.all([stale, fresh]);
+    expect(staleSocket.last("welcome")!.you.role).toBe("watcher");
+    expect(freshSocket.last("welcome")!.you.role).toBe("host");
+    expect(freshSocket.closed).toBeNull();
+  });
+
+  it("refuses claim and decline softly without a game: no socket is closed for them (the arbiter is in game-room-arbiter.test.ts)", async () => {
+    const { send, room, ann } = await seated(true);
+    await send(room, ann, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
+    expect(ann.refusals).toEqual(["not-allowed"]);
+    for (let i = 0; i < 20; i++)
+      await send(room, ann, {
+        ch: "room",
+        kind: "host-claim",
+        slot: "t1",
+        gen: 0,
+        stamp: { gid: "g", epoch: 0, count: 0, sum: "x" },
+        mods: [],
+      });
+    expect(ann.closed).toBeNull();
+    // The lobby rate limit covers them: a burst past it is rate-limited, not silently free.
+    for (let i = 0; i < LOBBY_MESSAGE_BURST + 2; i++) {
+      await send(room, ann, { ch: "room", kind: "host-decline", slot: "t1", gen: 0 });
+    }
+    expect(ann.refusals).toContain("rate-limited");
+  });
+
+  it("never closes a socket for handing-over refusals, however many", async () => {
+    const { room, ann } = await seated(true);
+    const refuse = (room as unknown as { refuse(s: unknown, r: string): void }).refuse.bind(room);
+    for (let i = 0; i < 200; i++) refuse(ann, "handing-over");
+    expect(ann.refusals.filter((r) => r === "handing-over")).toHaveLength(200);
+    expect(ann.closed).toBeNull();
+  });
+
+  it("does nothing without the flag: every host-* message is refused, no row, no state", async () => {
+    const { send, room, h, ann, storage } = await seated(false);
+    await send(room, h, order("t1", ["s2"]));
+    expect(h.refusals).toEqual(["not-allowed"]);
+    expect(h.of("host-state")).toEqual([]);
+    expect(ann.of("host-state")).toEqual([]);
+    expect(await storage.get("lobby")).not.toHaveProperty("hosting");
+  });
+
+  it("opens the root slot with its own token once one exists, and the original stops opening it", async () => {
+    const { send, room, h, join, storage, make } = await seated(true);
+    await send(room, h, order("t1", ["s2"]));
+    const next = "N".repeat(32);
+    // What P5's commit writes: a token hash of the slot's own and the next generation.
+    const lobby = (await storage.get<Record<string, unknown>>("lobby"))!;
+    await storage.put("lobby", {
+      ...lobby,
+      hosting: { t1: { gen: 1, order: ["s2"], tokenHash: await sha256Hex(next) } },
+    });
+    const woken = make();
+    const fresh = await join(woken, { token: next, name: "Ann" });
+    expect(fresh.last("welcome")!.you.role).toBe("host");
+    const old = await join(woken, { token: TOKEN, name: "Hosty" });
+    expect(old.last("welcome")!.you.role).toBe("watcher");
+    expect(old.last("welcome")!.you.table).toBeUndefined();
+    // The new host stays host: the revoked token never replaced its socket.
+    expect(fresh.closed).toBeNull();
+  });
+
+  it("changes nothing for a client that sends no host-* messages and does not know succession", async () => {
+    const run = async (hostMigration: boolean) => {
+      const { send, room, h, ann, bea, storage } = await seated(hostMigration);
+      await send(room, ann, { ch: "room", kind: "seat-release", seat: "s2" });
+      const stored = await storage.get<{ rev?: number; hosting?: unknown }>("lobby");
+      return {
+        refusals: [h.refusals, ann.refusals, bea.refusals],
+        seats: h.last("lobby")!.seats.map((s) => [s.id, s.holder === undefined]),
+        publicHosting: JSON.stringify(h.last("lobby")).includes("hosting"),
+        hello: h.last("welcome")!.you.role,
+        // The room never mints a hosting row for a room nobody gave an order.
+        orderStored: Object.values((stored?.hosting ?? {}) as Record<string, { order?: string[] }>).some(
+          (r) => r.order,
+        ),
+      };
+    };
+    expect(await run(true)).toEqual(await run(false));
+    expect(await run(true)).toMatchObject({ refusals: [[], [], []], publicHosting: false, orderStored: false });
   });
 });

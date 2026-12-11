@@ -5,7 +5,7 @@ import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { CAMPAIGN_STORAGE_SCHEMA, MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { CampaignService } from "./campaign-service.js";
-import type { OnlineCopyMark } from "./campaign-stamp.js";
+import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
 
 const record = (id: string, over: Partial<CampaignRecord> = {}): CampaignRecord => ({
   ...createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
@@ -133,5 +133,57 @@ describe("CampaignService.replaceCopy", () => {
     const outcome = await campaigns.replaceCopy("r1", diverged, record("r1", { name: "table" }), mark("r1", 4));
     expect(outcome).toEqual({ status: "kept", reason: "own-run" });
     expect((await campaigns.load("r1"))?.name).toBe("own");
+  });
+});
+
+describe("CampaignService.replaceRun", () => {
+  const mine = async (campaigns: CampaignService) => (await campaigns.stampOf("r1"))!;
+  const roomOf = (from: CampaignStamp): OnlineCopyMark => ({
+    ...mark("r1"),
+    stamp: {
+      ...from,
+      rev: from.rev + 2,
+      writeId: "room",
+      recent: [{ rev: from.rev + 2, id: "room" }, { rev: from.rev + 1, id: "room-1" }, ...(from.recent ?? [])],
+    },
+  });
+
+  test("replaces the run with the room's version and keeps the line going", async () => {
+    const { storage, campaigns } = make();
+    await storage.create(record("r1", { name: "mine" }));
+    const before = await mine(campaigns);
+    const room = roomOf(before);
+    const outcome = await campaigns.replaceRun("r1", before, record("r1", { name: "room" }), room);
+    expect(outcome.status).toBe("replaced");
+    const row = (await campaigns.load("r1"))!;
+    expect(row.name).toBe("room");
+    expect(row.online?.role).toBe("run");
+    expect(await campaigns.stampOf("r1")).toEqual(room.stamp);
+  });
+
+  test("answers the storage's reasons and refuses a bad record before asking it", async () => {
+    const { storage, campaigns } = make();
+    await storage.create(record("r1", { name: "mine" }));
+    const before = await mine(campaigns);
+    const room = roomOf(before);
+    expect(await campaigns.replaceRun("r1", room.stamp, record("r1"), room)).toEqual({
+      status: "kept",
+      reason: "changed",
+    });
+    expect(await campaigns.replaceRun("r1", before, record("r1"), { ...room, stamp: before })).toEqual({
+      status: "kept",
+      reason: "not-newer",
+    });
+    expect(await campaigns.replaceRun("r1", before, record("r2"), room)).toEqual({
+      status: "refused",
+      reason: "invalid",
+    });
+    expect(await campaigns.replaceRun("r1", before, record("r1", { status: "won" }), room)).toEqual({
+      status: "refused",
+      reason: "invalid",
+    });
+    const huge = await campaigns.replaceRun("r1", before, record("r1", { name: "q".repeat(2_000_000) }), room);
+    expect(huge).toEqual({ status: "refused", reason: "too-big" });
+    expect((await campaigns.load("r1"))?.name).toBe("mine");
   });
 });

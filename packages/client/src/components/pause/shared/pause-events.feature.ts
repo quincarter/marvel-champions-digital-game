@@ -11,6 +11,7 @@ export const PAUSE_FEATURE = defineFeature<PauseEventDetail>(PAUSE_EVENT, {
       "settings",
       "resume",
       "full-game-log",
+      "room",
       "rules-reference",
       "save-quit",
       "music",
@@ -45,6 +46,9 @@ export const PAUSE_FEATURE = defineFeature<PauseEventDetail>(PAUSE_EVENT, {
     value: ["string"],
   },
   guide: {
+    id: ["string"],
+  },
+  "room-host": {
     id: ["string"],
   },
   result: {

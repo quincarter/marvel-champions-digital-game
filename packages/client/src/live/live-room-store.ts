@@ -18,6 +18,12 @@ export interface LiveRoomRecord {
   /** The admission id of the game the lobby room admitted (from `started`): lets a reloaded host resume it before its first command. */
   readonly gid?: string;
   /**
+   * Set on the record of an Epic table a hand-over made this device the host of (`hostToken` is then the table's token,
+   * kept by the session for its hello): a reload rejoins as a guest session presenting its table tokens, never as the
+   * room's host.
+   */
+  readonly table?: string;
+  /**
    * On a lobby room's code record (`lobbyRecordKey`): the save id of the game now streaming into the room, so a host who
    * reloads mid-game finds "the game in progress for room X" and resumes it (`room-resume-game`). Absent in the lobby.
    */

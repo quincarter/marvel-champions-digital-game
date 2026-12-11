@@ -5,7 +5,7 @@
  * single player and offline play never see it.
  */
 import type Phaser from "phaser";
-import { leaveRoom, onRoomState, type RoomState } from "../platform/room.js";
+import { leaveRoom, onRoomState, roomState, type RoomState } from "../platform/room.js";
 import { keepClosedRoomGame } from "../platform/room-continue.js";
 import { clearRoomTable } from "../view/room-table-setup.js";
 import type { RoomProblem } from "../live/room-state.js";
@@ -64,7 +64,24 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
     if (loader) void loader.load(SCENES.roomToast).then(start);
     else start();
   };
+  // The host prompt's feed (#884, `scenes/room-host-feed.ts`) is loaded only once a room that offers hand-over is up: a
+  // device that never joins one (single player, offline) never fetches it or the host modules it reads.
+  let hostFeed: (() => void) | "loading" | null = null;
+  const watchHostNotice = (state: RoomState): void => {
+    if (state.role === "none" || !state.succession) {
+      if (typeof hostFeed === "function") hostFeed();
+      if (hostFeed !== "loading") hostFeed = null;
+      return;
+    }
+    if (hostFeed !== null) return;
+    hostFeed = "loading";
+    void import("./room-host-feed.js").then((m) => {
+      const stillWanted = roomState().role !== "none" && roomState().succession;
+      hostFeed = stillWanted ? m.startRoomHostFeed() : null;
+    });
+  };
   const off = onRoomState((state) => {
+    watchHostNotice(state);
     const before = previous;
     previous = state;
     if (before) {

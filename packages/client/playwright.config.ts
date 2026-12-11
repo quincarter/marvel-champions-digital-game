@@ -117,6 +117,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "attack-targets-loading.spec.ts",
+        "spdr-recover-undo-1441.spec.ts",
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",
         "settings-lit-panel.spec.ts",

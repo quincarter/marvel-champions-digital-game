@@ -159,6 +159,161 @@ describe("one game held as a host row and a guest row (#909)", () => {
   });
 });
 
+describe("Game Night Host for a game that changed hands (host-migration 2.13)", () => {
+  const stretch = (role: "host" | "guest", commands: number, extra: Partial<AchievementSave> = {}) =>
+    game("rhino", "won", ["Hulk", "Thor"], {
+      roomPlay: room({ role, gameKey: "r1:g1", hosted: { commands, total: 100 } }),
+      ...extra,
+    });
+
+  it("one game with a host row and a guest row counts once", () => {
+    const facts = multiplayerFactsOf([stretch("host", 60), stretch("guest", 40)], () => false, 0);
+    expect(facts.hostedRows).toHaveLength(1);
+    expect(facts.rows).toHaveLength(1);
+  });
+
+  it("a device that hosted 30% earns it, one that hosted 20% does not", () => {
+    expect(multiplayerFactsOf([stretch("host", 30)], () => false, 0).hostedRows).toHaveLength(1);
+    expect(multiplayerFactsOf([stretch("host", 20)], () => false, 0).hostedRows).toHaveLength(0);
+    expect(multiplayerFactsOf([stretch("host", 25)], () => false, 0).hostedRows).toHaveLength(1);
+  });
+
+  it("the old host (now a guest) and the successor each earn it on their own device", () => {
+    const oldHost = multiplayerFactsOf([stretch("guest", 40)], () => false, 0);
+    const successor = multiplayerFactsOf(
+      [
+        stretch("host", 60, {
+          roomPlay: room({
+            gameKey: "r1:g1",
+            hosted: { commands: 60, total: 100 },
+            handedOver: { from: "a", atCount: 40 },
+          }),
+        }),
+      ],
+      () => false,
+      0,
+    );
+    expect(oldHost.hostedRows).toHaveLength(1);
+    expect(successor.hostedRows).toHaveLength(1);
+    expect(oldHost.rows).toHaveLength(1);
+  });
+
+  it("a game with no hand-over is unchanged: the host earns it, a guest does not", () => {
+    const host = game("rhino", "won", ["Hulk"], { roomPlay: room() });
+    const guest = game("rhino", "won", ["Hulk"], { roomPlay: room({ role: "guest", gameKey: "r1:2" }) });
+    const facts = multiplayerFactsOf([host, guest], () => false, 0);
+    expect(facts.hostedRows.map((r) => r.save)).toEqual([host]);
+  });
+
+  describe("a stale active host row beside a finished guest row", () => {
+    const stale = (): AchievementSave =>
+      game("rhino", "lost", ["Hulk", "Thor"], {
+        status: "active",
+        roomPlay: room({ role: "host", gameKey: "r1:g1" }),
+      } as Partial<AchievementSave>);
+    const finishedGuest = (commands: number): AchievementSave =>
+      game("rhino", "won", ["Hulk", "Thor"], {
+        roomPlay: room({
+          role: "guest",
+          gameKey: "r1:g1",
+          hosted: { commands, total: 400 },
+          handedOverTo: { atCount: commands },
+        }),
+      });
+
+    it("a former host whose row stayed active is credited by its recorded stretch once the game finished", () => {
+      const active = (commands: number, total: number): AchievementSave =>
+        game("rhino", "lost", ["Hulk", "Thor"], {
+          status: "active",
+          roomPlay: room({ role: "host", gameKey: "r1:g1", hosted: { commands, total } }),
+        } as Partial<AchievementSave>);
+      const finished = game("rhino", "won", ["Hulk", "Thor"], {
+        roomPlay: room({ role: "guest", gameKey: "r1:g1", hosted: { commands: 0, total: 400 } }),
+      });
+      // 120 of the finished 400 (its own record stopped at 150): a quarter or more, counted once.
+      const facts = multiplayerFactsOf([active(120, 150), finished], () => false, 0);
+      expect(facts.hostedRows).toHaveLength(1);
+      expect(facts.rows).toHaveLength(1);
+      // 90 of 400 is short of a quarter, even though it was all of the 90 its own record saw.
+      expect(multiplayerFactsOf([active(90, 90), finished], () => false, 0).hostedRows).toHaveLength(0);
+      // No finished row of the game: nothing to credit.
+      expect(multiplayerFactsOf([active(120, 150)], () => false, 0).hostedRows).toHaveLength(0);
+    });
+
+    it("does not earn the award through the role fallback at 10 of 400", () => {
+      const facts = multiplayerFactsOf([stale(), finishedGuest(10)], () => false, 0);
+      expect(facts.hostedRows).toHaveLength(0);
+      expect(facts.rows).toHaveLength(1);
+    });
+
+    it("earns it from the finished row's own share at a quarter", () => {
+      expect(multiplayerFactsOf([stale(), finishedGuest(100)], () => false, 0).hostedRows).toHaveLength(1);
+    });
+
+    it("merges to the finished row, so the game stays won, not active", () => {
+      const merged = mergeRoomGames([stale(), finishedGuest(10)]);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]!.status).toBe("won");
+      expect(merged[0]!.roomPlay!.role).toBe("guest");
+    });
+
+    it("keeps the former host's seats and friends from its stale row in the merged finished game", () => {
+      const formerHost = game("rhino", "lost", ["Hulk", "Thor"], {
+        status: "active",
+        roomPlay: room({
+          role: "host",
+          gameKey: "r1:g1",
+          mySeats: ["p1"] as PlayerId[],
+          friends: ["Ann"],
+          handedOverTo: { atCount: 50 },
+        }),
+      } as Partial<AchievementSave>);
+      const otherDevice = game("rhino", "won", ["Hulk", "Thor"], {
+        roomPlay: room({ role: "guest", gameKey: "r1:g1", mySeats: ["p2"] as PlayerId[], friends: ["Bea"] }),
+      });
+      const merged = mergeRoomGames([formerHost, otherDevice]);
+      expect(merged).toHaveLength(1);
+      expect(merged[0]!.status).toBe("won");
+      expect([...merged[0]!.roomPlay!.mySeats].sort()).toEqual(["p1", "p2"]);
+      expect([...merged[0]!.roomPlay!.friends].sort()).toEqual(["Ann", "Bea"]);
+    });
+
+    it("keeps a stale row's friends when the finished base carries no friends field", () => {
+      const formerHost = game("rhino", "lost", ["Hulk"], {
+        status: "active",
+        roomPlay: room({ role: "host", gameKey: "r1:g4", friends: ["Ann"], handedOverTo: { atCount: 5 } }),
+      } as Partial<AchievementSave>);
+      const { friends: _none, ...bare } = room({ role: "guest", gameKey: "r1:g4", mySeats: ["p2"] as PlayerId[] });
+      const finished = game("rhino", "won", ["Hulk"], { roomPlay: bare as RoomPlayRecord });
+      expect(mergeRoomGames([formerHost, finished])[0]!.roomPlay!.friends).toEqual(["Ann"]);
+    });
+
+    it("a host row whose record says it was handed over is left out even with no finished row", () => {
+      const handed = game("rhino", "lost", ["Hulk"], {
+        status: "active",
+        roomPlay: room({ role: "guest", gameKey: "r1:g2", handedOverTo: { atCount: 5 } }),
+      } as Partial<AchievementSave>);
+      expect(mergeRoomGames([handed])).toHaveLength(0);
+    });
+
+    it("a finished host row that changed hands never qualifies through the role fallback", () => {
+      const hostFinished = game("rhino", "won", ["Hulk"], { roomPlay: room({ role: "host", gameKey: "r1:g3" }) });
+      const successor = game("rhino", "won", ["Hulk"], {
+        roomPlay: room({
+          gameKey: "r1:g3",
+          hosted: { commands: 10, total: 100 },
+          handedOver: { from: "a", atCount: 90 },
+        }),
+      });
+      expect(multiplayerFactsOf([hostFinished, successor], () => false, 0).hostedRows).toHaveLength(0);
+    });
+  });
+
+  it("an adjusted game still earns nothing", () => {
+    expect(multiplayerFactsOf([stretch("host", 60, { adjusted: true })], () => false, 0).hostedRows).toHaveLength(0);
+  });
+});
+
 describe("the multiplayer facts", () => {
   const competitive = (): AchievementSave =>
     ({

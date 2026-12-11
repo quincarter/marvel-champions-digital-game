@@ -44,6 +44,63 @@ export interface RoomPlayRecord {
    * `countsForRun`. `nodeId` is the issue the run was about to play when the game started, null when it was not known.
    */
   readonly campaign?: { readonly runId: string; readonly nodeId: string | null };
+  /** Written on the successor's row of a game that changed hands (docs/host-migration.md 2.13): who it took over from, and at how many commands. */
+  readonly handedOver?: { readonly from: string; readonly atCount: number };
+  /**
+   * Only on a game that changed hands: how many of the log's `total` commands this device hosted, so a device that hosted
+   * a quarter or more earns "Game Night Host" (`hostedAQuarter`). Absent on a game that never changed hands.
+   */
+  readonly hosted?: {
+    readonly commands: number;
+    readonly total: number;
+    /**
+     * The `[from, to)` log stretches this device hosted; `to` is null on a stretch still open. A reload resumes from
+     * these, so a persisted share never freezes.
+     */
+    readonly stretches?: readonly (readonly [number, number | null])[];
+  };
+  /**
+   * Written on the old host's record once its game moved to a successor (docs/host-migration.md 2.13): its own save is
+   * a stale copy, left out of Continue and of stats. `atCount` is the log length at the hand-over.
+   */
+  readonly handedOverTo?: { readonly atCount: number };
+}
+
+/**
+ * Did this device host at least a quarter of the game's log (owner's answer 4B)? A game with no hand-over: the host did.
+ * `changedHands` says the game changed hands (another row of the same `gameKey` shows it): a host row with no `hosted`
+ * share of its own then never qualifies through the role fallback.
+ */
+export function hostedAQuarter(
+  play: Pick<RoomPlayRecord, "role" | "hosted" | "handedOverTo">,
+  changedHands = false,
+): boolean {
+  if (play.hosted === undefined) return play.role === "host" && play.handedOverTo === undefined && !changedHands;
+  return play.hosted.total > 0 && play.hosted.commands * 4 >= play.hosted.total;
+}
+
+const FINISHED = new Set(["won", "lost", "tie"]);
+
+/**
+ * The ids of unfinished host rows that are stale copies: their game was handed over (`handedOverTo`), or a finished row
+ * of the same `gameKey` exists. Left out of Continue and of stats (docs/host-migration.md 2.13).
+ */
+export function staleHostRowIds(
+  rows: readonly {
+    readonly id?: string;
+    readonly status: string;
+    readonly roomPlay?: Pick<RoomPlayRecord, "role" | "gameKey" | "handedOverTo"> | undefined;
+  }[],
+): Set<string> {
+  const finished = new Set<string>();
+  for (const row of rows) if (FINISHED.has(row.status) && row.roomPlay) finished.add(row.roomPlay.gameKey);
+  const stale = new Set<string>();
+  for (const row of rows) {
+    const play = row.roomPlay;
+    if (row.id === undefined || !play || FINISHED.has(row.status)) continue;
+    if (play.handedOverTo !== undefined || (play.role === "host" && finished.has(play.gameKey))) stale.add(row.id);
+  }
+  return stale;
 }
 
 type WithRoomPlay = { readonly roomPlay?: RoomPlayRecord | undefined };

@@ -42,6 +42,11 @@ export interface Sent {
 export interface RoomServerOptions {
   /** The room's participant cap (host included); a joiner past it is turned away `full`. */
   readonly maxParticipants?: number;
+  /**
+   * Host migration (#884): the room advertises `succession` and keeps a hosting row, as the Cloudflare wrapper does. Off by
+   * default, so the other specs run the room server as before. `advanceClock` is for the grace this switch brings.
+   */
+  readonly hostMigration?: boolean;
 }
 
 export interface ServerRoom {
@@ -68,6 +73,17 @@ export interface RoomServer {
    * own log goes out after its socket comes back (#1017): a guest takes such a catch-up with no events of its own.
    */
   holdHostCommands(on: boolean): void;
+  /**
+   * Moves the room's clock `ms` ahead and runs the newest room's alarm, so a grace (`HOST_GRACE_MS`, 60 s) passes without
+   * the spec waiting for it. The room's other timers read the same clock; the browsers' own clocks do not move.
+   */
+  advanceClock(ms: number): Promise<void>;
+  /**
+   * Says `message` to the newest room as its host's socket would (the host's own device sends the same frame): a request
+   * the room judges as any other. For the host's requests that have no control on the table's screen (a hand-over is
+   * made from the lobby's settings, which a started game has no way back to).
+   */
+  sendAsHost(message: Record<string, unknown>): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -89,7 +105,10 @@ const tryListen = (server: Server, port: number): Promise<boolean> =>
 
 /** Starts the room server, waiting up to `waitMs` for the port to be free. */
 export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 240_000): Promise<RoomServer> {
-  const rooms = new Map<string, { logic: GameRoomLogic; token: string }>();
+  const rooms = new Map<string, { logic: GameRoomLogic; token: string; hostAdapter?: RoomSocket }>();
+  // The room's clock: real time plus what `advanceClock` has added (nothing, unless a spec asks).
+  let skew = 0;
+  const clock = (): number => Date.now() + skew;
   const sent: Sent[] = [];
   const clients = new Set<{ terminate(): void }>();
   let creates = 0;
@@ -135,10 +154,11 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
           maxParticipants: options.maxParticipants ?? 25,
           maxMessageBytes: 64 * 1024,
           maxLogBytes: 8 * 1024 * 1024,
+          ...(options.hostMigration ? { hostMigration: true } : {}),
         };
-        const logic = new GameRoomLogic(new MemoryStorage(), limits);
+        const logic = new GameRoomLogic(new MemoryStorage(), limits, clock);
         void sha256Hex(hostToken)
-          .then((hash) => logic.create(hash, Date.now(), code ? { code, roomId } : undefined))
+          .then((hash) => logic.create(hash, clock(), code ? { code, roomId } : undefined))
           .then(() => {
             rooms.set(roomId, { logic, token: hostToken });
             if (code) codes.set(code, roomId);
@@ -213,7 +233,10 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
           return;
         }
         const parsed = JSON.parse(text) as Omit<Sent, "host">;
-        if (parsed.kind === "hello") isHost = typeof parsed.token === "string";
+        if (parsed.kind === "hello") {
+          isHost = typeof parsed.token === "string";
+          if (isHost) room.hostAdapter = adapter;
+        }
         if (holding && isHost && parsed.kind === "commands") {
           sent.push({ ...parsed, host: isHost });
           held.push(parsed as unknown as (typeof held)[number]);
@@ -225,6 +248,7 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
       ws.on("close", () => {
         releases.delete(release);
         clients.delete(ws);
+        if (room.hostAdapter === adapter) delete room.hostAdapter;
         chain = chain.then(() => room.logic.close(adapter));
       });
     });
@@ -260,6 +284,16 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
     holdHostCommands: (on) => {
       holding = on;
       if (!on) for (const release of releases) release();
+    },
+    advanceClock: async (ms) => {
+      skew += ms;
+      const room = newest ? rooms.get(newest) : undefined;
+      await room?.logic.alarm(clock());
+    },
+    sendAsHost: async (message) => {
+      const room = newest ? rooms.get(newest) : undefined;
+      if (!room?.hostAdapter) throw new Error("sendAsHost: the newest room has no connected host");
+      await room.logic.message(room.hostAdapter, JSON.stringify({ v: 1, ...message }));
     },
     stop: () =>
       new Promise((resolve) => {
