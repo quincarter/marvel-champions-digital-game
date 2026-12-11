@@ -213,12 +213,13 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     const choosingSource = selection.kind === "choosingSource" && selection.power === action;
     const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
     const choosingStat = action === "thwart" && selection.kind === "choosingThwartStat";
-    // A greyed Attack or Thwart says why on hover (pointer, focus) and on press (touch, Enter), as Undo does: "threat
-    // cannot be removed from … (crisis icon: Team Leader on Hobgoblin)" (#1298).
+    // A greyed basic button says why on hover (pointer, focus) and on press (touch, Enter), as Undo does: "threat
+    // cannot be removed from … (crisis icon: Team Leader on Hobgoblin)" (#1298), "Your alter-ego is exhausted …" (#1441).
     // The bar is rebuilt on every change, so which button shows its line is kept per scene (`basicWhyShown`).
     const why = button?.reason ? button.reason.charAt(0).toUpperCase() + button.reason.slice(1) : null;
     // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
-    const canWhy = Boolean(power && button && !button.enabled && why);
+    // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
+    const canWhy = Boolean(button && !button.enabled && why);
     let whyLine: Phaser.GameObjects.Container | null =
       canWhy && why && basicWhyShown.get(scene) === action ? drawWhyLine(scene, rect, cell, why, why) : null;
     const showWhy = (shown: boolean): void => {
@@ -241,7 +242,20 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       selected: targeting || choosingSource || choosingForm || choosingStat,
       ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
       ...(button?.reason ? { reason: button.reason } : {}),
-      ...(canWhy ? { onHover: (over: boolean) => showWhy(over), onUnavailablePress: () => showWhy(true) } : {}),
+      ...(canWhy
+        ? {
+            // A finger's lift ends its touch hover in the same input event as the tap, after it: that hover-off would
+            // hide the line the tap just showed, so a phone never saw it (#1441). One from a later frame still hides it.
+            onHover: (over: boolean) => {
+              if (!over && basicWhyPressFrame.get(scene) === scene.game.loop.frame) return;
+              showWhy(over);
+            },
+            onUnavailablePress: () => {
+              basicWhyPressFrame.set(scene, scene.game.loop.frame);
+              showWhy(true);
+            },
+          }
+        : {}),
       // Still loading its targets: a press waits for them, or tries again after a failed fill (`chooseBasic`).
       ...(button?.loading ? { onUnavailablePress: () => controller.chooseBasic(action) } : {}),
       onClick: () => controller.chooseBasic(action),
@@ -371,6 +385,8 @@ function drawLoadingSpinner(scene: Phaser.Scene, cell: Rect): void {
 
 /** The greyed Attack or Thwart whose why line is showing, per board scene: hover or a press shows it, leaving hides it. */
 const basicWhyShown = new WeakMap<Phaser.Scene, string>();
+/** The frame a greyed basic button was last pressed in, so the same tap's touch hover-off leaves its line up. */
+const basicWhyPressFrame = new WeakMap<Phaser.Scene, number>();
 
 /**
  * The line that says why a button is greyed (Undo, Attack, Thwart; or what Undo just did), as a small caution-ruled plate
