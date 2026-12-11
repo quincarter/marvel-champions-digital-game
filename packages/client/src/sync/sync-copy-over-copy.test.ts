@@ -191,7 +191,7 @@ describe("an own run against a copy of the same run on this device", () => {
     await bump(pc, "v2");
     await phone.storage.storeCopy(record("r1", "table copy"), mark(pastOf(await stampAt(pc))));
     await pc.sync();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     expect(before).toBeDefined();
     await phone.sync();
     expect((await phone.storage.load("r1"))?.name).toBe("table copy");
@@ -211,7 +211,7 @@ describe("an own run against a copy of the same run on this device", () => {
     await bump(pc, "v2");
     await phone.storage.storeCopy(record("r1", "forked copy"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
     await pc.sync();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     await phone.sync();
     await settles(pc, phone);
     expect((await phone.storage.load("r1"))?.name).toBe("forked copy");
@@ -263,7 +263,7 @@ describe("an own run against a copy of the same run on this device", () => {
       writer: { app: "0.0.1", content: "" },
     });
     await server.api.batch(creds, [{ key: recordKey, baseVersion: 0, data }]);
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     for (let i = 0; i < 4; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
     expect(await phone.storage.load("r1")).toBeNull();
     expect(await server.versionOf(creds, campaignKey())).toBe(before);
@@ -289,7 +289,7 @@ describe("a copy kept against the player's own run in the cloud", () => {
   test("it cannot be promoted: the phone pushes nothing and the PC's run is untouched", async () => {
     const { server, pc, phone } = await kept();
     expect((await phone.storage.load("r1"))?.online).toMatchObject({ role: "copy", cloudRun: "held" });
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     expect(await phone.storage.promoteCopy("r1")).toEqual({ status: "cloud-run" });
     expect((await phone.storage.load("r1"))?.online?.role).toBe("copy");
     for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
@@ -301,7 +301,7 @@ describe("a copy kept against the player's own run in the cloud", () => {
 
   test("deleting it brings the own run on the next sync, with no new write from the PC", async () => {
     const { server, pc, phone } = await kept();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     expect(await phone.storage.deleteCopy("r1")).toBe(true);
     expect((await phone.sync()).applied).toBeGreaterThan(0);
     const run = await phone.storage.load("r1");
@@ -315,7 +315,7 @@ describe("a copy kept against the player's own run in the cloud", () => {
 
   test("a copy that replaced it is still refused, and looked at again against the run by the next sync", async () => {
     const { server, pc, phone } = await kept();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     const held = (await phone.storage.load("r1"))!;
     const replaced = await phone.storage.replaceCopy(
       "r1",
@@ -407,7 +407,7 @@ describe("flags and pulls that fail or go stale", () => {
     await expect(phone.sync()).rejects.toThrow(/sync failed/);
     expect(await phone.storage.load("r1")).toBeNull();
     server.down = false;
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     expect((await phone.sync()).applied).toBeGreaterThan(0);
     expect((await phone.storage.load("r1"))?.name).toBe("pc v2");
     for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
@@ -416,7 +416,7 @@ describe("flags and pulls that fail or go stale", () => {
 
   test("delete, re-store a copy, promote, sync: the promoted run is not pushed over the cloud's, and it settles", async () => {
     const { server, pc, phone } = await kept();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     await phone.storage.deleteCopy("r1");
     await phone.storage.storeCopy(record("r1", "table fork 2"), mark(lineStamp("r1", 10, { writeId: "phone-10" })));
     expect((await phone.storage.promoteCopy("r1")).status).toBe("ok");
@@ -448,7 +448,7 @@ describe("flags and pulls that fail or go stale", () => {
 
   test("an import then a promotion: the flag stays as recheck, and the next sync keeps the copy against the run again", async () => {
     const { server, phone } = await kept();
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     const factory = phone.factory;
     const file = parseSaveFile(JSON.stringify(await exportSaveData({ indexedDB: factory, localStorage: null })));
     if (!file.ok) throw new Error(file.error);
@@ -513,7 +513,7 @@ describe("a run against the cloud's run of the same id", () => {
     const { server, pc, phone } = await cloudRun();
     await phone.storage.storeCopy(record("r1", "fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
     await phone.storage.promoteCopy("r1");
-    const before = await server.versionOf(creds, campaignKey());
+    const before = (await server.versionOf(creds, campaignKey()))!;
     for (let i = 0; i < 4; i++) {
       expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0, pulled: i === 0 ? 1 : 0 });
       expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
@@ -548,6 +548,144 @@ describe("a run against the cloud's run of the same id", () => {
     await pc.sync();
     expect(await phone.sync()).toMatchObject({ pushed: 0 });
     expect((await phone.storage.load("r1"))?.name).toBe("pc v3");
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+});
+
+describe("the run guard leaves ordinary runs on the plain sync path", () => {
+  const edit = async (d: ReturnType<typeof device>, name: string) =>
+    d.storage.put({ ...(await d.storage.load("r1"))!, name });
+  const nameOf = async (d: ReturnType<typeof device>) => (await d.storage.load("r1"))?.name;
+  const rawRow = (factory: IDBFactory, op: (store: IDBObjectStore) => void) =>
+    new Promise<void>((resolve, reject) => {
+      const open = factory.open("mc-campaigns");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("campaigns", "readwrite");
+        op(tx.objectStore("campaigns"));
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+
+  async function pair() {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await pc.sync();
+    await phone.sync();
+    return { server, pc, phone };
+  }
+
+  /** The player's own run held as a promoted fork on the phone, diverged from the PC's cloud run. */
+  async function heldFork() {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    await edit(pc, "pc v2");
+    await pc.sync();
+    await phone.storage.storeCopy(record("r1", "table fork"), mark(lineStamp("r1", 9, { writeId: "phone-9" })));
+    await phone.storage.promoteCopy("r1");
+    await edit(phone, "fork played");
+    await phone.sync();
+    return { server, pc, phone };
+  }
+
+  for (const writes of [10, 30]) {
+    test(`H: ${writes} writes on the PC between syncs, an unchanged phone applies the run and its later edit pushes`, async () => {
+      const { pc, phone } = await pair();
+      for (let i = 0; i < writes; i++) await edit(pc, `pc ${i}`);
+      await pc.sync();
+      expect((await phone.sync()).applied).toBe(1);
+      expect(await nameOf(phone)).toBe(`pc ${writes - 1}`);
+      await edit(phone, "phone edit");
+      expect((await phone.sync()).pushed).toBe(1);
+      await pc.sync();
+      expect(await nameOf(pc)).toBe("phone edit");
+    });
+  }
+
+  test("L: a legacy run with no line, edited by the upgraded PC, applies on the phone and its edits push", async () => {
+    const server = new FakeServer();
+    const pc = device(server);
+    const phone = device(server);
+    await pc.storage.create(record("r1", "v1"));
+    const { line: _line, ...legacy } = (await pc.storage.load("r1"))!;
+    await rawRow(pc.factory, (s) => s.put({ ...legacy, revision: 3, writeId: "pcw3", name: "legacy" }));
+    await pc.sync();
+    await phone.sync();
+    await edit(pc, "pc upgraded edit");
+    await pc.sync();
+    expect((await phone.sync()).applied).toBe(1);
+    expect(await nameOf(phone)).toBe("pc upgraded edit");
+    await edit(phone, "phone edit");
+    expect((await phone.sync()).pushed).toBe(1);
+    await pc.sync();
+    expect(await nameOf(pc)).toBe("phone edit");
+  });
+
+  test("M: two offline edits of one ordinary run keep the last-writer-wins of before the guard", async () => {
+    const { pc, phone } = await pair();
+    await edit(pc, "pc edit");
+    await edit(phone, "phone edit");
+    await pc.sync();
+    await phone.sync();
+    await pc.sync();
+    // The phone's write is the later one (its row is stamped after the PC's), so it wins on both devices, as on main.
+    expect(await nameOf(pc)).toBe(await nameOf(phone));
+    const winner = await nameOf(phone);
+    for (let i = 0; i < 2; i++) {
+      expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+      expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    }
+    expect(await nameOf(pc)).toBe(winner);
+    await edit(pc, "pc edit 2");
+    await pc.sync();
+    await phone.sync();
+    expect(await nameOf(phone)).toBe("pc edit 2");
+  });
+
+  test("I: a held fork stays held while the PC advances, and the run is not re-pulled every sync", async () => {
+    const { server, pc, phone } = await heldFork();
+    const before = (await server.versionOf(creds, campaignKey()))!;
+    await edit(pc, "pc v3");
+    await pc.sync();
+    for (let i = 0; i < 3; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await nameOf(phone)).toBe("fork played");
+    expect(await server.versionOf(creds, campaignKey())).toBeGreaterThan(before);
+    await edit(phone, "fork 2");
+    for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await nameOf(pc)).toBe("pc v3");
+  });
+
+  test("J: a held fork whose run is deleted in the cloud is put back, not deleted with it", async () => {
+    const { server, pc, phone } = await heldFork();
+    const version = (await server.versionOf(creds, campaignKey()))!;
+    await server.api.batch(creds, [
+      { key: await recordKeyOf(creds, campaignKey()), baseVersion: version, deleted: true },
+    ]);
+    expect((await phone.sync()).pushed).toBe(1);
+    await pc.sync();
+    expect(await nameOf(phone)).toBe("fork played");
+    expect(await nameOf(pc)).toBe("fork played");
+  });
+
+  test("K: a held fork whose row is gone here pushes no delete, and the PC's run comes down later", async () => {
+    const { server, pc, phone } = await heldFork();
+    const before = (await server.versionOf(creds, campaignKey()))!;
+    await rawRow(phone.factory, (s) => s.delete("r1"));
+    expect(await nameOf(phone)).toBeUndefined();
+    expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 1 });
+    expect(await nameOf(phone)).toBe("pc v2");
+    expect(await server.versionOf(creds, campaignKey())).toBe(before);
+    await pc.sync();
+    expect(await nameOf(pc)).toBe("pc v2");
     for (let i = 0; i < 2; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
   });
 });

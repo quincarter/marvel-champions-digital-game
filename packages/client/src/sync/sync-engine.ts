@@ -203,6 +203,12 @@ function runStampOf(value: unknown): { stamp: CampaignStamp; line: boolean } | n
   return { stamp: stampOf(source), line: row.line !== undefined };
 }
 
+/** A promoted table fork: the player's own run on this device, the only row the run guard looks at. */
+function isPromotedRun(value: unknown): boolean {
+  const row = value as { online?: { role?: unknown } } | null;
+  return !!row && typeof row === "object" && row.online?.role === "run";
+}
+
 interface KeyState {
   readonly key: string;
   readonly recordKey: string;
@@ -376,10 +382,13 @@ class Run {
    * through the keep check again against a replacement copy. Without this the run would wait for the other device to write again.
    */
   async #releaseKept(meta: SyncMeta): Promise<void> {
-    const entries = [...this.#entries.values()].filter((e) => e.kept);
-    if (entries.length === 0 || !this.#d.local.keptKeys) return;
-    const held = await this.#d.local.keptKeys();
-    const released = entries.filter((e) => !held.has(e.key));
+    const entries = [...this.#entries.values()].filter((e) => e.kept || e.against);
+    if (entries.length === 0) return;
+    const keptHeld = entries.some((e) => e.kept) && this.#d.local.keptKeys ? await this.#d.local.keptKeys() : null;
+    // A run held back from the cloud's (`against`) whose row is gone here (deleted, or a backup imported without it) is not a local
+    // delete of the cloud's run: it is forgotten as seen, nothing is pushed, and the cloud's run comes down as one this device lacks.
+    const rows = entries.some((e) => e.against) ? new Set((await this.#d.local.snapshot()).map((r) => r.key)) : null;
+    const released = entries.filter((e) => (e.kept ? keptHeld !== null && !keptHeld.has(e.key) : !rows!.has(e.key)));
     if (released.length === 0) return;
     // The lower cursor is saved before the release is: if the pull then fails, the next run still starts from it. Saved the other
     // way round, a failed pull would leave the key forgotten as seen and the cursor past its record, and the run never comes back.
@@ -692,10 +701,14 @@ class Run {
       if (state.entry?.against && local) return this.#recheckHeldRun(state, local, state.entry.against, pushes);
       return this.#pushOf(state, pushes);
     }
-    if (local && state.key.startsWith(CAMPAIGN_ROWS)) {
-      // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
-      if (remote.deleted && state.entry?.against) return this.#pushOf(state, pushes);
-      if (!remote.deleted && (await this.#guardRun(state, local, remote, apply, pushes))) return;
+    if (local && state.key.startsWith(CAMPAIGN_ROWS) && isPromotedRun(local.value)) {
+      // Only a promoted run (online.role "run") this device changed, or already holds back, is guarded. Every other run takes the
+      // plain path below, exactly as before the online campaigns: apply when unchanged here, last writer wins otherwise.
+      if (state.localChanged || state.entry?.against) {
+        // A run held back from the cloud's (a diverged one) is a delete's local edit too: it is put back, never deleted with it.
+        if (remote.deleted && state.entry?.against) return this.#pushOf(state, pushes);
+        if (!remote.deleted && (await this.#guardRun(state, local, remote, apply, pushes))) return;
+      }
     }
     if (!state.localChanged) return this.#applyOf(state, apply);
     // Both changed. An edit beats a delete; otherwise the later stamp wins and a tie keeps this device's.
@@ -752,8 +765,8 @@ class Run {
    * proven ahead, whatever the clocks say. A promoted copy (or an imported or re-stored one) that never saw the cloud's run would
    * otherwise push over it. Ahead pushes, behind applies, equal is nothing to do; a diverged or unproven pair is kept apart and
    * recorded (`SyncedEntry.against`), so no round pushes, applies or re-pulls it, and it is looked at again when either side
-   * moves. Applies only where one side has a portable line: two runs with none (written before lines existed) keep the old
-   * last-writer-wins, since that two-device path predates stamps and a legacy stamp can only ever read as diverged.
+   * moves. Reached only for a promoted run (`online.role === "run"`) this device changed or already holds back; every other run
+   * keeps the plain path. Applies only where one side has a portable line.
    * Returns whether it settled the key.
    */
   async #guardRun(
