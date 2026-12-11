@@ -5,6 +5,10 @@
  */
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
 import type {
+  CampaignBetweenStep,
+  CampaignEditKind,
+  CampaignMark,
+  CampaignResultRefusal,
   DeckRefusalCode,
   ProposalRefusal,
   HostActivityStep,
@@ -139,6 +143,61 @@ export type LiveRoomIn =
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
   /** Host only: the campaign run as JSON at revision `rev`, for the room to keep and relay to everyone. */
   | { readonly kind: "room-campaign-copy"; readonly runId: string; readonly rev: number; readonly record: string }
+  /** Host only: the between-scenarios state (`campaign-between`); the room keeps the latest and relays it to everyone. */
+  | {
+      readonly kind: "room-campaign-between";
+      readonly runId: string;
+      readonly rev: number;
+      /** The host's publish number; the room echoes it once the state is stored. */
+      readonly seq?: number;
+      readonly step: CampaignBetweenStep;
+      readonly prompts: readonly unknown[];
+      readonly proposals: readonly unknown[];
+      readonly locked: readonly unknown[];
+      readonly seats: readonly unknown[];
+    }
+  /** Guest only: an answer to a pending choice `key`; `ref` is echoed in the host's `campaign-result`. */
+  | {
+      readonly kind: "room-campaign-answer";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly key: string;
+      readonly picked: unknown;
+    }
+  /** Guest only: a deck, reward, switch or freeze request for the sender's own seat. */
+  | {
+      readonly kind: "room-campaign-edit";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly edit: CampaignEditKind;
+      readonly payload?: unknown;
+    }
+  /** Guest only: the seat's advisory mark on a group proposal. */
+  | {
+      readonly kind: "room-campaign-mark";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat?: string;
+      readonly proposalKey: string;
+      readonly mark: CampaignMark;
+    }
+  /** Host only: the answer to the request `ref` of `seat` (`refused` absent means accepted). */
+  | {
+      readonly kind: "room-campaign-result";
+      readonly runId: string;
+      readonly rev: number;
+      readonly ref: number;
+      readonly seat: string;
+      /** The participant that asked (the request's `from`): the room delivers the result to them alone. */
+      readonly to: string;
+      readonly refused?: CampaignResultRefusal;
+      readonly reason?: string;
+    }
   /** My deck for a seat I hold, or (host only) a preset for any seat. */
   | { readonly kind: "room-deck"; readonly seat: string; readonly deck: RoomDeck }
   /** Host only: the full deck of every seat (answered with a `room-decks` carrying the same `id`). */
@@ -192,6 +251,17 @@ export type LiveRoomOut =
       readonly header: unknown;
       readonly commands: readonly unknown[];
       readonly adjusted?: true;
+    }
+  /**
+   * A between-scenarios message the room relayed to this device: a guest's request (to the host, `seat` stamped by the
+   * room) or the host's `campaign-result` (to the asking guest). Events, never part of a `RoomState`.
+   */
+  | {
+      readonly kind: "room-campaign";
+      readonly message: Extract<
+        ServerMessage,
+        { kind: "campaign-answer" | "campaign-edit" | "campaign-mark" | "campaign-result" }
+      >;
     }
   /** The chat's pop-out window opened or went away (closed, brought back, or its heartbeat stopped). */
   | { readonly kind: "chat-popout"; readonly open: boolean }

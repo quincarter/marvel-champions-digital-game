@@ -1,8 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
-import { ACCOUNT_SESSION_STORAGE_KEY } from "./account-session.js";
+import {
+  ACCOUNT_SESSION_STORAGE_KEY,
+  accountCredentials,
+  loadAccountSession,
+  storedAccountCredentials,
+} from "./account-session.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync-fakes.js";
-import { saveSyncCode, type SyncCredentials } from "../sync-credentials.js";
-import { SyncService } from "../sync-service.js";
+import { loadSyncCode, saveSyncCode, type SyncCredentials } from "../sync-credentials.js";
+import type { SyncEngineApi } from "../sync-engine.js";
+import { SyncService, type LinkLocks } from "../sync-service.js";
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23";
 
@@ -19,15 +25,60 @@ class MapStorage {
   }
 }
 
+const TOKEN = `mca.${"a".repeat(32)}.${"b".repeat(16)}.${"s".repeat(43)}`;
+
+/** A stored session as the account service leaves it (`account-session.ts`), for `token` and `spaceId`. */
+const sessionJson = (token = TOKEN, spaceId = "c".repeat(32), pending = false) =>
+  JSON.stringify({
+    token,
+    accountId: "a".repeat(32),
+    spaceId,
+    dataKey: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+    ...(pending ? { pendingReplace: true } : {}),
+  });
+
 const creds = (): SyncCredentials => ({
   recoveryCode: "",
   spaceId: "c".repeat(32),
-  token: "t",
+  token: TOKEN,
   contentKey: {} as CryptoKey,
   recordKeyKey: {} as CryptoKey,
 });
 
 const WIRE_CODE = "BCDEFGHJKMNPQRSTUVWXYZ234";
+const OTHER_TOKEN = `mca.${"a".repeat(32)}.${"e".repeat(16)}.${"t".repeat(43)}`;
+
+/** One origin's Web Locks, shared by the tabs given it: one holder at a time, the rest queued in order. */
+class FakeLocks implements LinkLocks {
+  #held = false;
+  readonly #waiting: (() => void)[] = [];
+  request<T>(
+    _name: string,
+    options: { ifAvailable?: boolean; signal?: AbortSignal },
+    callback: (granted: boolean) => Promise<T>,
+  ): Promise<T> {
+    if (!this.#held) return this.#run(callback);
+    if (options.ifAvailable) return callback(false);
+    return new Promise<T>((resolve, reject) => {
+      const go = () => this.#run(callback).then(resolve, reject);
+      this.#waiting.push(go);
+      options.signal?.addEventListener("abort", () => {
+        const at = this.#waiting.indexOf(go);
+        if (at < 0) return;
+        this.#waiting.splice(at, 1);
+        reject(new Error("AbortError"));
+      });
+    });
+  }
+  #run<T>(callback: (granted: boolean) => Promise<T>): Promise<T> {
+    this.#held = true;
+    return callback(true).finally(() => {
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#held = false;
+    });
+  }
+}
 
 function make(
   options: {
@@ -42,7 +93,7 @@ function make(
   const storage = new MapStorage();
   if (options.code) saveSyncCode(storage, CODE);
   // A stored account session sits beside an account link, as the account service leaves it.
-  if (options.account) storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, "{}");
+  if (options.account) storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson());
   const server = new FakeServer();
   const gone = async () => ({ ok: false as const, failure: { kind: "not-found" as const } });
   const info = { cursor: 0, bytes: 0, maxBytes: 1, records: 0, createdAt: 1, epoch: 1 };
@@ -79,12 +130,52 @@ describe("SyncService account link", () => {
     const { service, storage } = make({ code: true });
     await service.start();
     expect(service.hasRecoveryLink()).toBe(true);
+    // The account service stores the session, marked, before it links.
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, "c".repeat(32), true));
     await service.linkAccount(creds());
     expect(service.hasRecoveryLink()).toBe(false);
     expect(service.isOn()).toBe(true);
-    expect(storage.map.size).toBe(0);
-    await service.unlinkAccount();
+    expect(loadSyncCode(storage)).toBeNull();
+    expect(loadAccountSession(storage)?.pendingReplace).toBeUndefined();
+    await service.unlinkAccount(TOKEN);
     expect(service.isOn()).toBe(false);
+    expect(storage.map.size).toBe(0);
+  });
+
+  test("a session no longer stored (a newer sign-in's, or cleared) is not linked", async () => {
+    const { service, storage } = make({ code: true });
+    await service.start();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(OTHER_TOKEN));
+    await service.linkAccount(creds());
+    expect(service.hasAccountLink()).toBe(false);
+    expect(service.recoveryCode()).toBe(CODE);
+  });
+
+  test("a cancelled sign-in's unlink puts back the recovery code it replaced", async () => {
+    const { service, storage } = make({ code: true });
+    await service.start();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, "c".repeat(32), true));
+    await service.linkAccount(creds());
+    expect(loadSyncCode(storage)).toBeNull();
+    // Cancelled: the account service clears its own session, then unlinks naming the code it replaced.
+    storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    await service.unlinkAccount(TOKEN, CODE);
+    expect(service.hasAccountLink()).toBe(false);
+    expect(service.recoveryCode()).toBe(CODE);
+    expect(loadSyncCode(storage)).toBe(CODE);
+  });
+
+  test("a cancelled sign-in leaves a link stored since alone", async () => {
+    const { service, storage } = make({ code: true });
+    await service.start();
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, "c".repeat(32), true));
+    await service.linkAccount(creds());
+    // A newer sign-in stored its own session before the cancelled one's unlink ran.
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(OTHER_TOKEN));
+    await service.unlinkAccount(TOKEN, CODE);
+    expect(loadSyncCode(storage)).toBeNull();
+    expect(service.hasRecoveryLink()).toBe(false);
+    expect(loadAccountSession(storage)?.token).toBe(OTHER_TOKEN);
   });
 
   test("a recovery code alone still boots as before", async () => {
@@ -184,14 +275,7 @@ describe("SyncService account link", () => {
   });
 
   describe("a crash during a code-to-account switch", () => {
-    const session = (pending: boolean) =>
-      JSON.stringify({
-        token: `mca.${"a".repeat(32)}.${"b".repeat(16)}.${"s".repeat(43)}`,
-        accountId: "a".repeat(32),
-        spaceId: "c".repeat(32),
-        dataKey: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
-        ...(pending ? { pendingReplace: true } : {}),
-      });
+    const session = (pending: boolean) => sessionJson(TOKEN, "c".repeat(32), pending);
     const build = (storage: MapStorage) =>
       new SyncService({
         api: {
@@ -236,6 +320,100 @@ describe("SyncService account link", () => {
       const service = build(storage);
       expect(service.hasRecoveryLink()).toBe(true);
       expect(storage.getItem(ACCOUNT_SESSION_STORAGE_KEY)).not.toBeNull();
+    });
+  });
+
+  describe("tabs share the link under one lock (PR #1423 review)", () => {
+    const ACCOUNT_SPACE = "c".repeat(32);
+
+    /** Two tabs already running over one storage, one set of saves and sync state, and one lock. */
+    async function twoTabs(link: "code" | "account") {
+      const storage = new MapStorage();
+      const local = new FakeLocal();
+      const state = new FakeState();
+      const locks = new FakeLocks();
+      const servers: Record<string, FakeServer> = { [CODE]: new FakeServer(), [WIRE_CODE]: new FakeServer() };
+      const account = new FakeServer();
+      servers[WIRE_CODE]!.exists = true;
+      const pick = (c: SyncCredentials) => (c.recoveryCode === "" ? account : servers[c.recoveryCode]!);
+      const engineApi: SyncEngineApi = {
+        createSpace: (c) => pick(c).api.createSpace(c),
+        changes: (c, since) => pick(c).api.changes(c, since),
+        batch: (c, ops) => pick(c).api.batch(c, ops),
+      };
+      const info = { cursor: 0, bytes: 0, maxBytes: 1, records: 0, createdAt: 1, epoch: 1000 };
+      if (link === "code") saveSyncCode(storage, CODE);
+      else storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson());
+      local.setDeck("a", "Deck A", 5);
+      const tab = () =>
+        new SyncService({
+          api: {
+            createSpace: async () => ({ ok: true as const, created: true, info }),
+            spaceInfo: async () => ({ ok: true as const, info }),
+            deleteSpace: async () => ({ ok: true as const }),
+          },
+          storage,
+          local,
+          state,
+          locks,
+          engineApi,
+          onSaveDataChanged: () => () => {},
+          accountCredentials: () => storedAccountCredentials(storage),
+        });
+      const a = tab();
+      const b = tab();
+      await a.start();
+      await b.start();
+      await a.syncNow();
+      await b.syncNow();
+      const session = loadAccountSession(storage);
+      const accountCreds = await accountCredentials(session ?? JSON.parse(sessionJson()));
+      return { a, b, storage, local, servers, account, accountCreds };
+    }
+
+    test("A signs in: B's next run syncs the account's space and never writes the old one", async () => {
+      const t = await twoTabs("code");
+      const old = t.servers[CODE]!;
+      expect(old.liveCount()).toBe(1);
+      const oldBatches = old.calls.batch;
+      // A's sign-in: the session stored, marked, then the link.
+      t.storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN, ACCOUNT_SPACE, true));
+      await t.a.linkAccount(t.accountCreds);
+      t.local.setDeck("b", "Deck B", 6);
+      const run = await t.b.syncNow();
+      expect(run?.ok).toBe(true);
+      expect(t.b.hasAccountLink()).toBe(true);
+      expect(t.b.hasRecoveryLink()).toBe(false);
+      expect(old.calls.batch).toBe(oldBatches);
+      expect(old.liveCount()).toBe(1);
+      expect(t.account.liveCount()).toBe(2);
+    });
+
+    test("A signs out: B stops syncing the account's space", async () => {
+      const t = await twoTabs("account");
+      expect(t.b.hasAccountLink()).toBe(true);
+      const batches = t.account.calls.batch;
+      // A's sign-out: the account service clears the session, then unlinks.
+      t.storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+      await t.a.unlinkAccount(TOKEN);
+      t.local.setDeck("b", "Deck B", 6);
+      expect(await t.b.syncNow()).toBeNull();
+      expect(t.b.isOn()).toBe(false);
+      expect(t.account.calls.batch).toBe(batches);
+    });
+
+    test("A switches back to a recovery code: B syncs that space, never the account's again", async () => {
+      const t = await twoTabs("account");
+      const batches = t.account.calls.batch;
+      expect((await t.a.join(WIRE_CODE)).ok).toBe(true);
+      expect(loadAccountSession(t.storage)).toBeNull();
+      t.local.setDeck("b", "Deck B", 6);
+      const run = await t.b.syncNow();
+      expect(run?.ok).toBe(true);
+      expect(t.b.recoveryCode()).toBe(WIRE_CODE);
+      expect(t.b.hasAccountLink()).toBe(false);
+      expect(t.account.calls.batch).toBe(batches);
+      expect(t.servers[WIRE_CODE]!.liveCount()).toBe(2);
     });
   });
 });

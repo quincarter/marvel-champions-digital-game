@@ -9,6 +9,7 @@ import "../../../components/past-games/mc-past-game-details/mc-past-game-details
 import "../../../components/past-games/mc-past-games-file-button/mc-past-games-file-button.js";
 import "../../../components/past-games/mc-past-games-filters/mc-past-games-filters.js";
 import "../../../components/past-games/mc-past-games-list/mc-past-games-list.js";
+import "../../../components/past-games/mc-past-games-remove/mc-past-games-remove.js";
 import "../../../components/past-games/mc-past-games-search/mc-past-games-search.js";
 import { McPastGamesPageStyles } from "./mc-past-games-page.styles.js";
 import type { PastGamesPageModel } from "./mc-past-games-page.types.js";
@@ -20,6 +21,8 @@ import type { PastGamesPageModel } from "./mc-past-games-page.types.js";
  * wide, the details panel beside them. A phone's details are a popup the page stands over everything. The scene mounts
  * it in a `DomRegion`, sets `model` and listens for `mc-past-games` (and the search field's own `mc-search` and
  * `mc-search-focus`, which pass through), `mc-image-error` and the card events its pictures raise.
+ *
+ * "Remove from history" (#1159) is the sheet `mc-past-games-remove`, drawn over the page (which is inert while it is up).
  *
  * Needs `@mc/ui` defined (`mc-top-bar`, `mc-toast`).
  *
@@ -78,9 +81,12 @@ export class McPastGamesPage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const popup = !m.side && m.details !== null;
+    // Under the removal sheet the page is inert: its stops leave the route and a press behind the scrim goes nowhere.
+    const held = m.removal !== null;
     return html`
       <mc-top-bar
         class="bar"
+        ?inert=${held}
         .heading=${m.bar.title}
         .backLabel=${m.bar.backLabel}
         .backGlyph=${hintGlyphOf(m.bar.backGlyph)}
@@ -89,7 +95,7 @@ export class McPastGamesPage extends LitElement {
       >
         <mc-past-games-file-button slot="end" ?phone=${m.phone} .model=${m.file}></mc-past-games-file-button>
       </mc-top-bar>
-      <div class="body">
+      <div class="body" ?inert=${held}>
         <div class="content">
           <mc-past-games-filters
             .tabs=${m.filters.tabs}
@@ -107,7 +113,8 @@ export class McPastGamesPage extends LitElement {
           </div>
         </div>
       </div>
-      ${popup ? html`<mc-past-game-details popup .model=${m.details}></mc-past-game-details>` : nothing}
+      ${popup ? html`<mc-past-game-details popup ?inert=${held} .model=${m.details}></mc-past-game-details>` : nothing}
+      <mc-past-games-remove .model=${m.removal}></mc-past-games-remove>
       <mc-toast .text=${m.status}></mc-toast>
     `;
   }

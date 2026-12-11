@@ -94,6 +94,10 @@ export class LocalEngineHost implements EngineHost {
     return this.#core.activeSaves();
   }
 
+  deleteSaves(gameIds: readonly string[]): Promise<number> {
+    return this.#core.deleteSaves(gameIds);
+  }
+
   retireSave(gameId: string): Promise<void> {
     return this.#core.retireSave(gameId);
   }

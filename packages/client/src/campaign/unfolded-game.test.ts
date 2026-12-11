@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
-import { gameInProgressOf, isAttemptGame, unfoldedGameOf } from "./unfolded-game.js";
+import {
+  gameInProgressOf,
+  isAttemptGame,
+  isUnfoldedCampaignGame,
+  settledGameIdsOf,
+  unfoldedGameOf,
+} from "./unfolded-game.js";
 
 // Only the fields `unfoldedGameOf` reads; the rest of a record or save never matters to it.
 const recordOf = (
@@ -143,5 +149,24 @@ describe("isAttemptGame (issue #451)", () => {
 
   it("is nothing when no issue is composed", () => {
     expect(isAttemptGame(recordOf({ attempt: null }), configOf({}))).toBe(false);
+  });
+});
+
+describe("settledGameIdsOf: what Remove from history may delete (#1159)", () => {
+  it("holds a box's unfolded result while its run is stored, by box, whatever the run's record id", () => {
+    const folded = saveOf("folded");
+    const unfolded = saveOf("unfolded");
+    const record = recordOf({ history: [{ nodeId: "crossbones", at: 150, gameId: "folded" }] });
+    const settled = settledGameIdsOf([record], [folded, unfolded]);
+    expect(isUnfoldedCampaignGame(folded, settled)).toBe(false);
+    expect(isUnfoldedCampaignGame(unfolded, settled)).toBe(true);
+  });
+
+  it("lets a game go once no stored record runs its box: there is no log left to fold it into", () => {
+    const orphan = saveOf("orphan", { campaignId: "gmw" });
+    const settled = settledGameIdsOf([recordOf()], [orphan, saveOf("held")]);
+    expect(isUnfoldedCampaignGame(orphan, settled)).toBe(false);
+    expect(isUnfoldedCampaignGame(saveOf("held"), settledGameIdsOf([], [saveOf("held")]))).toBe(false);
+    expect(isUnfoldedCampaignGame(saveOf("held"), settled)).toBe(true);
   });
 });

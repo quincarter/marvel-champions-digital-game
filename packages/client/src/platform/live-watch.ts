@@ -111,6 +111,15 @@ export function setSealedListener(listener: typeof sealedListener): void {
   sealedListener = listener;
 }
 
+type CampaignRelay = Extract<LiveRoomOut, { kind: "room-campaign" }>["message"];
+const campaignListeners = new Set<(message: CampaignRelay) => void>();
+
+/** Calls `listener` with each between-scenarios request or result the room relays to this device; returns the unsubscribe. */
+export function onCampaignRelay(listener: (message: CampaignRelay) => void): () => void {
+  campaignListeners.add(listener);
+  return () => void campaignListeners.delete(listener);
+}
+
 /** `platform/room.ts` hears a rejoining host's game in progress through this (one listener). */
 let resumeGameListener: ((gameId: string) => void) | null = null;
 export function setRoomResumeGameListener(listener: ((gameId: string) => void) | null): void {
@@ -199,6 +208,10 @@ function spawn(): boolean {
   next.addEventListener("message", (event: MessageEvent<LiveRoomOut>) => {
     if (event.data.kind === "room-decks") {
       decksListener?.(event.data.id, event.data.decks);
+      return;
+    }
+    if (event.data.kind === "room-campaign") {
+      for (const listener of [...campaignListeners]) listener(event.data.message);
       return;
     }
     if (event.data.kind === "room-resume-game") {

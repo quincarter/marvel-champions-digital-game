@@ -65,6 +65,9 @@ export const McAftermathPageStyles = css`
     display: none;
   }
   .content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
     padding: 24px;
   }
   .columns {

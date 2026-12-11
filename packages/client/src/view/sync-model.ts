@@ -4,7 +4,10 @@
  * prompt's text and buttons. `scenes/sync-data.ts` and `scenes/sync-conflict.ts` draw these; `sync/sync-service.ts`
  * does the work.
  */
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
+import { formatBytes } from "../packs/pack-state.js";
+import type { JoinPreview } from "../sync/join-preview.js";
+import type { JoinChoice } from "../sync/sync-service.js";
 import { formatRecoveryCode, parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
 import { linkFragmentOf, type SyncLinkAddress } from "../sync/sync-link.js";
@@ -38,6 +41,20 @@ export type SyncStep =
     }
   | { readonly kind: "join-link"; readonly link: SyncLinkAddress; readonly phase: "asking" | "working" }
   | { readonly kind: "delete"; readonly phase: "asking" | "working" }
+  /**
+   * Joining found saves on both sides (issue #1159): the service waits on `resolve` for merge, replace or cancel.
+   * `origin` is the join step it came from, so a cancel (or a failure) lands back on it. `backingUp` is the save-file
+   * export running from this step.
+   */
+  | {
+      readonly kind: "join-existing";
+      readonly origin:
+        | { readonly kind: "join"; readonly input: string }
+        | { readonly kind: "join-link"; readonly link: SyncLinkAddress };
+      readonly preview: JoinPreview;
+      readonly resolve: (choice: JoinChoice) => void;
+      readonly backingUp: boolean;
+    }
   /** Unlink asks first: the recovery code is the way back, so it suggests looking at it. */
   | { readonly kind: "unlink" };
 
@@ -53,6 +70,8 @@ export function syncStepWorking(step: SyncStep): boolean {
     case "join-link":
     case "delete":
       return step.phase === "working";
+    case "join-existing":
+      return step.backingUp;
     default:
       return false;
   }
@@ -112,7 +131,10 @@ export const joinLinkSwitchBody = (): string => t("sync.joinLinkSwitchBody");
 export const unlinkTitle = (): string => t("sync.unlinkTitle");
 export const unlinkBody = (): string => t("sync.unlinkBody");
 
-/** The status line as shown on both Save data and the sync screen: a linked device is starting, not off, before its first run. */
+/**
+ * The status line as shown on both Save data and the sync screen: a linked device is starting, not off, before its
+ * first run.
+ */
 export function syncStatusDisplay(linked: boolean, status: SyncStatus, now: number): string {
   return linked && status.state === "off" ? t("sync.starting") : syncStatusText(status, now);
 }
@@ -176,6 +198,21 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
       return error(linkFailureText(failure.failure));
     case "not-on":
       return error(t("sync.notOn"));
+    case "cancelled":
+      // The player said no to the join prompt: nothing went wrong, so nothing is said.
+      return NO_STATUS;
+    case "link-changed":
+      // The answer to the join prompt came after another link change: the join did nothing, and the player is told.
+      return error(t("sync.linkChanged"));
+    case "saves-changed":
+      // A replace found a save edited since its snapshot: it was undone, and the player is told.
+      return error(t("sync.savesChanged"));
+    case "replace-incomplete":
+      // A replace's first sync could not read some of the space's records: it was undone, this device's saves kept.
+      return error(t("sync.replaceIncomplete"));
+    case "replace-needs-update":
+      // A replace's first sync found records a newer build wrote: it was undone, and the player is told to update.
+      return error(t("sync.replaceNeedsUpdate"));
     case "error":
       // The detail is for the log, never for the player.
       console.warn("device sync:", failure.message);
@@ -207,6 +244,13 @@ export const UNLINKED_STATUS: SaveDataStatus = {
     return t("sync.unlinked");
   },
 };
+/** Unlink was refused (another tab held the sync lock, or it could not be taken): nothing changed. */
+export const UNLINK_REFUSED_STATUS: SaveDataStatus = {
+  tone: "error",
+  get text() {
+    return t("sync.error");
+  },
+};
 export const DELETED_STATUS: SaveDataStatus = {
   tone: "ok",
   get text() {
@@ -216,7 +260,66 @@ export const DELETED_STATUS: SaveDataStatus = {
 
 export { NO_STATUS };
 
-// ---- the conflict prompt ---------------------------------------------------------------------------------------------
+// ---- the join prompt (issue #1159) ---------------------------------------------------------------------------------
+
+/**
+ * "42 games (3 in progress), 4 campaigns, 12 decks, progress from 7 removed games": what this device holds, leaving out
+ * a kind it has none of.
+ */
+export function deviceSavesText(device: JoinPreview["device"]): string {
+  const parts: string[] = [];
+  if (device.games > 0) {
+    const games = tPlural("sync.joinExisting.games", device.games);
+    parts.push(
+      device.gamesInProgress > 0
+        ? t("sync.joinExisting.withInProgress", {
+            games,
+            count: device.gamesInProgress,
+          })
+        : games,
+    );
+  }
+  if (device.campaigns > 0) parts.push(tPlural("sync.joinExisting.campaigns", device.campaigns));
+  if (device.decks > 0) parts.push(tPlural("sync.joinExisting.decks", device.decks));
+  if (device.keptProgress > 0) parts.push(tPlural("sync.joinExisting.keptProgress", device.keptProgress));
+  return parts.join(", ");
+}
+
+/** "This device: 42 games (3 in progress), 4 campaigns, 12 decks." */
+export const joinExistingDeviceLine = (preview: JoinPreview): string =>
+  t("sync.joinExisting.device", { saves: deviceSavesText(preview.device) });
+
+/** "The synced space already holds saves (about 1.2 MB)." */
+export const joinExistingSpaceLine = (preview: JoinPreview): string =>
+  t("sync.joinExisting.space", { size: formatBytes(preview.spaceBytes) });
+
+export interface JoinExistingButton {
+  readonly choice: JoinChoice;
+  readonly label: string;
+  readonly detail: string;
+}
+
+/**
+ * The prompt's three choices in order; the first is the default (replace: the synced saves are the ones to keep).
+ * Replace's detail also names the kept progress of removed games when this device holds some, since replace removes it.
+ */
+export function joinExistingButtons(preview?: JoinPreview): readonly JoinExistingButton[] {
+  const replaceDetail =
+    preview && preview.device.keptProgress > 0
+      ? t("sync.joinExisting.replaceDetailKept")
+      : t("sync.joinExisting.replaceDetail");
+  return [
+    { choice: "replace", label: t("sync.joinExisting.replace"), detail: replaceDetail },
+    { choice: "merge", label: t("sync.joinExisting.merge"), detail: t("sync.joinExisting.mergeDetail") },
+    { choice: "cancel", label: t("saveData.cancel"), detail: "" },
+  ];
+}
+
+export const joinExistingTitle = (): string => t("sync.joinExisting.title");
+export const joinExistingBackupLabel = (): string => t("sync.joinExisting.backup");
+
+// ---- the conflict prompt
+// ---------------------------------------------------------------------------------------------
 
 export interface ConflictSide {
   readonly heading: string;

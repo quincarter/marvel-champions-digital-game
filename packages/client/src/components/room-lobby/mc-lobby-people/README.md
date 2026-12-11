@@ -12,4 +12,8 @@ html`<mc-lobby-people .model=${{ heading: "People", rows, compact: false }}></mc
 | -------- | -------------------------- | -------------------------------------------------------- |
 | `model`  | `LobbyPeopleModel \| null` | every word arrives translated; `platform` picks the icon |
 
+A card with a `ping` shows it as its own small line under the device (`42 ms · Good`) beside three signal bars; the
+bars follow `pingQuality` (`data-quality` = good, fair, poor or none) and the words are always there. Compact lines
+already end with the ping.
+
 The heading is `mc-section-heading` (`import "@mc/ui"`).

@@ -37,6 +37,7 @@ export class McLobbyCampaign extends LitElement {
       <span class="name">${m.name}</span>
       ${m.issue ? html`<p class="issue">${m.issue}</p>` : nothing}
       <p class="heroes">${m.heroes}</p>
+      ${m.holdingUp ? html`<p class="holding" role="status">${m.holdingUp}</p>` : nothing}
       ${m.buttons.length > 0 ? html`<div class="buttons">${lobbyButtons(m.buttons)}</div>` : nothing}
       ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
     </section>`;

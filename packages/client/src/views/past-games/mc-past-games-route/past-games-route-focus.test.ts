@@ -92,8 +92,18 @@ describe("pastGamesStopsOf", () => {
     ]);
   });
 
+  it("under the removal sheet, only the sheet's own stops are on the route, in the order it draws them", () => {
+    const { order } = pastGamesStopsOf(
+      page(["back", "export-tracker", "remove:platform:windows", "remove:from", "remove:cancel", "remove:confirm"]),
+      ["a"],
+      false,
+      true,
+    );
+    expect(order).toEqual(["remove:platform:windows", "remove:from", "remove:cancel", "remove:confirm"]);
+  });
+
   it("under a phone's popup, only its Close and actions are on the route", () => {
     const { order } = pastGamesStopsOf(page(["back", "game:a", "close", "action:watch"]), ["a"], true);
-    expect(order).toEqual(["close", "action:watch", "action:share", "action:export", "action:log"]);
+    expect(order).toEqual(["close", "action:watch", "action:share", "action:export", "action:log", "action:remove"]);
   });
 });

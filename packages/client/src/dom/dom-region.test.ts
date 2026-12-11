@@ -94,6 +94,7 @@ describe("regionTakesEvents", () => {
       "mc-dossier",
       "mc-market",
       "mc-aftermath",
+      "mc-campaign-between",
     ]);
   });
 });

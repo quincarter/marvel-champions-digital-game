@@ -11,6 +11,8 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
  * - `comic`: the comic summary's Next and Back steps.
  * - `aspect` / `search`: the collection picker's aspect chip and its field's text (after its typing pause).
  * - `inspect`: a hold on a card (or the route's Inspect). `retry`: after a failed fold. `back`: out of a failed fold.
+ * - `room-answer`: the host of an online campaign presses "Answer for <hero>" on a seat whose player is away (a second press stops).
+ *   `room-hand`: "Hand to…" on such a seat opens or closes its list of players; `room-give`: the host picks one from it.
  */
 export const AFTERMATH_EVENT = "mc-aftermath";
 
@@ -24,7 +26,10 @@ export type AftermathEvent =
   | { readonly type: "search"; readonly value: string }
   | { readonly type: "inspect"; readonly cardId: string }
   | { readonly type: "retry" }
-  | { readonly type: "back" };
+  | { readonly type: "back" }
+  | { readonly type: "room-answer"; readonly seat: number }
+  | { readonly type: "room-hand"; readonly seat: number }
+  | { readonly type: "room-give"; readonly seat: number; readonly participant: string };
 
 declare global {
   interface FeatureEvents {
@@ -150,4 +155,52 @@ export interface AftermathComicModel {
   readonly dots: { readonly total: number; readonly current: number };
   readonly back: { readonly label: string } | null;
   readonly next: { readonly label: string; readonly glyph: HintGlyph | null };
+}
+
+// ---- The online host's seat strip (docs/online-campaigns.md section 5.4) ---------------------------------------------------
+
+export interface AftermathRoomButtonModel {
+  readonly stop: string;
+  readonly label: string;
+  /** The button is on (it toggles "answering for" or the hand-over list). */
+  readonly active: boolean;
+}
+
+/** One hero's row of the host's strip: who holds it, where its answer stands, and the host's two ways to move it on. */
+export interface AftermathRoomSeatModel {
+  readonly seat: number;
+  readonly hero: string;
+  /** "yours": the host's own hero; "waiting": a guest has not answered; "away": the holder is gone or nobody holds it; "done". */
+  readonly tone: "yours" | "waiting" | "away" | "done";
+  /** "Waiting for Ana", "Ana is away", "Answered". */
+  readonly line: string;
+  /** "Answer for Groot", only on an away hero with a question open. */
+  readonly answer: AftermathRoomButtonModel | null;
+  /** "Hand to…" with its list of connected players, on an away hero. */
+  readonly hand: {
+    readonly button: AftermathRoomButtonModel;
+    readonly open: boolean;
+    readonly candidates: readonly { readonly stop: string; readonly label: string; readonly participant: string }[];
+    readonly nobody: string;
+  } | null;
+}
+
+/** A group question: the host's proposal, each hero's advisory mark, and the Lock note (the bar's button locks it). */
+export interface AftermathRoomProposalModel {
+  readonly key: string;
+  readonly text: string;
+  /** "Proposed: Shield Gear", or what to do to propose one. */
+  readonly proposed: string;
+  readonly marks: readonly { readonly seat: number; readonly text: string; readonly tone: "fine" | "wait" | "none" }[];
+  readonly advice: string;
+  /** "Locked" once locked; null before. */
+  readonly locked: string | null;
+}
+
+export interface AftermathRoomModel {
+  readonly heading: string;
+  readonly seats: readonly AftermathRoomSeatModel[];
+  readonly proposals: readonly AftermathRoomProposalModel[];
+  /** "Pick Groot's answer below." while the host answers for an away hero; "That answer was not accepted: ..." after a refusal. */
+  readonly note: string | null;
 }
