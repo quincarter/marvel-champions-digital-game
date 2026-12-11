@@ -524,7 +524,7 @@ describe("host-claim: the arbiter and the commit", () => {
     expect(held.has("t1")).toBe(false);
   });
 
-  it("refuses a rewind parked on a storage delete when a hand-over commits meanwhile: the log stays at the claimed count", async () => {
+  it("a hand-over commit waits for a rewind parked on a storage delete: the rewind completes, the claim is stale, and a reload serves the same log", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-order", slot: "t1", order: ["s2"] });
     // Park the rewind on its tail delete.
@@ -545,13 +545,30 @@ describe("host-claim: the arbiter and the commit", () => {
     const rewind = t.send(t.h, { ch: "game", kind: "rewind", table: "t1", to: 1 });
     await reached;
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
-    await t.claim(t.ann);
-    expect(t.ann.of("host-token")).toHaveLength(1);
+    // The claim fences the table, then waits for the rewind in flight (it cannot be refused half way).
+    const claiming = t.claim(t.ann);
+    for (let n = 0; n < 20; n++) await Promise.resolve();
+    expect(t.ann.of("host-token")).toEqual([]);
     resume();
     await rewind;
-    expect(t.h.refusals).toContain("not-allowed");
-    expect(t.room.logLength()).toBe(3);
-    expect(t.bea.of("rewind").filter((m) => m.to === 1)).toEqual([]);
+    await claiming;
+    // The rewind ran to its end; the claim was judged on the log it moved, so it is stale and no token went out.
+    expect(t.h.refusals).toEqual([]);
+    expect(t.room.logLength()).toBe(1);
+    expect(t.ann.of("host-token")).toEqual([]);
+    expect(t.ann.refusals).toEqual(["stale-log"]);
+    // Evicted and reloaded over the same storage: the room serves exactly the log memory held, not a truncated one.
+    const fresh = new GameRoomLogic(
+      t.storage,
+      { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, hostMigration: true },
+      () => 1_000,
+    );
+    const watcher = new FakeSocket();
+    await fresh.message(
+      watcher,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat", "seats"], name: "W", build: BUILD }),
+    );
+    expect(fresh.logLength()).toBe(1);
   });
 
   for (const key of ["lobby", "t1:header"]) {

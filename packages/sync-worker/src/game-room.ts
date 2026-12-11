@@ -1442,6 +1442,9 @@ export class GameRoomLogic {
     try {
       await (async (): Promise<void> => {
         const hash = await sha256Hex(token);
+        // A rewind that began before the fence finishes its deletes first (it cannot be refused half way); the log it moved
+        // then fails the stamp below (`stale-log`). A fenced table starts no new one.
+        await this.logWritesSettled(table.id);
         // Judged again at the put: the table, the generation and the claimant's seat are as the claim found them.
         const skip = (refused: Refusal): void => {
           failed = { refused, judged: true };
@@ -3856,67 +3859,97 @@ export class GameRoomLogic {
         }
         const cut = message.to < table.commands.length;
         const keep = Math.floor(message.to / ROOM_CHUNK_COMMANDS);
-        // A hand-over may commit during any await below (the storage deletes): the log must not move once it has. A refusal
-        // after a delete leaves the log whole in memory; the next batch rewrites the tail, and persistChunks the chunks.
-        const demoted = () => this.hostMayAppend(host, table);
-        let gone = demoted();
+        // Authority is judged once, before the first delete, and the rewind then runs to its end as one tracked write: a
+        // hand-over that fences the table meanwhile waits for it (`commitHandOver` awaits `logWrites`) and then finds the log
+        // moved (a stale claim). Refusing half way would leave the deletes in storage while memory keeps the longer log, and
+        // an eviction would then load a truncated one.
+        const gone = this.hostMayAppend(host, table);
         if (gone) return this.refuse(socket, gone);
-        if (cut) await this.dropTail(table);
-        gone = demoted();
-        if (gone) return this.refuse(socket, gone);
-        if (keep < table.persisted) {
-          await this.dropChunks(table, keep);
-          gone = demoted();
-          if (gone) return this.refuse(socket, gone);
-        }
-        table.commands.length = message.to;
-        // A held result for a command in the cut range (an acceptance a away seat never saw) must not come back and
-        // credit whatever is played at that position next, even if it is byte-identical.
-        this.dropResults(table, message.to);
-        // A flagged rewind latches the game as adjusted. A cut already rewrites the header (new epoch), which carries the
-        // latch; one that cuts nothing writes it best effort, and a failed write still reaches readers in memory (the
-        // next header write, or a flagged end, stores it).
-        if (message.adjusted === true && !table.gameAdjusted) {
-          table.gameAdjusted = true;
-          table.adjustedDirty = true;
-        }
-        if (cut) await this.bumpEpoch(table);
-        else await this.flushAdjusted();
-        for (const key of Object.keys(table.checksums)) if (Number(key) > message.to) delete table.checksums[key];
-        table.bytes = sizeOfAll(table.commands);
-        // An Undo past the end reopens the game: the end alarm is cancelled and the idle one re-armed.
-        // A rewind to the current count reopens too: a resumed host whose game is not over says so that way.
-        const reopened = table.ended;
-        if (reopened) this.reopenInMemory(table);
-        // The room holds the cut log, so watchers are told before any write that may fail.
-        this.sendGame(
-          table.id,
-          {
-            v: 1,
-            ch: "game",
-            kind: "rewind",
-            table: table.id,
-            to: message.to,
-            epoch: table.epoch,
-            ...(message.adjusted === true ? { adjusted: true as const } : {}),
-          },
-          host.id,
-        );
-        this.broadcastTable(table);
-        // What remains of the cut chunk is the new tail: store it, or an evicted room would serve only the frozen chunks.
-        if (reopened) this.lifecycleDirty = true;
-        try {
-          if (cut) await this.writeTail(table);
-        } finally {
-          // Reopening is stored whether or not the tail write landed, so the old end alarm cannot close a resumed room.
-          await this.flushLifecycle();
-        }
-        return;
+        const running = this.rewindLog(host, table, message, cut, keep);
+        this.trackLogWrite(table.id, running);
+        return running;
       }
       case "end": {
         await this.endTable(table, message.outcome ?? null, false, message.adjusted === true);
         return;
       }
+    }
+  }
+
+  /** In-flight destructive log writes (a rewind's deletes) per table: a hand-over commit waits for them before it judges. */
+  private readonly logWrites = new Map<string, Set<Promise<void>>>();
+
+  private trackLogWrite(tableId: string, write: Promise<void>): void {
+    const set = this.logWrites.get(tableId) ?? new Set<Promise<void>>();
+    this.logWrites.set(tableId, set);
+    const done = write.then(
+      () => undefined,
+      () => undefined,
+    );
+    set.add(done);
+    void done.then(() => {
+      set.delete(done);
+      if (set.size === 0 && this.logWrites.get(tableId) === set) this.logWrites.delete(tableId);
+    });
+  }
+
+  /** Resolves once every tracked log write of the table in flight now has settled. */
+  private async logWritesSettled(tableId: string): Promise<void> {
+    const set = this.logWrites.get(tableId);
+    if (set && set.size > 0) await Promise.all([...set]);
+  }
+
+  /** A rewind after its authority check: the deletes, the cut, the new epoch and the tail, uninterrupted. */
+  private async rewindLog(
+    host: Participant,
+    table: Table,
+    message: Extract<ClientMessage, { ch: "game"; kind: "rewind" }>,
+    cut: boolean,
+    keep: number,
+  ): Promise<void> {
+    if (cut) await this.dropTail(table);
+    if (keep < table.persisted) await this.dropChunks(table, keep);
+    table.commands.length = message.to;
+    // A held result for a command in the cut range (an acceptance a away seat never saw) must not come back and
+    // credit whatever is played at that position next, even if it is byte-identical.
+    this.dropResults(table, message.to);
+    // A flagged rewind latches the game as adjusted. A cut already rewrites the header (new epoch), which carries the
+    // latch; one that cuts nothing writes it best effort, and a failed write still reaches readers in memory (the
+    // next header write, or a flagged end, stores it).
+    if (message.adjusted === true && !table.gameAdjusted) {
+      table.gameAdjusted = true;
+      table.adjustedDirty = true;
+    }
+    if (cut) await this.bumpEpoch(table);
+    else await this.flushAdjusted();
+    for (const key of Object.keys(table.checksums)) if (Number(key) > message.to) delete table.checksums[key];
+    table.bytes = sizeOfAll(table.commands);
+    // An Undo past the end reopens the game: the end alarm is cancelled and the idle one re-armed.
+    // A rewind to the current count reopens too: a resumed host whose game is not over says so that way.
+    const reopened = table.ended;
+    if (reopened) this.reopenInMemory(table);
+    // The room holds the cut log, so watchers are told before any write that may fail.
+    this.sendGame(
+      table.id,
+      {
+        v: 1,
+        ch: "game",
+        kind: "rewind",
+        table: table.id,
+        to: message.to,
+        epoch: table.epoch,
+        ...(message.adjusted === true ? { adjusted: true as const } : {}),
+      },
+      host.id,
+    );
+    this.broadcastTable(table);
+    // What remains of the cut chunk is the new tail: store it, or an evicted room would serve only the frozen chunks.
+    if (reopened) this.lifecycleDirty = true;
+    try {
+      if (cut) await this.writeTail(table);
+    } finally {
+      // Reopening is stored whether or not the tail write landed, so the old end alarm cannot close a resumed room.
+      await this.flushLifecycle();
     }
   }
 
