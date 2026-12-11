@@ -7,11 +7,11 @@ export const SAVE_DATA_FEATURE = defineFeature<SaveDataEventDetail>(SAVE_DATA_EV
   back: {},
   action: {
     id: oneOfAt<SaveDataEventDetail, "action", "id">()([
-      "sync",
       "export",
       "import",
       "send",
       "receive",
+      "sync",
       "global",
       "privacy",
     ]),
