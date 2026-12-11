@@ -1,5 +1,5 @@
 import { cardId } from "@mc/content";
-import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
+import { maxHitPoints, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import {
   answer,
   firstLegal,
@@ -13,13 +13,14 @@ import {
   picking,
   playerOf,
   runWith,
+  endTurn,
   settle,
   settleUntil,
   stackEncounterDeck,
   toHero,
   use,
 } from "../../testing/harness.js";
-import { defeatWithAttack, driveEvents } from "../../testing/staging.js";
+import { defeatWithAttack, driveEvents, driveEventsPicking } from "../../testing/staging.js";
 import { traceAbilities } from "../../testing/trace.js";
 import { wave3Scenario } from "../setup.js";
 import { runWave3, startWave3Game, WAVE3_DEPS } from "../testing.js";
@@ -312,6 +313,30 @@ describe("Biogram Image (16074)", () => {
     settle(runWith(deps, staged, { type: "endTurn", playerId: P1 }), firstLegal, undefined, deps);
     expect(trace.resolved()).toContain("16074.boost");
   });
+
+  it("[star] Boost on an attack against the second player: that defending player reveals it, after the activation (16074.boost; RRG 1.8 p. 16, FFG ruling 2026-01-26 Ruling 4)", () => {
+    const state = startWave3Game(
+      wave3Scenario("infiltrate-the-museum", {
+        players: [{ starterDeckId: "groot-protection" }, { starterDeckId: "rocket-raccoon-aggression" }],
+        seed: 2026,
+      }),
+    );
+    const heroes = {
+      ...state,
+      players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
+    };
+    // Villain attacks P1 first (boost: the filler), then P2 (boost: Biogram Image).
+    const staged = stackEncounterDeck(heroes, "01186", "16074");
+    const { events } = driveEvents(WAVE3_DEPS, staged, endTurn(P1), endTurn(P2));
+    const biogram = instancesOf(staged, "16074")[0]!;
+    const reveals = events.filter((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram);
+    expect(reveals.map((e) => (e as { playerId: string }).playerId)).toEqual([P2]);
+    const lastAttackAt = events.map((e) => e.type).lastIndexOf("attackResolved");
+    expect(events.findIndex((e) => e.type === "encounterCardRevealed" && e.instanceId === biogram)).toBeGreaterThan(
+      events.findIndex((e) => e.type === "attackResolved"),
+    );
+    expect(lastAttackAt).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe("Inconspicuous Box (16076)", () => {
@@ -479,6 +504,101 @@ describe("Stay Awhile (16078)", () => {
     const revealed = reveal(heroForm, "16078");
     // Undefended, the villain's own attack always deals its ATK, so the top-card effect fires.
     expect(collection(revealed).length).toBeGreaterThanOrEqual(before);
+  });
+});
+
+/**
+ * Stay Awhile's hero attack is the second Collector attack of the villain phase (his own activation comes first).
+ * `defendFirst` / `defendSecond` pick the defender for the activation / Stay Awhile (an id, or "decline").
+ * Returns the cards added to The Collection after the first attack's cleanup, by diffing the whole phase.
+ */
+function stayAwhileHero(opts: {
+  readonly players?: number;
+  readonly wounded?: boolean;
+  readonly tough?: boolean;
+  readonly defendFirst?: "ally" | "decline";
+  readonly defendSecond: "ally" | "hero" | "decline";
+}) {
+  let state = startWave3Game(
+    wave3Scenario("infiltrate-the-museum", {
+      players: [
+        { starterDeckId: "groot-protection" },
+        ...(opts.players === 2 ? [{ starterDeckId: "rocket-raccoon-aggression" }] : []),
+      ],
+      seed: 2026,
+    }),
+  );
+  state = {
+    ...state,
+    players: state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
+  };
+  const p1 = playerOf(state, P1);
+  const ally = [...p1.hand, ...p1.deck].find((i) => cardOf(state, i)?.type === "ally")!;
+  state = {
+    ...state,
+    players: state.players.map((p) =>
+      p.playerId === P1
+        ? {
+            ...p,
+            hand: p.hand.filter((i) => i !== ally),
+            deck: p.deck.filter((i) => i !== ally),
+            playArea: [...p.playArea, ally],
+          }
+        : p,
+    ),
+  };
+  state = patchInstance(state, ally, {
+    faceup: true,
+    controllerId: P1,
+    damage: opts.wounded ? maxHitPoints(state, ally, WAVE3_DEPS)! - 1 : 0,
+  });
+  if (opts.tough)
+    state = patchInstance(state, identityOf(state, P1), { statuses: { stunned: 0, confused: 0, tough: 1 } });
+  const staged = stackEncounterDeck(state, "01186", "16078");
+  const before = collection(staged);
+  let seen = 0;
+  const pick = (s: GameState): readonly string[] => {
+    const prompt = s.pendingChoice?.prompt;
+    if (prompt?.kind !== "declareDefender") return firstLegal(s);
+    const which = seen++ === 0 ? (opts.defendFirst ?? "decline") : opts.defendSecond;
+    const id = which === "ally" ? ally : which === "hero" ? identityOf(s, P1) : null;
+    return [id !== null && s.pendingChoice!.options.some((o) => o.optionId === id) ? (id as string) : "decline"];
+  };
+  const { state: after } = driveEventsPicking(WAVE3_DEPS, staged, pick, endTurn(P1));
+  const added = collection(after).filter((id) => !before.includes(id));
+  return { after, ally, added, identity: identityOf(after, P1) };
+}
+
+describe('Stay Awhile hero half: only damage your identity takes counts (16078; RRG 1.8 "You, Your", p. 49)', () => {
+  it("an ally defends and takes the damage: no card goes into The Collection", () => {
+    const r = stayAwhileHero({ defendSecond: "ally" });
+    expect(r.added.filter((id) => id !== r.ally)).toEqual([]);
+  });
+
+  it("an ally defends and is defeated by it: still no top-of-deck card (the defeated ally itself may be redirected by Collector)", () => {
+    const r = stayAwhileHero({ wounded: true, defendSecond: "ally" });
+    expect(r.added.filter((id) => id !== r.ally)).toEqual([]);
+  });
+
+  it("tough prevents all of the attack's damage: no card", () => {
+    const r = stayAwhileHero({ tough: true, defendFirst: "ally", defendSecond: "decline" });
+    expect(r.added).toEqual([]);
+    expect(inst(r.after, r.identity).statuses.tough).toBe(0); // it was used up on the Stay Awhile attack
+  });
+
+  it("your hero defends and takes damage: the top card goes into The Collection", () => {
+    const r = stayAwhileHero({ defendFirst: "ally", defendSecond: "hero" });
+    expect(r.added).toHaveLength(1);
+  });
+
+  it("undefended and you take it: the top card goes into The Collection", () => {
+    const r = stayAwhileHero({ defendFirst: "ally", defendSecond: "decline" });
+    expect(r.added).toHaveLength(1);
+  });
+
+  it("another player's damage is not yours: with 2 players, P2 taking nothing adds a card only for P1's own hit", () => {
+    const r = stayAwhileHero({ players: 2, defendFirst: "ally", defendSecond: "ally" });
+    expect(r.added.filter((id) => id !== r.ally)).toHaveLength(0);
   });
 });
 

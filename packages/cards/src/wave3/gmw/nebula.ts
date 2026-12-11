@@ -356,7 +356,7 @@ export const NEBULA = defineAbilities({
 
   // Sound the Alarms — Each enemy gets +1 ATK. [star] Boost: Reveal this card.
   "16140.sound-the-alarms-constant": constant(gets("atk", 1, query("enemy"))),
-  "16140.boost": boost(revealCard(self, firstPlayer)),
+  "16140.boost": boost(revealCard(self)),
 
   // Honor Among Thieves — When Revealed: Discard cards from the top of the encounter deck until a Criminal minion
   // is discarded. Reveal that minion, then give that minion a tough status card and the villain 1 facedown boost
