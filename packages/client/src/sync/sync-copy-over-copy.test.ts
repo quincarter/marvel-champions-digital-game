@@ -1,7 +1,8 @@
 /**
- * A synced online copy replaces a local online copy only when it is the same line or a descendant of it (the rule of
- * `decideStoreCopy`, docs/online-campaigns.md 6.2). A late push from another device never puts an older or forked copy over
- * a newer or just-replaced one, and the exchange settles: nothing keeps moving once both devices have synced.
+ * Online copies never sync (docs/online-campaigns.md 6.2): a copy stays on the device that received it from the table. It is
+ * left out of the sync snapshot, an incoming copy is ignored, and a remote delete never removes one, so no device's copy is
+ * replaced or lost to another's and two devices holding diverged copies of one run keep both. Promoted and ordinary runs
+ * sync as before.
  */
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
@@ -10,7 +11,7 @@ import { TRORS_CAMPAIGN } from "@mc/content";
 import { createCampaignLog } from "@mc/engine";
 import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { lineStamp, type CampaignStamp } from "../campaign/campaign-stamp.js";
-import { CAMPAIGN_STORAGE_SCHEMA, stampOfRecord, type CampaignRecord } from "../engine/campaign-storage.js";
+import { CAMPAIGN_STORAGE_SCHEMA, type CampaignRecord } from "../engine/campaign-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { deriveCredentials } from "./sync-credentials.js";
 import { SyncEngine, type SyncRunResult } from "./sync-engine.js";
@@ -55,85 +56,102 @@ function device(server: FakeServer) {
 }
 
 const mark = (stamp: CampaignStamp, receivedAt = 5) => ({ role: "copy" as const, stamp, runId: "r1", receivedAt });
-const stampOnDisk = async (storage: IdbCampaignStorage): Promise<CampaignStamp> =>
-  stampOfRecord((await storage.load("r1"))!);
-const campaignKey = async (d: ReturnType<typeof device>): Promise<string> => {
-  const found = (await d.local.snapshot()).find((r) => r.key.includes("r1"));
-  if (!found) throw new Error("no campaign record");
-  return found.key;
-};
+const keysOf = async (d: ReturnType<typeof device>): Promise<string[]> => (await d.local.snapshot()).map((r) => r.key);
+const campaignKey = (id = "r1"): string => `db:mc-campaigns:campaigns:${id}`;
 
-describe("a copy pulled over a local copy", () => {
-  test("an older copy never replaces a newer one, and an equal one is not rewritten", async () => {
-    const server = new FakeServer();
-    const pc = device(server);
-    await pc.storage.storeCopy(record("r1", "rev 9"), mark(lineStamp("r1", 9)));
-    const key = await campaignKey(pc);
-    const newer = (await pc.storage.load("r1"))!;
-    const older = { ...newer, name: "rev 5", online: mark(lineStamp("r1", 5)) };
-    await pc.local.apply([{ key, value: older }], []);
-    expect((await pc.storage.load("r1"))?.name).toBe("rev 9");
-    // The same copy again changes nothing (not even this device's token).
-    const before = await pc.storage.load("r1");
-    await pc.local.apply([{ key, value: { ...newer } }], []);
-    expect(await pc.storage.load("r1")).toEqual(before);
-    // A descendant does replace it.
-    await pc.local.apply([{ key, value: { ...newer, name: "rev 12", online: mark(lineStamp("r1", 12)) } }], []);
-    expect((await pc.storage.load("r1"))?.name).toBe("rev 12");
-    expect((await stampOnDisk(pc.storage)).rev).toBe(12);
-    // A fork of the held line (the same rev, another write) is kept out when it was stored earlier ...
-    const fork = lineStamp("r1", 12, { writeId: "x" });
-    await pc.local.apply([{ key, value: { ...newer, name: "fork", online: mark(fork, 1) } }], []);
-    expect((await pc.storage.load("r1"))?.name).toBe("rev 12");
-    // ... and replaces it when it was stored later (the one tie-break both devices apply, so they settle).
-    await pc.local.apply([{ key, value: { ...newer, name: "fork", online: mark(fork, 9) } }], []);
-    expect((await pc.storage.load("r1"))?.name).toBe("fork");
-  });
-
-  test("a late push from the phone never puts its older copy over the PC's, and both devices settle", async () => {
+describe("online copies stay on their device", () => {
+  test("a copy is left out of the snapshot and never pushed", async () => {
     const server = new FakeServer();
     const phone = device(server);
-    const pc = device(server);
-    // The phone has the table's copy at rev 5 and syncs it up; the PC pulls it.
-    await phone.storage.storeCopy(record("r1", "rev 5"), mark(lineStamp("r1", 5)));
-    await phone.sync();
-    await pc.sync();
-    expect((await stampOnDisk(pc.storage)).rev).toBe(5);
-    // The PC catches up to rev 9 at the table. Meanwhile the phone's own row is touched again (a re-store of its rev 5 under
-    // another host name is a write) and pushed late, before the PC has synced.
-    await pc.storage.storeCopy(record("r1", "rev 9"), mark(lineStamp("r1", 9)));
-    await phone.storage.storeCopy(record("r1", "rev 5 renamed"), { ...mark(lineStamp("r1", 5)), hostName: "New host" });
-    await phone.sync();
-    await pc.sync();
-    expect((await pc.storage.load("r1"))?.name).toBe("rev 9");
-    expect((await stampOnDisk(pc.storage)).rev).toBe(9);
-    // Settle: the PC's row is pushed, the phone takes it (a descendant), and then nothing moves either way.
-    for (let i = 0; i < 4; i++) {
-      await phone.sync();
-      await pc.sync();
-    }
-    expect((await stampOnDisk(phone.storage)).rev).toBe(9);
-    expect((await stampOnDisk(pc.storage)).rev).toBe(9);
+    await phone.storage.storeCopy(record("r1", "copy"), mark(lineStamp("r1", 5)));
+    expect((await keysOf(phone)).filter((k) => k.includes("r1"))).toEqual([]);
+    const before = server.records.size;
     expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
-    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(server.records.size).toBe(before);
+    expect((await phone.storage.load("r1"))?.online?.role).toBe("copy");
+    // Still there, and still not a deletion, after more rounds.
+    for (let i = 0; i < 3; i++) expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect((await phone.storage.load("r1"))?.name).toBe("copy");
   });
 
-  test("a diverged copy replaces only a less recently stored one, so the devices agree and settle", async () => {
+  test("an incoming copy is ignored, over nothing, a copy or an own run", async () => {
+    const pc = device(new FakeServer());
+    const incoming = {
+      ...record("r1", "incoming"),
+      recordSchema: CAMPAIGN_STORAGE_SCHEMA,
+      online: mark(lineStamp("r1", 20)),
+    };
+    await pc.local.apply([{ key: campaignKey(), value: incoming }], []);
+    expect(await pc.storage.load("r1")).toBeNull();
+    await pc.storage.storeCopy(record("r1", "held"), mark(lineStamp("r1", 5)));
+    await pc.local.apply([{ key: campaignKey(), value: incoming }], []);
+    expect((await pc.storage.load("r1"))?.name).toBe("held");
+    await pc.storage.deleteCopy("r1");
+    await pc.storage.create(record("r1", "own"));
+    await pc.local.apply([{ key: campaignKey(), value: incoming }], []);
+    expect((await pc.storage.load("r1"))?.name).toBe("own");
+  });
+
+  test("a remote delete never removes a held copy, but removes an own run", async () => {
+    const pc = device(new FakeServer());
+    await pc.storage.storeCopy(record("r1", "held"), mark(lineStamp("r1", 5)));
+    await pc.local.apply([], [campaignKey()]);
+    expect((await pc.storage.load("r1"))?.name).toBe("held");
+    await pc.storage.deleteCopy("r1");
+    await pc.storage.create(record("r1", "own"));
+    await pc.local.apply([], [campaignKey()]);
+    expect(await pc.storage.load("r1")).toBeNull();
+  });
+
+  test("two devices with diverged copies of one run keep both, with reversed clocks and forks of unequal length", async () => {
     const server = new FakeServer();
     const phone = device(server);
     const pc = device(server);
-    await phone.storage.storeCopy(record("r1", "phone"), mark(lineStamp("r1", 7, { writeId: "phone-7" }), 100));
-    await phone.sync();
-    // The PC's copy is the one the player just replaced at the table (stored later).
-    await pc.storage.storeCopy(record("r1", "pc"), mark(lineStamp("r1", 7, { writeId: "pc-7" }), 200));
+    // The phone's fork is short and was received last; the PC's is longer and was received first (reversed clocks).
+    await phone.storage.storeCopy(record("r1", "phone fork"), mark(lineStamp("r1", 7, { writeId: "phone-7" }), 900));
+    await pc.storage.storeCopy(record("r1", "pc fork"), mark(lineStamp("r1", 12, { writeId: "pc-12" }), 100));
     for (let i = 0; i < 6; i++) {
+      expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+      expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    }
+    const phoneRow = await phone.storage.load("r1");
+    const pcRow = await pc.storage.load("r1");
+    expect(phoneRow?.name).toBe("phone fork");
+    expect(phoneRow?.online).toMatchObject({ role: "copy", receivedAt: 900 });
+    expect(pcRow?.name).toBe("pc fork");
+    expect(pcRow?.online).toMatchObject({ role: "copy", receivedAt: 100 });
+    expect(server.records.size).toBe(0);
+  });
+
+  test("an own run still syncs, and replaces a copy of the same run on another device", async () => {
+    const server = new FakeServer();
+    const phone = device(server);
+    const pc = device(server);
+    await pc.storage.create(record("r1", "own run"));
+    await phone.storage.storeCopy(record("r1", "copy"), mark(lineStamp("r1", 1)));
+    await pc.sync();
+    await phone.sync();
+    expect((await phone.storage.load("r1"))?.name).toBe("own run");
+    expect((await phone.storage.load("r1"))?.online).toBeUndefined();
+    for (let i = 0; i < 3; i++) {
       await pc.sync();
       await phone.sync();
     }
-    // The recently stored copy wins on both devices, and nothing is still moving.
-    expect((await pc.storage.load("r1"))?.name).toBe("pc");
-    expect((await phone.storage.load("r1"))?.name).toBe("pc");
     expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
     expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+  });
+
+  test("a promoted copy (a run again) syncs up and settles", async () => {
+    const server = new FakeServer();
+    const phone = device(server);
+    const pc = device(server);
+    await phone.storage.storeCopy(record("r1", "copy"), mark(lineStamp("r1", 3)));
+    expect(await phone.sync()).toMatchObject({ pushed: 0 });
+    expect((await phone.storage.promoteCopy("r1")).status).toBe("ok");
+    expect((await phone.sync()).pushed).toBeGreaterThan(0);
+    await pc.sync();
+    expect((await pc.storage.load("r1"))?.online?.role).toBe("run");
+    expect(await phone.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await pc.sync()).toMatchObject({ pushed: 0, applied: 0 });
   });
 });

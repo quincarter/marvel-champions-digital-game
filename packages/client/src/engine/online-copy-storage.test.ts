@@ -226,23 +226,19 @@ describe.each<[string, () => CampaignStorage]>([
 });
 
 describe("a copy row in sync and in a save file", () => {
-  test("sync carries the copy row as it is (its mark, no local token) and applies one the same way", async () => {
+  test("sync leaves the copy row out of its snapshot and ignores an incoming one", async () => {
     const factory = new IDBFactory();
     const storage = new IdbCampaignStorage(factory);
     const local = new IdbLocalSaveData({ indexedDB: factory, localStorage: null, openGameId: () => null });
     await storage.storeCopy(record("r1"), mark("r1", stamp(4)));
-    const row = (await local.snapshot()).find((r) => r.key === "db:mc-campaigns:campaigns:r1")!;
-    expect(row.value).toMatchObject({ recordSchema: ONLINE_COPY_RECORD_SCHEMA, online: mark("r1", stamp(4)) });
-    expect(row.value).not.toHaveProperty("revision");
-    // The same account's second device receives it: still a read-only copy there.
+    expect((await local.snapshot()).find((r) => r.key === "db:mc-campaigns:campaigns:r1")).toBeUndefined();
+    // Another device never receives it (and a copy row that did arrive is ignored).
     const other = new IDBFactory();
     const otherStorage = new IdbCampaignStorage(other);
     const otherLocal = new IdbLocalSaveData({ indexedDB: other, localStorage: null, openGameId: () => null });
-    await otherLocal.apply([{ key: row.key, value: row.value }], []);
-    expect((await otherStorage.load("r1"))?.online?.role).toBe("copy");
-    await expect(otherStorage.put({ ...(await otherStorage.load("r1"))!, name: "x" })).rejects.toBeInstanceOf(
-      ReadOnlyCopyError,
-    );
+    const row = { ...(await storage.load("r1"))! };
+    await otherLocal.apply([{ key: "db:mc-campaigns:campaigns:r1", value: row }], []);
+    expect(await otherStorage.load("r1")).toBeNull();
   });
 
   test("a save-file export and import keep the copy row", async () => {

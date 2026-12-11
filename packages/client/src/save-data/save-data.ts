@@ -1,6 +1,5 @@
 /**
- * Export and import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
-import of everything the client keeps on this device, as one `SaveFile` (`save-file.ts`).
+ * Export and import of everything the client keeps on this device, as one `SaveFile` (`save-file.ts`).
  *
  * Export reads each database in `SAVED_DATABASES` store by store, plus the `mc-*` `localStorage` entries. Import
  * replaces all of it: every known store is cleared and refilled from the file in one transaction per database, and
@@ -10,6 +9,9 @@ import of everything the client keeps on this device, as one `SaveFile` (`save-f
  *
  * The factory and storage are injectable so the tests run on `fake-indexeddb` and a plain map.
  */
+import { isOnlineCopy } from "../campaign/campaign-stamp.js";
+import type { OnlineCopyMark } from "../campaign/campaign-stamp.js";
+import { decideStoreCopy, type CampaignRecord } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -102,9 +104,23 @@ async function writeDatabase(factory: IDBFactory, spec: DatabaseSpec, saved: Sav
         const read = store.getAll() as IDBRequest<{ id: string }[]>;
         read.onsuccess = () => {
           const previous = new Map(read.result.map((row) => [row.id, row as object]));
+          const incoming = new Map(((saved?.stores[name] ?? []) as { id: string }[]).map((row) => [row.id, row]));
           store.clear();
-          for (const record of saved?.stores[name] ?? [])
-            store.put(stampedWrite(record as object, previous.get((record as { id: string }).id)));
+          // An online copy is the player's own file too, so a backup carries it, but an import goes by `storeCopy`'s rules
+          // (docs/online-campaigns.md 6.2): a copy never replaces an own run or a newer or diverged copy, and a copy this
+          // device holds that the file lacks stays (an import is never what loses one).
+          for (const [id, row] of incoming) {
+            const held = previous.get(id) as CampaignRecord | undefined;
+            if (isOnlineCopy(row) && held) {
+              const verdict = decideStoreCopy(held, (row as CampaignRecord).online as OnlineCopyMark, 0, Infinity);
+              if (verdict !== "store" && verdict !== "equal") {
+                store.put(held);
+                continue;
+              }
+            }
+            store.put(stampedWrite(row as object, held));
+          }
+          for (const [id, held] of previous) if (!incoming.has(id) && isOnlineCopy(held)) store.put(held);
         };
         continue;
       }

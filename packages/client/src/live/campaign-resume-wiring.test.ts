@@ -163,6 +163,53 @@ describe("guest side", () => {
     expect(haves).toHaveLength(2);
   });
 
+  test("releasing the last seat and taking one again says the have afresh, with no new campaign write", async () => {
+    const held = stamp(3);
+    const { wiring, haves } = rig({ stamp: held });
+    wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(haves).toHaveLength(1);
+    // The room drops the have with the seat; the device is a watcher for a while.
+    wiring.observe(room({ mySeats: [] }));
+    await flush(5000);
+    expect(haves).toHaveLength(1);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush(5000);
+    expect(haves).toHaveLength(2);
+    expect(haves[1]).toMatchObject({ runId: "run", stamp: held, hint: "h1" });
+  });
+
+  test("a have lookup begun before the seat was released says nothing after it", async () => {
+    let answer: ((held: StoredRun) => void) | null = null;
+    const { wiring, haves } = rig(
+      () =>
+        new Promise<StoredRun>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    wiring.observe(room({ mySeats: ["h2"] }));
+    wiring.observe(room({ mySeats: [] }));
+    answer!({ stamp: stamp(3) });
+    await flush(5000);
+    expect(haves).toEqual([]);
+  });
+
+  test("the table's copy is offered and stored again when a seat is retaken after being lost", async () => {
+    const { wiring, marks } = rig();
+    const copy = { runId: "run", rev: 4, record: copyJson(4) };
+    wiring.observe(room({ mySeats: ["h1"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(1);
+    wiring.observe(room({ mySeats: [], campaignCopy: copy }));
+    await flush(5000);
+    expect(marks).toHaveLength(1);
+    // Same copy, same stamp: a seat taken again still offers it (the storage writes nothing for an equal copy).
+    wiring.observe(room({ mySeats: ["h2"], campaignCopy: copy }));
+    await flush(3000);
+    expect(marks).toHaveLength(2);
+    expect(marks[1]).toMatchObject({ seatNumber: 2 });
+  });
+
   test("a device with a remembered seat asks for it when it is free, once", async () => {
     const held = stamp(3);
     const { wiring, seatsAsked } = rig({

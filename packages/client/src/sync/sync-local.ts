@@ -20,12 +20,7 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
-import {
-  compareStamps,
-  isOnlineCopy,
-  stampOf as stampOfCampaign,
-  type StampSource,
-} from "../campaign/campaign-stamp.js";
+import { isOnlineCopy } from "../campaign/campaign-stamp.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,
@@ -189,36 +184,6 @@ interface GameCacheEntry {
 
 type Write = { readonly key: string; readonly value: unknown };
 
-/** What the stamp reads of a campaign row a sync carries. */
-const copySourceOf = (row: object): StampSource => {
-  const r = row as Partial<StampSource>;
-  return {
-    id: String(r.id),
-    revision: r.revision ?? 0,
-    writeId: r.writeId ?? "",
-    ...(r.line ? { line: r.line } : {}),
-    ...(r.online ? { online: r.online } : {}),
-  };
-};
-
-/**
- * Whether a synced online copy replaces the online copy this device holds. It does when it is the same line's descendant
- * (`ahead`); an equal, older (`behind`) one never does. A diverged one (two lines of one run) cannot be told apart by lineage,
- * and the server keeps one row per run: if each device kept its own, each sync would push it back over the other's and
- * never settle. So both devices apply one tie-break and converge: the copy stored most recently (`receivedAt`, so a copy the
- * player has just replaced or received wins over a stale one), then the larger write id.
- */
-function incomingCopyWins(incoming: object, held: object): boolean {
-  const a = stampOfCampaign(copySourceOf(incoming));
-  const b = stampOfCampaign(copySourceOf(held));
-  const order = compareStamps(a, b);
-  if (order === "ahead") return true;
-  if (order !== "diverged") return false;
-  const at = (row: object): number => (row as { online?: { receivedAt?: number } }).online?.receivedAt ?? 0;
-  if (at(incoming) !== at(held)) return at(incoming) > at(held);
-  return a.writeId > b.writeId;
-}
-
 export class IdbLocalSaveData implements LocalSaveData {
   readonly #deps: LocalSaveDataDeps;
   readonly #specs: readonly DatabaseSpec[];
@@ -242,6 +207,10 @@ export class IdbLocalSaveData implements LocalSaveData {
       for (const store of spec.stores) {
         if (saves && GAME_STORES.has(store.name)) continue;
         for (const value of rows.get(store.name) ?? []) {
+          // An online copy stays on the device that received it (docs/online-campaigns.md 6.2): it is left out of the snapshot.
+          // The engine reads a key missing here as a delete only when it has synced that key before, and no copy was ever
+          // pushed, so a held copy is never mistaken for a deletion; and a remote delete never reaches it (see apply).
+          if (isCampaignRows(spec.name, store.name) && isOnlineCopy(value as object)) continue;
           const stamp = rowStamp(value);
           // A campaign row's write token is local to this device's storage: it is in no synced value and no hash.
           const carried = isCampaignRows(spec.name, store.name) ? withoutLocalToken(value as object) : value;
@@ -412,7 +381,18 @@ export class IdbLocalSaveData implements LocalSaveData {
       const done = committed(transaction);
       try {
         // Deletions first, so a game removed and written in one apply ends up written.
-        for (const { store, key } of dbDeletes) transaction.objectStore(store.name).delete(storeKey(store, key));
+        for (const { store, key } of dbDeletes) {
+          const rows = transaction.objectStore(store.name);
+          if (!isCampaignRows(spec.name, store.name)) {
+            rows.delete(storeKey(store, key));
+            continue;
+          }
+          // A remote delete never removes an online copy: copies are this device's own (docs/online-campaigns.md 6.2).
+          const read = rows.get(storeKey(store, key)) as IDBRequest<object | undefined>;
+          read.onsuccess = () => {
+            if (!isOnlineCopy(read.result)) rows.delete(storeKey(store, key));
+          };
+        }
         await this.#writeGames(transaction, gameDeletes, gameWrites);
         for (const { store, value } of dbWrites) {
           const rows = transaction.objectStore(store.name);
@@ -426,15 +406,9 @@ export class IdbLocalSaveData implements LocalSaveData {
           const read = rows.get(key as IDBValidKey) as IDBRequest<object | undefined>;
           read.onsuccess = () => {
             const previous = read.result as Record<string, unknown> | undefined;
-            // A device's own run is never replaced by an incoming online copy of the same id (docs/online-campaigns.md 6.5); an
-            // incoming own run does replace a local copy.
-            if (previous && !isOnlineCopy(previous) && isOnlineCopy(value as object)) return;
-            // A copy over a copy is stored only when it is the same line or a descendant of the one held (the rule of
-            // `decideStoreCopy`): a late push from another device never puts an older or forked copy over a newer or
-            // just-replaced one. The local row stays and syncs up as it is, so the other device converges on it.
-            if (previous && isOnlineCopy(previous) && isOnlineCopy(value as object)) {
-              if (!incomingCopyWins(value as object, previous)) return;
-            }
+            // Copies never come through sync (docs/online-campaigns.md 6.2): an incoming copy is ignored, whatever this device
+            // holds, so no copy is replaced or lost to another device's. An incoming own run does replace a local copy.
+            if (isOnlineCopy(value as object)) return;
             rows.put(stampedWrite(value as object, previous));
           };
         }

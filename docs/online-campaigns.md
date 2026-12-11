@@ -342,11 +342,17 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
     seat of its own in it. A copy stored by a seat holder who never played counts for nothing. A resumed run on the new
     host's device counts the same way, for that device's own seats.
   - `adjusted` stays sticky: the copy carries it, and a copy of an adjusted run earns nothing, as the original does.
-- **A copy over a copy in device sync.** Sync replaces a copy row this device holds with one pulled from another of the
-  player's devices only when the pulled one is `ahead` of it (the `storeCopy` rule: never an older, an equal or a forked
-  copy, so a late push never puts rev 5 over a rev 9 or over a table copy just replaced). A diverged pair has one server
-  row, so both devices must pick the same one or each sync would push its own back for ever: the copy stored most recently
-  (`receivedAt`) wins, then the larger write id. The loser is only a read-only copy, and the table re-sends the room's.
+- **Copies stay on the device (device sync).** An online copy (`online.role === "copy"`) is never synced (the owner's call,
+  2026-12-10). It is left out of the sync snapshot, so it is never pushed; an incoming copy row is ignored on apply (none
+  can exist from this build on, but an older build's is still refused); and a remote delete never removes a held copy. Each
+  device's copy comes from the table (the keeper and `storeCopy`, whose rule is the only one that replaces a copy), so there
+  is nothing to converge, and no copy is replaced or lost to another device's without the player choosing (the conflict
+  prompt's Replace). Two devices of one player holding diverged copies of a run keep both, whatever their clocks or fork
+  lengths. A copy missing from the snapshot is not a deletion: the sync engine reads a missing key as a delete only for a key
+  it synced before, and a copy is never synced. A promoted run (`role: "run"`) and an ordinary run sync as before, and an
+  incoming own run replaces a local copy of the same run. A local backup (export) does include copies, as the player's own
+  file; an import stores each copy by `storeCopy`'s rule: it never replaces an own run or a newer or diverged copy, and a
+  copy the device holds that the file lacks stays.
 - **Single player and offline.** The copy keeper, the comparison and the room's `campaign-have` are reached only
   through `platform/campaign-room.ts`, which is imported lazily from a room screen, so a device that never goes online
   loads none of it. The one change that is not lazy is the read-only guard in `CampaignService` (a field check) and the
@@ -358,8 +364,8 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
   - The copy is at most `MAX_LOG_BYTES` (the room's one-message limit; a run over it is never shared, and so no copy
     reaches a guest, as in phase 1). A device keeps at most 20 online copies; the 21st is not stored, and the lobby
     tells the player to delete one in the campaign list (nothing is removed automatically).
-  - A copy syncs with the rest of the device's rows. The stamp inside it is portable and the local token is stripped as
-    for any run.
+  - A copy does not sync (see "Copies stay on the device"). The stamp inside it is portable and a backup strips the local
+    token as for any run.
 
 ### 6.3 Room messages (`packages/sync-worker/src/room-protocol.ts`)
 

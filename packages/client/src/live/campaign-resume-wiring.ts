@@ -97,6 +97,8 @@ interface Session {
   tableCopy: { record: CampaignRecord; hostName: string } | null;
   /** `me.id|holds`: what the last `campaign-have` was sent for (reset when the storage read behind it failed). */
   haveKey: string | null;
+  /** Bumped when the device loses its last seat, so a lookup or retry begun before it cannot send a have afterwards. */
+  haveEpoch: number;
   /** Failed storage reads since the last one that answered, and the timer of the next try. */
   haveFailures: number;
   cancelHaveRetry: (() => void) | null;
@@ -157,9 +159,10 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     current.seatNumber === null ? undefined : campaignSeatId(current.seatNumber);
 
   function sayOwnHave(current: Session, key: string): void {
+    const epoch = current.haveEpoch;
     deps.stored(current.runId).then(
       (held) => {
-        if (session !== current) return;
+        if (session !== current || current.haveEpoch !== epoch) return;
         current.haveFailures = 0;
         // The host's own newest stamp (a write since the lookup began) beats what the storage said.
         const stamp = hostStamps?.runId === current.runId ? hostStamps.stamp : held.stamp;
@@ -168,7 +171,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       () => {
         // Never say "no copy" for a read that failed: that could let Start go ahead past a newer copy. Forget that the have
         // was sent and try again, slower each time.
-        if (session !== current) return;
+        if (session !== current || current.haveEpoch !== epoch) return;
         if (current.haveKey === key) current.haveKey = null;
         const wait = Math.min(HAVE_RETRY_MS * 2 ** current.haveFailures, HAVE_RETRY_MAX_MS);
         current.haveFailures += 1;
@@ -224,6 +227,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       lastCopy: null,
       tableCopy: null,
       haveKey: null,
+      haveEpoch: 0,
       haveFailures: 0,
       cancelHaveRetry: null,
       requested: false,
@@ -286,6 +290,16 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
       const holds = isHost || held !== undefined;
       const haveKey = `${room.me.id}|${holds}`;
+      if (!holds) {
+        // The room dropped this device's have with its last seat: forget that it was sent (so a seat taken again says it afresh,
+        // with no new campaign write needed), and fence any lookup, retry or queued send begun for the seat that is gone.
+        current.haveKey = null;
+        current.haveEpoch += 1;
+        current.haveFailures = 0;
+        current.cancelHaveRetry?.();
+        current.cancelHaveRetry = null;
+        dropHave();
+      }
       if (connected && holds && (current.haveKey !== haveKey || reconnected)) {
         current.haveKey = haveKey;
         sayOwnHave(current, haveKey);

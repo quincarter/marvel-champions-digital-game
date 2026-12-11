@@ -147,6 +147,9 @@ export function createCopyKeeper(deps: CopyKeeperDeps): CopyKeeper {
       if (seatNumber === null) {
         waiting = null;
         stopTimer();
+        // Retaking a seat tries the table's copy afresh: what was stored or refused under the old seat may be gone from the
+        // disk by then (the storage still writes nothing for an equal copy).
+        tried.clear();
       }
     },
     offer(offer) {

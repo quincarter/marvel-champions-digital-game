@@ -558,16 +558,13 @@ describe("an incoming online copy row and a device's own run", () => {
     expect(after?.online).toBeUndefined();
   });
 
-  test("an incoming copy still creates a row when none exists, and replaces a local copy", async () => {
+  test("an incoming copy is ignored: it creates no row and replaces no copy (more in sync-copy-over-copy.test.ts)", async () => {
     const { storage, local } = setup();
     await local.apply([{ key: KEY, value: row("first", copyMark) }], []);
-    expect((await storage.load("r1"))?.online?.role).toBe("copy");
-    // An equal copy changes nothing.
-    await local.apply([{ key: KEY, value: row("second", copyMark) }], []);
-    expect((await storage.load("r1"))?.name).toBe("first");
-    // A descendant replaces it (more in sync-copy-over-copy.test.ts).
+    expect(await storage.load("r1")).toBeNull();
+    await storage.storeCopy(row("held") as never, copyMark as never);
     const later = { ...copyMark, stamp: lineStamp("r1", 6) };
     await local.apply([{ key: KEY, value: row("second", later) }], []);
-    expect((await storage.load("r1"))?.name).toBe("second");
+    expect((await storage.load("r1"))?.name).toBe("held");
   });
 });

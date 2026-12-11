@@ -52,32 +52,27 @@ function device(server: FakeServer) {
   return { storage, sync };
 }
 
-describe("a copy of the device's own run, pulled by sync", () => {
-  test("is skipped, then the own run is pushed once and the next sync does nothing", async () => {
+describe("a copy of the device's own run, on another device", () => {
+  test("is never pushed, so the own run is never touched and nothing moves", async () => {
     const server = new FakeServer();
     const guest = device(server);
     const owner = device(server);
     await owner.storage.create(record("r1"));
     await owner.sync();
     await guest.sync();
-    // The guest's second device stores a copy of the run and syncs it up over the owner's row.
+    // The guest's second device stores a copy of the run; it stays there.
     const copyDevice = device(server);
+    await copyDevice.sync();
+    await copyDevice.storage.deleteCopy("r1");
     await copyDevice.storage.storeCopy(record("r1"), {
       role: "copy",
       stamp: { branch: "r1", rev: 9, writeId: "w9", ancestry: [] },
       runId: "r1",
       receivedAt: 5,
     });
-    await copyDevice.sync();
-
-    // The owner pulls the copy: the apply is skipped, the own run stays.
-    expect(await owner.sync()).toMatchObject({ pulled: 1, pushed: 0 });
-    expect((await owner.storage.load("r1"))?.online).toBeUndefined();
-    // The next run pushes the own run back exactly once ...
-    expect(await owner.sync()).toMatchObject({ pulled: 0, pushed: 1 });
-    // ... and then nothing moves either way.
-    expect(await owner.sync()).toMatchObject({ pushed: 0, applied: 0 });
+    expect(await copyDevice.sync()).toMatchObject({ pushed: 0 });
     expect(await owner.sync()).toMatchObject({ pushed: 0, applied: 0 });
     expect((await owner.storage.load("r1"))?.online).toBeUndefined();
+    expect(await owner.sync()).toMatchObject({ pushed: 0, applied: 0 });
   });
 });
