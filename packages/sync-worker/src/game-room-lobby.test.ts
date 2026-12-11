@@ -2646,10 +2646,10 @@ describe("host succession: the order row (#884)", () => {
     expect(freshSocket.closed).toBeNull();
   });
 
-  it("refuses claim, decline and handoff softly for now: no socket is closed for them", async () => {
+  it("refuses claim and decline softly without a game: no socket is closed for them (the arbiter is in game-room-arbiter.test.ts)", async () => {
     const { send, room, ann } = await seated(true);
     await send(room, ann, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
-    expect(ann.refusals).toEqual(["not-eligible"]);
+    expect(ann.refusals).toEqual(["not-allowed"]);
     for (let i = 0; i < 20; i++)
       await send(room, ann, {
         ch: "room",
@@ -2688,7 +2688,7 @@ describe("host succession: the order row (#884)", () => {
     const { send, room, h, join, storage, make } = await seated(true);
     await send(room, h, order("t1", ["s2"]));
     const next = "N".repeat(32);
-    // What P5's commit will write: a token hash of the slot's own and the next generation.
+    // What P5's commit writes: a token hash of the slot's own and the next generation.
     const lobby = (await storage.get<Record<string, unknown>>("lobby"))!;
     await storage.put("lobby", {
       ...lobby,

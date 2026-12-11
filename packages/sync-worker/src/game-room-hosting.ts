@@ -4,7 +4,7 @@
  * storage or a socket: every function takes plain data and returns plain data.
  */
 
-import { FIRST_TABLE, ORGANIZER_SLOT, type HostSlotState } from "./room-protocol.js";
+import { FIRST_TABLE, ORGANIZER_SLOT, type HostSlotState, type LobbyMod } from "./room-protocol.js";
 
 /** One hosted slot's row in the lobby (`LobbyRow.hosting[slot]`). */
 export interface HostSlot {
@@ -18,8 +18,16 @@ export interface HostSlot {
   order?: string[];
   /** Ms; set when the host socket dropped on a live game, cleared when a host connects. */
   vacantAt?: number;
-  /** The one open offer, if any. */
-  offer?: { seat: string; until: number; collect?: true };
+  /**
+   * The one open offer, if any. `planned` marks the host's own `host-handoff` (the host is still connected and the log is
+   * frozen until the offer ends); a vacancy's offer (P7) has none.
+   */
+  offer?: { seat: string; until: number; collect?: true; planned?: true };
+  /**
+   * Ms; set by a committed hand-over: until then the new host has to say `hello { token }`, and nobody else may claim the
+   * slot (a claim is refused `claimed`). P7 clears it when the host connects and, when it runs out, makes the slot vacant.
+   */
+  reattachUntil?: number;
   /** Seats that refused or declined this vacancy. */
   tried?: { seat: string; why: string }[];
 }
@@ -82,7 +90,13 @@ export function hostStateView(
   tried?: { seat: string; why: string }[];
   offerUntil?: number;
 } {
-  const state: HostSlotState = row?.offer ? "offered" : row?.vacantAt !== undefined ? "vacant" : "present";
+  const state: HostSlotState = row?.offer
+    ? row.offer.planned
+      ? "handing-over"
+      : "offered"
+    : row?.vacantAt !== undefined
+      ? "vacant"
+      : "present";
   return {
     slot,
     gen: row?.gen ?? 0,
@@ -188,4 +202,117 @@ export function rankClaims(
     .sort(
       (a, b) => b.count - a.count || place(a.seat) - place(b.seat) || (a.seat < b.seat ? -1 : a.seat > b.seat ? 1 : 0),
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The arbiter (P5, docs/host-migration.md sections 2.4, 2.5 and 2.8): pure checks and row changes. The room runs them in
+// one lobby turn, so they read no clock (the caller passes `now`) and no storage.
+
+/** The slot's offer if it is still open at `now` (an expired one is as good as none; the alarm clears it, P7). */
+export const openOffer = (row: HostSlot | undefined, now: number): HostSlot["offer"] | undefined =>
+  row?.offer !== undefined && row.offer.until > now ? row.offer : undefined;
+
+/** Whether a planned hand-over is in flight: proposals and the host's own batches are refused `handing-over`. */
+export const isHandingOver = (row: HostSlot | undefined, now: number): boolean => openOffer(row, now)?.planned === true;
+
+/**
+ * Who may claim now, and as which of their seats. `claimSeats` are the claimant's own eligible seats at the slot. A claim
+ * is accepted on an open offer for one of them (a collect-mode offer, P7, takes any), or when the slot has no connected
+ * host. Hook for P7: a vacancy also waits out `HOST_GRACE_MS` (`vacantAt`) and honours the successor order before an
+ * ordinary seat holder may take over; until then a slot with no connected host is claimable.
+ */
+export function claimBasis(
+  row: HostSlot | undefined,
+  hostConnected: boolean,
+  claimSeats: readonly string[],
+  now: number,
+): { ok: true; seat: string } | { ok: false; reason: "host-present" | "not-eligible" | "claimed" } {
+  const first = claimSeats[0];
+  if (first === undefined) return { ok: false, reason: "not-eligible" };
+  const offer = openOffer(row, now);
+  if (offer) {
+    if (claimSeats.includes(offer.seat)) return { ok: true, seat: offer.seat };
+    return offer.collect ? { ok: true, seat: first } : { ok: false, reason: "not-eligible" };
+  }
+  if (hostConnected) return { ok: false, reason: "host-present" };
+  // A hand-over just committed: its host has not connected yet and has the reattach window to do so.
+  if (row?.reattachUntil !== undefined && row.reattachUntil > now) return { ok: false, reason: "claimed" };
+  return { ok: true, seat: first };
+}
+
+/** Every mod the lobby lists is installed, at the listed version. The room cannot read packs: it compares id and version. */
+export const modsCovered = (required: readonly LobbyMod[], have: readonly LobbyMod[]): boolean =>
+  required.every((r) => have.some((h) => h.id === r.id && h.version === r.version));
+
+/** What the room holds of a table's log, as integers and strings (it never reads a game). */
+export interface RoomLogFacts {
+  gid: string | undefined;
+  /** Commands held. */
+  count: number;
+  checksums: Readonly<Record<string, string>>;
+}
+
+/**
+ * Whether a claimant's log stamp is a log the room can check against its own (sections 2.5 and 2.8 point 5): the same game,
+ * at least as long, and its checksum agrees where the room holds one. A longer log has its own checkpoint past the room's,
+ * so it must carry a `proof`: its checksum at the room's last checkpoint. A prefix the room cannot check is refused.
+ */
+export function judgeStamp(
+  stamp: { gid: string; count: number; sum: string },
+  proof: { at: number; sum: string } | undefined,
+  room: RoomLogFacts,
+): boolean {
+  if (room.gid === undefined || stamp.gid !== room.gid || stamp.count < room.count) return false;
+  const own = room.checksums[String(checkpointOf(stamp.count))];
+  if (own !== undefined) return own === stamp.sum;
+  let last = -1;
+  for (const key of Object.keys(room.checksums)) {
+    const at = Number(key);
+    if (at <= room.count && at > last) last = at;
+  }
+  if (last < 0 || !proof || proof.at !== last || stamp.count < last) return false;
+  return room.checksums[String(last)] === proof.sum;
+}
+
+/** The hosting map with an open offer on the slot (a row made if there is none). */
+export function withOffer(
+  hosting: Hosting | undefined,
+  slot: string,
+  offer: NonNullable<HostSlot["offer"]>,
+  hostSeat?: string,
+): Hosting {
+  const row = hosting?.[slot];
+  const next: HostSlot = { gen: row?.gen ?? 0, ...row, offer };
+  if (next.hostSeat === undefined && hostSeat !== undefined) next.hostSeat = hostSeat;
+  return { ...hosting, [slot]: next };
+}
+
+/** The hosting map without the slot's offer; a refused or declined seat of a vacancy's offer is recorded in `tried`. */
+export function withoutOffer(
+  hosting: Hosting | undefined,
+  slot: string,
+  tried?: { seat: string; why: string },
+): Hosting {
+  const row = hosting?.[slot];
+  if (!row || (row.offer === undefined && tried === undefined)) return hosting ?? {};
+  const { offer: _offer, ...rest } = row;
+  const next: HostSlot = { ...rest };
+  if (tried && !(next.tried ?? []).some((t) => t.seat === tried.seat)) next.tried = [...(next.tried ?? []), tried];
+  return { ...hosting, [slot]: next };
+}
+
+/**
+ * The slot's row after a committed hand-over (section 2.4 step 2): the generation up by one, the new token's hash and seat,
+ * and the vacancy, offer and tried list cleared. The successor order stays.
+ */
+export function withHandOver(
+  hosting: Hosting | undefined,
+  slot: string,
+  tokenHash: string,
+  hostSeat: string,
+  reattachUntil: number,
+): Hosting {
+  const row = hosting?.[slot];
+  const { vacantAt: _vacant, offer: _offer, tried: _tried, ...rest } = row ?? { gen: 0 };
+  return { ...hosting, [slot]: { ...rest, gen: (row?.gen ?? 0) + 1, tokenHash, hostSeat, reattachUntil } };
 }

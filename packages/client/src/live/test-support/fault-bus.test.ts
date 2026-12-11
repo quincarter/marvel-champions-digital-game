@@ -49,7 +49,7 @@ describe("a lobby room through FaultBus", () => {
     expect(seat.applied.commands).toEqual(cmds(0, 4));
   });
 
-  it("dropHost loses the host's link and the host can come back; a claim is sent and refused for now", async () => {
+  it("dropHost loses the host's link and the host can come back; a claim is sent and judged by the room (stale-log: this game has no admission id)", async () => {
     const { bus, host, seat } = await lobbyWithSeat();
     for (const c of cmds(0, 3)) host.command(c);
     await bus.settle();
@@ -61,7 +61,7 @@ describe("a lobby room through FaultBus", () => {
     await bus.settle();
     const claim = seat.up.sent.find((m) => m.ch === "room" && m.kind === "host-claim");
     expect(claim).toMatchObject({ slot: "t1", gen: 0, stamp: { count: 3, sum: "s0", gid: "g1" } });
-    expect(seat.lastReceived("refused")).toMatchObject({ reason: "not-eligible" });
+    expect(seat.lastReceived("refused")).toMatchObject({ reason: "stale-log" });
 
     bus.advance(1_000);
     host.connect();
