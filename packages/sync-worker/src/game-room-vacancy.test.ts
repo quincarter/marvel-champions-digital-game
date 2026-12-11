@@ -647,14 +647,14 @@ describe("the hand-over commit fences the table before its first await (review o
       await claiming;
       expect(t.ann.of("host-token")).toHaveLength(1);
       expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
-      // The refused batch never entered the log the token was judged on.
-      expect(t.ann.last("host-offer")).toMatchObject({ count: 3 });
+      // The commit's epoch carrier cuts to the judged log (3 commands), and the refused batch never entered it.
+      expect(t.bea.last("rewind")).toMatchObject({ table: "t1", to: 3 });
     } finally {
       slow.restore();
     }
   });
 
-  it("a claim that fails its final judgement releases the fence: the old host appends again", async () => {
+  it("a planned offer's seat that fails its final judgement ends the offer at once and thaws: the old host appends again", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
     const slow = slowDigest();
@@ -668,12 +668,40 @@ describe("the hand-over commit fences the table before its first await (review o
       await claiming;
       await leaving;
       expect(t.ann.of("host-token")).toEqual([]);
-      expect((await t.row())!.gen).toBe(0);
-      // The offer's deadline has passed and nothing fences the table now.
-      t.clock.now += OFFER + 1;
-      await t.room.alarm(t.clock.now);
+      const stored = (await t.row())!;
+      expect(stored.gen).toBe(0);
+      // No waiting out the deadline: the offer is gone and the host was asked to resend.
+      expect(stored).not.toHaveProperty("offer");
+      expect(t.h.of("resend").length).toBeGreaterThan(0);
       await batch(t, 3);
-      expect(t.h.refusals.filter((r) => r === "handing-over")).toEqual([]);
+      expect(t.h.refusals).toEqual([]);
+      expect(t.room.logLength("t1")).toBe(4);
+    } finally {
+      slow.restore();
+    }
+  });
+
+  it("collect mode: the first ranked claim failing its final judgement leaves the next to win", async () => {
+    const t = await table({ count: 3 });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    const epoch = (await t.header())!.e;
+    await t.claim(t.ann, { stamp: { gid: GID, epoch, count: 13, sum: "s10" }, proof: { at: 3, sum: "s3" } });
+    await t.claim(t.bea, { stamp: { gid: GID, epoch, count: 3, sum: "s0" } });
+    const slow = slowDigest();
+    try {
+      slow.arm();
+      const ticking = t.at(3_000);
+      await slow.reached;
+      // Ann (ranked first) leaves while her hash is pending.
+      const leaving = t.room.close(t.ann);
+      slow.release();
+      await ticking;
+      await leaving;
+      expect(t.ann.of("host-token")).toEqual([]);
+      expect(t.bea.of("host-token")).toHaveLength(1);
+      expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s3" });
     } finally {
       slow.restore();
     }
@@ -681,32 +709,41 @@ describe("the hand-over commit fences the table before its first await (review o
 });
 
 describe("the host's tail write fails as it leaves (review of #1438)", () => {
-  /** Rejects the next put of a key containing `part`, once. */
+  /** Rejects the next put of a key containing each of `parts`, once; or every one while `down.on`. */
   function failOnce(t: Awaited<ReturnType<typeof table>>, ...parts: string[]) {
     const put = t.storage.put.bind(t.storage) as (...a: unknown[]) => Promise<void>;
     const left = [...parts];
+    const down = { on: false };
     (t.storage as unknown as { put: unknown }).put = (...a: unknown[]) => {
       const key = typeof a[0] === "string" ? a[0] : Object.keys(a[0] as object).join(",");
       const at = left.findIndex((p) => key.includes(p));
       if (at >= 0) {
-        left.splice(at, 1);
+        if (!down.on) left.splice(at, 1);
         return Promise.reject(new Error("storage down"));
       }
       return put(...a);
     };
+    return down;
   }
+  const failAlways = (t: Awaited<ReturnType<typeof table>>, ...parts: string[]) => {
+    const down = failOnce(t, ...parts);
+    down.on = true;
+    return down;
+  };
 
-  it("still marks the slot vacant: a co-host is offered the slot and recovers the log", async () => {
+  it("still marks the slot vacant: the co-host is offered the slot (not collect mode) and its claim commits", async () => {
     const t = await table({ count: 3 });
     failOnce(t, "tail");
     await t.dropHost();
     expect((await t.row())!.vacantAt).toBe(1_000);
+    // The log is still in memory, so it is not unverified: an ordinary single-seat offer, not a collect round.
     await t.at(GRACE);
-    // The tail is not stored, so the log is not verified past what was: every eligible seat is asked, to prove its log.
     const offer = t.ann.of("host-offer").at(-1)!;
-    expect(offer).toMatchObject({ slot: "t1", collect: true, count: 3 });
-    await t.claim(t.ann, { stamp: { gid: GID, epoch: (await t.header())!.e, count: 3, sum: "s0" } });
-    await t.at(3_000);
+    expect(offer).toMatchObject({ slot: "t1", count: 3 });
+    expect(offer).not.toHaveProperty("collect");
+    // The retry rewrote the tail meanwhile.
+    expect(t.storage.map.has("t1:tail")).toBe(true);
+    await t.claim(t.ann);
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect(t.bea.last("host-changed")).toMatchObject({ gen: 1, hostSeat: "s2" });
   });
@@ -722,4 +759,48 @@ describe("the host's tail write fails as it leaves (review of #1438)", () => {
     await t.at(GRACE);
     expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
   });
+
+  it("a failing retry backs off (1 s, 2 s, 4 s ...), and stops once the old host is back", async () => {
+    const t = await table({ count: 3 });
+    const down = failAlways(t, "tail", "lobby");
+    await t.dropHost();
+    await t.at(1_000);
+    expect(await t.storage.getAlarm()).toBe(t.clock.now + 2_000);
+    await t.at(2_000);
+    expect(await t.storage.getAlarm()).toBe(t.clock.now + 4_000);
+    down.on = false;
+    (t.storage as unknown as { put: unknown }).put = MemoryStoragePut(t);
+    // The old host reconnects before the next retry: nothing is marked vacant afterwards.
+    await t.join("Hosty", { token: TOKEN });
+    await t.at(4_000);
+    expect((await t.row())!.vacantAt).toBeUndefined();
+    await t.at(60_000);
+    expect((await t.row())!.vacantAt).toBeUndefined();
+  });
+
+  it("a room reset while the vacancy is still owed rebuilds it on the wake: the grace, then an offer", async () => {
+    const t = await table({ count: 3 });
+    failAlways(t, "tail", "lobby");
+    await t.dropHost();
+    expect((await t.row())!.vacantAt).toBeUndefined();
+    // Evicted: memory is gone, storage is what the failed writes left. A new room over the same storage.
+    (t.storage as unknown as { put: unknown }).put = MemoryStoragePut(t);
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer").at(-1)).toMatchObject({ slot: "t1" });
+  });
+
+  it("collect mode: a holder of two candidate seats is offered once", async () => {
+    const t = await table({ count: 3 });
+    await t.send(t.h, { ch: "room", kind: "seat-assign", seat: "s3", participant: t.ann.id });
+    await t.dropHost();
+    t.wake(t.ann, t.bea);
+    await t.at(GRACE);
+    expect(t.ann.of("host-offer")).toHaveLength(1);
+  });
 });
+
+/** The storage's own `put`, for a test that broke it. */
+function MemoryStoragePut(t: { storage: MemoryStorage }) {
+  return MemoryStorage.prototype.put.bind(t.storage);
+}

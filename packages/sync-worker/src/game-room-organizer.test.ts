@@ -1,5 +1,5 @@
 /** The Epic organizer's slot: a planned hand-off only, a pause when it is lost (#884, docs/host-migration.md 2.11, answer 3A). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
 import {
   HOST_GRACE_MS,
@@ -653,5 +653,41 @@ describe("write counts", () => {
     keys.length = 0;
     await t.drop(arrived);
     expect(keys.filter((k) => k === "lobby")).toEqual([]);
+  });
+});
+
+describe("the organizer commit fences the pod before its first await (review of #1438)", () => {
+  it("a pod message that arrives while the hash is pending, past the offer's deadline, is refused", async () => {
+    const t = await epic();
+    await t.handoff("s5");
+    await t.parts(0, 2);
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    let armed = false;
+    let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => (entered = resolve));
+    const spy = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...args: Parameters<typeof real>) => {
+      if (!armed) return real(...args);
+      armed = false;
+      entered();
+      await new Promise<void>((resolve) => (release = resolve));
+      return real(...args);
+    });
+    try {
+      armed = true;
+      const claiming = t.claim(t.bit);
+      await reached;
+      t.clock.now += HOST_OFFER_MS + 1;
+      await t.podEvent(t.bo, "t2", 5);
+      expect(t.bo.refusals).toEqual(["handing-over"]);
+      release();
+      await claiming;
+      // The offer ran out while the hash was pending: judged at the put, the claim is refused and no token goes out.
+      expect(t.bit.refusals).toEqual(["not-eligible"]);
+      expect(t.bit.of("host-token")).toEqual([]);
+      expect(t.org.attachment).toMatchObject({ organizer: true });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
