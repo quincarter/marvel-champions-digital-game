@@ -33,10 +33,10 @@ describe("the setting", () => {
     expect(parseSettingsOverrides(JSON.stringify({ sound: false })).houseRulesDefault).toBeUndefined();
   });
 
-  test("has one switch row per installed rule, on as the setting says", () => {
+  test("has one switch row per installed rule (shown in Mod settings), on as the setting says", () => {
     const settings = { houseRulesDefault: ["b", "gone"] };
     const [a, b] = INSTALLED.map((rule) => houseRuleDefaultRowInfoOf(settings, rule));
-    expect(a).toMatchObject({ id: "house-rule-default:a", title: "Alpha: on by default", on: false });
+    expect(a).toMatchObject({ id: "house-rule-default:a", title: "On by default", on: false });
     expect(a?.detail).toContain("Adds A.");
     expect(b).toMatchObject({ id: "house-rule-default:b", on: true });
   });
@@ -51,17 +51,10 @@ describe("the setting", () => {
     expect(nextSettingsAfterHouseRuleDefault(kept, "a", INSTALLED).houseRulesDefault).toEqual(["gone"]);
   });
 
-  test("shows one row per installed house rule in Custom content", () => {
+  test("Settings no longer lists the defaults: they live in each mod's Mod settings block (#1424)", () => {
     const guideRowIds = guideRowInfoOf(defaultGuidePrefs).map((row) => row.id);
-    const custom = (houseRuleIds: string[]) =>
-      settingsSectionsOf({ guideRowIds, cardHover: true, houseRuleIds }).find((s) => s.id === "custom")!.items;
-    expect(custom(["a", "b"])).toEqual([
-      "custom-placement",
-      "house-rule-default:a",
-      "house-rule-default:b",
-      "custom-unlocked",
-    ]);
-    expect(custom([])).toEqual(["custom-placement", "custom-unlocked"]);
+    const custom = settingsSectionsOf({ guideRowIds, cardHover: true }).find((s) => s.id === "custom")!.items;
+    expect(custom).toEqual(["custom-placement", "custom-unlocked"]);
   });
 });
 

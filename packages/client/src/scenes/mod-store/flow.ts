@@ -13,6 +13,8 @@ import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ModStoreEventDetail } from "../../components/mod-store/shared/mod-store-events.types.js";
 import type { BulkActionId } from "../../view/mod-store-update-all.js";
+import { openExternal } from "../../platform/platform.js";
+import { FAN_PACKS_DRIVE_URL, GAME_DISCORD_URL } from "../../site/site-urls.js";
 import { modNoticeSeen, rememberModNoticeSeen } from "../../platform/mod-notice-seen.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { ModStoreStore } from "../../shared/stores/mod-store.store.js";
@@ -182,6 +184,12 @@ export class ModStoreFlow {
         return ctl.retry();
       case "open-pack":
         return ctl.openPack(detail.id);
+      case "link": {
+        // The Drive link is only on the page while the folder has an address; a press with none opens nothing.
+        const url = detail.id === "discord" ? GAME_DISCORD_URL : FAN_PACKS_DRIVE_URL;
+        if (url) openExternal(url);
+        return;
+      }
       case "creator":
         return ctl.showCreator({ name: detail.name });
       case "pack-action": {

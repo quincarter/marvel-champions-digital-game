@@ -16,11 +16,15 @@ const h = vi.hoisted(() => ({
     syncSettings: vi.fn(),
     jukeboxKey: vi.fn((): string | null => null),
   },
-  settings: { musicShuffle: false } as { musicShuffle: boolean },
+  settings: { musicShuffle: false, houseRulesDefault: [] as string[] } as {
+    musicShuffle: boolean;
+    houseRulesDefault?: string[];
+  },
   packs: [] as unknown[],
   setPackSetting: vi.fn((..._args: unknown[]) => true),
 }));
 
+vi.mock("../../packs/game-packs.js", () => ({ installedSetupHouseRules: () => [{ id: "lost", name: "Lost" }] }));
 vi.mock("../../packs/pack-registry.js", () => ({ loadedPacks: () => h.packs }));
 vi.mock("../../packs/pack-settings-store.js", () => ({
   setPackSetting: (...args: unknown[]) => h.setPackSetting(...args),
@@ -52,7 +56,7 @@ vi.mock("../../session.js", () => ({
     get settings() {
       return h.settings;
     },
-    set settings(next: { musicShuffle: boolean }) {
+    set settings(next: typeof h.settings) {
       h.settings = next;
     },
   }),
@@ -177,6 +181,20 @@ describe("ExtrasFlow", () => {
       expect(h.setPackSetting).toHaveBeenCalledTimes(1);
       expect(s.changed).not.toHaveBeenCalled();
     });
+  });
+
+  it("a house rule's on-by-default switch changes houseRulesDefault in place, for an installed rule only (#1424)", () => {
+    h.packs = [{ id: "lost" }];
+    h.settings = { musicShuffle: false, houseRulesDefault: ["other"] };
+    const s = setup("mods");
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: true });
+    expect(h.settings.houseRulesDefault).toEqual(["other", "lost"]);
+    expect(s.changed).toHaveBeenCalledTimes(1);
+    s.flow.heard({ type: "mod-setting", pack: "lost", setting: "house-rule-default", value: false });
+    expect(h.settings.houseRulesDefault).toEqual(["other"]);
+    s.flow.heard({ type: "mod-setting", pack: "ghost", setting: "house-rule-default", value: true });
+    expect(h.settings.houseRulesDefault).toEqual(["other"]);
+    expect(h.setPackSetting).not.toHaveBeenCalled();
   });
 
   it("a tab step whose page went before the draw moves no focus", async () => {

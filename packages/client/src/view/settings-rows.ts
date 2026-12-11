@@ -331,8 +331,8 @@ export function nextSettingsAfterCustomPlacement(settings: Settings, value: Cust
 }
 
 /**
- * Settings > More > Custom content > one switch per installed house rule (the owner, 2026-12-02): "on by default" for
- * every new game's setup. The setting keeps a rule that is not installed right now, so it is not shown here and not
+ * Extras > Mod settings > a house rule pack's first row (the owner, 2026-12-02; moved from Settings, #1424): "on by
+ * default" for every new game's setup. The setting keeps a rule that is not installed right now, so it is not shown here and not
  * on; reinstalling the rule brings its choice back.
  */
 export function houseRuleDefaultRowInfoOf(

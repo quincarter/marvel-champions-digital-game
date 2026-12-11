@@ -5,6 +5,7 @@ import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import "../mc-pack-faces/mc-pack-faces.js";
 import "../mc-pack-title/mc-pack-title.js";
 import "../mc-pack-text/mc-pack-text.js";
+import "../mc-pack-links/mc-pack-links.js";
 import "../mc-pack-gallery/mc-pack-gallery.js";
 import "../mc-pack-status/mc-pack-status.js";
 import "../mc-pack-actions/mc-pack-actions.js";
@@ -19,7 +20,7 @@ import type { McPackGallery } from "../mc-pack-gallery/McPackGallery.js";
  * One pack's page, composed of its parts: the pictures that lead it, the title block, the scrolling text, a gallery of the
  * pack's cards, the status line and the buttons its state offers. The parts sit in a flex column; on a wide screen the text
  * sits beside the pictures under the title, on a phone (or for a pack with no pictures) under the header, sharing the
- * height with the gallery by 34:66. The gallery takes the rest, never over the buttons.
+ * height with the gallery by 34:66. A pack that requires or includes other packs lists them (small tiles) under the text. The gallery takes the rest, never over the buttons.
  *
  * @element mc-pack-detail
  */
@@ -85,7 +86,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
           ${beside ? text : nothing}
         </div>
       </div>
-      ${beside ? nothing : text}
+      ${beside ? nothing : text} ${pack.links ? html`<mc-pack-links .links=${pack.links}></mc-pack-links>` : nothing}
       ${
         pack.gallery
           ? html`<mc-pack-gallery

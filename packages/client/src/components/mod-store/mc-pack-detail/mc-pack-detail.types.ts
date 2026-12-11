@@ -2,6 +2,7 @@ import type { PackAction } from "../../../view/mod-store-model.js";
 import type { ModStoreSize } from "../shared/mod-store-size.types.js";
 import type { PackFacesModel } from "../mc-pack-faces/mc-pack-faces.types.js";
 import type { GallerySectionModel } from "../mc-pack-gallery/mc-pack-gallery.types.js";
+import type { PackLinksModel } from "../mc-pack-links/mc-pack-links.types.js";
 import type { PackStatusModel } from "../mc-pack-status/mc-pack-status.types.js";
 import type { PackTitleModel } from "../mc-pack-title/mc-pack-title.types.js";
 
@@ -21,6 +22,8 @@ export interface PackDetailModel {
   readonly textId: string;
   /** The load status when installed, then the description, credits, permission and requirement. */
   readonly body: string;
+  /** The packs it requires and includes; null when it links to none. */
+  readonly links: PackLinksModel | null;
   readonly status: PackStatusModel;
   readonly actions: readonly PackAction[];
   /** The pack's cards; null when it has none to show. */

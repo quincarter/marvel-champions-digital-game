@@ -8,6 +8,8 @@ import { t } from "../i18n/translate.js";
 import { progressOf, type ModStoreTile, type PackPage } from "./mod-store-model.js";
 import { galleryCountText, loadStatusText, type LoadStatusLine } from "./pack-gallery-model.js";
 import { stateChipOf } from "./mod-store-page-model.js";
+import type { PackLinksModel } from "../components/mod-store/mc-pack-links/mc-pack-links.types.js";
+import type { PackThumb } from "../components/mod-store/mc-pack-tile/mc-pack-tile.types.js";
 import type { PackStatusModel } from "../components/mod-store/mc-pack-status/mc-pack-status.types.js";
 import type { PackTitleModel } from "../components/mod-store/mc-pack-title/mc-pack-title.types.js";
 import type { InstallProgress } from "../packs/install-pack.js";
@@ -47,4 +49,35 @@ export function packBodyOf(loadStatus: LoadStatusLine | null, body: string): str
 /** The count line over the gallery: "CARDS  ·  9 cards", or the preview's own heading before an install. */
 export function galleryHeadingOf(installedOrLoaded: boolean, cardCount: number): string {
   return `${t(installedOrLoaded ? "modStore.cards" : "modStore.cardsPreview")}  ·  ${galleryCountText(cardCount)}`;
+}
+
+/**
+ * The packs a pack's page links to: those it requires, then those it includes, each a small tile (cover and name) that opens
+ * its page when the catalog lists it, else its id alone. A pack listed in both groups shows in both; a group with no pack is left
+ * out, and null says the pack links to none.
+ */
+export function packLinksOf(input: {
+  readonly requires: readonly string[];
+  readonly includes: readonly string[];
+  readonly tileOf: (id: string) => ModStoreTile | undefined;
+  readonly thumbOf: (tile: ModStoreTile) => PackThumb;
+}): PackLinksModel | null {
+  const one = (id: string) => {
+    const tile = input.tileOf(id);
+    if (!tile) return { id, name: id, src: null, letter: id.charAt(0).toUpperCase(), openable: false };
+    const thumb = input.thumbOf(tile);
+    return {
+      id,
+      name: tile.name,
+      src: thumb.src,
+      ...(thumb.retry ? { retry: thumb.retry } : {}),
+      letter: tile.name.charAt(0).toUpperCase(),
+      openable: true,
+    };
+  };
+  const groups = [
+    { label: t("modStore.links.requires"), links: input.requires.map(one) },
+    { label: t("modStore.links.includes"), links: input.includes.map(one) },
+  ].filter((group) => group.links.length > 0);
+  return groups.length > 0 ? { groups } : null;
 }

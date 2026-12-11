@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { creatorsIn } from "./mod-store-browse.js";
 import type { ModStoreTile } from "./mod-store-model.js";
-import { galleryHeadingOf, packBodyOf, packStatusOf, packTitleOf } from "./mod-store-detail-model.js";
+import { galleryHeadingOf, packBodyOf, packLinksOf, packStatusOf, packTitleOf } from "./mod-store-detail-model.js";
 
 const tile: ModStoreTile = {
   creators: creatorsIn("Bo"),
@@ -90,5 +90,22 @@ describe("galleryHeadingOf", () => {
   it("counts the cards, and says when they are a preview of a pack that is not installed", () => {
     expect(galleryHeadingOf(true, 9)).toBe("CARDS  ·  9 cards");
     expect(galleryHeadingOf(false, 1)).toBe("CARDS  ·  PREVIEW, NOT INSTALLED  ·  1 card");
+  });
+});
+
+describe("packLinksOf", () => {
+  const thumbOf = () => ({ src: "blob:t", retry: "k", fit: "contain" as const });
+  const tileOf = (id: string) => (id === "gone" ? undefined : { ...tile, id, name: `Pack ${id}` });
+
+  it("lists the required then the included packs, a listed one openable with its cover and a missing one as its id", () => {
+    const links = packLinksOf({ requires: ["a", "gone"], includes: ["b"], tileOf, thumbOf });
+    expect(links?.groups.map((group) => group.links.map((link) => link.id))).toEqual([["a", "gone"], ["b"]]);
+    expect(links?.groups[0]!.links[0]).toMatchObject({ name: "Pack a", src: "blob:t", retry: "k", openable: true });
+    expect(links?.groups[0]!.links[1]).toMatchObject({ name: "gone", src: null, openable: false });
+  });
+
+  it("leaves out a group with no pack, and is null for a pack that links to none", () => {
+    expect(packLinksOf({ requires: [], includes: ["b"], tileOf, thumbOf })?.groups).toHaveLength(1);
+    expect(packLinksOf({ requires: [], includes: [], tileOf, thumbOf })).toBeNull();
   });
 });
