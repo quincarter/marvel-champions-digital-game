@@ -215,3 +215,116 @@ export type CampaignHandover =
       readonly between: BetweenResume | null;
     }
   | { readonly status: "refused"; readonly runId: string; readonly reason: HandoverRefusal };
+
+// ---- When the promotion runs (state-based, not event-based) -----------------------------------------------------------
+
+/** What the trigger reads of the room: whether this session is the connected host of a room bound to a run, and which room. */
+export interface HandoverRoomView {
+  readonly role: string;
+  readonly connection: string;
+  readonly roomId: string | null;
+  /** The run the room's settings bind, or null. */
+  readonly runId: string | null;
+}
+
+export interface HandoverTriggerDeps<S extends HandoverRoomView> {
+  /** The stored row for the run: a copy, a run this device writes, or none. */
+  readonly stored: (runId: string) => Promise<"copy" | "run" | "missing">;
+  /**
+   * Runs the promotion. `last` is false on a first try that may be repeated (a refusal `changed` is not shown then). Returns
+   * the refusal, or null when the run is promoted.
+   */
+  readonly handOver: (state: S, last: boolean) => Promise<HandoverRefusal | null>;
+  /** True while this device is itself binding a run to the room (`hostCampaignRun`), which promotes its own copy. */
+  readonly hosting: () => boolean;
+  readonly now: () => number;
+  /** How long a room's token stays armed (the swap that follows it is quick). Default 30 s. */
+  readonly armMs?: number;
+}
+
+export interface HandoverTrigger<S extends HandoverRoomView> {
+  /** The room's host token arrived for this device (`roomId` is the room it names, null when unknown). Only a hint; the state decides. */
+  arm(roomId: string | null): void;
+  /** Call with every room state. Starts at most one promotion at a time. */
+  observe(state: S): void;
+  /** Resolves when no promotion is running (for tests). */
+  idle(): Promise<void>;
+}
+
+/**
+ * Runs the successor's promotion from the room's STATE: this session is the connected host, the room is bound to a run, and the
+ * stored row is a copy or missing. A reload between the token and the promotion, a `changed` answer or a module that loaded
+ * after the event all leave that state standing, so the promotion still happens. One runs at a time, `changed` is tried once
+ * more, and the answer for a (room, run) is not asked for again. The token is only a hint, tied to its room and dropped on the
+ * room ending or changing, so it never carries over to another room this device then hosts; a device binding a run itself
+ * (`hosting`) promotes its own copy and is left alone.
+ */
+export function createHandoverTrigger<S extends HandoverRoomView>(deps: HandoverTriggerDeps<S>): HandoverTrigger<S> {
+  const armMs = deps.armMs ?? 30_000;
+  let arm: { at: number; roomId: string | null } | null = null;
+  let room: string | null = null;
+  let running: Promise<void> | null = null;
+  let done: string | null = null;
+
+  async function run(state: S, runId: string): Promise<void> {
+    try {
+      if (deps.hosting()) return;
+      const row = await deps.stored(runId);
+      if (row === "run" || deps.hosting()) return;
+      let refusal = await deps.handOver(state, false);
+      if (refusal === "changed") refusal = await deps.handOver(state, true);
+      done = `${state.roomId}|${runId}`;
+    } catch {
+      // A storage error is retried on the next state.
+    }
+  }
+
+  return {
+    arm(roomId) {
+      arm = { at: deps.now(), roomId };
+    },
+    observe(state) {
+      const ended = state.role === "none" || state.connection === "ended";
+      if (ended || state.roomId !== room) {
+        arm = null;
+        done = null;
+        room = ended ? null : state.roomId;
+      }
+      if (arm && (deps.now() - arm.at > armMs || (arm.roomId !== null && arm.roomId !== state.roomId))) arm = null;
+      if (ended || state.role !== "host" || state.connection !== "connected" || !state.runId) return;
+      if (running || done === `${state.roomId}|${state.runId}`) return;
+      const runId = state.runId;
+      const current = run(state, runId).finally(() => {
+        if (running === current) running = null;
+      });
+      running = current;
+    },
+    idle: async () => {
+      while (running) await running;
+    },
+  };
+}
+
+/**
+ * The ready hand-over corrected by the room's latest `campaign-between` row: a row that arrives after the promotion (or moves
+ * on) changes `between`, `phase` and `matches`. Returns the same object when nothing changed.
+ */
+export function refreshedHandover(
+  current: CampaignHandover,
+  room: { readonly started: boolean; readonly gameOver: boolean; readonly campaignBetween: RoomBetweenRow | null },
+  runRev: number,
+): CampaignHandover {
+  if (current.status !== "ready") return current;
+  const between = betweenResumeOf(room.campaignBetween, current.runId, runRev);
+  const phase = handoverPhaseOf(room, between);
+  const same =
+    phase === current.phase &&
+    (between === null
+      ? current.between === null
+      : current.between !== null &&
+        between.step === current.between.step &&
+        between.rev === current.between.rev &&
+        between.seq === current.between.seq &&
+        between.matches === current.between.matches);
+  return same ? current : { ...current, phase, between };
+}

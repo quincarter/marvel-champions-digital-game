@@ -31,9 +31,12 @@ import { campaignRecordCanHost } from "../view/campaign-list-model.js";
 import { campaignCopyFits, campaignCopyOf, campaignRevOf, hydrateCampaignRecord } from "../live/campaign-room.js";
 import {
   betweenResumeOf,
+  createHandoverTrigger,
   handoverPhaseOf,
   promoteSuccessorRun,
+  refreshedHandover,
   type CampaignHandover,
+  type HandoverRefusal,
   type RoomCopy,
 } from "../live/campaign-handover.js";
 import { staleResultOf } from "../live/campaign-between-host.js";
@@ -284,17 +287,23 @@ export function onCampaignHandover(listener: (state: CampaignHandover) => void):
 }
 
 /** The newest the guest saw of what the new host needs once its session is swapped (the swap starts a fresh state). */
-const lastGuest: { copy: RoomCopy | null; seatNumber: number | null; hostName: string } = {
+const lastGuest: { roomId: string | null; copy: RoomCopy | null; seatNumber: number | null; hostName: string } = {
+  roomId: null,
   copy: null,
   seatNumber: null,
   hostName: "",
 };
-/** The room's host token arrived at this device; the promotion waits for the swapped host session (not before). */
-let handoverArmedAt: number | null = null;
-/** A token whose swap never produced a host session is forgotten after this long. */
-const HANDOVER_ARM_MS = 30_000;
+/** True while `hostCampaignRun` binds a run itself: it promotes its own copy, so the hand-over leaves it alone. */
+let hostingRun = 0;
 
 function noteGuest(state: RoomState): void {
+  // Another room than the one these were seen in: never carried over (the swap within one room keeps them).
+  if (state.roomId !== null && lastGuest.roomId !== null && state.roomId !== lastGuest.roomId) {
+    lastGuest.copy = null;
+    lastGuest.seatNumber = null;
+    lastGuest.hostName = "";
+  }
+  if (state.roomId !== null) lastGuest.roomId = state.roomId;
   if (state.role !== "guest") return;
   const copy = state.campaignCopy;
   if (copy && (lastGuest.copy === null || copy.runId !== lastGuest.copy.runId || copy.rev >= lastGuest.copy.rev)) {
@@ -312,9 +321,9 @@ function noteGuest(state: RoomState): void {
  * stored `campaign-between` row says where the steps stood (`campaignHandover().between`), and the Aftermath's driver numbers
  * its publishes above it.
  */
-async function handOver(state: RoomState): Promise<void> {
+async function handOver(state: RoomState, last: boolean): Promise<HandoverRefusal | null> {
   const runId = state.settings?.campaign?.runId;
-  if (!runId) return;
+  if (!runId) return null;
   setHandover({ status: "promoting", runId });
   const service = campaignService();
   const roomCopy = state.campaignCopy ?? lastGuest.copy;
@@ -334,7 +343,11 @@ async function handOver(state: RoomState): Promise<void> {
       ...(lastGuest.seatNumber === null ? {} : { seatNumber: lastGuest.seatNumber }),
     },
   );
-  if (!result.ok) return setHandover({ status: "refused", runId, reason: result.reason });
+  if (!result.ok) {
+    // `changed` is tried once more before the screen hears of it.
+    if (result.reason !== "changed" || last) setHandover({ status: "refused", runId, reason: result.reason });
+    return result.reason;
+  }
   const now = roomState();
   const between = betweenResumeOf(now.campaignBetween, runId, campaignRevOf(result.record));
   publishCampaignCopy(result.record);
@@ -347,18 +360,28 @@ async function handOver(state: RoomState): Promise<void> {
     stamp: result.stamp,
     between,
   });
+  return null;
 }
 
-function checkHandover(state: RoomState): void {
-  if (handoverArmedAt === null) return;
-  if (Date.now() - handoverArmedAt > HANDOVER_ARM_MS) {
-    handoverArmedAt = null;
-    return;
-  }
-  // The swapped session: a host, with the room's settings in hand and the run bound.
-  if (state.role !== "host" || state.connection !== "connected" || !state.settings?.campaign?.runId) return;
-  handoverArmedAt = null;
-  void handOver(state);
+/** Promotes the successor's run from the room's state (`createHandoverTrigger`): survives a reload, a retry and a late module. */
+const handoverTrigger = createHandoverTrigger<RoomState & { readonly runId: string | null }>({
+  stored: async (runId) => {
+    const record = await campaignService().load(runId);
+    return record ? (record.online?.role === "copy" ? "copy" : "run") : "missing";
+  },
+  handOver: (state, last) => handOver(state, last),
+  hosting: () => hostingRun > 0,
+  now: () => Date.now(),
+});
+const checkHandover = (state: RoomState): void =>
+  handoverTrigger.observe({ ...state, runId: state.settings?.campaign?.runId ?? null });
+
+/** A `campaign-between` row that arrives after the promotion corrects what the ready hand-over says of the steps. */
+function refreshHandover(state: RoomState): void {
+  if (handover.status !== "ready") return;
+  const runRev = latest && String(latest.id) === handover.runId ? campaignRevOf(latest) : (handover.between?.rev ?? 0);
+  const next = refreshedHandover(handover, state, runRev);
+  if (next !== handover) setHandover(next);
 }
 
 /**
@@ -384,16 +407,15 @@ function subscribe(): void {
   setRoomBoundRunId(boundCampaignRunId());
   let connected = roomState().connection === "connected";
   onRoomHostEvent((event) => {
-    if (event.slot === FIRST_TABLE && (event.kind === "room-host-token" || event.mine)) handoverArmedAt = Date.now();
+    if (event.slot === FIRST_TABLE && (event.kind === "room-host-token" || event.mine))
+      handoverTrigger.arm(roomState().roomId);
   });
   onCampaignRequest(answerStale);
   onRoomState((state) => {
     noteGuest(state);
     checkHandover(state);
-    if (state.role === "none") {
-      handoverArmedAt = null;
-      if (handover.status !== "idle") setHandover({ status: "idle" });
-    }
+    refreshHandover(state);
+    if (state.role === "none" && handover.status !== "idle") setHandover({ status: "idle" });
     setRoomBoundRunId(visibleBound(state));
     syncBetweenHost(state, visibleBound(state));
     const raw = viewOf(state).boundRunId;
@@ -443,6 +465,15 @@ function settled(done: (room: CampaignRoomView) => boolean, ms: number): Promise
  * connected or refused the change.
  */
 export async function hostCampaignRun(runId: string): Promise<HostCampaignResult> {
+  hostingRun += 1;
+  try {
+    return await hostCampaignRunInner(runId);
+  } finally {
+    hostingRun -= 1;
+  }
+}
+
+async function hostCampaignRunInner(runId: string): Promise<HostCampaignResult> {
   let loaded: CampaignRecord | null = null;
   const result = await hostCampaignRunWith(
     {

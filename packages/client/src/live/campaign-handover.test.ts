@@ -15,9 +15,15 @@ import {
 } from "../engine/campaign-storage.js";
 import {
   betweenResumeOf,
+  createHandoverTrigger,
   handoverPhaseOf,
   promoteSuccessorRun,
+  refreshedHandover,
+  type CampaignHandover,
   type HandoverDeps,
+  type HandoverRefusal,
+  type HandoverRoomView,
+  type RoomBetweenRow,
   type RoomCopy,
 } from "./campaign-handover.js";
 
@@ -219,5 +225,132 @@ describe("between scenarios", () => {
     if (!result.ok) throw new Error("unreachable");
     const written = await storage.put({ ...result.record, updatedAt: 5 });
     expect(stampOfRecord(written)).toMatchObject({ branch: "successor", rev: 5 });
+  });
+});
+
+describe("handover trigger (state-based)", () => {
+  type View = HandoverRoomView & { readonly marker?: string };
+  const hostIn = (roomId: string, over: Partial<View> = {}): View => ({
+    role: "host",
+    connection: "connected",
+    roomId,
+    runId: "r1",
+    ...over,
+  });
+  function make(opts: { stored?: "copy" | "run" | "missing"; results?: (HandoverRefusal | null)[] } = {}) {
+    let now = 0;
+    let hosting = false;
+    const results = [...(opts.results ?? [null])];
+    const calls: { roomId: string | null; last: boolean }[] = [];
+    const trigger = createHandoverTrigger<View>({
+      stored: async () => opts.stored ?? "copy",
+      handOver: async (state, last) => {
+        calls.push({ roomId: state.roomId, last });
+        return results.shift() ?? null;
+      },
+      hosting: () => hosting,
+      now: () => now,
+    });
+    return {
+      trigger,
+      calls,
+      advance: (ms: number) => (now += ms),
+      setHosting: (value: boolean) => (hosting = value),
+    };
+  }
+
+  test("promotes after the token, once the host session is up", async () => {
+    const t = make();
+    t.trigger.arm("A");
+    t.trigger.observe({ role: "guest", connection: "connected", roomId: "A", runId: "r1" });
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(0);
+    t.trigger.observe(hostIn("A"));
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls).toEqual([{ roomId: "A", last: false }]);
+  });
+
+  test("promotes after a reload with no token event, and when the stored row is missing", async () => {
+    for (const stored of ["copy", "missing"] as const) {
+      const t = make({ stored });
+      t.trigger.observe(hostIn("A"));
+      await t.trigger.idle();
+      expect(t.calls).toHaveLength(1);
+    }
+  });
+
+  test("a run this device already writes is left as it is", async () => {
+    const t = make({ stored: "run" });
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(0);
+  });
+
+  test("a changed answer is retried once, then not asked again", async () => {
+    const t = make({ results: ["changed", "changed"] });
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls.map((c) => c.last)).toEqual([false, true]);
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(2);
+  });
+
+  test("a changed answer followed by success stops after the retry", async () => {
+    const t = make({ results: ["changed", null] });
+    t.trigger.observe(hostIn("A"));
+    await t.trigger.idle();
+    expect(t.calls.map((c) => c.last)).toEqual([false, true]);
+  });
+
+  test("only one promotion runs at a time", async () => {
+    const t = make();
+    t.trigger.observe(hostIn("A"));
+    t.trigger.observe(hostIn("A"));
+    t.trigger.observe(hostIn("A", { marker: "again" }));
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(1);
+  });
+
+  test("a token for room A never runs on room B that the device hosts itself", async () => {
+    const t = make();
+    t.trigger.arm("A");
+    t.trigger.observe({ role: "guest", connection: "ended", roomId: "A", runId: null });
+    t.advance(10_000);
+    t.setHosting(true);
+    t.trigger.observe(hostIn("B"));
+    await t.trigger.idle();
+    expect(t.calls).toHaveLength(0);
+  });
+});
+
+describe("refreshedHandover", () => {
+  const ready: CampaignHandover = {
+    status: "ready",
+    runId: ID,
+    phase: "lobby",
+    source: "room",
+    promoted: true,
+    stamp: lineAt(3),
+    between: null,
+  };
+  const room = (row: RoomBetweenRow | null) => ({ started: false, gameOver: false, campaignBetween: row });
+
+  test("a late campaign-between row turns the lobby phase into the between phase", () => {
+    const next = refreshedHandover(ready, room({ runId: ID, rev: 3, step: "recap" as never, seq: 4 }), 3);
+    expect(next).toMatchObject({ phase: "between", between: { rev: 3, seq: 4, matches: true } });
+  });
+
+  test("a row ahead of the run does not match, and an unchanged row keeps the same object", () => {
+    const row = { runId: ID, rev: 5, step: "recap" as never, seq: 1 };
+    const first = refreshedHandover(ready, room(row), 3);
+    expect(first).toMatchObject({ between: { matches: false } });
+    expect(refreshedHandover(first, room(row), 3)).toBe(first);
+  });
+
+  test("a non-ready handover is untouched", () => {
+    const idle: CampaignHandover = { status: "idle" };
+    expect(refreshedHandover(idle, room(null), 3)).toBe(idle);
   });
 });

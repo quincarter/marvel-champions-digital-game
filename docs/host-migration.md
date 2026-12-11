@@ -323,6 +323,11 @@ The successor must be able to host the _run_, not only the game.
 - **Copies.** The old host's own run stays on its line; the successor's line has it as an ancestor, so the compare reads the
   old host's copy as `behind`. The old host's device never silently replaces its own record (6.2). Question 5 decides what it
   is offered. Seat holders' copies catch up through the usual `campaign-copy` relay.
+- **Campaign-list offer (later).** Answer 5A offers the room's newer version on the device's next visit to the room or its
+  campaign list. Only the room half exists: the offer is computed from the room's relayed stamp, and nothing stores that
+  stamp locally for the old host (`storeCopy` refuses to write over a run the device holds itself, `own-run`, so there is
+  no copy row to read), so the list cannot learn of it without a room connection. The list half needs the stamp kept
+  beside the run (a small `roomSeen` mark written when the offer is computed); it comes later.
 - **Haves.** The room drops the old host's `campaign-have` when it leaves (`dropCampaignHave`); the successor sends its own
   after `welcome`, as any host does. `hostIdOf` follows the roster role, so the Resume panel needs no change.
 
