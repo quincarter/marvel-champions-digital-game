@@ -22,7 +22,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
-import { roomServiceUrl } from "./room-server.js";
+import { roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
@@ -507,7 +507,12 @@ function publish(next: RoomState): void {
   for (const listener of [...listeners]) listener(state);
 }
 
-setRoomStateListener(publish);
+/** The player refused the app their own network, and the room being entered is on a server there (`roomServerLeave`). */
+let localNetworkRefused = false;
+
+setRoomStateListener((next) =>
+  publish(localNetworkRefused && next.problem === "unavailable" ? { ...next, problem: "local-network" } : next),
+);
 
 const seatBeacon = new SeatBeaconWriter();
 /** The room Continue here is opening, until it answers. */
@@ -832,9 +837,19 @@ let entry = 0;
  * Posts a command that enters a room, after the player's seat master where there is a sync identity (#886): the room is
  * shown the player's key in the first hello. Without one it posts at once.
  */
-async function enterRoom(role: "host" | "guest", message: LiveRoomIn): Promise<void> {
+async function enterRoom(
+  role: "host" | "guest",
+  message: Extract<LiveRoomIn, { kind: "room-host" | "room-join" | "room-rejoin" }>,
+): Promise<void> {
   const mine = ++entry;
+  localNetworkRefused = false;
   publish({ ...NO_ROOM, role, connection: "connecting" });
+  const leave = roomServerLeave(message.syncUrl);
+  if (leave) {
+    const refused = !(await leave);
+    if (mine !== entry) return;
+    localNetworkRefused = refused;
+  }
   const pending = seatMaster();
   if (pending) {
     const master = await pending;

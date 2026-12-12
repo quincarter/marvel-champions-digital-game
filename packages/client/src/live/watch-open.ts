@@ -12,7 +12,7 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { roomServiceUrl } from "../platform/room-server.js";
+import { roomServerLeave, roomServiceUrl } from "../platform/room-server.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
@@ -20,6 +20,8 @@ export interface WatchOpenDeps {
   readonly syncUrl: string | null;
   /** `table`: the table the link names (#1021); the first table when absent. */
   readonly open: (roomId: string, syncUrl: string, table?: string) => Promise<ReplayHost>;
+  /** Asks for the player's own network where the server may be on it; false: refused. Null or absent: nothing to ask. */
+  readonly leave?: (syncUrl: string) => Promise<boolean> | null;
   readonly packsPending: () => boolean;
   readonly packsLoaded: () => Promise<void>;
 }
@@ -44,6 +46,7 @@ const defaultDeps: WatchOpenDeps = {
       throw cause;
     }
   },
+  leave: roomServerLeave,
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
 };
@@ -74,10 +77,13 @@ export async function loadLiveWatch(
     onLoadingMods();
     await deps.packsLoaded();
   }
+  const refused = (await deps.leave?.(syncUrl)) === false;
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
     return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
+    // A server that answered says what is wrong itself; one that didn't can't be reached without the player's leave.
+    if (refused && !(cause instanceof ReplayOpenError)) return { ok: false, message: "room.problem.localNetwork" };
     return { ok: false, message: watchFailureKey(cause) };
   }
 }

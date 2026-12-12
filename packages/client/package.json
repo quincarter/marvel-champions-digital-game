@@ -24,11 +24,12 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "node ../../scripts/build-desktop.mjs",
     "cap": "cap",
-    "mobile:sync": "pnpm build && cap sync",
-    "ios": "pnpm mobile:sync && cap run ios",
-    "android": "pnpm mobile:sync && cap run android",
-    "ios:open": "pnpm mobile:sync && cap open ios",
-    "android:open": "pnpm mobile:sync && cap open android",
+    "android:sync": "pnpm build && cap sync android",
+    "ios:sync": "pnpm build && cap sync ios",
+    "ios": "pnpm ios:sync && cap run ios",
+    "android": "pnpm android:sync && cap run android",
+    "ios:open": "pnpm ios:sync && cap open ios",
+    "android:open": "pnpm android:sync && cap open android",
     "android:build": "node ../../scripts/build-android.mjs"
   },
   "dependencies": {

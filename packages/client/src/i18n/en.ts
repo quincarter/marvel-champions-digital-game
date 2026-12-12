@@ -1279,6 +1279,8 @@ export const en = {
   "room.problem.noName": "Choose a name first.",
   "room.problem.noService": "This build has no online service.",
   "room.problem.unavailable": "The online service didn't answer. Check your connection and try again.",
+  "room.problem.localNetwork":
+    "The room server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then try again.",
   "room.problem.rateLimited": "Too many tries from this connection. Wait a bit and try again.",
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",

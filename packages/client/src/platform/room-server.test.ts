@@ -16,13 +16,20 @@ vi.mock("./live-watch.js", () => ({
   postRoomServerChange: mocks.post,
 }));
 
-import { askForSavedRoomServer, roomServerLocked, roomServiceUrl, setRoomServer } from "./room-server.js";
+import {
+  checkRoomServerAddress,
+  roomServerLeave,
+  roomServerLocked,
+  roomServiceUrl,
+  setRoomServer,
+} from "./room-server.js";
 
 beforeEach(() => {
   mocks.session.settings = { roomServer: "" };
   mocks.inRoom = false;
   mocks.watchUrl = null;
   mocks.post.mockClear();
+  mocks.allow.mockClear();
 });
 
 describe("the room server setting (#1395)", () => {
@@ -36,12 +43,20 @@ describe("the room server setting (#1395)", () => {
     expect(mocks.post).toHaveBeenLastCalledWith("https://official.example");
   });
 
-  it("asks for the local network at launch only with a custom server saved", async () => {
-    await askForSavedRoomServer();
+  it("asks for the local network only for a server of the player's own, and keeps the answer until the next check", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    expect(roomServerLeave()).toBeNull();
+    expect(roomServerLeave(null)).toBeNull();
     expect(mocks.allow).not.toHaveBeenCalled();
     setRoomServer("rooms.example.com");
-    await askForSavedRoomServer();
+    mocks.allow.mockResolvedValueOnce(false);
+    // Two at once (the page opening and a room being rejoined) are one question.
+    expect(await Promise.all([roomServerLeave(), roomServerLeave()])).toEqual([false, false]);
     expect(mocks.allow).toHaveBeenCalledExactlyOnceWith("https://rooms.example.com");
+    await checkRoomServerAddress("rooms.example.com");
+    expect(mocks.allow).toHaveBeenCalledTimes(2);
+    expect(await roomServerLeave()).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("posts nothing when the address did not change", () => {

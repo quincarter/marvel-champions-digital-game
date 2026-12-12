@@ -45,13 +45,24 @@ export function setRoomServer(address: string): boolean {
   return true;
 }
 
+/** Servers the player was asked about since the game opened: whether the app may reach them on the local network. */
+const localNetworkAnswers = new Map<string, Promise<boolean>>();
+
+function askLocalNetwork(url: string): Promise<boolean> {
+  const answer = allowLocalNetwork(url);
+  localNetworkAnswers.set(url, answer);
+  return answer;
+}
+
 /**
- * At launch, with a custom server saved: gets the player's leave to reach it where Android needs it. A server saved before
- * the phone moved to Android 17 was never checked under that rule, and its rooms would only time out.
+ * Where online play is about to use `server`: gets the player's leave to reach it where Android needs it, or null when
+ * there is nothing to ask (the official server). False means refused, which explains a server that then doesn't answer;
+ * it may still answer, through a VPN. A refusal is kept until the player checks the address again, since Android shows its
+ * question only twice.
  */
-export async function askForSavedRoomServer(): Promise<void> {
-  const url = normalizeRoomServer(roomServerSetting());
-  if (url) await allowLocalNetwork(url);
+export function roomServerLeave(server: string | null = roomServiceUrl()): Promise<boolean> | null {
+  if (!server || server === syncServiceUrl()) return null;
+  return localNetworkAnswers.get(server) ?? askLocalNetwork(server);
 }
 
 /** Checks an address before it is saved: the server's name and version, or why it can't be used. */
@@ -59,7 +70,7 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
-    allowed: allowLocalNetwork,
+    allowed: askLocalNetwork,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }

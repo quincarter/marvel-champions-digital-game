@@ -89,21 +89,26 @@ public class LocalNetworkPlugin extends Plugin {
         return (bytes[0] & 0xfe) == 0xfc;
     }
 
-    /** A home server may have a public IPv6 address and still be reached directly, with no router in between. */
+    /**
+     * A home server may have a public IPv6 address and still be reached directly, with no router in between. Every network
+     * the phone is on is looked at, since a VPN in front of the Wi-Fi may carry only some of the traffic. The VPN's own routes
+     * don't count: they have no gateway either and may cover the whole internet.
+     */
     @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
+    @SuppressWarnings("deprecation") // getAllNetworks: its replacement is a callback, for an app that follows changes.
     private boolean isOnThisNetwork(InetAddress address) {
         ConnectivityManager connectivity = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        Network network = connectivity == null ? null : connectivity.getActiveNetwork();
-        LinkProperties link = network == null ? null : connectivity.getLinkProperties(network);
-        NetworkCapabilities kind = network == null ? null : connectivity.getNetworkCapabilities(network);
-        if (link == null || kind == null) return false;
-        // A VPN's routes have no gateway either and may cover the whole internet. The permission is not about those.
-        if (kind.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false;
-        if (!kind.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !kind.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-            return false;
-        }
-        for (RouteInfo route : link.getRoutes()) {
-            if (!route.isDefaultRoute() && !route.hasGateway() && route.matches(address)) return true;
+        if (connectivity == null) return false;
+        for (Network network : connectivity.getAllNetworks()) {
+            LinkProperties link = connectivity.getLinkProperties(network);
+            NetworkCapabilities kind = connectivity.getNetworkCapabilities(network);
+            if (link == null || kind == null || kind.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+            if (!kind.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !kind.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                continue;
+            }
+            for (RouteInfo route : link.getRoutes()) {
+                if (!route.isDefaultRoute() && !route.hasGateway() && route.matches(address)) return true;
+            }
         }
         return false;
     }
