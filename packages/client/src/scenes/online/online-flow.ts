@@ -9,7 +9,7 @@ import { t } from "../../i18n/translate.js";
 import { OFFICIAL_SERVER } from "../../live/join-link.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
-import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
+import { clearRoomAddress, roomAddressHost, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom, roomState } from "../../platform/room.js";
 import { onPasswordDeclined } from "../../platform/room-password.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
@@ -55,6 +55,8 @@ export class OnlineFlow {
   #resuming = false;
   /** The room being joined came with its server (a Live now row, or an official link): no other server has it. */
   #fromRow = false;
+  /** The room being gone back to is this device's own, as far as it knows before the room worker has looked. */
+  #ownRoom = false;
   /** What is being joined, as it was asked for: with the claim code that moves a seat (#886), which the store leaves out. */
   #target: string | null = null;
 
@@ -316,6 +318,7 @@ export class OnlineFlow {
       // tab changed the setting since. The same code can be another room elsewhere.
       store.joiningServer = on ?? roomAddressServer(code);
       this.#fromRow = on !== undefined;
+      this.#ownRoom = roomAddressHost(code) || isHostedRoom(code, Date.now(), store.joiningServer);
       store.busy = "join";
       this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
@@ -387,6 +390,7 @@ export class OnlineFlow {
       this.#target = target;
       store.joiningServer = on;
       this.#fromRow = on !== undefined;
+      this.#ownRoom = false;
       store.busy = "join";
       this.#say(null);
       void (options.continueSeat ? joinRoom(target, undefined, on, options) : joinRoom(target, undefined, on));
@@ -401,8 +405,12 @@ export class OnlineFlow {
    */
   #leaveForNow(): void {
     const { role, code, server } = roomState();
-    const keepRoom = this.#d.store.busy === "join";
+    const { busy, joining, joiningServer } = this.#d.store;
+    const keepRoom = busy === "join";
     if (keepRoom && role === "host" && code) keepHostedRoom(code, Date.now(), server);
+    // Stopped before the room worker looked at whose room it is (the local network question): what this tab knows stands.
+    else if (keepRoom && !code && joining && this.#ownRoom)
+      keepHostedRoom(joining, Date.now(), server ?? joiningServer);
     leaveRoom({ keepRoom });
   }
 

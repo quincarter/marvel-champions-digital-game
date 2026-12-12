@@ -58,7 +58,7 @@ describe("entering a room on a server at home (Android 17)", () => {
     else await rejoinRoom("ABC234");
     expect(roomState()).toMatchObject({ connection: "ended", problem: "local-network", server: HOME });
     expect(fetched).toEqual([`${HOME}/health`]);
-    // Nothing reached the room worker, so a host's way back into the room is untouched.
+    // Nothing reached the room worker, so it still holds a host's own room.
     expect(posted).toEqual([]);
   });
 
