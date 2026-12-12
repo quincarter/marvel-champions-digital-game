@@ -19,6 +19,7 @@
  *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
  *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
+ *   IN_CONTAINER            "true" in the image (Dockerfile); Docker's and Podman's own marks are looked for too
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -73,7 +74,7 @@ mkdirSync(dataDir, { recursive: true });
 const port = positive(env.PORT) ?? 8787;
 const host = env.HOST ?? "0.0.0.0";
 /** Inside a container the machine's addresses and the port it is published on can't be seen, and its own lead nowhere. */
-const inContainer = existsSync("/.dockerenv") || existsSync("/run/.containerenv");
+const inContainer = env.IN_CONTAINER === "true" || existsSync("/.dockerenv") || existsSync("/run/.containerenv");
 
 const maxRoomParticipants = positive(env.MAX_ROOM_PARTICIPANTS);
 const maxRoomMessageBytes = positive(env.MAX_ROOM_MESSAGE_BYTES);

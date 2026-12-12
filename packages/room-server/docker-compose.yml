@@ -3,7 +3,8 @@
 #   docker compose up -d
 #
 # The port is published on this machine only. For players on your home network, publish it as "8787:8787". For players on
-# the internet, put it behind HTTPS (the guide shows Caddy, with no port published here at all). Then enter its address in the game: Settings > More > Room server.
+# the internet, put it behind HTTPS (the guide shows Caddy, with the players' port not published here at all). Then enter
+# its address in the game: Settings > More > Room server.
 # Pin the image to the game version your players run (the tag is the version, such as 1.7.0): a server only takes
 # rooms from games of the same protocol, and the game shows the server's version when you add it.
 services:
