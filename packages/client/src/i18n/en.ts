@@ -3372,6 +3372,9 @@ export const en = {
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",
   "saveData.mods.state.unavailable": "Not in the Mod Store",
+  "saveData.mods.state.own": "Add it again yourself",
+  "saveData.mods.own":
+    "This save can't tell whether some of these mods came from the Mod Store, so they aren't reinstalled for you. Add your own file again, or install them from the Mod Store.",
   "saveData.mods.state.installing": "Installing…",
   "saveData.mods.state.installed": "Installed",
   "saveData.mods.state.failed": "Couldn't install",

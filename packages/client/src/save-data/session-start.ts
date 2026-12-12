@@ -5,6 +5,7 @@
  * as it was; the second is done, or the player gives it up knowing the data is incomplete. Save data opens over Title to
  * say what went wrong (`pending-mods.ts`).
  */
+import { olderTabs } from "./older-tabs.js";
 import { leaveRestoreFailure } from "./pending-mods.js";
 import type { RestoreRefusal } from "./restore-request.js";
 // Not loaded on demand: `main.ts` waits for this module, and a chunk that shared one with `main.ts` would wait for that.
@@ -39,6 +40,8 @@ export interface SessionStartDeps {
   readonly run: (file: SaveFile) => Promise<void>;
   readonly fail: (reason: RestoreRefusal) => void;
   readonly reload: () => void;
+  /** This page's databases would not open: its look for an older version's tabs is still held back by one. */
+  readonly held?: () => boolean;
   readonly marks?: MarkStorage | null;
   readonly local?: MarkStorage | null;
   readonly indexedDB?: IDBFactory;
@@ -51,6 +54,7 @@ const browserDeps = (): SessionStartDeps => ({
   run: (file) => runRestore(file),
   fail: (reason) => leaveRestoreFailure(reason),
   reload: () => location.reload(),
+  held: () => olderTabs.held,
 });
 
 /** The end of the import `id`, whatever it was. */
@@ -164,6 +168,11 @@ export async function startSession(d: SessionStartDeps = browserDeps()): Promise
   if (!job && begun !== null && begun !== mark?.id) job = await jobFor(begun, true, d);
   await d.gate.start(d.wait, job);
   if (job) clearStagedMark(d.marks);
+  if (d.held?.()) {
+    // Refused, and settled: the next page starts the game, and says why.
+    d.reload();
+    await new Promise((resolve) => setTimeout(resolve, READ_MS));
+  }
   // Has an import begun elsewhere while this page waited for it, and not ended? Or this page's own, which had no locks then?
   const left = begunRestore(d.local);
   if (left === null || (left === begun && !job)) return;
