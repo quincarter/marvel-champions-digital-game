@@ -24,7 +24,7 @@ export interface ReinstallPlan {
   readonly available: readonly ReinstallItem[];
   /**
    * Not in the catalog, withdrawn, too new for this game, needing a pack that is, or not known to have come from the store
-   * (a pack the player added, whatever the catalog has under its id): listed, never installed.
+   * (a pack the player added, whatever the catalog has under its id), or needing one of those: listed, never installed.
    */
   readonly unavailable: readonly SavedPack[];
 }
@@ -45,6 +45,10 @@ export function brokenPackIdsOf(statuses: readonly ActivePackStatus[]): Readonly
  * `canInstall` is the store's (`canInstallIn`), and a pack whose plan has a needed pack it cannot install is out, as
  * the store's Install would refuse it. An installed pack in `broken` is fetched again when a plan needs it. With no
  * catalog every pack is unavailable.
+ *
+ * A pack not known to be the store's is never fetched, for itself or for another (PR #1447 review): not the missing ones
+ * that are not, nor `own` (those left out of `missing`), nor an installed one. What needs it waits for the player's own; a
+ * box set that only includes it comes without.
  */
 export function reinstallPlanOf(
   missing: readonly SavedPack[],
@@ -52,19 +56,23 @@ export function reinstallPlanOf(
   installed: ReadonlyMap<string, InstalledPack>,
   canInstall: (entry: PackIndexEntry) => boolean,
   broken: ReadonlySet<string> = new Set(),
+  own: ReadonlySet<string> = new Set(),
 ): ReinstallPlan {
   const available: ReinstallItem[] = [];
   const unavailable: SavedPack[] = [];
   const requires = installedRequiresOf(installed);
   const includes = installedIncludesOf(installed);
+  const notTheStores = new Set([...own, ...missing.filter((pack) => !pack.fromStore).map((pack) => pack.id)]);
+  for (const pack of installed.values()) if (pack.source === undefined) notTheStores.add(pack.id);
+  const canFetch = (entry: PackIndexEntry): boolean => canInstall(entry) && !notTheStores.has(entry.id);
   for (const pack of missing) {
     const entry = index?.packs.find((one) => one.id === pack.id);
     // The planner checks the packs a plan fetches for the pressed one; the pressed pack itself is the store page's.
-    if (!index || !entry || !pack.fromStore || !canInstall(entry)) {
+    if (!index || !entry || !canFetch(entry)) {
       unavailable.push(pack);
       continue;
     }
-    const plan = installPlanOf(index, pack.id, requires, canInstall, broken, includes);
+    const plan = installPlanOf(index, pack.id, requires, canFetch, broken, includes);
     if (plan.items.length === 0 || plan.unavailable.some((one) => one.role === "required")) unavailable.push(pack);
     else available.push({ pack, entry, steps: plan.items });
   }

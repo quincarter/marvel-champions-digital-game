@@ -3389,12 +3389,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importInterrupted":
     "no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Importa el archivo de nuevo",
   "saveData.importUnfinished":
-    "La importación no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Vuelve a intentarlo o empieza el juego tal como está.",
+    "La importación no terminó, quizá por falta de espacio o porque el juego está abierto en otra pestaña, así que tus datos guardados están incompletos. Cierra las demás pestañas del juego y vuelve a intentarlo, o empieza el juego tal como está.",
   "saveData.importUnfinished.start": "Empezar de todos modos",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.importNoLocks":
-    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Actualiza el navegador o importa en otro. No se ha reemplazado nada",
+    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Comprueba la conexión e inténtalo de nuevo, usa una ventana que no sea privada o actualiza el navegador. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
   "saveData.restoreUnknown":
@@ -3431,7 +3431,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.offline":
     "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
   "saveData.mods.state.missing": "En la Tienda de mods",
-  "saveData.mods.state.unavailable": "No está en la Tienda de mods",
+  "saveData.mods.state.unavailable": "No se puede reinstalar",
   "saveData.mods.state.own": "Vuelve a añadirlo tú",
   "saveData.mods.own":
     "Esta partida guardada no indica si algunos de estos mods venían de la Tienda de mods, así que no se reinstalan solos. Vuelve a añadir tu archivo o instálalos desde la Tienda de mods.",
