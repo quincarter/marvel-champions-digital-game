@@ -17,6 +17,7 @@
 import type { AbilityId } from "@mc/content";
 import {
   activeAbilityRefs,
+  type AbilityTriggerSpec,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -79,27 +80,68 @@ export function sourceCardPanelFor(
 }
 
 /**
+ * The ability headers of the Spanish card text (`content/card-text-es.ts`), by the English one (`triggerLabel`, without its
+ * form). Compared with the whole header, so "Respuesta obligada" is not taken for "Respuesta".
+ */
+const SPANISH_HEADERS: Readonly<Record<string, string>> = {
+  action: "acción",
+  "forced action": "acción obligada",
+  resource: "recurso",
+  interrupt: "interrupción",
+  "forced interrupt": "interrupción obligada",
+  response: "respuesta",
+  "forced response": "respuesta obligada",
+  "when revealed": "cuando se muestre esta carta",
+  "when defeated": "cuando se derrote esta carta",
+  "when completed": "cuando se complete esta etapa",
+  boost: "aumento",
+  setup: "preparación",
+  special: "especial",
+};
+
+/** Whether `paragraph` is headed by the ability `triggerName` names, in the English or the Spanish card text. */
+function isHeadedBy(paragraph: string, triggerName: string): boolean {
+  const keyword = triggerName.replace(/^(Hero|Alter-Ego) /, "").toLowerCase();
+  const head = paragraph.replace(/^[^\p{L}]+/u, "").toLowerCase();
+  // "Response: ..." or a named ability, "Steel Skin - Response: ...".
+  const named = head.match(/^[^:]{1,40}?\s[-\u2013\u2014]\s+[^\p{L}]*/u);
+  const header = named ? head.slice(named[0].length) : head;
+  // "Hero Interrupt: ...": the form is printed on the paragraph as well as on the trigger (Field Agent, issue #571).
+  const english = header.replace(/^(hero|alter-ego) /, "");
+  if (english.startsWith(keyword) && /^[:\s(]|^$/.test(english.slice(keyword.length))) return true;
+  // "Interrupción de Héroe (defensa): ...".
+  const spanish = /^([^:(]*?)(?: de (?:héroe|alter ego))?\s*(?:\([^)]*\)\s*)*:/.exec(header)?.[1];
+  return spanish !== undefined && spanish === SPANISH_HEADERS[keyword];
+}
+
+/** Which paragraph of the card's text is the ability's; null when none or more than one is headed like it (never a guess). */
+function abilityParagraphIndex(paragraphs: readonly string[], triggerName: string): number | null {
+  const matches = paragraphs.flatMap((paragraph, index) => (isHeadedBy(paragraph, triggerName) ? [index] : []));
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+/**
  * The card's rules text with the ability being offered first. A card prints several abilities (Jean Grey's Setup, then
  * her Response), and a sheet that has room for a line or two used to show the Setup and clip the Response that was the
- * whole question. The paragraph that starts with the trigger's own keyword ("Response:", "Forced Interrupt:") moves to
- * the top; if that does not pick out exactly one paragraph the text is left as printed (never a guess).
+ * whole question. The paragraph that starts with the trigger's own keyword ("Response:", "Forced Interrupt:", or the Spanish
+ * text's "Respuesta:") moves to the top; if that does not pick out exactly one paragraph the text is left as printed.
  */
 export function abilityFirst(rulesText: string, triggerName: string): string {
   const paragraphs = rulesText.split(/\n+/);
-  if (paragraphs.length < 2) return rulesText;
-  const keyword = triggerName.replace(/^(Hero|Alter-Ego) /, "").toLowerCase();
-  const starts = (paragraph: string): boolean => {
-    const head = paragraph.replace(/^[^A-Za-z]+/, "").toLowerCase();
-    // "Response: ..." or a named ability, "Steel Skin - Response: ...".
-    const named = head.match(/^[^:]{1,40}?\s[-\u2013\u2014]\s+/);
-    // "Hero Interrupt: ...": the form is printed on the paragraph as well as on the trigger (Field Agent, issue #571).
-    const rest = (named ? head.slice(named[0].length) : head).replace(/^(hero|alter-ego) /, "");
-    return rest.startsWith(keyword) && /^[:\s(]|^$/.test(rest.slice(keyword.length));
-  };
-  const matches = paragraphs.flatMap((paragraph, index) => (starts(paragraph) ? [index] : []));
-  const [only] = matches;
-  if (matches.length !== 1 || only === undefined || only === 0) return rulesText;
+  const only = abilityParagraphIndex(paragraphs, triggerName);
+  if (only === null || only === 0) return rulesText;
   return [paragraphs[only]!, ...paragraphs.filter((_, index) => index !== only)].join("\n");
+}
+
+/**
+ * The one paragraph of the card's text that is this ability, for a line with no room for the rest; null when the text does
+ * not single it out. A text of one paragraph is the ability's whatever its header.
+ */
+export function abilityParagraphOf(rulesText: string, trigger: AbilityTriggerSpec | undefined): string | null {
+  const paragraphs = rulesText.split(/\n+/).filter((paragraph) => paragraph.trim() !== "");
+  if (paragraphs.length === 1) return paragraphs[0]!;
+  const only = trigger ? abilityParagraphIndex(paragraphs, triggerLabel(trigger)) : null;
+  return only === null ? null : paragraphs[only]!;
 }
 
 /**

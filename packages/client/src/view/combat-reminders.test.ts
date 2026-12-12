@@ -2,7 +2,7 @@
  * The combat reminders of #1424, against real engine games: nothing here is a hand-built fixture of what the engine
  * says, so each line proves the number comes from the engine's own preview or the abilities' own trigger patterns.
  */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { cardId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import {
@@ -21,11 +21,13 @@ import {
   type PlannedDefense,
   type PlayerId,
 } from "@mc/engine";
+import { setArtLanguage } from "../art/art-source.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startAttackersGame } from "../store/dev-attackers-game.js";
 import { SHOCKER, startSidearmAttackGame, withWhiplash } from "../store/dev-combat-reminders-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { attackedEnemyNotesOf, attackSaverTagOf, defenseRemindersOf } from "./combat-reminders.js";
 import { combatNotesOf, defendChoiceViewOf } from "./defend-choice.js";
@@ -202,6 +204,26 @@ describe("defense reminders on the You defend option (#1424 item 1)", () => {
     const namesOf = (title: string) => view.options.find((option) => option.title === title)!.reminderNames;
     expect(namesOf("You defend")).toEqual(["Counter-Punch"]);
     expect(namesOf("No defense")).toEqual(["Counter-Punch"]);
+  }, 120_000);
+
+  test("with Spanish card text, says what the card does and not the line printed above it (#1449 review)", async () => {
+    const { state, choice, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
+    const skilled = withInPlay(outOfHand(state, viewer, COUNTER_PUNCH), viewer, "38014", { judo: 3 });
+    const lines = () =>
+      defenseRemindersOf(skilled, POOL_DEPS, viewer, attackerOf(choice), heroDefends(skilled, viewer)).map(
+        (reminder) => reminder.line,
+      );
+    expect(lines()).toEqual([expect.stringMatching(/^Interrupt: When you defend against an enemy attack/)]);
+    vi.stubGlobal("__CARD_LANGS__", "en,es");
+    setArtLanguage("es");
+    try {
+      await loadCardText("es");
+      expect(lines()).toEqual([expect.stringMatching(/^Interrupción: cuando defiendas contra un ataque enemigo/)]);
+    } finally {
+      setArtLanguage("en");
+      vi.unstubAllGlobals();
+      resetCardTextForTest();
+    }
   }, 120_000);
 
   test("a card that answers only its own minion's attack is not listed for another enemy's (#1449 review)", async () => {

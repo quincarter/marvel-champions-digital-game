@@ -36,8 +36,9 @@ import { fieldClipPath } from "../view/card-hover.js";
 import { threatMeterLayout, type TallGrowth } from "../view/threat-meter-layout.js";
 import type { ThreatMeterStyle } from "../settings.js";
 import { pointInRect } from "../view/drag-gesture.js";
-import { ribbonHeight, type Rect } from "../view/layout.js";
+import type { Rect } from "../view/layout.js";
 import { PressArm, withinTapSlop } from "../view/press-arm.js";
+import { chipReach, STAT_BADGE_STROKE, statBadgeGeometry, type ChipReach } from "./stat-badge-geometry.js";
 import { noteTapFired, registerTap, tapId } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
@@ -1681,8 +1682,12 @@ export interface McStatBadgeOptions {
   readonly value: string;
   /** Additive modifiers on the stat, drawn as a signed chip. */
   readonly bonus?: number;
-  /** The card prints a star beside this stat (an ability tied to it, issue #766): drawn on the burst's left shoulder. */
+  /** The card prints a star beside this stat (an ability tied to it, issue #766): drawn on the burst's right shoulder. */
   readonly star?: boolean;
+  /** The consequential damage an ally takes for using this stat (#1424), drawn on a small plate beside it; 0 draws none. */
+  readonly consequential?: number;
+  /** The widest bonus chip on the badges stacked with this one (`chipReach`): small badges put the plate past it. */
+  readonly stackChip?: ChipReach | null;
   readonly alpha?: number;
 }
 
@@ -1728,7 +1733,10 @@ export class McStatBadge {
   readonly #chip: Phaser.GameObjects.Graphics;
   readonly #chipText: Phaser.GameObjects.Text;
   readonly #star: Phaser.GameObjects.Graphics;
+  /** Made on the first draw that has consequential damage: most badges never do. */
+  #plate: { readonly box: Phaser.GameObjects.Graphics; readonly text: Phaser.GameObjects.Text } | null = null;
   #options: McStatBadgeOptions;
+  #chipReach: ChipReach | null = null;
 
   constructor(scene: Phaser.Scene, options: McStatBadgeOptions) {
     this.#options = options;
@@ -1751,27 +1759,44 @@ export class McStatBadge {
     this.redraw();
   }
 
+  /** What this badge's bonus chip takes of a stack of badges; null without a bonus. */
+  get chipReach(): ChipReach | null {
+    return this.#chipReach;
+  }
+
   update(options: Partial<McStatBadgeOptions>): void {
     this.#options = { ...this.#options, ...options };
     this.redraw();
   }
 
   redraw(): void {
-    const { cx, cy, size, stat, value, bonus = 0, star = false, alpha = 1 } = this.#options;
+    const { cx, cy, size, stat, value, bonus = 0, star = false, consequential = 0, stackChip = null } = this.#options;
+    const { alpha = 1 } = this.#options;
     this.container.setPosition(cx, cy);
     const radius = size / 2;
 
-    // The printed star beside the stat (issue #766), on the right shoulder beside the number, where the card prints it:
-    // the bonus chip owns the upper right, and on a card the upper left lies over the stat above's consequential damage
-    // icon (issue #935). With a bonus chip, which reaches down to the right shoulder on a small badge, the star moves
-    // into the chip, ahead of its "+1" (below), so the two never overlap. White with an ink edge, as the card prints it.
-    this.#star.clear();
-    const drawStar = (radiusOf: number, x: number, y: number): void => {
-      const points = starPoints(radiusOf).map((point) => new Phaser.Math.Vector2(point.x + x, point.y + y));
-      this.#star.fillStyle(surface.paper.hex, alpha).fillPoints(points, true);
-      this.#star.lineStyle(1.5, surface.ink.hex, alpha).strokePoints(points, true, true);
-    };
-    if (star && bonus === 0) drawStar(Math.max(5, size * 0.2), radius * 0.95, radius * 0.05);
+    // The texts first: the layout needs their drawn size.
+    const signed = bonus === 0 ? "" : `${bonus > 0 ? "+" : "\u2212"}${Math.abs(bonus)}`;
+    this.#chipText.setVisible(signed !== "");
+    if (signed) {
+      this.#chipText
+        .setText(signed)
+        .setFontSize(Math.max(CAPTION_FLOOR, Math.round(size * 0.28)))
+        .setColor(cssOf(surface.paper.hex, alpha));
+    }
+    this.#label
+      .setText(caseOf(typeRole.label, stat))
+      .setColor(cssOf(surface.paper.hex, alpha))
+      .setFontSize(CAPTION_FLOOR);
+    const at = statBadgeGeometry({
+      size,
+      labelWidth: this.#label.width,
+      bonusText: signed ? { width: this.#chipText.width, height: this.#chipText.height } : null,
+      star,
+      consequential: consequential > 0,
+      stackChip,
+    });
+    this.#chipReach = chipReach(at.chip);
 
     const burst = Array.from({ length: BURST_POINTS * 2 }, (_unused, index) => {
       const reach = index % 2 === 0 ? radius : radius * BURST_INNER;
@@ -1789,49 +1814,68 @@ export class McStatBadge {
       .setFontSize(Math.max(CAPTION_FLOOR + 2, Math.round(size * 0.52)))
       .setColor(cssOf(surface.paper.hex, alpha))
       .setStroke(cssOf(surface.ink.hex, alpha), Math.max(2, Math.round(size * 0.09)))
-      .setPosition(bonus === 0 ? 0 : -size * 0.05, bonus === 0 ? -size * 0.03 : size * 0.02);
+      .setPosition(at.number.x, at.number.y);
 
-    const ribbon = ribbonHeight(size);
-    const ribbonTop = size * 0.34;
-    const labelSize = Math.max(CAPTION_FLOOR, Math.min(typeRole.label.size + 1, Math.round(ribbon * 0.74)));
-    this.#label.setText(caseOf(typeRole.label, stat)).setColor(cssOf(surface.paper.hex, alpha));
-    // A small badge's ribbon is widened to the stat's own name at the smallest caption size, so "THW" is never
-    // cut to "TH…" (a label wraps or fits; it is not clipped with an ellipsis).
-    this.#label.setFontSize(CAPTION_FLOOR);
-    const ribbonWidth = Math.max(Math.round(size * 0.94), Math.ceil(this.#label.width) + 6);
+    const { ribbon } = at;
+    const labelSize = Math.max(CAPTION_FLOOR, Math.min(typeRole.label.size + 1, Math.round(ribbon.height * 0.74)));
     this.#ribbon.clear();
-    this.#ribbon.fillStyle(surface.ink.hex, alpha).fillRect(-ribbonWidth / 2, ribbonTop, ribbonWidth, ribbon);
-    fitText(this.#label, ribbonWidth - 2, labelSize);
-    this.#label.setPosition(0, ribbonTop + ribbon / 2);
+    this.#ribbon.fillStyle(surface.ink.hex, alpha).fillRect(ribbon.x, ribbon.y, ribbon.width, ribbon.height);
+    fitText(this.#label, ribbon.width - 2, labelSize);
+    this.#label.setPosition(0, ribbon.y + ribbon.height / 2);
 
-    const signed = bonus === 0 ? "" : `${bonus > 0 ? "+" : "\u2212"}${Math.abs(bonus)}`;
     this.#chip.clear();
-    this.#chipText.setVisible(signed !== "");
-    if (signed) {
-      this.#chipText
-        .setText(signed)
-        .setFontSize(Math.max(CAPTION_FLOOR, Math.round(size * 0.28)))
-        .setColor(cssOf(surface.paper.hex, alpha));
-      const chipHeight = Math.ceil(this.#chipText.height) + 2;
-      // A starred stat's star leads the chip ("★+1"), inside its box.
-      const starRadius = star ? Math.max(3, chipHeight * 0.34) : 0;
-      const starRoom = star ? starRadius * 2 + 2 : 0;
-      const chipWidth = Math.ceil(this.#chipText.width) + 6 + starRoom;
-      // On the burst's upper-right shoulder, clear of the number (shifted down-left to make room): a +1 chip that
-      // covered the figure it modifies hid the very number the player reads.
-      const chipX = radius * 0.92;
-      const chipY = -radius * 0.9;
-      this.#chip
-        .fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha)
-        .fillRect(chipX - chipWidth / 2, chipY - chipHeight / 2, chipWidth, chipHeight);
-      this.#chip
-        .lineStyle(1.5, surface.paper.hex, alpha)
-        .strokeRect(chipX - chipWidth / 2, chipY - chipHeight / 2, chipWidth, chipHeight);
-      this.#chipText.setPosition(chipX + starRoom / 2, chipY);
-      if (star) drawStar(starRadius, chipX - chipWidth / 2 + 3 + starRadius, chipY);
+    if (at.chip) {
+      const { x, y, width, height, textX, textY } = at.chip;
+      this.#chip.fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha).fillRect(x, y, width, height);
+      this.#chip.lineStyle(STAT_BADGE_STROKE.chip, surface.paper.hex, alpha).strokeRect(x, y, width, height);
+      this.#chipText.setPosition(textX, textY);
     }
+
+    // White with an ink edge, as the card prints it.
+    this.#star.clear();
+    if (at.star) {
+      const { x, y, radius: starRadius } = at.star;
+      const points = starPoints(starRadius).map((point) => new Phaser.Math.Vector2(point.x + x, point.y + y));
+      this.#star.fillStyle(surface.paper.hex, alpha).fillPoints(points, true);
+      this.#star.lineStyle(STAT_BADGE_STROKE.star, surface.ink.hex, alpha).strokePoints(points, true, true);
+    }
+
+    this.#drawConsequential(at.consequential, consequential, stat, alpha);
   }
 
+  /**
+   * The consequential damage plate: hero red with a paper edge, the number in the stat face. The number says it without
+   * the colour; the printed scan shows the same icon in the card's own art, and a 0 is never drawn.
+   */
+  #drawConsequential(rect: Rect | null, value: number, stat: StatKey, alpha: number): void {
+    if (!rect) {
+      this.#plate?.box.destroy();
+      this.#plate?.text.destroy();
+      this.#plate = null;
+      return;
+    }
+    if (!this.#plate) {
+      const { scene } = this.container;
+      const box = scene.add.graphics();
+      const text = scene.add
+        .text(0, 0, "", textStyle(typeRole.statSmall, surface.paper.hex))
+        .setOrigin(0.5)
+        .setName(`combat-consequential-${stat.toUpperCase()}`);
+      this.container.add([box, text]);
+      this.#plate = { box, text };
+    }
+    const { box, text } = this.#plate;
+    box.clear();
+    box.fillStyle(accent.heroRed.hex, alpha).fillRect(rect.x, rect.y, rect.width, rect.height);
+    box
+      .lineStyle(STAT_BADGE_STROKE.consequential, surface.paper.hex, alpha)
+      .strokeRect(rect.x, rect.y, rect.width, rect.height);
+    text
+      .setText(String(value))
+      .setFontSize(Math.round(rect.height * 0.72))
+      .setColor(cssOf(surface.paper.hex, alpha))
+      .setPosition(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  }
   destroy(): void {
     this.container.destroy(true);
   }

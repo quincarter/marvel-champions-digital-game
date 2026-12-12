@@ -1058,6 +1058,8 @@ function drawCardShapedPanel(
  */
 function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: CharacterPanel, dim: number): void {
   const { scene } = ctx;
+  const marks = consequentialMarks(panel);
+  const badges: McStatBadge[] = [];
   panel.stats
     .filter((tile) => tile.label !== "HP")
     .forEach((tile, index) => {
@@ -1069,19 +1071,25 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
         width: slot.size,
         height: slot.size,
       });
-      new McStatBadge(scene, {
-        cx: slot.cx,
-        cy: slot.cy,
-        size: slot.size,
-        stat: BADGE_STAT[tile.label],
-        value: tile.value,
-        bonus: tile.bonus,
-        ...(tile.star ? { star: true } : {}),
-        alpha: dim,
-      });
-      const mark = consequentialMarks(panel).find((candidate) => candidate.stat === tile.label);
-      if (mark) drawConsequentialMarker(scene, slot, mark.value, dim, mark.stat);
+      badges.push(
+        new McStatBadge(scene, {
+          cx: slot.cx,
+          cy: slot.cy,
+          size: slot.size,
+          stat: BADGE_STAT[tile.label],
+          value: tile.value,
+          bonus: tile.bonus,
+          ...(tile.star ? { star: true } : {}),
+          consequential: marks.find((mark) => mark.stat === tile.label)?.value ?? 0,
+          alpha: dim,
+        }),
+      );
     });
+  // An ally's badges are stacked, and each one's consequential damage plate keeps clear of the others' bonus chips.
+  const stackChip = badges
+    .map((badge) => badge.chipReach)
+    .reduce((widest, chip) => (chip && (!widest || chip.right > widest.right) ? chip : widest), null);
+  if (marks.length > 0 && stackChip) for (const badge of badges) badge.update({ stackChip });
   if (block.hp && panel.hp) {
     const plate = new McHpPlate(scene, {
       rect: block.hp,
@@ -1104,35 +1112,6 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
       });
     }
   }
-}
-
-/**
- * An ally's consequential damage for the stat beside it (#1424): a small hero-red plate at the badge's upper right, the
- * number in the stat face. The upper right is the one corner that carries nothing: the stat's letters sit under the
- * burst (centered, so a plate at the lower left covered the "H" of "HW") and the digit is in its middle. The number says
- * it without the colour; the printed scan shows the same icon in the card's own art, and a 0 is never drawn.
- */
-function drawConsequentialMarker(
-  scene: Phaser.Scene,
-  slot: { readonly cx: number; readonly cy: number; readonly size: number },
-  value: number,
-  dim: number,
-  stat: "ATK" | "THW",
-): void {
-  const small = slot.size < 32;
-  const side = Math.max(small ? 12 : 14, Math.round(slot.size * 0.42));
-  const x = slot.cx + slot.size / 2 - side * (small ? 0.2 : 0.35);
-  const y = slot.cy - slot.size / 2 - side * 0.15;
-  const g = scene.add.graphics();
-  g.fillStyle(accent.heroRed.hex, dim).fillRect(x, y, side, side);
-  g.lineStyle(2, surface.paper.hex, dim).strokeRect(x, y, side, side);
-  scene.add
-    .text(x + side / 2, y + side / 2, String(value), {
-      ...textStyle(typeRole.statSmall, surface.paper.hex, dim),
-      fontSize: `${Math.round(side * 0.72)}px`,
-    })
-    .setOrigin(0.5)
-    .setName(`combat-consequential-${stat}`);
 }
 
 /**

@@ -49,9 +49,23 @@ import {
   mustInstance,
   printsBoostAbility,
 } from "./query.js";
-import { attackExtraDamageAgainst, defendsWithoutExhausting, statUsedInPlaceOf } from "./rules.js";
+import {
+  attackExtraDamageAgainst,
+  cannotBeDealtDamage,
+  cannotTakeDamage,
+  defendsWithoutExhausting,
+  statUsedInPlaceOf,
+} from "./rules.js";
+import { FRIENDLY_DEFENDER_SLOT } from "./resolve/friendly-attack.js";
 import { heldBoostCardsOf, villainousFriendlyCharacter } from "./resolve/villainous.js";
-import { cardsInPlay, categoriesOf, characterIgnores, controllerOf, gainedBoostAbilities } from "./select.js";
+import {
+  cardsInPlay,
+  categoriesOf,
+  characterIgnores,
+  controllerOf,
+  DEFENDER_SLOT,
+  gainedBoostAbilities,
+} from "./select.js";
 import type { AttackKeyword } from "./spec.js";
 import type { StackFrame, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
@@ -365,12 +379,18 @@ function outcomeAt(
     defenderInstanceId: option.defenderInstanceId,
     basicDefense: option.basicDefense,
   });
-  const damageDealt = planned?.damage ?? 0;
   // Psychic Misdirection: the attack's damage, DEF already taken off it (RRG 1.8 "Attack (Enemy Activation)" step 4,
   // p. 8; "Defend, Defense", p. 15), is dealt to the chosen enemy, which is not attacked: its tough status card absorbs
   // it, but no overkill or "prevent N damage from this attack" applies to it (§4.1 Q18; `dealDamage` `notAttacked`).
   const redirected = option.damageTo !== null;
   const damagedId = option.damageTo ?? option.targetInstanceId;
+  // "Cannot be dealt damage" and "cannot take damage" ("While Shadowcat is defending, she cannot take damage"), asked as the
+  // damage step asks them (`resolve/event.ts`). "Cannot" is absolute (RRG 1.8 p. 11): the second stops the damage ahead of
+  // a tough status card, which stays.
+  const attack = { attackerInstanceId: frame.enemyInstanceId, cardInstanceId: null, keywords };
+  const sources = [frame.enemyInstanceId];
+  const damageDealt = cannotBeDealtDamage(state, deps, damagedId, sources, attack) ? 0 : (planned?.damage ?? 0);
+  const blocked = cannotTakeDamage(state, deps, damagedId, sources, attack);
   const target = getInstance(state, damagedId);
   const maxHp = maxHitPoints(state, damagedId, deps) ?? 0;
   const already = target?.damage ?? 0;
@@ -389,9 +409,9 @@ function outcomeAt(
   // A chosen enemy that has left play takes nothing: the damage is replaced all the same (`resolve/enemy-activation.ts`).
   const gone = redirected && !cardsInPlay(state).includes(damagedId);
   const pierces = !redirected && keywords.includes("piercing");
-  const hasTough = !preventsAll && !pierces && (target?.statuses.tough ?? 0) > 0;
+  const hasTough = !blocked && !preventsAll && !pierces && (target?.statuses.tough ?? 0) > 0;
   const damageTaken =
-    gone || damageDealt <= 0 || hasTough || preventsAll ? 0 : Math.max(0, damageDealt - preventBudget);
+    gone || blocked || damageDealt <= 0 || hasTough || preventsAll ? 0 : Math.max(0, damageDealt - preventBudget);
   const toughSpent = !gone && damageDealt > 0 && hasTough;
 
   const defeated = damageTaken > 0 && already + damageTaken >= maxHp;
@@ -421,27 +441,72 @@ function outcomeAt(
 }
 
 /**
- * The table as it will read once a character of `playerId` is declared the defender of this attack: that player is
- * the attack's target player (RRG 1.8 "Attack (Enemy Activation)" step 2, p. 9), the "you" a constant ability reads
- * while the attack resolves ("Defend, Defense", p. 16; `PlayerRef attackedPlayer`). Only the attack's own record of
- * its target player differs, so the enemy's ATK is previewed as the damage step will read it. The same table when
- * that player is the target already.
+ * The attack the defend prompt of frame `promptFrameId` asks about, read from the frame that asks: an enemy's procedure, or
+ * the event of a friendly character's attack.
  */
-function withTargetPlayer(
+export function attackFramesOf(
   state: GameState,
-  frame: Extract<StackFrame, { kind: "enemyAttack" }>,
-  playerId: PlayerId,
+  promptFrameId: FrameId | null | undefined,
+): {
+  readonly procedure: Extract<StackFrame, { kind: "enemyAttack" }> | null;
+  readonly event: Extract<StackFrame, { kind: "event" }> | null;
+} {
+  const asked = state.stack.find((frame) => frame.frameId === promptFrameId);
+  if (asked?.kind === "enemyAttack") {
+    const event = state.stack.find((frame) => frame.frameId === asked.eventFrameId);
+    return { procedure: asked, event: event?.kind === "event" ? event : null };
+  }
+  return { procedure: null, event: asked?.kind === "event" && asked.event.kind === "attack" ? asked : null };
+}
+
+/**
+ * The table once an option of the open defend prompt is taken, as `setDefender` and the declare step leave it: the
+ * defender recorded on the attack and exhausted, or the attack recorded as undefended. The defender's controller is then
+ * the attack's target player (RRG 1.8 "Attack (Enemy Activation)" step 2, p. 9), the "you" a constant ability reads while
+ * the attack resolves ("Defend, Defense", p. 16), and rules about the defending character are live. The preview's numbers
+ * and the windows ahead (`defense-windows.ts`) both read it.
+ */
+export function afterDeclaring(
+  state: GameState,
+  option: Pick<DefendOptionPreview, "defenderInstanceId" | "basicDefense" | "targetPlayerId" | "exhausts">,
 ): GameState {
-  if (frame.targetPlayerId === playerId) return state;
+  const { procedure, event } = attackFramesOf(state, state.pendingChoice?.frameId);
+  const defender = option.defenderInstanceId;
+  // A "(defense)" ability may have made a character the defender already: "No defense" leaves the attack defended.
+  const undefended = defender === null && (procedure?.defenderInstanceId ?? null) === null;
+  const exhausted = Object.fromEntries(
+    option.exhausts.flatMap((id) => {
+      const instance = getInstance(state, id);
+      return instance ? [[id, { ...instance, exhausted: true }]] : [];
+    }),
+  );
   return {
     ...state,
-    stack: state.stack.map((f) =>
-      f.frameId === frame.frameId && f.kind === "enemyAttack"
-        ? { ...f, targetPlayerId: playerId }
-        : f.frameId === frame.eventFrameId && f.kind === "event" && f.event.kind === "enemyAttack"
-          ? { ...f, event: { ...f.event, targetPlayerId: playerId } }
-          : f,
-    ),
+    // The prompt has been answered.
+    pendingChoice: null,
+    instances: { ...state.instances, ...exhausted },
+    stack: state.stack.map((frame): StackFrame => {
+      if (frame === procedure)
+        return defender === null
+          ? frame
+          : {
+              ...procedure,
+              defenderInstanceId: defender,
+              targetInstanceId: defender,
+              targetPlayerId: option.targetPlayerId,
+              basicDefense: option.basicDefense,
+            };
+      if (frame !== event) return frame;
+      if (defender === null) return undefended ? { ...event, vars: { ...event.vars, undefended: 1 } } : event;
+      return {
+        ...event,
+        ...(event.event.kind === "enemyAttack"
+          ? { event: { ...event.event, targetInstanceId: defender, targetPlayerId: option.targetPlayerId } }
+          : {}),
+        vars: { ...event.vars, undefended: 0 },
+        slots: { ...event.slots, [procedure ? DEFENDER_SLOT : FRIENDLY_DEFENDER_SLOT]: [defender] },
+      };
+    }),
   };
 }
 
@@ -505,7 +570,10 @@ export function defendPreview(
       (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? frame.targetPlayerId;
     const shape = { targetInstanceId, defenderInstanceId, basicDefense, damageTo };
     const boost = boundFor(targetPlayerId);
-    const defended = withTargetPlayer(state, frame, targetPlayerId);
+    // Nothing under "does not exhaust to defend" (`RuleSpec defendsWithoutExhausting`, docs/phase7-wave9.md §3.47).
+    const exhausts =
+      defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [];
+    const defended = afterDeclaring(state, { defenderInstanceId, basicDefense, targetPlayerId, exhausts });
     const planned = plannedAttackDamage(defended, deps, frame, { boostIcons: 0, defenderInstanceId, basicDefense });
 
     const keywords = keywordsAgainst(targetInstanceId);
@@ -534,9 +602,7 @@ export function defendPreview(
       targetInstanceId,
       damagedInstanceId: damageTo ?? targetInstanceId,
       targetPlayerId,
-      // Nothing under "does not exhaust to defend" (`RuleSpec defendsWithoutExhausting`, docs/phase7-wave9.md §3.47).
-      exhausts:
-        defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [],
+      exhausts,
       baseAtk: planned?.baseAtk ?? 0,
       defenseReduction: planned?.defenseReduction ?? 0,
       boost,
@@ -598,25 +664,38 @@ function friendlyDefendPreview(
     const profile = defenderInstanceId ? characterProfile(state, defenderInstanceId, deps) : undefined;
     const defenseReduction = profile?.kind === "identity" ? profile.def : 0;
     const extra = (frame.vars.extraDamage ?? 0) + attackExtraDamageAgainst(state, deps, attackerId, targetInstanceId);
-    const damageDealt = Math.max(0, atk + extra - defenseReduction);
+    const defendingPlayerId = (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId;
+    const exhausts =
+      defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [];
+    const declared = afterDeclaring(state, {
+      defenderInstanceId,
+      basicDefense: defenderInstanceId !== null,
+      targetPlayerId: defendingPlayerId,
+      exhausts,
+    });
+    const keywords = attackKeywordsOf(state, deps, {
+      attackerInstanceId: attackerId,
+      targetInstanceId,
+      vars: frame.vars,
+      ...(frame.event.kind === "attack"
+        ? { basic: frame.event.basic === true, keywords: frame.event.keywords ?? [] }
+        : {}),
+    });
+    const attack = { attackerInstanceId: attackerId, cardInstanceId: null, keywords };
+    const damageDealt = cannotBeDealtDamage(declared, deps, targetInstanceId, [attackerId], attack)
+      ? 0
+      : Math.max(0, atk + extra - defenseReduction);
+    const blocked = cannotTakeDamage(declared, deps, targetInstanceId, [attackerId], attack);
     const target = getInstance(state, targetInstanceId);
     // Piercing discards them before the attack deals its damage (RRG 1.8 "Piercing", p. 32).
-    const pierced =
-      damageDealt > 0 &&
-      attackKeywordsOf(state, deps, {
-        attackerInstanceId: attackerId,
-        targetInstanceId,
-        vars: frame.vars,
-        ...(frame.event.kind === "attack"
-          ? { basic: frame.event.basic === true, keywords: frame.event.keywords ?? [] }
-          : {}),
-      }).includes("piercing");
+    const pierced = damageDealt > 0 && keywords.includes("piercing");
     const hasTough = !pierced && (target?.statuses.tough ?? 0) > 0;
-    const attackUsesTough = damageDealt > 0 && hasTough;
+    const attackUsesTough = !blocked && damageDealt > 0 && hasTough;
     // Her consequential damage, when she is the one damaged: a tough card the attack did not use stops it instead.
     const ownConsequential = targetInstanceId === attackerId ? consequential : 0;
     const consequentialUsesTough = ownConsequential > 0 && hasTough && !attackUsesTough;
-    const damageTaken = (attackUsesTough ? 0 : damageDealt) + (consequentialUsesTough ? 0 : ownConsequential);
+    const damageTaken =
+      (blocked || attackUsesTough ? 0 : damageDealt) + (consequentialUsesTough ? 0 : ownConsequential);
     const maxHp = maxHitPoints(state, targetInstanceId, deps);
     const defeated = damageTaken > 0 && maxHp !== undefined && (target?.damage ?? 0) + damageTaken >= maxHp;
     return {
@@ -625,9 +704,8 @@ function friendlyDefendPreview(
       basicDefense: defenderInstanceId !== null,
       targetInstanceId,
       damagedInstanceId: targetInstanceId,
-      targetPlayerId: (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId,
-      exhausts:
-        defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [],
+      targetPlayerId: defendingPlayerId,
+      exhausts,
       baseAtk: atk,
       defenseReduction,
       boost,
