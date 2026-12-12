@@ -137,8 +137,6 @@ const TIMES: SessionTimes = {
   queryMs: 50,
   beatMs: 10,
   quietMs: 80,
-  silentMs: 200,
-  longMs: 5000,
   aloneMs: 300,
   answerMs: 80,
   strayMs: 60,
@@ -159,6 +157,8 @@ interface PageOptions {
   /** How long a reload takes to come, instead of `UNLOAD_MS`. */
   readonly unloadMs?: number;
   readonly hungMs?: number;
+  /** Where this tab looks for a staged file, instead of the browser's own databases. */
+  readonly stagedIn?: IDBFactory;
 }
 
 /** What a tab keeps over its reloads: its options, its `sessionStorage` and what its imports do. */
@@ -187,6 +187,8 @@ class Page {
   readonly starting: Promise<void>;
   channel: SessionChannel | null = null;
   queries = 0;
+  /** The Locks API of this page stops answering `query`, whatever it grants. */
+  mute = false;
   /** What a frozen page was sent, for when it thaws. */
   #frozen: SessionMessage[] | null = null;
 
@@ -204,7 +206,7 @@ class Page {
     };
     const real = browser.locksOf(this);
     const locks: Record<LocksKind, SessionLocks | null> = {
-      working: real,
+      working: { ...real, query: () => (this.mute ? new Promise(() => undefined) : real.query()) },
       none: null,
       refusing: { request: () => Promise.reject(new Error("SecurityError")), query: real.query },
       silent: {
@@ -224,7 +226,7 @@ class Page {
       gate: this.gate,
       wait: {
         show: (where, skip) => {
-          this.skip = skip;
+          this.skip = skip ?? null;
           this.shown.push(where);
         },
         ask: () => new Promise((resolve) => (this.answer = resolve)),
@@ -237,7 +239,7 @@ class Page {
       marks: this.session,
       local: this.storage,
       hungMs: tab.options.hungMs ?? 5000,
-      indexedDB,
+      indexedDB: tab.options.stagedIn ?? indexedDB,
     }).then(() => void (this.started = true));
   }
 
@@ -785,36 +787,103 @@ describe("a session's start", () => {
     expect(late.storage.getItem("mc-unlocks")).toBe("restored");
   });
 
-  test("the lock is taken for an import nobody is heard running: after a while the player may start anyway", async () => {
+  test("the lock is taken for an import nobody is heard running: the game waits until that page is gone", async () => {
     const browser = new Browser();
     const ghost = new Page(browser, { locks: "none", channel: false });
     void browser.locksOf(ghost).request(SESSION_LOCK, { mode: "exclusive" }, () => new Promise(() => undefined));
     const page = new Page(browser);
     await until(() => page.shown.length > 0);
-    expect(page.skip).toBeNull();
-    await until(() => page.skip !== null);
-    expect(page.started).toBe(false);
-    page.skip!();
-    await page.starting;
-    // Its share comes when the lock is free after all, and is kept.
+    page.mute = true;
+    await sleep(400);
+    expect([page.started, page.skip]).toEqual([false, null]);
     browser.close(ghost);
-    await until(() => browser.holders(SESSION_LOCK) === 1);
+    await page.starting;
+    expect(browser.holders(SESSION_LOCK)).toBe(1);
   });
 
   for (const locks of ["working", "none"] as const) {
-    test(`locks ${locks}: an import that is heard but never ends: after a long wait the player may start anyway`, async () => {
-      const { tabs } = await openTabs({ locks }, { locks, times: { silentMs: 60_000, longMs: 300 } });
-      const [a, b] = tabs as [Page, Page];
-      const held = heldImport();
-      void a.restore(await fileWith("restored"), held.run);
-      await until(() => held.begun() && b.next !== null && b.current.shown.length > 0);
-      expect(b.current.skip).toBeNull();
-      await until(() => b.current.skip !== null);
-      b.current.skip!();
-      await b.current.starting;
-      // It plays beside an import that has begun: nothing finishes that over it later.
-      expect(takeRestoreFailure(b.tab.session)).toBe("interrupted");
-      expect(begunRestore(b.current.storage)).toBeNull();
-    });
+    for (const muted of locks === "working" ? [false, true] : [false]) {
+      test(`locks ${locks}${muted ? ", then silent" : ""}: no tab starts beside an import held mid-write, and its file is kept until it ends`, async () => {
+        const { browser, tabs } = await openTabs({ locks }, { locks });
+        const [a, b] = tabs as [Page, Page];
+        // Half of it is written, and it goes on only when told to: slow, or hung.
+        let half = false;
+        let go!: () => void;
+        const told = new Promise<void>((resolve) => (go = resolve));
+        void a.restore(await fileWith("restored"), async (file, deps) => {
+          await new IdbDeckStorage(browser.indexedDB).put(deck("half"));
+          half = true;
+          await told;
+          return importSaveData(file, deps);
+        });
+        await until(() => half && b.next !== null && b.current.shown.length > 0);
+        b.current.mute = muted;
+        const late = new Page(browser, { locks });
+        await sleep(400);
+        // Nothing to press, nothing open, nothing given up.
+        for (const page of [b.current, late]) {
+          expect([page.started, page.skip, page.answer]).toEqual([false, null, null]);
+          await page.write();
+        }
+        const id = begunRestore(b.current.storage);
+        expect(id).not.toBeNull();
+        expect(await stagedFile(id!, browser.indexedDB)).not.toBeNull();
+        go();
+        await until(() => [a, b].every((page) => page.current.started) && late.current.started);
+        expect(await savedIn(browser)).toEqual(RESTORED);
+        expect(begunRestore(b.current.storage)).toBeNull();
+        expect([a, b, late].map((page) => takeRestoreFailure(page.tab.session))).toEqual([null, null, null]);
+      });
+    }
   }
+
+  test("the hung import's tab is closed, as the waiting one says: that one finishes it, then starts", async () => {
+    const { browser, tabs } = await openTabs({}, {});
+    const [a, b] = tabs as [Page, Page];
+    let hung = false;
+    void a.restore(await fileWith("restored"), () => ((hung = true), new Promise(() => undefined)));
+    await until(() => hung && b.next !== null);
+    await sleep(200);
+    expect(b.current.started).toBe(false);
+    browser.close(a.current);
+    await until(() => b.current.started);
+    expect(await savedIn(browser)).toEqual(RESTORED);
+  });
+
+  test("a page that cannot read the file of an import running elsewhere gives nothing up", async () => {
+    const { browser, tabs } = await openTabs({});
+    const [a] = tabs as [Page];
+    const held = heldImport();
+    void a.restore(await fileWith("restored"), held.run);
+    await until(held.begun);
+    const id = begunRestore(a.current.storage)!;
+    const broken = {
+      open: () => {
+        throw new Error("UnknownError");
+      },
+    } as unknown as IDBFactory;
+    const late = new Page(browser, { stagedIn: broken });
+    await sleep(200);
+    expect([late.started, late.answer]).toEqual([false, null]);
+    expect(await stagedFile(id, browser.indexedDB)).not.toBeNull();
+    held.go();
+    held.finish();
+    await late.starting;
+    expect(await savedIn(browser)).toEqual(RESTORED);
+    expect(takeRestoreFailure(late.tab.session)).toBeNull();
+  });
+
+  test("while one tab asks whether to give an import up, no other begins it", async () => {
+    const { tabs } = await openTabs({}, {});
+    const [a, b] = tabs as [Page, Page];
+    let runs = 0;
+    void a.restore(await fileWith("restored"), () => (runs++, Promise.reject(new Error("quota"))));
+    await until(() => a.current.answer !== null);
+    b.tab.importData = () => (runs++, Promise.reject(new Error("beside it")));
+    await sleep(200);
+    expect([runs, b.current.started, b.current.answer]).toEqual([1, false, null]);
+    a.current.answer!(false);
+    await until(() => a.current.started && b.current.started);
+    expect(runs).toBe(1);
+  });
 });

@@ -44,7 +44,7 @@ between machines or app versions can corrupt them.
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on
   another device. Import replaces what is on that device, after you confirm: the game reloads and puts the file's data in
   before it starts. Other open tabs of the game reload too (unsaved deck edits in them are lost) and wait until it is
-  done; if one does not answer (it is frozen), nothing is replaced and the game asks you to close it. An import cut off
+  done; if one does not answer (it is frozen), nothing is replaced and the game asks you to close it. No tab starts while an import is running, however long it takes: closing the importing tab lets another finish it. An import cut off
   half way (the app was closed) is finished the next time the game starts, or the game says that the data is incomplete;
   one that had not begun within 10 minutes is dropped, with nothing replaced. If the file lists
   mods that device lacks, the game then offers to reinstall them from the Mod Store. Send to another device and Receive
