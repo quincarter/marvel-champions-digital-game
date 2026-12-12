@@ -3474,7 +3474,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.state.unavailable": "No se puede reinstalar",
   "saveData.mods.state.own": "Vuelve a añadirlo tú",
   "saveData.mods.own":
-    "Esta partida guardada no indica si algunos de estos mods venían de la Tienda de mods, así que no se reinstalan solos. Vuelve a añadir tu archivo o instálalos desde la Tienda de mods.",
+    "Estos datos guardados no indican si algunos de estos mods venían de la Tienda de mods, así que no se reinstalan solos. Vuelve a añadir tu archivo o instálalos desde la Tienda de mods.",
   "saveData.mods.state.installing": "Instalando…",
   "saveData.mods.state.installed": "Instalado",
   "saveData.mods.state.failed": "No se pudo instalar",
