@@ -133,7 +133,8 @@ export interface SeatRecord {
   readonly thwartBy?: Readonly<Record<string, number>>;
   /**
    * Resources saved on this seat's plays, by card id (#1424): each play's printed cost less what its cost took
-   * (`cardPlayed.costReduced`), so a free play saves its whole printed cost. Absent while none.
+   * (`cardPlayed.costReduced`, or `playPaymentSettled`'s when its payment was settled after a failed resource ability),
+   * so a free play saves its whole printed cost. Absent while none.
    */
   readonly costSaved?: Readonly<Record<string, number>>;
   /** Plays of a card with a printed cost above 0 that cost nothing, by card id (#1424). Absent while none. */
@@ -295,12 +296,18 @@ export interface GameRecord {
   readonly feats?: FeatsFoldState;
   readonly boosts?: BoostsFoldState;
   /**
-   * What each play saved (`cardPlayed.costReduced`), by the played card's instance, until the next play of it: a play
-   * abandoned for an unpaid cost (`playCostNotPaid`, maybe in a later command) takes its saving back off (#1424).
+   * What each play saved (`cardPlayed.costReduced`), by the played card's instance, until the next play of it: a payment
+   * settled at another saving (`playPaymentSettled`) replaces it, and a play abandoned for an unpaid cost
+   * (`playCostNotPaid`) takes it back off, either maybe in a later command (#1424).
    */
-  readonly playSavings?: Readonly<
-    Record<string, { readonly cardId: string; readonly saved: number; readonly free: boolean }>
-  >;
+  readonly playSavings?: Readonly<Record<string, PlaySaving>>;
+}
+
+/** What one play saved on its printed cost; `free`: all of it. */
+interface PlaySaving {
+  readonly cardId: string;
+  readonly saved: number;
+  readonly free: boolean;
 }
 
 export const emptyRecord = (): GameRecord => ({
@@ -416,6 +423,29 @@ const less = (
   return count > 1 ? { ...rest, [key]: count - 1 } : rest;
 };
 
+/** `seat` with a play's counted saving `was` taken back off (none: unchanged). */
+const withoutSaving = (seat: SeatRecord, was: PlaySaving | undefined): SeatRecord => {
+  if (!was) return seat;
+  const { costSaved, playedFree, ...rest } = seat;
+  const savedLeft = dropZero(bump(costSaved, was.cardId, -was.saved));
+  const freeLeft = was.free ? less(playedFree, was.cardId) : playedFree;
+  return {
+    ...rest,
+    ...(savedLeft ? { costSaved: savedLeft } : {}),
+    ...(freeLeft ? { playedFree: freeLeft } : {}),
+  };
+};
+
+/** `seat` with a play's saving counted (none: unchanged). */
+const withSaving = (seat: SeatRecord, saving: PlaySaving | undefined): SeatRecord =>
+  saving
+    ? {
+        ...seat,
+        costSaved: bump(seat.costSaved, saving.cardId, saving.saved),
+        ...(saving.free ? { playedFree: bump(seat.playedFree, saving.cardId) } : {}),
+      }
+    : seat;
+
 const addPool = (sum: ResourcePool | undefined, pool: ResourcePool): ResourcePool => ({
   physical: (sum?.physical ?? 0) + pool.physical,
   mental: (sum?.mental ?? 0) + pool.mental,
@@ -527,6 +557,15 @@ export function recordEvents(
     if (sideSchemesInPlay?.[instanceId] === undefined) return;
     const { [instanceId]: _left, ...rest } = sideSchemesInPlay;
     sideSchemesInPlay = rest;
+  };
+
+  /** The saving of a play of `cardId`, none at 0. Free: the whole printed cost (a card printed at 0 saves nothing). */
+  const savingOf = (instanceId: InstanceId, cardId: string, saved: number): PlaySaving | undefined =>
+    saved > 0 ? { cardId, saved, free: saved >= printedCostOf(state, state.cardPool[cardId], instanceId) } : undefined;
+  /** Keeps what the latest play of `instanceId` saved, in place of what was kept for it. */
+  const keepSaving = (instanceId: InstanceId, saving: PlaySaving | undefined): void => {
+    if (saving) playSavings = { ...playSavings, [instanceId]: saving };
+    else if (playSavings?.[instanceId]) playSavings = withoutKey(playSavings, instanceId);
   };
 
   const onRound = (patch: (entry: RoundRecord) => RoundRecord): void => {
@@ -761,20 +800,26 @@ export function recordEvents(
         if (event.reason === "crisis") onRound((entry) => ({ ...entry, crisisBlocks: entry.crisisBlocks + 1 }));
         break;
       case "cardPlayed": {
-        const saved = event.costReduced ?? 0;
-        // Free: the saving is the whole printed cost, so the cost took nothing (a card printed at 0 saves nothing).
-        const free = saved > 0 && saved >= printedCostOf(state, state.cardPool[event.cardId], event.instanceId);
+        const saving = savingOf(event.instanceId, event.cardId, event.costReduced ?? 0);
         onSeat(event.playerId, (seat) => ({
-          ...seat,
+          ...withSaving(seat, saving),
           cardsPlayed: seat.cardsPlayed + 1,
           alliesPlayed: (seat.alliesPlayed ?? 0) + (state.cardPool[event.cardId]?.type === "ally" ? 1 : 0),
           teamUpsPlayed: (seat.teamUpsPlayed ?? 0) + (isTeamUpCard(state.cardPool[event.cardId]) ? 1 : 0),
           plays: bump(seat.plays, event.cardId),
-          ...(saved > 0 ? { costSaved: bump(seat.costSaved, event.cardId, saved) } : {}),
-          ...(free ? { playedFree: bump(seat.playedFree, event.cardId) } : {}),
         }));
-        if (saved > 0) playSavings = { ...playSavings, [event.instanceId]: { cardId: event.cardId, saved, free } };
-        else if (playSavings?.[event.instanceId]) playSavings = withoutKey(playSavings, event.instanceId);
+        keepSaving(event.instanceId, saving);
+        break;
+      }
+      // The payment was judged again after a failed resource ability (#1235): what it saved in the end replaces what its
+      // `cardPlayed` counted (#1424). An engine from before the field says nothing, and the first count stands.
+      case "playPaymentSettled": {
+        const cardId = cardIdAt(event.instanceId);
+        if (event.costReduced === undefined || !cardId) break;
+        const was = playSavings?.[event.instanceId];
+        const saving = savingOf(event.instanceId, cardId, event.costReduced);
+        onSeat(event.playerId, (seat) => withSaving(withoutSaving(seat, was), saving));
+        keepSaving(event.instanceId, saving);
         break;
       }
       // A play abandoned because an interrupt left its cost unpaid (#1235): the card was not played (RRG 1.8 "Initiating
@@ -782,17 +827,14 @@ export function recordEvents(
       case "playCostNotPaid": {
         const cardId = cardIdAt(event.instanceId);
         if (!cardId) break;
-        // The saving its `cardPlayed` counted comes back off too (#1424).
-        const saving = playSavings?.[event.instanceId];
-        if (saving && playSavings) playSavings = withoutKey(playSavings, event.instanceId);
-        onSeat(event.playerId, ({ plays, costSaved, playedFree, ...seat }) => {
+        // The saving it counted comes back off too (#1424).
+        const was = playSavings?.[event.instanceId];
+        keepSaving(event.instanceId, undefined);
+        onSeat(event.playerId, (counted) => {
+          const { plays, ...seat } = withoutSaving(counted, was);
           const left = less(plays, cardId);
-          const savedLeft = saving ? dropZero(bump(costSaved, saving.cardId, -saving.saved)) : costSaved;
-          const freeLeft = saving?.free ? less(playedFree, saving.cardId) : playedFree;
           return {
             ...seat,
-            ...(savedLeft ? { costSaved: savedLeft } : {}),
-            ...(freeLeft ? { playedFree: freeLeft } : {}),
             cardsPlayed: Math.max(0, seat.cardsPlayed - 1),
             alliesPlayed: Math.max(0, (seat.alliesPlayed ?? 0) - (state.cardPool[cardId]?.type === "ally" ? 1 : 0)),
             teamUpsPlayed: Math.max(0, (seat.teamUpsPlayed ?? 0) - (isTeamUpCard(state.cardPool[cardId]) ? 1 : 0)),

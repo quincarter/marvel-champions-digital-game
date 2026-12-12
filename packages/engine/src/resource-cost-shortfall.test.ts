@@ -344,6 +344,14 @@ const SELF_PAY_RESOURCE = stubAbility("self-pay.resource", {
   effects: [],
 } as Omit<AbilityDefinition, "id">);
 const SELF_PAY = stubSupport({ id: "self-pay", cost: 0, abilities: [LEVER_ACTION.ref, SELF_PAY_RESOURCE.ref] });
+/** "Interrupt: When you play a card, reduce its cost by 1" (Star-Lord's shape, `play-cost-reduction.test.ts`). */
+const REDUCE_BY_ONE = stubAbility("reduce-by-one.cost", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardBeingPlayed", playerIs: "controller" } },
+  playCostReduction: { amount: 1, fromHand: true },
+  limit: { count: 1, period: "round" },
+  effects: [],
+} as Omit<AbilityDefinition, "id">);
+const REDUCER = stubSupport({ id: "reduce-by-one", cost: 0, abilities: [REDUCE_BY_ONE.ref] });
 const OVERPAY_READER = stubEvent({ id: "overpay-reader", cost: 1, abilities: [OVERPAY_READER_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(
@@ -379,6 +387,7 @@ const deps: EngineDeps = depsOf(
   TRADE_ACTION,
   GRIM_TWO_RESOURCE,
   COST_X_ACTION,
+  REDUCE_BY_ONE,
 );
 const ALL_CARDS = [
   PAIRED_ATTACKER,
@@ -419,6 +428,7 @@ const ALL_CARDS = [
   REPLY,
   PAIR,
   PHYS,
+  REDUCER,
 ];
 
 interface Table {
@@ -1467,5 +1477,72 @@ describe("Focus allocations after a loss (#1235 B): the declared allocation stan
     // Every source left pays the full cost, so the payment is not "only Focus" and all three resource cards paid.
     expect(countersOf(after.state, "focus")).toBe(0);
     expect(countersOf(after.state, "cards")).toBe(3);
+  });
+});
+
+describe("what a settled play saved on its printed cost (`playPaymentSettled.costReduced`, #1424)", () => {
+  /** A Focus Grim whose cost the wall fails, a -1 reducer, `card` and `hand` in hand; `card` is paid with the Grim. */
+  const focusPlay = (card: string, hand: readonly string[], reduced = false) => {
+    const table = placed(start(), [FOCUS_GRIM.id, WALL.id, REDUCER.id]);
+    const [grim, , reducer] = table.ids as [InstanceId, InstanceId, InstanceId];
+    const played = inHand(table.state, card);
+    const cards = giveCards(played.state, P1, ...(hand as never[]));
+    const play = {
+      ...(playCard(played.id, [grimUse(grim)]) as Extract<Command, { type: "playCard" }>),
+      ...(reduced ? { costReductionAbilities: [{ instanceId: reducer, abilityId: REDUCE_BY_ONE.ref.id }] } : {}),
+    };
+    return { state: cards.state, ids: cards.ids, play };
+  };
+  /** The saving as priced, and as settled (none logged: the payment needed no settlement). */
+  const savings = (events: readonly GameEvent[]) => ({
+    priced: ofType(events, "cardPlayed").map((e) => e.costReduced),
+    settled: ofType(events, "playPaymentSettled").map((e) => e.costReduced),
+  });
+
+  it("the reduction goes with the Focus source: the full cost is paid, so nothing is saved", () => {
+    const { state, ids, play } = focusPlay(TWO.id, [SPARE.id, SPARE.id]);
+    const after = drive(state, play, { shortfall: () => ids.map((id) => `hand:${id}`) });
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(savings(after.events)).toEqual({ priced: [1], settled: [0] });
+  });
+
+  it("one of two reductions goes: a play priced free saves only the other", () => {
+    const { state, ids, play } = focusPlay(TWO.id, [SPARE.id], true);
+    const after = drive(state, play, { shortfall: () => [`hand:${ids[0]}`] });
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(savings(after.events)).toEqual({ priced: [2], settled: [1] });
+  });
+
+  it("a Focus cover keeps the reduction, and a free play stays free", () => {
+    const kept = focusPlay(TWO.id, [FOCUS_SPARE.id]);
+    const one = drive(kept.state, kept.play, { shortfall: () => [`hand:${kept.ids[0]}`] });
+    expect(savings(one.events)).toEqual({ priced: [1], settled: [1] });
+    const free = focusPlay(TWO.id, [FOCUS_SPARE.id], true);
+    const two = drive(free.state, free.play, { shortfall: () => [`hand:${free.ids[0]}`] });
+    expect(resolvedCount(two.state)).toBe(1);
+    expect(savings(two.events)).toEqual({ priced: [2], settled: [2] });
+  });
+
+  it("a play priced at the full cost and settled at the reduced one: the saving is logged as it settles", () => {
+    const table = placed(start(), [GRIM.id, WALL.id]);
+    const card = inHand(table.state, TWO.id);
+    const cards = giveCards(card.state, P1, FOCUS_SPARE.id as never);
+    const play = {
+      ...(playCard(card.id, [grimUse(table.ids[0]!), { fromHand: cards.ids[0]! }]) as Extract<
+        Command,
+        { type: "playCard" }
+      >),
+      keywordAllocation: "full" as const,
+    };
+    const after = drive(cards.state, play, {});
+    expect(resolvedCount(after.state)).toBe(1);
+    expect(savings(after.events)).toEqual({ priced: [undefined], settled: [1] });
+  });
+
+  it("an abandoned play settles no saving: `playCostNotPaid` takes the priced one back", () => {
+    const { state, play } = focusPlay(TWO.id, [FOCUS_SPARE.id]);
+    const after = drive(state, play, { shortfall: DECLINE });
+    expect(ofType(after.events, "playCostNotPaid")).toHaveLength(1);
+    expect(savings(after.events)).toEqual({ priced: [1], settled: [] });
   });
 });

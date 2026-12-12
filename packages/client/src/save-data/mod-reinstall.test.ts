@@ -59,6 +59,17 @@ describe("reinstallPlanOf", () => {
     expect(stepsWith("Needs fan-other to be installed and working")).toEqual(["fan-hero"]);
   });
 
+  test("a pack not known to come from the store is left to the player, whatever the catalog has under its id", () => {
+    const plan = reinstallPlanOf(
+      [saved("fan-a"), { ...saved("fan-b"), fromStore: false }],
+      indexOf(entryOf("fan-a"), entryOf("fan-b")),
+      new Map(),
+      canInstall,
+    );
+    expect(plan.available.map((item) => item.pack.id)).toEqual(["fan-a"]);
+    expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-b"]);
+  });
+
   test("with no catalog nothing can be reinstalled", () => {
     expect(reinstallPlanOf([saved("a")], null, new Map(), canInstall)).toEqual({
       available: [],
