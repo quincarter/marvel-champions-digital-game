@@ -2615,8 +2615,8 @@ export type EffectSpec =
    * character, or none with a legal target) nothing happens. `Predicate canUseBasicPower` says in advance whether a
    * player has one, for "choose a player" and for offering the ability at all.
    *
-   * Not built: a divided basic power (`RuleSpec divideBasicPower`) is made undivided here, and a `basicPowerCosts`
-   * cost that is not resources alone must be payable with no choice of the player's or the power is not offered.
+   * A character who may divide the power (`RuleSpec divideBasicPower`) may divide it here, and one that must divide it
+   * evenly does (`evenly`, Bombshell). Not built: a `basicPowerCosts` cost that is not resources alone must be payable with no choice of the player's or the power is not offered.
    */
   | {
       readonly kind: "basicPowerBy";

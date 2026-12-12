@@ -9091,7 +9091,7 @@ function basicAttackPaying(
   spent: SpentPayment[],
   by: BasicPowerBy,
 ): EngineError | null {
-  const command = withEvenSplit(ctx, given, by);
+  const command = withEvenSplit(ctx, given);
   const invalid = by.instructed === true ? null : requireActivePlayer(ctx.state, command.playerId, command);
   if (invalid) return invalid;
   const unusable = usableCharacter(
@@ -9111,7 +9111,6 @@ function basicAttackPaying(
     "attack",
     "atk",
     command.divide,
-    by.instructed === true,
   );
   if ("code" in shares) return shares;
   // RRG 1.8 "Stun, Stunned" (p. 41): "A stunned character can attempt to attack or use an attack ability even if it has
@@ -9378,8 +9377,7 @@ function makeBasicAttack(
  * Records a divided basic attack's division on its first share's event (`attack.divisionToChoose`), to be settled from
  * the ATK that share deals (`settleBasicAttackDivision`; issue #1012 §5). `evenly`: the attacker must divide as evenly
  * as possible (`divideBasicPower.evenly`, Bombshell; ruling January 11, 2026 R4) and the shares are an even split, so
- * a changed ATK is split evenly again rather than asked. A made-on-instruction division that is uneven
- * (`basicPowerBy`, which does not enforce the even split) is asked as any other. Returns the share frames.
+ * a changed ATK is split evenly again rather than asked. Returns the share frames.
  */
 function markDivision(
   ctx: Ctx,
@@ -9802,15 +9800,14 @@ function makeBasicThwart(
  * A mandatory even split (`divideBasicPower.evenly`, Bombshell) on an attack that names no division: the engine makes
  * it. Each attackable enemy gets floor(value / n); the remainder goes to the declared target first, then the other
  * enemies in table order (with value < n, the first `value` of them get 1). An explicit `divide` is left to
- * `dividedShares` to validate. Not made on a card's instruction.
+ * `dividedShares` to validate.
+ *
+ * An attack made on a card's instruction (Cell Phone) is split as well: the text is unqualified, and RRG 1.8 "Star
+ * Icon" (pp. 40-41) makes it a mandatory ability checked "whenever that ally uses that value to attack".
  */
-function withEvenSplit(
-  ctx: Ctx,
-  command: Command & { type: "basicAttack" },
-  by: BasicPowerBy,
-): Command & { type: "basicAttack" } {
+function withEvenSplit(ctx: Ctx, command: Command & { type: "basicAttack" }): Command & { type: "basicAttack" } {
   const { attackerInstanceId: attacker, targetInstanceId: declared } = command;
-  if (command.divide || by.instructed === true) return command;
+  if (command.divide) return command;
   const divide = evenSplitOf(ctx, command.playerId, attacker, declared);
   return divide.length === 0 ? command : { ...command, divide };
 }
@@ -9864,11 +9861,9 @@ function dividedShares(
   power: "attack" | "thwart",
   stat: "atk" | "thw",
   divide: readonly BasicPowerShare[] | undefined,
-  /** Made on a card's instruction (`BasicPowerBy.instructed`): a mandatory even split is not enforced there. */
-  instructed = false,
 ): readonly BasicPowerShare[] | EngineError {
   const evenly =
-    !instructed && power === "attack" && evenlyDividesBasicPower(ctx.state, ctx.deps, characterId, power)
+    power === "attack" && evenlyDividesBasicPower(ctx.state, ctx.deps, characterId, power)
       ? evenSplitTargets(ctx, command.playerId, characterId)
       : null;
   if (evenly !== null && evenly.length > 1) {

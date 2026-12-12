@@ -962,7 +962,7 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     expect(mustInstance(result.state, ally.id).damage).toBe(2);
   });
 
-  it("an attack made on a card's instruction is not split, so only its own target's retaliate counts", () => {
+  it("an attack a card instructs is split the same way, so every enemy's retaliate counts", () => {
     const s = setup();
     const ally = playerCardIntoPlay(s.state, BURSTER.id, P2);
     const stinger = minionEngagedWith(ally.state, STINGER.id, P2);
@@ -982,12 +982,16 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     answer(`attack:${ally.id}`);
     const reads = basicPowerTargetStats(state, deps);
     expect(reads.get(stinger.id)!.consequential).toBe(2);
-    expect(reads.get(thug.id)!.consequential).toBe(0);
+    expect(reads.get(thug.id)!.consequential).toBe(2);
+    // The split is no choice: one enemy is picked, and no division is offered.
+    expect(state.pendingChoice).toMatchObject({ minSelections: 1, maxSelections: 1 });
+    expect(state.pendingChoice!.prompt).not.toHaveProperty("mayDivide");
     answer(thug.id);
-    // All of ATK 3 + 1 on the one enemy.
-    expect(mustInstance(state, thug.id).damage).toBe(4);
-    expect(mustInstance(state, stinger.id).damage).toBe(0);
-    expect(mustInstance(state, ally.id).damage).toBe(0);
+    // ATK 3 + 1 among the villain and both minions: the one picked gets the point left over.
+    expect(mustInstance(state, thug.id).damage).toBe(2);
+    expect(mustInstance(state, stinger.id).damage).toBe(1);
+    expect(mustInstance(state, s.villain).damage).toBe(1);
+    expect(mustInstance(state, ally.id).damage).toBe(2);
   });
 
   // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).

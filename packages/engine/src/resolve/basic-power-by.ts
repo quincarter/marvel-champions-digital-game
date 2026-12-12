@@ -58,7 +58,7 @@ import type { InstanceId } from "../ids.js";
 import { hasKeyword } from "../keywords.js";
 import type { LastingScope } from "../lasting.js";
 import { requirementTotal } from "../resources.js";
-import { canDivideBasicPower } from "../rules.js";
+import { canDivideBasicPower, evenlyDividesBasicPower } from "../rules.js";
 import { type EffectContext, resolvePlayers } from "../select.js";
 import type { EffectSpec } from "../spec.js";
 import type { GameState } from "../state.js";
@@ -159,7 +159,7 @@ export function basicPowerTargetStats(state: GameState, deps: EngineDeps): Reado
     const targetInstanceId = option.ref.instanceId;
     const useAtk = option.optionId.endsWith(ATK_SUFFIX);
     const use: BasicPowerUse = { characterInstanceId, power, targetInstanceId, useAtk };
-    const stat = basicPowerStatOf(scratch.state, deps, choice.playerId, use, { instructed: true });
+    const stat = basicPowerStatOf(scratch.state, deps, choice.playerId, use);
     stats.set(option.optionId, effect.terms?.noConsequentialDamage === true ? { ...stat, consequential: 0 } : stat);
   }
   return stats;
@@ -245,7 +245,12 @@ export function executeBasicPowerBy(
   // The targets a division may name: each one this character could make the power against alone. Not a scheme
   // thwarted with ATK by the player's choice, which the command does not divide.
   const divisible = candidates.filter((use) => !use.useAtk);
-  const mayDivide = canDivideBasicPower(ctx.state, ctx.deps, character, power) && divisible.length > 1;
+  // A mandatory even split (Bombshell, `ironheart` 29033) is no choice: one enemy is picked, which gets the first point
+  // of a remainder, and the attack divides itself among every enemy as the player's own command does (`withEvenSplit`).
+  const mayDivide =
+    canDivideBasicPower(ctx.state, ctx.deps, character, power) &&
+    !evenlyDividesBasicPower(ctx.state, ctx.deps, character, power) &&
+    divisible.length > 1;
 
   if (step === 1) {
     const picks = (frame.answer ?? []).map((optionId) => candidates.find((use) => targetOptionId(use) === optionId));
