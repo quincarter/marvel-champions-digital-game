@@ -1,3 +1,0 @@
-kind: Added
-body: A Docker image of the room server for every release (ghcr.io/quincarter/mc-room-server, amd64 and arm64), with a compose file and a setup guide for running your own server (#1394).
-time: 2026-12-10T07:04:29.5550596-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Accounts: signing in or out in one tab moves the app''s other open tabs to the new link, and cancelling a sign-in that replaced a recovery code puts the code back.'
-time: 2026-12-10T19:49:46.7124398-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Save data: a Send that fails (for example with the online service unreachable) now scrolls its message into view instead of leaving it under the seven rows, below the fold.'
-time: 2026-12-11T11:00:05.658899-05:00

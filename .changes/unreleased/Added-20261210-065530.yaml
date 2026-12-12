@@ -1,3 +1,0 @@
-kind: Added
-body: 'A self-hosted room server (@mc/room-server): the official server''s live game rooms, room codes and Live now list in one Node process over SQLite, for running your own server (#1393).'
-time: 2026-12-10T06:55:30.266666-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Pull request previews keep accounts on. The staging sync Worker carries the accounts settings from main, and the top of a stack of pull requests deploys it when the stack changes the Worker (#1159)'
-time: 2026-12-10T15:45:00.0000000-05:00
