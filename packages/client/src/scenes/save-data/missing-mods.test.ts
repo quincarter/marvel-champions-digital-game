@@ -213,6 +213,33 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect(allModsBack(done)).toBe(true);
   });
 
+  test("many installed packs that load slowly are waited for, not called missing", async () => {
+    vi.useFakeTimers();
+    try {
+      const ids = Array.from({ length: 33 }, (_unused, index) => `p${index}`);
+      const d = device(indexOf(), Object.fromEntries(ids.map((id) => [id, []])));
+      const slow = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40_000));
+        return d.deps.reload(d.deps.store);
+      };
+      const listing = missingModsStepOf(ids.map(saved), { ...d.deps, reload: slow });
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(await listing).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a mod only the player can add again leaves the list once it is known to load", async () => {
+    const d = device(indexOf(entryOf("a")), { own: [] });
+    const own = { ...saved("own"), fromStore: false };
+    const step = (await missingModsStepOf([saved("a"), own], { ...d.deps, reload: async () => [] }))!;
+    expect(step.unavailable.map((pack) => pack.id)).toEqual(["own"]);
+    const done = await run(step, d);
+    expect(done.unavailable).toEqual([]);
+    expect(allModsBack(done)).toBe(true);
+  });
+
   test("Try again takes the ones not tried yet first, then the one that failed", async () => {
     const d = device(indexOf(entryOf("a"), entryOf("b"), entryOf("c")), {});
     const step = (await missingModsStepOf(["a", "b", "c"].map(saved), d.deps))!;

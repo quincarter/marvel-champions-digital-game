@@ -1,11 +1,15 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { PACK_LINK_LABEL_MAX } from "@mc/content";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { McPackWebLinksStyles } from "./mc-pack-web-links.styles.js";
 import type { McPackWebLinksProps, PackWebLinksModel } from "./mc-pack-web-links.types.js";
 
-/** A label longer than this is cut (a sanity cap): below it the button wraps, so nothing is cut for want of width. */
-const LABEL_MAX = 64;
+/**
+ * A label longer than this is cut (a sanity cap: the longest one a pack may have, and its " (EN)"): below it the button
+ * wraps, so nothing is cut for want of width.
+ */
+const LABEL_MAX = PACK_LINK_LABEL_MAX + 5;
 
 /** "Label (host) ↗": the host is never cut, and the label only past `LABEL_MAX`; the button wraps what does not fit a line. */
 export function webLinkLabel(link: { label: string; host: string }): string {

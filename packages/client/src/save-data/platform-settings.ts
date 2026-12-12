@@ -13,7 +13,7 @@
  *  - `HARDWARE_SETTINGS`: fields every platform reads but each device tunes to its own screen and GPU (render
  *    resolution, frame rate, couch mode; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
  *    otherwise, an older file of unknown origin included, the device keeps its own.
- *  - `DEVICE_LOCAL_KEYS` / `DEVICE_LOCAL_KEY_PREFIXES`: whole `mc-*` entries about this machine's hardware. Restored
+ *  - `DEVICE_LOCAL_KEYS` / `DEVICE_LOCAL_KEY_PREFIXES`: whole `mc-*` entries about this machine or install. Restored
  *    from a file this same platform wrote; otherwise the device keeps its own.
  *
  * The Windows volume mixer level itself is the OS's (`platform/app-volume.ts`) and is never in a file. A new setting
@@ -42,8 +42,16 @@ export const PLATFORM_ONLY_SETTINGS: Readonly<Partial<Record<keyof Settings, rea
 /** `mc-settings` fields tuned to a device's hardware: only a file from the same platform sets them. */
 export const HARDWARE_SETTINGS: readonly (keyof Settings)[] = ["renderScale", "frameRate", "couchMode"];
 
-/** `mc-*` entries about this machine, not the player: the WebGL fallback notice (its GPU), the worker crash guard. */
-export const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set(["mc-canvas-fallback-seen"]);
+/**
+ * `mc-*` entries about this machine, not the player: the WebGL fallback notice (its GPU), the release this install's update
+ * banner was closed for, a layout choice for this screen, the worker crash guard. Sync leaves them out too
+ * (`sync/sync-local.ts`).
+ */
+export const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
+  "mc-canvas-fallback-seen",
+  "mc-update-dismissed",
+  "mc-seats-recommended-collapsed",
+]);
 export const DEVICE_LOCAL_KEY_PREFIXES: readonly string[] = ["mc-worker-crash:"];
 
 export const isDeviceLocalKey = (key: string): boolean =>

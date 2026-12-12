@@ -75,6 +75,7 @@ async function windowsPlayer(): Promise<Device> {
   pc.localStorage.setItem("mc-pack-settings", JSON.stringify({ "fan-rule": { harder: true, mode: "brutal" } }));
   pc.localStorage.setItem("mc-unlocks", '{"version":2}');
   pc.localStorage.setItem("mc-canvas-fallback-seen", "1");
+  pc.localStorage.setItem("mc-update-dismissed", "v2");
   await install(pc, "fan-rule", "Fan Rule");
   await install(pc, "fan-sideload", "Sideloaded", false);
   return pc;
@@ -145,6 +146,8 @@ describe("a save moved between platforms", () => {
     ).toEqual({ harder: true, mode: "brutal" });
     expect(phone.localStorage.getItem("mc-unlocks")).toBe('{"version":2}');
     expect(phone.localStorage.getItem("mc-canvas-fallback-seen")).toBe("phone's own");
+    // The update banner closed on the PC is still to be shown on a phone with the older release.
+    expect(phone.localStorage.getItem("mc-update-dismissed")).toBeNull();
     // Nothing was installed or removed.
     expect(await new IdbPackStore({ factory: phone.indexedDB }).list()).toEqual([]);
   });
