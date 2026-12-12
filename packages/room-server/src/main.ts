@@ -14,10 +14,19 @@
  *   SEND_BUFFER_BYTES       bytes all sockets may have waiting to go out (default 256 MiB)
  *   ROOMS_PER_IP_PER_DAY    rooms one network address may create per 24 hours (default 20)
  *   ROOM_LOOKUPS_PER_IP_PER_HOUR  room codes one network address may look up per hour (default 60)
+ *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
+ *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
+ *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
+ *
+ * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
 
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { ensureFirstAdmin, FIRST_ADMIN, resetAdmin } from "./admin/first-admin.js";
+import { createAdminServer, type AdminServer } from "./admin/server.js";
+import { canHashPasswords } from "./admin/passwords.js";
+import { AdminStore } from "./admin/store.js";
 import { createRoomServer } from "./server.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -29,6 +38,23 @@ const positive = (value: string | undefined): number | undefined => {
 const env = process.env;
 const dataDir = resolve(env.DATA_DIR ?? "data");
 mkdirSync(dataDir, { recursive: true });
+const adminDatabase = join(dataDir, "admin.sqlite");
+
+const ADMIN_NEEDS_NODE = `The admin port needs Node 24.7 or later; this is ${process.version}.`;
+
+if (process.argv[2] === "reset-admin") {
+  if (!canHashPasswords()) {
+    console.error(ADMIN_NEEDS_NODE);
+    process.exit(1);
+  }
+  const store = new AdminStore(adminDatabase);
+  const reset = await resetAdmin(store, Date.now(), process.argv[3]);
+  store.close();
+  if (reset) console.log(`New one-time password for ${reset.name}: ${reset.password}`);
+  else console.error("There is no such owner. Start the server with ADMIN_PORT set to make the first one.");
+  process.exit(reset ? 0 : 1);
+}
+
 const port = positive(env.PORT) ?? 8787;
 const host = env.HOST ?? "0.0.0.0";
 
@@ -54,12 +80,41 @@ const server = createRoomServer({
 const bound = await server.listen(port, host);
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
 
+let admin: AdminServer | undefined;
+let adminStore: AdminStore | undefined;
+
+const startAdmin = async (): Promise<void> => {
+  const adminPort = positive(env.ADMIN_PORT);
+  if (!adminPort) throw new Error(`ADMIN_PORT is not a port: ${env.ADMIN_PORT}`);
+  if (!canHashPasswords()) throw new Error(ADMIN_NEEDS_NODE);
+  const adminHost = env.ADMIN_HOST ?? "127.0.0.1";
+  adminStore = new AdminStore(adminDatabase);
+  const password = await ensureFirstAdmin(adminStore, Date.now());
+  // Before listening: if the port is taken the user is already made, and this is the only time the password is known.
+  if (password) console.log(`First admin sign-in: user ${FIRST_ADMIN}, one-time password ${password}`);
+  admin = createAdminServer({
+    store: adminStore,
+    rooms: server,
+    trustProxy: env.ADMIN_TRUST_PROXY === "true",
+  });
+  console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
+};
+if (env.ADMIN_PORT) {
+  // Whatever is wrong with the admin port, the rooms stay open.
+  await startAdmin().catch((error: unknown) => console.error("The admin port did not start:", String(error)));
+}
+
 let stopping = false;
 const stop = (signal: string) => {
   if (stopping) return;
   stopping = true;
   console.log(`${signal}: closing`);
-  server.close().then(
+  const closing = async () => {
+    if (admin?.http.listening) await admin.close();
+    adminStore?.close();
+    await server.close();
+  };
+  closing().then(
     () => process.exit(0),
     () => process.exit(1),
   );

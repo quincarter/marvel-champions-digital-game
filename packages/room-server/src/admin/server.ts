@@ -1,0 +1,443 @@
+/**
+ * The admin port (GitHub issue #1454): a second HTTP server beside the players' one, for the people who run this room
+ * server. Players never reach it: it listens on its own port, on this machine only unless told otherwise.
+ *
+ * It serves the admin panel (`@mc/room-admin`, built into this server: `panel.ts`) and the JSON under `/api` the panel
+ * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name and signing in needs a session
+ * cookie:
+ *
+ *   GET    /api/server                          200 {name}, as the game shows it
+ *   POST   /api/sign-in {name, password}        200 {user}, and the cookie; 401; 429 with Retry-After
+ *   POST   /api/sign-out                        204
+ *   GET    /api/me                              200 {user}
+ *   POST   /api/password {next, current?}       200 {user}; `current` is needed unless the password is a one-time one
+ *   GET    /api/overview                        200 AdminOverview
+ *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
+ *   GET    /api/users                           200 {users}             (owners only, as is everything below)
+ *   POST   /api/users {name, role}              201 {user, password}, the one-time password
+ *   PATCH  /api/users/<name> {role?, disabled?} 200 {user}
+ *   DELETE /api/users/<name>                    204
+ *   POST   /api/users/<name>/password           200 {user, password}, a new one-time password
+ *   GET    /api/log?before=<id>                 200 {entries}, newest first
+ *
+ * A session ends after a day without use. A question sent with `X-Admin-Unattended` is the panel's own, not a use.
+ *
+ * An error is `{reason}`. Someone whose password is still a one-time one gets 403 `change-password` everywhere but
+ * `me`, `password` and `sign-out`.
+ *
+ * Against other web pages open in the same browser: the cookie is `SameSite=Strict` and unreadable to scripts, no CORS
+ * header is ever sent, and a change must be JSON and, when the browser names an origin, come from this one.
+ */
+
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { RoomServer } from "../server.js";
+import {
+  type AdminOverview,
+  type AdminRoom,
+  type AdminServerName,
+  type AdminUser,
+  UNATTENDED_HEADER,
+} from "@mc/room-admin/api";
+import { clientAddressOf } from "../client-address.js";
+import { SERVER_VERSION } from "../version.js";
+import { knownDevice, makeDevice } from "./known-device.js";
+import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
+import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
+import { SignInLimiter } from "./sign-in-limiter.js";
+import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
+
+/** A browser keeps one cookie of a name per host, whatever the port, so the name says which server it is for. */
+const cookieNameOf = (serverId: string): string => `mc_room_admin_${serverId}`;
+const deviceCookieNameOf = (serverId: string): string => `${cookieNameOf(serverId)}_device`;
+const DEVICE_KEPT_S = 365 * 24 * 60 * 60;
+/**
+ * How long one look at the rooms answers everybody. Looking takes a turn in every room, between its players' messages, so
+ * it happens this often at most, however many panels are open.
+ */
+export const ROOMS_FRESH_MS = 2_000;
+const MAX_BODY_BYTES = 8 * 1024;
+/** Each password check holds 19 MiB while it runs; past this many at once the answer is "try again". */
+const MAX_HASHES_AT_ONCE = 4;
+
+export interface AdminServerOptions {
+  readonly store: AdminStore;
+  /** The running room server, asked for its rooms. */
+  readonly rooms: Pick<RoomServer, "health" | "adminRooms">;
+  /** The built panel; a run from source has none, and answers only `/api`. */
+  readonly panel?: PanelFiles;
+  /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
+  readonly trustProxy?: boolean;
+  readonly now?: () => number;
+  readonly log?: (line: string) => void;
+}
+
+export interface AdminServer {
+  readonly http: Server;
+  listen(port: number, host?: string): Promise<number>;
+  close(): Promise<void>;
+}
+
+/** An answer other than success, thrown from anywhere in a route. */
+class Refused extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string,
+    readonly headers: Record<string, string> = {},
+  ) {
+    super(reason);
+  }
+}
+
+interface Call {
+  readonly req: IncomingMessage;
+  readonly url: URL;
+  readonly body: Record<string, unknown>;
+  readonly token: string | null;
+}
+
+interface Answer {
+  readonly status?: number;
+  readonly body?: unknown;
+  readonly headers?: Record<string, string | string[]>;
+}
+
+const text = (value: unknown, max: number): string => {
+  if (typeof value !== "string" || value === "" || value.length > max) throw new Refused(400, "bad-request");
+  return value;
+};
+/** A password is capped in characters; twice that covers every one of them being two UTF-16 units. */
+const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
+const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
+
+/** A `Set-Cookie` value; without `keptS` the browser drops it when it closes. */
+const cookieFor = (name: string, req: IncomingMessage, value: string | null, keptS?: number): string => {
+  // Plain http is normal here (http://localhost:8788), where a `Secure` cookie is not kept by every browser.
+  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  const age = value === null ? "; Max-Age=0" : keptS ? `; Max-Age=${keptS}` : "";
+  return `${name}=${value ?? ""}; Path=/; HttpOnly; SameSite=Strict${secure}${age}`;
+};
+
+const tokenOf = (cookie: string, req: IncomingMessage): string | null => {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === cookie && value) return value;
+  }
+  return null;
+};
+
+/** Refuses a change another web page could have sent with this browser's cookie. */
+const refuseOtherSites = (req: IncomingMessage): void => {
+  if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+    throw new Refused(415, "json-only");
+  }
+  const { origin, host } = req.headers;
+  if (origin !== undefined && (!URL.canParse(origin) || new URL(origin).host !== host)) {
+    throw new Refused(403, "other-site");
+  }
+};
+
+const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new Refused(413, "too-large", { Connection: "close" });
+    parts.push(chunk);
+  }
+  if (size === 0) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.concat(parts).toString("utf8"));
+  } catch {
+    throw new Refused(400, "bad-request");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Refused(400, "bad-request");
+  return parsed as Record<string, unknown>;
+};
+
+export function createAdminServer(options: AdminServerOptions): AdminServer {
+  const { store, rooms } = options;
+  const panel = options.panel ?? PANEL;
+  const now = options.now ?? Date.now;
+  const log = options.log ?? ((line: string) => console.log(line));
+  const startedAt = now();
+  const cookieName = cookieNameOf(store.serverId);
+  const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
+    "Set-Cookie": cookieFor(cookieName, req, token),
+  });
+  const deviceCookieName = deviceCookieNameOf(store.serverId);
+  const deviceOf = (req: IncomingMessage, name: string): string | null =>
+    knownDevice(store.deviceKey, name, tokenOf(deviceCookieName, req));
+  const limiter = new SignInLimiter();
+  /** What an unknown user's password is checked against, so the answer takes as long as for a real one. */
+  const decoy = hashPassword(oneTimePassword());
+  let hashing = 0;
+
+  /** Runs one password hash, refusing when too many are already running. */
+  const hashed = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (hashing >= MAX_HASHES_AT_ONCE) throw new Refused(503, "busy", { "Retry-After": "1" });
+    hashing += 1;
+    try {
+      return await work();
+    } finally {
+      hashing -= 1;
+    }
+  };
+
+  /** Checks a password someone typed. The try counts before the hash runs, so a burst cannot get past the limit. */
+  const checkTyped = async (
+    req: IncomingMessage,
+    name: string,
+    password: string,
+    stored: string | null,
+  ): Promise<boolean> => {
+    const device = deviceOf(req, name);
+    const whose = device ? `device ${device}` : clientAddressOf(req, options.trustProxy);
+    const wait = limiter.take(whose, now());
+    if (wait > 0) throw new Refused(429, "too-many-tries", { "Retry-After": String(Math.ceil(wait / 1000)) });
+    let wrong = false;
+    try {
+      const right = await hashed(async () => verifyPassword(password, stored ?? (await decoy)));
+      wrong = !right || stored === null;
+    } finally {
+      if (!wrong) limiter.giveBack(whose);
+    }
+    return !wrong;
+  };
+
+  /**
+   * Hashing takes a moment, so what was true before it is checked again, in one `store.atomically` with the write:
+   * whoever asked may have lost their role, been turned off or been given another password meanwhile.
+   */
+  const unchanged = (name: string, stored: string | null): boolean =>
+    store.user(name)?.disabled === false && store.passwordHash(name) === stored;
+  /**
+   * The same for a change made by someone signed in: their own session has to be live still, so one that was signed out,
+   * ran out or ended with a password reset writes nothing.
+   */
+  const stillSignedIn = ({ token }: Call, actor: AdminUser): AdminUser => {
+    const user = token ? store.session(token, now()) : null;
+    if (!user || user.name !== actor.name || user.mustChange !== actor.mustChange) throw new Refused(401, "signed-out");
+    return user;
+  };
+  /** Makes an owner's change, with what allowed it checked again in the same transaction. */
+  const asOwner = (call: Call, actor: AdminUser, change: () => Answer): Answer =>
+    store.atomically(() => {
+      if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
+      return change();
+    });
+
+  const signIn = async ({ req, body, token }: Call): Promise<Answer> => {
+    const name = nameIn(body.name);
+    const stored = store.passwordHash(name);
+    const right = await checkTyped(req, name, passwordIn(body.password), stored);
+    return store.atomically(() => {
+      if (!right || !unchanged(name, stored)) throw new Refused(401, "wrong-password");
+      if (token) store.endSession(token);
+      const started = store.startSession(name, now());
+      store.noteSignIn(name, now());
+      const cookies = [cookieFor(cookieName, req, started)];
+      if (!deviceOf(req, name)) {
+        cookies.push(cookieFor(deviceCookieName, req, makeDevice(store.deviceKey, name), DEVICE_KEPT_S));
+      }
+      return { body: { user: store.user(name) }, headers: { "Set-Cookie": cookies } };
+    });
+  };
+
+  const changePassword = async (call: Call, user: AdminUser): Promise<Answer> => {
+    const { req, body } = call;
+    const next = passwordIn(body.next);
+    const problem = passwordProblem(next);
+    if (problem) throw new Refused(400, problem);
+    const stored = store.passwordHash(user.name) ?? "";
+    if (!user.mustChange && !(await checkTyped(req, user.name, passwordIn(body.current), stored))) {
+      throw new Refused(403, "wrong-password");
+    }
+    if (await hashed(() => verifyPassword(next, stored))) throw new Refused(400, "same-password");
+    const hash = await hashed(() => hashPassword(next));
+    return store.atomically(() => {
+      stillSignedIn(call, user);
+      if (!unchanged(user.name, stored)) throw new Refused(401, "signed-out");
+      store.setPassword(user.name, hash, false);
+      store.log(user.name, "change-password", now());
+      // Every session ended with the old password; this one carries on under a new token.
+      const token = store.startSession(user.name, now());
+      return { body: { user: store.user(user.name) }, headers: sessionCookie(req, token) };
+    });
+  };
+
+  /** The last look at the rooms; `doneAt` is missing while it is still under way, and whoever asks then waits for it. */
+  let look: { readonly rooms: Promise<AdminRoom[]>; doneAt?: number } | null = null;
+  const currentRooms = (): Promise<AdminRoom[]> => {
+    if (look && (look.doneAt === undefined || now() - look.doneAt < ROOMS_FRESH_MS)) return look.rooms;
+    const mine: NonNullable<typeof look> = { rooms: rooms.adminRooms() };
+    look = mine;
+    mine.rooms.then(
+      () => void (mine.doneAt = now()),
+      // One that failed is no answer for whoever asks next.
+      () => void (look = null),
+    );
+    return mine.rooms;
+  };
+
+  /** The rooms for a question by `call`, whose session may have ended while a busy room kept it waiting. */
+  const roomsFor = async ({ token }: Call): Promise<AdminRoom[]> => {
+    const all = await currentRooms();
+    const user = token ? store.session(token, now(), false) : null;
+    if (!user || user.mustChange) throw new Refused(401, "signed-out");
+    return all;
+  };
+
+  const overview = async (call: Call): Promise<AdminOverview> => {
+    const { name, sockets } = rooms.health();
+    const all = await roomsFor(call);
+    const people = all.reduce((sum, room) => sum + room.people.length, 0);
+    return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
+  };
+
+  const addUser = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    const { body } = call;
+    const name = nameIn(body.name);
+    const { role } = body;
+    if (!USER_NAME_PATTERN.test(name)) throw new Refused(400, "bad-name");
+    if (!isAdminRole(role)) throw new Refused(400, "bad-role");
+    if (store.user(name)) throw new Refused(409, "name-taken");
+    const password = oneTimePassword();
+    const hash = await hashed(() => hashPassword(password));
+    return asOwner(call, actor, () => {
+      if (!store.addUser(name, role, hash, now())) throw new Refused(409, "name-taken");
+      store.log(actor.name, "add-user", now(), name);
+      return { status: 201, body: { user: store.user(name), password } };
+    });
+  };
+
+  const patchUser = ({ body }: Call, actor: AdminUser, user: AdminUser): Answer => {
+    const { role, disabled } = body;
+    if (role !== undefined && !isAdminRole(role)) throw new Refused(400, "bad-role");
+    if (disabled !== undefined && typeof disabled !== "boolean") throw new Refused(400, "bad-request");
+    const newRole = role !== undefined && role !== user.role;
+    const turned = disabled !== undefined && disabled !== user.disabled;
+    const change = { ...(newRole ? { role } : {}), ...(turned ? { disabled } : {}) };
+    if (!store.updateUser(user.name, change)) throw new Refused(409, "last-owner");
+    if (newRole) store.log(actor.name, "change-role", now(), user.name);
+    if (turned) store.log(actor.name, disabled ? "turn-off-user" : "turn-on-user", now(), user.name);
+    return { body: { user: store.user(user.name) } };
+  };
+
+  const removeUser = (actor: AdminUser, user: AdminUser): Answer => {
+    if (!store.removeUser(user.name)) throw new Refused(409, "last-owner");
+    store.log(actor.name, "remove-user", now(), user.name);
+    return { status: 204 };
+  };
+
+  const resetPassword = async (call: Call, actor: AdminUser, user: AdminUser): Promise<Answer> => {
+    // Your own goes through `POST /api/password`, which asks for the current one.
+    if (user.name === actor.name) throw new Refused(409, "own-password");
+    const password = oneTimePassword();
+    const stored = store.passwordHash(user.name);
+    const hash = await hashed(() => hashPassword(password));
+    return asOwner(call, actor, () => {
+      if (!store.user(user.name)) throw new Refused(404, "not-found");
+      // Removed and added again meanwhile, it is somebody else's account. Every stored hash has its own salt.
+      if (store.passwordHash(user.name) !== stored) throw new Refused(409, "user-changed");
+      store.setPassword(user.name, hash, true);
+      store.log(actor.name, "reset-password", now(), user.name);
+      return { body: { user: store.user(user.name), password } };
+    });
+  };
+
+  const route = async (call: Call): Promise<Answer> => {
+    const { req, url, token } = call;
+    const at = `${req.method} ${url.pathname}`;
+    if (at === "GET /api/server") return { body: { name: rooms.health().name } satisfies AdminServerName };
+    if (at === "POST /api/sign-in") return signIn(call);
+    const user = token ? store.session(token, now(), req.headers[UNATTENDED_HEADER] === undefined) : null;
+    if (!user) throw new Refused(401, "signed-out");
+    if (at === "POST /api/sign-out") {
+      store.endSession(token!);
+      return { status: 204, headers: sessionCookie(req, null) };
+    }
+    if (at === "GET /api/me") return { body: { user } };
+    if (at === "POST /api/password") return changePassword(call, user);
+    if (user.mustChange) throw new Refused(403, "change-password");
+    if (at === "GET /api/overview") return { body: await overview(call) };
+    if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
+
+    const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
+    if (!one && url.pathname !== "/api/users" && url.pathname !== "/api/log") throw new Refused(404, "not-found");
+    if (user.role !== "owner") throw new Refused(403, "owners-only");
+    if (at === "GET /api/users") return { body: { users: store.users() } };
+    if (at === "POST /api/users") return addUser(call, user);
+    if (at === "GET /api/log") {
+      const before = Number(url.searchParams.get("before"));
+      const entries = store.logPage(now(), Number.isSafeInteger(before) && before > 0 ? before : undefined);
+      return { body: { entries } };
+    }
+    if (one) {
+      // A user name needs no escaping, so a path that holds an escape names nobody.
+      const target = store.user(one[1]!);
+      if (!target) throw new Refused(404, "not-found");
+      if (one[2] && req.method === "POST") return resetPassword(call, user, target);
+      if (!one[2] && req.method === "PATCH") return asOwner(call, user, () => patchUser(call, user, target));
+      if (!one[2] && req.method === "DELETE") return asOwner(call, user, () => removeUser(user, target));
+    }
+    throw new Refused(405, "method-not-allowed");
+  };
+
+  const answer = async (req: IncomingMessage): Promise<Answer> => {
+    try {
+      const base = "http://room-admin";
+      if (!URL.canParse(req.url ?? "/", base)) throw new Refused(400, "bad-request");
+      const url = new URL(req.url ?? "/", base);
+      const reads = req.method === "GET";
+      if (!reads) refuseOtherSites(req);
+      return await route({ req, url, body: reads ? {} : await readBody(req), token: tokenOf(cookieName, req) });
+    } catch (error) {
+      if (error instanceof Refused) {
+        return { status: error.status, body: { reason: error.reason }, headers: error.headers };
+      }
+      // Whoever asked hung up part way through: nothing went wrong here, and there is nobody to answer.
+      if (!(req.destroyed && !req.complete)) log(`error in admin request: ${String(error)}`);
+      return { status: 500, body: { reason: "server" } };
+    }
+  };
+
+  const http = createServer((req, res) => {
+    const file = panelAnswer(panel, req);
+    if (file) {
+      res.writeHead(file.status, file.headers);
+      res.end(file.body);
+      return;
+    }
+    void answer(req).then(({ status = 200, body, headers }) => {
+      if (res.destroyed) return;
+      res.writeHead(status, {
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        ...(body === undefined ? {} : { "Content-Type": "application/json; charset=utf-8" }),
+        ...headers,
+      });
+      res.end(body === undefined ? undefined : JSON.stringify(body));
+    });
+  });
+
+  return {
+    http,
+    listen: (port, host = "127.0.0.1") =>
+      new Promise((resolve, reject) => {
+        http.once("error", reject);
+        http.listen(port, host, () => {
+          http.off("error", reject);
+          const address = http.address();
+          resolve(typeof address === "object" && address ? address.port : port);
+        });
+      }),
+    close: async () => {
+      const closed = new Promise<void>((resolve) => http.close(() => resolve()));
+      http.closeAllConnections();
+      await closed;
+    },
+  };
+}

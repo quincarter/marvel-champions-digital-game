@@ -8,7 +8,7 @@ import { McSearchFieldStyles } from "./mc-search-field.styles.js";
  * # Search field
  * A real `<input>` in the panel for a screen search (a rulebook, a deck list, the deck builder): a placeholder, a clear
  * button, and one debounced `mc-search` event with the text. The matching stays in the client (accent-free, fuzzy:
- * `view/deck-search.ts`); this only says what was typed.
+ * `@mc/ui/text-search`); this only says what was typed.
  *
  * - **Typing** raises `mc-search` after `debounce` ms of quiet. Nothing fires mid-IME-composition; the composed text
  *   fires when the composition ends.

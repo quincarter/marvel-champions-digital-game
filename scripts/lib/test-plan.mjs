@@ -15,6 +15,9 @@
 //     sample), runs its tests and the client's; a change to cards, engine or content runs them too.
 //   - the Lit components (packages/ui) sit below the client and import nothing of ours; the client imports them. A
 //     change there runs their tests and the client's.
+//   - the room server's admin panel (packages/room-admin) is built from the Lit components and the Worker's protocol,
+//     and the room server serves it and tests it against a real port: a change to any of the four runs its tests, and
+//     a change to the panel runs the room server's. The client imports neither.
 //   - `docs/`, `.claude/` and Markdown at the root or under `.github/` affect nothing, except the files the client's
 //     tests read (the release notes in `docs/releases/` and `.changes/v*.md`, the Rules Reference and rulings in
 //     `docs/rules/` and `docs/rulings/`, `docs/progression.md`, the release screenshots' headers), which run the
@@ -30,7 +33,7 @@ const PROJECTS = ["content", "engine", "cards", "client"];
 const PACKAGE_FILE = /^packages\/(content|engine|cards|client)\//;
 const WAVE_FILE = /^packages\/cards\/src\/wave(\d+)\//;
 const SYNC_WORKER_FILE = /^packages\/sync-worker\//;
-const ROOM_SERVER_FILE = /^packages\/room-server\//;
+const ROOM_SERVER_FILE = /^packages\/room-(server|admin)\//;
 const UI_FILE = /^packages\/ui\//;
 const MOD_SDK_FILE = /^(packages\/mod-sdk|content-packs)\//;
 // Read by the client's tests (release-notes-es, release-history-notes, release-notice, release-report-spanish,
@@ -100,7 +103,8 @@ export function affectedBy(changedPaths) {
   return {
     projects: [
       ...PROJECTS.slice(lowest),
-      ...(syncWorker ? ["sync-worker"] : []),
+      ...(syncWorker ? ["sync-worker", "room-server"] : []),
+      ...(syncWorker || ui ? ["room-admin"] : []),
       ...(ui ? ["ui"] : []),
       ...(modSdk ? ["mod-sdk"] : []),
     ],
@@ -109,5 +113,5 @@ export function affectedBy(changedPaths) {
 }
 
 export function everything() {
-  return { projects: [...PROJECTS, "sync-worker", "ui", "mod-sdk"], firstWave: 0 };
+  return { projects: [...PROJECTS, "sync-worker", "room-server", "room-admin", "ui", "mod-sdk"], firstWave: 0 };
 }

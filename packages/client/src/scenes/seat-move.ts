@@ -17,7 +17,7 @@ import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { type SeatMoveSheetData } from "../view/seat-move-model.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
-import { seatMovePageOf, type CopyState } from "./seat-move-page-model.js";
+import { seatMoveLinkOf, seatMovePageOf, type CopyState } from "./seat-move-page-model.js";
 
 /** The height a dialog button's glyph is drawn for. */
 const BUTTON_HEIGHT = 44;
@@ -79,7 +79,7 @@ export class SeatMoveOverlay extends OverlayScene<"mc-seat-move-dialog"> {
   }
 
   #copyLink(): void {
-    const link = roomState().seatMove.code?.link;
+    const link = seatMoveLinkOf(roomState(), syncServiceUrl());
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     const done = (state: CopyState): void => {
       if (!this.#alive) return;
@@ -105,6 +105,7 @@ export class SeatMoveOverlay extends OverlayScene<"mc-seat-move-dialog"> {
       room,
       now: Date.now(),
       synced: hasSyncIdentity() && room.server === syncServiceUrl(),
+      official: syncServiceUrl(),
       copy: this.#copy,
       hadCode: this.#hadCode,
     });

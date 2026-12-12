@@ -26,6 +26,8 @@ import type { McStatTileProps, StatTileFigure, StatTileLayout, StatTileVariant }
  * @attr layout - portrait: hero | stack.
  * @attr dark - The ink ground with paper words.
  * @attr data-stop - The tile focus stop.
+ * @cssprop --stat-value-size - small: the headline's size (24px).
+ * @cssprop --stat-detail-wrap - small: `normal` lets the line under it wrap instead of being cut (nowrap).
  */
 export class McStatTile extends LitElement implements McStatTileProps {
   static override styles = [BaseStyles, InkTextStyles, TextClipStyles, TileTypeStyles, McStatTileStyles];

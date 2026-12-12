@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { joinTargetFromInput, tidyJoinInput } from "./room-join-input.js";
+import { joinLinkFromInput, tidyJoinInput } from "./room-join-input.js";
 
-describe("joinTargetFromInput", () => {
+const official = { target: "ABC234", server: null };
+
+describe("joinLinkFromInput", () => {
   it("reads a code in any case, with dashes", () => {
-    expect(joinTargetFromInput("abc-234")).toBe("ABC234");
-    expect(joinTargetFromInput(" abc 234 ")).toBe("ABC234");
+    expect(joinLinkFromInput("abc-234")).toEqual(official);
+    expect(joinLinkFromInput(" abc 234 ")).toEqual(official);
   });
   it("reads a pasted web link and an app link", () => {
-    expect(joinTargetFromInput("https://marvel.champions-digital-game.com/#join=abc234")).toBe("ABC234");
-    expect(joinTargetFromInput("marvelchampions://join/abc234")).toBe("ABC234");
+    expect(joinLinkFromInput("https://marvel.champions-digital-game.com/#join=abc234")).toEqual(official);
+    expect(joinLinkFromInput("marvelchampions://join/abc234")).toEqual(official);
+  });
+  it("reads the server a pasted link names (#1456)", () => {
+    const there = { target: "ABC234", server: "https://rooms.example.com" };
+    expect(
+      joinLinkFromInput("https://marvel.champions-digital-game.com/#join=ABC234&server=rooms.example.com"),
+    ).toEqual(there);
+    expect(joinLinkFromInput("marvelchampions://join/abc234?server=rooms.example.com")).toEqual(there);
   });
   it("is null until it names a room", () => {
-    expect(joinTargetFromInput("")).toBeNull();
-    expect(joinTargetFromInput("ABC")).toBeNull();
-    for (const part of ["ABC234-", "ABC234-7", "ABC234-7K4PQ"]) expect(joinTargetFromInput(part)).toBeNull();
-    expect(joinTargetFromInput("ILO000")).toBeNull();
+    expect(joinLinkFromInput("")).toBeNull();
+    expect(joinLinkFromInput("ABC")).toBeNull();
+    for (const part of ["ABC234-", "ABC234-7", "ABC234-7K4PQ"]) expect(joinLinkFromInput(part)).toBeNull();
+    expect(joinLinkFromInput("ILO000")).toBeNull();
   });
 });
 
@@ -27,17 +36,22 @@ describe("tidyJoinInput", () => {
 
 describe("a claim code after the room's code (#886)", () => {
   it("reads a pair, with a dash, spaces or neither case", () => {
-    expect(joinTargetFromInput("ABC234-7K4PQ2")).toBe("ABC234-7K4PQ2");
-    expect(joinTargetFromInput("abc234 7k4pq2")).toBe("ABC234-7K4PQ2");
-    expect(joinTargetFromInput(" abc234 - 7k4pq2 ")).toBe("ABC234-7K4PQ2");
+    expect(joinLinkFromInput("ABC234-7K4PQ2")?.target).toBe("ABC234-7K4PQ2");
+    expect(joinLinkFromInput("abc234 7k4pq2")?.target).toBe("ABC234-7K4PQ2");
+    expect(joinLinkFromInput(" abc234 - 7k4pq2 ")?.target).toBe("ABC234-7K4PQ2");
   });
   it("reads a pair out of a pasted link", () => {
-    expect(joinTargetFromInput("https://x.test/#join=ABC234-7K4PQ2")).toBe("ABC234-7K4PQ2");
-    expect(joinTargetFromInput("marvelchampions://join/abc234-7k4pq2")).toBe("ABC234-7K4PQ2");
+    expect(joinLinkFromInput("https://x.test/#join=ABC234-7K4PQ2")?.target).toBe("ABC234-7K4PQ2");
+    expect(joinLinkFromInput("marvelchampions://join/abc234-7k4pq2")?.target).toBe("ABC234-7K4PQ2");
+  });
+  it("reads the server a pair's link names (#1456)", () => {
+    const there = { target: "ABC234-7K4PQ2", server: "https://rooms.example.com" };
+    expect(joinLinkFromInput("https://x.test/#join=ABC234-7K4PQ2&server=rooms.example.com")).toEqual(there);
+    expect(joinLinkFromInput("marvelchampions://join/ABC234-7K4PQ2?server=rooms.example.com")).toEqual(there);
   });
   it("is null for a pair with a claim code that is not one", () => {
-    expect(joinTargetFromInput("ABC234-7K4P")).toBeNull();
-    expect(joinTargetFromInput("ABC234-7K4PQ0")).toBeNull();
+    expect(joinLinkFromInput("ABC234-7K4P")).toBeNull();
+    expect(joinLinkFromInput("ABC234-7K4PQ0")).toBeNull();
   });
 
   // 12 characters with a dash is the shape of a room id (a link's own), so a half-typed claim code reads as one: the room

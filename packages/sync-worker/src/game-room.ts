@@ -107,6 +107,7 @@ import {
   POD_BURST,
   POD_PER_SECOND,
   MAX_LOG_BYTES,
+  MAX_PLAN_ID_CHARS,
   MAX_DECK_REFUSAL_CHARS,
   MAX_NAME_LENGTH,
   WATCH_LINK_NAME,
@@ -144,6 +145,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "./room-protocol.js";
+import type { RoomAdminView } from "./room-admin-view.js";
 
 /** A connection as the logic sees it; the Durable Object adapts a real WebSocket to this. */
 export interface RoomSocket {
@@ -557,6 +559,15 @@ const newTable = (id: string): Table => ({
 const randomId = (): string =>
   [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+/**
+ * The scenario a table's header names, for the server's owner only (`adminView`). The header is the client's
+ * (`LiveTableHeader`) and the room uses nothing else in it, so anything unexpected is simply no scenario.
+ */
+const scenarioIdOf = (header: unknown): string | undefined => {
+  const id = (header as { config?: { scenarioId?: unknown } } | null | undefined)?.config?.scenarioId;
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_PLAN_ID_CHARS ? id : undefined;
+};
+
 const headerKey = (table: string) => `${table}:header`;
 /**
  * A table's chunk and tail rows live in one of two slots, chosen by the storage generation (odd or unset: the original
@@ -761,6 +772,8 @@ export class GameRoomLogic {
   private backlogLoad: Promise<void> | null = null;
   /** The host's current setup step (memory only, never part of the lobby revision), or null when none. */
   private activity: { step: HostActivityStep; scenario?: string } | null = null;
+  /** What the host's game called the scenario it last started, with its id: the status line is cleared at the start. */
+  private startedAs: { readonly id: string | undefined; readonly name: string } | null = null;
   /** The newest step that arrived over the limit: relayed once a token is free, so the last step is never lost. */
   private pendingActivity: { who: string; step: { step: HostActivityStep; scenario?: string } } | null = null;
   /**
@@ -2645,6 +2658,59 @@ export class GameRoomLogic {
     return (await this.loadMeta()) !== null;
   }
 
+  /** The room as its server's owner sees it, or null when there is none (`room-admin-view.ts`). Changes nothing. */
+  async adminView(): Promise<RoomAdminView | null> {
+    const meta = await this.loadMeta();
+    if (!meta) return null;
+    const lobby = await this.loadLobby();
+    await this.loadPlan();
+    let playing = false;
+    let running: string | undefined;
+    let played: string | undefined;
+    for (const table of this.tables.values()) {
+      // A table nobody has touched since a restart is not loaded: its stored header says whether a game began.
+      const stored = table.hasHeader ? undefined : await this.storage.get<{ h: unknown }>(headerKey(table.id));
+      if (!table.hasHeader && !stored) continue;
+      const id = scenarioIdOf(table.hasHeader ? table.header : stored?.h);
+      played ??= id;
+      const over =
+        table.ended || meta.ended || (!table.loaded && (await this.storage.get(endKey(table.id))) !== undefined);
+      if (over) continue;
+      playing = true;
+      running ??= id;
+    }
+    // A game under way, else what the host has picked for the next one, else the last one played.
+    const scenarioId = running ?? this.plan?.scenarioId ?? (this.activity?.scenario ? undefined : played);
+    const startedName = this.startedAs?.id === scenarioId ? this.startedAs?.name : undefined;
+    const scenario = running === undefined ? (this.activity?.scenario ?? startedName) : startedName;
+    const ended = meta.ended === true || meta.roomEndedAt !== undefined;
+    return {
+      ...(meta.code ? { code: meta.code } : {}),
+      createdAt: meta.createdAt,
+      lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
+      ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
+      listed: lobby?.settings.listed === true,
+      ...(scenarioId !== undefined ? { scenarioId } : {}),
+      ...(scenario ? { scenario } : {}),
+      state: ended ? "ended" : playing ? "playing" : "lobby",
+      seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => ({
+        id,
+        ...(table !== undefined ? { table } : {}),
+        ...(holder !== undefined ? { holder } : {}),
+        ...(holderName !== undefined ? { holderName } : {}),
+      })),
+      people: [...this.participants.values()].map(({ id, name, role, table, device, build, ping }) => ({
+        id,
+        role,
+        ...(name !== undefined ? { name } : {}),
+        ...(table !== undefined ? { table } : {}),
+        ...(device ? { device } : {}),
+        ...(build ? { build } : {}),
+        ...(ping !== undefined ? { ping } : {}),
+      })),
+    };
+  }
+
   /**
    * Makes the room: false when it already exists (the caller draws another id). One row, plus the idle alarm. A lobby
    * room also takes its `code` and its own id (the lobby row is written lazily, when the host first changes something).
@@ -3794,6 +3860,11 @@ export class GameRoomLogic {
           this.startedSeen = true;
           this.scheduleListing();
           this.resendAsked.delete(table.id);
+          const said = (this.pendingActivity?.step ?? this.activity)?.scenario;
+          const playing = scenarioIdOf(table.header);
+          // Another game of the same scenario, or an Epic room's next table, starts with no status line of its own.
+          if (said) this.startedAs = { id: playing, name: said };
+          else if (this.startedAs?.id !== playing) this.startedAs = null;
           // The game has started: the host's setup status line is over.
           this.setActivity(null);
           this.setPlan(null);
