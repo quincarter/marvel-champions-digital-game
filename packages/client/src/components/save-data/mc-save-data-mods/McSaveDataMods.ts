@@ -55,6 +55,7 @@ export class McSaveDataMods extends LitElement {
           input.reinstallLabel
             ? html`<mc-hint-button
                 kind="primary"
+                wrap
                 data-stop="reinstall"
                 .label=${input.reinstallLabel}
                 ?disabled=${input.busy}

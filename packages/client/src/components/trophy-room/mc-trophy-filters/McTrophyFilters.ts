@@ -105,7 +105,8 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
       </div>
       ${
         m.open
-          ? html`<mc-filter-chips
+          ? html`<div class="chiprow">
+              <mc-filter-chips
                 class="chips"
                 .chips=${m.sorts}
                 .selected=${m.sort}
@@ -127,7 +128,8 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
                 .chips=${[{ id: "earned", label: m.hideEarnedLabel, selected: m.hideEarned }]}
                 stop-prefix="hide:"
                 @mc-filter-pick=${this.#hidden}
-              ></mc-filter-chips>`
+              ></mc-filter-chips>
+            </div>`
           : nothing
       }`;
   }
