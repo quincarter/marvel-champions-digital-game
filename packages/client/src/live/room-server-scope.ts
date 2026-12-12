@@ -10,7 +10,7 @@
  */
 import type { EpicLogRecord, EpicLogStore } from "./epic-coordinator.js";
 import type { LiveRoomRecord, LiveRoomStore } from "./live-room-store.js";
-import type { SeatTokenRecord, SeatTokenStore } from "./room-seat-store.js";
+import type { SeatTokenRecord, SeatTokens, SeatTokenStore } from "./room-seat-store.js";
 
 /** A stored record with the server it was made on; absent means the official server. */
 export type ServerStamped = { readonly server?: string };
@@ -99,8 +99,12 @@ export class ServerScopedSeatStore implements SeatTokenStore {
     return record ? { ...record, roomId } : null;
   }
 
-  async save(record: SeatTokenRecord): Promise<void> {
-    await this.#inner.save({ ...record, roomId: scopedKey(record.roomId, this.#server, this.#official) });
+  async save(record: SeatTokenRecord, had?: SeatTokens): Promise<void> {
+    await this.#inner.save({ ...record, roomId: scopedKey(record.roomId, this.#server, this.#official) }, had);
+  }
+
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    return this.#inner.keep(scopedKey(roomId, this.#server, this.#official), key, token, now);
   }
 
   async clear(roomId: string): Promise<void> {

@@ -268,3 +268,34 @@ describe("OnlineFlow waiting for the room", () => {
     expect(room.listener).toBeNull();
   });
 });
+
+describe("OnlineFlow continuing a seat from another device (#886)", () => {
+  it("Continue here joins the room with continueSeat, holding only the plain room code for forgetting it", async () => {
+    const { joinRoom } = await import("../../platform/room.js");
+    vi.mocked(joinRoom).mockClear();
+    const { flow, store } = setup();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, { continueSeat: true });
+    expect(store.busy).toBe("join");
+    expect(store.joining).toBe("ABC234");
+  });
+
+  it("does nothing while a room is opening", async () => {
+    const { joinRoom } = await import("../../platform/room.js");
+    const { flow, store } = setup();
+    flow.host();
+    vi.mocked(joinRoom).mockClear();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).not.toHaveBeenCalled();
+    expect(store.busy).toBe("host");
+  });
+
+  it("keeps a claim code out of the remembered room: a typed pair joins as it is, joining holds the room's code", async () => {
+    const { joinRoom } = await import("../../platform/room.js");
+    vi.mocked(joinRoom).mockClear();
+    const { flow, store } = setup();
+    flow.startJoin("ABC234-7K4PQ2");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234-7K4PQ2");
+    expect(store.joining).toBe("ABC234");
+  });
+});

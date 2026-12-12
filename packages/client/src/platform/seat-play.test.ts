@@ -122,6 +122,10 @@ describe("playRoomGame", () => {
     if (result.ok) {
       result.host.dispose();
       expect(posted.map((m) => m.kind)).toEqual(["room-follow", "room-unfollow"]);
+      // By its own name: the view opened in its place has another, and its feed stays (#886).
+      const [follow, unfollow] = posted as unknown as { feedId?: number }[];
+      expect(follow!.feedId).toBeTypeOf("number");
+      expect(unfollow!.feedId).toBe(follow!.feedId);
     }
   });
 
