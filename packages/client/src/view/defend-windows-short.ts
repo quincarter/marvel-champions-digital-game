@@ -8,8 +8,7 @@ export const reminderNameOf = (reminder: string): string => reminder.split(": ")
  * Defense". Names that do not fit the width and lines given are replaced by "+N", so the count and the first names
  * always show and no name is cut in half; where not even one name fits it says the count alone.
  */
-export function defendWindowsShortLine(reminders: readonly string[], fits: (line: string) => boolean): string {
-  const names = reminders.map(reminderNameOf);
+export function defendWindowsShortLine(names: readonly string[], fits: (line: string) => boolean): string {
   const make = (shown: number): string => {
     const head = t(names.length === 1 ? "combat.windowsShortOne" : "combat.windowsShort", {
       count: String(names.length),

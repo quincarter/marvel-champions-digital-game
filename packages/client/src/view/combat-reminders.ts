@@ -174,10 +174,11 @@ function preventsAttackDamage(
   const trigger = definition?.trigger;
   if (trigger?.kind !== "interrupt" || trigger.forced) return false;
   const kinds = kindsOf(trigger.on);
+  // Not `enemyAttack`: that "when ... attacks" window closes before the defender is declared (the engine opens it as the
+  // attack begins, `resolve/eliminated-attack.ts`), so at the defend prompt a card waiting on it can no longer be played
+  // and the tag would promise it. The damage windows are still ahead.
   const hears =
-    (kinds.includes("dealDamage") && trigger.on.fromAttack === true) ||
-    kinds.includes("enemyAttack") ||
-    kinds.includes("enemyAttackDamageStep");
+    (kinds.includes("dealDamage") && trigger.on.fromAttack === true) || kinds.includes("enemyAttackDamageStep");
   if (!hears || !formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId))
     return false;
   return someNode(

@@ -84,6 +84,8 @@ export interface DefendOptionView {
    * does" (#1424), so a window is not forgotten. Empty on every other option.
    */
   readonly reminders: readonly string[];
+  /** The cards behind `reminders`, one name per card (a card with two windows counts once), for the short form. */
+  readonly reminderNames: readonly string[];
 }
 
 /**
@@ -369,15 +371,23 @@ function combatNotesOf(
   deps: EngineDeps,
   preview: DefendOptionPreview,
   viewerId: PlayerId | null,
-): Pick<DefendOptionView, "tag" | "reminders"> {
-  if (viewerId === null) return { tag: null, reminders: [] };
+): Pick<DefendOptionView, "tag" | "reminders" | "reminderNames"> {
+  if (viewerId === null) return { tag: null, reminders: [], reminderNames: [] };
   if (preview.defenderInstanceId === null)
-    return { tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId) : null, reminders: [] };
+    return {
+      tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId) : null,
+      reminders: [],
+      reminderNames: [],
+    };
   // The viewer's own hero defending, for a teammate's attack too: the windows are the defender's.
   const own = preview.defenderInstanceId === getPlayer(state, viewerId)?.identity.instanceId;
+  const found = own ? defenseRemindersOf(state, deps, viewerId, viewerId) : [];
   return {
     tag: null,
-    reminders: own ? defenseRemindersOf(state, deps, viewerId, viewerId).map(defenseReminderLine) : [],
+    reminders: found.map(defenseReminderLine),
+    reminderNames: found
+      .filter((reminder, index) => found.findIndex((other) => other.instanceId === reminder.instanceId) === index)
+      .map((reminder) => reminder.name),
   };
 }
 
@@ -470,8 +480,6 @@ function stackRowsOf(state: GameState): readonly DefendStackRowView[] {
   }));
 }
 
-const NOTHING_PLAYABLE = "Nothing playable in hand right now.";
-
 /**
  * "Play a defense event", always asked of `legalActions` — never computed here. While this exact `declareDefender`
  * choice is open, `state.pendingChoice` is set, and `legalActions` (`legal.ts`) reports `{kind:"choice"}` for *any*
@@ -491,11 +499,11 @@ function defenseEventsNoteOf(state: GameState, choice: PendingChoice, deps: Engi
     return `${names} locked out: ${DEFENSE_BAR_MESSAGE[locked.bar]}.`;
   }
   const actions = legalActions(state, choice.playerId, deps);
-  if (actions.kind !== "turn") return NOTHING_PLAYABLE;
+  if (actions.kind !== "turn") return t("combat.nothingPlayable");
   const events = actions.legal.filter(
     (entry) => entry.action.kind === "playCard" && cardOf(state, entry.action.instanceId)?.type === "event",
   );
-  if (events.length === 0) return NOTHING_PLAYABLE;
+  if (events.length === 0) return t("combat.nothingPlayable");
   return events
     .map((entry) => (entry.action.kind === "playCard" ? cardName(state, entry.action.instanceId) : null))
     .filter((name): name is string => name !== null)
@@ -654,7 +662,8 @@ export function defendChoiceViewOf(
     options,
     stack: stackRowsOf(state),
     waitingOn: waitingOnLine(choice, state, viewerId),
-    defenseEventsNote: saver && eventsNote === NOTHING_PLAYABLE ? t("combat.saverNote", { tag: saver }) : eventsNote,
+    defenseEventsNote:
+      saver && eventsNote === t("combat.nothingPlayable") ? t("combat.saverNote", { tag: saver }) : eventsNote,
     // A friendly character's attack gets no boost card: there is nothing facedown to range over.
     rangeCaveat: friendly
       ? null

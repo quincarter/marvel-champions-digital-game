@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { rectsOverlap } from "./layout.js";
 import {
+  DEFEND_COMPACT_BELOW,
   defendChoiceLayout,
   defendMatchupLayout,
   defendMiddleLayout,
@@ -288,7 +289,8 @@ describe("defendChoiceLayout: the card that made the attack (#1342)", () => {
 
   test("none without a source card, and none where the options would lose their floor", () => {
     expect(defendChoiceLayout({ x: 0, y: 0, width: 1440, height: 980 }, 2).source).toBeNull();
-    expect(defendChoiceLayout({ x: 0, y: 0, width: 375, height: 667 }, 4, true).source).toBeNull();
+    // Six defenders do not leave a 375x667 sheet the room for a source card beside the options' compact grid.
+    expect(defendChoiceLayout({ x: 0, y: 0, width: 375, height: 667 }, 6, true).source).toBeNull();
   });
 });
 
@@ -315,6 +317,80 @@ describe("defendChoiceLayout: a phone held sideways (860x360, #1449)", () => {
       const slots = defendOptionSlots(layout.options, count, layout.formFactor);
       expect(slots).toHaveLength(count);
       for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(110);
+    }
+  });
+});
+
+describe("defendChoiceLayout: four or five options on a phone held sideways (#1449 review S5)", () => {
+  const viewport = { x: 0, y: 30, width: 860, height: 330 };
+
+  test.each([4, 5, 6])(
+    "%i options: two rows, cards tall enough for the compact shape, inside the options area",
+    (count) => {
+      const layout = defendChoiceLayout(viewport, count);
+      expect(layout.formFactor).toBe("phoneLandscape");
+      expect(layout.summary.height).toBe(84);
+      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      expect(slots).toHaveLength(count);
+      expect(new Set(slots.map((slot) => slot.y)).size).toBe(2);
+      for (const slot of slots) {
+        // The compact card (12px of padding) holds title and damage, what it exhausts, the HP line and one note line: 44 + 14.
+        expect(slot.height - 12).toBeGreaterThanOrEqual(44 + 14);
+        expect(slot.height).toBeLessThan(DEFEND_COMPACT_BELOW);
+        expect(slot.width).toBeGreaterThanOrEqual(190);
+        expect(slot.x).toBeGreaterThanOrEqual(layout.options.x - 0.5);
+        expect(slot.x + slot.width).toBeLessThanOrEqual(layout.options.x + layout.options.width + 0.5);
+        expect(slot.y + slot.height).toBeLessThanOrEqual(layout.options.y + layout.options.height + 0.5);
+      }
+    },
+  );
+
+  test("four options go two by two, not three and a lone card across", () => {
+    const layout = defendChoiceLayout(viewport, 4);
+    const slots = defendOptionSlots(layout.options, 4, layout.formFactor);
+    expect(slots.filter((slot) => slot.y === slots[0]!.y)).toHaveLength(2);
+  });
+
+  test("two and three options keep their full cards (nothing compact)", () => {
+    for (const count of [2, 3]) {
+      const layout = defendChoiceLayout(viewport, count);
+      expect(layout.summary.height).toBeGreaterThan(84);
+      for (const slot of defendOptionSlots(layout.options, count, layout.formFactor)) {
+        expect(slot.height).toBeGreaterThanOrEqual(DEFEND_COMPACT_BELOW);
+      }
+    }
+  });
+});
+
+describe("defendChoiceLayout: four or five options on a 375x667 phone (#1449 review S5)", () => {
+  const viewport = { x: 0, y: 30, width: 375, height: 637 };
+
+  test.each([4, 5])(
+    "%i options go two by two as compact cards, none overlapping, each readable at its own size",
+    (count) => {
+      const layout = defendChoiceLayout(viewport, count);
+      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      expect(slots).toHaveLength(count);
+      expect(new Set(slots.map((slot) => slot.x)).size).toBe(2);
+      for (const slot of slots) {
+        expect(slot.height).toBeLessThan(DEFEND_COMPACT_BELOW);
+        expect(slot.height - 12).toBeGreaterThanOrEqual(44 + 14);
+        expect(slot.width).toBeGreaterThanOrEqual(160);
+      }
+      for (let i = 0; i < slots.length; i++) {
+        for (let j = i + 1; j < slots.length; j++) expect(rectsOverlap(slots[i]!, slots[j]!)).toBe(false);
+      }
+      const rects = [layout.header, layout.summary, layout.options, layout.stack, layout.waitingOn, layout.commit];
+      rects.forEach((a, i) =>
+        rects.slice(i + 1).forEach((b, j) => expect(rectsOverlap(a, b), `${i} vs ${i + 1 + j}`).toBe(false)),
+      );
+    },
+  );
+
+  test("two and three options stay one full row each (single column)", () => {
+    for (const count of [2, 3]) {
+      const slots = defendOptionSlots(defendChoiceLayout(viewport, count).options, count, "phone");
+      expect(new Set(slots.map((slot) => slot.x)).size).toBe(1);
     }
   });
 });

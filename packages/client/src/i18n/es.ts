@@ -4703,6 +4703,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "combat.inHand": "{cards} en la mano",
   "combat.windows": "Tus ventanas de defensa",
   "combat.windowsShort": "{count} cartas responden: {names}",
+  "combat.defenseEvents": "Jugar un evento de defensa: {note}",
+  "combat.nothingPlayable": "No hay nada jugable en la mano ahora mismo.",
   "combat.windowsCount": "{count} cartas responden",
   "combat.windowsCountOne": "1 carta responde",
   "combat.windowsShortOne": "1 carta responde: {names}",

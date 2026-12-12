@@ -40,6 +40,10 @@ export interface DefendChoiceLayout {
 
 const HEADER_HEIGHT = 64;
 const HEADER_HEIGHT_SHORT = 44;
+/** The matchup's height on a phone held sideways with four or more options: scans of about 40px (84px with its caption row), as the options need. */
+const PHONE_LANDSCAPE_CROWDED_SUMMARY = 84;
+/** An option card shorter than this on a phone held sideways is drawn compact (`#drawDefendOption`). */
+export const DEFEND_COMPACT_BELOW = 120;
 const WAITING_HEIGHT = 36;
 const SECTION_GAP = 10;
 const SHEET_MARGIN_WIDE = 40;
@@ -125,7 +129,12 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
       height: Math.max(0, waitingOn.y - SECTION_GAP - stackTop),
     };
 
-    const summaryHeight = Math.min(250, Math.round((sheet.y + sheet.height - bodyTop) * 0.45));
+    // A phone held sideways with four or more options gives the matchup back what the options need to stay readable:
+    // two rows of cards at 57px are text at a third of its size (#1449).
+    const crowdedSideways = formFactor === "phoneLandscape" && optionCount > 3;
+    const summaryHeight = crowdedSideways
+      ? PHONE_LANDSCAPE_CROWDED_SUMMARY
+      : Math.min(250, Math.round((sheet.y + sheet.height - bodyTop) * 0.45));
     const summary: Rect = { x: sheet.x, y: bodyTop, width: mainWidth, height: summaryHeight };
     const options: Rect = {
       x: sheet.x,
@@ -152,49 +161,60 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
   };
   const bodyBottomForStack = waitingOn.y - SECTION_GAP;
   const count = Math.max(1, optionCount);
-  const requiredOptionsHeight = count * OPTION_MIN_HEIGHT_NARROW + OPTION_GAP * (count - 1);
-  // The source card's strip goes under the header only where the summary and the stack keep their floors beside it.
-  const sourceRoom = SOURCE_HEIGHT_NARROW + SECTION_GAP;
-  const sourceFits =
-    withSource &&
-    bodyBottomForStack - bodyTop - sourceRoom - requiredOptionsHeight - SECTION_GAP * 2 >=
-      SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
-  const source: Rect | null = sourceFits
-    ? { x: sheet.x, y: bodyTop, width: sheet.width, height: SOURCE_HEIGHT_NARROW }
-    : null;
-  const contentTop = bodyTop + (source ? sourceRoom : 0);
-  const contentHeight = bodyBottomForStack - contentTop;
+  const fullRowsHeight = count * OPTION_MIN_HEIGHT_NARROW + OPTION_GAP * (count - 1);
+  const compactRows = Math.ceil(count / 2);
+  const compactGridHeight = compactRows * COMPACT_ROW + OPTION_GAP * (compactRows - 1);
+  const build = (requiredOptionsHeight: number): DefendChoiceLayout => {
+    // The source card's strip goes under the header only where the summary and the stack keep their floors beside it.
+    const sourceRoom = SOURCE_HEIGHT_NARROW + SECTION_GAP;
+    const sourceFits =
+      withSource &&
+      bodyBottomForStack - bodyTop - sourceRoom - requiredOptionsHeight - SECTION_GAP * 2 >=
+        SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
+    const source: Rect | null = sourceFits
+      ? { x: sheet.x, y: bodyTop, width: sheet.width, height: SOURCE_HEIGHT_NARROW }
+      : null;
+    const contentTop = bodyTop + (source ? sourceRoom : 0);
+    const contentHeight = bodyBottomForStack - contentTop;
 
-  // The options list is sized first, against its own floor, and the summary/stack split whatever it leaves —
-  // the opposite order from the old "options get whatever's left" split, which is what let a cramped viewport
-  // crush option rows below their own readable minimum (this file's own `OPTION_MIN_HEIGHT_NARROW` comment).
-  const summaryStackFloor = SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
-  const summaryStackBudget = contentHeight - requiredOptionsHeight - SECTION_GAP * 2;
-  // Only when even the summary/stack floors can't be met does the options list give any of its own floor back —
-  // never below one row's own minimum, so a pathologically short viewport still reads as "too small" rather than
-  // silently overlapping again.
-  const optionsHeight =
-    summaryStackBudget < summaryStackFloor
-      ? Math.max(OPTION_MIN_HEIGHT_NARROW, requiredOptionsHeight - (summaryStackFloor - summaryStackBudget))
-      : requiredOptionsHeight;
-  const summaryStackHeight = Math.max(summaryStackFloor, contentHeight - optionsHeight - SECTION_GAP * 2);
+    // The options list is sized first, against its own floor, and the summary/stack split whatever it leaves —
+    // the opposite order from the old "options get whatever's left" split, which is what let a cramped viewport
+    // crush option rows below their own readable minimum (this file's own `OPTION_MIN_HEIGHT_NARROW` comment).
+    const summaryStackFloor = SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
+    const summaryStackBudget = contentHeight - requiredOptionsHeight - SECTION_GAP * 2;
+    // Only when even the summary/stack floors can't be met does the options list give any of its own floor back —
+    // never below one row's own minimum, so a pathologically short viewport still reads as "too small" rather than
+    // silently overlapping again.
+    const optionsHeight =
+      summaryStackBudget < summaryStackFloor
+        ? Math.max(OPTION_MIN_HEIGHT_NARROW, requiredOptionsHeight - (summaryStackFloor - summaryStackBudget))
+        : requiredOptionsHeight;
+    const summaryStackHeight = Math.max(summaryStackFloor, contentHeight - optionsHeight - SECTION_GAP * 2);
 
-  const stackHeight = Math.min(STACK_MAX_NARROW, Math.max(STACK_MIN_NARROW, Math.round(summaryStackHeight * 0.36)));
-  const stack: Rect = { x: sheet.x, y: bodyBottomForStack - stackHeight, width: sheet.width, height: stackHeight };
+    const stackHeight = Math.min(STACK_MAX_NARROW, Math.max(STACK_MIN_NARROW, Math.round(summaryStackHeight * 0.36)));
+    const stack: Rect = { x: sheet.x, y: bodyBottomForStack - stackHeight, width: sheet.width, height: stackHeight };
 
-  const summaryHeight = Math.min(SUMMARY_MAX_NARROW, Math.max(SUMMARY_MIN_NARROW, summaryStackHeight - stackHeight));
-  const summary: Rect = { x: sheet.x, y: contentTop, width: sheet.width, height: summaryHeight };
-  const options: Rect = {
-    x: sheet.x,
-    y: summary.y + summary.height + SECTION_GAP,
-    width: sheet.width,
-    height: Math.max(0, stack.y - SECTION_GAP - (summary.y + summary.height + SECTION_GAP)),
+    const summaryHeight = Math.min(SUMMARY_MAX_NARROW, Math.max(SUMMARY_MIN_NARROW, summaryStackHeight - stackHeight));
+    const summary: Rect = { x: sheet.x, y: contentTop, width: sheet.width, height: summaryHeight };
+    const options: Rect = {
+      x: sheet.x,
+      y: summary.y + summary.height + SECTION_GAP,
+      width: sheet.width,
+      height: Math.max(0, stack.y - SECTION_GAP - (summary.y + summary.height + SECTION_GAP)),
+    };
+
+    return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
   };
-
-  return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
+  const rowsLayout = build(fullRowsHeight);
+  // Four or more defenders where full rows would leave the options squeezed under their readable height (a 375x667
+  // phone) go two by two as compact cards, readable at their own size, instead of full rows squeezed to a third of it.
+  const rowHeight = (rowsLayout.options.height - OPTION_GAP * (count - 1)) / count;
+  return count >= 4 && rowHeight < OPTION_MIN_HEIGHT_NARROW - 4 ? build(compactGridHeight) : rowsLayout;
 }
 
 const OPTION_GAP = 8;
+/** A compact option card's height in the two-column grid of a crowded narrow sheet (`DEFEND_COMPACT_BELOW` is above it). */
+const COMPACT_ROW = 76;
 /** Below this an option card stops holding its defender's scan beside a title, an exhaust line and a damage line. */
 const OPTION_MIN_MAIN_AXIS = 220;
 /** A phone held sideways has the width for three cards across only at this narrower floor (three defenders, 860x360). */
@@ -214,6 +234,22 @@ export function defendOptionSlots(
   weights?: readonly number[],
 ): readonly Rect[] {
   if (count <= 0) return [];
+  if (
+    !isWide(formFactor) &&
+    count >= 4 &&
+    (area.height - OPTION_GAP * (count - 1)) / count < OPTION_MIN_HEIGHT_NARROW
+  ) {
+    // The crowded sheet's compact grid (`defendChoiceLayout`): two columns of compact cards.
+    const rows = Math.ceil(count / 2);
+    const width = (area.width - OPTION_GAP) / 2;
+    const height = (area.height - OPTION_GAP * (rows - 1)) / rows;
+    return Array.from({ length: count }, (_unused, index) => ({
+      x: area.x + (index % 2) * (width + OPTION_GAP),
+      y: area.y + Math.floor(index / 2) * (height + OPTION_GAP),
+      width,
+      height,
+    }));
+  }
   if (!isWide(formFactor) && weights && weights.length === count) {
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     const room = area.height - OPTION_GAP * (count - 1);
@@ -239,7 +275,7 @@ export function defendOptionSlots(
     }));
   }
 
-  const perRow = Math.max(
+  const fitsAcross = Math.max(
     1,
     Math.min(
       count,
@@ -249,6 +285,8 @@ export function defendOptionSlots(
       ),
     ),
   );
+  // Four options sideways go two by two, five or six three and two or three: two rows, never a lone card across.
+  const perRow = formFactor === "phoneLandscape" && count > 3 ? Math.min(fitsAcross, Math.ceil(count / 2)) : fitsAcross;
   const rows = Math.ceil(count / perRow);
   const rowHeight = (area.height - OPTION_GAP * (rows - 1)) / rows;
 
