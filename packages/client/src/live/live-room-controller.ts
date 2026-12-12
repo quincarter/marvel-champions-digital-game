@@ -224,7 +224,7 @@ export class LiveRoomController {
   /** Bumped by every session change, so a rejoin whose record read returns late knows it was overtaken. */
   #rejoinTicket = 0;
   /** Rooms this worker left as host (Cancel, Back, Quit): a game still loading for one never reattaches to it. */
-  readonly #leftRooms = new Set<string>();
+  readonly #leftRooms = new Map<string, "over" | "for-now">();
   /** A host session a rejoin resumed: when its room turns out gone, the code is joined as a guest instead. */
   #hostFallback: { readonly session: RoomSession; readonly name: string; readonly code: string } | null = null;
   /** When the lobby record's stamp was last written while hosting in the lobby. */
@@ -643,6 +643,7 @@ export class LiveRoomController {
     if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
     const now = (this.#deps.now ?? Date.now)();
     if (record && code && recordFresh(record, now)) {
+      this.#leftRooms.delete(leftRoomKey(server, record.roomId));
       const session = this.#newSession("host", name, server);
       this.#hostFallback = { session, name, code };
       this.#resumeHostOn(session, record, server, code);
@@ -814,10 +815,12 @@ export class LiveRoomController {
     // A host who leaves closes its room as far as this device goes: the saved host token, and the game record that names
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
-    // (Not when the player only stopped trying to get in, `keepRoom`, and not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
-    if (session.role === "host" && session.code && !keepRoom && !this.#keepRecords) {
-      if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
-      void this.#forgetHostedRoom(session.code, session.server, liveKey);
+    // A player who only stopped trying to get in (`keepRoom`) keeps them for the next Rejoin, and such a save stays out of
+    // the room until then. (Nor when the swap keeps this device's game streaming: the old organizer's table, a claimant's.)
+    if (session.role === "host" && session.code && !this.#keepRecords) {
+      if (session.roomId)
+        this.#leftRooms.set(leftRoomKey(session.server, session.roomId), keepRoom ? "for-now" : "over");
+      if (!keepRoom) void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
     this.#postRoom(NO_ROOM);
   }
@@ -1574,9 +1577,9 @@ export class LiveRoomController {
     }
   }
 
-  /** Whether a saved record, read from `server`'s keys, names a room this device already left as host there. */
-  #left(record: LiveRoomRecord | null, server: string | null): boolean {
-    return record !== null && this.#leftRooms.has(leftRoomKey(server, record.roomId));
+  /** Whether a saved record, read from `server`'s keys, names a room this device already left as host there, for good or for now. */
+  #left(record: LiveRoomRecord | null, server: string | null): "over" | "for-now" | undefined {
+    return record === null ? undefined : this.#leftRooms.get(leftRoomKey(server, record.roomId));
   }
 
   #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
@@ -1605,7 +1608,9 @@ export class LiveRoomController {
     } catch {
       return;
     }
-    if (this.#left(record, server)) {
+    const left = this.#left(record, server);
+    if (left === "for-now") return;
+    if (left === "over") {
       void this.#storeAt(server)
         ?.clear(gameKey)
         .catch(() => {});
@@ -1812,7 +1817,13 @@ export class LiveRoomController {
         return;
       }
     }
-    if (this.#left(record, live.server)) {
+    const left = this.#left(record, live.server);
+    if (left === "for-now") {
+      // The player stopped trying to get into its room: the game doesn't take them there, and Rejoin still can.
+      this.#end(live, true);
+      return;
+    }
+    if (left === "over") {
       void store?.clear(live.gameKey).catch(() => {});
       record = null;
     }
@@ -1899,8 +1910,9 @@ export class LiveRoomController {
         live.publisher.onMessage(message);
         live.pod?.onMessage(message);
       },
-      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay.
-      onEnded: (problem) => this.#end(live, problem === "replaced"),
+      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay. So they do
+      // when the server never answered (`unavailable`): the room is gone back to once it does.
+      onEnded: (problem) => this.#end(live, problem === "replaced" || problem === "unavailable"),
       onProposal: (proposal) => this.#deps.onProposal?.({ kind: "proposal", gameKey: live.gameKey, ...proposal }),
     };
     room.attachGame(hooks);

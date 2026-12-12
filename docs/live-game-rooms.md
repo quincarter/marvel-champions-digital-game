@@ -292,6 +292,7 @@ Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the
   and the pause menu offer **Enter the password** for as long as it does, and a watcher's bar has **Sign in** in the
   place of Go live. Cancel on Play online only stops trying to get in: a host who
   reloaded keeps its token and its game, and Live now has a **Rejoin** row for the room that makes them the host again.
+  The same goes for Cancel, Back or giving up while a server does not answer.
 
 ## 9. Playing together (issue #881, stacked on #880)
 

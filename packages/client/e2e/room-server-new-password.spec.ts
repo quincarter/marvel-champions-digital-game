@@ -174,7 +174,14 @@ test("a host who reloads in the lobby and gives up for now is the host again aft
 
     const online = host.locator('[data-scene="Online"]');
     await expect(online).toContainText("This server needs its password");
-    await online.getByText("Rejoin", { exact: true }).click();
+    // With the server off the network too: the sheet that waits for it is cancelled, and the way back is still there.
+    const rejoin = online.getByText("Rejoin", { exact: true });
+    await server.down();
+    await rejoin.click();
+    await host.locator('mc-rejoin-dialog [data-stop="cancel"]').click();
+    await expect(host.locator("mc-rejoin-dialog")).toHaveCount(0);
+    await server.restart(SECOND);
+    await rejoin.click();
     await typePassword(host, SECOND);
     await expect.poll(controls, { timeout: 30_000 }).toEqual(asHost);
     expect(await roomParam(host)).toBe(code);

@@ -299,7 +299,7 @@ describe("room socket, a room that is gone or replaced", () => {
     });
     socket.connect();
     FakeSocket.all.at(-1)!.closeWithCode(1011);
-    expect(onGone).toHaveBeenCalledTimes(1);
+    expect(onGone).toHaveBeenCalledExactlyOnceWith("no-room");
     expect(timers).toHaveLength(0);
   });
 
@@ -328,7 +328,7 @@ describe("room socket, a room that is gone or replaced", () => {
       timers.pop()!();
     }
     FakeSocket.all.at(-1)!.closeWithCode(1006);
-    expect(onGone).toHaveBeenCalledTimes(1);
+    expect(onGone).toHaveBeenCalledExactlyOnceWith("unreachable");
   });
 
   it("an error followed by a 4000 close still counts as replaced", () => {

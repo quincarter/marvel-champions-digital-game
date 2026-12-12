@@ -10,6 +10,8 @@ import { createRoomServer, type RoomServer } from "../../room-server/src/server.
 export interface Hosted {
   readonly address: string;
   restart(password: string): Promise<void>;
+  /** Takes it off the network, until `restart`. */
+  down(): Promise<void>;
   /** A room on its Live now list, hosted by `name`; it stays until the server stops. */
   listRoom(name: string): Promise<void>;
   stop(): Promise<void>;
@@ -18,7 +20,7 @@ export interface Hosted {
 /** Starts one for a game served from `origin`. */
 export async function hosted(origin: string, password: string): Promise<Hosted> {
   const dir = mkdtempSync(join(tmpdir(), "mc-room-server-"));
-  let server: RoomServer;
+  let server: RoomServer | null = null;
   let port = 0;
   let access: ServerPassword;
   const start = async (password: string): Promise<void> => {
@@ -26,10 +28,15 @@ export async function hosted(origin: string, password: string): Promise<Hosted> 
     server = createRoomServer({ access, database: join(dir, "rooms.sqlite"), allowedOrigins: origin, log: () => {} });
     port = await server.listen(port, "127.0.0.1");
   };
+  const down = async (): Promise<void> => {
+    await server?.close();
+    server = null;
+  };
   await start(password);
   const address = `http://127.0.0.1:${port}`;
   return {
     address,
+    down,
     listRoom: async (name) => {
       const entered = new RoomAccess(access).signIn(access.password, "e2e", 0);
       if (!entered.ok) throw new Error("the server refused its own password");
@@ -63,11 +70,11 @@ export async function hosted(origin: string, password: string): Promise<Hosted> 
       });
     },
     restart: async (password) => {
-      await server.close();
+      await down();
       await start(password);
     },
     stop: async () => {
-      await server.close();
+      await down();
       rmSync(dir, { recursive: true, force: true });
     },
   };

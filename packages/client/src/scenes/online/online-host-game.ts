@@ -71,7 +71,7 @@ export class HostGameResume {
       return;
     }
     // Cancel, Back or the room ending came while the save loaded: the player has left, so the loaded game is put away
-    // (not taken to the board, and kept out of the address). The worker already dropped its room records on the leave.
+    // (not taken to the board, and kept out of the address). The worker keeps it out of the room too.
     if (ticket !== this.#ticket || !this.#host.alive() || !this.#host.busy()) {
       this.#putAway(gameId);
       return;

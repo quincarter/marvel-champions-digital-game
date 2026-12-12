@@ -12,6 +12,7 @@ import {
   scopedKey,
   serverStampFor,
 } from "./room-server-scope.js";
+import { MAX_FAILED_ATTEMPTS } from "./room-socket.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import type { RoomState } from "./room-state.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
@@ -55,9 +56,13 @@ function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, 
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const access = new FakeRoomAccess(new Map(), OFFICIAL);
+  const timers: (() => void)[] = [];
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
-    setTimer: (run) => ({ run }),
+    setTimer: (run) => {
+      timers.push(run);
+      return run;
+    },
     clearTimer: () => undefined,
     random: () => 0.5,
     access,
@@ -93,7 +98,7 @@ function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, 
     },
   });
   controller.setEnabled(true);
-  return { controller, createRoom, resolveRoomCode, states, access };
+  return { controller, createRoom, resolveRoomCode, states, access, timers };
 }
 
 describe("server scope rules", () => {
@@ -603,6 +608,48 @@ describe("a server that wants its (new) password (#1457)", () => {
     controller.onRoomCommand({ kind: "room-leave" });
     await flush();
     expect(store.records.size, "a real leave still forgets it").toBe(0);
+  });
+
+  it("keeps a reloaded host the host when the server does not answer, also with a game in progress", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    answer("host");
+    before.controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    await flush();
+    const token = store.records.get(scopedKey("g1", MINE, OFFICIAL))!.hostToken;
+
+    const { controller, states, timers, createRoom } = setup(store, MINE);
+    const rejoin = { kind: "room-rejoin", code: "ABC234", name: "Hosty" } as const;
+    controller.onRoomCommand(rejoin);
+    await flush();
+    controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    await flush();
+    for (let i = 0; i <= MAX_FAILED_ATTEMPTS; i++) {
+      FakeSocket.all.at(-1)!.onclose?.({ code: 1006 });
+      if (i < MAX_FAILED_ATTEMPTS) timers.pop()!();
+      await flush();
+    }
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "ended", problem: "unavailable" });
+    controller.onRoomCommand({ kind: "room-leave", keepRoom: true });
+    await flush();
+
+    const sockets = FakeSocket.all.length;
+    controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    controller.onGameMessage({ kind: "command", gameKey: "g1", command: {} as never, count: 1 });
+    await flush();
+    expect(FakeSocket.all, "the save that was still loading doesn't go back in by itself").toHaveLength(sockets);
+    expect(createRoom).not.toHaveBeenCalled();
+
+    controller.onRoomCommand(rejoin);
+    await flush();
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ kind: "hello", token });
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+    expect(store.records.get(scopedKey("g1", MINE, OFFICIAL)), "and its game is still known").toMatchObject({
+      hostToken: token,
+    });
   });
 
   it("makes the room, and finds a code, once the player has entered it, and never after they gave up", async () => {

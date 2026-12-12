@@ -20,7 +20,6 @@ import "../views/online/mc-rejoin-dialog/mc-rejoin-dialog.js";
 import { t } from "../i18n/translate.js";
 import { clearGameAddress } from "../platform/game-address.js";
 import { clearRoomAddress } from "../platform/room-address.js";
-import { leaveRoom } from "../platform/room.js";
 import { cssOf } from "../ui/theme.js";
 import { surface } from "../tokens.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -37,6 +36,7 @@ export type RejoinData =
       /** The room's 6-character code, shown in the line. */
       readonly code: string;
       /** Cancel pressed: the caller leaves the room and goes back to its own screen. */
+      /** The caller leaves the room: it knows whether a host is to stay the host. */
       readonly onCancel: () => void;
     }
   | { readonly kind: "game"; readonly gameId: string };
@@ -125,7 +125,6 @@ export class RejoinOverlay extends OverlayScene<"mc-rejoin-dialog"> {
     if (this.#cancelled || !data) return;
     this.#cancelled = true;
     if (data.kind === "room") {
-      leaveRoom();
       clearRoomAddress();
       this.scene.stop();
       data.onCancel();

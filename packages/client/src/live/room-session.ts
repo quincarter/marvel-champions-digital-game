@@ -1593,7 +1593,11 @@ export class RoomSession {
         if (this.#socket === socket && this.#model.latency(ms)) this.#publish();
       },
       onReplaced: () => this.#over("replaced"),
-      onGone: () => this.#over(this.role === "host" ? "gone" : "not-found"),
+      onGone: (why) => {
+        // Never in, and nobody said the room is gone: the server is down, and the room may well be there when it is back.
+        if (why === "unreachable" && this.state().connection === "connecting") this.#over("unavailable");
+        else this.#over(this.role === "host" ? "gone" : "not-found");
+      },
       onLocked: (locked) => {
         if (this.#socket === socket) this.#lock(locked);
       },

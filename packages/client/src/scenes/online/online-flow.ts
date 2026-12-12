@@ -309,19 +309,19 @@ export class OnlineFlow {
   /** A Live now row: a room this device is still the host of is gone back to as its host, any other is joined. */
   #openRow(code: string, on: string | null | undefined): void {
     if (!isHostedRoom(code, Date.now(), on)) return this.startJoin(code, null, on);
-    if (!this.#d.store.busy) this.#startRejoin(code, on ?? roomServiceUrl() ?? undefined);
+    this.#startRejoin(code, on ?? roomServiceUrl() ?? undefined);
   }
 
-  /** A reload inside a room, or a host's own row: back into it without asking, after a name when none is set. */
-  #startRejoin(code: string, server = roomAddressServer(code)): void {
+  /** A reload inside a room, or a host's own row (`on`, its server): back into it without asking, after a name when none is set. */
+  #startRejoin(code: string, on?: string): void {
     const { store, host } = this.#d;
-    if (this.#offline()) return;
+    if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
       store.joining = this.#target = code;
       // Back to the server the room was on, whatever is in use now: it was joined from the other server's rows, or another
       // tab changed the setting since. The same code can be another room elsewhere.
-      store.joiningServer = server;
-      this.#fromRow = false;
+      store.joiningServer = on ?? roomAddressServer(code);
+      this.#fromRow = on !== undefined;
       store.busy = "join";
       this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
@@ -337,6 +337,7 @@ export class OnlineFlow {
         onCancel: () => {
           this.#hostGame.abandon();
           this.#stopWaiting();
+          this.#leaveForNow();
           store.busy = null;
           store.joining = null;
           store.changed();
@@ -389,11 +390,15 @@ export class OnlineFlow {
     });
   }
 
-  /** Stops trying to get in. A host kept out by the server's password stays the host, with a row to come back by. */
+  /**
+   * Stops trying to get in, while the page still waits (`store.busy`). A host on the way back into its room (the server
+   * wants its password, or does not answer) stays the host, with a row to come back by. A room just being made is given up.
+   */
   #leaveForNow(): void {
-    const { locked, role, code, server } = roomState();
-    if (locked && role === "host" && code) keepHostedRoom(code, Date.now(), server);
-    leaveRoom({ keepRoom: locked });
+    const { role, code, server } = roomState();
+    const keepRoom = this.#d.store.busy === "join";
+    if (keepRoom && role === "host" && code) keepHostedRoom(code, Date.now(), server);
+    leaveRoom({ keepRoom });
   }
 
   /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
@@ -419,8 +424,11 @@ export class OnlineFlow {
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();
-        if (store.joining && roomIsOver(state.problem))
-          forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
+        if (!roomIsOver(state.problem)) this.#leaveForNow();
+        else {
+          if (store.joining) forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
+          leaveRoom();
+        }
         this.#say(
           wordsText(problemWords(state.problem ?? "unavailable")),
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
@@ -430,7 +438,6 @@ export class OnlineFlow {
             : null,
         );
         store.busy = null;
-        leaveRoom();
         store.changed();
       }
     });
@@ -441,8 +448,8 @@ export class OnlineFlow {
       this.#hostGame.abandon();
       this.#stopWaiting();
       this.#say(t("room.locked"));
-      store.busy = null;
       this.#leaveForNow();
+      store.busy = null;
       store.changed();
     });
   }
