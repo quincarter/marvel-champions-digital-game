@@ -396,9 +396,10 @@ describe("angel pack aspect and basic cards, from a Core hero's deck", () => {
   });
 
   describe("42031 Flying Formation (leadership event)", () => {
-    it("with no AERIAL character, plays and readies nothing", () => {
-      const { state } = cast(openedHero("42031", { coreHero: CAPTAIN_MARVEL }), "42031");
-      expect(codesOf(state, playerOf(state, P1).discard)).toContain("42031");
+    it("refused with no exhausted AERIAL character: none in play, or only a ready one (RRG 'Target', p. 42)", () => {
+      const none = openedHero("42031", { coreHero: CAPTAIN_MARVEL });
+      expectRefused(patchInstance(none, me(none), { exhausted: true }), "42031");
+      expectRefused(openedHero("42031", { coreHero: CAPTAIN_MARVEL, ...AERIAL }), "42031");
     });
     it("with an AERIAL identity that is exhausted: readies it", () => {
       const base = openedHero("42031", { coreHero: CAPTAIN_MARVEL, ...AERIAL });

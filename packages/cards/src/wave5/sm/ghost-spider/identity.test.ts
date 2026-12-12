@@ -15,6 +15,7 @@ import {
   stackEncounterDeck,
   toHero,
   use,
+  type Picker,
 } from "../../../testing/harness.js";
 import { moveToDiscard } from "../../../testing/staging.js";
 import { WAVE5_DEPS } from "../../index.js";
@@ -40,18 +41,21 @@ describe("Ghost-Spider (identity, 27001a/b)", () => {
     const given = moveToHand(stacked, P1, "01003");
     const [backflip] = given.ids as [never];
     const identity = identityOf(given.state, P1);
-    const exhausted = patchInstance(run(given.state, toHero(P1)), identity, { exhausted: true });
     const option = `${backflip}:01003.backflip-interrupt`;
-    const after = settle(
-      runWith(WAVE5_DEPS, exhausted, endTurn(P1)),
-      (s) => {
-        const prompt = s.pendingChoice?.prompt;
-        if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return []; // Backflip costs 0.
-        return picking(option)(s);
-      },
-      undefined,
+    const pick: Picker = (s) => {
+      const prompt = s.pendingChoice?.prompt;
+      if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return []; // Backflip costs 0.
+      return picking(option, `${identity}:27001a.ghost-spider-constant`)(s);
+    };
+    // The player phase ends by readying her, so she is exhausted once the attack offers Backflip.
+    const attacked = settle(
+      runWith(WAVE5_DEPS, run(given.state, toHero(P1)), endTurn(P1)),
+      pick,
+      (s) => s.pendingChoice!.options.some((o) => o.optionId === option),
       WAVE5_DEPS,
     );
+    const exhausted = patchInstance(attacked, identity, { exhausted: true });
+    const after = settle(exhausted, pick, (s) => s.step.phase === "player", WAVE5_DEPS);
     expect(inst(after, identity).damage).toBe(0); // Backflip's own effect: all damage prevented.
     expect(inst(after, identity).exhausted).toBe(false); // Dizzying Reflexes readied her.
   });

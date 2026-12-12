@@ -48,6 +48,24 @@ const AN_ALLY_BOOSTED = support("an-ally-boosted", anAlly, ready(slot("ally")), 
 const EACH_ALLY = support("each-ally", ready({ kind: "each", query: { categories: ["ally"] } }));
 /** "Ready each support you control": using it exhausts one, after its targets are judged. */
 const EACH_SUPPORT = support("each-support", ready({ kind: "each", query: { categories: ["support"] } }));
+const UP_TO_TWO = support(
+  "up-to-two",
+  { kind: "chooseTarget", slot: "ally", query: { categories: ["ally"] }, chooser: you, count: 2, upTo: true },
+  ready(slot("ally")),
+);
+const TWO_DIFFERENT = support(
+  "two-different",
+  anAlly,
+  {
+    kind: "chooseTarget",
+    slot: "other",
+    query: { categories: ["ally"], excludeSlots: ["ally"] },
+    chooser: you,
+  },
+  ready(slot("ally")),
+  ready(slot("other")),
+);
+const NAMES_NOTHING = support("names-nothing", ready({ kind: "each", query: { categories: ["upgrade"] } }));
 const OPTIONS = support("options", {
   kind: "chooseOne",
   chooser: you,
@@ -56,7 +74,18 @@ const OPTIONS = support("options", {
     { label: "Draw 1 card", effects: [draw] },
   ],
 });
-const SUPPORTS = [HERO_ONLY, HERO_AND_DRAW, AN_ALLY, AN_ALLY_BOOSTED, EACH_ALLY, EACH_SUPPORT, OPTIONS];
+const SUPPORTS = [
+  HERO_ONLY,
+  HERO_AND_DRAW,
+  AN_ALLY,
+  AN_ALLY_BOOSTED,
+  EACH_ALLY,
+  EACH_SUPPORT,
+  UP_TO_TWO,
+  TWO_DIFFERENT,
+  NAMES_NOTHING,
+  OPTIONS,
+];
 const FIRST = stubAlly({ id: "first", cost: 0, atk: 1, thw: 1, hp: 3 });
 const SECOND = stubAlly({ id: "second", cost: 0, atk: 1, thw: 1, hp: 3 });
 const deps = depsOf(...abilities);
@@ -147,6 +176,19 @@ describe("a card that is already ready is no target for a ready (#1461)", () => 
     const { state, id, use, second } = table(EACH_ALLY);
     expect(usable(state, id, use)).toBe(false);
     expect(usable(exhaust(state, second), id, use)).toBe(true);
+  });
+
+  it("'ready up to 2 allies' and 'choose 2 different allies, ready each' need an exhausted ally", () => {
+    for (const ability of [UP_TO_TWO, TWO_DIFFERENT]) {
+      const { state, id, use, first, second } = table(ability);
+      expect(usable(state, id, use)).toBe(false);
+      for (const ally of [first, second]) expect(usable(exhaust(state, ally), id, use)).toBe(true);
+    }
+  });
+
+  it("'ready each upgrade' with no upgrade in play has no target", () => {
+    const { state, id, use } = table(NAMES_NOTHING);
+    expect(usable(state, id, use)).toBe(false);
   });
 
   it("the card its own cost exhausts is no target yet (RRG 1.8 p. 24, step 2; ruling Dec 8, 2023, #128)", () => {

@@ -149,7 +149,9 @@ describe("wave 11 fne/echo/identity", () => {
     });
 
     it("tucks an aspect event too (Protection), and the response is optional (declined: it stays discarded)", () => {
-      const staged = handOf(heroGame(), ARMY_OF_ONE, ENERGY);
+      // Army of One readies your identity, so Echo is exhausted.
+      const ready = heroGame();
+      const staged = handOf(patchInstance(ready, identityOf(ready), { exhausted: true }), ARMY_OF_ONE, ENERGY);
       const taken = drive(staged.state, play(P1, staged.ids[0]!, [staged.ids[1]!]));
       expect(tuckedCodes(taken.state)).toEqual([ARMY_OF_ONE]);
       const declined = drive(staged.state, play(P1, staged.ids[0]!, [staged.ids[1]!]), null);
@@ -233,7 +235,9 @@ describe("wave 11 fne/echo/identity", () => {
       );
       const turn = applyCommand(base.state, endTurn(P1), WAVE11_DEPS);
       if (!turn.ok) throw new Error(turn.error.message);
-      const run = drive(turn.state, play(P2, base.ids[0]!, [base.ids[1]!]));
+      // Army of One readies your identity, so that player's hero is exhausted.
+      const tired = patchInstance(turn.state, identityOf(turn.state, P2), { exhausted: true });
+      const run = drive(tired, play(P2, base.ids[0]!, [base.ids[1]!]));
       expect(run.offered).toBe(true);
       expect(tuckedCodes(run.state)).toEqual([ARMY_OF_ONE]);
       expect(inst(run.state, base.ids[0]!).ownerId).toBe(P2);

@@ -68,7 +68,8 @@ describe("Baron Zemo, three players, a perfect accusation and a lost fight (Iron
 
   it("threat in and out per round: [round, heroes removed, villain phase placed, villain phase removed, damage to Zemo, damage to the players]", () => {
     expect(ledgerTable(played().ledger)).toEqual([
-      [1, 4, 12, 0, 9, 10],
+      // Damage to Zemo was 9 while "I Can Do This All Day!" (03001a) could ready a ready Captain America (#1461).
+      [1, 4, 12, 0, 11, 10],
       [2, 0, 11, 0, 8, 3],
       [3, 0, 21, 0, 4, 21],
       // Round 4's 16 includes the incite 1 of the A.I.M. Interference boost card ("Resolve this card's 'When

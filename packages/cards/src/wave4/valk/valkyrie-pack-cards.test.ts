@@ -1,4 +1,4 @@
-import { characterProfile, type GameState, type InstanceId } from "@mc/engine";
+import { applyCommand, characterProfile, type GameState, type InstanceId } from "@mc/engine";
 import {
   endTurn,
   firstLegal,
@@ -8,6 +8,8 @@ import {
   moveToHand,
   P1,
   patchInstance,
+  payWith,
+  play,
   playerOf,
   runWith,
   settle,
@@ -494,5 +496,14 @@ describe("Cosmic Alliance (event, 25036, Basic, Alliance)", () => {
     const { state } = playFromHand(withThrog, "25036", 3, firstLegal);
     expect(inst(state, throg).exhausted).toBe(false);
     expect(inst(state, identity).exhausted).toBe(false);
+
+    // One of the two exhausted is enough; with both ready there is nothing to ready and the card cannot be played.
+    const onlyThrog = playFromHand(patchInstance(withThrog, identity, { exhausted: false }), "25036", 3, firstLegal);
+    expect(inst(onlyThrog.state, throg).exhausted).toBe(false);
+    const ready = patchInstance(patchInstance(withThrog, identity, { exhausted: false }), throg, { exhausted: false });
+    const given = moveToHand(ready, P1, "25036");
+    const id = given.ids[0]!;
+    const refused = applyCommand(given.state, play(P1, id, payWith(given.state, P1, 3, [id])), WAVE4_DEPS);
+    expect(refused).toMatchObject({ ok: false, error: { code: "no_valid_target" } });
   });
 });

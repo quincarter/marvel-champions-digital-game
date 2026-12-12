@@ -655,6 +655,13 @@ describe("Triple Threat (16177)", () => {
       id,
     );
   });
+  it("cannot be played while every character is ready: it stays in hand", () => {
+    const given = moveToHand(runWave3(grootVsRhinoWithMarket("16177"), toHero()), P1, "16177");
+    expect(applyCommand(given.state, play(P1, given.ids[0]!, []), WAVE3_DEPS)).toMatchObject({
+      ok: false,
+      error: { code: "no_valid_target" },
+    });
+  });
 });
 
 /**

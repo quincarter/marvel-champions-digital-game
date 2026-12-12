@@ -2,6 +2,8 @@ import { trait } from "@mc/content";
 import type { AbilityRegistry } from "@mc/engine";
 import {
   action,
+  allOf,
+  anyOf,
   applyRuleUntil,
   aScheme,
   atEndOfPhase,
@@ -47,6 +49,16 @@ const CIVILIAN = trait("Civilian");
  */
 const EXHAUSTABLE_CIVILIAN_ALTER_EGO = query("alterEgo", { controller: "any", trait: CIVILIAN, exhausted: false });
 const EXHAUSTABLE_HERO_OR_ALLY = query(["hero", "ally"], { controller: "any", exhausted: false });
+const EXHAUSTED_CIVILIAN_ALTER_EGO = query("alterEgo", { controller: "any", trait: CIVILIAN, exhausted: true });
+const EXHAUSTED_HERO_OR_ALLY = query(["hero", "ally"], { controller: "any", exhausted: true });
+/**
+ * Joys of Life's two "Exhaust A → ready B" options. The exhaust is a cost, which "cannot be paid if that ability's
+ * effect requires one or more targets and there is not at least one valid target" (RRG 1.8 "Cost", p. 14), so each needs
+ * a B that is already exhausted as well as an A to exhaust. With neither, the card cannot be played ("Choose (Option)",
+ * p. 12).
+ */
+const CAN_READY_HERO_OR_ALLY = allOf(exists(EXHAUSTABLE_CIVILIAN_ALTER_EGO), exists(EXHAUSTED_HERO_OR_ALLY));
+const CAN_READY_ALTER_EGO = allOf(exists(EXHAUSTABLE_HERO_OR_ALLY), exists(EXHAUSTED_CIVILIAN_ALTER_EGO));
 
 /**
  * Wave 11 scripting module `jj/basic` (docs/phase7-wave11-hero-packs.md H8.4).
@@ -89,21 +101,22 @@ export const JJ_BASIC: AbilityRegistry = defineAbilities({
   ),
 
   "61026.joys-of-life-action": action(
+    { while: anyOf(CAN_READY_HERO_OR_ALLY, CAN_READY_ALTER_EGO) },
     chooseOne(
       option(
         "Exhaust a Civilian alter-ego: ready a hero or ally",
-        { when: exists(EXHAUSTABLE_CIVILIAN_ALTER_EGO) },
+        { when: CAN_READY_HERO_OR_ALLY },
         chooseTarget("exhausted", EXHAUSTABLE_CIVILIAN_ALTER_EGO),
         exhaust(chosen("exhausted")),
-        chooseTarget("readied", query(["hero", "ally"], { controller: "any" })),
+        chooseTarget("readied", EXHAUSTED_HERO_OR_ALLY),
         ready(chosen("readied")),
       ),
       option(
         "Exhaust a hero or ally: ready a Civilian alter-ego",
-        { when: exists(EXHAUSTABLE_HERO_OR_ALLY) },
+        { when: CAN_READY_ALTER_EGO },
         chooseTarget("exhausted", EXHAUSTABLE_HERO_OR_ALLY),
         exhaust(chosen("exhausted")),
-        chooseTarget("readied", query("alterEgo", { controller: "any", trait: CIVILIAN })),
+        chooseTarget("readied", EXHAUSTED_CIVILIAN_ALTER_EGO),
         ready(chosen("readied")),
       ),
     ),

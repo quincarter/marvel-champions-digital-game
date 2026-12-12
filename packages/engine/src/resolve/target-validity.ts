@@ -931,6 +931,28 @@ function readsBindings(value: unknown): boolean {
   return Object.values(record).some(readsBindings);
 }
 
+/**
+ * "Choose an AVENGER character and a GUARDIAN character": the second choice's `excludeSlots` only narrows its
+ * candidates, so with none in the wider set there is none in the narrower one either (issue #330). The choice is judged
+ * without it.
+ */
+function withoutExclusions(choice: Choice): Choice {
+  if (choice.kind !== "chooseTarget" || choice.query.excludeSlots === undefined) return choice;
+  const { excludeSlots: _narrows, ...query } = choice.query;
+  return { ...choice, query };
+}
+
+/**
+ * "Ready up to 3 characters": an "up to" choice that nothing but readies use. With no card to ready the sentence has no
+ * target and cannot be resolved (RRG 1.8 "Target", p. 42; ruling May 22, 2023, #9, answers 3-4, on "up to" 2 allies).
+ * An "up to" choice another effect uses is not judged (`isRequiredChoice`).
+ */
+function readiesUpTo(choice: Choice, rest: readonly EffectSpec[]): boolean {
+  if (choice.kind !== "chooseTarget" || !choice.upTo || choice.optional) return false;
+  const uses = rest.filter((effect) => refersToSlot(effect, choice.slot));
+  return uses.length > 0 && uses.every((effect) => effect.kind === "ready");
+}
+
 const isChoice = (effect: EffectSpec): effect is Choice =>
   effect.kind === "chooseTarget" || effect.kind === "chooseCards";
 
@@ -1035,9 +1057,11 @@ function lostParts(
       continue;
     }
     if (effect?.kind !== "chooseTarget" && effect?.kind !== "chooseCards") continue;
-    if (!isRequiredChoice(effect) || readsBindings(effect)) continue;
     const rest = effects.slice(index + 1);
-    if (choiceCandidates(state, deps, effect, rest, context, judge).length === 0) dead.push(effect.slot);
+    if (!isRequiredChoice(effect) && !readiesUpTo(effect, rest)) continue;
+    const judged = withoutExclusions(effect);
+    if (readsBindings(judged)) continue;
+    if (choiceCandidates(state, deps, judged, rest, context, judge).length === 0) dead.push(effect.slot);
   }
   const spent: EffectSpec[] = judge
     ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
@@ -1221,7 +1245,9 @@ function spentRemovals(
 /**
  * The ability's own readies that name their cards and can ready none of them right now (`canBeReadied`): each is a part
  * of the ability that can affect no target, read as `spentRemovals` reads a removal. A ready aimed at a slot is its
- * choice's to judge, one that reads a binding is judged as it resolves, and a ref that names nothing is left alone.
+ * choice's to judge, and one that reads a binding is judged as it resolves. One that names no card at all ("ready each
+ * TECH upgrade you control" with none) has no target either (RRG 1.8 "Target", p. 43); an effect before it that would
+ * bring one into play is a part of its own (`hasIndependentPart`), so nothing is refused on a guess.
  */
 function spentReadies(
   state: GameState,
@@ -1232,7 +1258,7 @@ function spentReadies(
   return effects.filter((effect) => {
     if (effect.kind !== "ready" || effect.target.kind === "slot" || readsBindings(effect.target)) return false;
     const named = resolveRef(state, effect.target, context);
-    return named.length > 0 && !named.some((id) => canBeReadied(state, deps, id, context.selfInstanceId));
+    return !named.some((id) => canBeReadied(state, deps, id, context.selfInstanceId));
   });
 }
 

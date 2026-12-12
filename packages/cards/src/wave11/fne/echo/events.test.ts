@@ -174,7 +174,9 @@ describe("wave 11 fne/echo/events", () => {
 
     it("works for a cost-1 event too: the reduction does not go below 0", () => {
       const t = table(ARMY_OF_ONE); // printed cost 1: free
-      expect(accepted(t.state, play(P1, t.tucked))).toBe(true);
+      // Army of One readies your identity, so Echo is exhausted.
+      const state = patchInstance(t.state, identityOf(t.state), { exhausted: true });
+      expect(accepted(state, play(P1, t.tucked))).toBe(true);
     });
 
     describe("with Make the Call: the reduction covers the chosen ally's cost (August 26, 2026 - Ruling 1)", () => {
