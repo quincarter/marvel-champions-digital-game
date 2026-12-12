@@ -25,6 +25,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr subtitle-label - A row's subtitle as a small tracked caption.
  * @attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
  * @attr tabbable - Reached by Tab, with its own focus ring: for a page with no focus route (the room server's panel).
+ *   Unless `selected`, it is then read as a plain button, not a toggle.
  * @fires mc-press - A tap on an enabled button.
  */
 export class McButton extends LitElement {
@@ -192,7 +193,7 @@ export class McButton extends LitElement {
       type="button"
       tabindex=${this.tabbable ? "0" : "-1"}
       aria-label=${ifDefined(this.accessibleLabel || undefined)}
-      aria-pressed=${this.selected ? "true" : "false"}
+      aria-pressed=${ifDefined(this.tabbable && !this.selected ? undefined : this.selected ? "true" : "false")}
       aria-disabled=${this.disabled ? "true" : "false"}
       title=${this.disabled && this.reason ? this.reason : ""}
     >

@@ -12,5 +12,6 @@ export default defineConfig({
   },
   // ES, as the game's workers are.
   worker: { format: "es" },
-  server: { proxy: { "/api": ADMIN } },
+  // The server takes a form only from its own address, so it must see the one the browser asked.
+  server: { proxy: { "/api": { target: ADMIN, changeOrigin: false } } },
 });

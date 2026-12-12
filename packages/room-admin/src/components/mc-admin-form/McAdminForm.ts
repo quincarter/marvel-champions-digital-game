@@ -7,7 +7,7 @@ import type { AdminFormField, AdminSubmitDetail } from "./mc-admin-form.types.js
 
 /**
  * # Admin form
- * Labelled fields and one button. It keeps what is typed until it is sent, and nothing after; the worker checks it and
+ * Labelled fields and one button. What is typed goes with the element, once the worker has let them in; the worker checks it and
  * says in `state` which field it refused, which then takes the caret.
  *
  * @element mc-admin-form

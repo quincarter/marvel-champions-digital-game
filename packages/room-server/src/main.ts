@@ -14,7 +14,7 @@
  *   SEND_BUFFER_BYTES       bytes all sockets may have waiting to go out (default 256 MiB)
  *   ROOMS_PER_IP_PER_DAY    rooms one network address may create per 24 hours (default 20)
  *   ROOM_LOOKUPS_PER_IP_PER_HOUR  room codes one network address may look up per hour (default 60)
- *   ADMIN_PORT              port for the admin API (src/admin/server.ts); off unless set
+ *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.

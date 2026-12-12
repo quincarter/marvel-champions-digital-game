@@ -2,6 +2,7 @@
 import type { DataCell, DataColumn, DataRow } from "@mc/ui/panel";
 import { pingQuality } from "@mc/sync-worker/room-protocol";
 import type { AdminPerson, AdminRoom } from "../../api/admin-api.types.js";
+import { SCENARIO_NAMES } from "../../i18n/scenario-names.js";
 import type { TableView } from "../../protocol/admin-protocol.js";
 import { roomPath } from "../../shared/route.js";
 import type { Format } from "../format.js";
@@ -10,9 +11,19 @@ export const isOpen = (room: AdminRoom): boolean => room.state !== "ended";
 
 export const roomName = (room: AdminRoom, { text }: Format): string => room.code ?? text.rooms.watchRoom;
 
-/** A room knows its scenario only while the host sets it up; once the game starts it is the players' alone. */
-export const scenarioOf = (room: AdminRoom, { text }: Format): string =>
-  room.scenario ?? (room.state === "lobby" ? text.rooms.noScenario : text.rooms.scenarioUnknown);
+/**
+ * The scenario in the panel's language. One from a community pack has only the name the host's game gave it, or its id
+ * once the server has restarted.
+ */
+export function scenarioOf({ scenarioId = "", scenario, state }: AdminRoom, { text, language }: Format): string {
+  const known = Object.hasOwn(SCENARIO_NAMES, scenarioId) ? SCENARIO_NAMES[scenarioId] : undefined;
+  return (
+    known?.[language] ??
+    known?.en ??
+    scenario ??
+    (scenarioId || (state === "lobby" ? text.rooms.noScenario : text.rooms.scenarioUnknown))
+  );
+}
 
 /** The host, who keeps their seat's name while they are away. */
 function hostOf(room: AdminRoom, { text }: Format): string {

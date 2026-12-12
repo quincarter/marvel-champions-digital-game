@@ -106,7 +106,7 @@ export function peopleView(
         roomName(one.room, format),
         ...(one.person.device ? [format.text.platform[one.person.device.platform]] : []),
       ],
-      // Matched only as typed: an address one digit off is someone else.
+      // Never matched with a typo forgiven: an address one digit off is someone else. Part of one finds it.
       notes: [one.person.address ?? ""],
     })),
   );

@@ -54,6 +54,8 @@ export class AdminHost {
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
   #failures = 0;
+  /** A sign-out is on its way. */
+  #leaving = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** The refresh under way; replaced, and so ended, by whatever makes its answer stale. */
   #asking: AbortController | null = null;
@@ -125,8 +127,11 @@ export class AdminHost {
 
   // --- the server -------------------------------------------------------------------------------------------------
 
-  async #refresh(): Promise<void> {
+  /** Asks who is signed in and what the page shows. `again`: the second try after a refusal, which is then a failure. */
+  async #refresh(again = false): Promise<void> {
     this.#rest();
+    // A form or a sign-out under way decides who is signed in, and refreshes when it is done.
+    if (!this.#visible || this.#leaving || this.#shown.form.busy) return;
     const asking = new AbortController();
     this.#asking = asking;
     const { signal } = asking;
@@ -136,45 +141,41 @@ export class AdminHost {
         if (signal.aborted) return;
         this.#show({ serverName: name });
       }
-      if (!this.#user) {
-        const user = await this.#api.me(signal);
-        if (signal.aborted) return;
-        this.#admit(user);
-        if (!user.mustChange) void this.#recall(user);
+      // Asked every time: another tab, or another owner, may have changed who this is or what they may see.
+      const user = await this.#api.me(signal);
+      if (signal.aborted) return;
+      this.#admit(user);
+      if (!user.mustChange) {
+        void this.#recall(user);
+        await this.#load(user, signal);
       }
-      if (this.#user && !this.#user.mustChange) await this.#load(this.#user, signal);
       if (signal.aborted) return;
       this.#failures = 0;
       this.#show({ offline: false });
       this.#draw();
     } catch (error) {
       if (signal.aborted) return;
-      // Their role or password was changed by another owner: ask who they are, once, before calling it a failure.
-      if (error instanceof Refusal && error.status === 403 && this.#failures === 0) {
-        this.#failures = 1;
-        this.#user = null;
-        return this.#refresh();
-      }
+      // Their role changed between the two questions: ask both again.
+      if (error instanceof Refusal && error.status === 403 && !again) return this.#refresh(true);
       this.#refreshFailed(error);
     }
-    if (this.#visible && this.#shown.gate !== "sign-in" && this.#shown.gate !== "choose-password") {
-      const wait = Math.min(POLL_MS * 2 ** this.#failures, SLOWEST_POLL_MS);
-      this.#timer = setTimeout(() => void this.#refresh(), wait);
-    }
+    this.#schedule();
+  }
+
+  #schedule(): void {
+    clearTimeout(this.#timer);
+    if (!this.#visible || this.#shown.gate === "sign-in" || this.#shown.gate === "choose-password") return;
+    this.#timer = setTimeout(() => void this.#refresh(), Math.min(POLL_MS * 2 ** this.#failures, SLOWEST_POLL_MS));
   }
 
   /** Asks only for what the page shows. */
-  async #load(user: AdminUser, signal: AbortSignal): Promise<void> {
+  async #load({ name, role }: AdminUser, signal: AbortSignal): Promise<void> {
     const { page } = this.#route;
-    if (page === "more" || page === "missing") {
-      // Nothing to show, but the session may have ended meanwhile.
-      await this.#api.me(signal);
-      return;
-    }
+    if (page === "more" || page === "missing") return;
     const [rooms, overview, log] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
-      page === "overview" && user.role === "owner" ? this.#api.log(signal) : null,
+      page === "overview" && role === "owner" ? this.#api.log(signal) : null,
     ]);
     if (signal.aborted) return;
     this.#rooms = rooms;
@@ -182,17 +183,15 @@ export class AdminHost {
       this.#overview = overview;
       this.#log = log;
     }
-    const { name, role } = user;
-    // The log is an owner's alone, and this one may have just been made a moderator.
-    if (role !== "owner") this.#log = null;
     void this.#keeper?.write({ user: { name, role }, rooms, overview: this.#overview, log: this.#log });
   }
 
   /** Draws what was kept from the last visit, unless the server was quicker or someone else has signed in since. */
-  async #recall(user: AdminUser): Promise<void> {
+  async #recall({ name, role }: AdminUser): Promise<void> {
     const kept = await this.#kept;
-    if (!kept || this.#rooms || this.#user !== user) return;
-    if (kept.user.name !== user.name || kept.user.role !== user.role) return;
+    this.#kept = undefined;
+    if (!kept || this.#rooms || this.#user?.name !== name || this.#user.role !== role) return;
+    if (kept.user.name !== name || kept.user.role !== role) return;
     this.#rooms = kept.rooms;
     this.#overview ??= kept.overview;
     this.#log ??= kept.log;
@@ -212,16 +211,25 @@ export class AdminHost {
   // --- the door ---------------------------------------------------------------------------------------------------
 
   #admit(user: AdminUser): void {
+    if (this.#user && this.#user.name !== user.name) this.#forget();
+    // The log is an owner's alone.
+    if (user.role !== "owner") this.#log = null;
     this.#user = user;
     this.#show({
       gate: user.mustChange ? "choose-password" : "open",
       user: { name: user.name, role: this.#format.text.role[user.role] },
-      form: { ...this.#shown.form, busy: false, field: null, error: "" },
     });
   }
 
-  /** Signed out: nothing the last person could see stays, in memory or in the browser's storage. */
+  /** Signed out, whatever was still being asked. */
   #turnAway(): void {
+    this.#rest();
+    this.#forget();
+    this.#show({ gate: "sign-in", offline: false });
+  }
+
+  /** Nothing the last person could see stays, in memory or in the browser's storage. */
+  #forget(): void {
     this.#kept = undefined;
     void this.#keeper?.clear();
     this.#user = null;
@@ -230,7 +238,7 @@ export class AdminHost {
     this.#log = null;
     this.#query = "";
     this.#filter = "all";
-    this.#show({ gate: "sign-in", user: null, view: null, offline: false });
+    this.#show({ user: null, view: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
@@ -245,6 +253,7 @@ export class AdminHost {
     this.#rest();
     try {
       this.#admit(await work());
+      this.#show({ form: { ...this.#shown.form, busy: false } });
     } catch (error) {
       this.#formFailed(error);
       return;
@@ -273,7 +282,10 @@ export class AdminHost {
         this.#refuse(null, "");
         return this.#turnAway();
       case "bad-request":
-        return this.#refuse("password", t.wrong);
+        if (this.#shown.gate === "sign-in") return this.#refuse("password", t.wrong);
+        // The first password was already chosen, in another tab: asking who they are again opens the panel.
+        this.#refuse(null, t.server);
+        return void this.#refresh();
       default:
         return this.#refuse(null, t.server);
     }
@@ -296,6 +308,8 @@ export class AdminHost {
   }
 
   async #signOut(): Promise<void> {
+    if (this.#leaving) return;
+    this.#leaving = true;
     this.#rest();
     try {
       await this.#api.signOut();
@@ -303,9 +317,11 @@ export class AdminHost {
       // The cookie is the server's to clear: without its answer they are still signed in, and the page must say so.
       if (!(error instanceof Refusal && error.status === 401)) {
         this.#refreshFailed(error);
-        this.#timer = setTimeout(() => void this.#refresh(), POLL_MS);
+        this.#schedule();
         return;
       }
+    } finally {
+      this.#leaving = false;
     }
     this.#turnAway();
   }

@@ -206,6 +206,67 @@ describe("the door", () => {
   });
 });
 
+describe("who is signed in, when something else changes it", () => {
+  it("brings nothing back when a page is opened while signing out", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host, shown, state } = setUp(OWNER, keeper);
+    await start({ page: "rooms" });
+    let signedOut!: (response: Response) => void;
+    state.answers["POST /api/sign-out"] = () => new Promise((resolve) => (signedOut = resolve));
+    const leaving = host.handle({ type: "sign-out" });
+    const before = state.asked.length;
+    await host.handle({ type: "route", route: { page: "people" } });
+    expect(state.asked).toHaveLength(before);
+    state.user = null;
+    signedOut(new Response(null, { status: 204 }));
+    await leaving;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ gate: "sign-in", view: null });
+    expect(kept.kept).toBeNull();
+  });
+
+  it("follows a new role even when the poll before it failed", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "overview" });
+    state.down = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().offline).toBe(true);
+    state.down = false;
+    state.user = { ...OWNER, role: "moderator" };
+    state.answers["GET /api/log"] = () => json({ reason: "not-allowed" }, 403);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(shown()).toMatchObject({ offline: false, user: { role: "Moderator" }, view: { activity: null } });
+  });
+
+  it("calls a server that keeps refusing a failure, not a question to ask for ever", async () => {
+    const { start, shown, state } = setUp();
+    state.answers["GET /api/rooms"] = () => json({ reason: "not-allowed" }, 403);
+    await start();
+    expect(shown().offline).toBe(true);
+    expect(state.asked.filter((at) => at === "GET /api/rooms")).toHaveLength(2);
+  });
+
+  it("opens when the first password was chosen in another tab", async () => {
+    const { start, host, shown, state } = setUp({ ...OWNER, mustChange: true });
+    await start();
+    state.user = OWNER;
+    state.answers["POST /api/password"] = () => json({ reason: "bad-request" }, 400);
+    await host.handle({ type: "choose-password", next: "four random words", again: "four random words" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toMatchObject({ gate: "open", view: { page: "people" } });
+  });
+
+  it("drops what the last person saw when another tab signs in as someone else", async () => {
+    const { start, shown, patches, state } = setUp();
+    await start();
+    state.user = { ...OWNER, name: "mara" };
+    state.rooms = [];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(patches).toContainEqual({ user: null, view: null });
+    expect(shown()).toMatchObject({ gate: "open", user: { name: "mara" }, view: { people: { rows: [] } } });
+  });
+});
+
 describe("asking the server", () => {
   it("polls, and posts only what changed", async () => {
     const { start, patches, people, state } = setUp();
@@ -302,6 +363,21 @@ describe("what is kept for the next visit", () => {
 });
 
 describe("the pages", () => {
+  it("names the scenario in the panel's language, and one from a community pack as the host's game does", async () => {
+    const { start, shown, state } = setUp();
+    state.rooms = [
+      room({ id: "a", scenarioId: "rhino", scenario: "Rhino" }),
+      room({ id: "b", scenarioId: "pack-foe", scenario: "Pack Foe" }),
+      room({ id: "c", scenarioId: "pack-foe" }),
+      room({ id: "d", state: "lobby" }),
+    ];
+    await start({ page: "rooms" }, "es");
+    const view = shown().view;
+    const named = view?.page === "rooms" ? view.rooms.rows.map((row) => row.cells[1]!.text) : [];
+    expect(named.slice(0, 3)).toEqual(["Rino", "Pack Foe", "pack-foe"]);
+    expect(named[3]).not.toBe("Desconocido");
+  });
+
   it("counts a guest with a seat as seated, though the room calls them a watcher too", async () => {
     const { start, host, shown, people } = setUp();
     await start();

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { GameRoomLogic, sha256Hex, type RoomSocket } from "./game-room.js";
+import type { Participant } from "./room-protocol.js";
+import { MemoryStorage } from "./test-support.js";
+
+const TOKEN = "T".repeat(32);
+const BUILD = { appVersion: "1.2.3", contentVersion: "c9" };
+const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+
+class FakeSocket implements RoomSocket {
+  attachment: Participant | null = null;
+  send() {}
+  close() {}
+  getParticipant() {
+    return this.attachment;
+  }
+  setParticipant(p: Participant) {
+    this.attachment = p;
+  }
+  clearParticipant() {
+    this.attachment = null;
+  }
+}
+
+async function setUp() {
+  const storage = new MemoryStorage();
+  const room = new GameRoomLogic(storage, LIMITS, () => 1_000);
+  await room.create(await sha256Hex(TOKEN), 1_000, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
+  const socket = new FakeSocket();
+  const send = (message: object) => room.message(socket, JSON.stringify({ v: 1, ...message }));
+  await send({ ch: "room", kind: "hello", caps: ["watch"], build: BUILD, token: TOKEN, name: "Hosty" });
+  const pick = async (scenarioId: string, scenario: string) => {
+    await send({
+      ch: "room",
+      kind: "table-plan",
+      plan: { scenarioId, modularSetIds: [], difficulty: "standard" },
+    });
+    await send({ ch: "room", kind: "host-activity", step: "starting", scenario });
+  };
+  const start = (header: unknown) => send({ ch: "game", kind: "start", table: "t1", header });
+  return { room, pick, start, restarted: () => new GameRoomLogic(storage, LIMITS, () => 1_000) };
+}
+
+describe("the scenario a room's owner sees", () => {
+  it("is what the host picked, then what is being played", async () => {
+    const { room, pick, start } = await setUp();
+    expect((await room.adminView())?.scenarioId).toBeUndefined();
+    await pick("rhino", "Rhino");
+    expect(await room.adminView()).toMatchObject({ state: "lobby", scenarioId: "rhino", scenario: "Rhino" });
+    await start({ config: { scenarioId: "rhino" } });
+    expect(await room.adminView()).toMatchObject({ state: "playing", scenarioId: "rhino", scenario: "Rhino" });
+  });
+
+  it("is still known after the server restarts in the middle of a game", async () => {
+    const { pick, start, restarted } = await setUp();
+    await pick("klaw", "Klaw");
+    await start({ config: { scenarioId: "klaw" } });
+    expect(await restarted().adminView()).toMatchObject({ state: "playing", scenarioId: "klaw" });
+  });
+
+  it("is left out when the game's header names none", async () => {
+    const { room, start } = await setUp();
+    for (const header of [{}, { config: { scenarioId: 7 } }, { config: { scenarioId: "x".repeat(65) } }]) {
+      await start(header);
+      const view = await room.adminView();
+      expect(view?.state).toBe("playing");
+      expect(view).not.toHaveProperty("scenarioId");
+    }
+  });
+});

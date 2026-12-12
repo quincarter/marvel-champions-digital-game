@@ -45,7 +45,9 @@ export class McAdminShell extends LitElement {
   }
 
   /** Takes the reader to the start of a page just opened. */
-  focusMain(): void {
+  async focusMain(): Promise<void> {
+    // Asked for as the panel opens, before its first drawing.
+    await this.updateComplete;
     this.renderRoot.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
   }
 

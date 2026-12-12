@@ -103,6 +103,7 @@ import {
   POD_BURST,
   POD_PER_SECOND,
   MAX_LOG_BYTES,
+  MAX_PLAN_ID_CHARS,
   MAX_DECK_REFUSAL_CHARS,
   MAX_NAME_LENGTH,
   WATCH_LINK_NAME,
@@ -522,6 +523,15 @@ const newTable = (id: string): Table => ({
 const randomId = (): string =>
   [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+/**
+ * The scenario a table's header names, for the server's owner only (`adminView`). The header is the client's
+ * (`LiveTableHeader`) and the room uses nothing else in it, so anything unexpected is simply no scenario.
+ */
+const scenarioIdOf = (header: unknown): string | undefined => {
+  const id = (header as { config?: { scenarioId?: unknown } } | null | undefined)?.config?.scenarioId;
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_PLAN_ID_CHARS ? id : undefined;
+};
+
 const headerKey = (table: string) => `${table}:header`;
 /**
  * A table's chunk and tail rows live in one of two slots, chosen by the storage generation (odd or unset: the original
@@ -718,6 +728,8 @@ export class GameRoomLogic {
   private backlogLoad: Promise<void> | null = null;
   /** The host's current setup step (memory only, never part of the lobby revision), or null when none. */
   private activity: { step: HostActivityStep; scenario?: string } | null = null;
+  /** What the host's game called the scenario it last started, with its id: the status line is cleared at the start. */
+  private startedAs: { readonly id: string | undefined; readonly name: string } | null = null;
   /** The newest step that arrived over the limit: relayed once a token is free, so the last step is never lost. */
   private pendingActivity: { who: string; step: { step: HostActivityStep; scenario?: string } } | null = null;
   /**
@@ -2558,11 +2570,23 @@ export class GameRoomLogic {
     const meta = await this.loadMeta();
     if (!meta) return null;
     const lobby = await this.loadLobby();
+    await this.loadPlan();
     let started = false;
+    let running: string | undefined;
+    let played: string | undefined;
     for (const table of this.tables.values()) {
       // A table nobody has touched since a restart is not loaded: its stored header says whether a game began.
-      started ||= table.hasHeader || (await this.storage.get(headerKey(table.id))) !== undefined;
+      const stored = table.hasHeader ? undefined : await this.storage.get<{ h: unknown }>(headerKey(table.id));
+      if (!table.hasHeader && !stored) continue;
+      started = true;
+      const id = scenarioIdOf(table.hasHeader ? table.header : stored?.h);
+      played ??= id;
+      if (!table.ended && !meta.ended) running ??= id;
     }
+    // A game under way, else what the host has picked for the next one, else the last one played.
+    const scenarioId = running ?? this.plan?.scenarioId ?? played;
+    const startedName = this.startedAs?.id === scenarioId ? this.startedAs?.name : undefined;
+    const scenario = running === undefined ? (this.activity?.scenario ?? startedName) : startedName;
     const ended = meta.ended === true || meta.roomEndedAt !== undefined;
     return {
       ...(meta.code ? { code: meta.code } : {}),
@@ -2570,7 +2594,8 @@ export class GameRoomLogic {
       lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
       ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
       listed: lobby?.settings.listed === true,
-      ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
+      ...(scenarioId !== undefined ? { scenarioId } : {}),
+      ...(scenario ? { scenario } : {}),
       state: ended ? "ended" : started ? "playing" : "lobby",
       seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => ({
         id,
@@ -3715,6 +3740,8 @@ export class GameRoomLogic {
           this.startedSeen = true;
           this.scheduleListing();
           this.resendAsked.delete(table.id);
+          const said = (this.pendingActivity?.step ?? this.activity)?.scenario;
+          this.startedAs = said ? { id: scenarioIdOf(table.header), name: said } : null;
           // The game has started: the host's setup status line is over.
           this.setActivity(null);
           this.setPlan(null);

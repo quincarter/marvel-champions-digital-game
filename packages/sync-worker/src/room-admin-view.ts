@@ -35,7 +35,12 @@ export interface RoomAdminView {
   readonly mode?: LobbyMode;
   readonly playMode?: LobbyPlayMode;
   readonly listed: boolean;
-  /** The scenario being set up, when the host's game has said so since the server started. */
+  /** The scenario being played, else the one the host has picked: the game's own id for it. */
+  readonly scenarioId?: string;
+  /**
+   * What the host's game called it, in the host's language: the only name a community pack's scenario has here. Kept in
+   * memory, so it is gone after a restart of the server.
+   */
   readonly scenario?: string;
   readonly state: "lobby" | "playing" | "ended";
   readonly seats: readonly RoomAdminSeat[];

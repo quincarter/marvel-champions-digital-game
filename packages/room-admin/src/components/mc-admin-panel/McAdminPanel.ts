@@ -33,7 +33,12 @@ export class McAdminPanel extends LitElement {
     return html`<section aria-label=${this.heading || nothing}>
       ${
         this.heading
-          ? html`<mc-section-heading role="heading" aria-level="2" .label=${this.heading} .right=${this.note}
+          ? html`<mc-section-heading
+              role="heading"
+              aria-level="2"
+              aria-label=${this.heading}
+              .label=${this.heading}
+              .right=${this.note}
               ><slot name="end"></slot
             ></mc-section-heading>`
           : nothing

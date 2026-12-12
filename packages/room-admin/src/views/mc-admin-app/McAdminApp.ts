@@ -18,6 +18,7 @@ const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({ key, label: text.n
 export class McAdminApp extends SignalWatcher(LitElement) {
   #stop: (() => void) | null = null;
   #shownRoute: Route | null = null;
+  #shownGate = adminStore.gate.get();
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -49,9 +50,12 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     const heading = adminStore.gate.get() === "open" ? this.#headingOf(adminStore.route.get()) : "";
     document.title = [heading, name || text.signIn.title].filter(Boolean).join(" · ");
     const route = adminStore.route.get();
-    const before = this.#shownRoute;
+    const gate = adminStore.gate.get();
+    const moved = this.#shownRoute !== null && this.#shownRoute !== route;
+    const letIn = gate === "open" && (this.#shownGate === "sign-in" || this.#shownGate === "choose-password");
     this.#shownRoute = route;
-    if (!before || before === route) return;
+    this.#shownGate = gate;
+    if (!moved && !letIn) return;
     // As a loaded page would: start at its top, with the reader at its start.
     window.scrollTo(0, 0);
     this.renderRoot.querySelector<McAdminShell>("mc-admin-shell")?.focusMain();
