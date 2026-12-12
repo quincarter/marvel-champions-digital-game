@@ -12,11 +12,16 @@ export interface PageFlowMeasure {
   /** While not flowing: the scroller's scrollHeight. While flowing: the parts' natural total. */
   readonly content: number;
   readonly slack: number;
+  /** Not flowing: the description or the gallery has more than its share of the height shows, so it scrolls on its own. */
+  readonly inner: boolean;
+  /** Flowing: at this very size the sharing layout had such a part. */
+  readonly innerHere: boolean;
 }
 
-/** True when the page should flow. Not flowing: it flows once it overflows. Flowing: it stops only when the sharing layout
- * (natural height plus `slack`) would fit again, so a page never swaps back and forth. */
-export function wantsFlow({ flow, client, content, slack }: PageFlowMeasure): boolean {
+/** True when the page should flow. Not flowing: it flows once it, or a part in it, overflows. Flowing: it stops only when the
+ * sharing layout (natural height plus `slack`) would fit again and was not found to cut a part at this size, so a page never
+ * swaps back and forth. */
+export function wantsFlow({ flow, client, content, slack, inner, innerHere }: PageFlowMeasure): boolean {
   if (client <= 0) return flow;
-  return flow ? content + slack > client : content > client + 1;
+  return flow ? innerHere || content + slack > client : inner || content > client + 1;
 }
