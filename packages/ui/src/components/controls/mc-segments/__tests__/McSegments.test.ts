@@ -40,6 +40,20 @@ describe("mc-segments", () => {
     expect(few.shadowRoot!.querySelector(".strip")!.classList.contains("many")).toBe(false);
   });
 
+  it("keeps short labels on one line, and lets a strip of long labels fold in twos and wrap", async () => {
+    const strip = async (labels: string[]) => {
+      const el = document.createElement("mc-segments");
+      el.options = labels.map((label, i) => ({ stop: `s${i}`, label, selected: false, action: i }));
+      document.body.append(el);
+      await el.updateComplete;
+      return el.shadowRoot!.querySelector(".strip")!.classList;
+    };
+    const short = await strip(["Off", "5%", "10%", "20%", "30%", "40%", "100%"]);
+    expect([short.contains("short"), short.contains("long")]).toEqual([true, false]);
+    const long = await strip(["Standard", "Expert", "Heroic one", "Villain", "Nemesis", "Modular", "Campaign"]);
+    expect([long.contains("short"), long.contains("long")]).toEqual([false, true]);
+  });
+
   it("lets a cell's press bubble out with that cell's action", async () => {
     const el = document.createElement("mc-segments");
     el.options = options;
