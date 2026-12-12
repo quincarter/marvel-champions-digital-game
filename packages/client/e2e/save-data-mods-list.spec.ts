@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -12,7 +12,7 @@ import { openSaveData, SAVE_DATA } from "./save-transfer-helpers.js";
  * Issue #1424 §2: a save-data export lists the installed mods (never their bytes). Exported with a mod installed, the mod
  * uninstalled, then the file imported: the import reloads the app, whose Title opens Save data on the missing-mods step,
  * which lists the mod as in the Mod Store with Reinstall missing mods, and Reinstall brings it back through the store's
- * own install. The step comes once: not after the next reload. Desktop only: the file picker and the download are the
+ * own install. A mod only the player can add back stays on the list over a reload, until Done. Desktop only: the file picker and the download are the
  * browser's.
  */
 
@@ -100,6 +100,9 @@ test("an export lists its mods; importing it where one is missing offers to rein
   const file = JSON.parse(readFileSync(path, "utf8")) as { packs?: { id: string; version: string }[] };
   expect(file.packs?.map((pack) => pack.id)).toEqual([packId]);
   expect(file.packs?.[0]?.version).toBe(staged!.versions[packId]);
+  // The exporting device also had a mod of the player's own, which no store can bring back.
+  const own = { id: "my-own-mod", version: "1.0.0", name: "My own mod", kind: "house-rule", fromStore: false };
+  writeFileSync(path, JSON.stringify({ ...file, packs: [...file.packs!, own] }));
 
   // Uninstall it, then come back to Save data.
   await page.evaluate(async (id) => {
@@ -130,15 +133,23 @@ test("an export lists its mods; importing it where one is missing offers to rein
   await expect(mods(page)).toBeVisible({ timeout: 30_000 });
   await expect(modRow(page, packId)).toHaveAttribute("data-state", "missing");
 
-  // Reinstall brings it back through the store's install; Done closes the step onto Title.
+  // Reinstall brings it back through the store's install.
   await clickStop(page, "reinstall", SAVE_DATA);
   await expect(modRow(page, packId)).toHaveAttribute("data-state", "installed", { timeout: 60_000 });
   await expect(mods(page).locator('[data-stop="reinstall"]')).toHaveCount(0);
+  await expect(modRow(page, own.id)).toHaveAttribute("data-state", "unavailable");
+
+  // Loaded again before Done: the player's own mod is still missing, so it is still listed, and it alone.
+  await openApp(page);
+  await expect(modRow(page, own.id)).toHaveAttribute("data-state", "unavailable", { timeout: 30_000 });
+  await expect(modRow(page, packId)).toHaveCount(0);
+
+  // Done closes the step onto Title.
   await clickStop(page, "done", SAVE_DATA);
   await waitFor(async () => ((await isSceneUp(page, SAVE_DATA)) ? null : true), "Save data closed", 10_000);
   expect(await installedIds(page)).toContain(packId);
 
-  // Once: the next load of the app stays on Title.
+  // Answered: the next load of the app stays on Title.
   await openApp(page);
   await settle(page);
   expect(await isSceneUp(page, SAVE_DATA)).toBe(false);
