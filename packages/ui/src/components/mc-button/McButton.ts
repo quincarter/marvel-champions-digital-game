@@ -15,6 +15,8 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
  * @attr selected - The control's on / chosen state.
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
+ * @attr wrap - A label that wraps onto a second line, shrinking a step before it would need a third.
+ * @attr grow - With `wrap`: the button grows to as many lines as the label needs, and the label is never shrunk.
  * @attr still - No label slide when a glyph makes room (reduced motion).
  * @attr accessible-label - What a screen reader says when the label is a symbol (translated by the owner).
  * @attr disabled - Unavailable: kept in place, dimmed, presses do nothing. `reason` says why, as a tooltip.
@@ -41,6 +43,7 @@ export class McButton extends LitElement {
     display: { type: Boolean, reflect: true },
     plain: { type: Boolean, reflect: true },
     wrap: { type: Boolean, reflect: true },
+    grow: { type: Boolean, reflect: true },
     still: { type: Boolean, reflect: true },
     hug: { type: Boolean, reflect: true },
     reason: { type: String },
@@ -62,6 +65,11 @@ export class McButton extends LitElement {
   declare plain: boolean;
   /** A label that wraps onto a second line (a built game's name), shrinking a step before it would need a third. */
   declare wrap: boolean;
+  /**
+   * With `wrap`: the button's height is the owner's to leave automatic, so it grows with as many lines as the label needs
+   * and the label keeps its size (it is never shrunk to fit a height).
+   */
+  declare grow: boolean;
   /** No label slide (reduced motion). */
   declare still: boolean;
   declare hug: boolean;
@@ -92,6 +100,7 @@ export class McButton extends LitElement {
     this.display = false;
     this.plain = false;
     this.wrap = false;
+    this.grow = false;
     this.still = false;
     this.hug = false;
     this.reason = "";
@@ -173,6 +182,7 @@ export class McButton extends LitElement {
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
     const room = text ? text.clientWidth : this.clientWidth - 16;
     let size = parseFloat(style.fontSize);
+    if (this.wrap && this.grow) return;
     if (this.wrap) {
       // Two lines at most: a step smaller until the label's height fits the button.
       while (label.scrollHeight > this.clientHeight - 4 && size > floor) {
