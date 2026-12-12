@@ -108,51 +108,40 @@ describe("the pad and keyboard on a pack's page", () => {
     expect(s.text.scrollTop).toBe(0);
   });
 
-  it("move the gallery when the page fits and the focus is on a card in it", async () => {
+  it("move the page, the one scroller, when the focus is on a card in the gallery", async () => {
     const s = await setup();
-    size(s.outer, 500, 500);
-    size(s.gallery, 300, 4000);
+    size(s.outer, 300, 4000);
     s.focus("card:a");
     s.pageDown();
-    expect(s.gallery.scrollTop).toBe(180);
-    expect(s.outer.scrollTop).toBe(0);
+    expect(s.outer.scrollTop).toBe(180);
     s.stick(-60);
-    expect(s.gallery.scrollTop).toBe(120);
+    expect(s.outer.scrollTop).toBe(120);
+    expect(s.gallery.scrollTop).toBe(0);
   });
 
-  it("move the first region that can scroll when nothing is focused and the page fits", async () => {
+  it("move the page when nothing is focused, the description and the gallery not being scrollers of their own", async () => {
     const s = await setup();
-    size(s.outer, 500, 500);
+    size(s.outer, 500, 4000);
     size(s.gallery, 300, 4000);
     size(s.text, 84, 400);
     s.focus(null);
     s.pageDown();
-    expect(s.gallery.scrollTop).toBe(180);
-    // A gallery with nothing to scroll leaves it to the next one that can: the description.
-    size(s.gallery, 300, 300);
-    s.gallery.scrollTop = 0;
-    s.pageDown();
-    expect(s.text.scrollTop).toBe(180);
+    expect(s.outer.scrollTop).toBe(180);
+    expect([s.gallery.scrollTop, s.text.scrollTop]).toEqual([0, 0]);
   });
 
-  it("fall back to the page around a region that cannot move further that way", async () => {
+  it("stop at the ends of the page", async () => {
     const s = await setup();
     size(s.outer, 200, 900);
-    size(s.gallery, 150, 400);
     s.focus("card:a");
-    // The gallery is at its end going down, so the page takes it.
-    s.gallery.scrollTop = 250;
+    s.outer.scrollTop = 700;
     s.pageDown();
-    expect(s.gallery.scrollTop).toBe(250);
-    expect(s.outer.scrollTop).toBe(180);
-    // At its top going up, the same.
-    s.gallery.scrollTop = 0;
+    expect(s.outer.scrollTop).toBe(700);
+    s.pageUp();
+    expect(s.outer.scrollTop).toBe(520);
+    s.outer.scrollTop = 0;
     s.pageUp();
     expect(s.outer.scrollTop).toBe(0);
-    s.outer.scrollTop = 300;
-    s.pageUp();
-    expect(s.outer.scrollTop).toBe(120);
-    expect(s.gallery.scrollTop).toBe(0);
   });
 
   it("does nothing when no region can move", async () => {

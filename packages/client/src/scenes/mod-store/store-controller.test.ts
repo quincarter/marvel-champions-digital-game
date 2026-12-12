@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ModStoreController } from "./store-controller.js";
 
 // The catalog, the pack store and the install worker reach the network, IndexedDB and workers; nothing here uses them.
-const mocks = vi.hoisted(() => ({ loadCatalog: vi.fn(), notePackUpdates: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadCatalog: vi.fn(), notePackUpdates: vi.fn(), remove: vi.fn(async () => {}) }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: mocks.loadCatalog }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: mocks.notePackUpdates }));
 vi.mock("../../packs/install-pack.js", () => ({ installPack: vi.fn() }));
@@ -10,7 +10,8 @@ vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn() }))
 vi.mock("../../packs/active-packs.js", () => ({
   refreshActivePacks: vi.fn(async () => undefined),
   reloadActivePacks: vi.fn(async () => null),
-  sharedPackStore: () => ({ list: async () => [] }),
+  activePackStatuses: () => [],
+  sharedPackStore: () => ({ list: async () => [], remove: mocks.remove }),
 }));
 
 const catalogOf = (name: string) => ({ index: { name } as never, offline: false });
@@ -216,5 +217,62 @@ describe("ModStoreController.refuseLink", () => {
     ctl.refuseLink("https://example.org/a", onA);
     expect(ctl.refusedLink).toBeNull();
     expect(draw).toHaveBeenCalledTimes(1); // Back's own draw
+  });
+});
+
+describe("ModStoreController: removing a pack the store no longer lists", () => {
+  /** Opens the pages of `walk`, the last one's pack being `gone` (installed, not in the catalog), and presses its Remove. */
+  function removing(walk: readonly string[]) {
+    const ctl = new ModStoreController();
+    ctl.index = { schema: 2, generated: "now", packs: [] };
+    for (const id of walk) ctl.openPack(id);
+    let finish!: () => void;
+    mocks.remove.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    ctl.act({ id: "gone" } as never, { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true });
+    expect(ctl.busy()).toBe(true);
+    return {
+      ctl,
+      finish: async () => {
+        finish();
+        await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+      },
+    };
+  }
+
+  it("leaves its page for the one it was reached from, or the grid", async () => {
+    const linked = removing(["a", "gone"]);
+    const visit = linked.ctl.pageVisit;
+    await linked.finish();
+    expect(linked.ctl.packId).toBe("a");
+    expect(linked.ctl.trail).toEqual([]);
+    // A link pressed on the page that went has no page left to answer on.
+    linked.ctl.refuseLink("https://example.org/x", visit);
+    expect(linked.ctl.refusedLink).toBeNull();
+
+    const fromGrid = removing(["gone"]);
+    await fromGrid.finish();
+    expect(fromGrid.ctl.packId).toBeNull();
+  });
+
+  it("keeps the page the player has moved on to, and Back skips the removed pack", async () => {
+    const { ctl, finish } = removing(["a", "gone"]);
+    ctl.openPack("b");
+    ctl.refuseLink("https://example.org/b", ctl.pageVisit);
+    await finish();
+    expect(ctl.packId).toBe("b");
+    expect(ctl.refusedLink).toBe("https://example.org/b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+  });
+
+  it("Back still leaves a page that was reached again through the removed pack", async () => {
+    const { ctl, finish } = removing(["a", "gone"]);
+    ctl.openPack("a");
+    await finish();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
   });
 });
