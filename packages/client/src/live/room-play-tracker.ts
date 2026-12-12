@@ -67,11 +67,15 @@ export interface TrackStep {
 
 const NOTHING: TrackStep = { tracker: null, progress: null, finished: null };
 
-/** Seats of the table this device plays at (all of them outside Epic Multiplayer). */
+/**
+ * Seats of the table this device plays at (all of them outside Epic Multiplayer). One with no seat, whose seat went to the
+ * player's other device say, is at the table it follows: never at the whole room's.
+ */
 function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
-  const table = state.epic?.tables.find((t) => t.id === state.epic?.myTable);
-  if (!table) return state.seats;
-  return state.seats.filter((s) => table.seats.includes(s.id));
+  const { epic } = state;
+  if (!epic) return state.seats;
+  const table = epic.tables.find((t) => t.id === (epic.myTable ?? state.tableId));
+  return state.seats.filter((s) => table?.seats.includes(s.id));
 }
 
 const isGone = (seat: RoomSeat): boolean => seat.holder !== null && (seat.away || !seat.holderConnected);
