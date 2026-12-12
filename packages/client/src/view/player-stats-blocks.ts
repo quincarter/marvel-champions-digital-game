@@ -13,6 +13,8 @@ import type {
   StatRow,
   StatsSection,
 } from "./player-stats-model.js";
+import type { OtherIdentityFace } from "../engine/identity-face-key.js";
+import { t } from "../i18n/translate.js";
 import { STATS_POOL } from "./player-stats-model.js";
 import { heroAt, type StatsTab } from "./player-stats-tabs.js";
 
@@ -27,6 +29,8 @@ const TAB_SECTIONS: Partial<Record<StatsTab, readonly string[]>> = {
 
 export interface DashCard {
   readonly cardId: string;
+  /** The face shown, when it is not the card's own (an identity's alter ego, or an additional hero form). */
+  readonly face?: OtherIdentityFace;
   readonly value: string;
   readonly detail: string;
 }
@@ -40,7 +44,7 @@ export type DashBlock =
   | { readonly kind: "donut"; readonly id: string; readonly shares: readonly AspectShare[] }
   | { readonly kind: "aspects"; readonly id: string; readonly aspects: HeroCardsView["aspects"] }
   /**
-   * A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card>`. `more` is the whole
+   * A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card face key>`. `more` is the whole
    * list under the strip's title, for the "Show more" histogram; null when the strip already shows every card.
    */
   | {
@@ -140,7 +144,11 @@ export function dashboardBlocksOf(
   return blocks;
 }
 
-/** A heading and a strip of pictures per group; a group left empty has neither. */
+/**
+ * A heading and a strip of pictures per group. A group left empty has neither, unless it says what it is waiting for
+ * (`empty`, #1424): then its heading and that note. A list from only some of the games says so under its heading.
+ * One whose cards are all hidden ("Hide hero cards") says that instead: its numbers are not a zero.
+ */
 function groupBlocksOf(
   groups: HeroCardsView["groups"],
   shown: (cards: HeroCardsView["groups"][number]["cards"]) => readonly DashCard[],
@@ -148,9 +156,13 @@ function groupBlocksOf(
   const blocks: DashBlock[] = [];
   for (const group of groups) {
     const cards = shown(group.cards);
-    if (cards.length === 0) continue;
+    if (cards.length === 0 && group.empty === undefined) continue;
     blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
-    blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
+    if (group.coverage) blocks.push({ kind: "note", id: `${group.id}:coverage`, text: group.coverage });
+    if (cards.length > 0) blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
+    else if (group.cards.length > 0)
+      blocks.push({ kind: "note", id: `${group.id}:hidden`, text: t("stats.cards.onlyHeroCards") });
+    else blocks.push({ kind: "note", id: `${group.id}:empty`, text: group.empty! });
   }
   return blocks;
 }

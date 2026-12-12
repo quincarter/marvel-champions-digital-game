@@ -1,9 +1,12 @@
 import type { PictureSource } from "@mc/ui";
+import type { OtherIdentityFace } from "../../../engine/identity-face-key.js";
 
 /** One bar of the histogram: a card, how often it happened, and how long its bar is. */
 export interface StatsHistogramEntry {
   readonly key: string;
   readonly cardId: string;
+  /** The face shown and hovered when it is not the card's own. */
+  readonly face?: OtherIdentityFace;
   /** The card's name. */
   readonly label: string;
   /** The figure as the strip words it ("12×", "71%", "never"). */

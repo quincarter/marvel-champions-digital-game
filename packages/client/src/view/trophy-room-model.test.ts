@@ -13,9 +13,12 @@ import {
   DEFAULT_TROPHY_VIEW,
   TRACKED_LATER,
   formatTrophyNumber,
+  isTrophySearch,
   trophyHeaderOf,
   trophyRowHeightsOf,
+  trophyMatchRowsOf,
   trophyRowsOf,
+  trophySearchNoteOf,
   trophySortLabel,
   type TrophyRow,
   type TrophyView,
@@ -104,7 +107,7 @@ describe("trophyRowsOf", () => {
     });
 
     it("by points orders achievements by what they are worth, ties in the book's order", () => {
-      const rows = trophyRowsOf(statuses, { sort: "points", descending: true, expanded: all });
+      const rows = trophyRowsOf(statuses, { sort: "points", descending: true, expanded: all, hideEarned: false });
       const worth = new Map(ACHIEVEMENTS.map((a) => [a.id, a.points]));
       let last = Infinity;
       for (const row of rows) {
@@ -248,5 +251,55 @@ describe("formatting and sizing", () => {
 
   it("gives a phone taller achievement rows than a desktop", () => {
     expect(trophyRowHeightsOf(true).achievement).toBeGreaterThan(trophyRowHeightsOf(false).achievement);
+  });
+});
+
+describe("isTrophySearch", () => {
+  it("is a query with a letter or a digit in any script: punctuation alone keeps the families", () => {
+    expect(isTrophySearch("?! -")).toBe(false);
+    expect(isTrophySearch("   ")).toBe(false);
+    expect(isTrophySearch("é")).toBe(true);
+    expect(isTrophySearch("7")).toBe(true);
+  });
+});
+
+describe("trophyMatchRowsOf and trophySearchNoteOf", () => {
+  const statuses = achievementStatuses(history);
+  const ids = statuses.map((s) => s.def.id);
+
+  it("lists the ranked ids in the answer's order, and drops the earned ones when asked", () => {
+    const earned = statuses.find((s) => s.earned)!;
+    const locked = statuses.find((s) => !s.earned)!;
+    const ranked = [locked.def.id, earned.def.id];
+    expect(trophyMatchRowsOf(statuses, ranked, false).rows.map((r) => r.id)).toEqual(ranked);
+    const hidden = trophyMatchRowsOf(statuses, ranked, true);
+    expect(hidden.rows.map((r) => r.id)).toEqual([locked.def.id]);
+    expect(hidden.anyMatch).toBe(true);
+  });
+
+  it("skips an id the list no longer holds", () => {
+    const found = trophyMatchRowsOf(statuses, ["pack:gone/none", ids[0]!], false);
+    expect(found.rows.map((r) => r.id)).toEqual([ids[0]]);
+    expect(trophyMatchRowsOf(statuses, ["pack:gone/none"], false).anyMatch).toBe(false);
+  });
+
+  it("says the matches are earned and hidden, not that there are none", () => {
+    const earned = statuses.map((status) => ({ ...status, earned: true }));
+    const found = trophyMatchRowsOf(earned, [ids[0]!], true);
+    expect(found.rows).toEqual([]);
+    expect(trophySearchNoteOf(found.anyMatch, true)).toBe("Only earned achievements match, and they are hidden.");
+    expect(trophySearchNoteOf(false, true)).toBe("No achievements match that search.");
+    expect(trophySearchNoteOf(true, false)).toBe("No achievements match that search.");
+  });
+});
+
+describe("hide earned", () => {
+  it("leaves the earned achievements out of an open family, its count still whole", () => {
+    const statuses = achievementStatuses(history);
+    const hidden = trophyRowsOf(statuses, { ...ALL_OPEN, hideEarned: true });
+    expect(hidden.some((r) => r.kind === "achievement" && r.state === "earned")).toBe(false);
+    const shown = trophyRowsOf(statuses, ALL_OPEN);
+    expect(hidden.filter((r) => r.kind === "section")).toEqual(shown.filter((r) => r.kind === "section"));
+    expect(hidden.length).toBeLessThan(shown.length);
   });
 });

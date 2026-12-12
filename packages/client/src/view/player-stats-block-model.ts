@@ -7,6 +7,7 @@ import type { PictureSource, SegmentBarPart } from "@mc/ui";
 import type { StatsBlock } from "../components/player-stats/mc-stats-list/mc-stats-list.types.js";
 import type { StatsTileModel } from "../components/player-stats/mc-stats-overview/mc-stats-overview.types.js";
 import { t } from "../i18n/translate.js";
+import { cardFaceKeyOf, type OtherIdentityFace } from "../engine/identity-face-key.js";
 import { aspectStampOf } from "./aspect-stamp.js";
 import type { DashBlock } from "./player-stats-blocks.js";
 import type { LossCause, OverviewTile } from "./player-stats-model.js";
@@ -15,14 +16,14 @@ import type { LossCause, OverviewTile } from "./player-stats-model.js";
 export interface StatsBlockDeps {
   /** Whether the pool has this card (a picture and a hover are offered only for one it has). */
   readonly hasCard: (cardId: string) => boolean;
-  /** The picture a stats row or strip draws for a card, leased. */
-  readonly cardPicture: (cardId: string) => PictureSource | null;
+  /** The picture a stats row or strip draws for a card (the face named, else the card's own), leased. */
+  readonly cardPicture: (cardId: string, face?: OtherIdentityFace) => PictureSource | null;
   /** A hero's picture (its artwork, else its scan), leased. */
   readonly heroPicture: (identityId: string) => PictureSource | null;
   /** A scenario's villain picture, leased. */
   readonly villainPicture: (scenarioId: string) => PictureSource | null;
   /** A card's name, for the "Show more" histogram (the card id when absent). */
-  readonly cardName?: (cardId: string) => string;
+  readonly cardName?: (cardId: string, face?: OtherIdentityFace) => string;
   /** Whether a record's "View game" link shows (it names a game, and the screen is a screen, not an overlay). */
   readonly linkGames: boolean;
 }
@@ -188,11 +189,13 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps, moreId: string |
         kind: "cards",
         id: block.id,
         cards: block.cards.map((card) => ({
-          key: `card:${block.id}:${card.cardId}`,
+          // An identity's hero and alter ego can both be in one list: each face is its own stop.
+          key: `card:${block.id}:${cardFaceKeyOf(card)}`,
           cardId: card.cardId,
+          ...(card.face ? { face: card.face } : {}),
           value: card.value,
           detail: card.detail,
-          picture: deps.cardPicture(card.cardId),
+          picture: deps.cardPicture(card.cardId, card.face),
         })),
         more: more
           ? {
@@ -203,13 +206,14 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps, moreId: string |
               close: t("stats.more.close"),
               summary: t("stats.more.summary", { title: more.title, n: more.cards.length }),
               entries: (open ? more.cards : []).map((card) => ({
-                key: `more:${block.id}:${card.cardId}`,
+                key: `more:${block.id}:${cardFaceKeyOf(card)}`,
                 cardId: card.cardId,
-                label: deps.cardName?.(card.cardId) ?? card.cardId,
+                ...(card.face ? { face: card.face } : {}),
+                label: deps.cardName?.(card.cardId, card.face) ?? card.cardId,
                 value: card.value,
                 detail: card.detail,
                 ratio: figureOf(card.value) / largest,
-                picture: deps.cardPicture(card.cardId),
+                picture: deps.cardPicture(card.cardId, card.face),
               })),
             }
           : null,

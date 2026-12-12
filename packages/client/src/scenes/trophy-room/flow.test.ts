@@ -7,7 +7,7 @@ import { TrophyRoomFlow } from "./flow.js";
 // The page model reads the saved progress and draws through the UI kit; nothing here draws.
 vi.mock("./trophy-room-page-model.js", () => ({ allExpanded: () => false, buildTrophyRoomPage: vi.fn() }));
 vi.mock("../../platform/trophy-room-view.js", () => ({
-  trophyRoomView: () => ({ sort: "category", descending: false, expanded: new Set() }),
+  trophyRoomView: () => ({ sort: "category", descending: false, expanded: new Set(), hideEarned: false }),
   rememberTrophyRoomView: vi.fn(),
 }));
 
@@ -24,14 +24,17 @@ function setup(rows: readonly TrophyRow[] = []) {
   const focusKey = vi.fn((key: string) => (focused = key));
   let draw: (drawn: boolean) => void = () => undefined;
   const afterDraw = vi.fn(() => new Promise<boolean>((resolve) => (draw = resolve)));
+  const search = { request: vi.fn(), sync: vi.fn(), ids: null, rankedFor: null };
   const flow = new TrophyRoomFlow({
     host: { leave } as never,
     store,
+    search,
     focus: { focused: () => focused, focusKey },
     afterDraw,
   });
   return {
     flow,
+    search,
     st,
     changed,
     leave,
@@ -105,6 +108,16 @@ describe("TrophyRoomFlow", () => {
     expect(s.st.filtersOpen).toBe(true);
   });
 
+  it("R3 expands nothing while a search lists its matches; punctuation alone is no search", () => {
+    const s = setup();
+    s.flow.heard({ type: "search", text: "rhin" });
+    s.flow.expand();
+    expect(s.st.view.expanded.size).toBe(0);
+    s.flow.heard({ type: "search", text: " ?! " });
+    s.flow.expand();
+    expect(s.st.view.expanded.size).toBeGreaterThan(0);
+  });
+
   it("LB / RB jump between the family headings and Home / End reach the first and last row", () => {
     const s = setup([section("wins"), achievement("a"), section("heroes"), achievement("b")]);
     s.flow.jumpFamily(1);
@@ -122,5 +135,25 @@ describe("TrophyRoomFlow", () => {
     s.flow.focusChanged("row:a");
     s.flow.focusChanged("stats");
     expect(s.st.lastRow).toBe("row:a");
+  });
+
+  it("Hide earned flips the kept view; a new search text resets the scroll and draws once, the same text not at all", () => {
+    const s = setup();
+    s.flow.heard({ type: "hide-earned" });
+    expect(s.st.view.hideEarned).toBe(true);
+    s.changed.mockClear();
+    s.flow.heard({ type: "search", text: "rhino" });
+    expect(s.st.query).toBe("rhino");
+    expect(s.changed).toHaveBeenCalledTimes(1);
+    s.flow.heard({ type: "search", text: "rhino" });
+    expect(s.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands each new search text to the search worker once, and not the same text again", () => {
+    const s = setup();
+    s.flow.heard({ type: "search", text: "rhino" });
+    s.flow.heard({ type: "search", text: "rhino" });
+    s.flow.heard({ type: "search", text: "" });
+    expect(s.search.request.mock.calls).toEqual([["rhino"], [""]]);
   });
 });

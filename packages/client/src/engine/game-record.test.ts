@@ -17,6 +17,7 @@ import {
 import { LocalEngineHost } from "./local-host.js";
 import type { SessionConfig } from "./host.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
+import { summarizeGame } from "./game-summary.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -912,5 +913,453 @@ describe("game record: a card's failed resource use after a successful one (#129
     const seat = recordEvents(emptyRecord(), events, second.state, deps).seats[0]!;
     expect(seat.paidWith).toEqual({ [grim.id]: 1 });
     expect(seat.resources).toEqual({ physical: 0, mental: 0, energy: 0, wild: 1 });
+  });
+});
+
+/** `state` with its first player's identity showing another face, as a state after a form change has it. */
+const inForm = (
+  state: GameState,
+  to: { readonly form: "hero" | "alterEgo"; readonly heroFormIndex: number | null },
+): GameState => ({
+  ...state,
+  players: state.players.map((player, seat) =>
+    seat === 0 ? { ...player, identity: { ...player.identity, ...to } } : player,
+  ),
+});
+
+describe("game record: damage and thwart by card, and what plays saved (#1424)", () => {
+  async function table() {
+    const game = await recordedGame(RHINO_SOLO);
+    const started = game.state();
+    // In hero form; the game starts in alter-ego form.
+    const state = inForm(started, { form: "hero", heroFormIndex: 0 });
+    const player = state.players[0]!;
+    const owned = (type: string) =>
+      Object.values(state.instances).find(
+        (instance) => instance.ownerId === player.playerId && state.cardPool[instance.cardId]?.type === type,
+      )!;
+    const minion = Object.values(state.instances).find(
+      (instance) => state.cardPool[instance.cardId]?.type === "minion" && instance.ownerId === null,
+    )!;
+    const scheme = Object.values(state.instances).find(
+      (instance) => state.cardPool[instance.cardId]?.type === "main_scheme",
+    )!;
+    return {
+      state,
+      me: player.playerId,
+      hero: player.identity.instanceId,
+      heroCardId: state.instances[player.identity.instanceId]!.cardId as string,
+      villain: activeVillain(state).instanceId,
+      event: owned("event"),
+      ally: owned("ally"),
+      minion,
+      scheme,
+    };
+  }
+  const hit = (target: string, amount: number, source: string | null): GameEvent => ({
+    type: "damageDealt",
+    targetInstanceId: target as never,
+    amount,
+    sourceInstanceId: source as never,
+  });
+
+  test("damage to enemies is booked under the card that dealt it, whatever its type", async () => {
+    const t = await table();
+    const seat = recordEvents(
+      emptyRecord(),
+      [
+        hit(t.villain, 3, t.hero),
+        hit(t.villain, 4, t.event.instanceId),
+        hit(t.minion.instanceId, 2, t.ally.instanceId),
+        // Damage to a player character is no damage dealt to an enemy.
+        hit(t.hero, 5, t.villain),
+      ],
+      t.state,
+    ).seats[0]!;
+    expect(seat.damageBy).toEqual({ [t.heroCardId]: 3, [t.event.cardId]: 4, [t.ally.cardId]: 2 });
+    expect(seat.damage).toBe(9);
+  });
+
+  test("an Overkill excess comes back off the card whose hit spilled it, as off the seat's damage", async () => {
+    const t = await table();
+    const seat = recordEvents(
+      emptyRecord(),
+      [
+        hit(t.minion.instanceId, 5, t.event.instanceId),
+        { type: "overkillSpilled", fromInstanceId: t.minion.instanceId, toInstanceId: t.villain, amount: 2 },
+        hit(t.villain, 2, t.event.instanceId),
+      ],
+      t.state,
+    ).seats[0]!;
+    expect(seat.damageBy).toEqual({ [t.event.cardId]: 5 });
+    expect(seat.damage).toBe(5);
+  });
+
+  test("threat removed is booked under the card that removed it", async () => {
+    const t = await table();
+    const removed = (amount: number, source: string | null): GameEvent => ({
+      type: "threatRemoved",
+      schemeInstanceId: t.scheme.instanceId,
+      amount,
+      sourceInstanceId: source as never,
+    });
+    const seat = recordEvents(
+      emptyRecord(),
+      [removed(2, t.event.instanceId), removed(1, t.hero), removed(3, null)],
+      t.state,
+    ).seats[0]!;
+    expect(seat.thwartBy).toEqual({ [t.event.cardId]: 2, [t.heroCardId]: 1 });
+  });
+
+  test("a card it came through that no state knows falls back to the source, for damage and for threat", async () => {
+    const t = await table();
+    const viaInstanceId = "gone" as InstanceId;
+    const record = recordEvents(
+      emptyRecord(),
+      [
+        { ...hit(t.villain, 3, t.hero), viaInstanceId } as GameEvent,
+        {
+          type: "threatRemoved",
+          schemeInstanceId: t.scheme.instanceId,
+          amount: 2,
+          sourceInstanceId: t.hero,
+          viaInstanceId,
+        },
+      ],
+      t.state,
+    );
+    expect(record.seats[0]!.damageBy).toEqual({ [t.heroCardId]: 3 });
+    expect(record.seats[0]!.thwartBy).toEqual({ [t.heroCardId]: 2 });
+    expect(record.lastVillainDamage?.sourceCardId).toBe(t.heroCardId);
+  });
+
+  test("the villain's last damage names the event whose attack it was, and the hero attacking as its source", async () => {
+    const t = await table();
+    const record = recordEvents(
+      emptyRecord(),
+      [{ ...hit(t.villain, 8, t.hero), viaInstanceId: t.event.instanceId } as GameEvent],
+      t.state,
+    );
+    expect(record.lastVillainDamage).toMatchObject({ sourceInstanceId: t.hero, sourceCardId: t.event.cardId });
+    const won: GameState = { ...t.state, outcome: { result: "win", reason: "villainDefeated" } };
+    const summary = summarizeGame(won, record)!;
+    expect(summary.finalBlowCardId).toBe(t.event.cardId);
+    expect(summary.finalBlowBy).toBe(t.heroCardId);
+  });
+
+  describe("an identity's damage is kept by the face that dealt it", () => {
+    const HERO = { form: "hero", heroFormIndex: 0 } as const;
+    const ALTER_EGO = { form: "alterEgo", heroFormIndex: null } as const;
+    const change = (t: Awaited<ReturnType<typeof table>>, to: "hero" | "alterEgo"): GameEvent => ({
+      type: "formChanged",
+      playerId: t.me,
+      to,
+    });
+
+    test("an alter-ego ability's damage, a form change, then the hero's attack: two entries", async () => {
+      const t = await table();
+      const ability = recordEvents(emptyRecord(), [hit(t.villain, 1, t.hero)], inForm(t.state, ALTER_EGO));
+      const flipped = recordEvents(ability, [change(t, "hero")], inForm(t.state, HERO));
+      const attacked = recordEvents(flipped, [hit(t.villain, 2, t.hero)], inForm(t.state, HERO));
+      const both = { [`${t.heroCardId}#alterEgo`]: 1, [t.heroCardId]: 2 };
+      expect(attacked.seats[0]!.damageBy).toEqual(both);
+      expect(attacked.seats[0]!.damage).toBe(3);
+      // The final blow names a card, not a face.
+      expect(attacked.lastVillainDamage?.sourceCardId).toBe(t.heroCardId);
+
+      // The same events in one command, whose state has only the last form: the same entries.
+      const once = recordEvents(
+        emptyRecord(),
+        [hit(t.villain, 1, t.hero), change(t, "hero"), hit(t.villain, 2, t.hero)],
+        inForm(t.state, HERO),
+      );
+      expect(once.seats[0]!.damageBy).toEqual(both);
+    });
+
+    test("there and back within one command: each hit is under the face up at it, threat too", async () => {
+      const t = await table();
+      const thwarted: GameEvent = {
+        type: "threatRemoved",
+        schemeInstanceId: t.scheme.instanceId,
+        amount: 4,
+        sourceInstanceId: t.hero,
+      };
+      const seat = recordEvents(
+        emptyRecord(),
+        [hit(t.villain, 3, t.hero), change(t, "alterEgo"), hit(t.villain, 1, t.hero), thwarted, change(t, "hero")],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ [t.heroCardId]: 3, [`${t.heroCardId}#alterEgo`]: 1 });
+      expect(seat.thwartBy).toEqual({ [`${t.heroCardId}#alterEgo`]: 4 });
+    });
+
+    test("an Overkill excess comes off the face that hit, though the form changed before it spilled", async () => {
+      const t = await table();
+      const struck = recordEvents(emptyRecord(), [hit(t.minion.instanceId, 5, t.hero)], inForm(t.state, ALTER_EGO));
+      const seat = recordEvents(
+        struck,
+        [
+          change(t, "hero"),
+          { type: "overkillSpilled", fromInstanceId: t.minion.instanceId, toInstanceId: t.villain, amount: 2 },
+        ],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ [`${t.heroCardId}#alterEgo`]: 3 });
+    });
+
+    test("a foldable identity's hero forms are told apart by the faces its change names", async () => {
+      const t = await table();
+      const toForm = (from: number | null, index: number | null): GameEvent => ({
+        type: "formChanged",
+        playerId: t.me,
+        to: index === null ? "alterEgo" : "hero",
+        fromHeroFormIndex: from,
+        heroFormIndex: index,
+      });
+      const seat = recordEvents(
+        emptyRecord(),
+        [
+          hit(t.villain, 1, t.hero),
+          toForm(1, 0),
+          hit(t.villain, 2, t.hero),
+          toForm(0, null),
+          hit(t.villain, 4, t.hero),
+          toForm(null, 1),
+          hit(t.villain, 8, t.hero),
+          toForm(1, 0),
+        ],
+        inForm(t.state, HERO),
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({
+        [`${t.heroCardId}#hero1`]: 9,
+        [t.heroCardId]: 2,
+        [`${t.heroCardId}#alterEgo`]: 4,
+      });
+    });
+
+    test("a progressing identity swapped mid-command keeps its damage under the version that dealt it", async () => {
+      const t = await table();
+      const seat = recordEvents(
+        emptyRecord(),
+        [
+          hit(t.villain, 1, t.hero),
+          {
+            type: "identitySwapped",
+            playerId: t.me,
+            instanceId: t.hero,
+            fromCardId: "first-version" as never,
+            toCardId: t.heroCardId as never,
+          },
+          hit(t.villain, 2, t.hero),
+        ],
+        t.state,
+      ).seats[0]!;
+      expect(seat.damageBy).toEqual({ "first-version": 1, [t.heroCardId]: 2 });
+    });
+
+    test("the engine's own form changes: a game folded command by command equals one folded at once, as a replay may", async () => {
+      const driver = import.meta.glob("../../../cards/src/testing/qa-bench.ts");
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const qa: any = await Object.values(driver)[0]!();
+      let state: GameState = qa.rhino(1, "ant-leadership");
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+      const { playerId, identity } = state.players[0]!;
+      const villain = state.activeVillainId as InstanceId;
+      const cardId = identity.cardId as string;
+      const commands: { events: GameEvent[]; state: GameState }[] = [{ events: [], state }];
+      const changeTo = (to: unknown): void => {
+        // Each change is a new round's, as far as the once-per-round limit goes.
+        const rested = {
+          ...state,
+          players: state.players.map((p) => ({ ...p, identity: { ...p.identity, changedFormThisRound: false } })),
+        };
+        const done = qa.drive(rested, { type: "changeForm", playerId, to }, {});
+        expect(done.accepted).toBe(true);
+        expect(done.events.some((e: GameEvent) => e.type === "formChanged")).toBe(true);
+        state = done.state;
+        // A hit by the identity after the change, in the same command.
+        commands.push({ events: [...done.events, hit(villain, 1, identity.instanceId)], state });
+      };
+      changeTo({ heroForm: 1 });
+      changeTo("alterEgo");
+      changeTo({ heroForm: 0 });
+      const live = commands.reduce((record, step) => recordEvents(record, step.events, step.state), emptyRecord());
+      const atOnce = recordEvents(
+        emptyRecord(),
+        commands.flatMap((step) => step.events),
+        state,
+      );
+      const mine = (record: GameRecord) =>
+        Object.fromEntries(
+          Object.entries(record.seats[0]!.damageBy ?? {}).filter(([key]) => key.split("#")[0] === cardId),
+        );
+      expect(mine(live)).toEqual({ [`${cardId}#hero1`]: 1, [`${cardId}#alterEgo`]: 1, [cardId]: 1 });
+      expect(mine(atOnce)).toEqual(mine(live));
+    });
+  });
+
+  describe("played on real cards: an (attack) or (thwart) card is credited, not the identity using it", () => {
+    const BENCH = import.meta.glob("../../../cards/src/testing/qa-bench.ts");
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const bench = async (): Promise<any> => Object.values(BENCH)[0]!();
+    const costOf = (state: GameState, code: string): number => {
+      const card = Object.values(state.cardPool).find((entry) => (entry.id as string) === code) as any;
+      return typeof card?.cost === "number" ? card.cost : 0;
+    };
+
+    test("Swinging Web Kick (01005) books its 8 damage under 01005", async () => {
+      const qa = await bench();
+      const given = qa.conjure(qa.rhino(), "01005");
+      const villain = given.state.activeVillainId as InstanceId;
+      const done = qa.playOut(given.state, given.id, costOf(given.state, "01005"), { target: villain });
+      expect(done.accepted).toBe(true);
+      const dealt = done.events.filter((e: GameEvent) => e.type === "damageDealt" && e.targetInstanceId === villain);
+      expect(dealt).toHaveLength(1);
+      // The engine names the attacking identity as the source and the event as the card it came through.
+      expect(dealt[0].viaInstanceId).toBe(given.id);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      expect(seat.damageBy).toEqual({ "01005": 8 });
+      expect(recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).lastVillainDamage?.sourceCardId).toBe(
+        "01005",
+      );
+    });
+
+    test("For Justice! (01060) books the threat its thwart removes under 01060", async () => {
+      const qa = await bench();
+      const given = qa.conjure(qa.rhino(), "01060");
+      const scheme = given.state.mainScheme.instanceId as InstanceId;
+      const done = qa.playOut(given.state, given.id, costOf(given.state, "01060"), { target: scheme });
+      expect(done.accepted).toBe(true);
+      const removed = done.events.filter((e: GameEvent) => e.type === "threatRemoved");
+      expect(removed.length).toBeGreaterThan(0);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      const total = removed.reduce((sum: number, e: any) => sum + e.amount, 0);
+      expect(seat.thwartBy).toEqual({ "01060": total });
+    });
+
+    test("Powered Gauntlets (01038), an upgrade's (attack) ability, books its damage under 01038", async () => {
+      const qa = await bench();
+      const placed = qa.intoPlay(qa.rhino(), "01038");
+      const villain = placed.state.activeVillainId as InstanceId;
+      const done = qa.drive(
+        placed.state,
+        {
+          type: "useAbility",
+          playerId: placed.state.players[0].playerId,
+          cardInstanceId: placed.id,
+          abilityId: "01038.powered-gauntlets-action",
+          payment: [],
+        },
+        { target: villain },
+      );
+      expect(done.accepted).toBe(true);
+      const seat = recordEvents(emptyRecord(), done.events, done.state, qa.DEPS).seats[0]!;
+      expect(Object.keys(seat.damageBy ?? {})).toEqual(["01038"]);
+      expect(seat.damageBy!["01038"]).toBeGreaterThan(0);
+    });
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+  });
+
+  describe("what plays saved on their printed costs", () => {
+    const played = (
+      t: Awaited<ReturnType<typeof table>>,
+      costReduced?: number,
+      instanceId: InstanceId = t.ally.instanceId,
+    ): GameEvent => ({
+      type: "cardPlayed",
+      playerId: t.me,
+      instanceId,
+      cardId: t.ally.cardId,
+      resourcesPaid: 0,
+      paid: { physical: 0, mental: 0, energy: 0, wild: 0 },
+      ...(costReduced !== undefined ? { costReduced } : {}),
+    });
+    const printed = (t: Awaited<ReturnType<typeof table>>): number =>
+      (t.state.cardPool[t.ally.cardId] as { cost: number }).cost;
+
+    test("a reduced play saves the difference; one at its whole printed cost is a free play", async () => {
+      const t = await table();
+      const cost = printed(t);
+      expect(cost).toBeGreaterThan(1);
+      const seat = recordEvents(emptyRecord(), [played(t, 1), played(t, cost), played(t)], t.state).seats[0]!;
+      expect(seat.costSaved).toEqual({ [t.ally.cardId]: 1 + cost });
+      expect(seat.playedFree).toEqual({ [t.ally.cardId]: 1 });
+    });
+
+    test("a play abandoned for an unpaid cost takes its saving back off, in a later command", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const kept = recordEvents(emptyRecord(), [played(t, 1)], t.state);
+      const attempted = recordEvents(kept, [played(t, cost, t.event.instanceId)], t.state);
+      // The abandoned play is the second instance's; the first play's saving stays.
+      const after = recordEvents(
+        attempted,
+        [{ type: "playCostNotPaid", instanceId: t.event.instanceId, playerId: t.me }],
+        t.state,
+      );
+      expect(after.seats[0]!.costSaved).toEqual({ [t.ally.cardId]: 1 });
+      expect(after.seats[0]!.playedFree ?? {}).toEqual({});
+      expect(after.playSavings).toEqual({ [t.ally.instanceId]: { cardId: t.ally.cardId, saved: 1, free: false } });
+    });
+
+    // A failed resource ability re-prices the play after its `cardPlayed` (`playPaymentSettled`).
+    const NONE = { physical: 0, mental: 0, energy: 0, wild: 0 };
+    const settled = (t: Awaited<ReturnType<typeof table>>, costReduced?: number): GameEvent => ({
+      type: "playPaymentSettled",
+      playerId: t.me,
+      instanceId: t.ally.instanceId,
+      paid: NONE,
+      overpaid: NONE,
+      ...(costReduced !== undefined ? { costReduced } : {}),
+    });
+    const statsAfter = (t: Awaited<ReturnType<typeof table>>, ...commands: readonly GameEvent[][]) => {
+      const record = commands.reduce((all, events) => recordEvents(all, events, t.state), emptyRecord());
+      const { costSaved, playedFree, cardsPlayed } = record.seats[0]!;
+      return { costSaved, playedFree: playedFree ?? {}, cardsPlayed };
+    };
+
+    test("a saving that goes as the payment settles, in a later command, is not counted", async () => {
+      const t = await table();
+      const cost = printed(t);
+      expect(statsAfter(t, [played(t, cost)], [settled(t, 0)])).toEqual({
+        costSaved: undefined,
+        playedFree: {},
+        cardsPlayed: 1,
+      });
+    });
+
+    test("the settled saving replaces the priced one: less, the same, or more", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const id = t.ally.cardId;
+      const one = { costSaved: { [id]: 1 }, playedFree: {}, cardsPlayed: 1 };
+      const free = { costSaved: { [id]: cost }, playedFree: { [id]: 1 }, cardsPlayed: 1 };
+      expect(statsAfter(t, [played(t, cost), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t, 1), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t, cost), settled(t, cost)])).toEqual(free);
+      expect(statsAfter(t, [played(t), settled(t, cost)])).toEqual(free);
+      // An engine from before the field: the priced saving stands.
+      expect(statsAfter(t, [played(t, cost), settled(t)])).toEqual(free);
+    });
+
+    test("only the play that settled changes; abandoned afterwards, its settled saving comes back off", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const id = t.ally.cardId;
+      const first = [played(t, cost)];
+      const second = [played(t, cost), settled(t, 1)];
+      expect(statsAfter(t, first, second)).toEqual({
+        costSaved: { [id]: cost + 1 },
+        playedFree: { [id]: 1 },
+        cardsPlayed: 2,
+      });
+      const unpaid: GameEvent = { type: "playCostNotPaid", instanceId: t.ally.instanceId, playerId: t.me };
+      expect(statsAfter(t, first, second, [unpaid])).toEqual({
+        costSaved: { [id]: cost },
+        playedFree: { [id]: 1 },
+        cardsPlayed: 1,
+      });
+    });
   });
 });

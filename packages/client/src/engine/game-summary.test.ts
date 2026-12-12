@@ -249,7 +249,7 @@ describe("summarizeGame: version 7 counters (#909)", () => {
   test("a real game's summary carries the multiplayer counter groups, each folded from the record", async () => {
     const { state, record } = await passiveLoss();
     const summary = summarizeGame(state, record)!;
-    expect(summary.version).toBe(7);
+    expect(summary.version).toBeGreaterThanOrEqual(7);
     expect(record.together).toBeDefined();
     expect(summary.together).toBeDefined();
     expect(summary.feats).toBeDefined();

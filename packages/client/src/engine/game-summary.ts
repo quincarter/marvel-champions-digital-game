@@ -42,8 +42,11 @@ import { endStateOf, type EndStateCounters } from "./summary-end-state.js";
  * - 6: each seat's deck (`starterDeckId`, `deckId`, `deckName`) and the cards it drew (`drawnCards`), for the per-deck
  *   views of every seat at the table (#756).
  * - 7: the multiplayer achievements' counters (#909): `together`, `feats`, `boosts` and `endState`.
+ * - 8: each seat's damage and thwart by the card that dealt it (`damageBy`, `thwartBy`) and the resources its plays
+ *   saved on their printed costs (`costSaved`, `playedFree`), for the Cards tab (#1424). The final blow names the event or
+ *   upgrade whose "(attack)" it was, before the hero attacking with it.
  */
-export const SUMMARY_VERSION = 7;
+export const SUMMARY_VERSION = 8;
 
 /**
  * Why a game was lost, in the terms the "Read the Room" and "Respawn Pending" achievements care about. `competitive`:
@@ -154,6 +157,15 @@ export interface SeatSummary {
   /** The saved deck the seat played (`CorePlayer.deckId`) and its name then; absent for a precon or before version 6. */
   readonly deckId?: string;
   readonly deckName?: string;
+  /**
+   * `damage` and `thwart` by the card that dealt or removed it, an identity by its face (`SeatRecord.damageBy`,
+   * `cardFaceOfKey`). Absent before version 8.
+   */
+  readonly damageBy?: Readonly<Record<string, number>>;
+  readonly thwartBy?: Readonly<Record<string, number>>;
+  /** Resources saved on printed costs, and plays that cost nothing, by card id (`SeatRecord.costSaved`). Absent before version 8. */
+  readonly costSaved?: Readonly<Record<string, number>>;
+  readonly playedFree?: Readonly<Record<string, number>>;
 }
 
 /** A seat standing when the game was won. */
@@ -206,8 +218,9 @@ export interface GameSummary {
   /** Damage to the heroes and their allies by encounter cards, by card id (`GameRecord.hurtBy`). Absent before version 2. */
   readonly hurtBy?: Readonly<Record<string, number>>;
   /**
-   * At a win, the card id of the card that dealt the villain its last damage (the source `finalBlowBy` names the seat
-   * of); null when the engine named none or for any other result. Absent before version 2.
+   * At a win, the card id of the card that dealt the villain its last damage (an event or upgrade whose "(attack)" it
+   * was, before the hero attacking with it; `finalBlowBy` names the seat); null when the engine named none or for any
+   * other result. Absent before version 2.
    */
   readonly finalBlowCardId?: string | null;
   /** A competitive game's own result (`CompetitiveSummary`); absent for every cooperative game. */
@@ -286,6 +299,10 @@ function seatSummariesOf(state: GameState, record: GameRecord, players?: readonl
       allyBlocks: seat?.allyBlocks ?? {},
       allyDiedBlocking: seat?.allyDiedBlocking ?? {},
       drawnCards: seat?.drawnCards ?? {},
+      damageBy: seat?.damageBy ?? {},
+      thwartBy: seat?.thwartBy ?? {},
+      costSaved: seat?.costSaved ?? {},
+      playedFree: seat?.playedFree ?? {},
       ...deckRefOf(players?.[index]),
     };
   });

@@ -18,7 +18,7 @@ import type { PlayerStats } from "../view/player-stats-model.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { localizedNameOf } from "../view/card-names.js";
 import { SCENES } from "./keys.js";
-import type { StatsLooks } from "./player-stats-looks.js";
+import { statFaceNameOf, type StatsLooks } from "./player-stats-looks.js";
 import { cursorOf, mem, sourceSwitchSpecs, triggerSpecs } from "./player-stats-state.js";
 
 /** What Back says, by the screen it goes to. */
@@ -94,8 +94,12 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
     deps: {
       ...env.looks.deps,
       linkGames: !env.overlay,
-      cardName: (cardId) => {
-        const english = currentCardsById().get(cardId as never)?.name ?? cardId;
+      cardName: (cardId, face) => {
+        const card = currentCardsById().get(cardId as never);
+        // The name table holds whole cards: another face goes by the name printed on it.
+        const faceName = statFaceNameOf(card, face);
+        if (faceName) return faceName;
+        const english = card?.name ?? cardId;
         const lang = artLanguageNow();
         return lang === "en" ? english : (localizedNameOf(cardId, lang) ?? english);
       },

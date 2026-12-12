@@ -20,6 +20,7 @@ import {
   getInstance,
   isMinion,
   playerCardOwnerOf,
+  printedCostOf,
   type EngineDeps,
   type GameEvent,
   type GameState,
@@ -37,6 +38,7 @@ import {
 } from "./record-actor.js";
 import { boostsFold, type BoostsFoldState } from "./record-boosts.js";
 import { featsFold, type FeatsFoldState } from "./record-feats.js";
+import { identityFaceKeyOf, type IdentityForm } from "./identity-face-key.js";
 import { togetherFold, type TogetherFoldState } from "./record-together.js";
 
 /** A card with the Team-Up keyword (RRG 1.8 "Team-Up", p. 43). */
@@ -119,6 +121,24 @@ export interface SeatRecord {
    * resolved, or by that attack's damage. By card id; absent while none.
    */
   readonly allyDiedBlocking?: Readonly<Record<string, number>>;
+  /**
+   * `damage` by the card that dealt it (#1424): the card the engine named as the source, as it was at the hit, whatever
+   * its type: an event, the identity's basic attack or ability, an ally, a support, an upgrade. An identity is counted
+   * under the face that was up at the hit (`identity-face-key.ts`: the hero under its card id, the alter ego and each
+   * additional hero form under a key of their own). An Overkill excess comes back off the card whose hit spilled it, as
+   * off `damage`. Absent while none.
+   */
+  readonly damageBy?: Readonly<Record<string, number>>;
+  /** `thwart` by the card that removed the threat, as `damageBy` (#1424). Absent while none. */
+  readonly thwartBy?: Readonly<Record<string, number>>;
+  /**
+   * Resources saved on this seat's plays, by card id (#1424): each play's printed cost less what its cost took
+   * (`cardPlayed.costReduced`, or `playPaymentSettled`'s when its payment was settled after a failed resource ability),
+   * so a free play saves its whole printed cost. Absent while none.
+   */
+  readonly costSaved?: Readonly<Record<string, number>>;
+  /** Plays of a card with a printed cost above 0 that cost nothing, by card id (#1424). Absent while none. */
+  readonly playedFree?: Readonly<Record<string, number>>;
 }
 
 /** An ally declared the defender of an attack, until that attack is over (`GameRecord.allyDefending`). */
@@ -163,7 +183,11 @@ export interface DamageMark {
   readonly targetInstanceId: InstanceId;
   readonly amount: number;
   readonly sourceInstanceId: InstanceId | null;
-  /** The source's card as it was at the hit (a double-sided card can flip later in the same command). */
+  /**
+   * The card the hit is credited to, as it was then (a double-sided card can flip later in the same command): the one it
+   * came through (`damageDealt.viaInstanceId`, an event's "(attack)"), else its source, as `SeatRecord.damageBy`. Always
+   * a card id: an identity's blow names its card whichever face was up.
+   */
   readonly sourceCardId?: string;
   readonly round: number;
 }
@@ -174,7 +198,10 @@ export interface DamageMark {
  */
 export interface HitMark {
   readonly sourceInstanceId: InstanceId | null;
-  /** The source's card at the hit. */
+  /**
+   * The source's card at the hit. On an enemy, the `damageBy` key the hit is credited to: the card it came through
+   * (`damageDealt.viaInstanceId`, an event or support's "(attack)" ability) before its source, an identity by its face.
+   */
   readonly sourceCardId?: string;
   /** The hit counted in `GameRecord.hurtBy` (an encounter card's on a player character). */
   readonly hurt?: true;
@@ -268,6 +295,19 @@ export interface GameRecord {
   readonly together?: TogetherFoldState;
   readonly feats?: FeatsFoldState;
   readonly boosts?: BoostsFoldState;
+  /**
+   * What each play saved (`cardPlayed.costReduced`), by the played card's instance, until the next play of it: a payment
+   * settled at another saving (`playPaymentSettled`) replaces it, and a play abandoned for an unpaid cost
+   * (`playCostNotPaid`) takes it back off, either maybe in a later command (#1424).
+   */
+  readonly playSavings?: Readonly<Record<string, PlaySaving>>;
+}
+
+/** What one play saved on its printed cost; `free`: all of it. */
+interface PlaySaving {
+  readonly cardId: string;
+  readonly saved: number;
+  readonly free: boolean;
 }
 
 export const emptyRecord = (): GameRecord => ({
@@ -361,6 +401,18 @@ const bump = (
   [key]: (counts?.[key] ?? 0) + by,
 });
 
+/** `record` without `key`. */
+const withoutKey = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> => {
+  const { [key]: _gone, ...rest } = record;
+  return rest;
+};
+
+/** `counts` with every key at zero or below dropped; undefined once none is left. */
+const dropZero = (counts: Readonly<Record<string, number>>): Readonly<Record<string, number>> | undefined => {
+  const kept = Object.entries(counts).filter(([, n]) => n > 0);
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+};
+
 /** `counts` with one taken off `key`, the key dropped at zero. */
 const less = (
   counts: Readonly<Record<string, number>> | undefined,
@@ -370,6 +422,29 @@ const less = (
   const { [key]: count = 0, ...rest } = counts;
   return count > 1 ? { ...rest, [key]: count - 1 } : rest;
 };
+
+/** `seat` with a play's counted saving `was` taken back off (none: unchanged). */
+const withoutSaving = (seat: SeatRecord, was: PlaySaving | undefined): SeatRecord => {
+  if (!was) return seat;
+  const { costSaved, playedFree, ...rest } = seat;
+  const savedLeft = dropZero(bump(costSaved, was.cardId, -was.saved));
+  const freeLeft = was.free ? less(playedFree, was.cardId) : playedFree;
+  return {
+    ...rest,
+    ...(savedLeft ? { costSaved: savedLeft } : {}),
+    ...(freeLeft ? { playedFree: freeLeft } : {}),
+  };
+};
+
+/** `seat` with a play's saving counted (none: unchanged). */
+const withSaving = (seat: SeatRecord, saving: PlaySaving | undefined): SeatRecord =>
+  saving
+    ? {
+        ...seat,
+        costSaved: bump(seat.costSaved, saving.cardId, saving.saved),
+        ...(saving.free ? { playedFree: bump(seat.playedFree, saving.cardId) } : {}),
+      }
+    : seat;
 
 const addPool = (sum: ResourcePool | undefined, pool: ResourcePool): ResourcePool => ({
   physical: (sum?.physical ?? 0) + pool.physical,
@@ -383,6 +458,16 @@ const isAlly = (state: GameState, id: InstanceId | null): boolean => !!id && car
 /** An identity (either form) or an ally: a character on the players' side. */
 const isPlayerCharacter = (state: GameState, id: InstanceId): boolean =>
   isAlly(state, id) || state.players.some((player) => player.identity.instanceId === id);
+
+/**
+ * The form a player was in before a `formChanged`: the event names the hero faces it went between on a card with more
+ * than one; on any other card the change is from the only other face.
+ */
+function formBefore(event: Extract<GameEvent, { type: "formChanged" }>): IdentityForm {
+  const heroFormIndex =
+    event.fromHeroFormIndex !== undefined ? event.fromHeroFormIndex : event.to === "hero" ? null : 0;
+  return { form: heroFormIndex === null ? "alterEgo" : "hero", heroFormIndex };
+}
 
 /**
  * Folds one command's events onto the record. `state` is the state *after*
@@ -414,22 +499,54 @@ export function recordEvents(
   } = record;
   let schemeSwaps = record.schemeSwaps ?? [];
   let { sideSchemesSeen, sideSchemesDefeated, sideSchemesInPlay } = record;
-  let { turn, allyDefending, encounterRevealed, hurtBy, lastHits, lastPhase } = record;
+  let { turn, allyDefending, encounterRevealed, hurtBy, lastHits, lastPhase, playSavings } = record;
   let actor = record.actor ?? initActor();
   let together = record.together ?? togetherFold.init();
   let feats = record.feats ?? featsFold.init();
   let boosts = record.boosts ?? boostsFold.init();
   /**
    * Each instance's card as the events reach it: a card that flips to its other face in this command
-   * (`cardFlippedToOtherFace`) was its `from` face until then, whatever `state` (after the command) says.
+   * (`cardFlippedToOtherFace`), or a progressing identity swapped for its next version (`identitySwapped`: Ironheart),
+   * was its `from` card until then, whatever `state` (after the command) says.
    */
   const faceNow = new Map<InstanceId, CardId>();
   for (const event of events) {
     if (event.type === "cardFlippedToOtherFace" && !faceNow.has(event.instanceId)) {
       faceNow.set(event.instanceId, event.from);
     }
+    if (event.type === "identitySwapped" && !faceNow.has(event.instanceId)) {
+      faceNow.set(event.instanceId, event.fromCardId);
+    }
   }
   const cardIdAt = (id: InstanceId): string | undefined => faceNow.get(id) ?? getInstance(state, id)?.cardId;
+  /**
+   * Each player's form as the events reach it. A form change moves `player.identity.form`, never the identity's card id,
+   * and `state` has only the form after the command: a player who changes form in it was in the form their first
+   * `formChanged` left until then; one who does not is in the state's form throughout. So the answer is the same however
+   * the game's events are cut into calls (live, or a replay's).
+   */
+  const formNow = new Map<PlayerId, IdentityForm>();
+  for (const event of events) {
+    if (event.type === "formChanged" && !formNow.has(event.playerId)) formNow.set(event.playerId, formBefore(event));
+  }
+  /**
+   * The card a number is credited to: the first of `ids` whose card is known (the card it came through, then its
+   * source). `cardId` is the card; `key` its stats key, an identity's by the face up at this event.
+   */
+  const creditOf = (
+    ...ids: readonly (InstanceId | null | undefined)[]
+  ): { readonly cardId: string; readonly key: string } | undefined => {
+    for (const id of ids) {
+      const cardId = id ? cardIdAt(id) : undefined;
+      if (!id || !cardId) continue;
+      const player = state.players.find((seat) => seat.identity.instanceId === id);
+      return {
+        cardId,
+        key: player ? identityFaceKeyOf(cardId, formNow.get(player.playerId) ?? player.identity) : cardId,
+      };
+    }
+    return undefined;
+  };
   /** A side scheme is in play: a new appearance unless this one is already counted. */
   const sideScheme = (instanceId: InstanceId, cardId: CardId): void => {
     if (sideSchemesInPlay?.[instanceId] !== undefined) return;
@@ -440,6 +557,15 @@ export function recordEvents(
     if (sideSchemesInPlay?.[instanceId] === undefined) return;
     const { [instanceId]: _left, ...rest } = sideSchemesInPlay;
     sideSchemesInPlay = rest;
+  };
+
+  /** The saving of a play of `cardId`, none at 0. Free: the whole printed cost (a card printed at 0 saves nothing). */
+  const savingOf = (instanceId: InstanceId, cardId: string, saved: number): PlaySaving | undefined =>
+    saved > 0 ? { cardId, saved, free: saved >= printedCostOf(state, state.cardPool[cardId], instanceId) } : undefined;
+  /** Keeps what the latest play of `instanceId` saved, in place of what was kept for it. */
+  const keepSaving = (instanceId: InstanceId, saving: PlaySaving | undefined): void => {
+    if (saving) playSavings = { ...playSavings, [instanceId]: saving };
+    else if (playSavings?.[instanceId]) playSavings = withoutKey(playSavings, instanceId);
   };
 
   const onRound = (patch: (entry: RoundRecord) => RoundRecord): void => {
@@ -486,14 +612,18 @@ export function recordEvents(
     return mark;
   };
 
-  /** Damage to an enemy from `source` (negative: an Overkill excess taken back), on its seat, its ally and its turn. */
-  const enemyDamage = (source: InstanceId | null, amount: number): void => {
+  /**
+   * Damage to an enemy from `source` (negative: an Overkill excess taken back), on its seat, its ally and its turn.
+   * `creditKey` is what `damageBy` counts it under (`creditOf`).
+   */
+  const enemyDamage = (source: InstanceId | null, creditKey: string | undefined, amount: number): void => {
     const playerId = seatFor(state, source);
     const allyCardId = source && isAlly(state, source) ? cardIdAt(source) : undefined;
     onSeat(playerId, (seat) => ({
       ...seat,
       damage: seat.damage + amount,
       ...(allyCardId ? { allyDamage: bump(seat.allyDamage, allyCardId, amount) } : {}),
+      ...(creditKey ? { damageBy: bump(seat.damageBy, creditKey, amount) } : {}),
     }));
     if (turn && playerId === turn.playerId) turn = { ...turn, damage: turn.damage + amount };
   };
@@ -574,6 +704,15 @@ export function recordEvents(
       case "cardFlippedToOtherFace":
         faceNow.set(event.instanceId, event.to);
         break;
+      case "identitySwapped":
+        faceNow.set(event.instanceId, event.toCardId);
+        break;
+      case "formChanged":
+        formNow.set(event.playerId, {
+          form: event.to,
+          heroFormIndex: event.to === "hero" ? (event.heroFormIndex ?? 0) : null,
+        });
+        break;
       // Overkill (RRG 1.8, p. 31): the defeated enemy took the whole hit, excess included, and the excess then lands
       // again where it spills. It counts where it lands, not twice, so it comes back off the first target here.
       case "overkillSpilled": {
@@ -585,7 +724,7 @@ export function recordEvents(
         const countedFirst = isVillain(state, event.fromInstanceId) || isMinion(state, event.fromInstanceId);
         if (!countedFirst) break;
         damageToEnemies -= event.amount;
-        enemyDamage(hit?.sourceInstanceId ?? null, -event.amount);
+        enemyDamage(hit?.sourceInstanceId ?? null, hit?.sourceCardId, -event.amount);
         if (isVillain(state, event.fromInstanceId)) {
           damageToVillain -= event.amount;
           onRound((entry) => ({ ...entry, damageToVillain: entry.damageToVillain - event.amount }));
@@ -603,19 +742,20 @@ export function recordEvents(
           break;
         }
         damageToEnemies += event.amount;
-        const sourceCardId = event.sourceInstanceId ? cardIdAt(event.sourceInstanceId) : undefined;
+        // An "(attack)" event or support is credited, not the identity attacking with it (`damageSourceCard`).
+        const credit = creditOf(event.viaInstanceId, event.sourceInstanceId);
         markHit(event.targetInstanceId, {
           sourceInstanceId: event.sourceInstanceId,
-          ...(sourceCardId ? { sourceCardId } : {}),
+          ...(credit ? { sourceCardId: credit.key } : {}),
         });
-        enemyDamage(event.sourceInstanceId, event.amount);
+        enemyDamage(event.sourceInstanceId, credit?.key, event.amount);
         if (villain) {
           damageToVillain += event.amount;
           lastVillainDamage = {
             targetInstanceId: event.targetInstanceId,
             amount: event.amount,
             sourceInstanceId: event.sourceInstanceId,
-            ...(sourceCardId ? { sourceCardId } : {}),
+            ...(credit ? { sourceCardId: credit.cardId } : {}),
             round,
           };
           onRound((entry) => ({ ...entry, damageToVillain: entry.damageToVillain + event.amount }));
@@ -645,7 +785,13 @@ export function recordEvents(
       case "threatRemoved": {
         threatRemoved += event.amount;
         const playerId = seatFor(state, event.sourceInstanceId);
-        onSeat(playerId, (seat) => ({ ...seat, thwart: seat.thwart + event.amount }));
+        // A "(thwart)" event or support is credited, not the identity thwarting with it.
+        const credit = creditOf(event.viaInstanceId, event.sourceInstanceId);
+        onSeat(playerId, (seat) => ({
+          ...seat,
+          thwart: seat.thwart + event.amount,
+          ...(credit ? { thwartBy: bump(seat.thwartBy, credit.key, event.amount) } : {}),
+        }));
         if (turn && playerId === turn.playerId) turn = { ...turn, thwart: turn.thwart + event.amount };
         onRound((entry) => ({ ...entry, threatRemoved: entry.threatRemoved + event.amount }));
         break;
@@ -653,21 +799,39 @@ export function recordEvents(
       case "threatRemovalBlocked":
         if (event.reason === "crisis") onRound((entry) => ({ ...entry, crisisBlocks: entry.crisisBlocks + 1 }));
         break;
-      case "cardPlayed":
+      case "cardPlayed": {
+        const saving = savingOf(event.instanceId, event.cardId, event.costReduced ?? 0);
         onSeat(event.playerId, (seat) => ({
-          ...seat,
+          ...withSaving(seat, saving),
           cardsPlayed: seat.cardsPlayed + 1,
           alliesPlayed: (seat.alliesPlayed ?? 0) + (state.cardPool[event.cardId]?.type === "ally" ? 1 : 0),
           teamUpsPlayed: (seat.teamUpsPlayed ?? 0) + (isTeamUpCard(state.cardPool[event.cardId]) ? 1 : 0),
           plays: bump(seat.plays, event.cardId),
         }));
+        keepSaving(event.instanceId, saving);
         break;
+      }
+      // The payment was judged again after a failed resource ability (#1235): what it saved in the end replaces what its
+      // `cardPlayed` counted (#1424). An engine from before the field says nothing, and the first count stands.
+      case "playPaymentSettled": {
+        const cardId = cardIdAt(event.instanceId);
+        if (event.costReduced === undefined || !cardId) break;
+        const was = playSavings?.[event.instanceId];
+        const saving = savingOf(event.instanceId, cardId, event.costReduced);
+        onSeat(event.playerId, (seat) => withSaving(withoutSaving(seat, was), saving));
+        keepSaving(event.instanceId, saving);
+        break;
+      }
       // A play abandoned because an interrupt left its cost unpaid (#1235): the card was not played (RRG 1.8 "Initiating
       // Abilities", p. 24), so the count its `cardPlayed` (logged as the play was committed) added comes back off.
       case "playCostNotPaid": {
         const cardId = cardIdAt(event.instanceId);
         if (!cardId) break;
-        onSeat(event.playerId, ({ plays, ...seat }) => {
+        // The saving it counted comes back off too (#1424).
+        const was = playSavings?.[event.instanceId];
+        keepSaving(event.instanceId, undefined);
+        onSeat(event.playerId, (counted) => {
+          const { plays, ...seat } = withoutSaving(counted, was);
           const left = less(plays, cardId);
           return {
             ...seat,
@@ -901,5 +1065,6 @@ export function recordEvents(
     together,
     feats,
     boosts,
+    ...(playSavings && Object.keys(playSavings).length > 0 ? { playSavings } : {}),
   };
 }
