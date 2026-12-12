@@ -53,7 +53,8 @@ const defaultDeps: WatchOpenDeps = {
 
 /** What to tell the player when a live game could not be opened. */
 export function watchFailureKey(cause: unknown): MessageKey {
-  if (cause instanceof ReplayOpenError && cause.code === "missing") return "watch.link.gone";
+  if (cause instanceof ReplayOpenError && (cause.code === "missing" || cause.code === "unreachable"))
+    return "watch.link.gone";
   if (cause instanceof ReplayOpenError && cause.code === "full") return "watch.link.full";
   if (cause instanceof ReplayOpenError && cause.code === "password") return "watch.link.password";
   return replayErrorKey(cause);
@@ -83,7 +84,8 @@ export async function loadLiveWatch(
     return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
     // A server that answered says what is wrong itself; one that didn't can't be reached without the player's leave.
-    if (refused && !(cause instanceof ReplayOpenError)) return { ok: false, message: "room.problem.localNetwork" };
+    if (refused && cause instanceof ReplayOpenError && cause.code === "unreachable")
+      return { ok: false, message: "room.problem.localNetwork" };
     return { ok: false, message: watchFailureKey(cause) };
   }
 }

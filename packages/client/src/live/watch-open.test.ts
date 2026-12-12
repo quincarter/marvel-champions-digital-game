@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReplayOpenError } from "../replay/replay-core.js";
+import { ReplayOpenError, type ReplayOpenErrorCode } from "../replay/replay-core.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { loadLiveWatch, type WatchOpenDeps } from "./watch-open.js";
 
@@ -31,12 +31,17 @@ describe("loadLiveWatch", () => {
       packsPending: () => false,
       packsLoaded: async () => undefined,
     });
-    const down = () => Promise.reject(new Error("no answer"));
+    const fails = (code: ReplayOpenErrorCode) => () => Promise.reject(new ReplayOpenError(code));
+    const down = fails("unreachable");
     const refused = { ok: false, message: "room.problem.localNetwork" };
     expect(await loadLiveWatch("room12345678", deps(down, false))).toEqual(refused);
-    expect(await loadLiveWatch("room12345678", deps(down, true))).not.toEqual(refused);
-    const full = () => Promise.reject(new ReplayOpenError("full"));
-    expect(await loadLiveWatch("room12345678", deps(full, false))).toEqual({ ok: false, message: "watch.link.full" });
+    const gone = { ok: false, message: "watch.link.gone" };
+    expect(await loadLiveWatch("room12345678", deps(down, true))).toEqual(gone);
+    expect(await loadLiveWatch("room12345678", deps(fails("missing"), false))).toEqual(gone);
+    expect(await loadLiveWatch("room12345678", deps(fails("full"), false))).toEqual({
+      ok: false,
+      message: "watch.link.full",
+    });
     expect(
       (
         await loadLiveWatch(

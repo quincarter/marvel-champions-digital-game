@@ -9,7 +9,7 @@
 import { detectPlatform, type Platform } from "./platform.js";
 
 interface LocalNetworkPlugin {
-  allow(options: { host: string }): Promise<{ allowed: boolean }>;
+  allow(options: { host: string; prompt: boolean }): Promise<{ allowed: boolean }>;
 }
 
 export interface LocalNetworkDeps {
@@ -36,15 +36,19 @@ function hasPlugin(global: object): boolean {
 
 /**
  * False only when the player has refused the app their own network and `url` leads to an address on one. The server may
- * still answer, through a VPN.
+ * still answer, through a VPN. Without `prompt` the player is not asked: an unanswered question is then a refusal.
  */
-export async function allowLocalNetwork(url: string, deps: LocalNetworkDeps = defaultDeps()): Promise<boolean> {
+export async function allowLocalNetwork(
+  url: string,
+  prompt = true,
+  deps: LocalNetworkDeps = defaultDeps(),
+): Promise<boolean> {
   if (deps.platform !== "capacitor" || !hasPlugin(deps.global)) return true;
   try {
     // An IPv6 address is in brackets in a URL, and without them everywhere else.
     const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
     const { plugin } = await deps.load();
-    return (await plugin.allow({ host })).allowed;
+    return (await plugin.allow({ host, prompt })).allowed;
   } catch {
     // Not a refusal: the connection itself says what is wrong.
     return true;

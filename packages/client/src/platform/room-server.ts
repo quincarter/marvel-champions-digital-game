@@ -45,24 +45,36 @@ export function setRoomServer(address: string): boolean {
   return true;
 }
 
-/** Servers the player was asked about since the game opened: whether the app may reach them on the local network. */
-const localNetworkAnswers = new Map<string, Promise<boolean>>();
+/** Questions still up, by server, so two callers at once ask one. */
+const localNetworkAsked = new Map<string, Promise<boolean>>();
+/** Servers the player refused the app since it opened. */
+const localNetworkRefused = new Set<string>();
 
-function askLocalNetwork(url: string): Promise<boolean> {
-  const answer = allowLocalNetwork(url);
-  localNetworkAnswers.set(url, answer);
+function askLocalNetwork(url: string, prompt = true): Promise<boolean> {
+  const asked = localNetworkAsked.get(url);
+  if (asked) return asked;
+  const answer = allowLocalNetwork(url, prompt).then((allowed) => {
+    localNetworkAsked.delete(url);
+    if (allowed) localNetworkRefused.delete(url);
+    else localNetworkRefused.add(url);
+    return allowed;
+  });
+  localNetworkAsked.set(url, answer);
   return answer;
 }
 
 /**
  * Where online play is about to use `server`: gets the player's leave to reach it where Android needs it, or null when
  * there is nothing to ask (the official server). False means refused, which explains a server that then doesn't answer;
- * it may still answer, through a VPN. A refusal is kept until the player checks the address again, since Android shows its
- * question only twice.
+ * it may still answer, through a VPN.
+ *
+ * Asked each time, since the phone may have come home, where the server is a local one, or the player may have allowed it
+ * in the phone's settings. A refusal is not followed by the same question until the player checks the address again:
+ * Android shows it only twice.
  */
 export function roomServerLeave(server: string | null = roomServiceUrl()): Promise<boolean> | null {
   if (!server || server === syncServiceUrl()) return null;
-  return localNetworkAnswers.get(server) ?? askLocalNetwork(server);
+  return askLocalNetwork(server, !localNetworkRefused.has(server));
 }
 
 /** Checks an address before it is saved: the server's name and version, or why it can't be used. */
@@ -70,7 +82,7 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
-    allowed: askLocalNetwork,
+    allowed: (url) => askLocalNetwork(url),
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }

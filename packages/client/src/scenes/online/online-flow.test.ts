@@ -491,6 +491,10 @@ describe("OnlineFlow and the room server (#1456)", () => {
     flow.startJoin("ABC234");
     room.listener!({ connection: "ended", problem: "unavailable", server: THERE });
     expect(store.elsewhere).toBe("ABC234");
+    flow.startJoin("ABC234");
+    expect(store.elsewhere).toBeNull();
+    room.listener!({ connection: "ended", problem: "local-network", server: THERE });
+    expect(store.elsewhere).toBe("ABC234");
   });
 
   it("changes the server from the page without joining anything", () => {

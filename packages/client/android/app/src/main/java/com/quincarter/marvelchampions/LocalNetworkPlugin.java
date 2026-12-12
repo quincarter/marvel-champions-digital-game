@@ -38,7 +38,10 @@ public class LocalNetworkPlugin extends Plugin {
 
     static final String ALIAS = "localNetwork";
 
-    /** Resolves `allowed`: whether the game may connect to `host`, once the player has answered if they had to. */
+    /**
+     * Resolves `allowed`: whether the game may connect to `host`, once the player has answered if they had to. With `prompt`
+     * false the player is not asked, and it says how things stand.
+     */
     @PluginMethod
     public void allow(PluginCall call) {
         String host = call.getString("host");
@@ -48,8 +51,9 @@ public class LocalNetworkPlugin extends Plugin {
         }
         // A name lookup may wait on the network: not on the thread every plugin call shares.
         new Thread(() -> {
-            if (isLocal(host)) requestPermissionForAlias(ALIAS, call, "answered");
-            else answer(call, true);
+            if (!isLocal(host)) answer(call, true);
+            else if (Boolean.FALSE.equals(call.getBoolean("prompt", true))) answer(call, false);
+            else requestPermissionForAlias(ALIAS, call, "answered");
         }).start();
     }
 

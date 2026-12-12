@@ -438,7 +438,8 @@ export class OnlineFlow {
           wordsText(problemWords(state.problem ?? "unavailable")),
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
           !this.#fromRow &&
-            (state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== ""))
+            (state.problem === "not-found" ||
+              ((state.problem === "unavailable" || state.problem === "local-network") && roomServerSetting() !== ""))
             ? this.#target
             : null,
         );
