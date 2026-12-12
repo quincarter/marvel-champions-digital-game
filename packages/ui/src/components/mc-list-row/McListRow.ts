@@ -17,7 +17,8 @@ import { McListRowStyles } from "./mc-list-row.styles.js";
  *   color: a closed row dims its title and prints its detail as the red "what opens it" line, the current row inverts
  *   to ink. Decorative: the screen puts a tap area over it, or fills the `trailing` slot with a control at the right
  *   end (a Rejoin button), which takes its own presses. `--mc-badge-fill` and `--mc-badge-radius` change the badge's
- *   ground and shape (an ink square for a room's letter).
+ *   ground and shape (an ink square for a room's letter). `--mc-row-detail-wrap: normal` lets a long detail take a
+ *   second line, in a row tall enough for it.
  * - **Picture row** (`picture` and/or `lines`): 76px high, a square `mc-picture-tile`, up to three `TextLine`s and, at
  *   the right, a control in the `trailing` slot (a Pick button, 92 by 44px). A `heavy` frame marks the selected row or
  *   the one in use. With an `activate-key` a tap on the row (not on the control) raises `mc-activate`; a swipe lift

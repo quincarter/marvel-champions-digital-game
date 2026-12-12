@@ -59,7 +59,7 @@ export const McListRowStyles = css`
   .detail {
     font-size: var(--mc-small-10);
     line-height: 1.2;
-    white-space: nowrap;
+    white-space: var(--mc-row-detail-wrap, nowrap);
     overflow: hidden;
     text-overflow: ellipsis;
     opacity: 0.75;

@@ -17,6 +17,7 @@ import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js
 import { livePingText } from "../../view/connection-ping.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
+import { liveDetailOf } from "./live-detail.js";
 
 export type OnlineBusy = null | "host" | "join";
 
@@ -34,17 +35,6 @@ export interface OnlineModelInput {
   readonly live: readonly LiveRoomEntry[];
   /** The Live now socket's ping to the service (#1419), or null while it is down. */
   readonly ping?: number | null;
-}
-
-/** A public row's second line: the host, how many seats are taken, and whether the game is on. */
-export function liveDetailOf(row: LiveRow): string {
-  return [
-    row.host ?? "",
-    t("online.liveSeats", { taken: row.players ?? 0, total: row.seatsTotal ?? 0 }),
-    row.started ? t("online.liveStarted") : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" · ");
 }
 
 function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {

@@ -26,6 +26,7 @@ export const McOnlineLiveStyles = [
       height: 64px;
       --mc-badge-fill: var(--mc-fill-ink);
       --mc-badge-radius: 0;
+      --mc-row-detail-wrap: normal;
     }
     mc-chip {
       width: 98px;

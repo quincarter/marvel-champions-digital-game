@@ -1353,6 +1353,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.livePublic": "Sala de {host}",
   "online.liveStarted": "En juego",
   "online.liveSeats": "{taken}/{total} asientos",
+  "online.liveNeedsOne": "Falta 1 persona",
+  "online.liveNeeds": "Faltan {count} personas",
+  "online.liveFull": "Completa",
   "online.liveEmpty": "Aún no hay salas.",
   "online.liveEmptyBody":
     "Las salas se comparten con un código o un enlace. Crea una y envía el código, o únete a la de un amigo. Las salas que uses aparecen aquí.",

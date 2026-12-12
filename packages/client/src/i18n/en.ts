@@ -1329,6 +1329,9 @@ export const en = {
   "online.livePublic": "{host}'s room",
   "online.liveStarted": "In play",
   "online.liveSeats": "{taken}/{total} seats",
+  "online.liveNeedsOne": "Looking for 1 more",
+  "online.liveNeeds": "Looking for {count} more",
+  "online.liveFull": "Full",
   "online.liveEmpty": "No rooms yet.",
   "online.liveEmptyBody":
     "Rooms are shared by code or link. Host one and send the code, or join a friend's. Rooms you use show up here.",
