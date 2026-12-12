@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { buildPack } from "../packs/test-zip.js";
 import { IdbPackStore } from "../packs/pack-store.js";
 import { resolvePackSettingValues, savedPackSettings } from "../packs/pack-settings-store.js";
@@ -268,4 +268,23 @@ test("an export whose mod list cannot be read leaves it out, rather than say the
         : (Reflect.get(factory, key) as () => unknown).bind(factory),
   });
   expect(await exportSaveData({ ...pc, indexedDB: unreadable })).not.toHaveProperty("packs");
+});
+
+test("a restore cut off by a full storage keeps this device's settings for the next try (PR #1447 review)", async () => {
+  const file = await exportSaveData(await windowsPlayer());
+  const phone = device("android");
+  const own = JSON.stringify({ version: 1, cardSize: "small", displayMode: "windowed", resolution: "1280x720" });
+  phone.localStorage.setItem("mc-settings", own);
+  const set = vi.spyOn(phone.localStorage, "setItem").mockImplementation(() => {
+    throw new Error("QuotaExceededError");
+  });
+  await expect(importSaveData(file, phone)).rejects.toThrow("QuotaExceededError");
+  expect(phone.localStorage.getItem("mc-settings")).toBe(own);
+  set.mockRestore();
+  await importSaveData(file, phone);
+  expect(JSON.parse(phone.localStorage.getItem("mc-settings")!)).toMatchObject({
+    cardSize: "large",
+    displayMode: "windowed",
+    resolution: "1280x720",
+  });
 });

@@ -157,6 +157,19 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect([...after.outcomes.values()]).toEqual(["installed", "installed", "installed"]);
   });
 
+  test("a load of the packs that never answers does not hold the step: what it can't vouch for failed (PR #1447 review)", async () => {
+    const d = device(indexOf(entryOf("a")), {});
+    const step = (await missingModsStepOf([saved("a")], d.deps))!;
+    const done = await reinstallMissing(step, nothing, {
+      ...d.deps,
+      reload: () => new Promise(() => undefined),
+      reloadMs: 10,
+    });
+    expect(d.fetched).toEqual(["a"]);
+    expect(done).toMatchObject({ running: false });
+    expect([...done.outcomes]).toEqual([["a", "failed"]]);
+  });
+
   test("Try again keeps a needed pack that stored and loads", async () => {
     const d = device(indexOf(entryOf("b"), entryOf("a", ["b"])), {});
     d.failing.add("a");

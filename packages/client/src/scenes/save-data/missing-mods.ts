@@ -33,6 +33,26 @@ const CATALOG_TIMEOUT_MS = 8000;
 /** How long the list of installed packs may take: on iOS an IndexedDB open can stay pending for good (#871). */
 const INSTALLED_TIMEOUT_MS = 5000;
 
+/** How long a load of the installed packs may take, for the same reason; every one of them is read and checked. */
+const RELOAD_TIMEOUT_MS = 30_000;
+
+/** `reload`, answering null (nothing is known to load) when it fails or takes too long: the step waits for it. */
+function reloadWithin(ms: number, reload: ReinstallDeps["reload"]): ReinstallDeps["reload"] {
+  return async (store) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms);
+    });
+    try {
+      return await Promise.race([reload(store), late]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 /**
  * The store's fetch with a deadline: the request is aborted where the shell's fetch takes a signal, and the answer is
  * given up on either way (the phone apps' native request takes none), so a stalled network never holds the step.
@@ -55,6 +75,7 @@ export interface MissingModsDeps {
   /** How the installed packs loaded, as far as this session knows yet. */
   readonly statuses: () => readonly ActivePackStatus[];
   readonly reload: ReinstallDeps["reload"];
+  readonly reloadMs?: number;
   readonly install?: ReinstallDeps["install"];
   readonly appVersion: string;
 }
@@ -139,7 +160,8 @@ export async function reinstallMissing(
     const failed = modsToInstall(step).map((item) => [item.pack.id, "failed"] as const);
     return { ...step, running: false, progress: null, outcomes: new Map([...step.outcomes, ...failed]) };
   }
-  const statuses = (await deps.reload(deps.store)) ?? deps.statuses();
+  const reload = reloadWithin(deps.reloadMs ?? RELOAD_TIMEOUT_MS, deps.reload);
+  const statuses = (await reload(deps.store)) ?? deps.statuses();
   // Not planned again themselves, and still not to be fetched for another.
   const own = new Set(step.unavailable.filter((pack) => !pack.fromStore).map((pack) => pack.id));
   const plan = replanFailed(step, step.outcomes, (packs) =>
@@ -153,7 +175,7 @@ export async function reinstallMissing(
   );
   const result = await reinstallPacks(ordered, {
     store: deps.store,
-    reload: deps.reload,
+    reload,
     statuses,
     onProgress,
     ...(deps.install ? { install: deps.install } : {}),
