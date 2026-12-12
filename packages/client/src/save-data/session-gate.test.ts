@@ -5,7 +5,6 @@ import type { SaveMeta } from "../engine/game-storage.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
-import { IdbPackStore } from "../packs/pack-store.js";
 import { leaveRestoreFailure, takeRestoreFailure } from "./pending-mods.js";
 import { requestRestore } from "./restore-request.js";
 import { exportSaveData, importSaveData, type KeyValueStorage } from "./save-data.js";
@@ -21,7 +20,6 @@ import {
   type SessionMessage,
   type SessionTimes,
 } from "./session-gate.js";
-import { OlderTabs } from "./older-tabs.js";
 import { RESTORE_TRIES, startSession } from "./session-start.js";
 import {
   beginRestore,
@@ -52,8 +50,8 @@ class Browser {
   readonly indexedDB = new IDBFactory();
   readonly entries = new Map<string, string>();
   readonly pages = new Set<Page>();
-  /** The import looks for tabs of an older version. Off by default: the fake pages leave their connections open behind them. */
-  olderTabs = false;
+  /** Open pages of a version from before the gate; null: this browser cannot count its pages. */
+  olderTabs: number | null = 0;
   #held: Claim[] = [];
   #queue: Claim[] = [];
 
@@ -238,14 +236,12 @@ class Page {
         query: () => (this.queries++, new Promise(() => undefined)),
       },
     };
-    // As the browser has it: a page that is gone has no request left, so each page looks for itself.
-    const older = new OlderTabs(() => browser.indexedDB);
     this.gate = new SessionGate({
       locks: locks[tab.options.locks ?? "working"],
       open: () => (tab.options.channel === false ? null : this.#channel()),
       begun: () => begunRestore(this.storage) !== null,
       reload: () => this.reload(),
-      databasesFree: (ms) => (browser.olderTabs ? older.gone(ms) : Promise.resolve(true)),
+      gamePages: async () => (browser.olderTabs === null ? null : browser.pages.size + browser.olderTabs),
       times: { ...TIMES, ...tab.options.times },
     });
     const { indexedDB } = browser;
@@ -263,7 +259,6 @@ class Page {
         void (await tab.importData(file, { indexedDB, localStorage: this.storage, platform: "web" })),
       fail: (reason) => leaveRestoreFailure(reason, this.session),
       reload: () => this.reload(),
-      held: () => older.held,
       marks: this.session,
       local: this.storage,
       hungMs: tab.options.hungMs ?? 5000,
@@ -484,41 +479,56 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     expect(stagedMark(a.tab.session)).toBeNull();
   });
 
-  test("a tab of a version from before the gate: nothing is replaced while it is open, and it goes through after", async () => {
-    const browser = new Browser();
-    browser.olderTabs = true;
-    const local = storageOf(browser.entries);
-    // Leaves no connection open, as a game that was closed does.
-    await importSaveData(await fileWith("mine"), {
-      indexedDB: browser.indexedDB,
-      localStorage: local,
-      platform: "web",
+  describe("a tab of a version from before the gate, which holds no lock and hears nothing (Codex review)", () => {
+    test("refused before any tab reloads, and it goes through once that tab is closed", async () => {
+      const { browser, tabs } = await openTabs({}, {});
+      const [a] = tabs as [Page];
+      browser.olderTabs = 1;
+      const before = await savedIn(browser);
+      const held = heldImport();
+      const file = await fileWith("restored");
+      await expect(a.restore(file, held.run)).rejects.toBeInstanceOf(OtherSessionsOpen);
+      expect(tabs.map((tab) => tab.reloading)).toEqual([false, false]);
+      expect(await savedIn(browser)).toEqual(before);
+
+      browser.olderTabs = 0;
+      held.go();
+      held.finish();
+      void a.restore(file, held.run);
+      await until(() => a.current !== a && a.current.started);
+      expect(await savedIn(browser)).toEqual(RESTORED);
     });
-    // It holds no lock and hears nothing, but has the packs open, as every version has from its start on.
-    const old = new IdbPackStore({ factory: browser.indexedDB });
-    await old.list();
-    const a = new Page(browser);
-    await a.starting;
 
-    const held = heldImport();
-    const file = await fileWith("restored");
-    void a.restore(file, held.run);
-    await until(() => a.current !== a && a.current.started);
-    expect(held.begun()).toBe(false);
-    expect(takeRestoreFailure(a.tab.session)).toBe("other-tabs");
-    expect(begunRestore(local)).toBeNull();
-    // The page that looked did not open the game: its databases would have waited behind its own request.
-    expect(a.next!.started).toBe(false);
-    expect(a.next!.next).toBe(a.current);
+    test("one that only comes up during the reload: refused there, with nothing written", async () => {
+      const { browser, tabs } = await openTabs({});
+      const [a] = tabs as [Page];
+      const before = await savedIn(browser);
+      const held = heldImport();
+      void a.restore(await fileWith("restored"), held.run);
+      await until(() => a.reloading);
+      browser.olderTabs = 1;
+      await until(() => a.current !== a && a.current.started);
+      expect(held.begun()).toBe(false);
+      expect(takeRestoreFailure(a.tab.session)).toBe("other-tabs");
+      expect(begunRestore(storageOf(browser.entries))).toBeNull();
+      expect(await savedIn(browser)).toEqual(before);
+    });
 
-    await old.close();
-    held.go();
-    held.finish();
-    const again = a.current;
-    void again.restore(file, held.run);
-    await until(() => again.current !== again && again.current.started);
-    expect(takeRestoreFailure(a.tab.session)).toBeNull();
-    expect(await savedIn(browser)).toEqual(RESTORED);
+    test("one that closes while the import looks for it does not stop it, nor does a browser that cannot count", async () => {
+      const { browser, tabs } = await openTabs({});
+      const [a] = tabs as [Page];
+      browser.olderTabs = 1;
+      setTimeout(() => (browser.olderTabs = 0), 20);
+      void a.restore(await fileWith("restored"));
+      await until(() => a.current !== a && a.current.started);
+      expect(await savedIn(browser)).toEqual(RESTORED);
+
+      const b = a.current;
+      browser.olderTabs = null;
+      void b.restore(await fileWith("again"));
+      await until(() => b.current !== b && b.current.started);
+      expect(await savedIn(browser)).toEqual(whole("again"));
+    });
   });
 
   test("a tab that does not answer: refused at once, with no tab reloaded or held up", async () => {
@@ -1133,7 +1143,7 @@ describe("without Web Locks that work", () => {
         open: () => channel,
         begun: () => false,
         reload: () => undefined,
-        databasesFree: () => Promise.resolve(true),
+        gamePages: () => Promise.resolve(null),
         times: { ...TIMES, answerMs },
       });
       let found: unknown = null;
