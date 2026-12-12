@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { defendWindowsShortLine, reminderNameOf } from "./defend-windows-short.js";
+import { defendWindowsShortLine } from "./defend-windows-short.js";
 
 const names = ["Counter-Punch", "Brazen Defense", "Get Behind Me!"];
 
 describe("defendWindowsShortLine (#1424)", () => {
-  it("names the card before its text", () => {
-    expect(reminderNameOf("Counter-Punch: Response: After your hero defends")).toBe("Counter-Punch");
-  });
   it("says the count and every name where they fit", () => {
     expect(defendWindowsShortLine(names, () => true)).toBe(
       "3 cards may answer this: Counter-Punch, Brazen Defense, Get Behind Me!",

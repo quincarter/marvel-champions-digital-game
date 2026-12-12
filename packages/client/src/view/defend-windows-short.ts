@@ -1,8 +1,5 @@
 import { t } from "../i18n/translate.js";
 
-/** The card's name in a reminder line ("Counter-Punch: Response: ..." is "Counter-Punch"). */
-export const reminderNameOf = (reminder: string): string => reminder.split(": ")[0] ?? reminder;
-
 /**
  * The short form of the windows, for a card with no room for a line each: "2 cards may answer this: Counter-Punch, Brazen
  * Defense". Names that do not fit the width and lines given are replaced by "+N", so the count and the first names
