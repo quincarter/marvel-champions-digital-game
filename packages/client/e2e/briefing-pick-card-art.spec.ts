@@ -61,7 +61,8 @@ const stopRect = async (page: Page, key: string) =>
 /**
  * How many card scans the Briefing shows: loaded card-art images in the page (the Lit panel, shadow roots included) whose frame
  * takes up room on it. The frame clips its image, so a scan loaded into a frame with no height is a blank space to the player
- * while the image itself still measures full size: the frame is what is measured. The smallest one here is a pool row's, 44 x 62.
+ * while the image itself still measures full size: the frame is what is measured. The smallest one
+ * here is a side-scheme row's portrait, 45 x 64.
  */
 const cardScansDrawn = (page: Page): Promise<number> =>
   page.evaluate(() => {
@@ -155,13 +156,17 @@ test("NeXt Evolution issue #1: each side scheme shows its three cards, each open
 
 test("NeXt Evolution on a phone: the stacked rows show the same pictures and Pick still picks", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 375, height: 667 });
   await openBriefing(page, "seedNextEvolRun", "fresh");
   await expect.poll(async () => (await stopKeys(page)).filter((key) => key.startsWith("call-scheme:")).length).toBe(18);
   await inspectAndClose(page, "call-scheme:Gear Up:encounter", "OVERBURDENED");
   await scrollStopIntoView(page, "call-option:Gear Up", "CampaignBriefing");
   await clickStop(page, "call-option:Gear Up", "CampaignBriefing");
   await expect.poll(async () => await stopKeys(page), { timeout: 30_000 }).toContain("open");
+  // The chosen row: the scheme lies on its side, and still ends before the environment beside it.
+  const scheme = (await stopRect(page, "scheme-chosen:scheme"))!;
+  const environment = (await stopRect(page, "scheme-chosen:environment"))!;
+  expect(scheme.x + scheme.width).toBeLessThan(environment.x);
 });
 
 test("Age of Apocalypse: a pick whose option is a card shows the card, which opens Inspect, and the button still takes it", async ({
@@ -188,9 +193,9 @@ test("Age of Apocalypse: a pick whose option is a card shows the card, which ope
 
 for (const [where, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
-  ["a phone", { width: 390, height: 844 }],
+  ["a phone", { width: 375, height: 667 }],
 ] as const) {
-  test(`Mutant Genesis role-building on ${where}: every card in the list and the confirm step shows its picture`, async ({
+  test(`Mutant Genesis role-building on ${where}: the recommended cards, the grid and the confirm step show their pictures`, async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -199,6 +204,11 @@ for (const [where, viewport] of [
     await reachRoleBuilding(page);
     // The recommended cards and the first rows of the grid, once their scans have arrived.
     await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
+
+    // A recommended card keeps a card's shape (1 : 1.42) however tall the words beside it are.
+    const recommended = (await stopKeys(page)).find((key) => key.startsWith("rb-card:"))!;
+    const frame = (await stopRect(page, recommended))!;
+    expect(frame.height / frame.width).toBeCloseTo(1.42, 2);
 
     // Take swaps the list for the confirm step: the one chosen card, large.
     const take = (await stopKeys(page)).find((key) => key.startsWith("rb-take:"))!;

@@ -6,6 +6,7 @@ export const McBriefingSchemeStyles = css`
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    container-type: inline-size;
   }
   mc-section-heading {
     margin-bottom: 4px;
@@ -29,6 +30,7 @@ export const McBriefingSchemeStyles = css`
   }
   mc-briefing-pick-card {
     flex: 1 1 0;
+    --pick-height: 64px;
   }
   .fixed-body {
     display: flex;
@@ -39,5 +41,11 @@ export const McBriefingSchemeStyles = css`
   .sets {
     font-size: 14px;
     overflow-wrap: anywhere;
+  }
+  /* Wide: the pictures are as tall as the side-scheme pick's own wide rows (mc-briefing-scheme-pick). */
+  @container (min-width: 560px) {
+    mc-briefing-pick-card {
+      --pick-height: 76px;
+    }
   }
 `;
