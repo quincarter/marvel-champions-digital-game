@@ -476,6 +476,11 @@ export interface SeatMoveState {
    * claim code, or the host's word), and nobody told it. Null again once it holds a seat.
    */
   readonly lost: readonly string[] | null;
+  /**
+   * This device had seats, and the room has not shown on this connection what became of them: `mySeats` is empty, but
+   * that does not mean they are gone. Ends with the lobby that shows them here, with somebody else or free.
+   */
+  readonly settling: boolean;
   /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
   readonly arrived: readonly string[];
   /** A claim the player asked for has not been answered yet. */
@@ -490,6 +495,7 @@ export const NO_SEAT_MOVE: SeatMoveState = {
   code: null,
   moved: null,
   lost: null,
+  settling: false,
   arrived: [],
   claiming: false,
   problem: null,

@@ -308,6 +308,10 @@ export class RoomSession {
       say: (message) => this.#socket?.send(message) ?? false,
       claimToken: () => this.#claimToken(),
       room: () => this.#moveFacts(),
+      claimSent: (seats) => {
+        // Not shown to the room again either, so a seat of these that is here next came by the claim (`#takeClaimed`).
+        for (const seat of seats) this.#leaveToken(seat);
+      },
       publish: () => this.#publish(),
       now: deps.now ?? Date.now,
       linkBase: deps.linkBase,

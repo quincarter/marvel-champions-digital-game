@@ -30,6 +30,8 @@ export interface SeatMoverDeps {
   readonly claimToken: () => Promise<string | null>;
   /** The room as it is now, for what goes on after a wait. */
   readonly room: () => RoomFacts;
+  /** A claim for `seats` is out, which others hold: an older token kept for one is not what will have opened it. */
+  readonly claimSent: (seats: readonly string[]) => void;
   readonly publish: () => void;
   readonly now: () => number;
   readonly linkBase: string;
@@ -59,6 +61,8 @@ export class SeatMover {
   /** This device showed the room a seat key on this connection, so the room will answer it. */
   #keyed = false;
   #code: { readonly code: string; readonly until: number } | null = null;
+  /** The seats `#code` was made for. */
+  #codeSeats: readonly string[] = [];
   #codeTimer: unknown = null;
   #moved: SeatMoveState["moved"] = null;
   #problem: SeatMoveProblem | null = null;
@@ -91,7 +95,8 @@ export class SeatMover {
 
   state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
-    const code = this.#code && this.#code.until > this.#d.now() && held ? this.#code : null;
+    const settling = !held && this.#had !== null;
+    const code = this.#code && this.#code.until > this.#d.now() && (held || settling) ? this.#code : null;
     return {
       available: this.#available,
       byKey: this.#available && this.#keyed,
@@ -102,6 +107,7 @@ export class SeatMover {
           : null,
       moved: held ? null : this.#moved,
       lost: held ? null : this.#lost,
+      settling,
       arrived: this.#arrived,
       claiming: this.#wanted !== null,
       problem: this.#problem,
@@ -144,7 +150,8 @@ export class SeatMover {
   }
 
   #askCode(): void {
-    if (!this.#codeWanted || this.#codeRid !== null) return;
+    // (The room makes one for the seats it has this device in: on a new connection it may not have put it back yet.)
+    if (!this.#codeWanted || this.#codeRid !== null || this.#fresh || this.#held.length === 0) return;
     const rid = this.#nextRid++;
     if (this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-code-request", rid })) this.#codeRid = rid;
   }
@@ -215,6 +222,7 @@ export class SeatMover {
       case "seat-code": {
         this.#endCodeWait();
         this.#code = { code: message.code, until: this.#d.now() + message.ttlMs };
+        this.#codeSeats = room.mySeats;
         this.#armCodeTimer(message.ttlMs);
         this.#d.publish();
         return;
@@ -234,13 +242,14 @@ export class SeatMover {
       case "seat-moved":
         this.#moved = { seats: message.seats, ...(message.device ? { device: message.device } : {}) };
         this.#had = null;
-        this.#code = null;
-        this.#clearCodeTimer();
+        this.#dropCode();
         this.#endCodeWait();
         this.#d.publish();
         return;
       case "lobby": {
         this.#followHad(room);
+        // A seat the code was for has gone, and the code with it: it must not come back with the seat.
+        if (this.#had === null || !this.#codeSeats.every((seat) => this.#had?.seats.includes(seat))) this.#dropCode();
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
         this.#fresh = false;
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
@@ -256,7 +265,7 @@ export class SeatMover {
           // The room tells a holder of no other seat, and a later reconnect empties `mySeats` for a moment.
           this.#elsewhere = null;
           this.#askCode();
-        } else if (this.#codeWanted) this.#endCodeWait();
+        } else if (this.#codeWanted && this.#had === null) this.#endCodeWait();
         break;
       }
       default:
@@ -358,6 +367,9 @@ export class SeatMover {
     )
       return;
     this.#claimRid = rid;
+    const theirs = [...room.holders].filter(([, holder]) => holder !== room.me && !this.#had?.as.has(holder));
+    const asked = wanted.by === "continue" ? this.#refs.map((ref) => ref.seat) : theirs.map(([seat]) => seat);
+    this.#d.claimSent(asked);
   }
 
   #keepToken(wanted: WantedClaim): void {
@@ -378,10 +390,15 @@ export class SeatMover {
   #armCodeTimer(ms: number): void {
     this.#clearCodeTimer();
     this.#codeTimer = this.#d.setTimer(() => {
-      this.#codeTimer = null;
-      this.#code = null;
+      this.#dropCode();
       this.#d.publish();
     }, ms);
+  }
+
+  #dropCode(): void {
+    this.#code = null;
+    this.#codeSeats = [];
+    this.#clearCodeTimer();
   }
 
   #clearCodeTimer(): void {

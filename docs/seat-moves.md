@@ -54,7 +54,8 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 
 - **One claim wins.** Claims run in the lobby's one-at-a-time turn. `gen` on the seat counts its changes of holder and goes
   up with the claim, so a second device's claim names an old generation and is refused `claimed`. A code is removed in the
-  same write that moves the seat.
+  same write that moves the seat. The device that shows it keeps it through a reconnect, and drops it once a lobby shows
+  its seat with someone else.
 - **One device acts.** A proposal is relayed only for a seat its sender holds at that moment. From the write on, the old
   device's proposals are refused `not-seated`, and its old token opens nothing.
 - **No choice is lost.** The host holds the game. What the old device sent before the move is in the log, or is refused as
@@ -70,7 +71,7 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
   that loses a seat leaves its secret there, so it never takes the new tab's with it. Tabs claiming at the same moment
   get one claim secret between them.
 - **The old device always finds out.** Told at once when it is connected; else the first lobby on its return shows its seat
-  under someone else, and it goes over to watching and says so. (Reloaded in between, it just opens as a watcher.)
+  under someone else, and it goes over to watching and says so, from the opening hand too. (Reloaded in between, it just opens as a watcher.)
 
 ## What is refused
 

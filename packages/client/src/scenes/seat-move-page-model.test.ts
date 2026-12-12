@@ -97,7 +97,15 @@ describe("seat move sheet model", () => {
     const page = seatMovePageOf(input(moved));
     expect(page).toMatchObject({ kind: "page", sheet: "notice" });
     expect(keys(page)).toEqual(["watch"]);
+    // The room has shown who has the seat, or that nobody does, and there is nothing to say of it.
     expect(seatMovePageOf(input({ ...holder(), mySeats: [] }))).toEqual({ kind: "close" });
+  });
+
+  it("keeps a code sheet up while a reconnect has not shown the seat yet", () => {
+    const back = { ...holder({ code: code(NOW + 60_000), settling: true }), mySeats: [] };
+    const page = seatMovePageOf(input(back, { hadCode: true }));
+    expect(page).toMatchObject({ kind: "page", sheet: "code", needsCode: false });
+    expect(keys(page)).toEqual(["copy", "again", "close"]);
   });
 
   it("offers the claim for an elsewhere seat, and Close (dismissing) for a problem", () => {

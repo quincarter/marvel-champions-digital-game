@@ -1,5 +1,5 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { clickText, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test } from "./live-room-helpers.js";
@@ -64,8 +64,8 @@ const sheet = (page: Page) => page.locator("mc-seat-move-dialog");
 const endTurnShown = async (page: Page): Promise<boolean> =>
   (await visibleTexts(page)).some((t) => t.scene === "Board" && /^end turn/i.test(t.text.trim()));
 
-/** The host (Mara, s1) has ended its turn; Ava (s2) is in the middle of hers on her first device. */
-async function avasTurn(browser: Browser, baseURL: string, synced: boolean) {
+/** The hands are dealt: Mara (s1) hosts, and Ava (s2) has the seat on her first device. */
+async function dealt(browser: Browser, baseURL: string, synced: boolean) {
   const host = await device(browser, baseURL, "Mara");
   await host.page.goto("/?screen=room-play-host&name=Mara&setup=1&undo=ask");
   const code = await waitFor(
@@ -77,6 +77,12 @@ async function avasTurn(browser: Browser, baseURL: string, synced: boolean) {
   await phone.page.goto(`/?screen=room-play-guest&code=${code}&name=Ava`);
   await waitForScene(host.page, "SetupDeal", 60000);
   await waitForScene(phone.page, "SetupDeal", 60000);
+  return { host, phone, code };
+}
+
+/** The host has ended its turn; Ava is in the middle of hers on her first device. */
+async function avasTurn(browser: Browser, baseURL: string, synced: boolean) {
+  const { host, phone, code } = await dealt(browser, baseURL, synced);
   await clickText(host.page, "Keep all", { sceneKey: "SetupDeal" });
   await clickText(phone.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
   await waitForScene(phone.page, "Board", 60000);
@@ -169,6 +175,42 @@ test("a second device on the same sync identity continues the seat, and the firs
     await waitForLine(phone.page, MY_TURN, "the turn back on the first device");
     await waitForLine(pc.page, AVAS_TURN, "the second device watching again");
     await waitForLine(host.page, AVAS_TURN, "the host undisturbed");
+  } finally {
+    for (const player of [pc, phone, host]) await player.context.close();
+  }
+});
+
+test("a seat that moves during the mulligan takes the mulligan with it", async ({ browser, baseURL, room }, info) => {
+  test.skip(info.project.name !== "desktop", "three desktop contexts");
+  test.setTimeout(300_000);
+  const { host, phone, code } = await dealt(browser, baseURL!, true);
+  const pc = await device(browser, baseURL!, "Ava", true);
+  try {
+    await clickText(host.page, "Keep all", { sceneKey: "SetupDeal" });
+    await waitFor(
+      async () =>
+        (await visibleTexts(phone.page)).some((t) => t.scene === "SetupDeal" && /^keep all/i.test(t.text.trim()))
+          ? true
+          : null,
+      "Ava's mulligan on her first device",
+      45000,
+    );
+    await openJoinLink(pc.page, code);
+    await expect(sheet(pc.page)).toContainText("Continue here", { timeout: 60000 });
+    await clickStop(pc.page, "claim", "SeatMoveOverlay");
+
+    // The first device leaves the opening hand for the watch, and says where the seat went.
+    await waitForScene(phone.page, "Board", 60000);
+    await expect(sheet(phone.page)).toContainText("Take it back", { timeout: 30000 });
+    expect((await visibleTexts(phone.page)).some((t) => /^keep all/i.test(t.text.trim()))).toBe(false);
+    expect(room.sent.filter((m) => m.kind === "propose")).toHaveLength(0);
+    if (process.env["MC_SHOT"]) await phone.page.screenshot({ path: process.env["MC_SHOT"] });
+
+    // Taken back, the mulligan is hers to answer there again, and on no other device.
+    await clickStop(phone.page, "claim", "SeatMoveOverlay");
+    await waitForScene(phone.page, "ChoiceOverlay", 60000);
+    await expect(sheet(pc.page)).toContainText("Take it back", { timeout: 30000 });
+    expect(await activeScenes(pc.page)).not.toContain("ChoiceOverlay");
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }

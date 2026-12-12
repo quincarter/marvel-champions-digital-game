@@ -3,6 +3,7 @@ import { LiveRoomController } from "./live-room-controller.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
 import type { RoomSocketDeps, WebSocketLike } from "./room-socket.js";
+import { seatMovePageOf } from "../scenes/seat-move-page-model.js";
 import { seatKeyFor } from "./seat-key.js";
 import { SEAT_ANSWER_MS, SEAT_CLAIM_MS } from "./seat-mover.js";
 
@@ -119,7 +120,16 @@ function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatToke
       timer.run();
     }
   };
-  return { controller, states, timers, clock, seatStore, join, fire, last: () => states.at(-1)!.seatMove };
+  /** The socket dropped: its retry comes due, and the next one is returned. */
+  const reconnect = async () => {
+    const dropped = FakeSocket.all.at(-1)!;
+    for (const timer of timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(dropped);
+    return next;
+  };
+  return { controller, states, timers, clock, seatStore, join, fire, reconnect, last: () => states.at(-1)!.seatMove };
 }
 
 describe("the key shown to the room", () => {
@@ -376,6 +386,30 @@ describe("a claim that does not go to plan", () => {
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
     expect(await kept()).toEqual([["s1", token]]);
+  });
+
+  it("knows the seat came by the claim though an older token for it was still kept here", async () => {
+    const seatStore = new MemorySeatTokenStore();
+    const old = "o".repeat(43);
+    await seatStore.save({ roomId: "room00000002", tokens: { s1: old }, savedAt: 1_000 });
+    const t = setup({ seatStore });
+    const first = await t.join({}, "ABC234-7K4PQ2", null);
+    first.welcome();
+    expect(first.sent[0]).toMatchObject({ seatTokens: [old] });
+    // The seat has moved on: the phone holds it, and is off the air, so the old token is not known to be spent.
+    first.lobby("phone");
+    await settle();
+    const token = first.of("seat-claim")[0]!["token"];
+    first.drop();
+    const second = await t.reconnect();
+    expect(second.sent).toEqual([]);
+    second.welcome();
+    expect(second.sent[0]).toMatchObject({ seatTokens: [token] });
+    second.lobby("me");
+    await settle();
+    expect(second.of("seat-claim")).toHaveLength(0);
+    expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+    expect((await seatStore.load("room00000002"))?.tokens).toEqual({ s1: token });
   });
 
   it("says nothing false when the seat comes by a claim given up on, pressed again or not", async () => {
@@ -692,6 +726,63 @@ describe("a claim code", () => {
     t.clock.now = 301_000;
     t.fire(300_000);
     expect(t.last().code).toBeNull();
+  });
+
+  /** A device with seat s1 and a code for it on screen, whose socket then dropped and came back with a new id. */
+  const droppedWithCode = async () => {
+    const t = setup();
+    const first = await t.join();
+    first.welcome();
+    first.lobby("me");
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    first.say({ kind: "seat-code", code: "7K4PQ2", ttlMs: 300_000 });
+    const before = t.states.length;
+    first.drop();
+    const second = await t.reconnect();
+    second.welcome(CAPS, "me2");
+    return { t, second, before };
+  };
+  const codeSheet = (room: RoomState) =>
+    seatMovePageOf({
+      sheet: "code",
+      room,
+      now: 1_000,
+      synced: false,
+      official: OFFICIAL,
+      copy: "idle",
+      hadCode: true,
+    });
+
+  it("stays on its sheet through a reconnect, the same code, until the seat is here again", async () => {
+    const { t, second, before } = await droppedWithCode();
+    expect(t.states.at(-1)).toMatchObject({ mySeats: [], seatMove: { settling: true } });
+    // Someone else's change comes first: the seat is still under this device's old id.
+    second.lobby("me");
+    second.lobby("me2");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: false } });
+    const pages = t.states.slice(before).map(codeSheet);
+    expect(pages.length).toBeGreaterThan(2);
+    for (const page of pages) expect(page).toMatchObject({ sheet: "code", needsCode: false });
+    for (const state of t.states.slice(before)) expect(state.seatMove.code?.code).toBe("7K4PQ2");
+    expect(second.of("seat-code-request")).toHaveLength(0);
+  });
+
+  it("is not asked for before the new connection has the seat, and is then", async () => {
+    const { t, second } = await droppedWithCode();
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    second.lobby("me");
+    expect(second.of("seat-code-request")).toHaveLength(0);
+    second.lobby("me2");
+    expect(second.of("seat-code-request")).toHaveLength(1);
+  });
+
+  it("is spent once someone else has the seat, also when the seat comes back before it would have run out", async () => {
+    const { t, second } = await droppedWithCode();
+    second.lobby("pc");
+    expect(t.last()).toMatchObject({ code: null, settling: false, lost: ["s1"] });
+    expect(codeSheet(t.states.at(-1)!)).toMatchObject({ sheet: "notice" });
+    second.lobby("me2");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { code: null } });
   });
 });
 

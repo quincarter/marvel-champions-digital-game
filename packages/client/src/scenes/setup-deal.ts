@@ -57,7 +57,10 @@
 
 import Phaser from "phaser";
 import { t } from "../i18n/translate.js";
+import { onRoomState, type RoomState } from "../platform/room.js";
+import { activeSeat } from "../platform/seat-play.js";
 import { seatContext } from "../view/seat-context.js";
+import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { handVisibleTo } from "../view/hand-privacy.js";
 import { cardRow } from "../view/layout.js";
 import { CARD_BACKS } from "../art/art-source.js";
@@ -334,6 +337,11 @@ export class SetupDealScene extends Phaser.Scene {
     // asynchronously): the model carries each card's picture source, so it is built again, not only redrawn. Otherwise
     // the opening hand stays blank until the next game state (#738).
     const artSourcesOff = onArtChange(() => this.#onState(store.state));
+    // From the moment the scene runs, not before: it does not count as active in `create()`, so it could not leave.
+    let roomOff = (): void => undefined;
+    this.events.once(Phaser.Scenes.Events.CREATE, () => {
+      roomOff = onRoomState((room) => this.#onRoom(room));
+    });
 
     const binding = {
       blocked: () => this.#choiceOpen || this.scene.isActive(SCENES.inspect),
@@ -356,6 +364,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.#artUnsubscribe?.();
       this.#artUnsubscribe = null;
       artSourcesOff();
+      roomOff();
       this.#focusRing?.destroy();
       this.#focusRing = null;
       this.#hints.dispose();
@@ -404,6 +413,27 @@ export class SetupDealScene extends Phaser.Scene {
     return line ? t(line.key, line.params) : null;
   }
 
+  /**
+   * A guest whose seat moved to another device while the hands were dealt (#886): the board follows the room for every
+   * screen of a game (`BoardScene#followWhen`), so this one only hands over to it, and it opens the watch and says where
+   * the seat went. Whose decision the open one is can change with the seats too, with no new game state.
+   */
+  #onRoom(room: RoomState): void {
+    if (this.#handedOff) return;
+    if (activeSeat() && boardMustFollowSeat(room, "seat")) {
+      this.#handedOff = true;
+      goToScreen(this, SCENES.board);
+      return;
+    }
+    const state = appSession().store.state;
+    const choice = state.game?.pendingChoice ?? null;
+    // (A reconnect empties the seats for a moment: the open decision is not closed and opened again for that.)
+    if (choice && !room.seatMove.settling && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+  }
+
+  /** Whether the open decision was another seat's when the screen was last brought up to date. */
+  #drawnHeld = false;
+
   #onState(state: SessionState): void {
     if (!state.game || this.#handedOff) return;
 
@@ -420,6 +450,7 @@ export class SetupDealScene extends Phaser.Scene {
     );
 
     const choice = state.game.pendingChoice;
+    this.#drawnHeld = choice !== null && this.#heldChoice(choice);
     const isMulligan = choice !== null && choice.prompt.kind === "mulligan";
 
     if (isMulligan && choice.choiceId !== this.#choiceId) {
@@ -1284,7 +1315,8 @@ export class SetupDealScene extends Phaser.Scene {
   #refusal: string | null = null;
 
   async #confirm(): Promise<void> {
-    if (this.#resolving) return;
+    // (The board is on its way up: what is still on screen is no longer this device's to answer.)
+    if (this.#resolving || this.#handedOff) return;
     this.#resolving = true;
     this.#refusal = null;
     try {

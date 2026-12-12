@@ -134,9 +134,9 @@ function noticePage(input: SeatMovePageInput): SeatMovePage {
 
 /**
  * The sheet for the room now. A code sheet whose seat has moved becomes the notice, or closes when there is none; a notice
- * with nothing left to say closes.
+ * with nothing left to say closes. A reconnect is no move: the code stays up until the room has shown where the seat is.
  */
 export function seatMovePageOf(input: SeatMovePageInput): SeatMovePage {
-  if (input.sheet === "code" && canMoveSeat(input.room)) return codePage(input);
+  if (input.sheet === "code" && (canMoveSeat(input.room) || input.room.seatMove.settling)) return codePage(input);
   return noticePage(input);
 }
