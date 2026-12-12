@@ -13,6 +13,7 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
   phone: false,
   backdrop: null,
   bar: { title: "Play online", backLabel: "TITLE", backGlyph: null },
+  seat: null,
   name: { label: "Playing as Gareth", changeLabel: "Change name" },
   server: { label: "Room server: Official", changeLabel: "Change server" },
   host: { detail: "Set up a table.", label: "Host a room" },
@@ -50,6 +51,23 @@ async function mount(m: OnlinePageModel): Promise<McOnlinePage> {
 }
 
 describe("mc-online-page", () => {
+  it("draws the seat card first in the controls only when the model has a seat, and dims it while busy", async () => {
+    const none = await mount(model());
+    expect(none.shadowRoot!.querySelector("mc-online-seat")).toBeNull();
+    const seat = {
+      heading: "You have a seat in room ABC234",
+      detail: "Carry on.",
+      label: "Continue here",
+      target: "ABC234",
+    };
+    const el = await mount(model({ seat }));
+    const card = el.shadowRoot!.querySelector<HTMLElement>("mc-online-seat")!;
+    expect(card.parentElement!.firstElementChild).toBe(card);
+    expect(card.hasAttribute("disabled")).toBe(false);
+    const busy = await mount(model({ seat, busy: true }));
+    expect(busy.shadowRoot!.querySelector("mc-online-seat")!.hasAttribute("disabled")).toBe(true);
+  });
+
   it("composes the bar and the two panels, and reflects the layout", async () => {
     const el = await mount(model({ layout: "split", phone: true }));
     expect(el.getAttribute("layout")).toBe("split");

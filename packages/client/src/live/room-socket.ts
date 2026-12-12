@@ -113,6 +113,9 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "refused",
     "lobby",
     "seat-token",
+    "seat-code",
+    "seat-elsewhere",
+    "seat-moved",
     "seat-denied",
     "table-host-token",
     "host-offer",
@@ -180,6 +183,10 @@ export interface RoomSocketOptions {
   readonly device?: RoomDevice;
   /** Read at each (re)connect, so a token the room gave since the last hello is presented next time. */
   readonly seatTokens?: () => readonly string[];
+  /** This player's key for the room (`live/seat-key.ts`), or null: lets their other devices take the seat over (#886). */
+  readonly seatKey?: () => string | null;
+  /** The claim code this device is about to use, or null: lets it into a full room (#886). */
+  readonly seatCode?: () => string | null;
   /** Epic rooms: table host tokens (`table-host-token`), read at each (re)connect: they make this device its tables' host again. */
   readonly tableTokens?: () => readonly string[];
   /** Epic rooms: the tables whose logs to receive (`hello.follow`); absent means every table. */
@@ -266,6 +273,8 @@ export class RoomSocket {
     this.#socket = socket;
     this.#stopPing();
     socket.onopen = () => {
+      const seatKey = this.#options.seatKey?.() ?? null;
+      const seatCode = this.#options.seatCode?.() ?? null;
       const hello: ClientMessage = {
         v: ROOM_PROTOCOL_VERSION,
         ch: "room",
@@ -276,6 +285,8 @@ export class RoomSocket {
         ...(this.#options.device ? { device: this.#options.device } : {}),
         ...tokensOf(this.#options.seatTokens),
         ...tableTokensOf(this.#options.tableTokens),
+        ...(seatKey ? { seatKey } : {}),
+        ...(seatCode ? { seatCode } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),
         caps: this.#options.caps ?? ["watch"],
       };
@@ -528,12 +539,25 @@ export function normalizeRoomCode(text: string): string | null {
 }
 
 /** What a join names: a room code (to look up) or a room id (a link's own), null when it is neither. */
-export function parseJoinTarget(text: string): { readonly code: string } | { readonly roomId: string } | null {
+export function parseJoinTarget(
+  text: string,
+): { readonly code: string; readonly seatCode?: string } | { readonly roomId: string } | null {
   const trimmed = text.trim();
   if (ROOM_ID_PATTERN.test(trimmed)) return { roomId: trimmed };
+  // A room code with the claim code that moves a seat (#886): the separator is what tells it from a room code in parts.
+  const pair = /^([0-9A-Za-z]{6})[\s-]+([0-9A-Za-z]{6})$/.exec(trimmed);
+  if (pair) {
+    const code = normalizeRoomCode(pair[1]!);
+    const seatCode = normalizeRoomCode(pair[2]!);
+    return code && seatCode ? { code, seatCode } : null;
+  }
   const code = normalizeRoomCode(trimmed);
   return code ? { code } : null;
 }
+
+/** The text `parseJoinTarget` reads back: `ABC123`, or `ABC123-7K4PQ2` with a claim code. */
+export const joinTextOf = (target: { readonly code: string; readonly seatCode?: string }): string =>
+  target.seatCode ? `${target.code}-${target.seatCode}` : target.code;
 
 export type ResolveCodeFailure = "not-found" | "password" | "rate-limited" | "unavailable";
 

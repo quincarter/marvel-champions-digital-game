@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_SEAT_MOVE } from "../live/room-state.js";
 
 const posted: { kind: string; step?: string; scenario?: string; plan?: unknown }[] = [];
 let listener: ((state: unknown) => void) | null = null;
@@ -36,6 +37,7 @@ describe("host activity from the client", () => {
     seats: [],
     participants: [],
     chat: [],
+    seatMove: NO_SEAT_MOVE,
     ...extra,
   });
 

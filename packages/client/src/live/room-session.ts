@@ -64,7 +64,9 @@ import {
 import { GameMirror, type RoomGameSalvage } from "./room-game-mirror.js";
 import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
-import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
+import { type RoomFacts, SeatMover, type SeatClaimBy } from "./seat-mover.js";
+import { newClaimToken } from "./seat-key.js";
+import { seatTokensFresh, type SeatTokens, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
 import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -114,6 +116,8 @@ export interface RoomSessionDeps {
   readonly seatStore: SeatTokenStore;
   /** Where the organizer keeps the pod coordinator's log (Epic Multiplayer). Absent: the coordinator is not saved. */
   readonly epicStore?: EpicLogStore;
+  /** This player's key for a room (`live/seat-key.ts`); absent or null without a sync identity, or off the official server. */
+  readonly seatKey?: (roomId: string) => Promise<string | null> | null;
   readonly onState: (state: RoomState) => void;
   /** Competitive host: the room's `sealed` answer (both scenarios). Goes to this device's main thread, never into a state. */
   readonly onSealed?: (sealed: { readonly registration: unknown; readonly resistance: unknown }, rev: number) => void;
@@ -177,6 +181,10 @@ const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
 const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
+/** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
+const CLAIM_KEY = "claim:";
+/** A seat secret's save gets this long: a claim is not made without it, and the saves after it wait no longer. */
+const SEAT_SAVE_MS = 3_000;
 
 /** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
 export const FACTS_WAIT_MS = 3000;
@@ -199,6 +207,13 @@ export class RoomSession {
   #socket: RoomSocket | null = null;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
+  /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
+  #savedTokens: SeatTokens = {};
+  #saving: Promise<unknown> = Promise.resolve();
+  /** Secrets this session let go of that another tab may be using: no save takes one out of the store, under any key. */
+  readonly #letGo = new Set<string>();
+  #seatKey: string | null = null;
+  readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
   #hooks: GameHooks | null = null;
   /**
@@ -289,12 +304,48 @@ export class RoomSession {
       linkBase: deps.linkBase,
       ...(deps.now ? { now: deps.now } : {}),
     });
+    this.#mover = new SeatMover({
+      say: (message) => this.#socket?.send(message) ?? false,
+      claimToken: () => this.#claimToken(),
+      room: () => this.#moveFacts(),
+      publish: () => this.#publish(),
+      now: deps.now ?? Date.now,
+      linkBase: deps.linkBase,
+      setTimer: this.#timers.setTimer,
+      clearTimer: this.#timers.clearTimer,
+    });
     // Records of rooms never come back to would pile up: drop the ones past the room's own idle limit.
     void deps.seatStore.sweep?.((deps.now ?? Date.now)()).catch(() => {});
   }
 
   state(): RoomState {
-    return this.#model.state();
+    const state = this.#model.state();
+    return { ...state, seatMove: this.#mover.state(state) };
+  }
+
+  /** Takes the player's seats over from their other device, by its claim code or the sync identity both share. */
+  claimSeats(by: SeatClaimBy, mods: readonly LobbyMod[]): void {
+    this.#mover.claim(by, mods, this.#moveFacts());
+  }
+
+  #moveFacts(): RoomFacts {
+    const { lobby, meId, code } = this.#model;
+    return {
+      code,
+      settings: lobby?.settings ?? null,
+      mySeats: (lobby?.seats ?? []).filter((s) => meId !== null && s.holder === meId).map((s) => s.id),
+      me: meId,
+      holders: new Map((lobby?.seats ?? []).map((s) => [s.id, s.holder ?? null])),
+    };
+  }
+
+  /** Asks the room for a claim code that moves this device's seats to another one. */
+  requestSeatCode(): void {
+    this.#mover.requestCode();
+  }
+
+  dismissSeatMoveProblem(): void {
+    this.#mover.dismissProblem();
   }
 
   /** The room server this session was built on (#1395); every create, resolve, connect and resume of it uses this one. */
@@ -382,6 +433,9 @@ export class RoomSession {
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
+    const key = this.#deps.seatKey?.(result.room.roomId);
+    if (key) await this.#loadSeatKey(key);
+    if (generation !== this.#generation) return;
     this.#connect(result.room.roomId);
   }
 
@@ -397,8 +451,11 @@ export class RoomSession {
     });
   }
 
-  /** Guest: `target` is a room code (looked up) or a room id (a link's own). */
-  async startGuest(target: string): Promise<void> {
+  /** Guest: `target` is a room code (looked up) or a room id (a link's own); `move` takes the player's seats over there. */
+  async startGuest(
+    target: string,
+    move: { readonly continueSeat?: boolean; readonly mods?: readonly LobbyMod[] } = {},
+  ): Promise<void> {
     const generation = ++this.#generation;
     this.#publish();
     const baseUrl = this.#deps.syncUrl;
@@ -406,6 +463,9 @@ export class RoomSession {
     const parsed = parseJoinTarget(target);
     if (!parsed) return this.#fail("not-found");
     let roomId: string;
+    // A link with a claim code, or Continue here, asks for the seats as soon as the room's lobby is here.
+    const seatCode = "code" in parsed ? parsed.seatCode : undefined;
+    if (seatCode || move.continueSeat) this.claimSeats(seatCode ? { code: seatCode } : "continue", move.mods ?? []);
     if ("roomId" in parsed) roomId = parsed.roomId;
     else {
       const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
@@ -434,6 +494,7 @@ export class RoomSession {
     this.#socket = null;
     this.#hooks = null;
     this.#coordinator?.dispose();
+    this.#mover.dispose();
     this.unfollow();
     for (const mirror of this.#mirrors.values()) mirror.clear();
     this.#answerDecks(null);
@@ -976,7 +1037,7 @@ export class RoomSession {
    * `hello` presents it. The caller gives the table back with `hostDecline`.
    */
   forgetTableToken(slot: string): void {
-    if (delete this.#tokens[`${TABLE_KEY}${slot}`]) this.#saveTokens();
+    if (delete this.#tokens[`${TABLE_KEY}${slot}`]) void this.#saveTokens();
   }
 
   /** The offered seat will not host `slot` (`why`: a short lowercase code). The offer is closed here at once. */
@@ -1333,7 +1394,7 @@ export class RoomSession {
   #offerTimerUntil: number | null = null;
 
   #publish(): void {
-    this.#deps.onState(this.#model.state());
+    this.#deps.onState(this.state());
     this.#armOfferTimer();
   }
 
@@ -1356,6 +1417,7 @@ export class RoomSession {
   }
 
   #fail(problem: RoomProblem): void {
+    this.#mover.roomOver();
     this.#model.ended(problem);
     this.#publish();
   }
@@ -1369,24 +1431,57 @@ export class RoomSession {
   }
 
   async #loadTokens(roomId: string): Promise<void> {
+    const key = this.#deps.seatKey?.(roomId);
+    if (key) await this.#loadSeatKey(key);
     try {
-      const record = await this.#deps.seatStore.load(roomId);
+      // Asked twice: a connection that stalled is opened again, and without the record the player comes back to no seat.
+      const store = this.#deps.seatStore;
+      const record = await store.load(roomId).catch(() => store.load(roomId));
       if (!record) return;
-      if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) this.#tokens = { ...record.tokens };
-      else void this.#deps.seatStore.clear(roomId).catch(() => {});
+      // (A record too old is the sweep's to drop, in one step: another tab may just have saved to it.)
+      if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) {
+        this.#tokens = { ...record.tokens };
+        this.#savedTokens = record.tokens;
+      }
     } catch {
       // No stored seats: the player asks again.
     }
   }
 
-  #saveTokens(): void {
+  /** Whether they are saved. Never rejects: what could not be is still in memory. */
+  #saveTokens(): Promise<boolean> {
     const roomId = this.#model.roomId;
-    if (!roomId) return;
-    const store = this.#deps.seatStore;
-    if (Object.keys(this.#tokens).length === 0) void store.clear(roomId).catch(() => {});
-    else {
-      void store.save({ roomId, tokens: { ...this.#tokens }, savedAt: (this.#deps.now ?? Date.now)() }).catch(() => {});
-    }
+    if (!roomId) return Promise.resolve(false);
+    const save = async () => {
+      // As they are by its turn: a token let go meanwhile is not put back over the one another tab has saved.
+      const tokens = { ...this.#tokens };
+      const savedAt = (this.#deps.now ?? Date.now)();
+      const had = Object.fromEntries(
+        Object.entries(this.#savedTokens).filter(([key, token]) => key in tokens || !this.#letGo.has(token)),
+      );
+      const stored = this.#deps.seatStore.save({ roomId, tokens, savedAt }, had);
+      if (!(await this.#inTime(stored.then(() => true)))) return false;
+      this.#savedTokens = tokens;
+      return true;
+    };
+    // Tried twice: nothing else may come to be saved, and a page that slept through the first try gave it up on waking.
+    const saved = this.#saving.then(async () => (await save()) || (await save()));
+    this.#saving = saved;
+    return saved;
+  }
+
+  /**
+   * What the seat store answers, or null when it fails (full, blocked) or takes too long: a write that never ends must
+   * not hold up the next. One that ends late after all still comes before the next in the store, which then makes its
+   * changes again, as none of these counted as saved.
+   */
+  async #inTime<T>(stored: Promise<T>): Promise<T | null> {
+    const { setTimer, clearTimer } = this.#timers;
+    let timer: unknown;
+    const late = new Promise<null>((resolve) => (timer = setTimer(() => resolve(null), SEAT_SAVE_MS)));
+    const answer = await Promise.race([stored.catch(() => null), late]);
+    clearTimer(timer);
+    return answer;
   }
 
   #connect(roomId: string): void {
@@ -1404,6 +1499,11 @@ export class RoomSession {
         Object.entries(this.#tokens)
           .filter(([key]) => !key.startsWith(TABLE_KEY))
           .map(([, token]) => token),
+      seatKey: () => {
+        this.#mover.connecting(this.#seatKey !== null);
+        return this.#seatKey;
+      },
+      seatCode: () => this.#mover.helloCode(),
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
@@ -1440,6 +1540,7 @@ export class RoomSession {
       const game = this.#mirrorOf(this.#model.view).salvage();
       if (game) this.#deps.onSalvage?.(game);
     }
+    this.#mover.roomOver();
     this.#model.ended(problem);
     this.#answerDecks(null);
     this.#socket?.close();
@@ -1686,7 +1787,7 @@ export class RoomSession {
     ) {
       // Table host tokens the room no longer honours: this device hosts no table any more.
       for (const key of Object.keys(this.#tokens)) if (key.startsWith(TABLE_KEY)) delete this.#tokens[key];
-      this.#saveTokens();
+      void this.#saveTokens();
       const hooks = this.#hooks;
       this.#hooks = null;
       hooks?.onEnded("gone");
@@ -1705,7 +1806,7 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "table-host-token") {
       // Private to this device: kept and presented as `hello.tableTokens`, never shown. It makes this device a host.
       this.#tokens[`${TABLE_KEY}${message.table}`] = message.token;
-      this.#saveTokens();
+      void this.#saveTokens();
       return;
     }
     if (message.ch === "room" && message.kind === "host-token") {
@@ -1723,7 +1824,7 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "seat-token") {
       // Private to this device: kept and presented on the next hello, never shown.
       this.#tokens[message.seat] = message.token;
-      this.#saveTokens();
+      void this.#saveTokens();
       return;
     }
     if (message.ch === "room" && message.kind === "seat-decks") {
@@ -1744,6 +1845,11 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "fact-request") {
       void this.#answerFacts(message.req);
       return;
+    }
+    if (this.#mover.takeRefusal(message)) return;
+    if (message.ch === "room" && message.kind === "seat-moved") {
+      // Spent, unless another tab of this browser took the seats with the claim secret this one had.
+      for (const seat of message.seats) this.#leaveToken(seat);
     }
     if (message.ch === "room" && message.kind === "refused" && this.role === "guest")
       this.#deps.onRefused?.(message.reason);
@@ -1776,6 +1882,8 @@ export class RoomSession {
       this.#handoffSaved = null;
     }
     const changed = this.#model.onMessage(message);
+    if (message.ch === "room" && message.kind === "lobby") this.#takeClaimed();
+    if (message.ch === "room") this.#mover.onMessage(message, this.#moveFacts());
     if (
       this.#podClearAt !== null &&
       message.ch === "room" &&
@@ -1872,6 +1980,7 @@ export class RoomSession {
     let dropped = false;
     const here = new Set(this.#model.state().participants.map((p) => p.id));
     for (const seat of Object.keys(this.#tokens)) {
+      if (seat === CLAIM_KEY) continue;
       if (seat.startsWith(TABLE_KEY)) {
         // A table host token whose table another host took over (or that has none now) is of no more use.
         const table = lobby.tables?.find((t) => `${TABLE_KEY}${t.id}` === seat);
@@ -1886,12 +1995,72 @@ export class RoomSession {
       // Keeping that token is on purpose (a not-saved rejoin): the room matches the hash, so a token that is not the
       // seat's current one is refused there, and a kept stale token costs nothing.
       const held = lobby.seats.some((s) => s.id === seat && (s.holder === me || (s.holder && !here.has(s.holder))));
-      if (!held) {
+      if (held) continue;
+      if (lobby.seats.some((s) => s.id === seat && s.holder)) this.#leaveToken(seat);
+      else {
         delete this.#tokens[seat];
         dropped = true;
       }
     }
-    if (dropped) this.#saveTokens();
+    if (dropped) void this.#saveTokens();
+  }
+
+  /**
+   * Forgets a token here but not in the store: whoever sits there now may be another tab of this browser, which opened the
+   * seat with that very token and reads it from the same record on its next reload.
+   */
+  #leaveToken(seat: string): void {
+    const token = this.#tokens[seat];
+    if (token !== undefined) this.#letGo.add(token);
+    delete this.#tokens[seat];
+  }
+
+  /**
+   * A claim's secret goes to the seats it opened. The lobby says which, not the answer, which may have been lost: a seat
+   * of mine that no other token accounts for came by it (a seat given any other way has its token before the lobby).
+   */
+  #takeClaimed(): void {
+    const claim = this.#tokens[CLAIM_KEY];
+    if (claim === undefined) return;
+    const came = this.#moveFacts().mySeats.filter((seat) => (this.#tokens[seat] ?? claim) === claim);
+    if (came.length === 0) return;
+    for (const seat of came) this.#tokens[seat] = claim;
+    delete this.#tokens[CLAIM_KEY];
+    void this.#saveTokens();
+    this.#mover.seatsCame(came);
+  }
+
+  /**
+   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it, also after
+   * a reload or from another tab. The store decides, not this tab's memory: what it no longer has, another tab has spent.
+   * Null when this device could not save it: a claim sent then could leave the seat with a secret that nobody has after a
+   * reload.
+   */
+  #claimToken(): Promise<string | null> {
+    return this.#inTime(this.#keptClaimToken());
+  }
+
+  #keptClaimToken(): Promise<string | null> {
+    const roomId = this.#model.roomId;
+    if (!roomId) return Promise.resolve(null);
+    const kept = this.#saving.then(async () => {
+      const now = (this.#deps.now ?? Date.now)();
+      const token = await this.#inTime(this.#deps.seatStore.keep(roomId, CLAIM_KEY, newClaimToken(), now));
+      if (token === null || this.#model.roomId !== roomId) return null;
+      this.#tokens[CLAIM_KEY] = token;
+      this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: token };
+      return token;
+    });
+    this.#saving = kept;
+    return kept;
+  }
+
+  async #loadSeatKey(key: Promise<string | null>): Promise<void> {
+    try {
+      this.#seatKey = await key;
+    } catch {
+      this.#seatKey = null;
+    }
   }
 
   #guestMessage(message: ServerMessage): void {

@@ -462,6 +462,8 @@ export type LobbySettingsItem =
       readonly state: string;
       readonly store: LobbyButtonModel | null;
     }
+  /** A button on a row of its own (Move to another device). */
+  | { readonly kind: "action"; readonly button: LobbyButtonModel }
   /** A plain line of words. */
   | { readonly kind: "text"; readonly text: string; readonly bold?: boolean };
 
@@ -538,6 +540,20 @@ export interface LobbyHostBannerModel {
   readonly decline: LobbyButtonModel | null;
 }
 
+/**
+ * What the player's own seat is doing between their devices (#886, `mc-lobby-seat-banner`): a claim under way, why a move
+ * did not happen (with Close), "your seat is on your other device" or "you're playing on another device" (with the claim).
+ */
+export interface LobbySeatBannerModel {
+  readonly kind: "moving" | "problem" | "moved" | "elsewhere";
+  readonly heading: string;
+  readonly detail: string | null;
+  /** "Continue here" / "Take it back" (`claimSeats()`); null when nothing on this device can claim. */
+  readonly claim: LobbyButtonModel | null;
+  /** Close, for a problem the player has read. */
+  readonly close: LobbyButtonModel | null;
+}
+
 // ---- The page --------------------------------------------------------------------------------------------------------
 
 export interface LobbyPageModel {
@@ -550,6 +566,8 @@ export interface LobbyPageModel {
   readonly header: LobbyHeaderModel;
   /** The host hand-over line, under the header; null when the room is not changing hands (or has no `succession`). */
   readonly hostBanner?: LobbyHostBannerModel | null;
+  /** The line about the player's seat on another device (#886), beside the host's; null when there is nothing to say. */
+  readonly seatBanner?: LobbySeatBannerModel | null;
   readonly tabs: LobbyTabsModel | null;
   readonly seats: LobbySeatsPanelModel;
   readonly settings: LobbySettingsModel;

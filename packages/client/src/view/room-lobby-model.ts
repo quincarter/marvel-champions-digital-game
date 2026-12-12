@@ -121,6 +121,8 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "mods-mismatch": "room.refusal.generic",
   "handing-over": "room.refusal.generic",
   "campaign-changed": "room.refusal.generic",
+  // Only ever answers a claim on a seat (#886), which `view/seat-move-model.ts` words.
+  "bad-code": "seatMove.problem.code",
 };
 
 /** What to say about the room's last refusal, in plain language. */

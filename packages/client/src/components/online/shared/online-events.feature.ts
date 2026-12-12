@@ -20,4 +20,7 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
     target: ["string"],
     server: oneOfAt<OnlineEventDetail, "live", "server">()(["official", "custom"], true),
   },
+  continue: {
+    target: ["string"],
+  },
 });

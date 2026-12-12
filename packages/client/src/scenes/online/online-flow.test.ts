@@ -508,6 +508,16 @@ describe("OnlineFlow on a server that wants its password", () => {
     expect(serverChanged, "its rooms are listed again").toHaveBeenCalledTimes(1);
   });
 
+  it("takes the seat over again once it is let in, when that is what was asked for (#886)", () => {
+    server.saved = MINE;
+    const { flow, host } = setup();
+    flow.startJoin("ABC234-7K4PQ2", null, undefined, { continueSeat: true });
+    room.listener!(locked);
+    host.launch.mock.calls.at(-1)![1].onDone();
+    expect(joinRoom).toHaveBeenCalledTimes(2);
+    expect(joinRoom).toHaveBeenLastCalledWith("ABC234-7K4PQ2", undefined, undefined, { continueSeat: true });
+  });
+
   it("asks for the password of the room's own server after a reload, when another one is in use by now", () => {
     server.saved = "https://another.example";
     mix.kept = MINE;
@@ -525,5 +535,41 @@ describe("OnlineFlow on a server that wants its password", () => {
     room.listener!({ ...locked, role: "host" });
     expect(store.message).toContain("password");
     expect(store.busy).toBeNull();
+  });
+});
+
+describe("OnlineFlow continuing a seat from another device (#886)", () => {
+  const OFFICIAL = "https://sync.example";
+
+  it("Continue here joins the room with continueSeat, holding only the plain room code for forgetting it", () => {
+    const { flow, store } = setup();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, OFFICIAL, { continueSeat: true });
+    expect(store.busy).toBe("join");
+    expect(store.joining).toBe("ABC234");
+  });
+
+  it("goes to the official server for it while a self-hosted one is in use, and leaves that one in use", () => {
+    server.saved = "https://rooms.example";
+    const { flow, host } = setup();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, OFFICIAL, { continueSeat: true });
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(server.saved).toBe("https://rooms.example");
+  });
+
+  it("does nothing while a room is opening", () => {
+    const { flow, store } = setup();
+    flow.host();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).not.toHaveBeenCalled();
+    expect(store.busy).toBe("host");
+  });
+
+  it("keeps a claim code out of the remembered room: a typed pair joins as it is, joining holds the room's code", () => {
+    const { flow, store } = setup();
+    flow.startJoin("ABC234-7K4PQ2");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234-7K4PQ2", undefined, undefined);
+    expect(store.joining).toBe("ABC234");
   });
 });

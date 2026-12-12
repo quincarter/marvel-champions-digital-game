@@ -1,4 +1,5 @@
 import type { HintGlyph } from "@mc/ui";
+import type { OnlineSeatModel } from "../../../components/online/mc-online-seat/mc-online-seat.types.js";
 import type { OnlineLiveModel } from "../../../components/online/mc-online-live/mc-online-live.types.js";
 
 /** Wide (a desktop, a tablet in landscape): "Live now" beside the controls; stacked: one column. */
@@ -15,6 +16,8 @@ export interface OnlinePageModel {
     readonly backLabel: string;
     readonly backGlyph: HintGlyph | null;
   };
+  /** The player's seat from another device (#886): the card drawn first in the controls, or null for none. */
+  readonly seat: OnlineSeatModel | null;
   readonly name: { readonly label: string; readonly changeLabel: string };
   /** Which server the rooms are on. */
   readonly server: { readonly label: string; readonly changeLabel: string };

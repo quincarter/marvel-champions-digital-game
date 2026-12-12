@@ -44,11 +44,15 @@ import type { EpicLogStore } from "./epic-coordinator.js";
 import { PodLink } from "./pod-link.js";
 import { ServerScopedEpicStore, ServerScopedRoomStore, ServerScopedSeatStore } from "./room-server-scope.js";
 import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } from "./live-room-store.js";
+import { seatKeyFor } from "./seat-key.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "./room-state.js";
 
 type GameMessage = Extract<LiveGameMessage, { kind: "game" }>;
+
+/** How long entering a room waits for the seat master main said it would give. */
+const SEAT_MASTER_WAIT_MS = 3000;
 
 export interface LiveRoomControllerDeps {
   readonly syncUrl: string | null;
@@ -85,6 +89,8 @@ export interface LiveRoomControllerDeps {
     readonly epicStore?: EpicLogStore;
     /** The saved online name: what a lobby room resumed after a reload says hello with when its record has none. */
     readonly onlineName?: string;
+    /** Main is about to give the seat master (`seat-master`): a room entered before it arrives waits for it. */
+    readonly seatMasterComing?: boolean;
     readonly onState: (state: RoomState) => void;
     /** The host's Start asked for the decks (`room-decks-request`): the answer, or null. */
     readonly onDecks?: (id: number, decks: readonly SeatDeckEntry[] | null) => void;
@@ -270,6 +276,11 @@ export class LiveRoomController {
   /** Games this device handed over: whatever the engine worker still streams for one is dropped, never made a room of its own. */
   readonly #handedOver = new Set<string>();
 
+  /** The sync identity's seat master (#886), as main last said it; null without one. */
+  #seatMaster: Uint8Array | null = null;
+  #seatMasterHere: () => void = () => undefined;
+  readonly #seatMasterReady: Promise<void> | null;
+
   readonly #official: string | null;
   readonly #scopedStore: ServerScopedRoomStore | null;
 
@@ -281,6 +292,16 @@ export class LiveRoomController {
       : null;
     this.#deps = this.#scopedStore ? { ...deps, store: this.#scopedStore } : deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
+    // Never waited for long: without it the player's other devices only need a claim code to take the seat over.
+    this.#seatMasterReady = deps.room?.seatMasterComing
+      ? new Promise((resolve) => {
+          const timer = this.#timers.setTimer(resolve, SEAT_MASTER_WAIT_MS);
+          this.#seatMasterHere = () => {
+            this.#timers.clearTimer(timer);
+            resolve();
+          };
+        })
+      : null;
   }
 
   /**
@@ -426,7 +447,11 @@ export class LiveRoomController {
         }
         const session = this.#newSession("guest", message.name, this.#serverOf(message.syncUrl));
         if (message.name.trim() === "") session.failWith("no-name");
-        else void session.startGuest(message.target);
+        else
+          void session.startGuest(message.target, {
+            ...(message.continueSeat ? { continueSeat: true } : {}),
+            ...(message.mods ? { mods: message.mods } : {}),
+          });
         return;
       }
       case "room-leave":
@@ -438,6 +463,19 @@ export class LiveRoomController {
         return;
       case "room-seat":
         this.#session?.seat(message.op, message.seat, message.participant);
+        return;
+      case "seat-master":
+        this.#seatMaster = message.master;
+        this.#seatMasterHere();
+        return;
+      case "room-seat-code":
+        this.#session?.requestSeatCode();
+        return;
+      case "room-seat-claim":
+        this.#session?.claimSeats(message.code === undefined ? "continue" : { code: message.code }, message.mods);
+        return;
+      case "room-seat-move-dismiss":
+        this.#session?.dismissSeatMoveProblem();
         return;
       case "room-show-hand":
         this.#session?.showHand(message.seat, message.on);
@@ -667,6 +705,18 @@ export class LiveRoomController {
       linkBase: this.#deps.watchBase,
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
+      // The official server only: a room server someone else runs never sees anything derived from the player's sync identity.
+      ...(server !== null && server === this.#official
+        ? {
+            seatKey: (roomId: string) => {
+              // No sync identity: entering a room waits for nothing.
+              if (!this.#seatMaster && !this.#seatMasterReady) return null;
+              return Promise.resolve(this.#seatMasterReady).then(() =>
+                this.#seatMaster ? seatKeyFor(this.#seatMaster, roomId) : null,
+              );
+            },
+          }
+        : {}),
       seatStore: new ServerScopedSeatStore(room.seatStore, server, this.#official),
       ...(room.epicStore ? { epicStore: new ServerScopedEpicStore(room.epicStore, server, this.#official) } : {}),
       ...(room.previousGameWon ? { previousGameWon: room.previousGameWon } : {}),
