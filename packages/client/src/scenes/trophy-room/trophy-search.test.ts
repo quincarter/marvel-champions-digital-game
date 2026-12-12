@@ -4,6 +4,8 @@ import { useSpanish, useEnglish } from "../../i18n/test-language.js";
 import { ACHIEVEMENTS, achievementStatuses, type AchievementHistory } from "../../progression/achievements.js";
 import { achievementTextIn } from "../../progression/achievements-es.js";
 import { DeckSearchHost, type DeckSearchRequest } from "../../view/deck-search.js";
+import { loadCardNames, resetCardNamesForTest } from "../../view/card-names.js";
+import { loadCardText, resetCardTextForTest } from "../../view/card-text.js";
 import type { SearchWorkerLike } from "../../view/deck-search-client.js";
 import { trophyMatchRowsOf, trophySearchNoteOf } from "../../view/trophy-room-model.js";
 import { TrophySearch } from "./trophy-search.js";
@@ -214,6 +216,40 @@ describe("TrophySearch", () => {
       expect(worker.queries).toHaveLength(2);
     } finally {
       useEnglish();
+    }
+  });
+
+  it("asks again as the Spanish card names come in under an open search, and then finds what the cards read", async () => {
+    resetCardNamesForTest();
+    resetCardTextForTest();
+    useSpanish();
+    const { search, worker } = workerSearch();
+    const answer = (): void => worker.reply(worker.queries.at(-1)!.requestId, "craneo rojo");
+    const redSkull = ACHIEVEMENTS.find((a) => a.description === "Beat Red Skull.")!.id;
+    try {
+      // Opened cold: "Cae Cráneo Rojo" still reads "Cae Red Skull", on the card and in the documents.
+      search.request("craneo rojo");
+      answer();
+      expect(search.ids).not.toContain(redSkull);
+      // Either table changes the names, whichever is first in.
+      await loadCardNames("es", () => Promise.resolve({}));
+      search.sync(statuses, "craneo rojo");
+      await Promise.resolve();
+      expect(worker.docs).toBe(2);
+      await loadCardText("es");
+      search.sync(statuses, "craneo rojo");
+      await Promise.resolve();
+      expect(worker.docs).toBe(3);
+      answer();
+      expect(search.ids).toContain(redSkull);
+      // Both in: the same page drawn again sends nothing.
+      search.sync(statuses, "craneo rojo");
+      await Promise.resolve();
+      expect(worker.docs).toBe(3);
+    } finally {
+      useEnglish();
+      resetCardNamesForTest();
+      resetCardTextForTest();
     }
   });
 
