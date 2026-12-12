@@ -1060,44 +1060,51 @@ describe("without Web Locks that work", () => {
     expect(await savedIn(browser)).toEqual(before);
   });
 
-  test("the importing page is frozen while a session with no share answers it: the answer still counts", async () => {
-    const browser = new Browser();
-    const ghost = new Page(browser, { locks: "none", channel: false });
-    const clock = performance.now.bind(performance);
-    let skipped = 0;
-    const now = vi.spyOn(performance, "now").mockImplementation(() => clock() + skipped);
-    const channel: SessionChannel = {
-      onmessage: null,
-      postMessage: (message) => {
-        if (message.type !== "who") return;
-        // Long past the time to answer when it wakes, and the answer behind its timers.
-        skipped = 60_000;
-        const { ask } = message;
-        setTimeout(() => channel.onmessage?.({ data: { type: "here", ask, tab: "s", share: false } }), 70);
-      },
-    };
-    const gate = new SessionGate({
-      locks: browser.locksOf(ghost),
-      open: () => channel,
-      begun: () => false,
-      reload: () => undefined,
-      times: TIMES,
-    });
-    let found: unknown = null;
-    try {
-      await gate.start(
-        { show: () => undefined, hide: () => undefined, ask: async () => false },
-        {
-          over: () => false,
-          refused: async () => undefined,
-          work: (alone) => alone().catch((error: unknown) => void (found = error)),
+  // When the importing page freezes after it asked, if it does, and when the answer reaches it; of `answerMs`.
+  for (const [what, frozenAt, answerAt, answerMs] of [
+    ["frozen as soon as it asked", 0, 70, 80],
+    ["frozen at the end of its wait", 70, 140, 80],
+    ["not frozen, and the answer slow", null, 320, 400],
+  ] as const)
+    test(`a session with no share answers the importing page, ${what}: the answer counts`, async () => {
+      const browser = new Browser();
+      const ghost = new Page(browser, { locks: "none", channel: false });
+      const clock = performance.now.bind(performance);
+      let skipped = 0;
+      const now = vi.spyOn(performance, "now").mockImplementation(() => clock() + skipped);
+      const channel: SessionChannel = {
+        onmessage: null,
+        postMessage: (message) => {
+          if (message.type !== "who") return;
+          // Long past the time to answer when it wakes, and the answer behind its timers.
+          if (frozenAt === 0) skipped = 60_000;
+          else if (frozenAt !== null) setTimeout(() => (skipped = 60_000), frozenAt);
+          const { ask } = message;
+          setTimeout(() => channel.onmessage?.({ data: { type: "here", ask, tab: "s", share: false } }), answerAt);
         },
-      );
-    } finally {
-      now.mockRestore();
-    }
-    expect(found).toBeInstanceOf(OtherSessionsOpen);
-  });
+      };
+      const gate = new SessionGate({
+        locks: browser.locksOf(ghost),
+        open: () => channel,
+        begun: () => false,
+        reload: () => undefined,
+        times: { ...TIMES, answerMs },
+      });
+      let found: unknown = null;
+      try {
+        await gate.start(
+          { show: () => undefined, hide: () => undefined, ask: async () => false },
+          {
+            over: () => false,
+            refused: async () => undefined,
+            work: (alone) => alone().catch((error: unknown) => void (found = error)),
+          },
+        );
+      } finally {
+        now.mockRestore();
+      }
+      expect(found).toBeInstanceOf(OtherSessionsOpen);
+    });
 
   test("an import heard running holds a page without a share, its note to be seen or not", async () => {
     const browser = new Browser();
