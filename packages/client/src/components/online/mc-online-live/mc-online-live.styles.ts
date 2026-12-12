@@ -29,9 +29,15 @@ export const McOnlineLiveStyles = [
       --mc-row-detail-wrap: normal;
     }
     mc-chip {
+      flex: none;
       width: 98px;
       --chip-height: 40px;
       --chip-size: 13px;
+    }
+    .both {
+      align-self: flex-start;
+      width: auto;
+      --chip-pad: 16px;
     }
   `,
 ];

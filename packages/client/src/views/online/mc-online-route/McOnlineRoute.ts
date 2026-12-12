@@ -7,7 +7,7 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { t } from "../../../i18n/translate.js";
-import { watchLiveRooms } from "../../../platform/live-rooms-socket.js";
+import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -136,19 +136,18 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     // when the tab comes back.
     const listenLive = (): void => {
       poll?.stop();
-      // Another room server has other rooms: the old list goes at once, and the new one comes over its own socket.
+      // Another room server, or both, has other rooms: the old list goes at once, and the new one comes over its own socket.
       store.live = [];
-      store.ping = null;
-      const source = watchLiveRooms(
+      store.pings = [];
+      const source = watchListedRooms(
         (rooms) => {
           if (!alive() || poll !== source || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
           store.live = rooms;
           store.changed();
         },
-        undefined,
-        (ms) => {
+        (pings) => {
           if (!alive() || poll !== source) return;
-          store.ping = ms;
+          store.pings = pings;
           store.changed();
         },
       );
@@ -189,7 +188,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       message: store.message,
       elsewhere: store.elsewhere !== null,
       live: store.live,
-      ping: store.ping,
+      pings: store.pings,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

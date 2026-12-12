@@ -25,6 +25,7 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
     emptyTitle: "No rooms yet.",
     emptyBody: "Rooms you host appear here.",
     ping: null,
+    both: null,
     rows: [
       {
         key: "live:ABC123:rejoin",

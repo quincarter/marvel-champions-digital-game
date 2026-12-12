@@ -5,7 +5,8 @@ import { OnlineStore } from "../../shared/stores/online.store.js";
 import { SessionStore } from "../../store/session-store.js";
 import { setBeforeResume } from "../../store/resume-hook.js";
 import { SCENES } from "../keys.js";
-import { joinRoom as joinRoomReal } from "../../platform/room.js";
+import { forgetRoom } from "../../platform/recent-rooms.js";
+import { joinRoom as joinRoomReal, rejoinRoom } from "../../platform/room.js";
 import type { RoomServerData } from "../room-server.js";
 import { OnlineFlow } from "./online-flow.js";
 
@@ -41,7 +42,8 @@ vi.mock("../../platform/campaign-room.js", () => bind);
 vi.mock("../../platform/recent-rooms.js", () => ({
   rememberRoom: vi.fn(),
   forgetRoom: vi.fn(),
-  roomIsOver: () => false,
+  roomIsOver: (problem: string | null) => problem === "gone",
+  recentRoomServer: () => mix.recent,
 }));
 vi.mock("../../platform/game-address.js", () => ({ clearGameAddress: vi.fn(), suppressGameAddress: vi.fn() }));
 vi.mock("../../platform/room-address.js", () => ({ clearRoomAddress: vi.fn() }));
@@ -52,6 +54,11 @@ const server = vi.hoisted(() => ({ saved: "" }));
 vi.mock("../../platform/room-server.js", () => ({
   roomServiceUrl: () => server.saved || "https://sync.example",
   roomServerSetting: () => server.saved,
+}));
+const mix = vi.hoisted(() => ({ set: vi.fn(), recent: undefined as "official" | "custom" | undefined }));
+vi.mock("../../platform/live-servers.js", () => ({
+  liveServerUrl: (of: string) => (of === "official" ? "https://sync.example" : server.saved),
+  setMixLiveServers: mix.set,
 }));
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
@@ -87,6 +94,47 @@ beforeEach(() => {
   room.listener = null;
   room.left.mockClear();
   bind.hostCampaignRun.mockClear();
+});
+
+describe("OnlineFlow with both servers' rooms listed (#1456)", () => {
+  const MINE = "https://rooms.example";
+
+  it("joins a row on its own server without asking, and leaves the server in use as it is", () => {
+    server.saved = MINE;
+    const { flow, host } = setup();
+    flow.heard({ type: "live", target: "ABC234", server: "official" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, "https://sync.example");
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(server.saved).toBe(MINE);
+  });
+
+  it("forgets a room that is gone on the server it was on, even when the room never answered with one", () => {
+    server.saved = MINE;
+    const { flow } = setup();
+    flow.heard({ type: "live", target: "ABC234", server: "official" });
+    room.listener!({ connection: "ended", problem: "gone", role: "guest" });
+    expect(forgetRoom).toHaveBeenLastCalledWith("ABC234", expect.any(Number), "https://sync.example");
+  });
+
+  it("goes back after a reload to the server the room was on, or the one in use when it is not remembered", () => {
+    server.saved = MINE;
+    mix.recent = "official";
+    setup().flow.begin({ rejoin: "ABC234" });
+    expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://sync.example");
+    mix.recent = undefined;
+    setup().flow.begin({ rejoin: "ABC234" });
+    expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, undefined);
+  });
+
+  it("lists the other server's rooms at a press, but not while a room is opening", () => {
+    const { flow, serverChanged, store } = setup();
+    flow.heard({ type: "both", on: true });
+    expect(mix.set).toHaveBeenCalledExactlyOnceWith(true);
+    expect(serverChanged).toHaveBeenCalledOnce();
+    store.busy = "join";
+    flow.heard({ type: "both", on: false });
+    expect(mix.set).toHaveBeenCalledOnce();
+  });
 });
 
 describe("OnlineFlow continuing a closed room's game in single player", () => {
@@ -301,7 +349,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(data.join).toEqual({ address: THERE });
     save(data, THERE);
     expect(serverChanged).toHaveBeenCalledOnce();
-    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
   });
 
   it("joins nothing when the player cancels", () => {
@@ -318,7 +366,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     const { flow, host } = setup();
     flow.begin({ join: "ABC234", joinServer: THERE });
     expect(prompt(host)).toBeNull();
-    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
   });
 
   it("offers another server only for a code that was not found, and joins the same code there", () => {
@@ -335,7 +383,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     const data = prompt(host)!;
     expect(data.join).toEqual({});
     save(data, THERE);
-    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
   });
 
   it("drops the offer when the code is edited, so it never joins the old one", () => {

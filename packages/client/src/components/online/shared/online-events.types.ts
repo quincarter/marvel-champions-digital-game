@@ -20,8 +20,10 @@ export type OnlineEventDetail =
   | { readonly type: "join" }
   /** The code field's text, as typed: the scene tidies it and puts the field back to what it accepted. */
   | { readonly type: "code"; readonly text: string }
-  /** A "Live now" row's button: Rejoin, Join or Watch that room. */
-  | { readonly type: "live"; readonly target: string };
+  /** Live now's "Official rooms too": list both servers' rooms, or only the one in use. */
+  | { readonly type: "both"; readonly on: boolean }
+  /** A "Live now" row's button: Rejoin, Join or Watch that room; `server` says where it is when both are listed. */
+  | { readonly type: "live"; readonly target: string; readonly server?: "official" | "custom" };
 
 export function onlineEvent(detail: OnlineEventDetail): CustomEvent<OnlineEventDetail> {
   return new CustomEvent<OnlineEventDetail>(ONLINE_EVENT, { detail, bubbles: true, composed: true });

@@ -146,3 +146,49 @@ test("a pasted join link that names a server asks first, and Cancel changes noth
   expect((await storedServer(page)) ?? "").toBe("");
   expect(errors).toEqual([]);
 });
+
+test("on a self-hosted server, Live now can list the official server's rooms too", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  const room = (code: string, host: string, updatedAt: number) => ({
+    code,
+    host,
+    mode: "strict",
+    seatsTaken: 1,
+    seatsTotal: 2,
+    started: false,
+    updatedAt,
+  });
+  // Each server's list over its socket: the stand-in answers any server, by its address.
+  await page.routeWebSocket(/\/rooms\/live\/ws$/, (ws) => {
+    const mine = ws.url().includes("rooms.example.test");
+    ws.onMessage((message) => {
+      if (message === "ping") ws.send("pong");
+    });
+    ws.send(
+      JSON.stringify({
+        type: "rooms",
+        rooms: mine ? [room("MINE22", "Theo", 20)] : [room("OFF333", "Mara", 30), room("OFF222", "Priya", 10)],
+      }),
+    );
+  });
+  await page.addInitScript((address) => {
+    if (!localStorage.getItem("mc-settings"))
+      localStorage.setItem("mc-settings", JSON.stringify({ roomServer: address }));
+  }, SERVER);
+  await openApp(page, "screen=online", { landing: "Online" });
+  const online = onlinePage(page);
+  const details = () => online.locator("mc-list-row .detail").allInnerTexts();
+  await expect.poll(details).toEqual(["Theo · 1/2 seats · Looking for 1 more"]);
+  await online.locator('[data-stop="live-both"]').click();
+  await expect
+    .poll(details)
+    .toEqual([
+      "Mara · 1/2 seats · Looking for 1 more · Official",
+      "Theo · 1/2 seats · Looking for 1 more · Self-hosted",
+      "Priya · 1/2 seats · Looking for 1 more · Official",
+    ]);
+  expect(await storedServer(page), "the server in use stays").toBe(SERVER);
+  await online.locator('[data-stop="live-both"]').click();
+  await expect.poll(details).toHaveLength(1);
+  expect(errors).toEqual([]);
+});

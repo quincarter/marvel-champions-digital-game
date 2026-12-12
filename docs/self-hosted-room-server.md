@@ -116,6 +116,10 @@ In the game, open **Play online** and press **Change server** (or open **Setting
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 
+On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
+yours in one list, newest first; each room says which server it is on. Joining an official room uses the official server
+for that room only, and the rooms you host stay on yours.
+
 ## Settings
 
 Settings are environment variables. In Compose they go under `environment:`; with `docker run`, each one is an `-e`.

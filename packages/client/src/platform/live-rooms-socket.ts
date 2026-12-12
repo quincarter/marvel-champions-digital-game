@@ -20,7 +20,7 @@ import {
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { roomServiceUrl } from "./room-server.js";
-import { pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
+import { fetchLiveRooms, liveRoomsPollDeps, pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 
 export const LIVE_SOCKET_PING_MS = 30_000;
 export const LIVE_SOCKET_BACKOFF_MIN_MS = 1_000;
@@ -56,8 +56,9 @@ export interface LiveRoomsSocketDeps {
   readonly startPoll: (onRooms: (rooms: LiveRoomEntry[]) => void) => LiveRoomsPoll;
 }
 
-const realDeps: LiveRoomsSocketDeps = {
-  baseUrl: () => roomServiceUrl(),
+/** The browser's own parts, for the service at `baseUrl` (its socket and its fallback poll). */
+export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSocketDeps => ({
+  baseUrl,
   openSocket: (url) => {
     if (typeof WebSocket === "undefined") return null;
     try {
@@ -76,8 +77,12 @@ const realDeps: LiveRoomsSocketDeps = {
   },
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  startPoll: (onRooms) => pollLiveRooms(onRooms),
-};
+  startPoll: (onRooms) =>
+    pollLiveRooms(
+      onRooms,
+      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl())),
+    ),
+});
 
 /** `https://host` becomes `wss://host/rooms/live/ws` (and `http` becomes `ws`, for `wrangler dev`). */
 export function liveRoomsSocketUrl(baseUrl: string): string {
@@ -87,7 +92,7 @@ export function liveRoomsSocketUrl(baseUrl: string): string {
 /** Same shape as the poll, so a screen swaps one for the other: `refresh()` on visibilitychange. */
 export function watchLiveRooms(
   onRooms: (rooms: LiveRoomEntry[]) => void,
-  deps: LiveRoomsSocketDeps = realDeps,
+  deps: LiveRoomsSocketDeps = liveRoomsSocketDeps(roomServiceUrl),
   onPing?: (ms: number | null) => void,
 ): LiveRoomsPoll {
   let stopped = false;

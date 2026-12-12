@@ -7,6 +7,18 @@
  */
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 
+/** A room server "Live now" can list: the official one, or the self-hosted one in use (#1456). */
+export type LiveServer = "official" | "custom";
+
+/** A public room, saying which server it is on when both are listed. */
+export type LiveListEntry = LiveRoomEntry & { readonly server?: LiveServer };
+
+/** One listed server's round trip in milliseconds; `server` when both are listed. */
+export interface LivePing {
+  readonly server: LiveServer | undefined;
+  readonly ms: number;
+}
+
 /** A room this device used, as remembered. */
 export interface RecentRoom {
   readonly code: string;
@@ -14,6 +26,9 @@ export interface RecentRoom {
   /** Epoch milliseconds of the last time it was opened. */
   readonly at: number;
 }
+
+/** A remembered room, saying which server it was on when both are listed. */
+export type RecentListEntry = RecentRoom & { readonly server?: LiveServer };
 
 /** One row of the "Live now" panel. */
 export interface LiveRow {
@@ -36,6 +51,8 @@ export interface LiveRow {
   readonly mode: "strict" | "host" | null;
   readonly seatsTotal: number | null;
   readonly started: boolean;
+  /** Which server the room is on, when both are listed; undefined when there is only the one in use. */
+  readonly server: LiveServer | undefined;
 }
 
 /** A public room asks to Join while its game has not started and a seat is free, else to Watch. */
@@ -45,12 +62,17 @@ export const liveActionFor = (entry: Pick<LiveRoomEntry, "started" | "seatsTaken
 /**
  * The key of a row's button, focus stop and action: the room's code plus the action kind, never its position in the
  * list. A refresh that inserts or drops a room ahead of a held press must not hand the release to another room's button.
+ * With both servers listed the server is in it too: the same code can be a room on each.
  */
-export const liveRowKey = (row: Pick<LiveRow, "target" | "action">): string => `live:${row.target}:${row.action}`;
+export const liveRowKey = (row: Pick<LiveRow, "target" | "action" | "server">): string =>
+  `live:${row.target}:${row.action}${row.server ? `:${row.server}` : ""}`;
 
-export function liveRowsOf(recent: readonly RecentRoom[], live: readonly LiveRoomEntry[] = []): LiveRow[] {
+const placeOf = (room: { readonly code: string; readonly server?: LiveServer }): string =>
+  `${room.server ?? ""}:${room.code}`;
+
+export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly LiveListEntry[] = []): LiveRow[] {
   const mine = recent.map((room): LiveRow => ({
-    id: room.code,
+    id: placeOf(room),
     title: room.code,
     kind: room.role === "host" ? "hosted" : "joined",
     art: null,
@@ -63,15 +85,16 @@ export function liveRowsOf(recent: readonly RecentRoom[], live: readonly LiveRoo
     mode: null,
     seatsTotal: null,
     started: false,
+    server: room.server,
   }));
-  const known = new Set(recent.map((room) => room.code));
+  const known = new Set(recent.map(placeOf));
   const seen = new Set<string>();
   const others: LiveRow[] = [];
   for (const entry of live) {
-    if (known.has(entry.code) || seen.has(entry.code)) continue;
-    seen.add(entry.code);
+    if (known.has(placeOf(entry)) || seen.has(placeOf(entry))) continue;
+    seen.add(placeOf(entry));
     others.push({
-      id: `live:${entry.code}`,
+      id: `live:${placeOf(entry)}`,
       title: entry.code,
       kind: "live",
       art: null,
@@ -84,6 +107,7 @@ export function liveRowsOf(recent: readonly RecentRoom[], live: readonly LiveRoo
       mode: entry.mode,
       seatsTotal: entry.seatsTotal,
       started: entry.started,
+      server: entry.server,
     });
   }
   return [...mine, ...others];
