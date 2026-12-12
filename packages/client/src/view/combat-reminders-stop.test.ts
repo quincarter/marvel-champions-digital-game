@@ -46,7 +46,7 @@ test.each([
         : { kind: "hiddenInformation", at: "cardMoved" };
     vi.mocked(preview).mockReturnValueOnce(stopped(stop));
     const notes = [...attackedEnemyNotesOf(state, choice, POOL_DEPS).values()];
-    expect(notes).toEqual([{ level: "warn", note: "Being attacked" }]);
+    expect(notes).toEqual([{ level: "warn", note: "Being attacked", shorter: ["Attacked"] }]);
   },
   120_000,
 );

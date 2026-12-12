@@ -10,6 +10,7 @@
  * dedicated defend sheet exactly where the generic `ChoiceOverlay` used to fall through to its bare option list.
  */
 
+import { t } from "../i18n/translate.js";
 import {
   cardOf,
   getPlayer,
@@ -469,6 +470,8 @@ function stackRowsOf(state: GameState): readonly DefendStackRowView[] {
   }));
 }
 
+const NOTHING_PLAYABLE = "Nothing playable in hand right now.";
+
 /**
  * "Play a defense event", always asked of `legalActions` — never computed here. While this exact `declareDefender`
  * choice is open, `state.pendingChoice` is set, and `legalActions` (`legal.ts`) reports `{kind:"choice"}` for *any*
@@ -488,11 +491,11 @@ function defenseEventsNoteOf(state: GameState, choice: PendingChoice, deps: Engi
     return `${names} locked out: ${DEFENSE_BAR_MESSAGE[locked.bar]}.`;
   }
   const actions = legalActions(state, choice.playerId, deps);
-  if (actions.kind !== "turn") return "Nothing playable in hand right now.";
+  if (actions.kind !== "turn") return NOTHING_PLAYABLE;
   const events = actions.legal.filter(
     (entry) => entry.action.kind === "playCard" && cardOf(state, entry.action.instanceId)?.type === "event",
   );
-  if (events.length === 0) return "Nothing playable in hand right now.";
+  if (events.length === 0) return NOTHING_PLAYABLE;
   return events
     .map((entry) => (entry.action.kind === "playCard" ? cardName(state, entry.action.instanceId) : null))
     .filter((name): name is string => name !== null)
@@ -640,13 +643,18 @@ export function defendChoiceViewOf(
     boostAbilityNote: first.boost.mayTriggerBoostAbility ? "One of these may also carry a Boost ability." : null,
   };
 
+  const options = previews.map((preview) => optionViewOf(state, deps, attackerInstanceId, preview, viewerId, selected));
+  // "Nothing playable" would contradict the "Backflip in hand" tag on No defense (#1424): the card is not a command now,
+  // it is an interrupt offered as the damage is dealt, and the note says so.
+  const saver = options.find((option) => option.tag !== null)?.tag ?? null;
+  const eventsNote = defenseEventsNoteOf(state, choice, deps);
   return {
     choiceId: choice.choiceId,
     summary,
-    options: previews.map((preview) => optionViewOf(state, deps, attackerInstanceId, preview, viewerId, selected)),
+    options,
     stack: stackRowsOf(state),
     waitingOn: waitingOnLine(choice, state, viewerId),
-    defenseEventsNote: defenseEventsNoteOf(state, choice, deps),
+    defenseEventsNote: saver && eventsNote === NOTHING_PLAYABLE ? t("combat.saverNote", { tag: saver }) : eventsNote,
     // A friendly character's attack gets no boost card: there is nothing facedown to range over.
     rangeCaveat: friendly
       ? null

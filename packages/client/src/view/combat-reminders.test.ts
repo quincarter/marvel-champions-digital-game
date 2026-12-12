@@ -242,7 +242,11 @@ describe("the attacked enemy marked on a when-you-attack pick (#1424 item 4)", (
     const notes = attackedEnemyNotesOf(state, choice, POOL_DEPS);
     const byOption = (id: string) =>
       choice.options.find((o) => o.ref.kind === "card" && o.ref.instanceId === id)!.optionId;
-    expect(notes.get(byOption(shocker))).toEqual({ level: "warn", note: "Being attacked: 2 damage" });
+    expect(notes.get(byOption(shocker))).toEqual({
+      level: "warn",
+      note: "Being attacked: 2 damage",
+      shorter: ["Attacked: 2 dmg", "Attacked"],
+    });
     expect(notes.has(byOption(other))).toBe(false);
     // The same note reaches the tile through the one map the sheet reads.
     expect(optionPreventionsOf(state, choice, POOL_DEPS).get(byOption(shocker))?.note).toBe("Being attacked: 2 damage");
@@ -255,7 +259,11 @@ describe("the attacked enemy marked on a when-you-attack pick (#1424 item 4)", (
       instances: { ...state.instances, [shocker]: { ...state.instances[shocker]!, damage: 1 } },
     };
     const note = [...attackedEnemyNotesOf(hurt, choice, POOL_DEPS).values()][0];
-    expect(note).toEqual({ level: "warn", note: "Being attacked: 2 damage, defeated" });
+    expect(note).toEqual({
+      level: "warn",
+      note: "Being attacked: 2 damage, defeated",
+      shorter: ["Attacked: 2 dmg, defeat", "Attacked"],
+    });
   }, 120_000);
 
   test("a tough status on the attacked enemy prevents the hit: the mark says the damage is prevented, not 0 damage", async () => {
@@ -268,7 +276,11 @@ describe("the attacked enemy marked on a when-you-attack pick (#1424 item 4)", (
       },
     };
     const note = [...attackedEnemyNotesOf(toughShocker, choice, POOL_DEPS).values()][0];
-    expect(note).toEqual({ level: "warn", note: "Being attacked: 2 damage, prevented" });
+    expect(note).toEqual({
+      level: "warn",
+      note: "Being attacked: 2 damage, prevented",
+      shorter: ["Attacked: 2 dmg, prevented", "Attacked"],
+    });
   }, 120_000);
 
   test("a pick that is not made inside an attack has no mark", async () => {

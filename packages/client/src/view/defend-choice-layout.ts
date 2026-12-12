@@ -39,6 +39,7 @@ export interface DefendChoiceLayout {
 }
 
 const HEADER_HEIGHT = 64;
+const HEADER_HEIGHT_SHORT = 44;
 const WAITING_HEIGHT = 36;
 const SECTION_GAP = 10;
 const SHEET_MARGIN_WIDE = 40;
@@ -66,8 +67,13 @@ const STACK_MAX_NARROW = 150;
 const SUMMARY_MIN_NARROW = 90;
 const SUMMARY_MAX_NARROW = 230;
 
+/**
+ * A phone held sideways (about 860x360) is wide and short: the one-column stack needs more height than it has, so the
+ * stack, the waiting line and CONFIRM went under the matchup and nothing scrolled. It takes the wide shape, with the
+ * rail at the right, in the same margins as a phone.
+ */
 function isWide(formFactor: FormFactor): boolean {
-  return formFactor === "desktop" || formFactor === "tabletLandscape";
+  return formFactor === "desktop" || formFactor === "tabletLandscape" || formFactor === "phoneLandscape";
 }
 
 /** `optionCount` defaults to 2 (the usual "No defense" plus one defender) for any caller that doesn't know the
@@ -76,7 +82,7 @@ function isWide(formFactor: FormFactor): boolean {
 export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource = false): DefendChoiceLayout {
   const formFactor = formFactorFor(viewport.width, viewport.height);
   const wide = isWide(formFactor);
-  const margin = wide ? SHEET_MARGIN_WIDE : SHEET_MARGIN_NARROW;
+  const margin = wide && formFactor !== "phoneLandscape" ? SHEET_MARGIN_WIDE : SHEET_MARGIN_NARROW;
 
   const sheet: Rect = {
     x: viewport.x + margin,
@@ -85,7 +91,8 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
     height: Math.max(280, viewport.height - margin * 2),
   };
 
-  const header: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: HEADER_HEIGHT };
+  const headerHeight = formFactor === "phoneLandscape" ? HEADER_HEIGHT_SHORT : HEADER_HEIGHT;
+  const header: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: headerHeight };
   const bodyTop = header.y + header.height + SECTION_GAP;
 
   if (wide) {
@@ -190,6 +197,8 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
 const OPTION_GAP = 8;
 /** Below this an option card stops holding its defender's scan beside a title, an exhaust line and a damage line. */
 const OPTION_MIN_MAIN_AXIS = 220;
+/** A phone held sideways has the width for three cards across only at this narrower floor (three defenders, 860x360). */
+const OPTION_MIN_MAIN_AXIS_SHORT = 190;
 
 /**
  * One rect per option: a row on phone/tablet-portrait (there's no width to spare for a second column), a side-by-side
@@ -232,7 +241,13 @@ export function defendOptionSlots(
 
   const perRow = Math.max(
     1,
-    Math.min(count, Math.floor((area.width + OPTION_GAP) / (OPTION_MIN_MAIN_AXIS + OPTION_GAP))),
+    Math.min(
+      count,
+      Math.floor(
+        (area.width + OPTION_GAP) /
+          ((formFactor === "phoneLandscape" ? OPTION_MIN_MAIN_AXIS_SHORT : OPTION_MIN_MAIN_AXIS) + OPTION_GAP),
+      ),
+    ),
   );
   const rows = Math.ceil(count / perRow);
   const rowHeight = (area.height - OPTION_GAP * (rows - 1)) / rows;

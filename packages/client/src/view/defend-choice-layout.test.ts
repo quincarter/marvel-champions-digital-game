@@ -291,3 +291,30 @@ describe("defendChoiceLayout: the card that made the attack (#1342)", () => {
     expect(defendChoiceLayout({ x: 0, y: 0, width: 375, height: 667 }, 4, true).source).toBeNull();
   });
 });
+
+describe("defendChoiceLayout: a phone held sideways (860x360, #1449)", () => {
+  // The viewport the sheet gets under the top bar (about 30px of chrome).
+  const viewport = { x: 0, y: 30, width: 860, height: 330 };
+
+  test("takes the wide shape: the stack, the waiting line and CONFIRM in a rail beside the matchup and options", () => {
+    const layout = defendChoiceLayout(viewport, 2);
+    expect(layout.formFactor).toBe("phoneLandscape");
+    expect(layout.stack.x).toBeGreaterThan(layout.summary.x + layout.summary.width - 1);
+    expect(layout.commit.x).toBeCloseTo(layout.stack.x, 0);
+  });
+
+  test("the stack never covers the matchup or the options, and the options keep a readable height", () => {
+    for (const count of [2, 3]) {
+      const layout = defendChoiceLayout(viewport, count);
+      const rects = [layout.header, layout.summary, layout.options, layout.stack, layout.waitingOn, layout.commit];
+      rects.forEach((a, i) =>
+        rects.slice(i + 1).forEach((b, j) => expect(rectsOverlap(a, b), `rect ${i} vs ${i + 1 + j}`).toBe(false)),
+      );
+      expect(layout.options.height).toBeGreaterThanOrEqual(110);
+      expect(layout.summary.height).toBeGreaterThanOrEqual(90);
+      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      expect(slots).toHaveLength(count);
+      for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(110);
+    }
+  });
+});

@@ -98,11 +98,13 @@ test("a when-you-attack pick marks the enemy being attacked with what the attack
   );
   await settle(page, { quietMs: 600, maxMs: 6000 });
 
-  // Winter Soldier's basic attack deals 2 to Shocker (3 hit points): the mark says so on Shocker's option only
-  // (the number, not the whole note: a phone's fitText may ellipsize the rest).
-  const marked = await findText(page, "Being attacked: 2", "ChoiceOverlay");
-  expect(marked, "the attacked Shocker's mark").toHaveLength(1);
-  expect((await findText(page, "Being attacked", "ChoiceOverlay")).length, "no mark on the other enemy").toBe(1);
+  // Winter Soldier's basic attack deals 2 to Shocker (3 hit points): the mark says so on Shocker's option only. A narrow
+  // tile (a phone's) says it in a shorter wording, "Attacked: 2 dmg" or "Attacked", rather than an ellipsis that would cut the
+  // number from its unit.
+  const wordings = ["Being attacked", "Attacked"];
+  const found = (await Promise.all(wordings.map((words) => findText(page, words, "ChoiceOverlay")))).flat();
+  expect(found, "the attacked Shocker's mark, on Shocker's option only").toHaveLength(1);
+  expect(found[0]!.text).toMatch(/^(Being attacked: 2|Attacked: 2 dmg|Attacked$)/);
 
   const name = `combat-reminders-attacked-${isPhonePage(page) ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
