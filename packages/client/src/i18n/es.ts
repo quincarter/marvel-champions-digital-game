@@ -194,6 +194,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "trophies.hideEarned": "Ocultar logrados",
   "trophies.search": "Buscar logros por héroe, villano o texto",
   "trophies.emptySearch": "Ningún logro coincide con esa búsqueda.",
+  "trophies.onlyEarned": "Solo coinciden logros ya conseguidos, y están ocultos.",
   "trophies.expandAll": "Desplegar todo",
   "trophies.collapseAll": "Plegar todo",
   "trophies.ascending": "Ascendente ▲",
@@ -4763,7 +4764,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "combat.retaliate": "Represalia {n}",
   "combat.retaliateShort": "R{n}",
   "combat.toughShort": "Duro",
-  "combat.overkillShort": "Overkill {n}",
+  "combat.overkillShort": "Brutalidad {n}",
   // #1424: avisos en los mensajes de combate.
   "combat.retaliateHits": "Represalia {n}: {name} recibe {damage} de daño",
   "combat.retaliateMaybe": "Represalia {n}: {name} puede recibir daño",

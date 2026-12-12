@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { rectsOverlap } from "./layout.js";
 import {
+  compactNotesShareLine,
+  compactNotesStackSmall,
   compactRowHeight,
   DEFEND_COMPACT_BELOW,
   defendChoiceLayout,
@@ -403,6 +405,22 @@ describe("defendChoiceLayout: compact cards hold their note lines, tablets keep 
     expect(compactRowHeight(2)).toBe(84);
     expect(compactRowHeight(3)).toBe(98);
   });
+
+  test.each([4, 5, 6])(
+    "%i options sideways: the cards hold two note lines, apart or sharing one (#1449 review)",
+    (count) => {
+      const layout = defendChoiceLayout({ x: 0, y: 30, width: 860, height: 330 }, count, false, 2);
+      for (const slot of defendOptionSlots(layout.options, count, layout.formFactor)) {
+        const bottom = slot.height - 6;
+        // The keyword line's top as drawn, from the card's: a narrow card's smaller damage figure leaves it higher.
+        const y = slot.width < 220 ? 54 : 57;
+        expect(compactNotesShareLine(y, bottom)).toBe(true);
+        expect(y + 12).toBeLessThanOrEqual(bottom);
+        // The narrow cards of five or six options cannot hold both notes on one line: a smaller line each.
+        if (slot.width < 220) expect(compactNotesStackSmall(y, bottom)).toBe(true);
+      }
+    },
+  );
 
   test.each([4, 5])("%i options at 375x667 with two note lines: each compact card is tall enough for them", (count) => {
     const layout = defendChoiceLayout({ x: 0, y: 30, width: 375, height: 637 }, count, false, 2);

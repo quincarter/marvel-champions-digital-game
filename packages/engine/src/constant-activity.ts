@@ -15,6 +15,7 @@ import {
   reachOf,
   type EffectContext,
 } from "./select.js";
+import { cardOf } from "./query.js";
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
 import type { TargetQuery } from "./spec.js";
 import type { InstanceId } from "./ids.js";
@@ -27,13 +28,15 @@ const GATED_FIELDS = new Set(["kind", "modifiers", "keywordGrants", "traitGrants
  * True when `id` has constant abilities and every effect of them is switched off now: its `while` condition is false,
  * or its target reaches no card (Ronin's "your hero" in alter-ego form, where the identity is not a hero). A card with
  * any effect that is on (an ungated one that reaches a card, a rule, a cost change) is never dormant, and neither is a
- * card with no such constant at all.
+ * card with no such constant at all, nor one that does anything else: another kind of ability (Snitches Get Stitches'
+ * Forced Interrupt), or a stat box printed on an attachment (Radiation Exposure's -1 ATK).
  */
 export function constantAbilitiesDormant(state: GameState, id: InstanceId, deps: EngineDeps): boolean {
+  if (printsStatBox(state, id)) return false;
   let gated = 0;
   for (const ref of constantAbilityRefs(state, id, deps)) {
     const definition = deps.abilities[ref.id];
-    if (definition?.trigger.kind !== "constant") continue;
+    if (definition?.trigger.kind !== "constant") return false;
     const trigger = definition.trigger;
     // Any other kind of constant effect (a rule, a cost modifier) is not read here, so it counts as always on.
     const other = Object.entries(trigger).some(([key, value]) => !GATED_FIELDS.has(key) && value !== undefined);
@@ -61,6 +64,16 @@ export function constantAbilitiesDormant(state: GameState, id: InstanceId, deps:
     }
   }
   return gated > 0;
+}
+
+/** Whether an attachment's showing face prints a stat modifier, as `activeModifiers` reads it. */
+function printsStatBox(state: GameState, id: InstanceId): boolean {
+  const card = cardOf(state, id);
+  if (card?.type !== "attachment") return false;
+  const flipped = state.instances[id]?.flipped === true ? card.flipSide?.statModifiers : undefined;
+  return Object.values(flipped ?? card.statModifiers ?? {}).some(
+    (amount) => typeof amount === "number" && amount !== 0,
+  );
 }
 
 /** Whether `target` matches any card now (a character in play, or a player's identity), as the stat scans ask it. */

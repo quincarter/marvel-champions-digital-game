@@ -58,13 +58,18 @@ function someNode(node: unknown, visit: (node: Record<string, unknown>) => boole
 const kindsOf = (pattern: EventPattern): readonly string[] =>
   typeof pattern.on === "string" ? [pattern.on] : pattern.on;
 
-/** The pattern's own `targetIs` / `subjectIs`, when it names one, must be the player's identity: "you", not an ally. */
-function namesIdentity(
+/**
+ * Whether the pattern answers this attack on the player: its own `targetIs` / `subjectIs`, when it names one, must be the
+ * player's identity ("you", not an ally), and its `sourceIs` the attacker (Under Control answers only the attack of the
+ * minion it is attached to).
+ */
+function answersAttack(
   state: GameState,
   deps: EngineDeps,
   pattern: EventPattern,
   selfId: InstanceId,
   playerId: PlayerId,
+  attackerId: InstanceId,
 ): boolean {
   const identityId = getPlayer(state, playerId)?.identity.instanceId;
   if (!identityId) return false;
@@ -72,7 +77,7 @@ function namesIdentity(
   for (const query of [pattern.targetIs, pattern.subjectIs]) {
     if (query && !matchesQuery(state, identityId, query, context)) return false;
   }
-  return true;
+  return !pattern.sourceIs || matchesQuery(state, attackerId, pattern.sourceIs, context);
 }
 
 /** An ability's trigger when it is an interrupt or a response the player may be offered, else null. */
@@ -172,13 +177,14 @@ export interface DefenseReminder {
  * The player's interrupts and responses to their hero defending ("When/After you defend ..."): an ability whose trigger
  * is on a `defended` event naming their identity. The engine opens those windows as the defense is declared (interrupt)
  * and when the attack ends (response), so this is what the player is about to be asked about, in hand order then play
- * order.
+ * order. One that names another enemy than `attackerId` is left out.
  */
 export function defenseRemindersOf(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   viewerId: PlayerId,
+  attackerId: InstanceId,
 ): readonly DefenseReminder[] {
   const found: DefenseReminder[] = [];
   for (const { id, zone } of answeringCardsOf(state, playerId)) {
@@ -191,7 +197,8 @@ export function defenseRemindersOf(
       if (definition && limit && (limit.per === undefined || limit.per === "player")) {
         if (limitReached(state, id, ref.id, definition, null, playerId)) continue;
       }
-      if (!formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId)) continue;
+      if (!formAllows(state, playerId, trigger.form)) continue;
+      if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId)) continue;
       if (certainlyUnusable(state, deps, playerId, id, zone, definition)) continue;
       found.push({
         instanceId: id,
@@ -212,13 +219,15 @@ export const defenseReminderLine = (reminder: DefenseReminder): string =>
 /**
  * Whether an ability is an interrupt the player may use to stop an attack's damage to their identity: an optional
  * interrupt on the damage of an attack (or on the attack itself) whose effects prevent damage or set the attack's
- * damage to be prevented (`preventDamage`, `modifyAttack.preventAllDamage` / `preventDamage`).
+ * damage to be prevented (`preventDamage`, `modifyAttack.preventAllDamage` / `preventDamage`). A pattern that does not say
+ * `fromAttack` hears any damage, an attack's too ("When you would take any amount of damage", Wiggle Room).
  */
 function preventsAttackDamage(
   state: GameState,
   deps: EngineDeps,
   id: InstanceId,
   playerId: PlayerId,
+  attackerId: InstanceId,
   ref: { id: string },
 ): boolean {
   const definition = deps.abilities[ref.id as never];
@@ -229,9 +238,9 @@ function preventsAttackDamage(
   // attack begins, `resolve/eliminated-attack.ts`), so at the defend prompt a card waiting on it can no longer be played
   // and the tag would promise it. The damage windows are still ahead.
   const hears =
-    (kinds.includes("dealDamage") && trigger.on.fromAttack === true) || kinds.includes("enemyAttackDamageStep");
-  if (!hears || !formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId))
-    return false;
+    (kinds.includes("dealDamage") && trigger.on.fromAttack !== false) || kinds.includes("enemyAttackDamageStep");
+  if (!hears || !formAllows(state, playerId, trigger.form)) return false;
+  if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId)) return false;
   // Another player's defense has closed this attack to defense cards (RRG 1.8 "Defend, Defense", pp. 14-15): the
   // engine's own bar, the one the summary reads, so a "(defense)" card held now cannot be played against it.
   if (definition?.label?.includes("defense") === true && defenseBarFor(state, playerId) !== null) return false;
@@ -245,11 +254,20 @@ function preventsAttackDamage(
 }
 
 /** The names of the events in the player's hand that can prevent an attack's damage to them, once each. */
-export function attackSaversInHand(state: GameState, deps: EngineDeps, playerId: PlayerId): readonly string[] {
+export function attackSaversInHand(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  attackerId: InstanceId,
+): readonly string[] {
   const names: string[] = [];
   for (const { id, zone } of answeringCardsOf(state, playerId)) {
     if (zone !== "hand") continue;
-    if (!activeAbilityRefs(state, id, deps).some((ref) => preventsAttackDamage(state, deps, id, playerId, ref)))
+    if (
+      !activeAbilityRefs(state, id, deps).some((ref) =>
+        preventsAttackDamage(state, deps, id, playerId, attackerId, ref),
+      )
+    )
       continue;
     const name = cardName(state, id);
     if (!names.includes(name)) names.push(name);
@@ -258,8 +276,13 @@ export function attackSaversInHand(state: GameState, deps: EngineDeps, playerId:
 }
 
 /** "Backflip in hand" for the "No defense" option, or null with nothing in hand that stops the damage. */
-export function attackSaverTagOf(state: GameState, deps: EngineDeps, playerId: PlayerId): string | null {
-  const names = attackSaversInHand(state, deps, playerId);
+export function attackSaverTagOf(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  attackerId: InstanceId,
+): string | null {
+  const names = attackSaversInHand(state, deps, playerId, attackerId);
   return names.length > 0 ? t("combat.inHand", { cards: names.join(", ") }) : null;
 }
 
