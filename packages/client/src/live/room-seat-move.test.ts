@@ -424,6 +424,17 @@ describe("a claim that does not go to plan", () => {
     await settle();
     expect(socket.of("seat-claim")).toHaveLength(1);
 
+    const hung = setup();
+    hung.seatStore.save = () => new Promise(() => undefined);
+    const slow = await hung.join({}, "ABC234-7K4PQ2", null);
+    slow.welcome();
+    slow.lobby("phone");
+    await settle();
+    expect(slow.of("seat-claim")).toHaveLength(0);
+    hung.fire(3_000);
+    await settle();
+    expect(slow.of("seat-claim")).toHaveLength(1);
+
     const full = setup();
     full.seatStore.save = () => Promise.reject(new Error("full"));
     const other = await full.join({}, "ABC234-7K4PQ2", null);
@@ -431,6 +442,49 @@ describe("a claim that does not go to plan", () => {
     other.lobby("phone");
     await settle();
     expect(other.of("seat-claim")).toHaveLength(1);
+  });
+
+  it("sends only the newest claim, on the newest connection, once a slow save is done", async () => {
+    const t = setup();
+    const saves: (() => void)[] = [];
+    t.seatStore.save = () => new Promise((resolve) => saves.push(resolve));
+    const saved = async () => {
+      for (const done of saves.splice(0)) done();
+      await settle();
+    };
+    const first = await t.join({}, "ABC234-7K4PQ2", null);
+    first.welcome();
+    first.lobby("phone");
+    t.controller.onRoomCommand({ kind: "room-seat-claim", code: "ABCDEF", mods: [] });
+    await saved();
+    await saved();
+    expect(first.of("seat-claim")).toMatchObject([{ code: "ABCDEF" }]);
+
+    const u = setup();
+    u.seatStore.save = t.seatStore.save;
+    const one = await u.join({}, "ABC234-7K4PQ2", null);
+    one.welcome();
+    one.lobby("phone");
+    one.drop();
+    await saved();
+    for (const timer of u.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const two = FakeSocket.all.at(-1)!;
+    two.welcome();
+    await settle();
+    expect([...one.of("seat-claim"), ...two.of("seat-claim")]).toHaveLength(0);
+    two.lobby("phone");
+    await settle();
+    expect(two.of("seat-claim")).toHaveLength(1);
+
+    const v = setup();
+    v.seatStore.save = t.seatStore.save;
+    const late = await v.join({}, "ABC234-7K4PQ2", null);
+    late.welcome();
+    late.lobby("phone");
+    v.fire(SEAT_CLAIM_MS);
+    await saved();
+    expect(late.of("seat-claim")).toHaveLength(0);
   });
 
   it("goes out again with the same secret, since the last one may have been stored", async () => {
@@ -659,5 +713,34 @@ describe("a device that was off the air when its seat went", () => {
     three.second.lobby(null);
     three.second.lobby("pc");
     expect(three.t.last().lost).toBeNull();
+  });
+
+  it("says no more of it once the player's own device is known to have it, or nobody has", async () => {
+    const { t, second } = await seated();
+    second.lobby("pc");
+    second.say({ kind: "seat-elsewhere", seats: REFS });
+    expect(t.last()).toMatchObject({ lost: null, elsewhere: { seats: ["s1"] } });
+    second.lobby(null);
+    second.say({ kind: "seat-elsewhere", seats: [] });
+    expect(t.last()).toMatchObject({ lost: null, elsewhere: null });
+    const other = await seated();
+    other.second.lobby("pc");
+    other.second.lobby(null);
+    expect(other.t.last().lost).toBeNull();
+  });
+
+  it("knows itself by every id it has gone by since it last saw the seat here", async () => {
+    const { t, second } = await seated();
+    // The room put it back as me2, and the socket died before that lobby.
+    second.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const third = FakeSocket.all.at(-1)!;
+    expect(third).not.toBe(second);
+    third.welcome(CAPS, "me3");
+    third.lobby("me2");
+    expect(t.last().lost).toBeNull();
+    third.lobby("pc");
+    expect(t.last().lost).toEqual(["s1"]);
   });
 });

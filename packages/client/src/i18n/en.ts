@@ -1568,7 +1568,7 @@ export const en = {
   "seatMove.movedNoDevice": "Your seat is on your other device now.",
   "seatMove.movedDetail": "This device is watching. Nothing in the game was lost.",
   "seatMove.movedByCode": "This device is watching. To play here again, get a code on your other device.",
-  "seatMove.lost": "Your seat was taken over while this device was disconnected.",
+  "seatMove.lost": "Your seat isn't on this device any more.",
   "seatMove.lostDetail": "This device is watching. If you didn't move the seat yourself, ask the host for it back.",
   "seatMove.movedHost": "This device still hosts the game, so keep it open.",
   "seatMove.watch": "Just watch",

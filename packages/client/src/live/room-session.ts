@@ -183,6 +183,8 @@ const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
 const CLAIM_KEY = "claim:";
+/** A claim waits this long for its secret to be saved: storage that never answers must not hold it up for good. */
+const CLAIM_SAVE_MS = 3_000;
 
 /** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
 export const FACTS_WAIT_MS = 3000;
@@ -1987,12 +1989,16 @@ export class RoomSession {
 
   /**
    * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Given once
-   * the save is done. Where the browser keeps nothing at all (private mode) it lives in memory, as every seat token does
+   * the save is done. Where the browser keeps nothing at all (private mode), or never answers, it lives in memory, as every seat token does
    * there: a dropped connection still finds the seat, a reload does not.
    */
   async #claimToken(): Promise<string> {
     const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
-    await this.#saveTokens();
+    const { setTimer, clearTimer } = this.#timers;
+    let timer: unknown;
+    const late = new Promise<void>((resolve) => (timer = setTimer(resolve, CLAIM_SAVE_MS)));
+    await Promise.race([this.#saveTokens(), late]);
+    clearTimer(timer);
     return token;
   }
 

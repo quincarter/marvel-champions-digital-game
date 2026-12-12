@@ -72,8 +72,8 @@ export class SeatMover {
   #codeAskTimer: unknown = null;
   /** The seats the last lobby showed here. */
   #held: readonly string[] = [];
-  /** The last seats this device had and the id it held them as, until it is known what became of them. */
-  #had: { readonly seats: readonly string[]; readonly as: string | null } | null = null;
+  /** The last seats this device had, and the ids it has gone by since, until it is known what became of them. */
+  #had: { readonly seats: readonly string[]; readonly as: Set<string | null> } | null = null;
   #lost: readonly string[] | null = null;
   /** The wanted claim's secret, once it is safely kept; and whether it is being kept now. */
   #token: string | null = null;
@@ -210,6 +210,7 @@ export class SeatMover {
         this.#claimRid = null;
         this.#fresh = true;
         this.#codeRid = null;
+        this.#had?.as.add(room.me);
         break;
       case "seat-code": {
         this.#endCodeWait();
@@ -225,6 +226,8 @@ export class SeatMover {
           message.seats.length > 0
             ? { seats: message.seats.map((s) => s.seat), ...(message.device ? { device: message.device } : {}) }
             : null;
+        // Said better than a lobby can: the player's own device has it.
+        if (this.#elsewhere) this.#lost = null;
         this.#advance(room);
         this.#d.publish();
         return;
@@ -268,15 +271,18 @@ export class SeatMover {
    */
   #followHad(room: RoomFacts): void {
     if (room.mySeats.length > 0) {
-      this.#had = { seats: room.mySeats, as: room.me };
+      this.#had = { seats: room.mySeats, as: new Set([room.me]) };
       return;
     }
+    const holdersOf = (seats: readonly string[]) => seats.flatMap((id) => room.holders.get(id) ?? []);
+    // Given up since by whoever had it: it is a free seat now, not a taken one.
+    if (this.#lost && holdersOf(this.#lost).length === 0) this.#lost = null;
     const had = this.#had;
     if (!had) return;
-    const holders = had.seats.map((id) => room.holders.get(id) ?? null);
-    if (holders.includes(had.as)) return;
+    const holders = holdersOf(had.seats);
+    if (holders.some((holder) => had.as.has(holder))) return;
     this.#had = null;
-    if (holders.some((holder) => holder !== null)) this.#lost = had.seats;
+    if (holders.length > 0) this.#lost = had.seats;
   }
 
   /** A refusal of this mover's own request: kept here, not in the lobby's refusal line. */

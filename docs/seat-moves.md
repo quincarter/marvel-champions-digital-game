@@ -65,7 +65,7 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
   Should its socket drop, or the page reload, between the write and the answer, its next hello already opens the seat, by
   code and by key alike. (A browser that keeps nothing, in private mode, has it until a reload, like any seat's secret.)
 - **The old device always finds out.** Told at once when it is connected; else the first lobby on its return shows its seat
-  under someone else, and it goes over to watching and says so.
+  under someone else, and it goes over to watching and says so. (Reloaded in between, it just opens as a watcher.)
 
 ## What is refused
 
