@@ -72,8 +72,9 @@ removing someone comes next. The page is [`@mc/room-admin`](../room-admin), bake
 - The rooms list shows names, devices and network addresses, and never chat, decks or hands.
 
 Players never need this port. Keep it off the internet: in Docker publish it as `127.0.0.1:8788:8788`, and reach it from
-elsewhere through a VPN, an SSH tunnel or an HTTPS proxy. A proxy has to pass the `Host` header on (nginx:
-`proxy_set_header Host $host`), or every change is refused as coming from another site.
+elsewhere through a VPN, an SSH tunnel or an HTTPS proxy. A proxy has to pass the `Host` header on as the browser sent
+it, port included (nginx: `proxy_set_header Host $http_host`; its `$host` drops the port), or signing in and every
+change are refused as coming from another site.
 
 Ten wrong passwords from one address mean a 15 minute wait. In Docker or behind a proxy everyone shares one address.
 

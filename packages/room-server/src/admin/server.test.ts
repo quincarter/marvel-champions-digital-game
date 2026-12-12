@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -408,6 +409,23 @@ describe("other web pages in the same browser", () => {
     expect(form.status).toBe(415);
     expect(crossed.headers.get("access-control-allow-origin")).toBeNull();
     expect((await browser.call("POST", "/api/users", body, { Origin: base })).status).toBe(201);
+  });
+
+  it("are told from the panel behind a proxy by the host and port the browser asked for", async () => {
+    // `fetch` does not let a caller set Host, as a proxy does.
+    const signIn = (host: string, origin: string) =>
+      new Promise<number | undefined>((resolve, reject) => {
+        const headers = { Host: host, Origin: origin, "Content-Type": "application/json" };
+        httpRequest(`${base}/api/sign-in`, { method: "POST", headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        })
+          .on("error", reject)
+          .end(JSON.stringify({ name: "admin", password: firstPassword }));
+      });
+    expect(await signIn("rooms.example:8443", "https://rooms.example:8443")).toBe(200);
+    expect(await signIn("rooms.example", "https://rooms.example")).toBe(200);
+    expect(await signIn("rooms.example", "https://rooms.example:8443"), "the proxy dropped the port").toBe(403);
   });
 });
 
