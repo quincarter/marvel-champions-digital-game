@@ -9,10 +9,11 @@ function fakeIdb(control: { abortPuts: boolean; open?: "fails" | "throws" }) {
   let closed = false;
   const db = {
     onclose: null as (() => void) | null,
+    close: () => undefined,
     /** The browser closes the connection under the page. */
-    lose() {
+    lose(told = true) {
       closed = true;
-      this.onclose?.();
+      if (told) this.onclose?.();
     },
     transaction() {
       if (closed) throw new Error("InvalidStateError");
@@ -86,6 +87,11 @@ describe("IdbSeatTokenStore durability", () => {
     db.lose();
     await save("r2");
     expect([...stored.keys()]).toEqual(["r1", "r2"]);
+    // The page is not always told.
+    db.lose(false);
+    await expect(save("r3")).rejects.toThrow("InvalidStateError");
+    await save("r3");
+    expect(stored.has("r3")).toBe(true);
   });
 });
 

@@ -856,6 +856,16 @@ describe("a tab that opened a seat with the secret another tab has too", () => {
     },
   );
 
+  it("is saved though the store fails at first and nothing else comes to be saved", async () => {
+    const t = setup();
+    const socket = await t.join({}, "ABC234", null);
+    socket.welcome();
+    vi.spyOn(t.seatStore, "save").mockRejectedValueOnce(new Error("did not answer"));
+    socket.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
+    await settle();
+    expect((await t.seatStore.load("room00000002"))!.tokens).toEqual({ s1: "o".repeat(43) });
+  });
+
   it("is still shown to the room when the store did not answer at first", async () => {
     const seatStore = new MemorySeatTokenStore();
     await seatStore.save({ roomId: "room00000002", tokens: { s1: "o".repeat(43) }, savedAt: 1_000 });

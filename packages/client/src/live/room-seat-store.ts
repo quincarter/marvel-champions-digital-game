@@ -129,7 +129,18 @@ export class IdbSeatTokenStore implements SeatTokenStore {
     return new Promise((resolve, reject) => {
       // A request succeeding does not make the write durable: the transaction can still abort (quota, shutdown), so
       // resolve only when it completes, as sweep() does, and reject on an abort or an error.
-      const tx = db.transaction(STORE, mode);
+      const drop = () => {
+        if (this.#db === opening) this.#db = null;
+        db.close();
+      };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(STORE, mode);
+      } catch (error) {
+        // Lost without a word from the browser.
+        drop();
+        throw error;
+      }
       const request = work(tx.objectStore(STORE));
       const fail = (error: Error) => {
         clearTimeout(timer);
@@ -144,8 +155,7 @@ export class IdbSeatTokenStore implements SeatTokenStore {
         } catch {
           // It has just ended.
         }
-        if (this.#db === opening) this.#db = null;
-        db.close();
+        drop();
       }, STALL_MS);
       request.onerror = () => fail(request.error ?? new Error("seat token store request failed"));
       tx.onabort = () => fail(tx.error ?? request.error ?? new Error("seat token store transaction aborted"));

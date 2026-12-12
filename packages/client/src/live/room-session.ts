@@ -1454,18 +1454,20 @@ export class RoomSession {
   #saveTokens(): Promise<boolean> {
     const roomId = this.#model.roomId;
     if (!roomId) return Promise.resolve(false);
-    const saved = this.#saving.then(async () => {
+    const save = async () => {
       // As they are by its turn: a token let go meanwhile is not put back over the one another tab has saved.
       const tokens = { ...this.#tokens };
       const savedAt = (this.#deps.now ?? Date.now)();
       const had = Object.fromEntries(
         Object.entries(this.#savedTokens).filter(([key, token]) => key in tokens || !this.#letGo.has(token)),
       );
-      const save = this.#deps.seatStore.save({ roomId, tokens, savedAt }, had);
-      if (!(await this.#inTime(save.then(() => true)))) return false;
+      const stored = this.#deps.seatStore.save({ roomId, tokens, savedAt }, had);
+      if (!(await this.#inTime(stored.then(() => true)))) return false;
       this.#savedTokens = tokens;
       return true;
-    });
+    };
+    // Tried twice: nothing else may come to be saved, and a page that slept through the first try gave it up on waking.
+    const saved = this.#saving.then(async () => (await save()) || (await save()));
     this.#saving = saved;
     return saved;
   }
