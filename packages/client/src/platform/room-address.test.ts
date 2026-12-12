@@ -33,6 +33,15 @@ describe("the room in the address", () => {
     expect(p.log).toEqual(["/play/?a=1&room=ABC234"]);
   });
 
+  it("keeps the room when its server only wants its password, so a reload goes back to it", () => {
+    const p = fakePage("/?room=ABC234");
+    const ended = { connection: "ended" as const, code: "ABC234" };
+    syncRoomAddress({ ...inRoom(ended), problem: "password" }, p.location, p.history);
+    expect(p.log).toEqual([]);
+    syncRoomAddress({ ...inRoom(ended), problem: "gone" }, p.location, p.history);
+    expect(p.url()).not.toContain("ABC234");
+  });
+
   it("keeps a dev ?screen= jump and the hash beside it", () => {
     const p = fakePage("/?screen=online#x");
     writeRoomAddress("ABC234", p.location, p.history);

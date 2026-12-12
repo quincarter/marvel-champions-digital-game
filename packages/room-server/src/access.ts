@@ -30,7 +30,12 @@ function keptIn(file: string): Kept {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   if (text !== null) {
-    const kept: unknown = JSON.parse(text);
+    let kept: unknown;
+    try {
+      kept = JSON.parse(text);
+    } catch {
+      // Cut short, by a power loss say.
+    }
     if (!isKept(kept)) throw new Error(`${file} is damaged. Delete it to get a new password.`);
     return kept;
   }

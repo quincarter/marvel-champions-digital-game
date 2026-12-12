@@ -498,3 +498,22 @@ describe("a game whose room was joined from the other server's rows (#1456)", ()
     expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: MINE, record: { roomId: "room-on-mine" } });
   });
 });
+
+describe("a host whose server has a new password (#1457)", () => {
+  it("goes back to the room as its host from a join, once, and only on that server", async () => {
+    const t = setup(new MemoryRoomStore(), MINE);
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    expect(t.states.at(-1)).toMatchObject({ connection: "ended", problem: "password", role: "host" });
+    t.controller.onRoomCommand({ kind: "room-leave" });
+    await flush();
+    t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Hosty", syncUrl: OFFICIAL } as never);
+    await flush();
+    expect(t.states.at(-1), "the same code on another server is another room").toMatchObject({ role: "guest" });
+    t.controller.onRoomCommand({ kind: "room-join", target: "abc-234", name: "Hosty" });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ role: "host", server: MINE });
+    expect(FakeSocket.all.at(-1)!.url).toContain("room-on-mine");
+  });
+});

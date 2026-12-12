@@ -37,8 +37,10 @@ describe("the server's password", () => {
 
   it("refuses a short one and a damaged file instead of starting without a password", () => {
     expect(() => serverPassword(file, "short")).toThrow("8 to 128");
-    writeFileSync(file, '{"key":""}');
-    expect(() => serverPassword(file, "friday night")).toThrow("damaged");
+    for (const damaged of ['{"key":""}', '{"key":"ab']) {
+      writeFileSync(file, damaged);
+      expect(() => serverPassword(file, "friday night")).toThrow("damaged");
+    }
   });
 
   it("another server's token is no use, and neither is none", () => {

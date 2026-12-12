@@ -35,10 +35,10 @@ export function roomServerLocked(): boolean {
  * screen says to leave the room first.
  */
 export function setRoomServer(address: string): boolean {
-  if (roomServerLocked()) return false;
   const kept = address === "" ? "" : (normalizeRoomServer(address) ?? "");
   const session = appSession();
   if (session.settings.roomServer === kept) return true;
+  if (roomServerLocked()) return false;
   session.settings = { ...session.settings, roomServer: kept };
   postRoomServerChange(roomServiceUrl());
   return true;

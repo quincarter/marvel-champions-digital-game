@@ -213,6 +213,8 @@ export class LiveRoomController {
   #lastName = "";
   /** Bumped by every session change, so a rejoin whose record read returns late knows it was overtaken. */
   #rejoinTicket = 0;
+  /** Rooms this device hosted until their server wanted its (new) password, by server and code: a join goes back as host. */
+  readonly #lockedOut = new Set<string>();
   /** Rooms this worker left as host (Cancel, Back, Quit): a game still loading for one never reattaches to it. */
   readonly #leftRooms = new Set<string>();
   /** A host session a rejoin resumed: when its room turns out gone, the code is joined as a guest instead. */
@@ -416,6 +418,12 @@ export class LiveRoomController {
         return;
       case "room-join": {
         this.#lastName = message.name.trim();
+        const server = this.#serverOf(message.syncUrl);
+        const target = parseJoinTarget(message.target);
+        if (target && "code" in target && this.#lockedOut.delete(leftRoomKey(server, target.code))) {
+          void this.#rejoin(target.code, message.name, server);
+          return;
+        }
         const session = this.#newSession("guest", message.name, this.#serverOf(message.syncUrl));
         if (message.name.trim() === "") session.failWith("no-name");
         else void session.startGuest(message.target);
@@ -677,6 +685,9 @@ export class LiveRoomController {
             .catch(() => {});
           void this.#newSession("guest", fallback.name, server).startGuest(fallback.code);
           return;
+        }
+        if (role === "host" && state.code && state.connection === "ended" && state.problem === "password") {
+          this.#lockedOut.add(leftRoomKey(server, state.code));
         }
         if (role === "host" && state.code && state.connection === "ended" && HOST_ROOM_OVER.has(state.problem ?? "")) {
           void this.#storeAt(server)
@@ -1858,7 +1869,8 @@ export class LiveRoomController {
     });
     if (this.#live !== live) return;
     if (!result.ok) {
-      if (result.failure === "unavailable" && live.server) {
+      // A server that wants its password is asked again too: the player can enter it while the game goes on.
+      if ((result.failure === "unavailable" || result.failure === "password") && live.server) {
         live.retry = this.#timers.setTimer(
           () => {
             live.retry = null;

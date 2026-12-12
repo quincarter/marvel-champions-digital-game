@@ -468,20 +468,20 @@ export interface CreateRoomDeps {
   readonly access?: RoomAccessLookup | undefined;
 }
 
-/** The headers that let a call in; none for a server without a password. */
-async function entryHeaders(deps: CreateRoomDeps): Promise<Record<string, string>> {
-  const lookup = deps.baseUrl ? (deps.access?.(deps.baseUrl) ?? null) : null;
-  return lookup ? accessHeaders(await lookup) : {};
-}
+/** This device's token for the server a call goes to; null at once for one without a password, so nothing waits. */
+const entryOf = (deps: CreateRoomDeps): Promise<string | null> | null =>
+  deps.baseUrl ? (deps.access?.(deps.baseUrl) ?? null) : null;
 
 /** `POST /room`: makes a room and answers its id, host token and first table. */
 export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult> {
   if (!deps.baseUrl) return { ok: false, failure: "unavailable" };
+  const entry = entryOf(deps);
+  const token = entry ? await entry : null;
   let response: Response;
   try {
     response = await deps.fetch(`${deps.baseUrl}/room`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(deps.access ? await entryHeaders(deps) : {}) },
+      headers: { "Content-Type": "application/json", ...accessHeaders(token) },
       body: JSON.stringify(deps.lobby ? { lobby: true } : {}),
       signal: AbortSignal.timeout(ROOM_CALL_TIMEOUT_MS),
     });
@@ -544,10 +544,12 @@ export type ResolveCodeResult =
 /** `GET /room/code/:code`: the room a code opens, or why not (404: unknown, expired or closed; 429: too many lookups). */
 export async function resolveRoomCode(deps: CreateRoomDeps, code: string): Promise<ResolveCodeResult> {
   if (!deps.baseUrl) return { ok: false, failure: "unavailable" };
+  const entry = entryOf(deps);
+  const token = entry ? await entry : null;
   let response: Response;
   try {
     response = await deps.fetch(`${deps.baseUrl}/room/code/${encodeURIComponent(code)}`, {
-      ...(deps.access ? { headers: await entryHeaders(deps) } : {}),
+      ...(token === null ? {} : { headers: accessHeaders(token) }),
       signal: AbortSignal.timeout(ROOM_CALL_TIMEOUT_MS),
     });
   } catch {

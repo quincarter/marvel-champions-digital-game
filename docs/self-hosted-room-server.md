@@ -158,8 +158,9 @@ Then run `docker compose up -d` again to apply it.
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
 
 **Change the password** by changing `SERVER_PASSWORD` and running `docker compose up -d`. Everyone is then asked for
-the new one, also players who are in a room at the time; their rooms and seats wait for them. Ten wrong passwords in a
-row from one network address make that address wait 15 minutes.
+the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
+passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
+already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
 
 ## See who is on it
 

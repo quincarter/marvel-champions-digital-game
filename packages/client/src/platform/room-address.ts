@@ -68,10 +68,12 @@ export function clearRoomAddress(
  * address as it is, so a reload that is still rejoining keeps its `?room=` until the room answers.
  */
 export function syncRoomAddress(
-  state: Pick<RoomState, "role" | "connection" | "code" | "server">,
+  state: Pick<RoomState, "role" | "connection" | "code" | "server"> & Partial<Pick<RoomState, "problem">>,
   location: ReceiveLinkLocation | undefined = globalThis.location,
   history: ReceiveLinkHistory | undefined = globalThis.history,
 ): void {
+  // The server only wants its password: the room is still there, and a reload goes back to it after asking.
+  if (state.connection === "ended" && state.problem === "password") return;
   if (state.role === "none" || state.connection === "ended" || state.connection === "idle") {
     clearRoomAddress(location, history);
   } else if (state.code) {

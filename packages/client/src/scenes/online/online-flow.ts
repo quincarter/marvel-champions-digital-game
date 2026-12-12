@@ -342,6 +342,8 @@ export class OnlineFlow {
       this.#again = () => this.startJoin(target, server, on);
       store.busy = "join";
       this.#say(null);
+      // A room this device hosted until the server wanted its password: it goes back as host, to its game if one runs.
+      this.#hostGame.listen();
       void joinRoom(target, undefined, on);
       this.#watchFor();
       store.changed();

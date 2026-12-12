@@ -40,6 +40,15 @@ describe("getting into a self-hosted room server", () => {
     expect(deviceRoomAccess("https://official.example")).toBeNull();
   });
 
+  it("opens its storage again after the browser closed it", async () => {
+    const opening = vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(() => {
+      throw new DOMException("closed", "InvalidStateError");
+    });
+    expect(await deviceRoomAccess(MINE)).toBe(TOKEN);
+    expect(opening).toHaveBeenCalledTimes(2);
+    opening.mockRestore();
+  });
+
   it("knows whether the server still takes the token", async () => {
     const answer = (status: number) =>
       vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status }));
@@ -47,6 +56,7 @@ describe("getting into a self-hosted room server", () => {
     expect(await roomAccessHolds(MINE, good)).toBe(true);
     expect(good.mock.calls[0]![1].headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
     expect(await roomAccessHolds(MINE, answer(401)), "a new password").toBe(false);
+    expect(await roomAccessHolds(MINE, answer(503)), "a server in trouble says nothing about it").toBe(true);
     const never = answer(200);
     expect(await roomAccessHolds("https://other.example", never)).toBe(false);
     expect(never).not.toHaveBeenCalled();
