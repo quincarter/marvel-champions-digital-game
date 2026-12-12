@@ -1,4 +1,5 @@
 import type { AdminLogEntry, AdminPerson, AdminRoom, AdminUser } from "../api/admin-api.types.js";
+import { UNATTENDED_HEADER } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
 import { AdminHost, POLL_MS } from "./admin-host.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
@@ -40,11 +41,14 @@ function server(user: AdminUser | null) {
     rooms: [room()],
     down: false,
     asked: [] as string[],
+    /** What was asked without anybody having done anything. */
+    unattended: [] as string[],
     answers: {} as Record<string, () => Response | Promise<Response>>,
   };
   const fetch = async (path: string, init: RequestInit): Promise<Response> => {
     const at = `${init.method} ${path}`;
     state.asked.push(at);
+    if (new Headers(init.headers).has(UNATTENDED_HEADER)) state.unattended.push(at);
     if (state.down) throw new TypeError("Failed to fetch");
     const own = state.answers[at];
     if (own) return own();
@@ -124,6 +128,25 @@ describe("the door", () => {
     const before = state.asked.length;
     await vi.advanceTimersByTimeAsync(POLL_MS * 5);
     expect(state.asked).toHaveLength(before);
+  });
+
+  it("tells the server which questions the page asked by itself, until somebody does something", async () => {
+    const { start, host, state } = setUp();
+    await start({ page: "people" });
+    expect(state.unattended).toEqual([]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+    await host.handle({ type: "visible", visible: false });
+    await host.handle({ type: "find-people", query: "mara", filter: "all" });
+    state.unattended.length = 0;
+    await host.handle({ type: "visible", visible: true });
+    expect(state.unattended).toEqual([]);
+    // A search asks nothing itself, so the next question carries the news.
+    await host.handle({ type: "find-people", query: "jonas", filter: "all" });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual([]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
   });
 
   it("opens on the page the address named", async () => {

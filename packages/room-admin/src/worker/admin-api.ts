@@ -1,5 +1,12 @@
 /** The admin port, as the worker calls it. The session is a cookie no script can read, so there is nothing to keep here. */
-import type { AdminLogEntry, AdminOverview, AdminRoom, AdminServerName, AdminUser } from "../api/admin-api.types.js";
+import {
+  type AdminLogEntry,
+  type AdminOverview,
+  type AdminRoom,
+  type AdminServerName,
+  type AdminUser,
+  UNATTENDED_HEADER,
+} from "../api/admin-api.types.js";
 
 const TIMEOUT_MS = 15_000;
 
@@ -24,6 +31,8 @@ export class AdminApi {
   readonly #fetch: Fetch;
   readonly #now: () => number;
   #skew = 0;
+  /** Whether the questions asked now come from the page alone, with nobody having done anything since the last ones. */
+  unattended = false;
 
   constructor(fetch: Fetch, now: () => number) {
     this.#fetch = fetch;
@@ -44,7 +53,10 @@ export class AdminApi {
         method,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         // A change must be JSON, body or not: the server refuses anything a plain form could send.
-        ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json" } }),
+        headers: {
+          ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
+          ...(this.unattended ? { [UNATTENDED_HEADER]: "1" } : {}),
+        },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       answer = response.status === 204 ? null : await response.json();

@@ -18,7 +18,7 @@ export const USER_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{1,31}$/;
 /** A session ends this long after its last use, and this long after it began whatever happens. */
 export const SESSION_IDLE_MS = 24 * 60 * 60_000;
 export const SESSION_MAX_MS = 7 * 24 * 60 * 60_000;
-/** A session's last use is written at most this often, so a page that polls does not write on every request. */
+/** A session's last use is written at most this often, so not every request writes. */
 const TOUCH_EVERY_MS = 5 * 60_000;
 export const LOG_KEPT_MS = 90 * 24 * 60 * 60_000;
 export const LOG_PAGE = 100;
@@ -157,8 +157,11 @@ export class AdminStore {
     this.log(name, "sign-in", now);
   }
 
-  /** Who a token belongs to, or null when it is unknown, over, or its user is turned off. */
-  session(token: string, now: number): AdminUser | null {
+  /**
+   * Who a token belongs to, or null when it is unknown, over, or its user is turned off. `used`: somebody did something;
+   * a page that only keeps itself up to date does not keep its session alive.
+   */
+  session(token: string, now: number, used = true): AdminUser | null {
     const hash = tokenHash(token);
     const row = this.db.prepare("SELECT user, created_at, used_at FROM sessions WHERE hash = ?").get(hash) as
       | { user: string; created_at: number; used_at: number }
@@ -170,7 +173,8 @@ export class AdminStore {
       this.endSession(token);
       return null;
     }
-    if (idle >= TOUCH_EVERY_MS) this.db.prepare("UPDATE sessions SET used_at = ? WHERE hash = ?").run(now, hash);
+    if (used && idle >= TOUCH_EVERY_MS)
+      this.db.prepare("UPDATE sessions SET used_at = ? WHERE hash = ?").run(now, hash);
     return user;
   }
 

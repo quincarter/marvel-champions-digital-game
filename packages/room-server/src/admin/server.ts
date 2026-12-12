@@ -20,6 +20,8 @@
  *   POST   /api/users/<name>/password           200 {user, password}, a new one-time password
  *   GET    /api/log?before=<id>                 200 {entries}, newest first
  *
+ * A session ends after a day without use. A question sent with `X-Admin-Unattended` is the panel's own, not a use.
+ *
  * An error is `{reason}`. Someone whose password is still a one-time one gets 403 `change-password` everywhere but
  * `me`, `password` and `sign-out`.
  *
@@ -29,7 +31,7 @@
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
-import type { AdminOverview, AdminServerName, AdminUser } from "@mc/room-admin/api";
+import { type AdminOverview, type AdminServerName, type AdminUser, UNATTENDED_HEADER } from "@mc/room-admin/api";
 import { SERVER_VERSION } from "../version.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
@@ -274,9 +276,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     // Your own goes through `POST /api/password`, which asks for the current one.
     if (user.name === actor.name) throw new Refused(409, "own-password");
     const password = oneTimePassword();
+    const stored = store.passwordHash(user.name);
     const hash = await hashed(() => hashPassword(password));
     return asOwner(call, actor, () => {
       if (!store.user(user.name)) throw new Refused(404, "not-found");
+      // Removed and added again meanwhile, it is somebody else's account. Every stored hash has its own salt.
+      if (store.passwordHash(user.name) !== stored) throw new Refused(409, "user-changed");
       store.setPassword(user.name, hash, true);
       store.log(actor.name, "reset-password", now(), user.name);
       return { body: { user: store.user(user.name), password } };
@@ -288,7 +293,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     const at = `${req.method} ${url.pathname}`;
     if (at === "GET /api/server") return { body: { name: rooms.health().name } satisfies AdminServerName };
     if (at === "POST /api/sign-in") return signIn(call);
-    const user = token ? store.session(token, now()) : null;
+    const user = token ? store.session(token, now(), req.headers[UNATTENDED_HEADER] === undefined) : null;
     if (!user) throw new Refused(401, "signed-out");
     if (at === "POST /api/sign-out") {
       store.endSession(token!);
