@@ -115,11 +115,11 @@ export class SharedReplayLoading {
 
   /**
    * Settles once the screen is `ready` and the player chose the browser over "Open in the desktop app", at once then when
-   * there is no such button or they already did. For a question over this screen, which would cover the button for good.
+   * there is no such button, they already did, or the link failed. For a question over this screen, which would cover the button for good.
    */
   async appChoice(): Promise<void> {
     await this.#whenReady;
-    if (!this.#openInApp || this.#chosen || this.#left) return;
+    if (!this.#openInApp || this.#chosen || this.#left || this.#failure !== null) return;
     await new Promise<void>((resolve) => {
       this.#continue = resolve;
       this.draw();
@@ -142,6 +142,7 @@ export class SharedReplayLoading {
   /** The replay couldn't be opened: say why, in place of the spinner. */
   fail(message: MessageKey): void {
     this.#locked = false;
+    this.#continue = null;
     this.#failure = message;
     this.draw();
   }
