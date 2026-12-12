@@ -42,6 +42,11 @@ describe("what a start that waits on an import shows", () => {
     expect(reload).toHaveBeenCalledOnce();
     wait.show("elsewhere");
     expect(document.querySelector("button")).toBeNull();
+    // An import nothing is known of: its own line, and a reload for locks that work again.
+    wait.show("unfinished", reload);
+    expect(document.querySelector(".mc-boot-line")!.textContent).toBe(es["saveData.restoreUnknown"]);
+    document.querySelector("button")!.click();
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   test("an import that did not finish: try again, or start the game", async () => {

@@ -118,8 +118,9 @@ async function jobFor(id: string, flagged: boolean, d: SessionStartDeps): Promis
       // An older one that did not end, in another tab: this one replaces all of it, or leaves it as unfinished as it was.
       const older = begunRestore(d.local);
       const leave = (reason: RestoreRefusal): void => {
-        refuse(reason, id, d);
+        // First, so that there is no moment without a note: `over` clears only this one's.
         if (older !== null && older !== id) noteBegunRestore(older, d.local);
+        refuse(reason, id, d);
       };
       const pages = await watched(beginRestore(id, d.local, d.indexedDB)).catch(() => undefined);
       // Imported meanwhile, by another page.
@@ -129,10 +130,12 @@ async function jobFor(id: string, flagged: boolean, d: SessionStartDeps): Promis
         return void (begun ? await unfinished(id, d) : leave("not-kept"));
       }
       try {
-        await alone();
+        await watched(alone());
       } catch {
         return void (begun ? await unfinished(id, d) : leave("other-tabs"));
       }
+      // A long wait for the others is no sign that the import hangs.
+      d.wait.show("here");
       // From the first write on there is nothing left of the older one to finish.
       if (older !== null && older !== id) void dropStagedFile(older, d.indexedDB).catch(() => undefined);
       let go = (pages ?? 1) <= RESTORE_TRIES;

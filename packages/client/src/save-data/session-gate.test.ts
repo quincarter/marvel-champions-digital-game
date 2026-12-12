@@ -1106,6 +1106,37 @@ describe("without Web Locks that work", () => {
       expect(found).toBeInstanceOf(OtherSessionsOpen);
     });
 
+  for (const [what, tick] of [
+    ["once a second", 1000],
+    ["once a minute", 60_000],
+  ] as const) {
+    test(`the importing tab is hidden and its timers run ${what}: the question still ends`, async () => {
+      const browser = new Browser();
+      const { gate } = new Page(browser);
+      await sleep(30);
+      const clock = performance.now.bind(performance);
+      const real = globalThis.setTimeout;
+      let skipped = 0;
+      let pauses = 0;
+      const now = vi.spyOn(performance, "now").mockImplementation(() => clock() + skipped);
+      const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+        real(() => {
+          if (ms === 50) {
+            skipped += tick;
+            pauses++;
+          }
+          run();
+        }, ms)) as typeof setTimeout);
+      try {
+        await gate.askOthers();
+      } finally {
+        now.mockRestore();
+        timer.mockRestore();
+      }
+      expect(pauses).toBeLessThanOrEqual(3);
+    }, 3000);
+  }
+
   test("an import heard running holds a page without a share, its note to be seen or not", async () => {
     const browser = new Browser();
     const page = new Page(browser, { locks: "silent" });

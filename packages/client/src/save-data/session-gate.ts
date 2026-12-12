@@ -27,8 +27,9 @@
  * having said first that it is there: the import notes that it has begun (`beginRestore`, kept on the device, or there is
  * no import) and then asks who is open, and is refused if a session without a share answers; the session, open to that
  * question from then on, starts only while no import has begun. However long one takes, or says nothing, that note stands
- * until it has ended. (Left over: a session whose lock request the browser refused outright, frozen just then, while the
- * same browser's locks work for the import. It does not answer.)
+ * until it has ended. (Left over, the one place where silence still counts: a session without a share, its request refused
+ * or not granted yet, that is frozen or too busy to answer for the whole of `answerMs`, while the same browser's locks work
+ * for the import.)
  *
  * So nothing starts beside an import that is running, however long it takes: slow or hung, its writes may still come. The
  * way past it is to close or reload its tab, which the waiting one says. The browser then lets its locks go, and the next
@@ -356,27 +357,34 @@ export class SessionGate {
   }
 
   /**
-   * Who is open: each tab that answers, and whether it has a share. It waits for `count` of them, or as long as it may: in
-   * pauses it has sat out, not by the clock, which runs on while this page is frozen. And after a long one, a few more, for
-   * the answers that came meanwhile.
+   * Who is open: each tab that answers, and whether it has a share. It waits for `count` of them, or as long as it may. A
+   * pause that took far too long was this page frozen, not the others silent: it does not count, and a few more follow for
+   * the answers that came meanwhile. Two in a row are a hidden tab's timers, and answers do come in between those.
    */
   async #ask(count: () => Promise<number | null>): Promise<ReadonlyMap<string, boolean>> {
     this.#listen();
     const asking = { ask: newId(), here: new Map<string, boolean>() };
     this.#asking = asking;
     this.#post({ type: "who", ask: asking.ask });
-    const step = Math.min(50, this.#times.strayMs);
-    const least = Math.ceil(this.#times.strayMs / step);
-    const most = Math.ceil(this.#times.answerMs / step);
+    const { strayMs, answerMs } = this.#times;
     try {
       const expected = await count();
-      let inARow = 0;
-      for (let pauses = 0; pauses < most || inARow < Math.min(5, most); pauses++) {
+      let waited = 0;
+      let owed = 0;
+      for (let long = 0; long < 2 && (waited < answerMs || owed > 0);) {
         const answered = [...asking.here.values()].filter((share) => share).length;
-        if (expected !== null && pauses >= least && answered >= expected) break;
+        if (expected !== null && waited >= strayMs && answered >= expected) break;
         const from = performance.now();
-        await pause(step);
-        inARow = performance.now() - from < this.#times.answerMs ? inARow + 1 : 0;
+        await pause(Math.min(50, strayMs));
+        const took = performance.now() - from;
+        if (took < answerMs) {
+          waited += took;
+          owed--;
+          long = 0;
+        } else {
+          owed = 5;
+          long++;
+        }
       }
     } finally {
       this.#asking = null;
