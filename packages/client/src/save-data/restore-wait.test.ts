@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { en } from "../i18n/en.js";
 import { es } from "../i18n/es.js";
 import { bootRestoreWait } from "./restore-wait.js";
 
@@ -15,8 +14,8 @@ describe("what a start that waits on an import shows", () => {
   test("its line in the loader's language, then the loader's own again", () => {
     const own = document.querySelector(".mc-boot-line")!;
     const wait = bootRestoreWait();
-    wait.show("elsewhere", null);
-    wait.show("elsewhere", null);
+    wait.show("elsewhere");
+    wait.show("elsewhere");
     // The loader's script still has its own line in hand.
     own.textContent = "Barajando…";
     expect([...document.querySelectorAll(".mc-boot-line")].map((line) => line.textContent)).toEqual([
@@ -28,31 +27,21 @@ describe("what a start that waits on an import shows", () => {
     expect(boot.holding).toBe(false);
   });
 
-  test("the button to start anyway, only while it is offered", () => {
-    document.getElementById("mc-boot-loader")!.lang = "en";
-    const wait = bootRestoreWait();
-    const skip = vi.fn();
-    wait.show("elsewhere", null);
-    expect(document.querySelector("button")).toBeNull();
-    wait.show("elsewhere", skip);
-    wait.show("elsewhere", skip);
-    const buttons = document.querySelectorAll("button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.textContent).toBe(en["saveData.restoringElsewhere.start"]);
-    buttons[0]!.click();
-    expect(skip).toHaveBeenCalledOnce();
-    wait.show("elsewhere", null);
-    expect(document.querySelector("button")).toBeNull();
-  });
-
   test("this page's own restore has its own line", () => {
     const wait = bootRestoreWait();
-    wait.show("elsewhere", null);
-    wait.show("here", null);
+    wait.show("elsewhere");
+    wait.show("here");
     expect(document.querySelector(".mc-boot-line")!.textContent).toBe(es["saveData.restoringHere"]);
     expect(document.querySelectorAll(".mc-boot-line")).toHaveLength(1);
-    wait.show("here", () => undefined);
-    expect(document.querySelector("button")!.textContent).toBe(es["title.savesStuckReload"]);
+    const reload = vi.fn();
+    wait.show("here", reload);
+    wait.show("here", reload);
+    const buttons = document.querySelectorAll("button");
+    expect([...buttons].map((button) => button.textContent)).toEqual([es["title.savesStuckReload"]]);
+    buttons[0]!.click();
+    expect(reload).toHaveBeenCalledOnce();
+    wait.show("elsewhere");
+    expect(document.querySelector("button")).toBeNull();
   });
 
   test("an import that did not finish: try again, or start the game", async () => {
@@ -62,11 +51,11 @@ describe("what a start that waits on an import shows", () => {
       const buttons = [...document.querySelectorAll("button")];
       expect(buttons.map((button) => button.textContent)).toEqual([
         es["saveData.mods.retry"],
-        es["saveData.restoringElsewhere.start"],
+        es["saveData.importUnfinished.start"],
       ]);
       buttons[index]!.click();
       expect(await asked).toBe(again);
-      wait.show("here", null);
+      wait.show("here");
       expect(document.querySelector("button")).toBeNull();
     }
     document.body.innerHTML = "";

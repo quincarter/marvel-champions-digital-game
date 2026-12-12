@@ -23,14 +23,16 @@
  * a session that hears "restoring" answers "closing", reloads, and answers "waiting" from its new page, which holds its
  * start until the messages stop. The import waits for every "closing" to come back as "waiting". Guaranteed there: a
  * session that answers is gone before anything is replaced. NOT guaranteed: one too frozen to answer within `answerMs`, and
- * one opened during the import, which starts and is only then told to reload. Without `BroadcastChannel` too, nothing is
+ * one opened during the import, which starts and is only then told to reload; and an importing page that says nothing for
+ * `quietMs` (frozen, or its timers held back) counts as gone, and the begun import is done again beside it. Without `BroadcastChannel` too, nothing is
  * known of other sessions and the import just runs.
  *
  * Never covered: a tab still running a version of the game from before this file, which takes no lock and hears nothing.
  *
- * `start` must never strand the player (#871): nobody holding the lock, no wait; a lock that does not come while nothing
- * says a restore is running is a broken API, and the game starts without it; and where one seems to be running but no word
- * comes from it for `silentMs`, or it has gone on for `longMs`, the player may start anyway.
+ * `start` must never strand the player (#871): nobody holding the lock, no wait; and a lock that does not come while
+ * nothing says a restore is running is a broken API, and the game starts without it. But nothing starts beside an import
+ * that is running, however long it takes: slow or hung, its writes may still come. The way past it is to close or reload
+ * its tab, which the waiting one says. The browser then lets its locks go, and the next page finishes the import.
  */
 
 /** Held shared by every session, exclusively by an import. */
@@ -82,10 +84,6 @@ export interface SessionTimes {
   readonly beatMs: number;
   /** No "restoring" for this long: it is over (a hidden tab's timers run once a second). */
   readonly quietMs: number;
-  /** No "restoring" for this long though the locks say so: offer to start anyway. Past a hidden tab's once a minute. */
-  readonly silentMs: number;
-  /** Waiting this long in all, word from the other tab or not: offer to start anyway. */
-  readonly longMs: number;
   /** How long an import waits for the other sessions to be gone. */
   readonly aloneMs: number;
   /** How long other sessions have to answer. */
@@ -106,8 +104,6 @@ export const SESSION_TIMES: SessionTimes = {
   queryMs: 2000,
   beatMs: 400,
   quietMs: 2500,
-  silentMs: 90_000,
-  longMs: 180_000,
   aloneMs: 10_000,
   answerMs: 1500,
   strayMs: 300,
@@ -118,8 +114,8 @@ export const SESSION_TIMES: SessionTimes = {
 
 /** What `start` shows while it waits: for another tab's import, or this page's own. */
 export interface RestoreWait {
-  /** `press` is the button's, where there is one: start the game regardless ("elsewhere"), or reload ("here"). */
-  show(where: "here" | "elsewhere", press: (() => void) | null): void;
+  /** `reload` is a button's, for this page's own import once it may be hung. */
+  show(where: "here" | "elsewhere", reload?: () => void): void;
   /** An import began and did not end. True: try again; false: start the game with what there is. */
   ask(): Promise<boolean>;
   hide(): void;
@@ -133,7 +129,7 @@ export interface RestoreJob {
   readonly over: () => boolean;
   /** Never rejects: it answers for its own failures. */
   readonly work: () => Promise<void>;
-  /** Another session would not go, so `work` did not run. The game starts after this. */
+  /** Another session would not go, so `work` did not run. The game starts after this; no other import begins before it. */
   readonly refused: () => Promise<void>;
 }
 
@@ -175,11 +171,6 @@ function acquire(
       .request(name, { mode, ...(signal ? { signal } : {}) }, () => new Promise<void>((release) => granted(release)))
       .catch(refused);
   });
-}
-
-interface Skip {
-  readonly press: () => void;
-  readonly pressed: Promise<"skipped">;
 }
 
 export class SessionGate {
@@ -228,29 +219,20 @@ export class SessionGate {
   }
 
   /**
-   * Runs `job`, if there is one, then resolves once this session may open its stores: true where that is because the player
-   * would not wait. Never rejects. Call it once, before anything else.
+   * Runs `job`, if there is one, then resolves once this session may open its stores: never while an import is known to be
+   * running. Never rejects. Call it once, before anything else.
    */
-  async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<boolean> {
+  async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<void> {
     this.#listen();
     const closed = this.#takeMarker();
     this.#closedFor = closed?.id ?? null;
-    let press!: () => void;
-    let skipped = false;
-    const pressed = new Promise<"skipped">((resolve) => {
-      press = () => {
-        skipped = true;
-        resolve("skipped");
-      };
-    });
-    const skip: Skip = { press, pressed };
     // A Locks API that answers nothing is found out once, here or in the first wait, and not used again.
     let locks = this.#d.locks;
     if (job) {
-      wait.show("here", null);
+      wait.show("here");
       try {
         if (locks && (await this.#look(locks)) === null) locks = null;
-        await this.#restore(locks, job, wait, skip);
+        await this.#restore(locks, job, wait);
       } catch {
         await job.refused();
       }
@@ -262,73 +244,83 @@ export class SessionGate {
         () => (this.#share = true),
         () => undefined,
       );
-      await this.#behind(share, locks, wait, skip);
+      await this.#behind(share, locks, wait);
     }
     // Reloaded for an import that has only messages: they say when it is over, share or no share.
     if (this.#closedFor !== null && (closed?.loose || !this.#share)) {
       const from = performance.now();
       this.#post({ type: "waiting", id: this.#closedFor });
       while (performance.now() - Math.max(from, this.#lastBeat) < this.#times.quietMs) {
-        wait.show("elsewhere", performance.now() - from >= this.#times.longMs ? skip.press : null);
-        if ((await within(skip.pressed, this.#times.beatMs, null)) !== null) break;
+        wait.show("elsewhere");
+        await pause(this.#times.beatMs);
       }
     }
     this.#closedFor = null;
     this.#open = true;
     wait.hide();
-    return skipped;
   }
 
   /**
    * Waits for `lock` while an import is what keeps it: "got" with it, "refused" where it cannot be requested, "broken" where
-   * nothing explains the wait, "skipped" by the player.
+   * nothing explains the wait.
    */
   async #behind(
     lock: Promise<() => void>,
     locks: SessionLocks,
     wait: RestoreWait,
-    skip: Skip,
-  ): Promise<"got" | "refused" | "broken" | "skipped"> {
+  ): Promise<"got" | "refused" | "broken"> {
     const settled = lock.then(
       () => "got" as const,
       () => "refused" as const,
     );
     const soon = await within(settled, this.#times.graceMs, null);
     if (soon !== null) return soon;
-    const from = performance.now();
+    const heard = (): boolean => performance.now() - this.#lastBeat < this.#times.quietMs;
     let unexplained = 0;
     for (;;) {
-      const now = performance.now();
-      let running = now - this.#lastBeat < this.#times.quietMs;
+      let running = heard();
       if (!running) {
         const state = await this.#look(locks);
         if (state === null) return "broken";
-        const { held = [], pending = [] } = state;
-        // An import holds `RESTORE_LOCK` from first to last. A request for it that is only pending may be this page's own.
-        running =
-          held.some((one) => one.name === RESTORE_LOCK) ||
-          [...held, ...pending].some((one) => one.name === SESSION_LOCK && one.mode === "exclusive");
+        // They work, so this lock really is held, though not seen by whom.
+        if (state === "busy") running = true;
+        else {
+          const { held = [], pending = [] } = state;
+          // An import holds `RESTORE_LOCK` from first to last. A request for it that is only pending may be this page's own.
+          running =
+            held.some((one) => one.name === RESTORE_LOCK) ||
+            [...held, ...pending].some((one) => one.name === SESSION_LOCK && one.mode === "exclusive");
+        }
       }
       if (running) {
         unexplained = 0;
-        const stuck = now - Math.max(from, this.#lastBeat) >= this.#times.silentMs || now - from >= this.#times.longMs;
-        wait.show("elsewhere", stuck ? skip.press : null);
+        wait.show("elsewhere");
       } else if (++unexplained > 1) {
         // Twice nothing in the way of the lock, and still no lock: the API does not work here.
         return "broken";
       }
-      const got = await within(Promise.race([settled, skip.pressed]), this.#times.lookMs, null);
+      const got = await within(settled, this.#times.lookMs, null);
       if (got !== null) return got;
     }
   }
 
-  /** The locks as they are, or null from an API that does not answer. */
-  async #look(locks: SessionLocks): Promise<LockState | null> {
-    try {
-      return await within(locks.query(), this.#times.queryMs, null);
-    } catch {
-      return null;
-    }
+  /**
+   * The locks as they are; null from an API that does not work; or "busy" where it does, a lock nobody else can hold being
+   * granted meanwhile, and only this answer does not come. A slow answer is never taken for no import.
+   */
+  async #look(locks: SessionLocks): Promise<LockState | "busy" | null> {
+    const giveUp = new AbortController();
+    let works = false;
+    void locks
+      .request(`${SESSION_LOCK}-${newId()}`, { signal: giveUp.signal }, async () => void (works = true))
+      .catch(() => undefined);
+    const state = await within(
+      locks.query().catch(() => null),
+      this.#times.queryMs,
+      null,
+    ).catch(() => null);
+    giveUp.abort();
+    return state ?? (works ? "busy" : null);
   }
 
   /**
@@ -344,7 +336,7 @@ export class SessionGate {
     const answered = (): number => [...asking.here.values()].filter((share) => share).length;
     const others = async (): Promise<number | null> => {
       const state = this.#d.locks && (await this.#look(this.#d.locks));
-      if (!state) return null;
+      if (!state || state === "busy") return null;
       const shares = (state.held ?? []).filter((one) => one.name === SESSION_LOCK && one.mode === "shared").length;
       return shares - (this.#share ? 1 : 0);
     };
@@ -368,20 +360,25 @@ export class SessionGate {
     while (this.#leaving) await pause(this.#times.beatMs);
   }
 
-  /** Runs `job` with no session open anywhere. `locks` null: they do not work here. */
-  async #restore(locks: SessionLocks | null, job: RestoreJob, wait: RestoreWait, skip: Skip): Promise<void> {
+  /**
+   * Runs `job` with no session open anywhere. `locks` null: they do not work here. What comes of it is settled, the
+   * player's word included, before another import may begin: it may be the same one, with the same file.
+   */
+  async #restore(locks: SessionLocks | null, job: RestoreJob, wait: RestoreWait): Promise<void> {
     if (!locks) return this.#alone(null, job, wait);
     const giveUp = new AbortController();
     const turn = acquire(locks, RESTORE_LOCK, "exclusive", giveUp.signal);
-    const got = await this.#behind(turn, locks, wait, skip);
-    if (got === "got") {
+    if ((await this.#behind(turn, locks, wait)) === "got") {
       const done = await turn;
       try {
-        wait.show("here", null);
-        return await this.#alone(locks, job, wait);
+        wait.show("here");
+        await this.#alone(locks, job, wait);
+      } catch {
+        await job.refused();
       } finally {
         done();
       }
+      return;
     }
     giveUp.abort();
     // Granted as it was given up: let go again.
@@ -389,7 +386,6 @@ export class SessionGate {
       (release) => release(),
       () => undefined,
     );
-    if (got === "skipped") throw new OtherSessionsOpen();
     return this.#alone(null, job, wait);
   }
 
@@ -433,10 +429,10 @@ export class SessionGate {
       if (!yielding && this.#closing.size === 0) break;
       if (yielding) from = performance.now();
       else if (performance.now() - from >= this.#times.aloneMs) throw new OtherSessionsOpen();
-      wait.show(yielding ? "elsewhere" : "here", null);
+      wait.show(yielding ? "elsewhere" : "here");
       await pause(this.#times.beatMs);
     }
-    wait.show("here", null);
+    wait.show("here");
   }
 
   /** Says "restoring" now and again and again; the returned function stops it. */
@@ -498,7 +494,7 @@ export class SessionGate {
     const { locks } = this.#d;
     if (locked && locks && this.#share) {
       const state = await this.#look(locks);
-      if (state?.held && !state.held.some((lock) => lock.name === RESTORE_LOCK)) return;
+      if (state && state !== "busy" && state.held && !state.held.some((lock) => lock.name === RESTORE_LOCK)) return;
     }
     await this.#leave(!locked || !this.#share);
   }
