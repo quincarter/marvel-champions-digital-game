@@ -610,6 +610,28 @@ describe("a server that wants its (new) password (#1457)", () => {
     expect(store.records.size, "a real leave still forgets it").toBe(0);
   });
 
+  it.each([
+    ["no longer exists", { ok: false, failure: "not-found" }],
+    ["gave its code to another", { ok: true, roomId: "room-other" }],
+  ])("says at once that a reloaded host's room %s, and keeps nothing of it", async (_, answered) => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+
+    const { controller, states, resolveRoomCode } = setup(store, MINE);
+    resolveRoomCode.mockResolvedValueOnce(answered as never);
+    resolveRoomCode.mockResolvedValueOnce({ ok: false, failure: "not-found" } as never);
+    controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    await flush();
+    // What a browser shows of the 404 both servers answer an unknown room with.
+    FakeSocket.all.at(-1)!.onclose?.({ code: 1006 });
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(states.at(-1)).toMatchObject({ connection: "ended", problem: "not-found" });
+    expect(store.records.size).toBe(0);
+  });
+
   it("keeps a reloaded host the host when the server does not answer, also with a game in progress", async () => {
     const store = new MemoryRoomStore();
     const before = setup(store, MINE);
@@ -620,7 +642,8 @@ describe("a server that wants its (new) password (#1457)", () => {
     await flush();
     const token = store.records.get(scopedKey("g1", MINE, OFFICIAL))!.hostToken;
 
-    const { controller, states, timers, createRoom } = setup(store, MINE);
+    const { controller, states, timers, createRoom, resolveRoomCode } = setup(store, MINE);
+    resolveRoomCode.mockResolvedValue({ ok: false, failure: "unavailable" } as never);
     const rejoin = { kind: "room-rejoin", code: "ABC234", name: "Hosty" } as const;
     controller.onRoomCommand(rejoin);
     await flush();

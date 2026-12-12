@@ -1556,6 +1556,10 @@ export class RoomSession {
   #connect(roomId: string): void {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl || this.#closed) return;
+    let asked = false;
+    /** This connection is the session's, and the room has not let it in yet. */
+    const entering = (): boolean => this.#socket === socket && this.state().connection === "connecting";
+    const over = (): void => this.#over(this.role === "host" ? "gone" : "not-found");
     const socket: RoomSocket = new RoomSocket({
       baseUrl,
       roomId,
@@ -1593,10 +1597,22 @@ export class RoomSession {
         if (this.#socket === socket && this.#model.latency(ms)) this.#publish();
       },
       onReplaced: () => this.#over("replaced"),
+      onRetry: () => {
+        // Asked once on the way in, so a room that is gone is said at once, not after every try.
+        if (asked || !entering()) return;
+        asked = true;
+        void this.#roomStands(roomId).then((stands) => {
+          if (stands === false && entering()) over();
+        });
+      },
       onGone: (why) => {
-        // Never in, and nobody said the room is gone: the server is down, and the room may well be there when it is back.
-        if (why === "unreachable" && this.state().connection === "connecting") this.#over("unavailable");
-        else this.#over(this.role === "host" ? "gone" : "not-found");
+        if (why === "no-room" || !entering()) return over();
+        // Nothing got through to the room. It is gone only if the server says so: one that is down may have it again.
+        void this.#roomStands(roomId).then((stands) => {
+          if (!entering()) return;
+          if (stands === false || !this.code) over();
+          else this.#over("unavailable");
+        });
       },
       onLocked: (locked) => {
         if (this.#socket === socket) this.#lock(locked);
@@ -1605,6 +1621,18 @@ export class RoomSession {
     this.#socket = socket;
     this.#publish();
     socket.connect();
+  }
+
+  /** Whether the room still has its code, by asking the server; null when it doesn't say, or the code isn't known. */
+  async #roomStands(roomId: string): Promise<boolean | null> {
+    const baseUrl = this.#deps.syncUrl;
+    const code = this.code;
+    if (!baseUrl || !code) return null;
+    const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
+    const result = await resolve({ baseUrl, fetch: this.#fetch(), access: this.#access }, code);
+    // Codes are used again: another room's means this one is closed.
+    if (result.ok) return result.roomId === roomId;
+    return result.failure === "not-found" ? false : null;
   }
 
   /** Nothing more will come from the room: say why, stop the socket and the game's stream. */

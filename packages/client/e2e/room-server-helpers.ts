@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
@@ -10,6 +10,8 @@ import { createRoomServer, type RoomServer } from "../../room-server/src/server.
 export interface Hosted {
   readonly address: string;
   restart(password: string): Promise<void>;
+  /** Starts again with no rooms, as after every one of them has closed; the password and players' access stay. */
+  restartEmpty(): Promise<void>;
   /** Takes it off the network, until `restart`. */
   down(): Promise<void>;
   /** A room on its Live now list, hosted by `name`; it stays until the server stops. */
@@ -68,6 +70,11 @@ export async function hosted(origin: string, password: string): Promise<Hosted> 
           if (message.kind === "lobby" && message.settings?.listed) resolve();
         };
       });
+    },
+    restartEmpty: async () => {
+      await down();
+      for (const file of readdirSync(dir)) if (file.startsWith("rooms.sqlite")) rmSync(join(dir, file));
+      await start(access.password);
     },
     restart: async (password) => {
       await down();

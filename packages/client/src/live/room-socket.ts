@@ -206,10 +206,13 @@ export interface RoomSocketOptions {
   /** Another socket took this one's place as the host (close code 4000 "replaced"): no reconnect follows. */
   readonly onReplaced?: () => void;
   /**
-   * The room is gone: the server said so (close code 1011 "no such room"), or `MAX_FAILED_ATTEMPTS` connections in a row
-   * never got a welcome, where nobody said anything (`unreachable`). No reconnect follows.
+   * No reconnect follows: the server said the room is gone (close code 1011 "no such room"), or `MAX_FAILED_ATTEMPTS`
+   * connections in a row never got a welcome (`unreachable`). That one is a server that is down or a room that is gone: a
+   * browser doesn't show the 404 a server answers an unknown room with before there is a socket to close.
    */
   readonly onGone?: (why: "no-room" | "unreachable") => void;
+  /** A connection failed or dropped, and another try follows. */
+  readonly onRetry?: () => void;
   /**
    * The server wants its password (none given on this device, or a new one since): true as it says so, false as the socket
    * tries again, which it does by itself once the player has entered it.
@@ -480,6 +483,7 @@ export class RoomSocket {
       this.#options.onGone?.("unreachable");
       return;
     }
+    this.#options.onRetry?.();
     const delay = reconnectDelay(this.#attempt++, this.#deps.random);
     this.#timer = this.#deps.setTimer(() => {
       this.#timer = null;

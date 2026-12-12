@@ -185,6 +185,12 @@ test("a host who reloads in the lobby and gives up for now is the host again aft
     await typePassword(host, SECOND);
     await expect.poll(controls, { timeout: 30_000 }).toEqual(asHost);
     expect(await roomParam(host)).toBe(code);
+
+    // A room that has closed meanwhile is another matter than a server that is down: it is said at once, and has no row.
+    await server.restartEmpty();
+    await host.reload();
+    await expect(online).toContainText("No open room has that code", { timeout: 20_000 });
+    await expect(rejoin).toHaveCount(0);
   } finally {
     await host.context().close();
     await server.stop();
