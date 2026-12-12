@@ -60,7 +60,6 @@ vi.mock("../../platform/room-server.js", () => ({
 const mix = vi.hoisted(() => ({ set: vi.fn(), kept: undefined as string | undefined }));
 vi.mock("../../platform/live-servers.js", () => ({
   liveServerUrl: (of: string) => (of === "official" ? "https://sync.example" : server.saved),
-  knownServerUrl: (url: string | undefined) => url,
   setMixLiveServers: mix.set,
 }));
 vi.mock("../../session.js", () => ({ appSession: () => session }));
@@ -133,6 +132,10 @@ describe("OnlineFlow with both servers' rooms listed (#1456)", () => {
     mix.kept = "https://sync.example";
     setup().flow.begin({ rejoin: "ABC234" });
     expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://sync.example");
+    // Another tab changed the server while this one was in its room.
+    mix.kept = "https://before.example";
+    setup().flow.begin({ rejoin: "ABC234" });
+    expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://before.example");
     mix.kept = undefined;
     setup().flow.begin({ rejoin: "ABC234" });
     expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, undefined);

@@ -7,7 +7,7 @@
  */
 import { t } from "../../i18n/translate.js";
 import { OFFICIAL_SERVER } from "../../live/join-link.js";
-import { knownServerUrl, liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
+import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
@@ -302,8 +302,9 @@ export class OnlineFlow {
     if (this.#offline()) return;
     this.#withName(() => {
       store.joining = code;
-      // A room joined from the other server's rows is not on the one in use: back to where it was.
-      store.joiningServer = knownServerUrl(roomAddressServer(code));
+      // Back to the server the room was on, whatever is in use now: it was joined from the other server's rows, or another
+      // tab changed the setting since. The same code can be another room elsewhere.
+      store.joiningServer = roomAddressServer(code);
       this.#fromRow = false;
       store.busy = "join";
       this.#say(null);

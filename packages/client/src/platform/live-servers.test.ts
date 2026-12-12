@@ -34,7 +34,6 @@ vi.mock("./live-rooms-socket.js", () => ({
 import {
   canMixLiveServers,
   fetchListedRooms,
-  knownServerUrl,
   liveServerUrl,
   mixesLiveServers,
   setMixLiveServers,
@@ -79,16 +78,6 @@ describe("which servers Live now lists (#1456)", () => {
     expect(
       ["official", "custom", undefined].map((of) => liveServerUrl(of as "official" | "custom" | undefined)),
     ).toEqual([OFFICIAL, MINE, MINE]);
-  });
-
-  it("takes a kept address only when it is one of the two", () => {
-    mocks.session.settings = { roomServer: MINE, liveBothServers: false };
-    expect([OFFICIAL, MINE, "https://elsewhere.example", undefined].map(knownServerUrl)).toEqual([
-      OFFICIAL,
-      MINE,
-      undefined,
-      undefined,
-    ]);
   });
 
   it("watches one server without naming it when they are not mixed", () => {
