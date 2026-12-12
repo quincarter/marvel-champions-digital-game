@@ -103,10 +103,21 @@ const DENSE_OPTION = { pref: 84, min: 64, max: 84 } as const;
 /** One note line on an option card (a 10px caption and its gap). */
 export const DEFEND_NOTE_LINE = 14;
 
-/** The note lines the most-noted option card needs: its tag and its short windows line (#1424). */
+/**
+ * The note lines the most-noted option card needs: its tag, its short windows line (#1424) and its short Tough /
+ * Overkill / Retaliate line (#1449), which a dense card has no sentence room for.
+ */
 export const defendNoteLinesOf = (
-  options: readonly { readonly tag: string | null; readonly reminders: readonly unknown[] }[],
-): number => Math.max(0, ...options.map((o) => (o.tag ? 1 : 0) + (o.reminders.length > 0 ? 1 : 0)));
+  options: readonly {
+    readonly tag: string | null;
+    readonly reminders: readonly unknown[];
+    readonly consequencesShort?: string;
+  }[],
+): number =>
+  Math.max(
+    0,
+    ...options.map((o) => (o.tag ? 1 : 0) + (o.reminders.length > 0 ? 1 : 0) + (o.consequencesShort ? 1 : 0)),
+  );
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 

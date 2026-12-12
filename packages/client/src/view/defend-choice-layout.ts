@@ -68,6 +68,8 @@ const SOURCE_HEIGHT_NARROW = 84;
 // of summary" is still legible, a defend option missing its damage headline or HP-after line isn't.
 const STACK_MIN_NARROW = 64;
 const STACK_MAX_NARROW = 150;
+/** The stack's floor on a phone with five defenders: its heading and two rows, which is all it ever shows there. */
+const STACK_MIN_CROWDED = 44;
 const SUMMARY_MIN_NARROW = 90;
 const SUMMARY_MAX_NARROW = 230;
 
@@ -83,7 +85,13 @@ function isWide(formFactor: FormFactor): boolean {
 /** `optionCount` defaults to 2 (the usual "No defense" plus one defender) for any caller that doesn't know the
  * real count yet — `defendOptionSlots` is the one place that actually needs it right, so a stale default here
  * only ever makes a first, throwaway layout call slightly too generous, never wrong once the real count is known. */
-export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource = false): DefendChoiceLayout {
+export function defendChoiceLayout(
+  viewport: Rect,
+  optionCount = 2,
+  withSource = false,
+  /** The most note lines (tag, windows, Tough / Overkill / Retaliate) any option carries: a compact card holds them (#1449). */
+  noteLines = 0,
+): DefendChoiceLayout {
   const formFactor = formFactorFor(viewport.width, viewport.height);
   const wide = isWide(formFactor);
   const margin = wide && formFactor !== "phoneLandscape" ? SHEET_MARGIN_WIDE : SHEET_MARGIN_NARROW;
@@ -163,14 +171,17 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
   const count = Math.max(1, optionCount);
   const fullRowsHeight = count * OPTION_MIN_HEIGHT_NARROW + OPTION_GAP * (count - 1);
   const compactRows = Math.ceil(count / 2);
-  const compactGridHeight = compactRows * COMPACT_ROW + OPTION_GAP * (compactRows - 1);
-  const build = (requiredOptionsHeight: number): DefendChoiceLayout => {
+  // A phone's grid cell is a compact card (title, what it exhausts, the HP line, then its notes); a tablet's is a full
+  // card with its picture, which the 750px-wide rows lose when squeezed to a compact card (#1449 review N4).
+  const gridRow = formFactor === "phone" ? compactRowHeight(noteLines) : TABLET_GRID_ROW;
+  const compactGridHeight = compactRows * gridRow + OPTION_GAP * (compactRows - 1);
+  const build = (requiredOptionsHeight: number, stackMin = STACK_MIN_NARROW): DefendChoiceLayout => {
     // The source card's strip goes under the header only where the summary and the stack keep their floors beside it.
     const sourceRoom = SOURCE_HEIGHT_NARROW + SECTION_GAP;
     const sourceFits =
       withSource &&
       bodyBottomForStack - bodyTop - sourceRoom - requiredOptionsHeight - SECTION_GAP * 2 >=
-        SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
+        SUMMARY_MIN_NARROW + stackMin;
     const source: Rect | null = sourceFits
       ? { x: sheet.x, y: bodyTop, width: sheet.width, height: SOURCE_HEIGHT_NARROW }
       : null;
@@ -180,7 +191,7 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
     // The options list is sized first, against its own floor, and the summary/stack split whatever it leaves —
     // the opposite order from the old "options get whatever's left" split, which is what let a cramped viewport
     // crush option rows below their own readable minimum (this file's own `OPTION_MIN_HEIGHT_NARROW` comment).
-    const summaryStackFloor = SUMMARY_MIN_NARROW + STACK_MIN_NARROW;
+    const summaryStackFloor = SUMMARY_MIN_NARROW + stackMin;
     const summaryStackBudget = contentHeight - requiredOptionsHeight - SECTION_GAP * 2;
     // Only when even the summary/stack floors can't be met does the options list give any of its own floor back —
     // never below one row's own minimum, so a pathologically short viewport still reads as "too small" rather than
@@ -191,7 +202,7 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
         : requiredOptionsHeight;
     const summaryStackHeight = Math.max(summaryStackFloor, contentHeight - optionsHeight - SECTION_GAP * 2);
 
-    const stackHeight = Math.min(STACK_MAX_NARROW, Math.max(STACK_MIN_NARROW, Math.round(summaryStackHeight * 0.36)));
+    const stackHeight = Math.min(STACK_MAX_NARROW, Math.max(stackMin, Math.round(summaryStackHeight * 0.36)));
     const stack: Rect = { x: sheet.x, y: bodyBottomForStack - stackHeight, width: sheet.width, height: stackHeight };
 
     const summaryHeight = Math.min(SUMMARY_MAX_NARROW, Math.max(SUMMARY_MIN_NARROW, summaryStackHeight - stackHeight));
@@ -205,16 +216,24 @@ export function defendChoiceLayout(viewport: Rect, optionCount = 2, withSource =
 
     return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
   };
+  // A tablet in portrait is wide enough for two full cards across: four or more go two by two, never as rows.
+  if (count >= 4 && formFactor === "tabletPortrait") return build(compactGridHeight);
   const rowsLayout = build(fullRowsHeight);
   // Four or more defenders where full rows would leave the options squeezed under their readable height (a 375x667
   // phone) go two by two as compact cards, readable at their own size, instead of full rows squeezed to a third of it.
   const rowHeight = (rowsLayout.options.height - OPTION_GAP * (count - 1)) / count;
-  return count >= 4 && rowHeight < OPTION_MIN_HEIGHT_NARROW - 4 ? build(compactGridHeight) : rowsLayout;
+  return count >= 4 && rowHeight < OPTION_MIN_HEIGHT_NARROW - 4
+    ? build(compactGridHeight, formFactor === "phone" ? STACK_MIN_CROWDED : STACK_MIN_NARROW)
+    : rowsLayout;
 }
 
 const OPTION_GAP = 8;
 /** A compact option card's height in the two-column grid of a crowded narrow sheet (`DEFEND_COMPACT_BELOW` is above it). */
 const COMPACT_ROW = 76;
+/** A compact card with its notes: 76px holds one note line, a second takes it to 84 and each further one is 14 more. */
+export const compactRowHeight = (noteLines: number): number => Math.max(COMPACT_ROW, 56 + noteLines * 14);
+/** A full card's row in a tablet's two-column grid: the scan beside its text, about the card's usual height. */
+const TABLET_GRID_ROW = 170;
 /** Below this an option card stops holding its defender's scan beside a title, an exhaust line and a damage line. */
 const OPTION_MIN_MAIN_AXIS = 220;
 /** A phone held sideways has the width for three cards across only at this narrower floor (three defenders, 860x360). */
@@ -237,7 +256,7 @@ export function defendOptionSlots(
   if (
     !isWide(formFactor) &&
     count >= 4 &&
-    (area.height - OPTION_GAP * (count - 1)) / count < OPTION_MIN_HEIGHT_NARROW
+    (formFactor === "tabletPortrait" || (area.height - OPTION_GAP * (count - 1)) / count < OPTION_MIN_HEIGHT_NARROW)
   ) {
     // The crowded sheet's compact grid (`defendChoiceLayout`): two columns of compact cards.
     const rows = Math.ceil(count / 2);

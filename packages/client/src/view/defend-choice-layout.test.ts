@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { rectsOverlap } from "./layout.js";
 import {
+  compactRowHeight,
   DEFEND_COMPACT_BELOW,
   defendChoiceLayout,
   defendMatchupLayout,
@@ -391,6 +392,43 @@ describe("defendChoiceLayout: four or five options on a 375x667 phone (#1449 rev
     for (const count of [2, 3]) {
       const slots = defendOptionSlots(defendChoiceLayout(viewport, count).options, count, "phone");
       expect(new Set(slots.map((slot) => slot.x)).size).toBe(1);
+    }
+  });
+});
+
+describe("defendChoiceLayout: compact cards hold their note lines, tablets keep full cards (#1449 review N2, N4)", () => {
+  test("a compact card on a phone grows by a line for each note line it carries", () => {
+    expect(compactRowHeight(0)).toBe(76);
+    expect(compactRowHeight(1)).toBe(76);
+    expect(compactRowHeight(2)).toBe(84);
+    expect(compactRowHeight(3)).toBe(98);
+  });
+
+  test.each([4, 5])("%i options at 375x667 with two note lines: each compact card is tall enough for them", (count) => {
+    const layout = defendChoiceLayout({ x: 0, y: 30, width: 375, height: 637 }, count, false, 2);
+    const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+    for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(compactRowHeight(2));
+  });
+
+  test.each([4, 5])(
+    "%i options at 768x1024 go two by two as full cards, wide and tall enough for the scan",
+    (count) => {
+      const layout = defendChoiceLayout({ x: 0, y: 0, width: 768, height: 1024 }, count);
+      expect(layout.formFactor).toBe("tabletPortrait");
+      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      expect(new Set(slots.map((slot) => slot.x)).size).toBe(2);
+      for (const slot of slots) {
+        expect(slot.height).toBeGreaterThanOrEqual(DEFEND_COMPACT_BELOW);
+        // Wide enough for `defendOptionPicture` to give the card its scan.
+        expect(defendOptionPicture(slot)).not.toBeNull();
+      }
+    },
+  );
+
+  test("two and three options at 768x1024 stay single-column rows", () => {
+    for (const count of [2, 3]) {
+      const layout = defendChoiceLayout({ x: 0, y: 0, width: 768, height: 1024 }, count);
+      expect(new Set(defendOptionSlots(layout.options, count, layout.formFactor).map((slot) => slot.x)).size).toBe(1);
     }
   });
 });

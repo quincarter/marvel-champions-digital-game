@@ -130,6 +130,25 @@ describe("villainDefendLayout", () => {
     });
   });
 
+  describe("note lines count the short keyword line (#1449 review N2)", () => {
+    const base = { tag: null, reminders: [] as unknown[] };
+    test("an option with only Tough / Overkill / Retaliate needs one line", () => {
+      expect(defendNoteLinesOf([{ ...base, consequencesShort: "Tough · Retaliate 1" }])).toBe(1);
+    });
+    test("tag and keywords on one card need two; the most-noted option decides", () => {
+      expect(
+        defendNoteLinesOf([
+          { ...base, tag: "Backflip in hand", consequencesShort: "Overkill 2" },
+          { ...base, reminders: [1], consequencesShort: "" },
+        ]),
+      ).toBe(2);
+    });
+    test("no keywords: unchanged", () => {
+      expect(defendNoteLinesOf([{ ...base, tag: "x" }, base])).toBe(1);
+      expect(defendNoteLinesOf([base])).toBe(0);
+    });
+  });
+
   describe("note lines (#1424): the tag and the windows line always have room", () => {
     const tab = {
       panel: { x: 0, y: 64, width: 366, height: 420 },

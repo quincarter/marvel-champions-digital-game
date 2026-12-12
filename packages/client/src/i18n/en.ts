@@ -4705,6 +4705,8 @@ export const en = {
   "attached.inactive": "inactive",
   "combat.retaliate": "Retaliate {n}",
   "combat.retaliateShort": "R{n}",
+  "combat.toughShort": "Tough",
+  "combat.overkillShort": "Overkill {n}",
   // #1424: reminders on the combat prompts.
   "combat.retaliateHits": "Retaliate {n}: {name} takes {damage} damage",
   "combat.retaliateMaybe": "Retaliate {n}: {name} may take damage",
