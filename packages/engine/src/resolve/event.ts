@@ -69,6 +69,7 @@ import {
   damageTakenAfterConstants,
   damageTakenAllowance,
   damageTakenBreakdown,
+  rangedIgnoresRetaliate,
   perAttackDamageCap,
   perAttackDamageFloor,
   damageSourceCard,
@@ -2626,12 +2627,8 @@ function playerAttackOverkillRecipient(state: GameState, event: DamageEvent): In
  * ignores retaliate entirely.
  */
 function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterAttacked" }>): void {
-  // Ranged printed on the attacker, or granted to this attack alone ("each of your [Arrow] attacks gain ranged").
-  // …unless attacks lose ranged against the attacked character (`attacksLoseKeywords`, docs/phase7-wave10.md §3.18).
-  if (
-    (event.ranged === true || hasKeyword(ctx.state, event.attackerInstanceId, "ranged", ctx.deps)) &&
-    !lostAttackKeywords(ctx.state, ctx.deps, event.targetInstanceId, event.attackerInstanceId).includes("ranged")
-  ) {
+  const { attackerInstanceId, targetInstanceId } = event;
+  if (rangedIgnoresRetaliate(ctx.state, ctx.deps, attackerInstanceId, targetInstanceId, event.ranged === true)) {
     // Ranged is read here, as retaliate resolves, so an attack that gained it partway through (a boost card attaching
     // Red Skull's Luger, "Red Skull's attacks gain ... ranged") ignores retaliate too (RRG 1.8 "Ranged", p. 36;
     // FFG ruling 134, January 11, 2024: a boost card's attachment affects the attack it boosts; issue #623).

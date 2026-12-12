@@ -17,7 +17,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
-import { assaultThwartSuffix, powerEntries, powerSources } from "./attacker-choice.js";
+import { powerStatSuffix, powerEntries, powerSources } from "./attacker-choice.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -288,10 +288,10 @@ describe("powerSources before a scheme is chosen, assault side scheme (Keep Them
     const profile = characterProfile(state, hero, POOL_DEPS)!;
     const entry = powerEntries(legalActions(state, state.players[0]!.playerId, POOL_DEPS), "thwart")[0]!;
     const suffixOf = (targets: readonly InstanceId[]) =>
-      assaultThwartSuffix(powerSources(state, [{ ...entry, targets }], "thwart", POOL_DEPS)[0]!);
+      powerStatSuffix(powerSources(state, [{ ...entry, targets }], "thwart", POOL_DEPS)[0]!);
     expect(suffixOf(entry.targets)).toBe(`${profile.thw} · ATK ${profile.atk} vs assault`);
     expect(suffixOf([scheme])).toBe(`ATK ${profile.atk} · assault`);
-    expect(suffixOf([state.mainScheme.instanceId])).toBeNull();
+    expect(suffixOf([state.mainScheme.instanceId])).toBe(`${profile.thw}`);
   });
 });
 
@@ -326,21 +326,23 @@ describe("powerSources reads what the engine will use against the scheme", () =>
     return { ally, main, source, thwart };
   }
 
-  test("Generation X's +1 THW counts only once its scheme is the one chosen", async () => {
+  test("Generation X's +1 THW counts against its own scheme, and shows as a range while none is chosen", async () => {
     // Chamber (47011): an X-Men ally with THW 2.
     const { main, source, thwart } = await table("47011");
     expect(source(side).stat).toBe("THW 3");
     expect(source(main).stat).toBe("THW 2");
-    expect(source().stat).toBe("THW 2");
+    expect(source().stat).toBe("THW 2 to 3");
+    expect(powerStatSuffix(source())).toBe("2 to 3");
     expect(thwart(side).instances[side]!.threat).toBe(4 - 3);
     expect(thwart(main).instances[main]!.threat).toBe(4 - 2);
   });
 
-  test("Captain Britain (41012) takes 1 less from a side scheme, and the most he may take while none is chosen", async () => {
+  test("Captain Britain (41012) takes 1 less from a side scheme, and the range shows while none is chosen", async () => {
     const { ally, main, source, thwart } = await table("41012");
     expect(source(side).consequential).toBe(1);
     expect(source(main).consequential).toBe(2);
-    expect(source().consequential).toBe(2);
+    expect(source().note).toBe("Takes 1 to 2 consequential damage");
+    expect(source().shortNote).toBe("Takes 1 to 2 damage");
     expect(thwart(side).instances[ally]!.damage).toBe(1);
     expect(thwart(main).instances[ally]!.damage).toBe(2);
   });

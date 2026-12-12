@@ -35,6 +35,7 @@ import {
   damagePreventerOf,
   damageTakenAllowance,
   damageTakenBreakdown,
+  expectedRetaliate,
   mayThwartWithAtk,
 } from "./rules.js";
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
@@ -130,7 +131,12 @@ function expectedConsequentialDamage(
   const source = { card: characterId, sources: [characterId] };
   const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
   const capped = Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
-  return (getInstance(state, characterId)?.statuses.tough ?? 0) > 0 ? 0 : capped;
+  // A tough status card stops it, unless retaliate takes that card first: consequential damage comes last (RRG 1.8
+  // "Consequential Damage", p. 13).
+  const toughLeft =
+    (getInstance(state, characterId)?.statuses.tough ?? 0) -
+    (power === "attack" && expectedRetaliate(state, deps, characterId, targetId) > 0 ? 1 : 0);
+  return toughLeft > 0 ? 0 : capped;
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;

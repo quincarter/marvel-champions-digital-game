@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
+import { basicPowerStatOf } from "./basic-power-uses.js";
 import type { Command } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
@@ -214,6 +215,16 @@ const BRAWLER = stubAlly({
   consequentialThwart: 1,
 });
 const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 10 });
+const STINGER = stubMinion({ id: "stinger", atk: 1, sch: 1, hp: 10, keywords: [{ name: "retaliate", value: 1 }] });
+const ARCHER = stubAlly({
+  id: "archer",
+  cost: 0,
+  atk: 2,
+  thw: 1,
+  hp: 6,
+  consequentialAttack: 2,
+  keywords: [{ name: "ranged" }],
+});
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
 const TAXED = stubAlly({ id: "taxed", cost: 0, atk: 2, thw: null, hp: 3, abilities: [TAX.ref] });
@@ -284,6 +295,8 @@ function setup(): Setup {
       WEARER,
       EASER,
       GUARDER,
+      STINGER,
+      ARCHER,
     ],
     deps,
     deck: [
@@ -299,8 +312,9 @@ function setup(): Setup {
       WEARER.id,
       EASER.id,
       GUARDER.id,
+      ARCHER.id,
     ],
-    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 26)],
+    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, STINGER.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 25)],
   });
   const phone = playerCardIntoPlay(base, PHONE.id);
   const order = playerCardIntoPlay(phone.state, ORDERS.id);
@@ -861,6 +875,29 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     t.answer(`${t.house}#atk`);
     expect(mustInstance(t.choice(), t.house).threat).toBe(3);
     expect(mustInstance(t.choice(), t.brawler).damage).toBe(0);
+  });
+
+  // Retaliate's damage comes first and takes the tough card, so the consequential damage lands (RRG 1.8 "Consequential
+  // Damage", p. 13). A ranged attacker ignores retaliate (p. 36) and keeps the card for it.
+  it.each([
+    ["a retaliating minion", BRAWLER.id, STINGER.id, 2],
+    ["a minion without retaliate", BRAWLER.id, THUG.id, 0],
+    ["a retaliating minion, with ranged", ARCHER.id, STINGER.id, 0],
+  ])("a tough ally attacking %s", (_what, card, enemy, damage) => {
+    const s = setup();
+    const ally = playerCardIntoPlay(s.state, card, P2);
+    const minion = minionEngagedWith(ally.state, enemy, P2);
+    const statuses = { ...mustInstance(minion.state, ally.id).statuses, tough: 1 };
+    const state = patch(minion.state, ally.id, { statuses });
+    const attack = {
+      characterInstanceId: ally.id,
+      power: "attack",
+      targetInstanceId: minion.id,
+      useAtk: false,
+    } as const;
+    expect(basicPowerStatOf(state, deps, P2, attack).consequential).toBe(damage);
+    const after = run(state, { player: P2, power: `attack:${ally.id}`, target: minion.id }, use(s.phone, CALL)).state;
+    expect(mustInstance(after, ally.id)).toMatchObject({ damage });
   });
 
   // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).

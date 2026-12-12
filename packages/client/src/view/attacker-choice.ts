@@ -19,13 +19,13 @@ export type PowerKind = "attack" | "thwart";
 export interface PowerSource {
   readonly instanceId: InstanceId;
   readonly name: string;
-  /** "ATK 2" / "THW 1"; "THW 1 · ATK 2" when the legal schemes include an assault one and a normal one. */
+  /** "ATK 2" / "THW 1", "THW 2 to 3" when it depends on the target; "THW 1 · ATK 2" when the legal schemes include an assault one and a normal one. */
   readonly stat: string;
   /** Set when a status cancels this power: the character exhausts and the status is discarded, nothing else. */
   readonly cancelledBy: "stunned" | "confused" | null;
   /** Set when this thwart reads ATK instead of THW and why ("ATK · assault"); null otherwise. */
   readonly why: string | null;
-  /** An ally's consequential damage for this power, 0 for the hero (the non-assault column when the schemes are mixed). */
+  /** The most consequential damage an ally may take for this power, 0 for the hero (the non-assault column when the schemes are mixed). */
   readonly consequential: number;
   /** One line under the name: what happens if this character goes. */
   readonly note: string;
@@ -46,14 +46,21 @@ export function thwartUsesAtk(state: GameState, deps: EngineDeps, schemeIds: rea
 }
 
 /**
- * What follows "Thwart" in the targeting panel's source line when assault is in play, or null for an ordinary thwart:
- * "1 · ATK 3 vs assault" when the schemes are mixed, "ATK 3 · assault" when every one has assault.
+ * What follows "Attack" or "Thwart" in the targeting panel's source line, the same number as the picker before it: "3".
+ * With assault in play, "1 · ATK 3 vs assault" when the schemes are mixed and "ATK 3 · assault" when every one has it.
  */
-export function assaultThwartSuffix(source: PowerSource): string | null {
-  if (source.why === null) return null;
+export function powerStatSuffix(source: PowerSource): string {
+  if (source.why === null) return source.stat.replace(/^(THW|ATK) /, "");
   const rest = source.stat.replace(/^THW /, "");
   return source.why === "ATK vs assault" ? `${rest} vs assault` : `${rest} · assault`;
 }
+
+/** "2", or "2 to 3" when it depends on the target. */
+const span = (values: readonly number[]): string => {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  return low === high ? `${low}` : `${low} to ${high}`;
+};
 
 /** Every legal basic attack (or thwart) entry, in `legalActions`' order: the hero, then each ally. */
 export function powerEntries(actions: LegalActions | null | undefined, power: PowerKind): readonly LegalAction[] {
@@ -84,11 +91,10 @@ export function powerSources(
     const mixed = !assault && withAssault.length > 0;
     const useAtk = power === "attack" || assault;
     /**
-     * What the engine will use against `ids`. A bonus may apply against only some of them ("+1 THW while thwarting this
-     * scheme"), and none is chosen yet, so the value is the least it has against any of them, and the damage the most
-     * it takes ("takes -1 consequential damage after he thwarts a side scheme": Captain Britain, 41012).
+     * What the engine will use against `ids`, a range when it depends on which is chosen ("+1 THW while thwarting this
+     * scheme"; "takes -1 consequential damage after he thwarts a side scheme": Captain Britain, 41012).
      */
-    const against = (ids: readonly InstanceId[], atk: boolean): { value: number | string; consequential: number } => {
+    const against = (ids: readonly InstanceId[], atk: boolean) => {
       const reads = ids.map((targetInstanceId) =>
         basicPowerStatOf(state, deps, entry.example.playerId, {
           characterInstanceId: id,
@@ -99,23 +105,23 @@ export function powerSources(
       );
       return reads.length > 0
         ? {
-            value: Math.min(...reads.map((read) => read.value)),
+            value: span(reads.map((read) => read.value)),
+            damage: span(reads.map((read) => read.consequential)),
             consequential: Math.max(...reads.map((read) => read.consequential)),
           }
-        : { value: (atk ? profile?.atk : profile?.thw) ?? "—", consequential: 0 };
+        : { value: (atk ? profile?.atk : profile?.thw) ?? "—", damage: "0", consequential: 0 };
     };
     const main = against(mixed ? targets.filter((target) => !withAssault.includes(target)) : targets, useAtk);
     const other = mixed ? against(withAssault, true) : main;
     const status = power === "attack" ? "stunned" : "confused";
     const cancelledBy = statusActive(state, id, status, deps) ? status : null;
     const { consequential } = main;
-    const otherConsequential = other.consequential;
     // "Takes 1 damage (2 vs assault)" only when the two columns differ; one number otherwise.
-    const split = mixed && otherConsequential !== consequential;
+    const split = mixed && other.damage !== main.damage;
     const damageNote = (long: boolean): string => {
       if (consequential === 0 && !split) return long ? "No consequential damage" : "No damage";
-      const base = long ? `Takes ${consequential} consequential damage` : `Takes ${consequential} damage`;
-      return split ? `${base} (${otherConsequential} vs assault)` : base;
+      const base = long ? `Takes ${main.damage} consequential damage` : `Takes ${main.damage} damage`;
+      return split ? `${base} (${other.damage} vs assault)` : base;
     };
     const note = cancelledBy
       ? `${cancelledBy === "stunned" ? "Stunned" : "Confused"}: exhausts, removes the ${cancelledBy === "stunned" ? "stun" : "confusion"}, no ${power}`
