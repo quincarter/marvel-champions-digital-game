@@ -14,7 +14,7 @@
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
 import { plannedAttackDamage, type DefendBand, type DefendOptionPreview } from "./defend-preview.js";
 import type { AbilityId } from "@mc/content";
-import type { InstanceId, PlayerId } from "./ids.js";
+import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { characterProfile, getInstance } from "./query.js";
 import { basicDefenseEvents } from "./resolve/enemy-activation.js";
 import { FRIENDLY_DEFENDER_SLOT } from "./resolve/friendly-attack.js";
@@ -46,36 +46,37 @@ export type PlannedDefense = Pick<
   | "bands"
 >;
 
-/** The attack a defend prompt is about: an enemy's procedure, or the event of a friendly character's attack. */
-function attackFramesOf(state: GameState, attackerId: InstanceId) {
-  // The innermost: the client's library target has no `findLast`.
-  const frames = [...state.stack].reverse();
-  const procedure = frames.find(
-    (frame): frame is Extract<StackFrame, { kind: "enemyAttack" }> =>
-      frame.kind === "enemyAttack" && frame.enemyInstanceId === attackerId && !frame.versusEnemy,
-  );
-  const event = frames.find(
-    (frame): frame is Extract<StackFrame, { kind: "event" }> =>
-      frame.kind === "event" &&
-      (procedure
-        ? frame.frameId === procedure.eventFrameId
-        : frame.event.kind === "attack" &&
-          frame.event.attackerInstanceId === attackerId &&
-          frame.event.attackedPlayerId !== undefined),
-  );
-  return { procedure: procedure ?? null, event: event ?? null };
+/**
+ * The attack the defend prompt of frame `promptFrameId` asks about, read from the frame that asks as `defendPreview` reads
+ * it: an enemy's procedure, or the event of a friendly character's attack.
+ */
+function attackFramesOf(state: GameState, promptFrameId: FrameId | null | undefined) {
+  const asked = state.stack.find((frame) => frame.frameId === promptFrameId);
+  if (asked?.kind === "enemyAttack") {
+    const event = state.stack.find((frame) => frame.frameId === asked.eventFrameId);
+    return { procedure: asked, event: event?.kind === "event" ? event : null };
+  }
+  return { procedure: null, event: asked?.kind === "event" && asked.event.kind === "attack" ? asked : null };
 }
 
-/** Who defends the attack once the option is taken: the one it declares, or the hero a "(defense)" ability already made it. */
-const defenderWith = (state: GameState, attackerId: InstanceId, option: PlannedDefense): InstanceId | null =>
-  option.defenderInstanceId ?? attackFramesOf(state, attackerId).procedure?.defenderInstanceId ?? null;
+/**
+ * Who defends the attack of the open defend prompt once the option is taken: the one it declares, or the character a
+ * "(defense)" ability already made the defender. Null for an attack nobody defends.
+ */
+export const plannedDefender = (
+  state: GameState,
+  option: Pick<PlannedDefense, "defenderInstanceId">,
+): InstanceId | null =>
+  option.defenderInstanceId ??
+  attackFramesOf(state, state.pendingChoice?.frameId).procedure?.defenderInstanceId ??
+  null;
 
 /**
  * The table once the option is taken, as `setDefender` and the declare step leave it: the defender recorded on the attack
  * and exhausted, or the attack recorded as undefended.
  */
-function afterDeclaring(state: GameState, attackerId: InstanceId, option: PlannedDefense): GameState {
-  const { procedure, event } = attackFramesOf(state, attackerId);
+function afterDeclaring(state: GameState, option: PlannedDefense): GameState {
+  const { procedure, event } = attackFramesOf(state, state.pendingChoice?.frameId);
   const defender = option.defenderInstanceId;
   const exhausted = Object.fromEntries(
     option.exhausts.flatMap((id) => {
@@ -102,9 +103,7 @@ function afterDeclaring(state: GameState, attackerId: InstanceId, option: Planne
       if (frame !== event) return frame;
       const slot = procedure ? DEFENDER_SLOT : FRIENDLY_DEFENDER_SLOT;
       if (defender === null)
-        return defenderWith(state, attackerId, option) === null
-          ? { ...event, vars: { ...event.vars, undefended: 1 } }
-          : event;
+        return plannedDefender(state, option) === null ? { ...event, vars: { ...event.vars, undefended: 1 } } : event;
       return {
         ...event,
         ...(event.event.kind === "enemyAttack"
@@ -141,22 +140,37 @@ function collected(
   return [...seen.values()];
 }
 
+/** An ability that could stop damage of the attack, and the most it could stop: `Infinity` for all of it. */
+interface Prevention {
+  readonly candidate: TriggerCandidate;
+  readonly most: number;
+}
+
 /**
- * `playerId`'s optional abilities that could stop some of the attack's damage with this option taken: those offered in its
- * damage step's window or the damage's own "would take" window, whose effects prevent damage. An ability that answers
- * "when an enemy attacks" is not one: that window closed before the defender was declared.
+ * `playerId`'s optional abilities that could stop some of the attack's damage with this option taken, for each of its
+ * outcomes: those offered in the attack's damage step's window or the damage's own "would take" window, whose effects
+ * prevent damage. An ability that answers "when an enemy attacks" is not one: that window closed before the defender was
+ * declared.
  */
-export function damagePreventionAhead(
+function preventionsAhead(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   attackerId: InstanceId,
   option: PlannedDefense,
-): readonly DefenseWindowAhead[] {
-  const declared = afterDeclaring(state, attackerId, option);
-  const { procedure, event: attackEvent } = attackFramesOf(declared, attackerId);
-  const defender = defenderWith(state, attackerId, option);
-  const prevents = ({ abilityId }: TriggerCandidate) => preventsDamage(deps.abilities[abilityId]);
+): readonly (readonly Prevention[])[] {
+  const declared = afterDeclaring(state, option);
+  const { procedure, event: attackEvent } = attackFramesOf(declared, state.pendingChoice?.frameId);
+  const defender = plannedDefender(state, option);
+  const preventing = (event: TriggerEvent, band: DefendBand): readonly Prevention[] =>
+    offered(declared, deps, playerId, event, "interrupt").flatMap((candidate): readonly Prevention[] => {
+      const definition = deps.abilities[candidate.abilityId];
+      // A tough status card stops the damage ahead of every "would take" interrupt (RRG 1.8 "Status Cards", p. 42),
+      // leaving only those that answer it as it "would be dealt" (p. 14, step 1).
+      if (event.kind === "dealDamage" && band.toughSpent && !answersWouldBeDealt(definition)) return [];
+      const most = preventsAtMost(declared, deps, candidate, definition, event);
+      return most === null ? [] : [{ candidate, most }];
+    });
   const step: readonly TriggerEvent[] = procedure
     ? [
         {
@@ -170,31 +184,35 @@ export function damagePreventionAhead(
         },
       ]
     : [];
-  // 0 damage opens no window (`nothingToAnswer`), and a tough status card stops the damage ahead of every "would take"
-  // interrupt (RRG 1.8 "Status Cards", p. 42), leaving only those that answer it as it "would be dealt" (p. 14, step 1).
-  const hits = option.bands.filter((band) => band.damageDealt > 0);
-  const damageWindows = hits.map((band) =>
-    offered(
-      declared,
-      deps,
-      playerId,
-      {
-        kind: "dealDamage",
-        targetInstanceId: option.damagedInstanceId,
-        amount: band.damageDealt,
-        sourceInstanceId: attackerId,
-        fromAttack: true,
-        parentFrameId: attackEvent?.frameId ?? null,
-        ...(option.damagedInstanceId === option.targetInstanceId ? {} : { notAttacked: true as const }),
-      },
-      "interrupt",
-    ).filter((candidate) => !band.toughSpent || answersWouldBeDealt(deps.abilities[candidate.abilityId])),
-  );
+  return option.bands.map((band) => {
+    // 0 damage opens no window (`nothingToAnswer`).
+    if (band.damageDealt <= 0) return [];
+    const damage: TriggerEvent = {
+      kind: "dealDamage",
+      targetInstanceId: option.damagedInstanceId,
+      amount: band.damageDealt,
+      sourceInstanceId: attackerId,
+      fromAttack: true,
+      parentFrameId: attackEvent?.frameId ?? null,
+      ...(option.damagedInstanceId === option.targetInstanceId ? {} : { notAttacked: true as const }),
+    };
+    return [...step, damage].flatMap((event) => preventing(event, band));
+  });
+}
+
+/** `preventionsAhead` of any outcome, each ability once: the cards that may protect the character this option leaves hit. */
+export function damagePreventionAhead(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  attackerId: InstanceId,
+  option: PlannedDefense,
+): readonly DefenseWindowAhead[] {
   return collected(
-    [
-      ...(hits.length > 0 ? step.map((event) => offered(declared, deps, playerId, event, "interrupt")) : []),
-      ...damageWindows,
-    ].map((candidates) => ({ timing: "interrupt" as const, candidates: candidates.filter(prevents) })),
+    preventionsAhead(state, deps, playerId, attackerId, option).map((preventions) => ({
+      timing: "interrupt" as const,
+      candidates: preventions.map(({ candidate }) => candidate),
+    })),
   );
 }
 
@@ -211,12 +229,13 @@ export function defenseWindowsAhead(
   attackerId: InstanceId,
   option: PlannedDefense,
 ): readonly DefenseWindowAhead[] {
-  const defender = defenderWith(state, attackerId, option);
+  const defender = plannedDefender(state, option);
   if (defender === null) return [];
-  const declared = afterDeclaring(state, attackerId, option);
+  const declared = afterDeclaring(state, option);
+  const { procedure } = attackFramesOf(state, state.pendingChoice?.frameId);
   // The defense a "(defense)" ability made was announced then, and its interrupts are over. A basic defense on top of it is
   // the same defense of this attack, so only its responses are still to come (the declare step, `enemy-activation.ts`).
-  const announced = attackFramesOf(state, attackerId).procedure?.defenderInstanceId === defender;
+  const announced = procedure?.defenderInstanceId === defender;
   const defended: TriggerEvent = {
     kind: "defended",
     defenderInstanceId: defender,
@@ -229,12 +248,13 @@ export function defenseWindowsAhead(
     offered(declared, deps, playerId, event, "interrupt").map((candidate) => ({ candidate, event })),
   );
   const changes = defenseChangesAhead(declared, deps, defender, interrupts);
-  // A response reads the finished attack. One the player can still take damage off may end with none taken.
-  const endings = option.bands.flatMap((band) => attackEndings(declared, deps, attackerId, option, band, changes));
-  if (damagePreventionAhead(state, deps, playerId, attackerId, option).length > 0)
-    endings.push(
-      ...endings.map(({ results }) => ({ state: declared, results: { ...results, damage: 0, damaged: 0 } })),
-    );
+  // A response reads the finished attack, which may end with less damage taken than the outcome says: as much less as the
+  // cards on offer could prevent together.
+  const preventions = preventionsAhead(state, deps, playerId, attackerId, option);
+  const attack = attackFramesOf(declared, state.pendingChoice?.frameId);
+  const endings = option.bands.flatMap((band, index) =>
+    attackEndings(declared, deps, attack, option, band, changes, preventableOf(preventions[index]!)),
+  );
   return collected([
     { timing: "interrupt", candidates: interrupts.map(({ candidate }) => candidate) },
     ...endings.flatMap((ending) =>
@@ -284,13 +304,14 @@ function defenseChangesAhead(
 function attackEndings(
   declared: GameState,
   deps: EngineDeps,
-  attackerId: InstanceId,
+  { procedure, event }: ReturnType<typeof attackFramesOf>,
   option: PlannedDefense,
   band: DefendBand,
   /** What the interrupts on offer could add to the stat taken off the attack (`defenseChangesAhead`). */
   changes: readonly number[],
+  /** The most of this outcome's damage the cards on offer could prevent. */
+  preventable: number,
 ): { readonly state: GameState; readonly results: Vars }[] {
-  const { procedure, event } = attackFramesOf(declared, attackerId);
   const hit = getInstance(declared, option.damagedInstanceId);
   // A character the damage would defeat is left as it is: it is only there to answer if something saved it. Damage taken
   // with a tough status card there means piercing discarded it first (RRG 1.8 "Piercing", p. 32).
@@ -314,7 +335,12 @@ function attackEndings(
   const results: Vars = { ...event?.vars, damage: taken, damaged: taken > 0 ? 1 : 0 };
   // Only a hero's basic defense against an enemy's attack has "your DEF for that attack" (`DEFENDER_DEF_RESULT`).
   const defendingHero = declared.players.some((player) => player.identity.instanceId === option.defenderInstanceId);
-  if (!procedure || !option.basicDefense || !defendingHero) return [{ state, results }];
+  const unhurt = { damage: 0, damaged: 0 };
+  const plain = [
+    { state, results },
+    ...(taken > 0 && taken <= preventable ? [{ state: declared, results: { ...results, ...unhurt } }] : []),
+  ];
+  if (!procedure || !option.basicDefense || !defendingHero) return plain;
   const endings = new Map<string, { readonly state: GameState; readonly results: Vars }>();
   const end = (table: GameState, damage: Vars, totalAtk: number, defense: number): void => {
     const exact = totalAtk === defense;
@@ -338,24 +364,57 @@ function attackEndings(
     if (!planned) continue;
     const { totalAtk, defenseReduction } = planned;
     end(state, { damage: taken, damaged: taken > 0 ? 1 : 0 }, totalAtk, defenseReduction);
-    for (const change of changes)
-      if (totalAtk <= defenseReduction + change)
-        end(declared, { damage: 0, damaged: 0 }, totalAtk, defenseReduction + change);
+    for (const change of [0, ...changes])
+      if (totalAtk <= defenseReduction + change || (taken > 0 && taken - change <= preventable))
+        end(declared, unhurt, totalAtk, defenseReduction + change);
   }
-  return endings.size > 0 ? [...endings.values()] : [{ state, results }];
+  return endings.size > 0 ? [...endings.values()] : plain;
 }
 
 const answersWouldBeDealt = (definition: AbilityDefinition | undefined): boolean =>
   definition?.trigger.kind === "interrupt" && definition.trigger.wouldBeDealt === true;
 
-/** Whether an ability's effects, in whatever branch, prevent damage or set the attack's damage to be prevented. */
-const preventsDamage = (definition: AbilityDefinition | undefined): boolean =>
-  someNode(
-    definition?.effects,
-    (node) =>
-      node.kind === "preventDamage" ||
-      (node.kind === "modifyAttack" && (node.preventAllDamage === true || node.preventDamage !== undefined)),
-  );
+/**
+ * The most an ability's effects, in whatever branch, could prevent of the damage `event` is about, or null when they prevent
+ * none. An amount read off something the ability itself does first ("prevent X damage, X the resources you spent") is not
+ * known before it is used, so it counts as all of it.
+ */
+function preventsAtMost(
+  state: GameState,
+  deps: EngineDeps,
+  { instanceId: selfInstanceId, controllerId }: TriggerCandidate,
+  definition: AbilityDefinition | undefined,
+  event: TriggerEvent,
+): number | null {
+  let most: number | null = null;
+  const add = (amount: ValueSpec | undefined): void => {
+    const known = amount !== undefined && !someNode(amount, (node) => node.kind === "var");
+    const by = known
+      ? resolveValue(state, amount, { selfInstanceId, controllerId, event, bindings: {} }, deps)
+      : Infinity;
+    most = (most ?? 0) + Math.max(0, by);
+  };
+  someNode(definition?.effects, (node) => {
+    const effect = node as unknown as EffectSpec;
+    if (effect.kind === "preventDamage") add(effect.amount);
+    else if (effect.kind === "modifyAttack") {
+      if (effect.preventAllDamage === true) add(undefined);
+      else if (effect.preventDamage !== undefined) add(effect.preventDamage);
+    }
+    return false;
+  });
+  return most;
+}
+
+/** What several abilities could prevent together, one offered in both of the damage's windows counted once. */
+function preventableOf(preventions: readonly Prevention[]): number {
+  const most = new Map<string, number>();
+  for (const { candidate, most: by } of preventions) {
+    const key = `${candidate.instanceId} ${candidate.abilityId}`;
+    most.set(key, Math.max(by, most.get(key) ?? 0));
+  }
+  return [...most.values()].reduce((sum, by) => sum + by, 0);
+}
 
 /** Whether `visit` returns true for any object node of an effect tree. */
 function someNode(node: unknown, visit: (node: Record<string, unknown>) => boolean): boolean {

@@ -418,19 +418,13 @@ export function combatNotesOf(
   attackerInstanceId: InstanceId,
 ): Pick<DefendOptionView, "tag" | "reminders" | "reminderNames"> {
   if (viewerId === null) return { tag: null, reminders: [], reminderNames: [] };
-  if (preview.defenderInstanceId === null)
-    return {
-      tag:
-        preview.targetPlayerId === viewerId
-          ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview)
-          : null,
-      reminders: [],
-      reminderNames: [],
-    };
-  // For a teammate's attack too: the windows are the defender's.
+  // For a teammate's attack too: the windows are the defender's, whom a "(defense)" ability may already have made them.
   const found = defenseRemindersOf(state, deps, viewerId, attackerInstanceId, preview);
   return {
-    tag: null,
+    tag:
+      preview.defenderInstanceId === null && preview.targetPlayerId === viewerId
+        ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview)
+        : null,
     reminders: found.map(defenseReminderLine),
     reminderNames: found
       .filter((reminder, index) => found.findIndex((other) => other.instanceId === reminder.instanceId) === index)

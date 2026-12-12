@@ -181,11 +181,27 @@ describe("defense reminders on the You defend option (#1424 item 1)", () => {
     expect(own.reminders[0]).toContain("Counter-Punch");
     expect(own.reminders[0]).toMatch(/defends/);
     expect(own.reminderNames).toEqual(["Counter-Punch"]);
-    // Only the player's own character carries them, and "No defense" never does.
+    // Only the player's own character carries them, and "No defense" does not while nobody defends.
     expect(view.options.filter((option) => option.reminders.length > 0)).toHaveLength(1);
 
     const without = defendChoiceViewOf(outOfHand(state, viewer, COUNTER_PUNCH), choice, POOL_DEPS, viewer, [])!;
     expect(without.options.every((option) => option.reminders.length === 0)).toBe(true);
+  }, 120_000);
+
+  test("a hero a (defense) card already made the defender keeps them on both options (RRG 1.8 p. 16)", async () => {
+    const { state, choice, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
+    const hero = state.players.find((seat) => seat.playerId === viewer)!.identity.instanceId;
+    const held = inHand(state, viewer, COUNTER_PUNCH);
+    const defending: GameState = {
+      ...held,
+      stack: held.stack.map((frame) =>
+        frame.kind === "enemyAttack" ? { ...frame, defenderInstanceId: hero, basicDefense: false } : frame,
+      ),
+    };
+    const view = defendChoiceViewOf(defending, choice, POOL_DEPS, viewer, [])!;
+    const namesOf = (title: string) => view.options.find((option) => option.title === title)!.reminderNames;
+    expect(namesOf("You defend")).toEqual(["Counter-Punch"]);
+    expect(namesOf("No defense")).toEqual(["Counter-Punch"]);
   }, 120_000);
 
   test("a card that answers only its own minion's attack is not listed for another enemy's (#1449 review)", async () => {

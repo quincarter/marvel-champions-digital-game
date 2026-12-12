@@ -30,6 +30,7 @@ import {
   type OutcomePreview,
   type PendingChoice,
   type PlannedDefense,
+  plannedDefender,
   type PlayerId,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
@@ -69,8 +70,9 @@ export function defenseRemindersOf(
   attackerId: InstanceId,
   option: PlannedDefense,
 ): readonly DefenseReminder[] {
-  // The window is the defending hero's own: "you defend" names their identity, never an ally.
-  if (option.defenderInstanceId !== getPlayer(state, viewerId)?.identity.instanceId) return [];
+  // The window is the defending hero's own: "you defend" names their identity, never an ally. "No defense" is theirs too
+  // once a "(defense)" ability has made them the defender (RRG 1.8 "Defend, Defense", p. 16).
+  if (plannedDefender(state, option) !== getPlayer(state, viewerId)?.identity.instanceId) return [];
   const reminders = defenseWindowsAhead(state, deps, viewerId, attackerId, option).map(
     ({ instanceId, abilityId, timing, fromHand }): DefenseReminder => ({
       instanceId,

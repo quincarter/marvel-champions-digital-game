@@ -32,6 +32,7 @@ const REDIRECTION_MASTERY = "64018"; // "After you exactly defend an attack"
 const NEVER_BACK_DOWN = "14014"; // "When you defend against an attack, you get +2 DEF"
 const THE_BEST_DEFENSE = "25020"; // "When your hero defends against an attack, use its ATK instead of its DEF"
 const COUNTER_PUNCH = "01077"; // "After your hero defends against an enemy attack"
+const WARNING = "09021"; // "When a hero would take any amount of damage, reduce that amount by 1"
 const MAGIC_BARRIER = "45040"; // (defense) "When an enemy attacks, prevent 3 of the damage"
 const CROWD_CONTROL = "01108"; // 2 boost icons and no "Boost" ability
 const RESOURCE = "01088"; // Energy, to pay with
@@ -144,6 +145,26 @@ describe("a card that raises DEF", () => {
     expect(answers(atDefendPrompt(atkBonus, held(code))).includes(code)).toBe(possible);
     // Without the card in hand the attack always gets through.
     expect(answers(atDefendPrompt(atkBonus, (state) => intoPlay(state, code).state))).not.toContain(code);
+  });
+});
+
+describe("a card that prevents only some of the damage", () => {
+  const held =
+    (...hand: readonly string[]) =>
+    (state: GameState) =>
+      hand.reduce((at, code) => conjure(at, code).state, intoPlay(state, UNFLAPPABLE).state);
+  // Rhino's 2 ATK and Spider-Man's 3 DEF: with the bonus the attack gets through for at least 1 less than the bonus.
+  it.each([
+    ["Warning", [WARNING], 2, true],
+    ["Warning", [WARNING], 3, false],
+    ["Warning", [WARNING], HUGE, false],
+    ["Warning with Never Back Down", [WARNING, NEVER_BACK_DOWN, RESOURCE, RESOURCE], 4, true],
+    ["Warning with Never Back Down", [WARNING, NEVER_BACK_DOWN, RESOURCE, RESOURCE], 5, false],
+  ] as const)("%s makes 'take no damage' possible only when it stops it all", (_, hand, atkBonus, possible) => {
+    const state = atDefendPrompt(atkBonus, held(...hand));
+    expect(answers(state).includes(UNFLAPPABLE)).toBe(possible);
+    // It is still a card that stops some of the damage.
+    expect(savers(state)).toEqual([WARNING]);
   });
 });
 
