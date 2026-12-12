@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildDetail } from "./detail.js";
 
+const links = vi.hoisted(() => ({ of: vi.fn((_given: { requires: string[]; includes: string[] }) => null) }));
 const gear = vi.hoisted(() => ({ of: vi.fn((id: string) => ({ pack: id, label: "Mod settings" })) }));
 vi.mock("./settings-sheet.js", () => ({ gearOf: gear.of }));
 vi.mock("../../view/mod-store-box-set.js", () => ({
   contentsParagraphOf: vi.fn(),
-  includedPacksOf: () => [],
-  requiredPacksOf: () => [],
+  includedPacksOf: () => ["catalog-includes"],
+  requiredPacksOf: () => ["catalog-requires"],
 }));
 vi.mock("@mc/content", () => ({ parsePackAchievements: () => [], parsePackLinks: () => [] }));
 vi.mock("../../art/art-source.js", () => ({
@@ -20,7 +21,9 @@ vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map() }));
 vi.mock("../../packs/active-packs.js", () => ({ activePackStatuses: () => [] }));
 vi.mock("../../packs/pack-preview.js", () => ({ previewPictureUrl: vi.fn() }));
 vi.mock("../../packs/pack-registry.js", () => ({ loadedPacks: () => [] }));
-vi.mock("../../view/mod-store-model.js", () => ({
+vi.mock("../../view/mod-store-model.js", async (original) => ({
+  installedIncludesOf: (await original<typeof import("../../view/mod-store-model.js")>()).installedIncludesOf,
+  installedRequiresOf: (await original<typeof import("../../view/mod-store-model.js")>()).installedRequiresOf,
   actionsOf: () => [],
   canInstallIn: () => true,
   coverOf: () => null,
@@ -36,17 +39,18 @@ vi.mock("../../view/pack-gallery-model.js", () => ({
 vi.mock("../../view/mod-store-detail-model.js", () => ({
   galleryHeadingOf: vi.fn(),
   packBodyOf: () => "",
-  packLinksOf: () => null,
+  packLinksOf: links.of,
   packStatusOf: () => ({ kind: "none" }),
   packTitleOf: () => ({}),
   packWebLinksOf: () => null,
 }));
 vi.mock("./pictures.js", () => ({ ruleCardsOf: () => [], ruleFacesOf: () => [] }));
 
-const ctl = (installed: boolean) =>
+const own = { id: "p1", manifest: { requires: { packs: ["own-requires"] }, includes: { packs: ["own-includes"] } } };
+const ctl = (installed: boolean, index?: { packs: { id: string }[] }) =>
   ({
-    index: undefined,
-    installed: new Map(installed ? [["p1", { manifest: {} }]] : []),
+    index,
+    installed: new Map(installed ? [["p1", own]] : []),
     installStateFor: () => undefined,
     pageBusy: () => false,
     failedIds: () => new Set(),
@@ -64,5 +68,21 @@ describe("buildDetail: the gear", () => {
     gear.of.mockClear();
     expect(buildDetail(ctl(false), tile, pictures).model.gear).toBeNull();
     expect(gear.of).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildDetail: the packs a pack goes with", () => {
+  const linkedIn = (...given: Parameters<typeof ctl>) => {
+    links.of.mockClear();
+    buildDetail(ctl(...given), tile, pictures);
+    const { requires, includes } = links.of.mock.calls[0]![0];
+    return [...requires, ...includes];
+  };
+
+  it("are the catalog's, or an installed pack's own where the catalog is away or lists it no more (PR #1446 review)", () => {
+    expect(linkedIn(true, { packs: [{ id: "p1" }] })).toEqual(["catalog-requires", "catalog-includes"]);
+    expect(linkedIn(true)).toEqual(["own-requires", "own-includes"]);
+    expect(linkedIn(true, { packs: [] })).toEqual(["own-requires", "own-includes"]);
+    expect(linkedIn(false)).toEqual([]);
   });
 });

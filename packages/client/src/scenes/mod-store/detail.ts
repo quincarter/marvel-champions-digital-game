@@ -19,6 +19,8 @@ import {
   canInstallIn,
   coverOf,
   featuredFacesOf,
+  installedIncludesOf,
+  installedRequiresOf,
   packPageOf,
   type ModStoreTile,
 } from "../../view/mod-store-model.js";
@@ -70,6 +72,7 @@ export interface DetailBuild {
 export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, pictures: StorePictures): DetailBuild {
   const entry = ctl.index?.packs.find((one) => one.id === tile.id);
   const installed = ctl.installed.get(tile.id);
+  const own = new Map(installed ? [[tile.id, installed] as const] : []);
   const preview = pictures.previewOf(tile);
   const packCards = loadedPacks().find((pack) => pack.id === tile.id);
   const installedAchievements = parsePackAchievements(installed?.manifest.achievements);
@@ -195,9 +198,10 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     pictures: picturesModel,
     title: packTitleOf(tile, page, failed),
     textId: `text:${tile.id}`,
+    // With no catalog, or none that lists it (any more), an installed pack's own copy says what it goes with.
     links: packLinksOf({
-      requires: entry ? requiredPacksOf(entry) : [],
-      includes: entry ? includedPacksOf(entry) : [],
+      requires: entry ? requiredPacksOf(entry) : (installedRequiresOf(own).get(tile.id) ?? []),
+      includes: entry ? includedPacksOf(entry) : (installedIncludesOf(own).get(tile.id) ?? []),
       tileOf: (id) => allTiles.find((one) => one.id === id),
       thumbOf: (one) => pictures.thumbOf(one),
     }),
