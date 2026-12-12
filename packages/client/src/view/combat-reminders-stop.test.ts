@@ -171,6 +171,24 @@ describe("the Retaliate line when the preview stopped first (#1449 review)", () 
     expect(retaliateWarningOf(state, POOL_DEPS, ally, "whiplash" as InstanceId, halted)).toBeNull();
   }, 120_000);
 
+  test("an ally whose attacks gain ranged from another card is not retaliated against: no line", async () => {
+    // Sidearm (23035), attached: "its attacks gain ranged", a rule on the attacks, not a keyword the ally has.
+    const { state, ally } = await allyOnWhiplash((game, id) => {
+      const sidearm = "sidearm" as InstanceId;
+      const host = game.instances[id]!;
+      return {
+        ...game,
+        instances: {
+          ...game.instances,
+          [id]: { ...host, attachments: [...host.attachments, sidearm] },
+          [sidearm]: { ...host, instanceId: sidearm, cardId: "23035" as never, attachedTo: id, attachments: [] },
+        },
+      };
+    });
+    expect(hasKeyword(state, ally, "ranged", POOL_DEPS)).toBe(false);
+    expect(retaliateWarningOf(state, POOL_DEPS, ally, "whiplash" as InstanceId, halted)).toBeNull();
+  }, 120_000);
+
   test("an ally with a tough status gets the conditional line, never an exact amount or a defeat", async () => {
     const { state, ally } = await allyOnWhiplash((game, id) => ({
       ...game,
