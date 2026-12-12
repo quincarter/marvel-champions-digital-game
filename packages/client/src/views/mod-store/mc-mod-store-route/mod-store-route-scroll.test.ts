@@ -163,4 +163,46 @@ describe("the pad and keyboard on a pack's page", () => {
     s.pageDown();
     expect([s.outer, s.gallery, s.text].map((one) => one.scrollTop)).toEqual([0, 0, 0]);
   });
+
+  it("stay inside the settings sheet while it is open, whatever is focused and wherever its list stands", async () => {
+    const s = await setup();
+    s.page.model = {
+      ...model(),
+      settings: { heading: "X", kicker: "Mod settings", closeLabel: "Close", rows: [] },
+    };
+    await s.page.updateComplete;
+    const sheetHost = s.page.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      "mc-mod-settings-sheet",
+    )!;
+    await sheetHost.updateComplete;
+    const sheet = sheetHost.shadowRoot!.querySelector<HTMLElement>(".scroller")!;
+    size(s.outer, 200, 900);
+    size(s.gallery, 150, 4000);
+    size(s.text, 84, 400);
+    s.outer.scrollTop = 300;
+    const behind = () => [s.outer, s.gallery, s.text].map((one) => one.scrollTop);
+
+    // A list that fits: nothing moves, the page under it least of all.
+    size(sheet, 300, 300);
+    for (const key of [null, "settings-close", "card:a"]) {
+      s.focus(key);
+      s.pageDown();
+      s.pageUp();
+      s.stick(40);
+      s.stick(-40);
+      expect([sheet.scrollTop, ...behind()]).toEqual([0, 300, 0, 0]);
+    }
+
+    // A long one: it moves, and stops at both ends.
+    size(sheet, 300, 480);
+    s.focus(null);
+    s.pageDown();
+    expect(sheet.scrollTop).toBe(180);
+    s.pageDown();
+    expect([sheet.scrollTop, ...behind()]).toEqual([180, 300, 0, 0]);
+    s.pageUp();
+    expect(sheet.scrollTop).toBe(0);
+    s.pageUp();
+    expect([sheet.scrollTop, ...behind()]).toEqual([0, 300, 0, 0]);
+  });
 });
