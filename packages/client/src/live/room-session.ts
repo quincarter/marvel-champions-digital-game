@@ -895,7 +895,8 @@ export class RoomSession {
     const follow = chosen === "all" ? chosen : [...new Set([...chosen, ...shown])];
     this.#model.setFollow(follow);
     const key = JSON.stringify(follow);
-    if (key === this.#followSent) return;
+    // (The lobby still held after a reconnect may name a table the room no longer has. Until it hears, it sends them all.)
+    if (key === this.#followSent || this.#awaitingLobby) return;
     if (this.#socket?.send({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "follow", tables: follow })) {
       this.#followSent = key;
     }
@@ -919,6 +920,8 @@ export class RoomSession {
       const [own] = this.#tablesOf(this.#ownSeats());
       if (own !== undefined) {
         this.#seatTable = own;
+        // It plays now: the table it picked to watch before is over, with the list that came with it.
+        if (this.#watchOverride !== null) this.#followChosen = null;
         this.#watchOverride = null;
       }
       const follow = this.#followChosen;

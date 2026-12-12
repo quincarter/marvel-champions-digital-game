@@ -358,6 +358,9 @@ describe("following tables", () => {
       participants: [org, meHost],
       tables: TABLES.map((x) => info(x.id)),
     });
+    // Not from the lobby of the last connection: the room may have lost that table since, and would refuse the list.
+    expect(second.of("room", "follow")).toHaveLength(0);
+    second.receive(lobbyEpic());
     expect(second.of("room", "follow").at(-1)).toMatchObject({ tables: ["t3"] });
   });
 });
@@ -1521,11 +1524,11 @@ describe("a guest at any table, and watching another", () => {
     // New to the list, so the room sends its log (`GameRoomLogic.follow`).
     t.sock.receive(lobbyWith("me"));
     expect(t.last().tableId).toBe("t3");
-    expect(follows().at(-1)).toEqual(["t1", "t3"]);
-    // The room knows this device by no seat there now: without the name on the list it would get no more of the game.
+    expect(follows().at(-1)).toEqual(["t3"]);
+    // The room knows this device by no seat there now: with a list that left t3 out it would get no more of the game.
     t.sock.receive(lobbyWith("w"));
     expect(t.last().tableId).toBe("t3");
-    expect(follows().at(-1)).toEqual(["t1", "t3"]);
+    expect(follows().at(-1)).toBe("all");
     t.controller.onRoomCommand({ kind: "room-watch-table", table: "t2" });
     expect(t.last().tableId).toBe("t2");
     expect(follows().at(-1)).toEqual(["t2"]);
