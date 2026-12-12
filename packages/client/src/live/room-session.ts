@@ -1436,10 +1436,11 @@ export class RoomSession {
     try {
       const record = await this.#deps.seatStore.load(roomId);
       if (!record) return;
+      // (A record too old is the sweep's to drop, in one step: another tab may just have saved to it.)
       if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) {
         this.#tokens = { ...record.tokens };
         this.#savedTokens = record.tokens;
-      } else void this.#deps.seatStore.clear(roomId).catch(() => {});
+      }
     } catch {
       // No stored seats: the player asks again.
     }
