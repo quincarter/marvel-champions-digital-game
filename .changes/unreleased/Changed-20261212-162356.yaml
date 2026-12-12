@@ -1,3 +1,3 @@
 kind: Changed
-body: The Android and iOS apps are built on Capacitor 9. They now need Android 8 or iOS 16; older phones can still play in the browser. On Android the game also draws behind the status and navigation bars on every version.
+body: "The Android and iOS apps are built on Capacitor 9 and now need Android 8 or iOS 16. On an older phone, move your saves out of the app before you uninstall it, then play on in the browser. On Android 17 the app asks before it uses a room server on your own network."
 time: 2026-12-12T16:23:56.8113569-05:00

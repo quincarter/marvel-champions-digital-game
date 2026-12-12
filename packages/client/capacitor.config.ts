@@ -25,7 +25,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SystemBars: {
-      // Light clock and battery icons: the game draws dark under the bars whatever theme the phone is in.
+      // Light clock and battery icons: the game is dark under the bars whatever theme the phone is in. On iOS the
+      // app's own dark style (Info.plist) does it: SwiftUI doesn't ask Capacitor's view for a status bar style.
       style: "DARK",
     },
     App: {

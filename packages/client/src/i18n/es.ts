@@ -1194,6 +1194,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerError.address": "Eso no es una dirección web. Prueba algo como salas.ejemplo.com.",
   "online.roomServerError.insecure":
     "Esta página no puede conectarse a un servidor http://. Usa una dirección https://.",
+  "online.roomServerError.local-network":
+    "Ese servidor está en tu propia red y la app no tiene permiso para usarla. Permite Dispositivos cercanos para Marvel Champions en los ajustes del teléfono y vuelve a comprobar.",
   "online.roomServerError.unreachable":
     "Esa dirección no responde. Revísala y comprueba que el servidor está en marcha.",
   "online.roomServerError.not-room-server": "Esa dirección respondió, pero no es un servidor de salas.",

@@ -91,6 +91,7 @@ import {
   setCanvasFallback,
 } from "./platform/renderer-options.js";
 import { onPowerSavingChange, watchPowerSaving } from "./platform/power-saving.js";
+import { askForSavedRoomServer } from "./platform/room-server.js";
 import { gpuRendererName, installRenderScale } from "./ui/render-scale.js";
 import { installIdleRender } from "./ui/idle-render.js";
 import { fpsReadoutWanted, installFpsHotkey, installFpsReadout } from "./ui/fps-readout.js";
@@ -408,6 +409,7 @@ const followPixelRatio = (): void => {
 followPixelRatio();
 onPowerSavingChange(() => applyScreenSettings(game, appSession().settings));
 watchPowerSaving();
+void askForSavedRoomServer();
 
 // Registered before any scene's own resize listener, so a screen redrawing on resize already draws at the new size.
 game.scale.on("resize", (size: Phaser.Structs.Size) => {

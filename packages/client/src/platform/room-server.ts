@@ -8,6 +8,7 @@ import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFai
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
+import { allowLocalNetwork } from "./local-network.js";
 
 /** The base URL rooms use now: the saved custom server, else the official one (null when this build has none). */
 export function roomServiceUrl(): string | null {
@@ -44,11 +45,21 @@ export function setRoomServer(address: string): boolean {
   return true;
 }
 
+/**
+ * At launch, with a custom server saved: gets the player's leave to reach it where Android needs it. A server saved before
+ * the phone moved to Android 17 was never checked under that rule, and its rooms would only time out.
+ */
+export async function askForSavedRoomServer(): Promise<void> {
+  const url = normalizeRoomServer(roomServerSetting());
+  if (url) await allowLocalNetwork(url);
+}
+
 /** Checks an address before it is saved: the server's name and version, or why it can't be used. */
 export function checkRoomServerAddress(address: string): Promise<RoomServerCheck> {
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
+    allowed: allowLocalNetwork,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }

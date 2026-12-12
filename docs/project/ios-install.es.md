@@ -19,7 +19,7 @@ desde el menú Compartir.
 - **Un Apple ID.** El tuyo de siempre sirve. Hay quien crea un segundo Apple ID gratuito solo para esto; cualquiera de
   los dos vale. Tu contraseña solo va a Apple, a través de la herramienta que elijas abajo.
 - **iOS 16 o posterior**, con el modo de desarrollador activado una vez (paso a paso abajo). En iOS 15 se puede jugar
-  en el navegador.
+  en el navegador; si ya tienes la app, [exporta tus partidas](save-data.md#keeping-a-copy) antes de borrarla.
 
 ### Qué permite un Apple ID gratuito
 
