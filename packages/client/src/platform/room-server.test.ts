@@ -44,6 +44,7 @@ describe("the room server setting (#1395)", () => {
     expect(roomServerLocked()).toBe(true);
     expect(setRoomServer("rooms.example.com")).toBe(false);
     expect(mocks.session.settings.roomServer).toBe("");
+    expect(setRoomServer(""), "the one in use is no change").toBe(true);
     expect(mocks.post).not.toHaveBeenCalled();
   });
 

@@ -71,7 +71,7 @@ export type LobbyEvent =
   /** The chat's window buttons: open the floating chat, shut it, pop it out, bring it back. */
   | { readonly type: "chat"; readonly what: "open" | "close" | "popout" | "bring-back" }
   /** The footer's buttons. */
-  | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" }
+  | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" | "enter-password" }
   /**
    * A campaign room's banner: the host stops the campaign, anyone reads the campaign log; a guest whose copy is another line
    * than the table's replaces it with the table's or keeps it and leaves (the conflict prompt). Replace carries the stamp

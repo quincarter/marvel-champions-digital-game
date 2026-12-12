@@ -6,6 +6,8 @@
  *   HOST                    address to bind (default 0.0.0.0, every interface)
  *   DATA_DIR                folder for the SQLite file rooms.sqlite (default ./data)
  *   SERVER_NAME             name the game shows for this server (default "Room server")
+ *   SERVER_PASSWORD         password players type to use this server, 8 to 128 characters (default: one made at the first
+ *                           start, kept in DATA_DIR/access.json and printed at every start)
  *   ALLOWED_ORIGINS         comma-separated origins allowed to use it (default: the game's sites and apps)
  *   TRUST_PROXY             "true" to read the client address from X-Forwarded-For (only behind your own proxy)
  *   MAX_ROOM_PARTICIPANTS   people one room holds (default 25)
@@ -27,6 +29,7 @@ import { ensureFirstAdmin, FIRST_ADMIN, resetAdmin } from "./admin/first-admin.j
 import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
+import { serverPassword, type ServerPassword } from "./access.js";
 import { createRoomServer } from "./server.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -64,7 +67,16 @@ const maxRoomLogBytes = positive(env.MAX_ROOM_LOG_BYTES);
 const sendBytes = positive(env.SEND_BUFFER_BYTES);
 const roomsPerIpPerDay = positive(env.ROOMS_PER_IP_PER_DAY);
 const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
+
+let access: ServerPassword;
+try {
+  access = serverPassword(join(dataDir, "access.json"), env.SERVER_PASSWORD);
+} catch (error) {
+  console.error("The server did not start:", error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 const server = createRoomServer({
+  access,
   database: join(dataDir, "rooms.sqlite"),
   trustProxy: env.TRUST_PROXY === "true",
   ...(env.SERVER_NAME ? { name: env.SERVER_NAME } : {}),
@@ -79,6 +91,7 @@ const server = createRoomServer({
 
 const bound = await server.listen(port, host);
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
+if (access.made) console.log(`Password for players: ${access.password} (set SERVER_PASSWORD to choose your own)`);
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;

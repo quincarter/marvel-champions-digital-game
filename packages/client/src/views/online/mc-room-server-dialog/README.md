@@ -5,19 +5,20 @@
 Play online > Change server and Settings > More > Room server (issue #1395): which server hosts online rooms. An `mc-dialog` with a short explanation
 (Custom is for a server you or a friend run; everyone in a room must use the same one), an Official / Custom choice,
 for Custom an address field and a Check button, the notes the check left (what was found, a version warning, or a plain
-error), and Cancel / Save. Mounted as an overlay by `scenes/room-server.ts`, which keeps the choice, the text and the
+error), a password field when the server found wants its password, and Cancel / Save. Mounted as an overlay by `scenes/room-server.ts`, which keeps the choice, the text and the
 check, and lets Save through only after the typed text passed its check. On the way into a room (#1456) Save reads "Join",
-and `model.fixed` leaves out the Official / Custom choice when a join link named the server.
+and `model.fixed` leaves out the Official / Custom choice when a join link named the server. `model.locked` asks for a room's own server's password
+and nothing else: the address is words, and Check shows only until the server answered.
 
 | Property | Type                  | Notes                                                                                         |
 | -------- | --------------------- | --------------------------------------------------------------------------------------------- |
 | `model`  | RoomServerDialogModel | words, mode, address value, check and save availability (a string says why not), notes, glyph |
 
-| Event            | Detail                                                           |
-| ---------------- | ---------------------------------------------------------------- |
-| `mc-room-server` | `choose` (`mode`), `input` (`text`), `check`, `save` or `cancel` |
+| Event            | Detail                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `mc-room-server` | `choose` (`mode`), `input` (`text`), `password` (`text`), `check`, `save` or `cancel` |
 
-Focus stops: `official`, `custom`, `field` and `check` (Custom only), `cancel`, `save`. `field` is the address field
+Focus stops: `official`, `custom`, `field` and `check` (Custom only), `password` (while the server wants one), `cancel`, `save`. `field` is the address field
 (`restoreValue`, `focusInput`, `blurInput`).
 
 Needs `@mc/ui` defined (`mc-dialog`, `mc-text-field`, `mc-popup-button`).

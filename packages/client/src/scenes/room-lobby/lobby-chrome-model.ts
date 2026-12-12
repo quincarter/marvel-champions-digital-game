@@ -97,7 +97,7 @@ export function tabsModel(
 /** Whether the footer has a button to show (a guest's is one line of words). */
 export function footerHasButton(ctx: ModelCtx): boolean {
   const { st } = ctx;
-  return st.isHost() || st.room.connection === "ended" || st.confirmLeave;
+  return st.isHost() || st.room.connection === "ended" || st.room.locked || st.confirmLeave;
 }
 
 export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidden: boolean): LobbyFooterModel {
@@ -115,14 +115,19 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
       ],
     };
   }
-  if (room.connection === "ended") {
+  if (room.connection === "ended" || room.locked) {
     const words = connectionWords(room);
     return {
       ...base,
       words: words ? wordsText(words) : "",
       bold: true,
       buttons: [
-        button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" }),
+        room.locked
+          ? button(LOBBY_STOP.enterPassword, t("room.enterPassword"), "primary", {
+              type: "footer",
+              action: "enter-password",
+            })
+          : button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" }),
       ],
     };
   }
