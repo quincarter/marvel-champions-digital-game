@@ -1,0 +1,48 @@
+/**
+ * What a room tells the owner of a self-hosted room server about itself (GitHub issue #1454). `GameRoomLogic.adminView`
+ * builds it and only `@mc/room-server` asks for it: the Worker has no route that reaches it. It is read-only, and holds
+ * no chat, no deck, no hand and no token.
+ */
+
+import type { LobbyMode, LobbyPlayMode, ParticipantRole, RoomBuild, RoomDevice } from "./room-protocol.js";
+
+export interface RoomAdminPerson {
+  readonly id: string;
+  /** Absent only for someone in a watch room, or let in from a watch link, who gave none. */
+  readonly name?: string;
+  readonly role: ParticipantRole;
+  readonly table?: string;
+  readonly device?: RoomDevice;
+  readonly build?: RoomBuild;
+  readonly ping?: number;
+}
+
+export interface RoomAdminSeat {
+  readonly id: string;
+  readonly table?: string;
+  /** The holder's participant id; someone who dropped out is not among `people` but still holds their seat. */
+  readonly holder?: string;
+  readonly holderName?: string;
+}
+
+export interface RoomAdminView {
+  /** The code players type; a watch room has none. */
+  readonly code?: string;
+  readonly createdAt: number;
+  /** When the host last sent anything. */
+  readonly lastHostAt: number;
+  /** Absent for a watch room, which has no lobby. */
+  readonly mode?: LobbyMode;
+  readonly playMode?: LobbyPlayMode;
+  readonly listed: boolean;
+  /** The scenario being played, else the one the host has picked: the game's own id for it. */
+  readonly scenarioId?: string;
+  /**
+   * What the host's game called it, in the host's language: the only name a community pack's scenario has here. Kept in
+   * memory, so it is gone after a restart of the server.
+   */
+  readonly scenario?: string;
+  readonly state: "lobby" | "playing" | "ended";
+  readonly seats: readonly RoomAdminSeat[];
+  readonly people: readonly RoomAdminPerson[];
+}

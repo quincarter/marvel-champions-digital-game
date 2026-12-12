@@ -1,9 +1,12 @@
-# The build reads only the root manifests and the two packages it bundles.
+# The build reads only the root manifests and the packages it bundles.
 *
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!tsconfig.base.json
 !packages/sync-worker/
+!packages/ui/
+!packages/room-admin/
 !packages/room-server/
 packages/*/node_modules
 packages/*/dist

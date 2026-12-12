@@ -1,0 +1,518 @@
+import type { AdminLogEntry, AdminPerson, AdminRoom, AdminUser } from "../api/admin-api.types.js";
+import { UNATTENDED_HEADER } from "../api/admin-api.types.js";
+import { type AdminCommand, type AdminSnapshot, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
+import { AdminHost, POLL_MS } from "./admin-host.js";
+import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
+
+const NOW = 1_800_000_000_000;
+const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false } as AdminUser;
+
+const person = (id: string, name: string, role: AdminPerson["role"] = "watcher"): AdminPerson => ({
+  id,
+  name,
+  role,
+  device: { platform: "web", form: "phone" },
+  build: { appVersion: "1.7.0", contentVersion: "c1" },
+  ping: 40,
+  address: "192.168.1.20",
+});
+
+const room = (over: Partial<AdminRoom> = {}): AdminRoom => ({
+  id: "r1",
+  code: "ABC234",
+  createdAt: NOW - 72 * 60_000,
+  lastHostAt: NOW,
+  mode: "standard",
+  playMode: "strict",
+  listed: true,
+  state: "playing",
+  seats: [{ id: "s1", holder: "p1" }, { id: "s2", holder: "p2" }, { id: "s3" }],
+  people: [person("p1", "Mara", "host"), person("p2", "Jonas"), person("p3", "Noor")],
+  ...over,
+});
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { date: new Date(NOW).toUTCString(), ...headers } });
+
+/** The admin port as far as the host sees it, with the answers each test sets. */
+function server(user: AdminUser | null) {
+  const state = {
+    user,
+    rooms: [room()],
+    down: false,
+    asked: [] as string[],
+    /** What was asked without anybody having done anything. */
+    unattended: [] as string[],
+    answers: {} as Record<string, () => Response | Promise<Response>>,
+  };
+  const fetch = async (path: string, init: RequestInit): Promise<Response> => {
+    const at = `${init.method} ${path}`;
+    state.asked.push(at);
+    if (new Headers(init.headers).has(UNATTENDED_HEADER)) state.unattended.push(at);
+    if (state.down) throw new TypeError("Failed to fetch");
+    const own = state.answers[at];
+    if (own) return own();
+    if (at === "GET /api/server") return json({ name: "Game night" });
+    if (at === "POST /api/sign-in") return json({ user: (state.user = OWNER) });
+    if (!state.user) return json({ reason: "signed-out" }, 401);
+    switch (at) {
+      case "GET /api/me":
+        return json({ user: state.user });
+      case "GET /api/rooms":
+        return json({ rooms: state.rooms });
+      case "GET /api/overview":
+        return json({
+          name: "Game night",
+          version: "1.7.0",
+          startedAt: NOW - 3_600_000,
+          rooms: 1,
+          people: 3,
+          sockets: 3,
+        });
+      case "GET /api/log":
+        return json({ entries: [{ id: 1, at: NOW, actor: "admin", action: "sign-in" } as AdminLogEntry] });
+      case "POST /api/password":
+        return json({ user: (state.user = { ...state.user, mustChange: false }) });
+      case "POST /api/sign-out":
+        state.user = null;
+        return new Response(null, { status: 204 });
+      default:
+        return json({ reason: "not-found" }, 404);
+    }
+  };
+  return { state, fetch };
+}
+
+/** In place of IndexedDB. */
+function memory(kept: KeptAnswers | null = null) {
+  const state = { kept };
+  const keeper: AnswerKeeper = {
+    read: async () => state.kept,
+    write: async (answers) => void (state.kept = answers),
+    clear: async () => void (state.kept = null),
+  };
+  return { state, keeper };
+}
+
+function setUp(user: AdminUser | null = OWNER, keeper?: AnswerKeeper) {
+  const { state, fetch } = server(user);
+  let shown: AdminSnapshot = FIRST_SNAPSHOT;
+  const patches: Partial<AdminSnapshot>[] = [];
+  const host = new AdminHost({
+    fetch,
+    ...(keeper ? { keeper } : {}),
+    now: () => NOW,
+    post: ({ patch }) => {
+      // Copied as a worker's message is, so a view that can't be posted fails here.
+      patches.push(structuredClone(patch));
+      shown = { ...shown, ...patch };
+    },
+  });
+  onTestFinished(() => host.dispose());
+  const start = (
+    route: Extract<AdminCommand, { type: "start" }>["route"] = { page: "people" },
+    language: "en" | "es" = "en",
+  ) => host.handle({ type: "start", language, route, visible: true });
+  const people = () => (shown.view?.page === "people" ? shown.view.people.rows.map((row) => row.cells[0]!.text) : null);
+  return { state, host, start, patches, people, shown: () => shown };
+}
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+describe("the door", () => {
+  it("asks for a sign-in under the server's own name, then asks nothing more until someone does", async () => {
+    const { start, shown, state } = setUp(null);
+    await start();
+    expect(shown()).toMatchObject({ gate: "sign-in", serverName: "Game night", user: null, view: null });
+    const before = state.asked.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 5);
+    expect(state.asked).toHaveLength(before);
+  });
+
+  it("tells the server which questions the page asked by itself, until somebody does something", async () => {
+    const { start, host, state } = setUp();
+    await start({ page: "people" });
+    expect(state.unattended).toEqual([]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+    await host.handle({ type: "visible", visible: false });
+    await host.handle({ type: "find-people", query: "mara", filter: "all" });
+    state.unattended.length = 0;
+    await host.handle({ type: "visible", visible: true });
+    expect(state.unattended).toEqual([]);
+    // A search asks nothing itself, so the next question carries the news.
+    await host.handle({ type: "find-people", query: "jonas", filter: "all" });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual([]);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+  });
+
+  it("opens on the page the address named", async () => {
+    const { start, host, shown } = setUp(null);
+    await start({ page: "rooms" });
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    expect(shown()).toMatchObject({ gate: "open", user: { name: "admin", role: "Owner" }, view: { page: "rooms" } });
+  });
+
+  it("checks a form before sending it, and says which field it refused", async () => {
+    const { start, host, shown, state } = setUp({ ...OWNER, mustChange: true });
+    await start();
+    expect(shown().gate).toBe("choose-password");
+    const sent = () => state.asked.filter((at) => at.startsWith("POST"));
+    await host.handle({ type: "choose-password", next: "short", again: "short" });
+    expect(shown().form).toMatchObject({ field: "password", attempt: 1 });
+    await host.handle({ type: "choose-password", next: "four random words", again: "four random wards" });
+    expect(shown().form).toMatchObject({ field: "again", error: "The two passwords aren't the same.", attempt: 2 });
+    expect(sent()).toEqual([]);
+    await host.handle({ type: "choose-password", next: "four random words", again: "four random words" });
+    expect(sent()).toEqual(["POST /api/password"]);
+    expect(shown()).toMatchObject({ gate: "open", form: { busy: false, error: "" } });
+  });
+
+  it("explains a refusal, and says the same words again as news", async () => {
+    const { start, host, shown, state } = setUp(null);
+    await start();
+    state.answers["POST /api/sign-in"] = () => json({ reason: "wrong-password" }, 401);
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    expect(shown()).toMatchObject({ gate: "sign-in", form: { busy: false, field: "password", attempt: 2 } });
+    state.answers["POST /api/sign-in"] = () => json({ reason: "too-many-tries" }, 429, { "retry-after": "840" });
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    expect(shown().form.error).toContain("14 min");
+  });
+
+  it("sends a form once, however often the button is pressed", async () => {
+    const { start, host, state } = setUp(null);
+    await start();
+    let answer!: (response: Response) => void;
+    state.answers["POST /api/sign-in"] = () => new Promise((resolve) => (answer = resolve));
+    const first = host.handle({ type: "sign-in", name: "admin", password: "x" });
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    state.user = OWNER;
+    answer(json({ user: OWNER }));
+    await first;
+    expect(state.asked.filter((at) => at === "POST /api/sign-in")).toHaveLength(1);
+  });
+
+  it("forgets everything it knew when the session ends, and never posts a password", async () => {
+    const { start, host, shown, patches, state } = setUp(null);
+    await start();
+    await host.handle({ type: "sign-in", name: "admin", password: "a typed password" });
+    expect(shown().view).not.toBeNull();
+    state.user = null;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ gate: "sign-in", user: null, view: null });
+    expect(JSON.stringify(patches)).not.toContain("a typed password");
+  });
+
+  it("stays signed in on the page when the server can't be told to sign out", async () => {
+    const { start, host, shown, state } = setUp();
+    await start();
+    state.down = true;
+    await host.handle({ type: "sign-out" });
+    expect(shown()).toMatchObject({ gate: "open", offline: true });
+    state.down = false;
+    await host.handle({ type: "sign-out" });
+    expect(shown().gate).toBe("sign-in");
+  });
+
+  it("asks who they are again when another owner changes their role", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "overview" });
+    expect(shown().view).toMatchObject({ activity: { rows: [{}] } });
+    state.answers["GET /api/log"] = () => json({ reason: "not-allowed" }, 403);
+    state.user = { ...OWNER, role: "moderator" };
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ offline: false, user: { role: "Moderator" }, view: { activity: null } });
+  });
+});
+
+describe("who is signed in, when something else changes it", () => {
+  it("brings nothing back when a page is opened while signing out", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host, shown, state } = setUp(OWNER, keeper);
+    await start({ page: "rooms" });
+    let signedOut!: (response: Response) => void;
+    state.answers["POST /api/sign-out"] = () => new Promise((resolve) => (signedOut = resolve));
+    const leaving = host.handle({ type: "sign-out" });
+    const before = state.asked.length;
+    await host.handle({ type: "route", route: { page: "people" } });
+    expect(state.asked).toHaveLength(before);
+    state.user = null;
+    signedOut(new Response(null, { status: 204 }));
+    await leaving;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ gate: "sign-in", view: null });
+    expect(kept.kept).toBeNull();
+  });
+
+  it("follows a new role even when the poll before it failed", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "overview" });
+    state.down = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().offline).toBe(true);
+    state.down = false;
+    state.user = { ...OWNER, role: "moderator" };
+    state.answers["GET /api/log"] = () => json({ reason: "not-allowed" }, 403);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(shown()).toMatchObject({ offline: false, user: { role: "Moderator" }, view: { activity: null } });
+  });
+
+  it("takes the activity off the page at once for someone who is no longer an owner", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "overview" });
+    expect(shown().view).toMatchObject({ activity: { rows: [{}] } });
+    state.user = { ...OWNER, role: "moderator" };
+    state.answers["GET /api/rooms"] = () => new Promise(() => {});
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ user: { role: "Moderator" }, view: { page: "overview", activity: null } });
+  });
+
+  it("calls a server that keeps refusing a failure, not a question to ask for ever", async () => {
+    const { start, shown, state } = setUp();
+    state.answers["GET /api/rooms"] = () => json({ reason: "not-allowed" }, 403);
+    await start();
+    expect(shown().offline).toBe(true);
+    expect(state.asked.filter((at) => at === "GET /api/rooms")).toHaveLength(2);
+  });
+
+  it("opens when the first password was chosen in another tab", async () => {
+    const { start, host, shown, state } = setUp({ ...OWNER, mustChange: true });
+    await start();
+    state.user = OWNER;
+    state.answers["POST /api/password"] = () => json({ reason: "bad-request" }, 400);
+    await host.handle({ type: "choose-password", next: "four random words", again: "four random words" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toMatchObject({ gate: "open", view: { page: "people" } });
+    await host.handle({ type: "sign-out" });
+    expect(shown()).toMatchObject({ gate: "sign-in", form: { busy: false, field: null, error: "" } });
+  });
+
+  it("does not carry a refused sign-in over to the first-password form", async () => {
+    const { start, host, shown, state } = setUp(null);
+    await start();
+    state.answers["POST /api/sign-in"] = () => json({ reason: "wrong-password" }, 401);
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    expect(shown().form.error).not.toBe("");
+    state.user = { ...OWNER, mustChange: true };
+    await host.handle({ type: "visible", visible: true });
+    expect(shown()).toMatchObject({ gate: "choose-password", form: { field: null, error: "" } });
+  });
+
+  it("drops what the last person saw when another tab signs in as someone else", async () => {
+    const { start, shown, patches, state } = setUp();
+    await start();
+    state.user = { ...OWNER, name: "mara" };
+    state.rooms = [];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(patches).toContainEqual({ user: null, view: null });
+    expect(shown()).toMatchObject({ gate: "open", user: { name: "mara" }, view: { people: { rows: [] } } });
+  });
+});
+
+describe("asking the server", () => {
+  it("polls, and posts only what changed", async () => {
+    const { start, patches, people, state } = setUp();
+    await start();
+    expect(people()).toEqual(["Mara", "Jonas", "Noor"]);
+    const posted = patches.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+    expect(patches).toHaveLength(posted);
+    state.rooms = [room({ people: [person("p1", "Mara", "host")] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(patches.slice(posted).map((patch) => Object.keys(patch))).toEqual([["view"]]);
+    expect(people()).toEqual(["Mara"]);
+  });
+
+  it("asks nothing while the page is hidden, and at once when it is back", async () => {
+    const { start, host, state } = setUp();
+    await start();
+    await host.handle({ type: "visible", visible: false });
+    const before = state.asked.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 10);
+    expect(state.asked).toHaveLength(before);
+    await host.handle({ type: "visible", visible: true });
+    expect(state.asked.length).toBeGreaterThan(before);
+  });
+
+  it("keeps the last answer while the server is down, asks less and less often, and recovers", async () => {
+    const { start, shown, people, state } = setUp();
+    await start();
+    state.down = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().offline).toBe(true);
+    expect(people()).toHaveLength(3);
+    const before = state.asked.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(state.asked.length - before).toBeLessThan(5);
+    state.down = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(shown().offline).toBe(false);
+  });
+
+  it("drops an answer that comes after a newer question", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "rooms" });
+    let late!: (response: Response) => void;
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (late = resolve));
+    const first = host.handle({ type: "route", route: { page: "people" } });
+    await vi.advanceTimersByTimeAsync(0);
+    delete state.answers["GET /api/rooms"];
+    await host.handle({ type: "route", route: { page: "people" } });
+    late(json({ rooms: [] }));
+    await first;
+    expect(shown().view).toMatchObject({ people: { rows: [{}, {}, {}] } });
+  });
+});
+
+describe("what is kept for the next visit", () => {
+  const last: KeptAnswers = {
+    user: { name: "admin", role: "owner" },
+    rooms: [room({ people: [person("p1", "Last time", "host")] })],
+    overview: null,
+    log: null,
+  };
+
+  it("is shown while the server is asked again, and then replaced", async () => {
+    const { start, state, people } = setUp(OWNER, memory(last).keeper);
+    let answer!: (response: Response) => void;
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (answer = resolve));
+    const started = start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(people()).toEqual(["Last time"]);
+    answer(json({ rooms: state.rooms }));
+    await started;
+    expect(people()).toEqual(["Mara", "Jonas", "Noor"]);
+  });
+
+  it("does not call a room closed for being newer than what was kept", async () => {
+    const { start, state, shown } = setUp(OWNER, memory(last).keeper);
+    let answer!: (response: Response) => void;
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (answer = resolve));
+    const started = start({ page: "room", id: "r2" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toMatchObject({ gate: "open", view: null });
+    answer(json({ rooms: [room({ id: "r2", code: "NEW234" })] }));
+    await started;
+    expect(shown().view).toMatchObject({ title: "NEW234" });
+  });
+
+  it("is never shown before the server says who is signed in, nor to anyone else", async () => {
+    for (const user of [null, { ...OWNER, name: "mara" }, { ...OWNER, role: "moderator" } as AdminUser]) {
+      const { state: kept, keeper } = memory(last);
+      const { start, patches } = setUp(user, keeper);
+      await start();
+      expect(JSON.stringify(patches)).not.toContain("Last time");
+      expect(kept.kept?.user.name).toBe(user?.name);
+    }
+  });
+
+  it("is deleted on signing out", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host } = setUp(OWNER, keeper);
+    await start();
+    expect(kept.kept).not.toBeNull();
+    await host.handle({ type: "sign-out" });
+    expect(kept.kept).toBeNull();
+  });
+});
+
+describe("the pages", () => {
+  it("says how many seats are filled, and whether a room that is waiting needs more people", async () => {
+    const { start, host, shown, state } = setUp();
+    const seats = (filled: number) =>
+      ["p1", "p2", "p3"].map((id, n) => ({ id: `s${n}`, ...(n < filled ? { holder: id } : {}) }));
+    const host1 = [person("p1", "Mara", "host")];
+    state.rooms = [
+      room({ id: "a", state: "lobby", seats: seats(1), people: host1 }),
+      room({ id: "b", state: "lobby", seats: seats(1), people: [...host1, person("p9", "Noor")] }),
+      room({ id: "c", state: "lobby", seats: seats(3), people: host1 }),
+      room({ id: "d", state: "playing", seats: seats(2), people: host1 }),
+    ];
+    await start({ page: "rooms" });
+    const view = shown().view;
+    expect(view?.page === "rooms" && view.rooms.rows.map(({ cells }) => [cells[3]!.text, cells[3]!.detail])).toEqual([
+      ["1 of 3 seated", "Looking for 2 more"],
+      ["1 of 3 seated", "Looking for 2 more, 1 watching"],
+      ["3 of 3 seated", "Full"],
+      ["2 of 3 seated", "0 watching"],
+    ]);
+    await host.handle({ type: "route", route: { page: "room", id: "a" } });
+    expect(shown().view).toMatchObject({
+      facts: expect.arrayContaining([{ label: "People", value: "1 of 3 seated. Looking for 2 more" }]),
+    });
+  });
+
+  it("names the scenario in the panel's language, and one from a community pack as the host's game does", async () => {
+    const { start, shown, state } = setUp();
+    state.rooms = [
+      room({ id: "a", scenarioId: "rhino", scenario: "Rhino" }),
+      room({ id: "b", scenarioId: "pack-foe", scenario: "Pack Foe" }),
+      room({ id: "c", scenarioId: "pack-foe" }),
+      room({ id: "d", state: "lobby" }),
+    ];
+    await start({ page: "rooms" }, "es");
+    const view = shown().view;
+    const named = view?.page === "rooms" ? view.rooms.rows.map((row) => row.cells[1]!.text) : [];
+    expect(named.slice(0, 3)).toEqual(["Rino", "Pack Foe", "pack-foe"]);
+    expect(named[3]).not.toBe("Desconocido");
+  });
+
+  it("counts a guest with a seat as seated, though the room calls them a watcher too", async () => {
+    const { start, host, shown, people } = setUp();
+    await start();
+    expect(shown().view).toMatchObject({
+      filters: [{ label: "All 3" }, { label: "Seated 2" }, { label: "Watching 1" }],
+    });
+    await host.handle({ type: "find-people", query: "", filter: "watching" });
+    expect(people()).toEqual(["Noor"]);
+  });
+
+  it("finds someone with the game's own search: a letter short, by room code, not by a near address", async () => {
+    const { start, host, people } = setUp();
+    await start();
+    for (const [query, found] of [
+      ["jnas", ["Jonas"]],
+      ["abc234", ["Mara", "Jonas", "Noor"]],
+      ["192.168.1.99", []],
+    ] as const) {
+      await host.handle({ type: "find-people", query, filter: "all" });
+      expect(people(), query).toEqual(found);
+    }
+  });
+
+  it("shows one room, and says so when it has closed", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    expect(shown().view).toMatchObject({
+      title: "ABC234",
+      peopleNote: "2 seated, 1 watching",
+      facts: expect.arrayContaining([{ label: "Open for", value: "1 h 12 min" }]),
+    });
+    state.rooms = [];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().view).toMatchObject({ page: "room", people: null });
+  });
+
+  it("only calls a scenario not chosen while the host can still choose it", async () => {
+    const { start, shown, state } = setUp();
+    const scenario = () => {
+      const { view } = shown();
+      return view?.page === "rooms" ? view.rooms.rows[0]!.cells[1]!.text : null;
+    };
+    await start({ page: "rooms" });
+    expect(scenario()).toBe("Unknown");
+    state.rooms = [room({ state: "lobby" })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(scenario()).toBe("Not chosen yet");
+  });
+
+  it("speaks Spanish to a Spanish browser", async () => {
+    const { start, shown } = setUp();
+    await start({ page: "overview" }, "es");
+    expect(shown()).toMatchObject({ view: { title: "Resumen" } });
+  });
+});

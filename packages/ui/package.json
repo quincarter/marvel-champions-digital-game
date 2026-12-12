@@ -12,6 +12,8 @@
     "./title": "./src/entries/title.ts",
     "./tap": "./src/entries/tap.ts",
     "./glyph": "./src/entries/glyph.ts",
+    "./panel": "./src/entries/panel.ts",
+    "./text-search": "./src/shared/text-search.ts",
     "./tokens.css": "./src/shared/styles/tokens.css"
   },
   "scripts": {

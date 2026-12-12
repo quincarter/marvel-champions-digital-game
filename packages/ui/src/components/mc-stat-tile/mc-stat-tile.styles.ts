@@ -47,7 +47,7 @@ export const McStatTileStyles = css`
 
   /* small */
   .value {
-    font-size: 24px;
+    font-size: var(--stat-value-size, 24px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -55,7 +55,7 @@ export const McStatTileStyles = css`
   :host([variant="small"]) .body {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: var(--stat-detail-wrap, nowrap);
   }
 
   /* figures */

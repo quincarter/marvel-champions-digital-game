@@ -1,0 +1,36 @@
+{
+  "name": "@mc/room-admin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The self-hosted room server's admin panel: a Lit app the server's admin port serves. A Web Worker does everything that isn't drawing (issue #1454).",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./api": "./src/api/admin-api.types.ts",
+    "./protocol": "./src/protocol/admin-protocol.ts",
+    "./host": "./src/worker/admin-host.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/bangers": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/public-sans": "^5.3.0",
+    "@lit-labs/signals": "^0.3.0",
+    "@mc/sync-worker": "workspace:*",
+    "@mc/ui": "workspace:*",
+    "idb": "^8.0.4",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
+    "happy-dom": "^21.0.4",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

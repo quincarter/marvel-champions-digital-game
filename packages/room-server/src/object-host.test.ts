@@ -141,6 +141,26 @@ describe("the object host", () => {
     expect(Probe.log).toEqual(["alarm:cleared"]);
   });
 
+  it("does not keep an object in memory for being looked at", async () => {
+    const probes = ns();
+    await call(probes, "a", "/fast");
+    for (let minute = 1; minute < 5; minute += 1) {
+      clock.now += 60_000;
+      await probes.look("a", "look", () => "seen");
+      expect(probes.sweep()).toBe(0);
+    }
+    clock.now += 60_000;
+    await probes.look("a", "look", () => "seen");
+    expect(probes.sweep()).toBe(1);
+    // One made only to be looked at goes at once; one that was used meanwhile stays.
+    await probes.look("b", "look", () => "seen");
+    await vi.waitFor(() => expect(probes.liveCount).toBe(0));
+    const looking = probes.look("c", "look", () => "seen");
+    await call(probes, "c", "/fast");
+    await looking;
+    expect(probes.sweep()).toBe(0);
+  });
+
   it("keeps an object in memory while used, and drops an idle one with no alarm on a sweep", async () => {
     const probes = ns();
     const first = await (await call(probes, "a", "/fast")).text();
