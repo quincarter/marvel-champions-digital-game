@@ -15,6 +15,7 @@ import type { RoomSeat, RoomState } from "./room-state.js";
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
 interface SeatSeen {
   readonly holder: string | null;
+  readonly name: string | null;
   readonly gone: boolean;
 }
 
@@ -78,7 +79,7 @@ const isGone = (seat: RoomSeat): boolean => seat.holder !== null && (seat.away |
 function seenOf(seats: readonly RoomSeat[]): Record<string, SeatSeen> {
   const seen: Record<string, SeatSeen> = {};
   for (const seat of seats) {
-    if (seat.player !== null) seen[seat.player] = { holder: seat.holder, gone: isGone(seat) };
+    if (seat.player !== null) seen[seat.player] = { holder: seat.holder, name: seat.holderName, gone: isGone(seat) };
   }
   return seen;
 }
@@ -209,9 +210,12 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
   const seats = seatsOfMyTable(state);
   const meId = state.me?.id ?? null;
   const held: string[] = [];
-  const taken = [...tracker.taken];
+  let taken = [...tracker.taken];
   const tookOver = [...tracker.tookOver];
-  const friends = [...tracker.friends];
+  let friends = [...tracker.friends];
+  // The player's own seats on their other device (#886): moving one takes nobody over, and whoever holds it is them.
+  const { arrived, moved, elsewhere } = state.seatMove;
+  const away = [...(moved?.seats ?? []), ...(elsewhere?.seats ?? [])];
 
   for (const seat of seats) {
     const player = seat.player;
@@ -219,8 +223,15 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
     const mine = isMine(state, seat);
     if (mine) held.push(player);
     const before = tracker.seen[player];
+    const own = arrived.includes(seat.id);
+    if (own && !tracker.held.includes(player) && before?.name) {
+      const name = before.name;
+      if (!seats.some((s) => s !== seat && s.holder !== meId && s.holderName === name))
+        friends = friends.filter((friend) => friend !== name);
+    }
+    if (!mine && away.includes(seat.id)) taken = taken.filter((each) => each !== player);
     // A seat that was not mine (held by someone away, or vacant) and now is: this device took it over.
-    if (mine && !first && before && !tracker.held.includes(player) && !taken.includes(player)) {
+    if (mine && !own && !first && before && !tracker.held.includes(player) && !taken.includes(player)) {
       const reason: RoomTakeover["reason"] | null = before.holder === null ? "left" : before.gone ? "away" : null;
       if (reason) {
         taken.push(player);
@@ -232,7 +243,8 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
       taken.push(player);
       tookOver.push({ player: player as PlayerId, reason: "away" });
     }
-    if (seat.holder !== null && seat.holder !== meId && seat.holderName && !friends.includes(seat.holderName)) {
+    const theirs = seat.holder !== null && seat.holder !== meId && !away.includes(seat.id);
+    if (theirs && seat.holderName && !friends.includes(seat.holderName)) {
       friends.push(seat.holderName);
     }
   }

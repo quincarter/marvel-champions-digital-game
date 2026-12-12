@@ -22,6 +22,7 @@ Rows, by `kind`:
 | `toggle` | `mc-switch-row` (`onpaper`): the host presses it; not `pressable` it is `readonly` (the state, no dead button) |
 | `choice` | `mc-press-card` with its detail under it for the host; everyone else sees only the chosen one as plain words   |
 | `mode`   | a box of `mc-card-art` pictures, the title and tagline, and the host's Change (`mc-lobby-button`)              |
+| `action` | one `mc-lobby-button` on a row of its own (Move to another device)                                             |
 | `mod`    | the name, the state in a boxed word (Have / Missing, never colour alone) and the Mod Store button when missing |
 | `text`   | a plain line, bold when asked                                                                                  |
 

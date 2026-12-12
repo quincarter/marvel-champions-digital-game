@@ -4,6 +4,7 @@
  * player can keep this device's saves (merge), drop them for the space's (replace) or not join (cancel).
  */
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
+import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { SYNC_EXCLUDED_KEYS } from "./sync-local.js";
 
@@ -55,7 +56,8 @@ export function countDeviceSaves(
   let keptProgress = 0;
   let other = 0;
   for (const { key, value } of records) {
-    if (!isSyncedKey(key)) continue;
+    // Where the player's online seat is (#886) says nothing about what this device has saved.
+    if (!isSyncedKey(key) || key === `ls:${SEAT_BEACON_KEY}`) continue;
     if (GAME_META.test(key)) {
       const status = (value as { status?: unknown } | null)?.status;
       if (typeof status === "string" && FINISHED.has(status)) finishedGames++;

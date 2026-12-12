@@ -11,6 +11,7 @@
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServiceUrl } from "./room-server.js";
+import { seatMaster } from "./seat-identity.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
 import type { RoomGameSalvage } from "../live/room-game-mirror.js";
@@ -296,6 +297,8 @@ function spawn(): boolean {
   const presencePort = takeLiveEnd();
   const device = currentRoomDevice();
   const rules = rulesFingerprint();
+  // A game resumed after a reload goes back to its room with no room command first: its seat master (#886) is given here.
+  const master = seatMaster();
   const init: LiveRoomIn = {
     kind: "init",
     enabled: true,
@@ -306,9 +309,11 @@ function spawn(): boolean {
     build: { appVersion: roomAppVersion(CLIENT_VERSION), contentVersion: POOL_VERSION, ...(rules ? { rules } : {}) },
     onlineName: appSession().settings.onlineName,
     ...(device ? { device } : {}),
+    ...(master ? { seatMasterComing: true } : {}),
     ...(presencePort ? { presencePort } : {}),
   };
   next.postMessage(init, presencePort ? [channel.port2, presencePort] : [channel.port2]);
+  void master?.then((value) => next.postMessage({ kind: "seat-master", master: value } satisfies LiveRoomIn));
   return true;
 }
 

@@ -62,6 +62,7 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
     onInk("report", t("pause.report"), 1),
     ...(c.watchLinkLabel ? [onInk("watch-link", c.watchLinkLabel)] : []),
     ...(c.showHandLabel ? [onInk("show-hand", c.showHandLabel)] : []),
+    ...(c.seatMoveLabel ? [onInk("seat-move", c.seatMoveLabel)] : []),
     ...(c.guidedRunActive
       ? [
           onInk("guide-stop-tutorial", t("pause.stopTutorial"), 1),
@@ -368,6 +369,7 @@ export function composePause(c: PauseContext): ComposedPause {
         guidedRunActive: c.guidedRunActive,
         watchLink: c.watchLinkLabel !== null,
         showHand: c.showHandLabel !== null,
+        seatMove: c.seatMoveLabel !== null,
       });
   return { model, order };
 }

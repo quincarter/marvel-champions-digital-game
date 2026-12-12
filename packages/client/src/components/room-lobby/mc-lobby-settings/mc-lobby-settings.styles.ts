@@ -120,6 +120,9 @@ export const McLobbySettingsStyles = css`
     flex: none;
     width: 110px;
   }
+  .action {
+    margin: 6px 0;
+  }
   .text {
     margin: 6px 0;
     font-size: 13px;
