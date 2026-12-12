@@ -3,6 +3,7 @@ import { CORE_DEPS } from "@mc/cards";
 import { cardId } from "@mc/content";
 import {
   activeVillain,
+  applyCommand,
   cardOf,
   characterProfile,
   hasKeyword,
@@ -16,7 +17,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
-import { assaultThwartSuffix, powerEntries, powerSources } from "./attacker-choice.js";
+import { powerStatSuffix, powerCancelled, powerEntries, powerSources } from "./attacker-choice.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -81,6 +82,8 @@ describe("powerSources", () => {
     const hero = state.players[0]!.identity.instanceId;
     expect(sources.map((source) => source.instanceId)).toEqual([hero, ally]);
     expect(sources[0]!.cancelledBy).toBe("stunned");
+    // The action bar's own light read says the same.
+    expect(powerCancelled(state, powerEntries(actions, "attack"), "attack", CORE_DEPS)).toEqual([true, false]);
     expect(sources[0]!.note).toMatch(/Stunned/);
     expect(sources[1]!.cancelledBy).toBeNull();
     expect(sources[1]!.stat).toMatch(/^ATK \d/);
@@ -192,6 +195,35 @@ describe("powerSources against an assault scheme (RRG 1.8 p. 8)", () => {
     const [normal] = powerSources(state, [entry], "thwart", POOL_DEPS, state.mainScheme.instanceId);
     expect(normal!.consequential).toBe(card.consequentialDamage.thwart);
   });
+
+  test("Enraged (03031, after it attacks) adds no consequential damage to a thwart made with ATK", async () => {
+    const { state: withA, ally } = withAlly(await intoTurn(), false);
+    const { state: base, scheme } = withAssaultScheme(withA);
+    const enraged = instanceId("enraged-test");
+    const state: GameState = {
+      ...base,
+      instances: {
+        ...base.instances,
+        [ally]: { ...base.instances[ally]!, attachments: [enraged] },
+        [enraged]: {
+          ...base.instances[ally]!,
+          instanceId: enraged,
+          cardId: cardId("03031"),
+          attachedTo: ally,
+          attachments: [],
+        },
+      },
+    };
+    const card = cardOf(state, ally);
+    if (card?.type !== "ally") throw new Error("expected an ally");
+    const actions = legalActions(state, state.players[0]!.playerId, POOL_DEPS);
+    const of = (power: "attack" | "thwart") =>
+      powerEntries(actions, power).filter((e) => "instanceId" in e.action && e.action.instanceId === ally);
+    const [attack] = powerSources(state, of("attack"), "attack", POOL_DEPS);
+    expect(attack!.consequential).toBe(card.consequentialDamage.attack + 1);
+    const [thwart] = powerSources(state, of("thwart"), "thwart", POOL_DEPS, scheme);
+    expect(thwart!.consequential).toBe(card.consequentialDamage.attack);
+  });
 });
 
 describe("powerSources before a scheme is chosen, assault side scheme (Keep Them Busy) and main scheme both in play", () => {
@@ -258,9 +290,62 @@ describe("powerSources before a scheme is chosen, assault side scheme (Keep Them
     const profile = characterProfile(state, hero, POOL_DEPS)!;
     const entry = powerEntries(legalActions(state, state.players[0]!.playerId, POOL_DEPS), "thwart")[0]!;
     const suffixOf = (targets: readonly InstanceId[]) =>
-      assaultThwartSuffix(powerSources(state, [{ ...entry, targets }], "thwart", POOL_DEPS)[0]!);
+      powerStatSuffix(powerSources(state, [{ ...entry, targets }], "thwart", POOL_DEPS)[0]!);
     expect(suffixOf(entry.targets)).toBe(`${profile.thw} · ATK ${profile.atk} vs assault`);
     expect(suffixOf([scheme])).toBe(`ATK ${profile.atk} · assault`);
-    expect(suffixOf([state.mainScheme.instanceId])).toBeNull();
+    expect(suffixOf([state.mainScheme.instanceId])).toBe(`${profile.thw}`);
+  });
+});
+
+describe("powerSources reads what the engine will use against the scheme", () => {
+  const side = instanceId("generation-x-test");
+
+  /** An ally (`code`) in play with Generation X (47016) at 4 threat beside a main scheme at 4. */
+  async function table(code: string) {
+    const { state: withA, ally } = withAlly(await intoTurn(), false);
+    const main = withA.mainScheme.instanceId;
+    const state: GameState = {
+      ...withA,
+      villainArea: [...withA.villainArea, side],
+      instances: {
+        ...withA.instances,
+        [ally]: { ...withA.instances[ally]!, cardId: cardId(code) },
+        [main]: { ...withA.instances[main]!, threat: 4 },
+        [side]: { ...withA.instances[main]!, instanceId: side, cardId: cardId("47016"), threat: 4 },
+      },
+    };
+    const entry = powerEntries(legalActions(state, state.players[0]!.playerId, POOL_DEPS), "thwart").find(
+      (e) => e.action.kind === "basicThwart" && e.action.instanceId === ally,
+    )!;
+    expect(entry.targets).toEqual(expect.arrayContaining([main, side]));
+    const source = (target?: InstanceId) => powerSources(state, [entry], "thwart", POOL_DEPS, target)[0]!;
+    const thwart = (schemeInstanceId: InstanceId): GameState => {
+      if (entry.example.type !== "basicThwart") throw new Error("expected a basic thwart");
+      const result = applyCommand(state, { ...entry.example, schemeInstanceId }, POOL_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.state;
+    };
+    return { ally, main, source, thwart };
+  }
+
+  test("Generation X's +1 THW counts against its own scheme, and shows as a range while none is chosen", async () => {
+    // Chamber (47011): an X-Men ally with THW 2.
+    const { main, source, thwart } = await table("47011");
+    expect(source(side).stat).toBe("THW 3");
+    expect(source(main).stat).toBe("THW 2");
+    expect(source().stat).toBe("THW 2–3");
+    expect(powerStatSuffix(source())).toBe("2–3");
+    expect(thwart(side).instances[side]!.threat).toBe(4 - 3);
+    expect(thwart(main).instances[main]!.threat).toBe(4 - 2);
+  });
+
+  test("Captain Britain (41012) takes 1 less from a side scheme, and the range shows while none is chosen", async () => {
+    const { ally, main, source, thwart } = await table("41012");
+    expect(source(side).consequential).toBe(1);
+    expect(source(main).consequential).toBe(2);
+    expect(source().note).toBe("Takes 1–2 consequential damage");
+    expect(source().shortNote).toBe("Takes 1–2 damage");
+    expect(thwart(side).instances[ally]!.damage).toBe(1);
+    expect(thwart(main).instances[ally]!.damage).toBe(2);
   });
 });

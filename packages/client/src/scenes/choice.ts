@@ -112,6 +112,7 @@ import {
   statusLine,
   tileCounterNote,
 } from "../view/choice-tile-notes.js";
+import { thwartStatCaptionsOf } from "../view/thwart-stat-choice.js";
 import { groupIdenticalOptions } from "../view/choice-option-groups.js";
 import { optionPreventionsOf, type OptionPrevention } from "../view/choice-prevention.js";
 import { isSpendChoice, shownSpendChoice, spendAnswerOf, toggleSpendPick } from "../view/spend-choice.js";
@@ -1531,6 +1532,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rowPrevents = state.game
       ? optionPreventionsOf(state.game, choice, gameDeps())
       : new Map<string, OptionPrevention>();
+    // Which stat a scheme offered twice would be thwarted with (The Red House).
+    const rowThwartStats = state.game
+      ? thwartStatCaptionsOf(state.game, choice, gameDeps())
+      : new Map<string, string>();
     const optionText = (option: (typeof shown.options)[number]): string => {
       const text = aosOptionLabelOf(
         state.game,
@@ -1545,6 +1550,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const notes = [
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
         rowCounters.get(option.optionId),
+        rowThwartStats.get(option.optionId),
         rowStatuses.has(option.optionId) ? statusLine(rowStatuses.get(option.optionId)!) : undefined,
       ].filter((note) => note !== undefined);
       const copies = this.#tileCopies.get(option.optionId);
@@ -2848,7 +2854,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#tileStatuses = barState ? optionStatusesOf(barState, choice) : new Map();
     this.#tilePrevents = barState ? optionPreventionsOf(barState, choice, gameDeps()) : new Map();
     this.#tileCaptions = barState?.pendingChoice
-      ? spendCaptionsOf(barState, barState.pendingChoice, choice, gameDeps())
+      ? new Map([
+          ...spendCaptionsOf(barState, barState.pendingChoice, choice, gameDeps()),
+          ...thwartStatCaptionsOf(barState, choice, gameDeps()),
+        ])
       : new Map();
     const byId = new Map(choice.options.map((option) => [option.optionId, option] as const));
     // Pick order, not list order: the last thing you touched is the last drawn,
@@ -3734,13 +3743,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     // (the same source the board's own ability affordance uses) — never a
     // guess from `option.label`, which is only ever the card's name here
     // (`resolve/window.ts`).
-    // A payment's tile says what that way of spending takes instead (`view/choice-tile-notes.ts`).
+    // A payment's tile says what that way of spending takes instead (`view/choice-tile-notes.ts`), and a scheme
+    // offered once for THW and once for ATK says which (`view/thwart-stat-choice.ts`).
     // The top of the lowest band drawn over the scan's foot, for a status row that has to sit on the scan.
     let scanFoot = inner.y + inner.height;
-    const spendCaption = this.#tileCaptions.get(option.optionId);
-    if (state && instanceId && (spendCaption || option.ref.kind === "ability")) {
+    const tileCaption = this.#tileCaptions.get(option.optionId);
+    if (state && instanceId && (tileCaption || option.ref.kind === "ability")) {
       const captionText =
-        spendCaption ??
+        tileCaption ??
         (option.ref.kind === "ability"
           ? `${triggerCaption(state, instanceId, abilityShortLabelOf(state, instanceId, option.ref.abilityId, gameDeps()))}${this.#twinOrdinal(state, option)}`
           : "");

@@ -14,10 +14,12 @@
 
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
+import { basicPowerStatOf } from "./basic-power-uses.js";
 import type { Command } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
+import { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 import { characterProfile, mustInstance, mustPlayer } from "./query.js";
 import type { PlayerRef, Predicate } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -138,9 +140,120 @@ const SPLIT = stubAbility(
   }),
 );
 
+/** "When a character thwarts this scheme, they may use their ATK instead of their THW." (The Red House, 04139.) */
+const EITHER = stubAbility(
+  "either.constant",
+  def({ trigger: { kind: "constant", rules: [{ kind: "thwartWithAtk", scheme: { self: true } }] }, effects: [] }),
+);
+
+/** "Takes +1 consequential damage after it attacks" (Enraged, 03031), and +2 after it thwarts, on every ally you control. */
+const WEARING = stubAbility(
+  "wearing.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      modifiers: [
+        { stat: "consequentialAttack", amount: 1, target: { categories: ["ally"], controller: "you" } },
+        { stat: "consequentialThwart", amount: 2, target: { categories: ["ally"], controller: "you" } },
+      ],
+    },
+    effects: [],
+  }),
+);
+const WEARER = stubSupport({ id: "wearer", cost: 0, abilities: [WEARING.ref] });
+const yourAllies = { categories: ["ally" as const], controller: "you" as const };
+/** "Allies you control take -1 consequential damage after thwarting a side scheme" (Captain Britain's shape, 41012). */
+const EASING = stubAbility(
+  "easing.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      rules: [
+        {
+          kind: "reduceDamageTaken",
+          target: yourAllies,
+          amount: 1,
+          consequential: {
+            from: "thwart",
+            if: {
+              kind: "refMatches",
+              ref: { kind: "slot", slot: "thwart.target" },
+              query: { categories: ["sideScheme"] },
+              anywhere: true,
+            },
+          },
+        },
+      ],
+    },
+    effects: [],
+  }),
+);
+/** "Prevent all consequential damage allies you control would take from thwarting." */
+const GUARDING = stubAbility(
+  "guarding.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      rules: [{ kind: "preventAllDamage", target: yourAllies, consequential: { from: "thwart" } }],
+    },
+    effects: [],
+  }),
+);
+const EASER = stubSupport({ id: "easer", cost: 0, abilities: [EASING.ref] });
+const GUARDER = stubSupport({ id: "guarder", cost: 0, abilities: [GUARDING.ref] });
+
 const PHONE = stubSupport({ id: "phone", cost: 0, abilities: [CALL.ref] });
 const SPLITTER = stubAlly({ id: "splitter", cost: 0, atk: 2, thw: 1, hp: 3, abilities: [SPLIT.ref] });
+/** An ally whose two consequential damage columns differ. */
+const BRAWLER = stubAlly({
+  id: "brawler",
+  cost: 0,
+  atk: 2,
+  thw: 1,
+  hp: 6,
+  consequentialAttack: 2,
+  consequentialThwart: 1,
+});
 const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 10 });
+const STINGER = stubMinion({ id: "stinger", atk: 1, sch: 1, hp: 10, keywords: [{ name: "retaliate", value: 1 }] });
+const ARCHER = stubAlly({
+  id: "archer",
+  cost: 0,
+  atk: 2,
+  thw: 1,
+  hp: 6,
+  consequentialAttack: 2,
+  keywords: [{ name: "ranged" }],
+});
+/** "Each of your allies' attacks gain ranged" (Sidearm's shape, 23035): on the attack, not the character. */
+const SCOPING = stubAbility(
+  "scoping.constant",
+  def({
+    trigger: { kind: "constant", rules: [{ kind: "attackKeywords", keywords: ["ranged"], attacker: yourAllies }] },
+    effects: [],
+  }),
+);
+/** "Divide damage from this ally's attack among each enemy as evenly as possible" (Bombshell, `ironheart` 29033). */
+const BURSTING = stubAbility(
+  "bursting.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      rules: [{ kind: "divideBasicPower", power: "attack", target: { self: true }, evenly: true }],
+    },
+    effects: [],
+  }),
+);
+const BURSTER = stubAlly({
+  id: "burster",
+  cost: 0,
+  atk: 3,
+  thw: 1,
+  hp: 6,
+  consequentialAttack: 2,
+  abilities: [BURSTING.ref],
+});
+const SCOPE = stubSupport({ id: "scope", cost: 0, abilities: [SCOPING.ref] });
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
 const TAXED = stubAlly({ id: "taxed", cost: 0, atk: 2, thw: null, hp: 3, abilities: [TAX.ref] });
@@ -149,9 +262,25 @@ const BOTH = stubAlly({ id: "both", cost: 0, atk: 2, thw: null, hp: 3, abilities
 const BODYGUARD = stubMinion({ id: "bodyguard", atk: 1, sch: 1, hp: 10, keywords: [{ name: "guard" }] });
 const CRISIS = stubSideScheme({ id: "crisis", startingThreat: 3, icons: ["crisis"] });
 const TOLLED = stubSideScheme({ id: "tolled", startingThreat: 6, abilities: [TOLL.ref] });
+const RED_HOUSE = stubSideScheme({ id: "redhouse", startingThreat: 6, abilities: [EITHER.ref] });
 const SPARK = stubResource({ id: "spark", icons: 0, produces: { energy: 1 } });
 
-const deps: EngineDeps = depsOf(CALL, ORDER, HEAR, TAX, TOLL, SPLIT, DROP, DROP_AND_TAX);
+const deps: EngineDeps = depsOf(
+  CALL,
+  ORDER,
+  HEAR,
+  TAX,
+  TOLL,
+  SPLIT,
+  DROP,
+  DROP_AND_TAX,
+  EITHER,
+  WEARING,
+  EASING,
+  GUARDING,
+  SCOPING,
+  BURSTING,
+);
 
 interface Setup {
   readonly state: GameState;
@@ -179,10 +308,48 @@ const identityOf = (state: GameState, player: PlayerId) => mustPlayer(state, pla
 function setup(): Setup {
   const base = gameAtFirstTurn({
     players: 2,
-    cards: [PHONE, ORDERS, LISTENER, TAXED, DROPPER, BOTH, BODYGUARD, CRISIS, TOLLED, SPARK, SPLITTER, THUG],
+    cards: [
+      PHONE,
+      ORDERS,
+      LISTENER,
+      TAXED,
+      DROPPER,
+      BOTH,
+      BODYGUARD,
+      CRISIS,
+      TOLLED,
+      SPARK,
+      SPLITTER,
+      THUG,
+      RED_HOUSE,
+      BRAWLER,
+      WEARER,
+      EASER,
+      GUARDER,
+      STINGER,
+      ARCHER,
+      SCOPE,
+      BURSTER,
+    ],
     deps,
-    deck: [PHONE.id, ORDERS.id, LISTENER.id, TAXED.id, SPARK.id, SPLITTER.id, DROPPER.id, BOTH.id],
-    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, ...copiesOf(TREACHERY.id, 26)],
+    deck: [
+      PHONE.id,
+      ORDERS.id,
+      LISTENER.id,
+      TAXED.id,
+      SPARK.id,
+      SPLITTER.id,
+      DROPPER.id,
+      BOTH.id,
+      BRAWLER.id,
+      WEARER.id,
+      EASER.id,
+      GUARDER.id,
+      ARCHER.id,
+      SCOPE.id,
+      BURSTER.id,
+    ],
+    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, STINGER.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 25)],
   });
   const phone = playerCardIntoPlay(base, PHONE.id);
   const order = playerCardIntoPlay(phone.state, ORDERS.id);
@@ -665,5 +832,180 @@ describe("basicPowerBy: a character who may divide the basic power may divide it
     const replayed = replay(session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(session.state);
+  });
+});
+
+/** A scheme that may be thwarted with either stat is two options on one card, so a client asks what each comes to. */
+describe("basicPowerTargetStats: what each option of the target choice does", () => {
+  /** Cell Phone stopped on "choose a scheme" for player 2's Brawler. */
+  function atTheSchemes(
+    statuses: Partial<GameState["instances"][string]["statuses"]> = {},
+    support?: typeof WEARER.id,
+  ) {
+    const s = setup();
+    const before = support ? playerCardIntoPlay(s.state, support, P2).state : s.state;
+    const brawler = playerCardIntoPlay(before, BRAWLER.id, P2);
+    const house = encounterCardInVillainArea(brawler.state, RED_HOUSE.id, 6);
+    const held = mustInstance(house.state, brawler.id);
+    let state: GameState = {
+      ...house.state,
+      instances: {
+        ...house.state.instances,
+        [brawler.id]: { ...held, statuses: { ...held.statuses, ...statuses } },
+      },
+    };
+    const step = (command: Command): void => {
+      const result = applyCommand(state, command, deps);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    };
+    const answer = (optionId: string): void => {
+      const choice = state.pendingChoice!;
+      const { playerId, choiceId } = choice;
+      step({ type: "resolveChoice", playerId, choiceId, selectedOptionIds: [optionId] });
+    };
+    step(use(s.phone, CALL));
+    // Player 2 is the only one with a character to use, so the first question is which character.
+    expect(basicPowerTargetStats(state, deps).size).toBe(0);
+    answer(`thwart:${brawler.id}`);
+    return { ...s, brawler: brawler.id, house: house.id, choice: () => state, answer };
+  }
+
+  it("the same scheme reads THW 1 + 1 one way and ATK 2 + 1 the other, with each column's consequential damage", () => {
+    const t = atTheSchemes();
+    expect(Object.fromEntries(basicPowerTargetStats(t.choice(), deps))).toEqual({
+      [t.main]: { stat: "thw", value: 2, consequential: 1, replacedBy: null },
+      [t.house]: { stat: "thw", value: 2, consequential: 1, replacedBy: null },
+      [`${t.house}#atk`]: { stat: "atk", value: 3, consequential: 2, replacedBy: null },
+    });
+  });
+
+  it.each(["", "#atk"])("a confused ally's option '%s' reads no consequential damage, and it takes none", (suffix) => {
+    const t = atTheSchemes({ confused: 1 });
+    const read = basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!;
+    expect(read).toMatchObject({ consequential: 0, replacedBy: "confused" });
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.house).threat).toBe(6);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(0);
+  });
+
+  it.each([
+    ["", 1 - 1],
+    ["#atk", 2 - 1],
+  ])("a -1 after thwarting a side scheme is in the option '%s', and not in the main scheme's", (suffix, damage) => {
+    const t = atTheSchemes({}, EASER.id);
+    const reads = basicPowerTargetStats(t.choice(), deps);
+    expect(reads.get(t.main)!.consequential).toBe(1);
+    expect(reads.get(`${t.house}${suffix}`)!.consequential).toBe(damage);
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(damage);
+  });
+
+  it.each([
+    ["a rule prevents it", {}, GUARDER.id],
+    ["the ally is tough", { tough: 1 }, undefined],
+  ])("no consequential damage is read, or taken, when %s", (_why, statuses, support) => {
+    const t = atTheSchemes(statuses, support);
+    expect(basicPowerTargetStats(t.choice(), deps).get(`${t.house}#atk`)).toMatchObject({ value: 3, consequential: 0 });
+    t.answer(`${t.house}#atk`);
+    expect(mustInstance(t.choice(), t.house).threat).toBe(3);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(0);
+  });
+
+  // Retaliate's damage comes first and takes the tough card, so the consequential damage lands (RRG 1.8 "Consequential
+  // Damage", p. 13). A ranged attacker ignores retaliate (p. 36) and keeps the card for it.
+  it.each([
+    ["a retaliating minion", BRAWLER.id, STINGER.id, 2, undefined],
+    ["a minion without retaliate", BRAWLER.id, THUG.id, 0, undefined],
+    ["a retaliating minion, with ranged", ARCHER.id, STINGER.id, 0, undefined],
+    ["a retaliating minion, its attacks given ranged", BRAWLER.id, STINGER.id, 0, SCOPE.id],
+  ])("a tough ally attacking %s", (_what, card, enemy, damage, support) => {
+    const s = setup();
+    const before = support ? playerCardIntoPlay(s.state, support, P2).state : s.state;
+    const ally = playerCardIntoPlay(before, card, P2);
+    const minion = minionEngagedWith(ally.state, enemy, P2);
+    const statuses = { ...mustInstance(minion.state, ally.id).statuses, tough: 1 };
+    const state = patch(minion.state, ally.id, { statuses });
+    const attack = {
+      characterInstanceId: ally.id,
+      power: "attack",
+      targetInstanceId: minion.id,
+      useAtk: false,
+    } as const;
+    expect(basicPowerStatOf(state, deps, P2, attack).consequential).toBe(damage);
+    const after = run(state, { player: P2, power: `attack:${ally.id}`, target: minion.id }, use(s.phone, CALL)).state;
+    expect(mustInstance(after, ally.id)).toMatchObject({ damage });
+  });
+
+  it.each([
+    ["the one that retaliates", STINGER.id],
+    ["the one that does not", THUG.id],
+  ])("a tough ally that must attack every enemy loses the card to retaliate, aimed at %s", (_what, aimed) => {
+    const s = setup();
+    const ally = playerCardIntoPlay(s.state, BURSTER.id);
+    const stinger = minionEngagedWith(ally.state, STINGER.id, P1);
+    const thug = minionEngagedWith(stinger.state, THUG.id, P1);
+    const statuses = { ...mustInstance(thug.state, ally.id).statuses, tough: 1 };
+    const state = patch(thug.state, ally.id, { statuses });
+    const target = aimed === THUG.id ? thug.id : stinger.id;
+    const attack = { characterInstanceId: ally.id, power: "attack", targetInstanceId: target, useAtk: false } as const;
+    expect(basicPowerStatOf(state, deps, P1, attack).consequential).toBe(2);
+    const command = {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: ally.id,
+      targetInstanceId: target,
+    } as const;
+    const result = applyCommand(state, command, deps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(mustInstance(result.state, thug.id).damage).toBe(1);
+    expect(mustInstance(result.state, ally.id).damage).toBe(2);
+  });
+
+  it("an attack made on a card's instruction is not split, so only its own target's retaliate counts", () => {
+    const s = setup();
+    const ally = playerCardIntoPlay(s.state, BURSTER.id, P2);
+    const stinger = minionEngagedWith(ally.state, STINGER.id, P2);
+    const thug = minionEngagedWith(stinger.state, THUG.id, P2);
+    const statuses = { ...mustInstance(thug.state, ally.id).statuses, tough: 1 };
+    let state = patch(thug.state, ally.id, { statuses });
+    const step = (command: Command): void => {
+      const result = applyCommand(state, command, deps);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    };
+    const answer = (optionId: string): void => {
+      const { playerId, choiceId } = state.pendingChoice!;
+      step({ type: "resolveChoice", playerId, choiceId, selectedOptionIds: [optionId] });
+    };
+    step(use(s.phone, CALL));
+    answer(`attack:${ally.id}`);
+    const reads = basicPowerTargetStats(state, deps);
+    expect(reads.get(stinger.id)!.consequential).toBe(2);
+    expect(reads.get(thug.id)!.consequential).toBe(0);
+    answer(thug.id);
+    // All of ATK 3 + 1 on the one enemy.
+    expect(mustInstance(state, thug.id).damage).toBe(4);
+    expect(mustInstance(state, stinger.id).damage).toBe(0);
+    expect(mustInstance(state, ally.id).damage).toBe(0);
+  });
+
+  // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).
+  it.each([
+    ["", 1 + 2],
+    ["#atk", 2 + 2],
+  ])("the option '%s' adds the thwart's consequential modifier and never the attack's", (suffix, damage) => {
+    const t = atTheSchemes({}, WEARER.id);
+    expect(basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!.consequential).toBe(damage);
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(damage);
+  });
+
+  it.each(["", "#atk"])("the option '%s' then does what it read", (suffix) => {
+    const t = atTheSchemes();
+    const read = basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!;
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.house).threat).toBe(6 - read.value);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(read.consequential);
   });
 });

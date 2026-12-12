@@ -24,7 +24,8 @@ import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
 import {
-  assaultThwartSuffix,
+  powerStatSuffix,
+  powerCancelled,
   powerEntries,
   powerSources,
   type PowerKind,
@@ -44,7 +45,6 @@ import {
   type FormSource,
 } from "../../view/change-form-choice.js";
 import type { BoardModel } from "../../view/board-model.js";
-import { characterPanel } from "../../view/board-model.js";
 import {
   costChoicePromptFor,
   costCountValues,
@@ -317,7 +317,7 @@ function withController(command: Command, controllerId: PlayerId | null): Comman
  * an ability, or the same shape for a basic action — who's doing it, and its printed stat — plus the card the
  * tablet inspector rail (L06) shows beside the target list. `abilityLabelOf` already carries a card's own name plus
  * its printed cost/label (`view/ability-label.ts`); a basic action has no card of its own, so this reads the
- * attacker's or thwarter's printed ATK/THW off the same `characterPanel` the board's own panels read, and the rail
+ * attacker's ATK or thwarter's THW as the picker does (`powerSources`), and the rail
  * shows that character's own card instead of a card that doesn't exist.
  *
  * Every `ActionRef` kind `BoardController` ever opens target-select mode for — `basicAttack`, `basicThwart`,
@@ -328,14 +328,14 @@ function sourceOf(state: GameState, action: LegalAction): TargetingSource {
   const { action: ref } = action;
   if (ref.kind === "basicAttack") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Attack${statSuffix(state, ref.instanceId, "ATK")}`,
+      label: `${cardName(state, ref.instanceId)} — Attack${powerStat(state, action, "attack")}`,
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };
   }
   if (ref.kind === "basicThwart") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Thwart${thwartStat(state, action, ref.instanceId)}`,
+      label: `${cardName(state, ref.instanceId)} — Thwart${powerStat(state, action, "thwart")}`,
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };
@@ -365,15 +365,9 @@ function sourceOf(state: GameState, action: LegalAction): TargetingSource {
   return { label: "Choose a target", name: cardName(state, instanceId), instanceId };
 }
 
-function statSuffix(state: GameState, instanceId: InstanceId, label: "ATK" | "THW"): string {
-  const value = characterPanel(state, instanceId, gameDeps()).stats.find((stat) => stat.label === label)?.value;
-  return value && value !== "—" ? ` ${value}` : "";
-}
-
-/** " 2", or the assault wording (" 2 · ATK 3 vs assault") when the legal schemes include one with assault. */
-function thwartStat(state: GameState, action: LegalAction, id: InstanceId): string {
-  const suffix = assaultThwartSuffix(powerSources(state, [action], "thwart", gameDeps())[0]!);
-  return suffix === null ? statSuffix(state, id, "THW") : ` ${suffix}`;
+/** " 2", or the assault wording (" 2 · ATK 3 vs assault"): the number the "who attacks?" picker showed. */
+function powerStat(state: GameState, action: LegalAction, power: PowerKind): string {
+  return ` ${powerStatSuffix(powerSources(state, [action], power, gameDeps())[0]!)}`;
 }
 
 /** One payment selection a verdict is for: these picks, by this payer, at this game version. */
@@ -1061,6 +1055,13 @@ export class BoardController {
     const { game, legal } = appSession().store.state;
     if (!game) return [];
     return powerSources(game, powerEntries(legal?.actions, power), power, gameDeps());
+  }
+
+  /** For each character that could make this basic power, whether a status card will replace it: cheap enough to draw. */
+  powerCancelledFor(power: PowerKind): readonly boolean[] {
+    const { game, legal } = appSession().store.state;
+    if (!game) return [];
+    return powerCancelled(game, powerEntries(legal?.actions, power), power, gameDeps());
   }
 
   /** Every legal `changeForm` destination right now, labeled. */

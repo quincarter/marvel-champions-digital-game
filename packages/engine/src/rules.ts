@@ -10,7 +10,7 @@ import {
   type RuleSpec,
 } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { attackKeywordsOf, hasKeyword } from "./keywords.js";
+import { attackKeywordsOf, hasKeyword, keywordTotal } from "./keywords.js";
 import type { AbilityId, AnyCard, CardId, SchemeIcon } from "@mc/content";
 import {
   areaOfCard,
@@ -58,6 +58,7 @@ import {
   rulePlayers,
   ruleBindsPlayer,
   ruleKindMayApply,
+  characterIgnores,
   textBoxBlankedFor,
   textBoxBlankFor,
   timingWordOf,
@@ -2782,4 +2783,21 @@ export function attachmentReachOf(
       return { reaches: { scenarioPlayArea: rule.area } };
   }
   return {};
+}
+
+/**
+ * The retaliate damage `attackerId` would be dealt for a basic attack on `targetId`, if the target is still in play after
+ * it; 0 when it has none, the attack has ranged from any source (RRG 1.8 "Ranged", p. 36; `attackKeywordsOf`), or the
+ * attacker ignores it. The read before the attack of what `applyRetaliate` does.
+ */
+export function expectedRetaliate(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+): number {
+  const attack = { attackerInstanceId: attackerId, basic: true, targetInstanceId: targetId };
+  if (attackKeywordsOf(state, deps, attack).includes("ranged")) return 0;
+  if (characterIgnores(state, deps, attackerId, "retaliate", false, targetId)) return 0;
+  return keywordTotal(state, targetId, "retaliate", deps);
 }
