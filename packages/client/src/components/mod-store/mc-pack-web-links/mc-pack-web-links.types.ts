@@ -1,6 +1,6 @@
 /** One link of a pack's page: a button that opens an address outside the game. */
 export interface PackWebLinkModel {
-  /** The press's stop key (`weblink:<index>`). */
+  /** The press's stop key (`weblink:<address>`), which no other link of the pack has. */
   readonly key: string;
   /** What the button says, already translated and with the page's language marked when it has one. */
   readonly label: string;

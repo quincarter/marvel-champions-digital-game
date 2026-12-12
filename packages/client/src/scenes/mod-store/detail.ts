@@ -195,14 +195,15 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
   const allTiles = ctl.tilesOf("all");
   const model: PackDetailModel = {
     id: tile.id,
+    placeId: ctl.pagePlace,
     pictures: picturesModel,
     title: packTitleOf(tile, page, failed),
-    textId: `text:${tile.id}`,
     // With no catalog, or none that lists it (any more), an installed pack's own copy says what it goes with.
     links: packLinksOf({
       requires: entry ? requiredPacksOf(entry) : (installedRequiresOf(own).get(tile.id) ?? []),
       includes: entry ? includedPacksOf(entry) : (installedIncludesOf(own).get(tile.id) ?? []),
       tileOf: (id) => allTiles.find((one) => one.id === id),
+      nameOf: (id) => ctl.index?.packs.find((one) => one.id === id)?.name,
       thumbOf: (one) => pictures.thumbOf(one),
     }),
     webLinks: packWebLinksOf(webLinks, ctl.refusedLink),
@@ -214,7 +215,6 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
       cardCount > 0
         ? {
             heading: galleryHeadingOf(packCards !== undefined, cardCount),
-            listId: `gallery:${tile.id}`,
             sections: sections.map((section) => ({ title: section.title, cards: section.cards.map(tiles) })),
           }
         : null,

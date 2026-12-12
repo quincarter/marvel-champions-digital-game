@@ -12,6 +12,7 @@ const GROUP_b = "includes" as const;
 const links = {
   groups: [
     {
+      id: "requires" as const,
       label: "Requires",
       links: [
         { id: "a", group: GROUP_a, name: "Pack A", src: null, fit: "contain", letter: "P", openable: true },
@@ -19,6 +20,7 @@ const links = {
       ],
     },
     {
+      id: "includes" as const,
       label: "Includes",
       links: [{ id: "b", group: GROUP_b, name: "Pack B", src: "blob:b", fit: "contain", letter: "P", openable: true }],
     },
@@ -45,6 +47,42 @@ describe("mc-pack-links", () => {
     el.remove();
   });
 
+  it("a tile stays its pack's when a pack or a group arrives in front of it, so a press begun on it ends on it", async () => {
+    const link = (id: string, group: "requires" | "includes") => ({
+      id,
+      group,
+      name: id,
+      src: null,
+      fit: "contain" as const,
+      letter: "P",
+      openable: true,
+    });
+    const el = await mount<McPackLinks>("mc-pack-links", {
+      links: { groups: [{ id: "includes", label: "Includes", links: [link("a", "includes"), link("b", "includes")] }] },
+    });
+    const heard = hear(el);
+    const tiles = () => [...el.shadowRoot!.querySelectorAll("mc-pack-link")];
+    const [a, b] = tiles();
+    el.links = {
+      groups: [
+        { id: "requires", label: "Requires", links: [link("r", "requires")] },
+        {
+          id: "includes",
+          label: "Includes",
+          links: [link("new", "includes"), link("b", "includes"), link("a", "includes")],
+        },
+      ],
+    };
+    await el.updateComplete;
+    await Promise.all(tiles().map((tile) => tile.updateComplete));
+    expect(tiles().map((tile) => tile.link?.id)).toEqual(["r", "new", "b", "a"]);
+    expect(tiles()[3]).toBe(a);
+    expect(tiles()[2]).toBe(b);
+    (a as HTMLElement).click();
+    expect(heard).toEqual([{ type: "open-pack", id: "a", from: "link:includes:a" }]);
+    el.remove();
+  });
+
   it("draws nothing without a group", async () => {
     const el = await mount<McPackLinks>("mc-pack-links", { links: { groups: [] } });
     expect(el.shadowRoot!.querySelector(".group")).toBeNull();
@@ -55,6 +93,7 @@ describe("mc-pack-links", () => {
     const both = {
       groups: [
         {
+          id: "requires" as const,
           label: "Requires",
           links: [
             {
@@ -69,6 +108,7 @@ describe("mc-pack-links", () => {
           ],
         },
         {
+          id: "includes" as const,
           label: "Includes",
           links: [
             {

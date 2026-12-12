@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildDetail } from "./detail.js";
 
-const links = vi.hoisted(() => ({ of: vi.fn((_given: { requires: string[]; includes: string[] }) => null) }));
+const links = vi.hoisted(() => ({
+  of: vi.fn((_given: { requires: string[]; includes: string[]; nameOf: (id: string) => string | undefined }) => null),
+}));
 const gear = vi.hoisted(() => ({ of: vi.fn((id: string) => ({ pack: id, label: "Mod settings" })) }));
 vi.mock("./settings-sheet.js", () => ({ gearOf: gear.of }));
 vi.mock("../../view/mod-store-box-set.js", () => ({
@@ -47,9 +49,10 @@ vi.mock("../../view/mod-store-detail-model.js", () => ({
 vi.mock("./pictures.js", () => ({ ruleCardsOf: () => [], ruleFacesOf: () => [] }));
 
 const own = { id: "p1", manifest: { requires: { packs: ["own-requires"] }, includes: { packs: ["own-includes"] } } };
-const ctl = (installed: boolean, index?: { packs: { id: string }[] }) =>
+const ctl = (installed: boolean, index?: { packs: { id: string; name?: string }[] }) =>
   ({
     index,
+    pagePlace: "page:p1:7",
     installed: new Map(installed ? [["p1", own]] : []),
     installStateFor: () => undefined,
     pageBusy: () => false,
@@ -71,6 +74,12 @@ describe("buildDetail: the gear", () => {
   });
 });
 
+describe("buildDetail: the page's scroll place", () => {
+  it("is the opening's own, as the controller has it", () => {
+    expect(buildDetail(ctl(false), tile, pictures).model.placeId).toBe("page:p1:7");
+  });
+});
+
 describe("buildDetail: the packs a pack goes with", () => {
   const linkedIn = (...given: Parameters<typeof ctl>) => {
     links.of.mockClear();
@@ -84,5 +93,12 @@ describe("buildDetail: the packs a pack goes with", () => {
     expect(linkedIn(true)).toEqual(["own-requires", "own-includes"]);
     expect(linkedIn(true, { packs: [] })).toEqual(["own-requires", "own-includes"]);
     expect(linkedIn(false)).toEqual([]);
+  });
+
+  it("are named by the catalog even when the store has no tile for them (a withdrawn pack)", () => {
+    linkedIn(false, { packs: [{ id: "p1" }, { id: "old", name: "Old Pack" }] });
+    const { nameOf } = links.of.mock.calls[0]![0];
+    expect(nameOf("old")).toBe("Old Pack");
+    expect(nameOf("never-listed")).toBeUndefined();
   });
 });

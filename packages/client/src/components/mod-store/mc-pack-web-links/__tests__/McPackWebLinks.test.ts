@@ -9,9 +9,9 @@ import { webLinkLabel, type McPackWebLinks } from "../McPackWebLinks.js";
 const links = {
   heading: "Links",
   links: [
-    { key: "weblink:0", label: "Discord thread", host: "discord.com", url: "https://discord.com/channels/1/2/3" },
+    { key: "weblink:discord", label: "Discord thread", host: "discord.com", url: "https://discord.com/channels/1/2/3" },
     {
-      key: "weblink:1",
+      key: "weblink:drive",
       label: "Shared folder (ES)",
       host: "drive.google.com",
       url: "https://drive.google.com/drive/folders/x",
@@ -25,12 +25,28 @@ describe("mc-pack-web-links", () => {
     expect(el.shadowRoot!.querySelector(".label")!.textContent).toBe("Links");
     expect(el.shadowRoot!.querySelectorAll("mc-button")).toHaveLength(2);
     const heard = hear(el);
-    press(stop(el, "weblink:0"));
-    press(stop(el, "weblink:1"));
+    press(stop(el, "weblink:discord"));
+    press(stop(el, "weblink:drive"));
     expect(heard).toEqual([
       { type: "open-url", url: "https://discord.com/channels/1/2/3" },
       { type: "open-url", url: "https://drive.google.com/drive/folders/x" },
     ]);
+    el.remove();
+  });
+
+  it("a button stays its link's when a link arrives in front of it, so a press begun on it opens that address", async () => {
+    const el = await mount<McPackWebLinks>("mc-pack-web-links", { links });
+    const heard = hear(el);
+    const buttons = () => [...el.shadowRoot!.querySelectorAll("mc-button")];
+    const [discord, drive] = buttons();
+    const added = { key: "weblink:blog", label: "Blog", host: "blog.example", url: "https://blog.example/" };
+    el.links = { ...links, links: [added, links.links[1]!, links.links[0]!] };
+    await el.updateComplete;
+    expect(buttons()).toHaveLength(3);
+    expect(buttons()[1]).toBe(drive);
+    expect(buttons()[2]).toBe(discord);
+    press(discord!);
+    expect(heard).toEqual([{ type: "open-url", url: "https://discord.com/channels/1/2/3" }]);
     el.remove();
   });
 

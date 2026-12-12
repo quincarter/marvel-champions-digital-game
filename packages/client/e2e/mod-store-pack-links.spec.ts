@@ -87,7 +87,7 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
     // The box's own links are buttons; a press opens the address outside the game (a new tab on the web).
     const webLinks = page.locator(WEB_LINK);
     await expect(webLinks).toHaveCount(2);
-    await expect(webLinks.first()).toHaveAttribute("data-key", "weblink:0");
+    await expect(webLinks.first()).toHaveAttribute("data-key", `weblink:${DISCORD}`);
     await page.evaluate(() => {
       const opened: unknown[] = [];
       Object.assign(globalThis, { __opened: opened, open: (url: string) => opened.push(url) });
@@ -183,7 +183,7 @@ test("Back walks back through every linked page, then returns to the grid", asyn
   }
 });
 
-/** The page scroller's and the gallery's offsets, read through the shadow roots (the page is `.scroll`, the gallery `.scroller`). */
+/** The page scroller's and the gallery's offsets, read through the shadow roots (the page is `.scroll`, the gallery `.list`). */
 const offsets = (page: Page): Promise<{ page: number; gallery: number }> =>
   page.evaluate(() => {
     const find = (root: ParentNode, selector: string): Element | null => {
@@ -196,7 +196,7 @@ const offsets = (page: Page): Promise<{ page: number; gallery: number }> =>
       return null;
     };
     const detail = find(document, "mc-pack-detail")?.shadowRoot;
-    const gallery = detail?.querySelector("mc-pack-gallery")?.shadowRoot?.querySelector(".scroller");
+    const gallery = detail?.querySelector("mc-pack-gallery")?.shadowRoot?.querySelector(".list");
     return { page: detail?.querySelector(".scroll")?.scrollTop ?? 0, gallery: gallery?.scrollTop ?? 0 };
   });
 
@@ -322,6 +322,58 @@ test("on a short landscape screen PageDown and PageUp move the overflowing page 
     const down = (await offsets(page)).page;
     await page.keyboard.press("PageUp");
     await waitFor(async () => ((await offsets(page)).page < down ? true : null), "PageUp scrolls it back", 10_000);
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+  }
+});
+
+test("a linked pack opens at its top, and Back finds each earlier page where it was left", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "checked on the desktop run, at a phone-landscape size, where pages overflow",
+  );
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: heroLinkingBack() });
+  try {
+    await page.setViewportSize({ width: 860, height: 360 });
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?unlock=all&screen=mod-store&pack=${BOX}`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+
+    /** Scrolls down to the link and presses it; where the page stood as it was left. */
+    const follow = async (id: string): Promise<number> => {
+      const link = page.locator(LINK(id));
+      await expect(link).toBeVisible({ timeout: 30_000 });
+      await link.scrollIntoViewIfNeeded();
+      await settle(page);
+      const left = (await offsets(page)).page;
+      expect(left).toBeGreaterThan(0);
+      await link.click();
+      await expect(link).toHaveCount(0);
+      await settle(page);
+      return left;
+    };
+    const box = await follow(HERO);
+    expect((await offsets(page)).page).toBe(0);
+    const hero = await follow(BOX);
+    // The box again, left part-way down a moment ago: a page opened anew.
+    expect((await offsets(page)).page).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LINK(BOX))).toBeVisible({ timeout: 10_000 });
+    await expect.poll(async () => (await offsets(page)).page).toBe(hero);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 10_000 });
+    await expect.poll(async () => (await offsets(page)).page).toBe(box);
     expect(errors).toEqual([]);
   } finally {
     staged.dispose();

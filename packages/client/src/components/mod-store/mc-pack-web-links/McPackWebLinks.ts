@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { PACK_LINK_LABEL_MAX } from "@mc/content";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
@@ -48,7 +49,9 @@ export class McPackWebLinks extends ModStoreElement implements McPackWebLinksPro
     if (!model || model.links.length === 0) return nothing;
     return html`<span class="label">${model.heading}</span>
       <div class="buttons">
-        ${model.links.map(
+        ${repeat(
+          model.links,
+          (link) => link.key,
           (link) =>
             html`<mc-button
               kind="quiet"

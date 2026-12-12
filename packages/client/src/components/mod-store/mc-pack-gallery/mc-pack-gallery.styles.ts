@@ -24,7 +24,6 @@ export const McPackGalleryStyles = css`
   .list {
     flex: none;
     padding-right: 12px;
-    overflow: visible;
   }
   .head {
     height: 22px;

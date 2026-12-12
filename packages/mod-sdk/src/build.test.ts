@@ -84,6 +84,15 @@ describe("buildPack", () => {
     expect(validatePack(built)).toEqual([]);
   });
 
+  it("carries malformed links into the built manifest, an empty value too, so validation sees them", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    for (const bad of [null, "", 0, false]) {
+      const author = { ...source.author, links: bad } as unknown as typeof source.author;
+      const problems = validatePack(assemblePack({ ...source, author }));
+      expect(problems).toContainEqual({ path: "pack.json links", message: "must be a list of { label, url }" });
+    }
+  });
+
   it("carries includes into the built manifest, a malformed one too, so validation sees it", async () => {
     const source = await loadPackSource(TINY_PACK_DIR);
     const good = assemblePack({ ...source, author: { ...source.author, includes: { packs: ["other-pack"] } } });

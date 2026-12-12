@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
+import { settleElements } from "../../../dom/element-settle.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
 import "../mc-pack-faces/mc-pack-faces.js";
@@ -44,7 +45,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   declare square: boolean;
   /** The pack has cards to show (reflected, for the layout). */
   declare gallery: boolean;
-  /** Where lists were left, handed on to the text and the gallery. */
+  /** Where pages were left, by their `placeId`. */
   declare scrollMemory: ScrollMemory;
 
   constructor() {
@@ -54,12 +55,14 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     this.square = false;
     this.gallery = false;
     this.scrollMemory = new ScrollMemory();
-    // Each pack's page keeps its own place (a linked pack opens at its top; Back finds the earlier page where it was left).
+    // Each opening of a pack's page keeps its own place (`placeId`): a page opened anew starts at its top, and Back finds the
+    // earlier one where it was left, once the text, the links and the gallery have drawn (they give the page its height).
     new ScrollRegionController(this, {
-      scroller: () => this.renderRoot.querySelector<HTMLElement>(".scroll"),
-      key: () => (this.pack ? `page:${this.pack.id}` : ""),
+      scroller: () => this.pageScroller,
+      key: () => this.pack?.placeId ?? "",
       memory: () => this.scrollMemory,
-      version: () => this.pack?.id,
+      rendered: () => this.emitRendered(),
+      ready: () => settleElements(this, () => this.isConnected),
     });
   }
 
@@ -74,55 +77,15 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     return page ? [page] : [];
   }
 
-  /** The pack whose place `#wanted` was read for (a change of pack, or a first draw, reads it again). */
-  #placedFor: string | null = null;
-  /**
-   * Where the page was left, as the memory had it before any restore: the text and the gallery draw after this page does, so
-   * the page is still short when the scroller restores its place and the browser cuts it. It is put back once they have drawn.
-   */
-  #wanted: number | null = null;
-
   protected override willUpdate(): void {
-    const id = this.pack?.id ?? null;
-    if (id !== this.#placedFor) {
-      this.#placedFor = id;
-      const place = id === null ? 0 : this.scrollMemory.get(`page:${id}`);
-      this.#wanted = place > 0 ? place : null;
-    }
     this.square = this.pack?.pictures.square != null;
     this.gallery = this.pack?.gallery != null;
-  }
-
-  protected override updated(): void {
-    this.emitRendered();
-    const place = this.#wanted;
-    const id = this.pack?.id ?? null;
-    if (place === null || id === null) return;
-    this.#wanted = null;
-    void this.#partsDrawn().then(() => {
-      const scroller = this.pageScroller;
-      if (!this.isConnected || !scroller || this.pack?.id !== id) return;
-      if (scroller.scrollTop !== place) scroller.scrollTop = place;
-      this.scrollMemory.keep(`page:${id}`, place);
-    });
-  }
-
-  /** The text and the gallery as they stand, drawn. */
-  #partsDrawn(): Promise<unknown> {
-    const parts = this.renderRoot.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>(
-      "mc-pack-text, mc-pack-gallery",
-    );
-    return Promise.all([...parts].map((part) => part.updateComplete));
   }
 
   override render() {
     const pack = this.pack;
     if (!pack) return nothing;
-    const text = html`<mc-pack-text
-      .body=${pack.body}
-      .listId=${pack.textId}
-      .scrollMemory=${this.scrollMemory}
-    ></mc-pack-text>`;
+    const text = html`<mc-pack-text .body=${pack.body}></mc-pack-text>`;
     const beside = this.size === "wide" && !this.square;
     return html`<div class="page">
       <div class="scroll" data-key="list:page">
@@ -140,8 +103,6 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
             ? html`<mc-pack-gallery
                 .size=${this.size}
                 .heading=${pack.gallery.heading}
-                .listId=${pack.gallery.listId}
-                .scrollMemory=${this.scrollMemory}
                 .sections=${pack.gallery.sections}
               ></mc-pack-gallery>`
             : nothing

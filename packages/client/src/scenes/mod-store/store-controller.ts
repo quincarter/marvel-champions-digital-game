@@ -121,11 +121,16 @@ export class ModStoreController {
   packId: string | null = null;
   /**
    * The pages a linked pack was reached through, oldest first (the first is the pack opened from the grid's tile), each with
-   * the focus key of the link pressed on it (`link:<group>:<id>`, so a pack in both groups returns to the right one): Back pops
-   * one at a time and, with none left, returns to the grid with the focus on the opened pack's tile. Empty for a pack opened
-   * from the grid.
+   * the focus key of the link pressed on it (`link:<group>:<id>`, so a pack in both groups returns to the right one) and its
+   * `pagePlace`: Back pops one at a time and, with none left, returns to the grid with the focus on the opened pack's tile.
+   * Empty for a pack opened from the grid.
    */
-  trail: { readonly id: string; readonly key: string | null }[] = [];
+  trail: { readonly id: string; readonly key: string | null; readonly place: string }[] = [];
+  /**
+   * What the open page's scroll place is kept under. Each opening has its own, so going forward to a pack starts at its top
+   * however it was left before, and only Back takes up an earlier opening (two of one pack on the trail keep their own).
+   */
+  pagePlace = "";
   /** A pack link the desktop app would not open (a host outside its allow-list): its address is shown on the page to copy. */
   refusedLink: string | null = null;
   /**
@@ -188,19 +193,15 @@ export class ModStoreController {
   begin(start: ModStoreStart): void {
     this.#catalogUrl = start.catalogUrl;
     this.#loadGen++;
-    this.packId = start.packId ?? null;
+    this.#showPage(start.packId ?? null);
     this.trail = [];
-    this.refusedLink = null;
-    this.pageVisit += 1;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
     if (!this.updateRun) this.updateResult = null;
     if (!this.installRun) this.installResult = null;
     this.#picks.clear();
-    this.confirmingRemove = false;
     this.removing = false;
-    this.error = null;
     this.status = "loading";
   }
 
@@ -341,7 +342,7 @@ export class ModStoreController {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
       const entry = this.trail.pop() ?? null;
-      this.#showPage(entry?.id ?? null);
+      this.#showPage(entry?.id ?? null, entry?.place);
       this.#hooks.draw();
       // Back from a page puts a pad or keyboard player on what they opened: the link on the page they came from, or the tile.
       // The exact link pressed, else that pack's tile in the other group.
@@ -357,11 +358,15 @@ export class ModStoreController {
     this.#hooks.leave();
   }
 
-  /** Another page shows (null: the list), and nothing that was said or asked on the last one stays. */
-  #showPage(id: string | null): void {
+  /**
+   * Another page shows (null: the list), and nothing that was said or asked on the last one stays. `place` is the earlier
+   * opening's (`pagePlace`) when the player goes back to it; a page opened anew gets its own.
+   */
+  #showPage(id: string | null, place?: string): void {
     this.packId = id;
     this.refusedLink = null;
     this.pageVisit += 1;
+    this.pagePlace = place ?? `page:${id}:${this.pageVisit}`;
     this.confirmingRemove = false;
     this.error = null;
   }
@@ -372,13 +377,13 @@ export class ModStoreController {
    */
   #forgetPage(id: string): void {
     if (this.packId === null) return;
-    const pages = [...this.trail, { id: this.packId, key: null }]
+    const pages = [...this.trail, { id: this.packId, key: null, place: this.pagePlace }]
       .filter((page) => page.id !== id)
       // Two visits of one page with only the gone pack between them are one step back.
       .filter((page, at, all) => page.id !== all[at + 1]?.id);
-    const showing = pages.pop()?.id ?? null;
+    const showing = pages.pop();
     this.trail = pages;
-    if (showing !== this.packId) this.#showPage(showing);
+    if (showing?.id !== this.packId) this.#showPage(showing?.id ?? null, showing?.place);
   }
 
   select(tab: ModStoreTab): void {
@@ -439,7 +444,7 @@ export class ModStoreController {
     if (this.packId === id) return;
     // A pack opened from another's page (a link) remembers that page on the trail; a tile of the grid starts afresh.
     this.trail =
-      this.packId === null ? [] : [...this.trail, { id: this.packId, key: from === undefined ? null : from }];
+      this.packId === null ? [] : [...this.trail, { id: this.packId, key: from ?? null, place: this.pagePlace }];
     this.#showPage(id);
     this.#hooks.draw();
   }

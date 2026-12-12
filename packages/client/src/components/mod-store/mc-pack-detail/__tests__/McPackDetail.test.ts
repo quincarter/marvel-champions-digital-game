@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-pack-detail.js";
 import { mount } from "../../shared/__tests__/test-mount.js";
+import { settleElements } from "../../../../dom/element-settle.js";
 import { ScrollMemory } from "../../../../dom/scroll-memory.js";
 import type { McPackDetail } from "../McPackDetail.js";
 import type { PackDetailModel } from "../mc-pack-detail.types.js";
 
 const pack = (over: Partial<PackDetailModel> = {}): PackDetailModel => ({
   id: "x",
+  placeId: "page:x",
   pictures: { cover: null, faces: [{ src: null, missing: "Hero", hover: null }], square: null },
   title: { name: "X", byline: "by Y", meta: "Hero pack", chip: "+ Install", solid: true },
-  textId: "text:x",
   body: "About X.",
   links: null,
   status: { kind: "none" },
@@ -19,7 +20,6 @@ const pack = (over: Partial<PackDetailModel> = {}): PackDetailModel => ({
   gear: null,
   gallery: {
     heading: "CARDS · 1 card",
-    listId: "gallery:x",
     sections: [
       {
         title: "Hero",
@@ -38,6 +38,7 @@ describe("mc-pack-detail", () => {
       links: {
         groups: [
           {
+            id: "requires",
             label: "Requires",
             links: [{ id: "a", group: "requires", name: "A", src: null, fit: "contain", letter: "A", openable: true }],
           },
@@ -101,17 +102,36 @@ describe("mc-pack-detail", () => {
     el.remove();
   });
 
+  it("opens a pack at its top however it was left before, and only the same opening again (Back) where it was left", async () => {
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "b", placeId: "page:b:1" }) });
+    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    const show = async (id: string, placeId: string): Promise<void> => {
+      el.pack = pack({ id, placeId });
+      await settleElements(el);
+    };
+    page().scrollTop = 150;
+    page().dispatchEvent(new Event("scroll"));
+    await show("a", "page:a:2");
+    expect(page().scrollTop).toBe(0);
+    await show("b", "page:b:3");
+    expect(page().scrollTop).toBe(0);
+    // Two openings of one pack, straight after each other, are two places as well.
+    await show("b", "page:b:1");
+    expect(page().scrollTop).toBe(150);
+    el.remove();
+  });
+
   it("keeps a place for each pack's page: a linked pack opens at its top and Back finds the first where it was left", async () => {
-    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "first" }) });
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "first", placeId: "page:first" }) });
     const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
     page().scrollTop = 150;
     page().dispatchEvent(new Event("scroll"));
     expect(el.scrollMemory.get("page:first")).toBe(150);
-    el.pack = pack({ id: "second" });
+    el.pack = pack({ id: "second", placeId: "page:second" });
     await el.updateComplete;
     expect(el.scrollMemory.get("page:second")).toBe(0);
     expect(page().scrollTop).toBe(0);
-    el.pack = pack({ id: "first" });
+    el.pack = pack({ id: "first", placeId: "page:first" });
     await el.updateComplete;
     expect(el.scrollMemory.get("page:first")).toBe(150);
     el.remove();
@@ -136,7 +156,7 @@ describe("mc-pack-detail", () => {
     const max = (el: Element): number => (tall(el) && galleryDrawn(el) ? 1100 : 0);
     /** A pack whose gallery heads its one group with `group`, so a change of pack redraws the gallery. */
     const packWith = (id: string, group: string): PackDetailModel => {
-      const base = pack({ id });
+      const base = pack({ id, placeId: `page:${id}` });
       return { ...base, gallery: { ...base.gallery!, sections: [{ ...base.gallery!.sections[0]!, title: group }] } };
     };
 
@@ -164,10 +184,8 @@ describe("mc-pack-detail", () => {
     });
 
     const settle = async (el: McPackDetail): Promise<void> => {
-      for (let i = 0; i < 4; i++) {
-        await el.updateComplete;
-        await Promise.resolve();
-      }
+      await settleElements(el);
+      await new Promise((resolve) => setTimeout(resolve, 0));
     };
     const page = (el: McPackDetail): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
 

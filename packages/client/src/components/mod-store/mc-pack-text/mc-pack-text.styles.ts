@@ -14,7 +14,6 @@ export const McPackTextStyles = css`
     padding-right: 6px;
     font-size: 14px;
     line-height: 1.3;
-    overflow: visible;
   }
   /* The span carries the whitespace rule: the template's own indentation around it must not show. */
   .body {

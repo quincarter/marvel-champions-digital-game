@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ScrollMemory } from "../../dom/scroll-memory.js";
 import { ModStoreController } from "./store-controller.js";
 
 // The catalog, the pack store and the install worker reach the network, IndexedDB and workers; nothing here uses them.
@@ -173,6 +174,48 @@ describe("ModStoreController.back", () => {
   });
 });
 
+describe("ModStoreController.pagePlace", () => {
+  /** A controller and the store's scroll memory: `scroll` leaves the open page there, `at` is where it opens. */
+  const reading = () => {
+    const ctl = new ModStoreController();
+    const memory = new ScrollMemory();
+    return {
+      ctl,
+      scroll: (top: number) => memory.keep(ctl.pagePlace, top),
+      at: () => memory.get(ctl.pagePlace),
+    };
+  };
+
+  it("a pack opened again after Back opens at its top, in the same visit and in a later one", () => {
+    const { ctl, scroll, at } = reading();
+    ctl.openPack("b");
+    scroll(900);
+    ctl.back();
+    ctl.openPack("b");
+    expect(at()).toBe(0);
+    scroll(700);
+    ctl.begin({ packId: "b" });
+    expect(at()).toBe(0);
+  });
+
+  it("Back finds the page where it was left, and a link to it again opens it at its top", () => {
+    const { ctl, scroll, at } = reading();
+    ctl.openPack("a");
+    scroll(300);
+    ctl.openPack("b");
+    expect(at()).toBe(0);
+    scroll(500);
+    ctl.openPack("a");
+    expect(at()).toBe(0);
+    // Two openings of one pack on the trail keep separate places.
+    scroll(40);
+    ctl.back();
+    expect([ctl.packId, at()]).toEqual(["b", 500]);
+    ctl.back();
+    expect([ctl.packId, at()]).toEqual(["a", 300]);
+  });
+});
+
 describe("ModStoreController.refuseLink", () => {
   it("keeps the refused address and draws, and opening another pack or going back clears it", () => {
     const draw = vi.fn();
@@ -242,8 +285,11 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
   it("leaves its page for the one it was reached from, or the grid", async () => {
     const linked = removing(["a", "gone"]);
     const visit = linked.ctl.pageVisit;
+    const placeOfA = linked.ctl.trail[0]!.place;
     await linked.finish();
     expect(linked.ctl.packId).toBe("a");
+    // It is a step back: the page is where it was left.
+    expect(linked.ctl.pagePlace).toBe(placeOfA);
     expect(linked.ctl.trail).toEqual([]);
     // A link pressed on the page that went has no page left to answer on.
     linked.ctl.refuseLink("https://example.org/x", visit);

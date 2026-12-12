@@ -102,10 +102,12 @@ describe("galleryHeadingOf", () => {
 
 describe("packLinksOf", () => {
   const thumbOf = () => ({ src: "blob:t", retry: "k", fit: "contain" as const });
-  const tileOf = (id: string) => (id === "gone" ? undefined : { ...tile, id, name: `Pack ${id}` });
+  const tileOf = (id: string) =>
+    id === "gone" || id === "withdrawn" ? undefined : { ...tile, id, name: `Pack ${id}` };
+  const nameOf = (id: string) => (id === "gone" ? undefined : `Pack ${id}`);
 
   it("lists the required then the included packs, a listed one openable with its cover and a missing one as its id", () => {
-    const links = packLinksOf({ requires: ["a", "gone"], includes: ["b"], tileOf, thumbOf });
+    const links = packLinksOf({ requires: ["a", "gone"], includes: ["b"], tileOf, nameOf, thumbOf });
     expect(links?.groups.map((group) => group.links.map((link) => link.id))).toEqual([["a", "gone"], ["b"]]);
     expect(links?.groups.map((group) => group.links.map((link) => link.group))).toEqual([
       ["requires", "requires"],
@@ -115,9 +117,24 @@ describe("packLinksOf", () => {
     expect(links?.groups[0]!.links[1]).toMatchObject({ name: "gone", src: null, openable: false });
   });
 
+  it("names a pack the catalog still lists but the store offers no more (withdrawn), as words and not openable", () => {
+    const links = packLinksOf({ requires: ["withdrawn"], includes: [], tileOf, nameOf, thumbOf });
+    expect(links?.groups[0]!.links).toEqual([
+      expect.objectContaining({ id: "withdrawn", name: "Pack withdrawn", letter: "P", src: null, openable: false }),
+    ]);
+  });
+
+  it("lists a pack named twice in one group once (nothing refuses a repeat in requires.packs)", () => {
+    const links = packLinksOf({ requires: ["a", "b", "a"], includes: ["a"], tileOf, nameOf, thumbOf });
+    expect(links?.groups.map((group) => [group.id, group.links.map((link) => link.id)])).toEqual([
+      ["requires", ["a", "b"]],
+      ["includes", ["a"]],
+    ]);
+  });
+
   it("leaves out a group with no pack, and is null for a pack that links to none", () => {
-    expect(packLinksOf({ requires: [], includes: ["b"], tileOf, thumbOf })?.groups).toHaveLength(1);
-    expect(packLinksOf({ requires: [], includes: [], tileOf, thumbOf })).toBeNull();
+    expect(packLinksOf({ requires: [], includes: ["b"], tileOf, nameOf, thumbOf })?.groups).toHaveLength(1);
+    expect(packLinksOf({ requires: [], includes: [], tileOf, nameOf, thumbOf })).toBeNull();
   });
 });
 
@@ -132,8 +149,18 @@ describe("packWebLinksOf", () => {
     ).toEqual({
       heading: "Links",
       links: [
-        { key: "weblink:0", label: "Discord thread", host: "discord.com", url: "https://discord.com/channels/1/2/3" },
-        { key: "weblink:1", label: "Carpeta (ES)", host: "drive.google.com", url: "https://drive.google.com/x" },
+        {
+          key: "weblink:https://discord.com/channels/1/2/3",
+          label: "Discord thread",
+          host: "discord.com",
+          url: "https://discord.com/channels/1/2/3",
+        },
+        {
+          key: "weblink:https://drive.google.com/x",
+          label: "Carpeta (ES)",
+          host: "drive.google.com",
+          url: "https://drive.google.com/x",
+        },
       ],
     });
     expect(
@@ -145,7 +172,7 @@ describe("packWebLinksOf", () => {
         "https://a.test/",
       ),
     ).toMatchObject({
-      links: [{ key: "weblink:0" }],
+      links: [{ key: "weblink:https://a.test/" }],
       refused: expect.stringContaining("https://a.test/"),
     });
   });

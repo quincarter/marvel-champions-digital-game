@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import "@mc/ui";
+import { settleElements } from "../../../../dom/element-settle.js";
+import { modStoreStopsOf } from "../../mc-mod-store-route/mod-store-route-focus.js";
 import "../mc-mod-store-page.js";
 import type { McModStorePage } from "../mc-mod-store-page.js";
 import type { BrowseModel, ModStorePageModel } from "../mc-mod-store-page.types.js";
@@ -57,9 +59,9 @@ const model = (over: Partial<ModStorePageModel> = {}): ModStorePageModel => ({
 
 const detail: NonNullable<ModStorePageModel["detail"]> = {
   id: "a",
+  placeId: "page:a",
   pictures: { cover: null, faces: [], square: { src: null, missing: "A", fit: "contain" } },
   title: { name: "A", byline: "", meta: "", chip: "+ Install", solid: true },
-  textId: "text:a",
   body: "",
   links: null,
   status: { kind: "none" },
@@ -195,6 +197,61 @@ describe("mc-mod-store-page", () => {
     // Nor does the pad's stick move anything there.
     expect(page.scrollers).toEqual([]);
     expect(await inert({})).toEqual([]);
+    page.remove();
+  });
+
+  it("puts a pack's buttons and its gear first in the focus order, then the linked packs, the web links and the cards", async () => {
+    const linked = (id: string, group: "requires" | "includes") => ({
+      id,
+      group,
+      name: id,
+      src: null,
+      fit: "contain" as const,
+      letter: "P",
+      openable: true,
+    });
+    const page = await mountPage(
+      model({
+        browse: null,
+        detail: {
+          ...detail,
+          links: {
+            groups: [
+              { id: "requires", label: "Requires", links: [linked("needed", "requires")] },
+              { id: "includes", label: "Includes", links: [linked("part", "includes")] },
+            ],
+          },
+          webLinks: {
+            heading: "Links",
+            links: [{ key: "weblink:https://a.test/", label: "A", host: "a.test", url: "https://a.test/" }],
+          },
+          actions: [{ id: "remove", label: "Remove", kind: "secondary", enabled: true }],
+          gear: { pack: "a", label: "Mod settings" },
+          gallery: {
+            heading: "CARDS",
+            sections: [
+              {
+                title: "Hero",
+                cards: [
+                  { key: "card:x", name: "X", typeLine: "Event", quantity: 1, src: null, missing: "X", hover: null },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await settleElements(page);
+    expect(modStoreStopsOf(page, "pack").order).toEqual([
+      "back",
+      "about",
+      "action:remove",
+      "gear",
+      "link:requires:needed",
+      "link:includes:part",
+      "weblink:https://a.test/",
+      "card:x",
+    ]);
     page.remove();
   });
 

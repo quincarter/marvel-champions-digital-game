@@ -46,7 +46,7 @@ export const McPackLinksStyles = css`
       grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     }
   }
-  /* A pack the store does not list: its id, not pressable. */
+  /* A pack the store does not offer: its name (or id), not pressable. */
   .plain {
     display: flex;
     align-items: center;
