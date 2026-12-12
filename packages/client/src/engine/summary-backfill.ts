@@ -64,10 +64,11 @@ function sameEnding(meta: SaveMeta, state: GameState, summary: GameSummary): boo
  * the cards spent from hand by every payment, prompted and effect-driven ones too (4). A live summary of version 2 or 3
  * takes these from a version 4 replay; every other version 2 number stays live, since an achievement may have read it.
  */
-const RECOUNTED: readonly (keyof GameSummary)[] = [];
 const RECOUNTED_SEAT_FIELDS: readonly (keyof SeatSummary)[] = ["resources", "paidWith", "discardedToPay"];
 /** The first version whose counts of `RECOUNTED_SEAT_FIELDS` stand. */
 const RECOUNTED_SINCE = 4;
+/** The first version whose final blow names the event or upgrade whose "(attack)" it was, not the hero attacking with it. */
+const FINAL_BLOW_SINCE = 8;
 
 const withoutFields = <T extends object>(value: T, fields: readonly (keyof T)[]): T =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key as keyof T))) as T;
@@ -80,19 +81,21 @@ const definedFieldsOf = (value: object): Record<string, unknown> =>
  * The summary to write: the one the game recorded live, with the fields it lacks taken from the replay (the villains,
  * the side schemes, everything a later summary version added), so nothing an achievement already read changes. Each
  * seat is merged the same way: the replay's seat, with the live seat's numbers over it. A version 2 or 3 summary also takes
- * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`). A save with no summary at all takes
- * the replay's whole.
+ * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`), and one from before version 8 the
+ * replay's final blow (`FINAL_BLOW_SINCE`). A save with no summary at all takes the replay's whole.
  */
 export function filledSummary(given: GameSummary | null | undefined, replayed: GameSummary): GameSummary {
   if (!given) return replayed;
   const recount =
     (given.version ?? 1) >= 2 && (given.version ?? 1) < RECOUNTED_SINCE && (replayed.version ?? 1) >= RECOUNTED_SINCE;
-  const live: GameSummary = recount
-    ? {
-        ...withoutFields(given, RECOUNTED),
-        ...(given.seats ? { seats: given.seats.map((seat) => withoutFields(seat, RECOUNTED_SEAT_FIELDS)) } : {}),
-      }
-    : given;
+  const blowRenamed =
+    (given.version ?? 1) < FINAL_BLOW_SINCE &&
+    (replayed.version ?? 1) >= FINAL_BLOW_SINCE &&
+    replayed.finalBlowCardId !== undefined;
+  const live: GameSummary = {
+    ...(blowRenamed ? withoutFields(given, ["finalBlowCardId"]) : given),
+    ...(recount && given.seats ? { seats: given.seats.map((seat) => withoutFields(seat, RECOUNTED_SEAT_FIELDS)) } : {}),
+  };
   const seats = replayed.seats
     ? replayed.seats.map((seat, index) => {
         const liveSeat = live.seats?.[index];

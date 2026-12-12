@@ -43,7 +43,8 @@ import { endStateOf, type EndStateCounters } from "./summary-end-state.js";
  *   views of every seat at the table (#756).
  * - 7: the multiplayer achievements' counters (#909): `together`, `feats`, `boosts` and `endState`.
  * - 8: each seat's damage and thwart by the card that dealt it (`damageBy`, `thwartBy`) and the resources its plays
- *   saved on their printed costs (`costSaved`, `playedFree`), for the Cards tab (#1424).
+ *   saved on their printed costs (`costSaved`, `playedFree`), for the Cards tab (#1424). The final blow names the event or
+ *   upgrade whose "(attack)" it was, before the hero attacking with it.
  */
 export const SUMMARY_VERSION = 8;
 

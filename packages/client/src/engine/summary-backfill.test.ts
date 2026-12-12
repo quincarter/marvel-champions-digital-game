@@ -205,6 +205,15 @@ describe("summary version 2", () => {
     });
   });
 
+  test("a win from before version 8 takes its final blow from the replay: the event, not the hero (PR #1448 review)", () => {
+    const won = (version: number, card: string | null): GameSummary => ({ ...v1, version, finalBlowCardId: card });
+    expect(filledSummary(won(7, "01001a"), won(8, "01005")).finalBlowCardId).toBe("01005");
+    // One that counted it this way already keeps its own, and a replay that does not say changes nothing.
+    expect(filledSummary(won(8, "01001a"), won(9, "01005")).finalBlowCardId).toBe("01001a");
+    const { finalBlowCardId: _none, ...silent } = won(8, null);
+    expect(filledSummary(won(7, "01001a"), silent).finalBlowCardId).toBe("01001a");
+  });
+
   test("a version 2 or 3 summary is replayed again, and takes only its recounted payment numbers from the replay", () => {
     const stale = { physical: 0, mental: 0, energy: 0, wild: 1 };
     const v2: GameSummary = {
