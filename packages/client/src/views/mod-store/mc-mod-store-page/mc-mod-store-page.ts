@@ -76,14 +76,18 @@ export class McModStorePage extends ModStoreElement {
     return this.renderRoot.querySelector<McModFinders>("mc-mod-finders")?.searchField ?? null;
   }
 
-  /** The native scrollers on screen, the one the pad's stick moves first: the gallery, the grid, the credits, the text. */
+  /**
+   * The native scrollers on screen, the one the pad's stick moves first: the gallery, the grid, the credits, the text. While
+   * the settings sheet is open only its own, as nothing under a modal may move.
+   */
   get scrollers(): readonly HTMLElement[] {
     const root = this.renderRoot;
+    const sheet = root.querySelector<McModSettingsSheet>("mc-mod-settings-sheet");
+    if (sheet) return sheet.scroller ? [sheet.scroller] : [];
     const detail = root.querySelector<McPackDetail>("mc-pack-detail")?.scrollers ?? [];
     const grid = root.querySelector<McPackGrid>("mc-pack-grid")?.scroller ?? null;
     const credits = root.querySelector<McCreatorList>("mc-creator-list")?.scroller ?? null;
-    const sheet = root.querySelector<McModSettingsSheet>("mc-mod-settings-sheet")?.scroller ?? null;
-    return [...(sheet ? [sheet] : []), ...detail, ...[grid, credits].filter((one): one is HTMLElement => one !== null)];
+    return [...detail, ...[grid, credits].filter((one): one is HTMLElement => one !== null)];
   }
 
   /**
@@ -98,15 +102,17 @@ export class McModStorePage extends ModStoreElement {
   /**
    * Scrolls by `pixels` (positive down) what the focus route says: the region holding the focused control (`scrollerFor`);
    * where that region cannot move further that way, the pack's page around it, then any other region that can. Does nothing
-   * when none can.
+   * when none can; with the settings sheet open, nothing outside it moves.
    */
   scrollList(key: string | null, pixels: number): void {
     if (pixels === 0) return;
+    const scrollers = this.scrollers;
     const chosen = this.scrollerFor(key);
-    const outer = this.renderRoot.querySelector<McPackDetail>("mc-pack-detail")?.pageScroller ?? null;
+    const page = this.renderRoot.querySelector<McPackDetail>("mc-pack-detail")?.pageScroller ?? null;
+    const outer = page && scrollers.includes(page) ? page : null;
     const canMove = (one: HTMLElement): boolean =>
       pixels > 0 ? one.scrollTop + one.clientHeight < one.scrollHeight - 1 : one.scrollTop > 0;
-    const next = [chosen, outer, ...this.scrollers].find((one): one is HTMLElement => one !== null && canMove(one));
+    const next = [chosen, outer, ...scrollers].find((one): one is HTMLElement => one !== null && canMove(one));
     if (next) scrollRegionBy(next, { top: pixels });
   }
 
