@@ -6,6 +6,7 @@ export const McBriefingSchemeStyles = css`
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    container-type: inline-size;
   }
   mc-section-heading {
     margin-bottom: 4px;
@@ -24,11 +25,13 @@ export const McBriefingSchemeStyles = css`
   }
   .cards {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 8px;
   }
+  /* A cell too narrow for a side scheme lying on its side (91px) takes another line, so no picture covers the next. */
   mc-briefing-pick-card {
-    flex: 1 1 0;
+    flex: 1 1 88px;
   }
   .fixed-body {
     display: flex;

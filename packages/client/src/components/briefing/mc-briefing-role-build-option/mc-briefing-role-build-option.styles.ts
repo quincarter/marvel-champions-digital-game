@@ -11,6 +11,10 @@ export const McBriefingRoleBuildOptionStyles = css`
     padding: 8px 8px 8px 0;
     --thumb-width: 104px;
   }
+  /* The picture keeps its card shape when the words beside it are taller. */
+  .rec .art {
+    align-self: flex-start;
+  }
   .rec-text {
     flex: 1;
     min-width: 0;

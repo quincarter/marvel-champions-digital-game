@@ -7,7 +7,13 @@ export const McBriefingPickCardStyles = css`
     align-items: flex-start;
     gap: 4px 8px;
     min-width: 0;
-    --thumb-height: var(--pick-height, 76px);
+    --thumb-height: 64px;
+  }
+  /* In a wide section (the owner is the inline-size container) there is room for a larger picture. */
+  @container (min-width: 560px) {
+    :host {
+      --thumb-height: 76px;
+    }
   }
   .words {
     flex: 1 1 78px;

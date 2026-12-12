@@ -36,9 +36,6 @@ export const McBriefingSchemePickStyles = css`
     grid-template-columns: repeat(var(--cards, 3), minmax(0, 1fr));
     gap: 8px;
   }
-  mc-briefing-pick-card {
-    --pick-height: 64px;
-  }
   .pick {
     grid-area: pick;
     width: 84px;
@@ -52,9 +49,6 @@ export const McBriefingSchemePickStyles = css`
     }
     .title {
       display: none;
-    }
-    mc-briefing-pick-card {
-      --pick-height: 76px;
     }
     .pick {
       width: 96px;
