@@ -21,7 +21,17 @@ export interface SeatTokenRecord {
 
 export interface SeatTokenStore {
   load(roomId: string): Promise<SeatTokenRecord | null>;
-  save(record: SeatTokenRecord): Promise<void>;
+  /**
+   * Saves a session's tokens as its changes to `had`, what it last loaded or saved, in one step: two tabs of a browser
+   * share a room's record, and a tab letting its old token go must not take the one the other tab has just saved (#886).
+   * A record left with no token is dropped.
+   */
+  save(record: SeatTokenRecord, had?: SeatTokens): Promise<void>;
+  /**
+   * The room's token under `key`, or `token` saved there when it has none, in one step: the one returned is the one kept,
+   * so tabs of one browser asking at the same moment all get the same.
+   */
+  keep(roomId: string, key: string, token: string, now: number): Promise<string>;
   clear(roomId: string): Promise<void>;
   /** Drops every record that outlived the local cap (a room the player never came back to). */
   sweep?(now: number): Promise<void>;
@@ -30,13 +40,31 @@ export interface SeatTokenStore {
 export const seatTokensFresh = (record: SeatTokenRecord, now: number): boolean =>
   now - record.savedAt < SEAT_TOKEN_KEEP_MS;
 
+/** What to keep of `stored` once a session that knew `had` has `tokens`: another session's newer token stays. */
+export function mergedSeatTokens(stored: SeatTokens, tokens: SeatTokens, had: SeatTokens): SeatTokens {
+  const merged: Record<string, string> = { ...stored };
+  for (const [seat, token] of Object.entries(had))
+    if (tokens[seat] === undefined && merged[seat] === token) delete merged[seat];
+  for (const [seat, token] of Object.entries(tokens))
+    if (merged[seat] === undefined || token !== had[seat]) merged[seat] = token;
+  return merged;
+}
+
 export class MemorySeatTokenStore implements SeatTokenStore {
   readonly records = new Map<string, SeatTokenRecord>();
   async load(roomId: string): Promise<SeatTokenRecord | null> {
     return this.records.get(roomId) ?? null;
   }
-  async save(record: SeatTokenRecord): Promise<void> {
-    this.records.set(record.roomId, record);
+  async save(record: SeatTokenRecord, had: SeatTokens = {}): Promise<void> {
+    const tokens = mergedSeatTokens(this.records.get(record.roomId)?.tokens ?? {}, record.tokens, had);
+    if (Object.keys(tokens).length === 0) this.records.delete(record.roomId);
+    else this.records.set(record.roomId, { ...record, tokens });
+  }
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    const kept = this.records.get(roomId)?.tokens[key];
+    if (kept !== undefined) return kept;
+    await this.save({ roomId, tokens: { [key]: token }, savedAt: now });
+    return token;
   }
   async clear(roomId: string): Promise<void> {
     this.records.delete(roomId);
@@ -49,56 +77,137 @@ export class MemorySeatTokenStore implements SeatTokenStore {
 
 const DB_NAME = "mc-room-seats";
 const STORE = "seats";
+/**
+ * A connection that has not opened by now, or a transaction that has not ended, is given up: browsers are known to leave
+ * either waiting for ever. Shorter than the session's own limit on a save, so its next one finds the way free.
+ */
+const STALL_MS = 2_500;
 
 export class IdbSeatTokenStore implements SeatTokenStore {
   #db: Promise<IDBDatabase> | null = null;
 
   #open(): Promise<IDBDatabase> {
-    this.#db ??= new Promise((resolve, reject) => {
+    if (this.#db) return this.#db;
+    // A claim on a seat waits for its save (#886), so a connection that failed or never opened, or that the browser closed
+    // under the page (site data cleared, storage taken back), is not kept: the next save opens a new one.
+    const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, 1);
+      let stalled = false;
+      const timer = setTimeout(() => {
+        stalled = true;
+        reject(new Error("the seat token store did not open"));
+      }, STALL_MS);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "roomId" });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("could not open the seat token store"));
+      request.onsuccess = () => {
+        clearTimeout(timer);
+        const db = request.result;
+        // Too late: what waited for it has failed already, so nothing old is written through it.
+        if (stalled) return db.close();
+        db.onclose = drop;
+        db.onversionchange = () => {
+          drop();
+          db.close();
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        clearTimeout(timer);
+        reject(request.error ?? new Error("could not open the seat token store"));
+      };
     });
-    return this.#db;
+    const drop = () => {
+      if (this.#db === opening) this.#db = null;
+    };
+    this.#db = opening;
+    opening.catch(drop);
+    return opening;
   }
 
   async #run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await this.#open();
+    const opening = this.#open();
+    const db = await opening;
     return new Promise((resolve, reject) => {
       // A request succeeding does not make the write durable: the transaction can still abort (quota, shutdown), so
       // resolve only when it completes, as sweep() does, and reject on an abort or an error.
-      const tx = db.transaction(STORE, mode);
+      const drop = () => {
+        if (this.#db === opening) this.#db = null;
+        db.close();
+      };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(STORE, mode);
+      } catch (error) {
+        // Lost without a word from the browser.
+        drop();
+        throw error;
+      }
       const request = work(tx.objectStore(STORE));
-      request.onerror = () => reject(request.error ?? new Error("seat token store request failed"));
-      tx.onabort = () => reject(tx.error ?? request.error ?? new Error("seat token store transaction aborted"));
-      tx.onerror = () => reject(tx.error ?? request.error ?? new Error("seat token store transaction failed"));
-      tx.oncomplete = () => resolve(request.result);
+      const fail = (error: Error) => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      // Aborted, so it neither holds up the transactions after it nor writes something old after them; and the next one
+      // gets a new connection, should it be this one that is stuck.
+      const timer = setTimeout(() => {
+        fail(new Error("the seat token store did not answer"));
+        try {
+          tx.abort();
+        } catch {
+          // It has just ended.
+        }
+        drop();
+      }, STALL_MS);
+      request.onerror = () => fail(request.error ?? new Error("seat token store request failed"));
+      tx.onabort = () => fail(tx.error ?? request.error ?? new Error("seat token store transaction aborted"));
+      tx.onerror = () => fail(tx.error ?? request.error ?? new Error("seat token store transaction failed"));
+      tx.oncomplete = () => {
+        clearTimeout(timer);
+        resolve(request.result);
+      };
     });
   }
 
   async load(roomId: string): Promise<SeatTokenRecord | null> {
     return ((await this.#run("readonly", (s) => s.get(roomId))) as SeatTokenRecord | undefined) ?? null;
   }
-  async save(record: SeatTokenRecord): Promise<void> {
-    await this.#run("readwrite", (s) => s.put(record));
+  async save(record: SeatTokenRecord, had: SeatTokens = {}): Promise<void> {
+    // Read and written in one transaction, so no other tab's save comes between.
+    await this.#run("readwrite", (s) => {
+      const read = s.get(record.roomId) as IDBRequest<SeatTokenRecord | undefined>;
+      read.onsuccess = () => {
+        const tokens = mergedSeatTokens(read.result?.tokens ?? {}, record.tokens, had);
+        if (Object.keys(tokens).length === 0) s.delete(record.roomId);
+        else s.put({ ...record, tokens });
+      };
+      return read;
+    });
+  }
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    let kept = token;
+    await this.#run("readwrite", (s) => {
+      const read = s.get(roomId) as IDBRequest<SeatTokenRecord | undefined>;
+      read.onsuccess = () => {
+        const tokens = read.result?.tokens ?? {};
+        if (tokens[key] !== undefined) kept = tokens[key];
+        else s.put({ roomId, tokens: { ...tokens, [key]: token }, savedAt: now });
+      };
+      return read;
+    });
+    return kept;
   }
   async clear(roomId: string): Promise<void> {
     await this.#run("readwrite", (s) => s.delete(roomId));
   }
   async sweep(now: number): Promise<void> {
-    const db = await this.#open();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const request = tx.objectStore(STORE).openCursor();
+    await this.#run("readwrite", (s) => {
+      const request = s.openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) return;
         if (!seatTokensFresh(cursor.value as SeatTokenRecord, now)) cursor.delete();
         cursor.continue();
       };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("seat token sweep failed"));
+      return request;
     });
   }
 }

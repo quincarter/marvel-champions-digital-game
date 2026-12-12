@@ -5,13 +5,16 @@
 import {
   assignSeat,
   claimHost,
+  claimSeats,
   declineHost,
+  dismissSeatMove,
   denySeat,
   giveBackSeat,
   handOffHost,
   orderHosts,
   releaseSeat,
   requestSeat,
+  requestSeatCode,
   say,
   setCompetitive,
   setLobby,
@@ -38,6 +41,10 @@ export interface RoomApi {
   readonly handOffHost: typeof handOffHost;
   readonly claimHost: typeof claimHost;
   readonly declineHost: typeof declineHost;
+  /** Moving the player's own seat to another device (#886). */
+  readonly requestSeatCode: typeof requestSeatCode;
+  readonly claimSeats: typeof claimSeats;
+  readonly dismissSeatMove: typeof dismissSeatMove;
 }
 
 export const REAL_API: RoomApi = {
@@ -56,6 +63,9 @@ export const REAL_API: RoomApi = {
   handOffHost,
   claimHost,
   declineHost,
+  requestSeatCode,
+  claimSeats,
+  dismissSeatMove,
 };
 
 /** Appends one call to the list the e2e specs read; nothing in a shipped build, which has no preview. */

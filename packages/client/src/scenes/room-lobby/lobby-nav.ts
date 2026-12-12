@@ -32,6 +32,7 @@ import type { OnlineData } from "../online.js";
 import type { RoomDeckPickerData } from "../room-deck-picker.js";
 import type { RoomModePickerData } from "../room-mode-picker.js";
 import type { RoomRunPickerData } from "../room-run-picker.js";
+import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
 import type { CampaignDossierData } from "../campaign/routes.js";
 import type { ScenarioSelectData } from "../scenario-select.js";
 import type { TableSetupData } from "../table-setup.js";
@@ -154,6 +155,14 @@ export class LobbyNav implements LobbyOps {
     const { host, st } = this.#d;
     if (host.isActive(SCENES.roomRunPicker)) return;
     host.launch(SCENES.roomRunPicker, { watch: !st.preview } satisfies RoomRunPickerData);
+  }
+
+  /** "Move to another device": the claim code sheet over the lobby. The dev preview has no room to ask, so it only records. */
+  openSeatMove(): void {
+    const { host, st } = this.#d;
+    if (st.preview) return recordCall("openSeatMove()");
+    if (host.isActive(SCENES.seatMove)) return;
+    host.launch(SCENES.seatMove, { sheet: "code" } satisfies SeatMoveSheetData);
   }
 
   /** The host stops the campaign: the room plays no run, with the seats and mods a plain host lobby has. */

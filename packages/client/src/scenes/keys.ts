@@ -150,6 +150,8 @@ export const SCENES = {
   roomChat: "RoomChatOverlay",
   /** The host's "give this hero to…" picker for an away or vacated seat (`scenes/room-give.ts`, #881). */
   roomGive: "RoomGiveOverlay",
+  /** Moving the player's seat between their own devices: the claim code, and what happened to the seat (`scenes/seat-move.ts`, #886). */
+  seatMove: "SeatMoveOverlay",
   /** Epic Multiplayer (issue #882): the tables sheet, rename, host and hero pickers (`scenes/epic-sheet.ts`). */
   epicSheet: "EpicSheetOverlay",
   /** The room host's game mode picker: three boxes of cards and an info panel (`scenes/room-mode-picker.ts`). */

@@ -14,4 +14,7 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   live: {
     target: ["string"],
   },
+  continue: {
+    target: ["string"],
+  },
 });

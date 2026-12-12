@@ -1,6 +1,7 @@
 import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { onlineEvent } from "../../../components/online/shared/online-events.types.js";
+import "../../../components/online/mc-online-seat/mc-online-seat.js";
 import "../../../components/online/mc-online-name-row/mc-online-name-row.js";
 import "../../../components/online/mc-online-host/mc-online-host.js";
 import "../../../components/online/mc-online-join/mc-online-join.js";
@@ -12,7 +13,7 @@ import type { OnlinePageModel } from "./mc-online-page.types.js";
 /**
  * # Play online (page)
  * The whole screen as one element that only composes: the ink top bar (Back and the title), a faded picture behind, and
- * two panels, the controls (name, Host, Join and a message line) and "Live now". A wide screen sets "Live now" at the left
+ * two panels, the controls (the seat card when a seat is waiting, name, Host, Join and a message line) and "Live now". A wide screen sets "Live now" at the left
  * and the controls at the right; a phone or a portrait tablet stacks the controls over "Live now". The page scrolls
  * natively. The scene mounts it, sets `model` and listens for `mc-online` (and the code field's `mc-field-focus`, which
  * passes through).
@@ -82,6 +83,17 @@ export class McOnlinePage extends LitElement {
       <div class="body scroller" tabindex="-1">
         <div class="content">
           <section class="panel controls">
+            ${
+              m.seat
+                ? html`<mc-online-seat
+                    .heading=${m.seat.heading}
+                    .detail=${m.seat.detail}
+                    .label=${m.seat.label}
+                    .target=${m.seat.target}
+                    ?disabled=${m.busy}
+                  ></mc-online-seat>`
+                : nothing
+            }
             <mc-online-name-row
               .label=${m.name.label}
               .changeLabel=${m.name.changeLabel}

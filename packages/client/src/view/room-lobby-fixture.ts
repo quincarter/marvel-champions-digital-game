@@ -6,6 +6,7 @@
 import type { CampaignHave } from "../live/campaign-resume.js";
 import {
   NO_ROOM,
+  NO_SEAT_MOVE,
   type RoomChatLine,
   type RoomDeckSummary,
   type RoomDevice,
@@ -46,7 +47,34 @@ export interface FixtureExtras {
   readonly resume?: "blocked" | "diverged" | "catching" | "newer" | "current" | "none";
   /** With `campaign`: the host is between scenarios and the heroes after the first are held up by an away player (`&between=1`). */
   readonly between?: boolean;
+  /**
+   * The player's seat on another device (#886, `&seatmove=`): `available` (the room can move it, nothing said), `elsewhere`
+   * (this device is offered it), `moved` (it moved, and can be taken back), `byCode` (it moved by code, no way back here),
+   * `problem` (a claim was refused: `claimed`) or `moving` (a claim is unanswered).
+   */
+  readonly seatMove?: FixtureSeatMove;
 }
+
+export type FixtureSeatMove = "available" | "elsewhere" | "moved" | "byCode" | "problem" | "moving";
+
+const SEAT_MOVE_STATES: Readonly<Record<FixtureSeatMove, Partial<RoomState["seatMove"]>>> = {
+  available: {},
+  elsewhere: { elsewhere: { seats: ["s1"], device: { platform: "windows", form: "desktop" } } },
+  moved: {
+    moved: { seats: ["s1"], device: { platform: "android", form: "phone" } },
+    elsewhere: { seats: ["s1"], device: { platform: "android", form: "phone" } },
+  },
+  byCode: { moved: { seats: ["s1"], device: { platform: "android", form: "phone" } } },
+  problem: {
+    problem: { what: "claim", reason: "claimed", seq: 1 },
+    elsewhere: { seats: ["s1"], device: { platform: "windows", form: "desktop" } },
+  },
+  moving: { claiming: true },
+};
+
+/** Whether `value` names a seat move state the fixture can show. */
+export const seatMoveOf = (value: string | null): FixtureSeatMove | undefined =>
+  value !== null && value in SEAT_MOVE_STATES ? (value as FixtureSeatMove) : undefined;
 
 /** What the preview shows when it is not told otherwise. */
 export const FIXTURE_TABLE_PLAN: TablePlan = {
@@ -308,6 +336,10 @@ export function roomLobbyFixture(
     hostActivity: extras.hostActivity ?? null,
     tablePlan: extras.tablePlan === undefined ? FIXTURE_TABLE_PLAN : extras.tablePlan,
     buildMatches: true,
+    // Only when asked for, so the other previews stay as they were: a room that can move a seat, and what the player is told.
+    seatMove: extras.seatMove
+      ? { ...NO_SEAT_MOVE, available: true, ...SEAT_MOVE_STATES[extras.seatMove] }
+      : NO_SEAT_MOVE,
   };
 }
 
