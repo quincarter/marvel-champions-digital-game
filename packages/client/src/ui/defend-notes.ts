@@ -32,8 +32,8 @@ export function drawDefendTag(
 }
 
 /**
- * The short form on one line, shrunk to the width when needed. `names` is one name per card (a card with two windows
- * once), so the count says cards.
+ * The short form on one line, or wrapped onto as many as `lines`, shrunk to the width when needed. `names` is one name per
+ * card (a card with two windows once), so the count says cards.
  */
 export function makeDefendWindowsShort(
   scene: Phaser.Scene,
@@ -42,20 +42,25 @@ export function makeDefendWindowsShort(
   width: number,
   names: readonly string[],
   size = 10,
+  lines = 1,
 ): Phaser.GameObjects.Text {
   // Body type, not the spaced capitals of a label: it is a sentence, and it has to fit the card.
   const style = textStyle({ ...typeRole.body, size }, surface.ink.hex, ink.secondary);
   const probe = scene.add.text(x, y, "", style);
+  if (lines > 1) probe.setWordWrapWidth(width);
   const line = defendWindowsShortLine(names, (words) => {
     probe.setText(words);
-    return probe.width <= width;
+    return probe.width <= width && probe.getWrappedText().length <= lines;
   });
   probe.setText(line);
-  fitText(probe, width, size);
+  if (lines === 1) fitText(probe, width, size);
   return probe;
 }
 
-/** `makeDefendWindowsShort`, for a caller that only needs the y below it. */
+/**
+ * `makeDefendWindowsShort`, for a caller that only needs the y below it. Given the card's `bottom`, on two lines where they
+ * fit, so a narrow card with room below still names the cards.
+ */
 export function drawDefendWindowsShort(
   scene: Phaser.Scene,
   x: number,
@@ -63,8 +68,10 @@ export function drawDefendWindowsShort(
   width: number,
   names: readonly string[],
   size = 10,
+  bottom = y,
 ): number {
-  return y + makeDefendWindowsShort(scene, x, y, width, names, size).height + 2;
+  const lines = Math.min(2, Math.max(1, Math.floor((bottom - y) / (size + 4))));
+  return y + makeDefendWindowsShort(scene, x, y, width, names, size, lines).height + 2;
 }
 
 /**
@@ -115,5 +122,5 @@ export function drawDefendReminders(
   }
   if (all) return at;
   for (const object of made) object.destroy();
-  return drawDefendWindowsShort(scene, x, y, width, names, size);
+  return drawDefendWindowsShort(scene, x, y, width, names, size, bottom);
 }
