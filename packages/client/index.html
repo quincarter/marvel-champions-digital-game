@@ -170,6 +170,8 @@
             boot.hidden = true;
             return;
           }
+          // Waiting on purpose, with a line that says so (`save-data/restore-wait.ts`): not a start that failed.
+          if (boot.holding) return;
           shown += 1000;
           if (shown < WAIT_MS) return;
           // Still downloading: wait while files keep arriving, up to SLOW_WAIT_MS on screen.

@@ -10,7 +10,7 @@
 import type { PackManifest } from "@mc/content";
 import { IdbPackStore, type InstalledPack, type PackStorage } from "./pack-store.js";
 import { LOAD_IDLE_MS, loadInWorker, spawnLoadWorker } from "./load-client.js";
-import type { PackLoadResult, RequiredPackContent } from "./pack-load.js";
+import type { PackLoadResult, PackWait, RequiredPackContent } from "./pack-load.js";
 import { setLoadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
 import { POOL_STARTER_DECKS } from "../content/pool.js";
@@ -23,6 +23,8 @@ export interface ActivePackStatus {
   readonly loaded: boolean;
   /** Why a pack was skipped; undefined when it loaded. */
   readonly reason?: string;
+  /** Set when a skipped pack is fine in itself and only waits for something else; absent when it is the pack's own fault. */
+  readonly waitsFor?: PackWait;
   /** Things worth telling the player about a pack that did load (a precon dropped because its id is a base game deck's). */
   readonly notes?: readonly string[];
 }
@@ -144,7 +146,7 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
   const cache = checkedFor(store, load);
   const keys = new Set<string>();
   const loaded = new Map<string, PackRuntime>();
-  const skipped = new Map<string, string>();
+  const skipped = new Map<string, Pick<ActivePackStatus, "reason" | "waitsFor">>();
   const notes = new Map<string, string[]>();
   const baseDeckIds = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
   const deckOwner = new Map<string, string>();
@@ -160,7 +162,7 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
       const needs = pack.manifest.requires?.packs ?? [];
       const absent = needs.filter((id) => !loaded.has(id));
       if (absent.length > 0) {
-        skipped.set(pack.id, `Needs ${absent.join(", ")} to be installed and working`);
+        skipped.set(pack.id, { reason: `Needs ${absent.join(", ")} to be installed and working`, waitsFor: "pack" });
         waiting.push(pack);
         continue;
       }
@@ -202,17 +204,17 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
         ? result.runtime.encounterSets?.find((set) => setOwner.has(set.id as string))
         : undefined;
       if (result.ok && clash) {
-        skipped.set(pack.id, `Deck ${clash.id as string} is already used by ${deckOwner.get(clash.id as string)}`);
+        skipped.set(pack.id, {
+          reason: `Deck ${clash.id as string} is already used by ${deckOwner.get(clash.id as string)}`,
+        });
       } else if (scenarioClash) {
-        skipped.set(
-          pack.id,
-          `Scenario ${scenarioClash.id as string} is already used by ${scenarioOwner.get(scenarioClash.id as string)}`,
-        );
+        skipped.set(pack.id, {
+          reason: `Scenario ${scenarioClash.id as string} is already used by ${scenarioOwner.get(scenarioClash.id as string)}`,
+        });
       } else if (setClash) {
-        skipped.set(
-          pack.id,
-          `Encounter set ${setClash.id as string} is already used by ${setOwner.get(setClash.id as string)}`,
-        );
+        skipped.set(pack.id, {
+          reason: `Encounter set ${setClash.id as string} is already used by ${setOwner.get(setClash.id as string)}`,
+        });
       } else if (result.ok) {
         // A base game precon id is never taken from a pack (base wins): the pack's deck of that id is dropped.
         const shadowing = result.runtime.decks.filter((deck) => baseDeckIds.has(deck.id as string));
@@ -232,7 +234,10 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
         skipped.delete(pack.id);
         progress = true;
       } else {
-        skipped.set(pack.id, result.reason);
+        skipped.set(pack.id, {
+          reason: result.reason,
+          ...(result.waitsFor ? { waitsFor: result.waitsFor } : {}),
+        });
       }
     }
     // Only a pack that was waiting on another is worth another pass; one that failed fails the same way again.
@@ -242,7 +247,7 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
     const base = { id: pack.id, version: pack.version, name: pack.manifest.name };
     return loaded.has(pack.id)
       ? { ...base, loaded: true, ...(notes.has(pack.id) ? { notes: notes.get(pack.id)! } : {}) }
-      : { ...base, loaded: false, reason: skipped.get(pack.id) ?? "Not loaded" };
+      : { ...base, loaded: false, ...(skipped.get(pack.id) ?? { reason: "Not loaded" }) };
   });
   if (mine !== generation) return result;
   // The newest load decides what is kept: a pack no longer installed (or since replaced) is forgotten.

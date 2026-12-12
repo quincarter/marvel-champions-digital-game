@@ -37,10 +37,11 @@
  */
 import { MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_RECORD_BYTES, type SyncOp } from "@mc/sync-worker/sync-protocol";
 import { SAVED_DATABASES } from "../save-data/databases.js";
+import { isSyncExcludedKey } from "../save-data/device-keys.js";
 import { batch, changes, createSpace, type SyncFailure, type SyncResult } from "./sync-api.js";
 import type { SyncCredentials } from "./sync-credentials.js";
 import { CLIENT_VERSION } from "../version.js";
-import { SYNC_EXCLUDED_KEYS, canonicalJson, hashValue } from "./sync-local.js";
+import { canonicalJson, hashValue } from "./sync-local.js";
 import { DEFAULT_MERGERS, mergerFor } from "./sync-merge.js";
 import { isNewerVersion } from "../engine/app-version.js";
 import { compareStamps, stampOf, type CampaignStamp, type StampSource } from "../campaign/campaign-stamp.js";
@@ -86,11 +87,6 @@ export interface SyncEngineDeps {
   readonly now?: () => number;
   /** The game's name for the prompt, from its meta record; the game id when this returns null or is absent. */
   readonly describeGame?: (meta: unknown) => string | null;
-  /**
-   * `mc-*` localStorage keys (with or without the `ls:` prefix) that stay on this device: never pushed, never applied,
-   * and their absence is never a delete. Defaults to `SYNC_EXCLUDED_KEYS`.
-   */
-  readonly excludedLocalKeys?: ReadonlySet<string>;
   /**
    * Whether this build holds the store a `db:` key names; a record from a newer build's store is neither applied nor
    * missed (its absence from the snapshot is not a delete). Defaults to the stores in `SAVED_DATABASES`.
@@ -557,10 +553,7 @@ class Run {
   // ---- which keys are ours ---------------------------------------------------------------------------------------
 
   #isSynced(key: string): boolean {
-    if (key.startsWith("ls:")) {
-      const excluded = this.#d.excludedLocalKeys ?? SYNC_EXCLUDED_KEYS;
-      return !(excluded && (excluded.has(key) || excluded.has(key.slice(3))));
-    }
+    if (key.startsWith("ls:")) return !isSyncExcludedKey(key.slice(3));
     const db = /^db:([^:]+):([^:]+):/.exec(key);
     if (db) {
       const knows = this.#d.knowsStore ?? ((database, store) => knowsSavedStore(database, store));
