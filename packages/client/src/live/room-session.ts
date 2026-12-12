@@ -210,6 +210,8 @@ export class RoomSession {
   /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
   #savedTokens: SeatTokens = {};
   #saving: Promise<unknown> = Promise.resolve();
+  /** Secrets this session let go of that another tab may be using: no save takes one out of the store, under any key. */
+  readonly #letGo = new Set<string>();
   #seatKey: string | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
@@ -1454,7 +1456,10 @@ export class RoomSession {
       // As they are by its turn: a token let go meanwhile is not put back over the one another tab has saved.
       const tokens = { ...this.#tokens };
       const savedAt = (this.#deps.now ?? Date.now)();
-      const save = this.#deps.seatStore.save({ roomId, tokens, savedAt }, this.#savedTokens);
+      const had = Object.fromEntries(
+        Object.entries(this.#savedTokens).filter(([key, token]) => key in tokens || !this.#letGo.has(token)),
+      );
+      const save = this.#deps.seatStore.save({ roomId, tokens, savedAt }, had);
       if (!(await this.#inTime(save.then(() => true)))) return false;
       this.#savedTokens = tokens;
       return true;
@@ -2002,14 +2007,9 @@ export class RoomSession {
    * seat with that very token and reads it from the same record on its next reload.
    */
   #leaveToken(seat: string): void {
+    const token = this.#tokens[seat];
+    if (token !== undefined) this.#letGo.add(token);
     delete this.#tokens[seat];
-    const leave = () => {
-      const { [seat]: _left, ...rest } = this.#savedTokens;
-      this.#savedTokens = rest;
-    };
-    // Now, so no save still to come takes it for one to delete; and again once a save under way has noted it as saved.
-    leave();
-    this.#saving = this.#saving.then(leave);
   }
 
   /**

@@ -826,6 +826,36 @@ describe("a tab that opened a seat with the secret another tab has too", () => {
     });
   });
 
+  it.each([true, false])(
+    "outlives saves still under way when the seat goes (the answer came: %s)",
+    async (answered) => {
+      const t = setup();
+      const socket = await t.join({}, "ABC234", null);
+      socket.welcome();
+      socket.lobby("phone");
+      t.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+      await settle();
+      const token = socket.of("seat-claim")[0]!["token"] as string;
+      const save = t.seatStore.save.bind(t.seatStore);
+      const going: (() => void)[] = [];
+      t.seatStore.save = (...args) => new Promise((resolve) => going.push(() => resolve(save(...args))));
+      // Won and lost again before the first save ends: another tab claimed with this same secret right after.
+      socket.say({ kind: "seat-token", seat: "s9", token: "y".repeat(43) });
+      await settle();
+      if (answered) socket.grant("s1");
+      socket.lobby("me");
+      socket.say({ kind: "seat-moved", seats: ["s1"] });
+      socket.lobby("tab2");
+      await settle();
+      for (let i = 0; i < 5; i++) {
+        for (const done of going.splice(0)) done();
+        await settle();
+      }
+      const kept = (await t.seatStore.load("room00000002"))!.tokens;
+      expect(Object.values(kept)).toContain(token);
+    },
+  );
+
   it("claims with the secret another tab's claim left behind", async () => {
     const t = setup();
     const token = "k".repeat(43);
