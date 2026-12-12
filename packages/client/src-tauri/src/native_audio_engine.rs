@@ -83,8 +83,9 @@ enum Flow {
 }
 
 /// Decodes `bytes` front to back, calling `block` with each run of interleaved samples, its rate and channel count.
-/// The decoder trims the silence an mp3 encoder pads a file with, so a looped track joins up without a gap. `block` is
-/// never called with no samples: PulseAudio refuses an empty write, and a packet can be padding from end to end.
+/// The silence an mp3 encoder pads a file with is trimmed only when the file says how much there is. Without that the
+/// decoder trims to a length it estimates from the first frames, which can cut off the end of the sound. `block` is never
+/// called with no samples: PulseAudio refuses an empty write, and a packet can be padding from end to end.
 fn decode_all(bytes: &Arc<[u8]>, mut block: impl FnMut(&[i16], u32, u8) -> Result<Flow, String>) -> Result<(), String> {
   let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.clone())), Default::default());
   let mut hint = Hint::new();
@@ -94,9 +95,10 @@ fn decode_all(bytes: &Arc<[u8]>, mut block: impl FnMut(&[i16], u32, u8) -> Resul
     .map_err(|e| format!("probe: {e}"))?;
   let track = format.default_track(TrackType::Audio).ok_or("no audio track")?;
   let id = track.id;
+  let options = AudioDecoderOptions::default().gapless(track.delay.is_some() || track.padding.is_some());
   let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or("no audio codec")?;
   let mut decoder = symphonia::default::get_codecs()
-    .make_audio_decoder(params, &AudioDecoderOptions::default())
+    .make_audio_decoder(params, &options)
     .map_err(|e| format!("codec: {e}"))?;
   let mut samples: Vec<i16> = Vec::new();
   loop {
@@ -321,6 +323,20 @@ mod tests {
     assert!(engine.load("x", vec![1, 2, 3, 4, 5, 6, 7, 8]).is_err());
     assert!(!engine.is_loaded("x"));
     assert!(engine.play(1, "x", 1.0, false, Kind::Music).is_err());
+  }
+
+  /// This file has 28 mp3 frames of 1152 samples and no tag giving its length, which the decoder estimates one short.
+  #[test]
+  fn a_file_with_no_length_tag_plays_to_its_end() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/audio/sfx/basic-attack.mp3");
+    let bytes: Arc<[u8]> = std::fs::read(path).expect("sfx file").into();
+    let mut frames = 0;
+    decode_all(&bytes, |samples, _, channels| {
+      frames += samples.len() / channels as usize;
+      Ok(Flow::Continue)
+    })
+    .expect("decodes");
+    assert_eq!(frames, 28 * 1152);
   }
 
   /// The audio server gone after the startup probe: the voice fails, and is still told as ended (after a pause) so the
