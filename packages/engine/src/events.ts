@@ -347,7 +347,8 @@ export type GameEvent =
       /**
        * Present only when the play's resource cost came in under the card's printed cost (#1424, the stats' "cheapest
        * plays"): the printed cost less the resources the cost took (`paid.count`, overpaid ones left out), so a card
-       * played for free carries its whole printed cost. Informational only: nothing in the engine reads it back.
+       * played for free carries its whole printed cost. As priced: a `playPaymentSettled` that follows carries what was
+       * saved in the end. Informational only: nothing in the engine reads it back.
        */
       readonly costReduced?: number;
     }
@@ -769,6 +770,12 @@ export type GameEvent =
       readonly instanceId: InstanceId;
       readonly paid: ResourcePool;
       readonly overpaid: ResourcePool;
+      /**
+       * What the play saved on its printed cost in the end (#1424), in place of `cardPlayed.costReduced`: a keyword's
+       * reduction can go, or come, with the sources that finally pay. 0: nothing saved. Absent only from a log written
+       * before the field existed. Informational only.
+       */
+      readonly costReduced?: number;
     }
   /**
    * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the

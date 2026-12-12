@@ -1301,5 +1301,65 @@ describe("game record: damage and thwart by card, and what plays saved (#1424)",
       expect(after.seats[0]!.playedFree ?? {}).toEqual({});
       expect(after.playSavings).toEqual({ [t.ally.instanceId]: { cardId: t.ally.cardId, saved: 1, free: false } });
     });
+
+    // A failed resource ability re-prices the play after its `cardPlayed` (`playPaymentSettled`).
+    const NONE = { physical: 0, mental: 0, energy: 0, wild: 0 };
+    const settled = (t: Awaited<ReturnType<typeof table>>, costReduced?: number): GameEvent => ({
+      type: "playPaymentSettled",
+      playerId: t.me,
+      instanceId: t.ally.instanceId,
+      paid: NONE,
+      overpaid: NONE,
+      ...(costReduced !== undefined ? { costReduced } : {}),
+    });
+    const statsAfter = (t: Awaited<ReturnType<typeof table>>, ...commands: readonly GameEvent[][]) => {
+      const record = commands.reduce((all, events) => recordEvents(all, events, t.state), emptyRecord());
+      const { costSaved, playedFree, cardsPlayed } = record.seats[0]!;
+      return { costSaved, playedFree: playedFree ?? {}, cardsPlayed };
+    };
+
+    test("a saving that goes as the payment settles, in a later command, is not counted", async () => {
+      const t = await table();
+      const cost = printed(t);
+      expect(statsAfter(t, [played(t, cost)], [settled(t, 0)])).toEqual({
+        costSaved: undefined,
+        playedFree: {},
+        cardsPlayed: 1,
+      });
+    });
+
+    test("the settled saving replaces the priced one: less, the same, or more", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const id = t.ally.cardId;
+      const one = { costSaved: { [id]: 1 }, playedFree: {}, cardsPlayed: 1 };
+      const free = { costSaved: { [id]: cost }, playedFree: { [id]: 1 }, cardsPlayed: 1 };
+      expect(statsAfter(t, [played(t, cost), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t, 1), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t), settled(t, 1)])).toEqual(one);
+      expect(statsAfter(t, [played(t, cost), settled(t, cost)])).toEqual(free);
+      expect(statsAfter(t, [played(t), settled(t, cost)])).toEqual(free);
+      // An engine from before the field: the priced saving stands.
+      expect(statsAfter(t, [played(t, cost), settled(t)])).toEqual(free);
+    });
+
+    test("only the play that settled changes; abandoned afterwards, its settled saving comes back off", async () => {
+      const t = await table();
+      const cost = printed(t);
+      const id = t.ally.cardId;
+      const first = [played(t, cost)];
+      const second = [played(t, cost), settled(t, 1)];
+      expect(statsAfter(t, first, second)).toEqual({
+        costSaved: { [id]: cost + 1 },
+        playedFree: { [id]: 1 },
+        cardsPlayed: 2,
+      });
+      const unpaid: GameEvent = { type: "playCostNotPaid", instanceId: t.ally.instanceId, playerId: t.me };
+      expect(statsAfter(t, first, second, [unpaid])).toEqual({
+        costSaved: { [id]: cost },
+        playedFree: { [id]: 1 },
+        cardsPlayed: 1,
+      });
+    });
   });
 });
