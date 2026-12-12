@@ -21,10 +21,10 @@ const SAMPLES = fileURLToPath(new URL("../../../content-packs", import.meta.url)
 const BOX = "sample-scenario";
 const HERO = "sample-hero";
 const SETTING = "hard-mode";
-const LINK = (id: string): string => `#mc-ui [data-scene="ModStore"] mc-pack-link[data-key="link:includes:${id}"]`;
-const WEB_LINK = `#mc-ui [data-scene="ModStore"] mc-pack-web-links mc-button`;
+const LINK = (id: string): string => `#mc-outlet [data-scene="ModStore"] mc-pack-link[data-key="link:includes:${id}"]`;
+const WEB_LINK = `#mc-outlet [data-scene="ModStore"] mc-pack-web-links mc-button`;
 const DISCORD = "https://discord.com/channels/1/2/3";
-const SHEET = `#mc-ui [data-scene="ModStore"] mc-mod-settings-sheet`;
+const SHEET = `#mc-outlet [data-scene="ModStore"] mc-mod-settings-sheet`;
 
 /** The sample scenario pack as a one-hero box set that also declares a toggle. */
 function boxWithSettings(): string {
@@ -105,7 +105,7 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
       async () => ((await findText(page, staged.packName[HERO]!, "ModStore")).length > 0 ? true : null),
       "the linked pack's page",
     );
-    await expect(page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-link`)).toHaveCount(0);
+    await expect(page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-link`)).toHaveCount(0);
 
     // Back goes to the box it came from, not the grid.
     await page.keyboard.press("Escape");
@@ -119,7 +119,7 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
       "the box set installs",
       120_000,
     );
-    const gear = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-gear`);
+    const gear = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-gear`);
     await expect(gear).toBeVisible({ timeout: 30_000 });
     await expect(gear).toHaveAttribute("aria-label", "Mod settings");
 
@@ -173,8 +173,8 @@ test("Back walks back through every linked page, then returns to the grid", asyn
     await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(LINK(BOX))).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-link`)).toHaveCount(0);
-    await expect(page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-tile[data-key="tile:${BOX}"]`)).toBeVisible({
+    await expect(page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-link`)).toHaveCount(0);
+    await expect(page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-tile[data-key="tile:${BOX}"]`)).toBeVisible({
       timeout: 10_000,
     });
     expect(errors).toEqual([]);
@@ -231,6 +231,8 @@ test("on a phone the page scrolls by a real swipe that starts on the description
   const errors = trackPageErrors(page);
   const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: join(SAMPLES, HERO) });
   try {
+    // The smallest phone: the page overflows there, so it is the one scroller.
+    await page.setViewportSize({ width: 375, height: 667 });
     await serveCatalog(page, staged);
     await installPageHelpers(page);
     await quietGuide(page);
@@ -242,7 +244,7 @@ test("on a phone the page scrolls by a real swipe that starts on the description
     await expect(link).toBeVisible({ timeout: 30_000 });
 
     // The buttons are never pushed off the screen by the rows above them.
-    const install = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-actions mc-button`).first();
+    const install = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-actions mc-button`).first();
     const viewport = page.viewportSize()!;
     const inView = async (): Promise<boolean> => {
       const box = (await install.boundingBox())!;
@@ -251,7 +253,7 @@ test("on a phone the page scrolls by a real swipe that starts on the description
     expect(await inView()).toBe(true);
 
     // A swipe that starts on the description moves the page.
-    const text = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-detail mc-pack-text`);
+    const text = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail mc-pack-text`);
     const before = await offsets(page);
     await swipeUp(page, await visibleMiddle(page, text), 150);
     const afterText = await offsets(page);
@@ -275,7 +277,7 @@ test("on a phone the page scrolls by a real swipe that starts on the description
       120_000,
     );
     await link.click();
-    const gallery = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-detail mc-pack-gallery`);
+    const gallery = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail mc-pack-gallery`);
     await expect(gallery).toBeVisible({ timeout: 30_000 });
     await settle(page);
     const first = await offsets(page);
