@@ -128,9 +128,9 @@ async function unlessStalled(
   wait();
   try {
     const fetchIt = packFetchFor();
-    const storing: PackStorage["install"] = async (...pack) => {
+    const storing: PackStorage["install"] = async (manifest, files, source) => {
       if (ended.signal.aborted) throw new InstallStalled();
-      return store.install(...pack);
+      return store.install(manifest, files, source, ended.signal);
     };
     await Promise.race([
       install({
