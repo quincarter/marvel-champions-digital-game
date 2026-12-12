@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { hostedAQuarter, staleHostRowIds } from "../engine/room-play.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import { NO_ROOM, type RoomSeat, type RoomState } from "./room-state.js";
+import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "./room-state.js";
 import {
   mergeRoomPlay,
   progressOf,
@@ -61,6 +61,31 @@ function run(states: readonly RoomState[], chats: readonly number[] = []) {
   });
   return { tracker, finished };
 }
+
+describe("a short reconnect (#886)", () => {
+  test.each(["guest", "host"] as const)(
+    "takes nobody over and makes the player no friend of their own (%s)",
+    (role) => {
+      // After the welcome the seat is still under the last connection's id, which is gone; then the lobby shows it here.
+      const gap = room({
+        role,
+        me: { id: "me2", name: "Me" },
+        seats: [
+          seat("s1", "p1", { holder: "me", holderName: "Me", holderConnected: false, away: true }),
+          friendSeat("s2", "p2", "Ava"),
+        ],
+        seatMove: { ...NO_SEAT_MOVE, settling: ["s1"] },
+      });
+      const back = room({
+        role,
+        me: { id: "me2", name: "Me" },
+        seats: [seat("s1", "p1", { holder: "me2", holderName: "Me", mine: true }), friendSeat("s2", "p2", "Ava")],
+      });
+      const { finished } = run([room({ role }), gap, back, { ...back, gameOver: true }]);
+      expect(finished).toMatchObject({ mySeats: ["p1"], friends: ["Ava"], tookOver: [] });
+    },
+  );
+});
 
 describe("room play tracker across a host hand-over", () => {
   const begun = () => trackRoomState(null, room({ role: "host" })).tracker;

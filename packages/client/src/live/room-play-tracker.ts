@@ -10,7 +10,7 @@
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
 import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
-import type { RoomSeat, RoomState } from "./room-state.js";
+import { holdsSeat, type RoomSeat, type RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
 interface SeatSeen {
@@ -93,7 +93,7 @@ const runsGame = (state: RoomState): boolean =>
 
 /** Does this device act for the seat's player (it holds it, or it runs the game and has taken it over)? */
 const isMine = (state: RoomState, seat: RoomSeat): boolean =>
-  seat.player !== null && (seat.mine || (runsGame(state) && seat.takenOver));
+  seat.player !== null && (holdsSeat(state, seat) || (runsGame(state) && seat.takenOver));
 
 /**
  * The game's identity: room, table and the table's persisted admission id (`gid`), which a lobby change (a seat
@@ -243,7 +243,8 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
       taken.push(player);
       tookOver.push({ player: player as PlayerId, reason: "away" });
     }
-    const theirs = seat.holder !== null && seat.holder !== meId && !away.includes(seat.id);
+    // (Under the id of this device's last connection, until the lobby after a reconnect: that is the player too.)
+    const theirs = seat.holder !== null && seat.holder !== meId && !holdsSeat(state, seat) && !away.includes(seat.id);
     if (theirs && seat.holderName && !friends.includes(seat.holderName)) {
       friends.push(seat.holderName);
     }

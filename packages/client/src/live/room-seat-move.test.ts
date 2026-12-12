@@ -1057,6 +1057,9 @@ describe("a device that was off the air when its seat went", () => {
   it("is not in its seat while the room could not store that it is back, until a connection that is", async () => {
     const { t, second } = await seated();
     expect(t.last().settling).toEqual(["s1"]);
+    // Someone else's change can come first, and says nothing of it.
+    second.lobby("me");
+    expect(t.last().settling).toEqual(["s1"]);
     second.say({ kind: "refused", reason: "not-saved" });
     second.lobby("me");
     expect(t.last()).toMatchObject({ settling: [], lost: null });

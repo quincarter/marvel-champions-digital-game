@@ -299,8 +299,9 @@ export class SeatMover {
   takeRefusal(message: ServerMessage): boolean {
     if (message.ch !== "room" || message.kind !== "refused") return false;
     if (message.rid === undefined) {
-      // The answer to the hello's own tokens, before the lobby that shows the seats as they were.
-      if (message.reason === "not-saved" && this.#fresh) this.#notBack = true;
+      // The answer to the hello's own tokens; someone else's lobby change may have come before it. (Any other change that
+      // was not saved finds this device in its seats, or with none to come back to, where it says nothing.)
+      if (message.reason === "not-saved") this.#notBack = true;
       return false;
     }
     if (message.rid === this.#claimRid) {
