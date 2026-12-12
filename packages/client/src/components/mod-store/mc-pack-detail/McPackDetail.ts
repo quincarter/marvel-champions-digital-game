@@ -21,7 +21,9 @@ import type { McPackGallery } from "../mc-pack-gallery/McPackGallery.js";
  * One pack's page, composed of its parts: the pictures that lead it, the title block, the scrolling text, a gallery of the
  * pack's cards, the status line and the buttons its state offers. The parts sit in a flex column; on a wide screen the text
  * sits beside the pictures under the title, on a phone (or for a pack with no pictures) under the header, sharing the
- * height with the gallery by 34:66. A pack that requires or includes other packs lists them (small tiles) under the
+ * height with the gallery by 34:66. Everything above the status line sits in one native scroller (`.scroll`), so where the
+ * parts do not fit (a phone, a box set that lists a dozen packs) the page scrolls and the status line and the buttons stay
+ * in view. A pack that requires or includes other packs lists them (small tiles) under the
  * text. The gallery takes the rest, never over the buttons. The buttons row ends with the settings gear when the pack has
  * settings.
  *
@@ -60,7 +62,8 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   get scrollers(): readonly HTMLElement[] {
     const gallery = this.renderRoot.querySelector<McPackGallery>("mc-pack-gallery")?.scroller ?? null;
     const text = this.renderRoot.querySelector<McPackText>("mc-pack-text")?.scroller ?? null;
-    return [gallery, text].filter((one): one is HTMLElement => one !== null);
+    const page = this.renderRoot.querySelector<HTMLElement>(".scroll");
+    return [gallery, text, page].filter((one): one is HTMLElement => one !== null);
   }
 
   protected override willUpdate(): void {
@@ -82,26 +85,28 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     ></mc-pack-text>`;
     const beside = this.size === "wide" && !this.square;
     return html`<div class="page">
-      <div class="head">
-        <mc-pack-faces .pictures=${pack.pictures}></mc-pack-faces>
-        <div class="side">
-          <mc-pack-title .size=${this.size} .pack=${pack.title}></mc-pack-title>
-          ${beside ? text : nothing}
+      <div class="scroll" data-key="list:page">
+        <div class="head">
+          <mc-pack-faces .pictures=${pack.pictures}></mc-pack-faces>
+          <div class="side">
+            <mc-pack-title .size=${this.size} .pack=${pack.title}></mc-pack-title>
+            ${beside ? text : nothing}
+          </div>
         </div>
+        ${beside ? nothing : text} ${pack.links ? html`<mc-pack-links .links=${pack.links}></mc-pack-links>` : nothing}
+        ${pack.webLinks ? html`<mc-pack-web-links .links=${pack.webLinks}></mc-pack-web-links>` : nothing}
+        ${
+          pack.gallery
+            ? html`<mc-pack-gallery
+                .size=${this.size}
+                .heading=${pack.gallery.heading}
+                .listId=${pack.gallery.listId}
+                .scrollMemory=${this.scrollMemory}
+                .sections=${pack.gallery.sections}
+              ></mc-pack-gallery>`
+            : nothing
+        }
       </div>
-      ${beside ? nothing : text} ${pack.links ? html`<mc-pack-links .links=${pack.links}></mc-pack-links>` : nothing}
-      ${pack.webLinks ? html`<mc-pack-web-links .links=${pack.webLinks}></mc-pack-web-links>` : nothing}
-      ${
-        pack.gallery
-          ? html`<mc-pack-gallery
-              .size=${this.size}
-              .heading=${pack.gallery.heading}
-              .listId=${pack.gallery.listId}
-              .scrollMemory=${this.scrollMemory}
-              .sections=${pack.gallery.sections}
-            ></mc-pack-gallery>`
-          : nothing
-      }
       <mc-pack-status .status=${pack.status}></mc-pack-status>
       <mc-pack-actions .size=${this.size} .actions=${pack.actions} .gear=${pack.gear}></mc-pack-actions>
     </div>`;

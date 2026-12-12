@@ -67,14 +67,14 @@ describe("mc-pack-detail", () => {
   it("puts the text beside the pictures, under the title, on a wide screen", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack(), size: "wide" });
     expect(el.shadowRoot!.querySelector(".side mc-pack-text")).not.toBeNull();
-    expect(el.shadowRoot!.querySelector(".page > mc-pack-text")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).toBeNull();
     el.remove();
   });
 
   it("puts the text under the header on a phone", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack(), size: "phone" });
     expect(el.shadowRoot!.querySelector(".side mc-pack-text")).toBeNull();
-    expect(el.shadowRoot!.querySelector(".page > mc-pack-text")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).not.toBeNull();
     el.remove();
   });
 
@@ -89,11 +89,11 @@ describe("mc-pack-detail", () => {
     expect(el.hasAttribute("gallery")).toBe(false);
     expect(el.shadowRoot!.querySelector("mc-pack-gallery")).toBeNull();
     // A square pack's text goes under its header on any width.
-    expect(el.shadowRoot!.querySelector(".page > mc-pack-text")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).not.toBeNull();
     el.remove();
   });
 
-  it("offers the scrollers the pad's stick moves: the gallery first, then the text", async () => {
+  it("offers the scrollers the pad's stick moves: the gallery first, then the text, then the page", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack() });
     await Promise.all(
       [
@@ -102,7 +102,7 @@ describe("mc-pack-detail", () => {
         ),
       ].map((child) => child.updateComplete),
     );
-    expect(el.scrollers.map((s) => s.getAttribute("data-key"))).toEqual(["list:gallery", "list:text"]);
+    expect(el.scrollers.map((s) => s.getAttribute("data-key"))).toEqual(["list:gallery", "list:text", "list:page"]);
     el.remove();
   });
 });

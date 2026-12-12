@@ -182,3 +182,52 @@ test("Back walks back through every linked page, then returns to the grid", asyn
     staged.dispose();
   }
 });
+
+test("on a phone the box's page scrolls by touch, Install stays in view, and a swipe over a linked pack opens nothing", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "phone", "the phone layout is checked on the phone run");
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: join(SAMPLES, HERO) });
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?unlock=all&screen=mod-store&pack=${BOX}`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+    const link = page.locator(LINK(HERO));
+    await expect(link).toBeVisible({ timeout: 30_000 });
+
+    // The buttons are never pushed off the screen by the rows above them.
+    const install = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-actions mc-button`).first();
+    await expect(install).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const inView = async (): Promise<boolean> => {
+      const box = (await install.boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= viewport.height;
+    };
+    expect(await inView()).toBe(true);
+
+    // A real touch swipe that starts and lifts over the linked pack scrolls the page and presses nothing.
+    const at = (await link.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const x = at.x + at.width / 2;
+    let y = at.y + at.height - 4;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let step = 0; step < 6; step++) {
+      y -= 3;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settle(page);
+    await expect(link).toBeVisible();
+    expect(await inView()).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+  }
+});

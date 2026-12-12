@@ -7,6 +7,7 @@ export const McPackLinkStyles = css`
     gap: 6px;
     min-width: 0;
     min-height: 44px;
+    box-sizing: border-box;
     padding: 2px 8px 2px 2px;
     background: var(--mc-fill-paper);
     outline: 2px solid var(--mc-line-ink);
@@ -24,11 +25,16 @@ export const McPackLinkStyles = css`
     position: absolute;
     inset: 0;
   }
+  /* The name wraps onto up to three lines (a fourth is cut) rather than losing its tail on a single one. */
   .name {
     min-width: 0;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    line-height: 1.2;
     font-weight: 800;
     font-size: var(--mc-small-11, 11px);
     letter-spacing: 0.6px;

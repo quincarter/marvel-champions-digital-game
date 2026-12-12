@@ -8,7 +8,8 @@ import type { McPackLinksProps, PackLinksModel } from "./mc-pack-links.types.js"
 /**
  * # Pack links
  * The packs the open pack needs and brings along, in labelled groups ("Requires", "Includes"): a small tile for each
- * (`mc-pack-link`) that opens that pack's page, wrapping onto more rows where the screen is narrow. A pack the catalog does not
+ * (`mc-pack-link`) that opens that pack's page, in a grid that fills the width. The label has its own column (above the
+ * tiles where the element is narrow) so every row of tiles starts at the same edge. A pack the catalog does not
  * list shows its id and is not pressable. Renders nothing for a pack that links to none.
  *
  * @element mc-pack-links
@@ -39,11 +40,13 @@ export class McPackLinks extends ModStoreElement implements McPackLinksProps {
       (group) =>
         html`<div class="group" role="group" aria-label=${group.label}>
           <span class="label">${group.label}</span>
-          ${group.links.map((link) =>
-            link.openable
-              ? html`<mc-pack-link .link=${link}></mc-pack-link>`
-              : html`<span class="plain">${link.name}</span>`,
-          )}
+          <div class="tiles">
+            ${group.links.map((link) =>
+              link.openable
+                ? html`<mc-pack-link .link=${link}></mc-pack-link>`
+                : html`<span class="plain">${link.name}</span>`,
+            )}
+          </div>
         </div>`,
     );
   }

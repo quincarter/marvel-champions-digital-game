@@ -30,6 +30,18 @@ export const McPackDetailStyles = css`
   :host([square][size="phone"]) .page {
     --mc-face-h: 72px;
   }
+  /* Everything above the status line: one native scroller, so what does not fit scrolls and the buttons stay in view. */
+  .scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
   .head {
     flex: none;
     display: grid;
@@ -53,12 +65,12 @@ export const McPackDetailStyles = css`
     contain: size;
   }
   /* Under the head (a phone, or a pack with no pictures): the text and the gallery share the rest 34:66. */
-  .page > mc-pack-text {
+  .scroll > mc-pack-text {
     flex: 1 1 0;
     min-height: 84px;
     contain: size;
   }
-  :host([gallery]) .page > mc-pack-text {
+  :host([gallery]) .scroll > mc-pack-text {
     flex: 34 1 0;
   }
   mc-pack-gallery {

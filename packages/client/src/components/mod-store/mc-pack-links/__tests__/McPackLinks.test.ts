@@ -35,6 +35,16 @@ describe("mc-pack-links", () => {
     el.remove();
   });
 
+  it("keeps the label in its own element, apart from the tiles' grid", async () => {
+    const el = await mount<McPackLinks>("mc-pack-links", { links });
+    for (const group of el.shadowRoot!.querySelectorAll(".group")) {
+      expect(group.querySelector(":scope > .label")).not.toBeNull();
+      expect(group.querySelector(":scope > .tiles")).not.toBeNull();
+      expect(group.querySelector(".tiles .label")).toBeNull();
+    }
+    el.remove();
+  });
+
   it("draws nothing without a group", async () => {
     const el = await mount<McPackLinks>("mc-pack-links", { links: { groups: [] } });
     expect(el.shadowRoot!.querySelector(".group")).toBeNull();
