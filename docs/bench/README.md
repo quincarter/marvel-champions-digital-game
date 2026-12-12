@@ -17,6 +17,15 @@ Options: `--profile desktop|phone`, `--screens title,decks,deck-builder,seats,pa
 `--steps <n>` (default 40), `--loopsleep on|off|none` (default on), `--repeat <n>`, `--out <json>`, `--port <n>`
 (default 5196), `--no-build`, `--no-lock`, `--headed`.
 
+The Phaser table has its own screens, run only when named: `board` (an ordinary turn), `board-crowded` and
+`board-drones` (many cards in play). Run them before and after a Phaser upgrade or a change to how the table draws, once
+as the game runs and once with `--redraw always`, which draws every frame and so shows what one full frame costs:
+
+```sh
+node scripts/bench-panels.mjs --screens board,board-crowded,board-drones --idle 20 --repeat 3
+node scripts/bench-panels.mjs --screens board,board-crowded,board-drones --idle 20 --repeat 3 --redraw always --no-build
+```
+
 What the script does for you:
 
 - **Its own build.** `vite build --mode e2e --outDir dist-bench`: the production bundle with the `?screen=` jumps and
@@ -65,6 +74,7 @@ per-step latency, and `sceneUnchanged` shows the run never navigated away.
 | `longTasks`, `longTaskMs`                     | `PerformanceObserver` `longtask` entries (over 50 ms) in the phase, and their total duration.                                                                                                                                                                                                                                                                            |
 | `cpuPctOfOneCore`, `processChurn`, `cpuValid` | CPU time of each process type (`renderer`, `GPU`, `browser`, ...) over the phase, from `SystemInfo.getProcessInfo`, differenced per process id (100 = one core). A process that started or ended inside the window is counted in `processChurn` and not summed; churn in the renderer or GPU, or a negative delta, sets `cpuValid` false and the table prints `invalid`. |
 | `jsHeapUsedMB`, `jsHeapTotalMB`, `domNodes`   | End-of-phase JS heap and DOM node count.                                                                                                                                                                                                                                                                                                                                 |
+| `frames`                                      | The frames Phaser drew in the phase: JavaScript time per draw (`drawMsP50/P95`), GPU time per draw where the browser offers timer queries (`gpuMsP50/P95`, over `gpuTimed` frames), WebGL draw calls per frame, and texture uploads in all.                                                                                                                              |
 | `sceneActiveMs`, `readyMs`                    | Navigation to the scene being active, and to it being ready: active, with at least one enabled published control (`__mcFocusRoutes`) that has a size, and the same control list on two reads 150 ms apart.                                                                                                                                                               |
 | `switch`                                      | A real press on Title's Decks control to Decks being active (`sceneActiveMs`) and ready (`readyMs`), in one page with no reload. `ok: false` with an `error` if it could not be measured, and the script then exits non-zero.                                                                                                                                            |
 

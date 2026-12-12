@@ -16,7 +16,9 @@
  *
  * Options:
  *   --profile desktop|phone  desktop: Chromium 1920x1080 on the GPU. phone: 412x924 touch, 4x CPU throttling (default desktop)
- *   --screens <list>         Comma list of title,decks,deck-builder,seats,pause (default all)
+ *   --screens <list>         Comma list of title,decks,deck-builder,seats,pause (default these), board, board-crowded,
+ *                            board-drones (the Phaser table itself, only when named)
+ *   --redraw always          Draw every frame, changed or not (`?redraw=always`), to compare what a full frame costs
  *   --idle <seconds>         Idle time per screen (default 60)
  *   --steps <n>              Scroll/hover/tap steps in the active phase (default 40; the work is fixed, the time is not)
  *   --loopsleep on|off|none  Adds `loopsleep=on|off` to every URL (the e2e build keeps the Phaser loop awake unless it is
@@ -42,6 +44,13 @@ const SCREENS = {
   seats: { query: "screen=seats&unlock=all", scene: "Seats", toggle: "hero-chip:aspect:aggression" },
   pause: { query: "screen=pause&unlock=all", scene: "PauseOverlay", toggle: "keyword:exhausted" },
 };
+/** The table, drawn by Phaser itself: what a Phaser upgrade or a change to how the table draws can slow down. */
+const TABLE_SCREENS = {
+  board: { query: "screen=board&fixture=tips&unlock=all", scene: "Board", toggle: null },
+  "board-crowded": { query: "screen=board&fixture=crowded&unlock=all", scene: "Board", toggle: null },
+  "board-drones": { query: "screen=board&fixture=drones&unlock=all", scene: "Board", toggle: null },
+};
+const ALL_SCREENS = { ...SCREENS, ...TABLE_SCREENS };
 const PROFILES = {
   desktop: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, touch: false, cpuThrottle: 1 },
   phone: { viewport: { width: 412, height: 924 }, deviceScaleFactor: 2.625, touch: true, cpuThrottle: 4 },
@@ -56,6 +65,7 @@ function parse(argv) {
     idle: 60,
     steps: 40,
     loopsleep: "on",
+    redraw: "changed",
     repeat: 1,
     port: 5196,
     build: true,
@@ -76,6 +86,7 @@ function parse(argv) {
       else if (a === "--idle") o.idle = Number(v);
       else if (a === "--steps") o.steps = Number(v);
       else if (a === "--loopsleep") o.loopsleep = v;
+      else if (a === "--redraw") o.redraw = v;
       else if (a === "--repeat") o.repeat = Number(v);
       else if (a === "--out") o.out = v;
       else if (a === "--port") o.port = Number(v);
@@ -84,8 +95,9 @@ function parse(argv) {
   }
   if (!PROFILES[o.profile]) throw new Error("--profile must be desktop or phone");
   if (!["on", "off", "none"].includes(o.loopsleep)) throw new Error("--loopsleep must be on, off or none");
+  if (!["changed", "always"].includes(o.redraw)) throw new Error("--redraw must be changed or always");
   for (const s of o.screens) {
-    if (!SCREENS[s]) throw new Error(`Unknown screen ${s} (${Object.keys(SCREENS).join(", ")})`);
+    if (!ALL_SCREENS[s]) throw new Error(`Unknown screen ${s} (${Object.keys(ALL_SCREENS).join(", ")})`);
   }
   o.out ??= `artifacts/bench/${o.profile}-${new Date().toISOString().slice(0, 10)}.json`;
   return o;
@@ -181,7 +193,66 @@ const stopServer = (child) => {
  */
 const INIT = () => {
   const w = window;
-  w.__bench = { raf: 0, steps: 0, draws: 0, longTasks: 0, longTaskMs: 0, hooked: false };
+  w.__bench = { raf: 0, steps: 0, draws: 0, longTasks: 0, longTaskMs: 0, hooked: false, frames: [], gpu: [] };
+  let drawStart = 0;
+  let glCalls = 0;
+  let uploads = 0;
+  /** Counts the draw calls and texture uploads of each drawn frame, and times it on the GPU where the browser can. */
+  const watchGl = (gl) => {
+    for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+      const own = gl[name];
+      if (!own) continue;
+      gl[name] = function (...args) {
+        glCalls += 1;
+        return own.apply(this, args);
+      };
+    }
+    for (const name of ["texImage2D", "texSubImage2D"]) {
+      const own = gl[name];
+      gl[name] = function (...args) {
+        uploads += 1;
+        return own.apply(this, args);
+      };
+    }
+    const two = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    const one = two ? null : gl.getExtension("EXT_disjoint_timer_query");
+    if (!two && !one) return null;
+    const ext = two ?? one;
+    const api = two
+      ? {
+          create: () => gl.createQuery(),
+          begin: (q) => gl.beginQuery(ext.TIME_ELAPSED_EXT, q),
+          end: () => gl.endQuery(ext.TIME_ELAPSED_EXT),
+          ready: (q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
+          result: (q) => gl.getQueryParameter(q, gl.QUERY_RESULT),
+          free: (q) => gl.deleteQuery(q),
+        }
+      : {
+          create: () => ext.createQueryEXT(),
+          begin: (q) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
+          end: () => ext.endQueryEXT(ext.TIME_ELAPSED_EXT),
+          ready: (q) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
+          result: (q) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
+          free: (q) => ext.deleteQueryEXT(q),
+        };
+    const pending = [];
+    return {
+      begin() {
+        const q = api.create();
+        pending.push(q);
+        api.begin(q);
+      },
+      end: () => api.end(),
+      poll() {
+        const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+        while (pending.length && api.ready(pending[0])) {
+          const q = pending.shift();
+          if (!disjoint) w.__bench.gpu.push(api.result(q) / 1e6);
+          api.free(q);
+        }
+      },
+    };
+  };
   const raf = w.requestAnimationFrame.bind(w);
   w.requestAnimationFrame = (cb) =>
     raf((t) => {
@@ -204,14 +275,33 @@ const INIT = () => {
     g.events.on("step", () => {
       w.__bench.steps += 1;
     });
+    let timer = null;
+    let watched = null;
+    g.events.on("prerender", () => {
+      const gl = g.renderer?.gl;
+      if (gl && gl !== watched) {
+        watched = gl;
+        timer = watchGl(gl);
+      }
+      glCalls = 0;
+      uploads = 0;
+      timer?.poll();
+      timer?.begin();
+      drawStart = performance.now();
+    });
     g.events.on("postrender", () => {
+      const ms = performance.now() - drawStart;
+      timer?.end();
       w.__bench.draws += 1;
+      w.__bench.frames.push([ms, glCalls, uploads]);
     });
     w.__bench.hooked = true;
     clearInterval(hook);
   }, 1);
   w.__benchReset = () => {
     for (const k of ["raf", "steps", "draws", "longTasks", "longTaskMs"]) w.__bench[k] = 0;
+    w.__bench.frames = [];
+    w.__bench.gpu = [];
   };
   /** The screen's published controls, usable by a player: the scene is active and its stop list is non-empty. */
   w.__benchStops = (scene) => {
@@ -283,8 +373,20 @@ async function sample(page, cdp, browserCdp, work) {
   const b = await page.evaluate(() => ({ ...window.__bench }));
   const cpu = cpuBetween(p0, p1, wall);
   const d = (k) => (m1[k] ?? 0) - (m0[k] ?? 0);
+  const column = (i) => b.frames.map((f) => f[i]);
+  const q = (xs, at) => (xs.length ? round(quantile(xs, at)) : null);
   return {
     seconds: round(wall),
+    frames: {
+      drawn: b.frames.length,
+      drawMsP50: q(column(0), 0.5),
+      drawMsP95: q(column(0), 0.95),
+      gpuTimed: b.gpu.length,
+      gpuMsP50: q(b.gpu, 0.5),
+      gpuMsP95: q(b.gpu, 0.95),
+      glDrawCallsP50: q(column(1), 0.5),
+      textureUploads: column(2).reduce((sum, n) => sum + n, 0),
+    },
     globalRafCallbacksPerSec: round(b.raf / wall),
     phaserLoopTicksPerSec: b.hooked ? round(b.steps / wall) : null,
     phaserDrawsPerSec: b.hooked ? round(b.draws / wall) : null,
@@ -386,7 +488,11 @@ const quietGuide = () => {
   }
 };
 const urlOf = (o, query) => {
-  const parts = [query, o.loopsleep === "none" ? "" : `loopsleep=${o.loopsleep}`].filter(Boolean);
+  const parts = [
+    query,
+    o.loopsleep === "none" ? "" : `loopsleep=${o.loopsleep}`,
+    o.redraw === "always" ? "redraw=always" : "",
+  ].filter(Boolean);
   return `http://localhost:${o.port}/${parts.length ? `?${parts.join("&")}` : ""}`;
 };
 
@@ -426,7 +532,7 @@ async function waitReady(page, scene, timeout = 60000) {
 }
 
 async function benchScreen(name, o, profile) {
-  const screen = SCREENS[name];
+  const screen = ALL_SCREENS[name];
   const { browser, page, cdp, browserCdp } = await openSession(o, profile);
   try {
     const t0 = Date.now();
@@ -495,6 +601,9 @@ function table(report) {
     "active GPU CPU %",
     "long tasks (active)",
     "step ms p50/p95",
+    "active draw ms p50/p95",
+    "active GPU ms p50/p95",
+    "GL draws/frame",
     "JS heap MB",
     "ready ms",
   ];
@@ -514,6 +623,9 @@ function table(report) {
       c(r.active, "GPU"),
       `${r.active.longTasks} (${r.active.longTaskMs} ms)`,
       `${r.active.stepMsP50}/${r.active.stepMsP95}`,
+      `${r.active.frames.drawMsP50}/${r.active.frames.drawMsP95}`,
+      `${r.active.frames.gpuMsP50}/${r.active.frames.gpuMsP95}`,
+      r.active.frames.glDrawCallsP50,
       r.idle.jsHeapUsedMB,
       r.readyMs,
     ];
@@ -565,6 +677,7 @@ async function main() {
         steps: o.steps,
         repeat: o.repeat,
         loopsleepRequested: o.loopsleep,
+        redraw: o.redraw,
         headed: o.headed,
       },
       loopSleepObserved: observed.length === 1 ? observed[0] : observed,
