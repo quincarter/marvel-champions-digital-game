@@ -1054,6 +1054,20 @@ describe("a device that was off the air when its seat went", () => {
     return { t, second };
   };
 
+  it("is not in its seat while the room could not store that it is back, until a connection that is", async () => {
+    const { t, second } = await seated();
+    expect(t.last().settling).toEqual(["s1"]);
+    second.say({ kind: "refused", reason: "not-saved" });
+    second.lobby("me");
+    expect(t.last()).toMatchObject({ settling: [], lost: null });
+    second.drop();
+    const third = await t.reconnect();
+    third.welcome(CAPS, "me3");
+    expect(t.last().settling).toEqual(["s1"]);
+    third.lobby("me3");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
+  });
+
   it("learns it from the lobby", async () => {
     const { t, second } = await seated();
     expect(t.last().lost).toBeNull();

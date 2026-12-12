@@ -77,6 +77,8 @@ export class SeatMover {
   /** The last seats this device had, and the ids it has gone by since, until it is known what became of them. */
   #had: { readonly seats: readonly string[]; readonly as: Set<string | null> } | null = null;
   #lost: readonly string[] | null = null;
+  /** The room could not store that this connection is back in its seats: they stay the last one's until the next. */
+  #notBack = false;
   /** The wanted claim's secret, once it is safely kept; and whether it is being kept now. */
   #token: string | null = null;
   #keeping = false;
@@ -93,7 +95,7 @@ export class SeatMover {
 
   state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
-    const settling = held ? [] : (this.#had?.seats ?? []);
+    const settling = held || this.#notBack ? [] : (this.#had?.seats ?? []);
     const code = this.#code && this.#code.until > this.#d.now() && (held || settling.length > 0) ? this.#code : null;
     return {
       available: this.#available,
@@ -214,6 +216,7 @@ export class SeatMover {
         this.#told = false;
         this.#claimRid = null;
         this.#fresh = true;
+        this.#notBack = false;
         this.#codeRid = null;
         this.#had?.as.add(room.me);
         break;
@@ -294,7 +297,12 @@ export class SeatMover {
 
   /** A refusal of this mover's own request: kept here, not in the lobby's refusal line. */
   takeRefusal(message: ServerMessage): boolean {
-    if (message.ch !== "room" || message.kind !== "refused" || message.rid === undefined) return false;
+    if (message.ch !== "room" || message.kind !== "refused") return false;
+    if (message.rid === undefined) {
+      // The answer to the hello's own tokens, before the lobby that shows the seats as they were.
+      if (message.reason === "not-saved" && this.#fresh) this.#notBack = true;
+      return false;
+    }
     if (message.rid === this.#claimRid) {
       this.#fail({ what: "claim", reason: message.reason });
       return true;

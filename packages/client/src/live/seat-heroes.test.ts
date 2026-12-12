@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { RoomSeat } from "./room-state.js";
+import { NO_SEAT_MOVE, type RoomSeat } from "./room-state.js";
 import { heroesOfSeats, sameHeroes } from "./seat-heroes.js";
 import { seatFeedMessage } from "./seat-protocol.js";
 
@@ -16,8 +16,14 @@ describe("heroesOfSeats", () => {
       seat("s5", { mine: true, player: null }),
       seat("s6", { mine: true, player: "p6" }),
     ];
-    expect(heroesOfSeats({ seats })).toEqual(["p1", "p6"]);
-    expect(heroesOfSeats({ seats: [] })).toEqual([]);
+    expect(heroesOfSeats({ seats, seatMove: NO_SEAT_MOVE })).toEqual(["p1", "p6"]);
+    expect(heroesOfSeats({ seats: [], seatMove: NO_SEAT_MOVE })).toEqual([]);
+  });
+
+  test("keeps a seat a reconnect has not shown yet, unless the host plays it (#886)", () => {
+    const seatMove = { ...NO_SEAT_MOVE, settling: ["s1", "s2"] };
+    const seats = [seat("s1", { player: "p1" }), seat("s2", { player: "p2", takenOver: true })];
+    expect(heroesOfSeats({ seats, seatMove })).toEqual(["p1"]);
   });
 
   test("sameHeroes compares in order", () => {

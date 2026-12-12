@@ -241,9 +241,19 @@ test("a host whose own hero moves during the mulligan is told, and takes it back
 
     await clickStop(host.page, "claim", "SeatMoveOverlay");
     await expect(sheet(host.page)).toHaveCount(0, { timeout: 30000 });
-    await clickText(host.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
+    await waitFor(async () => ((await keepShown()) ? true : null), "the mulligan back with the host", 45000);
+
+    // Moved again, and answered on the other device with the host's notice unread: it is still there on the board.
+    await expect(sheet(pc.page)).toContainText("Take it back", { timeout: 30000 });
+    await clickStop(pc.page, "claim", "SeatMoveOverlay");
+    await expect(sheet(host.page)).toContainText("Take it back", { timeout: 30000 });
+    await clickText(pc.page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 45000 });
     await clickText(phone.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
     await waitForScene(host.page, "Board", 60000);
+    await settle(host.page);
+    await expect(sheet(host.page)).toContainText("Take it back", { timeout: 15000 });
+    await clickStop(host.page, "claim", "SeatMoveOverlay");
+    await waitForLine(host.page, MY_TURN, "the host's own turn, taken back on the board");
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }

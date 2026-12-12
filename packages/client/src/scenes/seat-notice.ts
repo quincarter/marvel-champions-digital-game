@@ -9,6 +9,11 @@ import { SCENES } from "./keys.js";
 
 /** The notice last shown: it outlives a scene, since the board starts over when the seat moves. */
 let shown: string | null = null;
+/**
+ * The sheet was closed with its scene and not answered. Phaser closes it only after the next screen's `create()`, where it
+ * still counts as open: that screen opens it all the same, and its request comes after the closing one.
+ */
+let closing = false;
 
 /**
  * Opens the sheet over `scene` once for each new notice, until the scene ends. `leaving` says the room calls for another
@@ -20,14 +25,16 @@ export function showSeatNotices(scene: Phaser.Scene, leaving: (room: RoomState) 
     if (key === shown || leaving(room)) return;
     const opens = seatNoticeOpens(shown, key);
     shown = key;
-    if (opens && !scene.scene.isActive(SCENES.seatMove))
-      scene.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
+    const up = scene.scene.isActive(SCENES.seatMove) && !closing;
+    closing = false;
+    if (opens && !up) scene.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
   });
   scene.events.once("shutdown", () => {
     off();
     if (!scene.scene.isActive(SCENES.seatMove)) return;
-    // Not answered yet: the game's next screen opens it again, if there is still something to say.
+    // The game's next screen opens it again, if there is still something to say.
     scene.scene.stop(SCENES.seatMove);
     shown = null;
+    closing = true;
   });
 }

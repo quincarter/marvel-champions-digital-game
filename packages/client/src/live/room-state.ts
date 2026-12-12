@@ -478,7 +478,8 @@ export interface SeatMoveState {
   readonly lost: readonly string[] | null;
   /**
    * The seats this device had, while the room has not shown on a new connection what became of them: `mySeats` is empty,
-   * but that does not mean they are gone. Empty again with the lobby that shows them here, with somebody else or free.
+   * but that does not mean they are gone. Empty again with the lobby that shows them here, with somebody else or free, and
+   * when the room says it could not put this device back in them.
    */
   readonly settling: readonly string[];
   /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
@@ -649,20 +650,26 @@ export interface SeatOfPlayer {
   readonly takenOver: boolean;
 }
 
+/**
+ * Whether this device holds the seat: the lobby shows it here, or a reconnect has not shown yet what became of it (else the
+ * player's hand, moves and open decision would all go and come back with every short drop).
+ */
+export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSeat, "id" | "mine">): boolean =>
+  seat.mine || state.seatMove.settling.includes(seat.id);
+
 /** `null` when the room has no seat for `playerId` (a solo game, a watcher before Start, no room). */
 export function seatOfPlayerIn(state: RoomState, playerId: string): SeatOfPlayer | null {
   const seat = state.seats.find((s) => s.player === playerId);
   if (!seat) return null;
-  // A reconnect has not shown it yet: still mine, or every open decision would close and open again with the connection.
-  const settling = state.seatMove.settling.includes(seat.id);
-  const away = seat.away && !settling;
+  // (Away because its holder is this device's last connection.)
+  const away = seat.away && !state.seatMove.settling.includes(seat.id);
   return {
     seat,
     holderName: seat.holderName,
     // A seat I hold but that is away (I left it) is not one I act for until I take it up again.
     // A guest's seat the host took over, or one on another build, is not theirs to act for.
     mine:
-      ((seat.mine || settling) && !away && (state.role === "host" || (!seat.takenOver && !seat.mismatch))) ||
+      (holdsSeat(state, seat) && !away && (state.role === "host" || (!seat.takenOver && !seat.mismatch))) ||
       (state.role === "host" && seat.takenOver),
     away,
     takenOver: seat.takenOver,
