@@ -17,6 +17,7 @@ import { SCENES } from "../keys.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import { keyOfAchievementRow, keyOfTrophyRow } from "./trophy-room-keys.js";
 import { allExpanded, buildTrophyRoomPage, type TrophyRoomPageBuild } from "./trophy-room-page-model.js";
+import type { TrophySearch } from "./trophy-search.js";
 
 /** The page's focus, as the flow moves it. */
 export interface TrophyFocus {
@@ -29,6 +30,8 @@ export interface TrophyRoomFlowDeps {
   readonly store: TrophyRoomStore;
   readonly focus: TrophyFocus;
   readonly afterDraw: AfterDraw;
+  /** The search worker's side: asked on each new text, told what each draw listed, read for its last answer. */
+  readonly search: Pick<TrophySearch, "request" | "sync" | "ids" | "rankedFor">;
   /** The list reads from its top on the next draw (a new search). */
   readonly resetScroll?: () => void;
 }
@@ -52,14 +55,17 @@ export class TrophyRoomFlow {
   /** The page's model from the achievements and the state; a sheet whose achievement is no longer listed closes. */
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): TrophyRoomPageBuild {
     const st = this.#st;
+    const search = this.#deps.search;
     const build = buildTrophyRoomPage({
       size,
       view: st.view,
       query: st.query,
+      ranking: search.ids ? { ids: search.ids, current: search.rankedFor === st.query } : null,
       filtersOpen: st.filtersOpen,
       openId: st.open,
       glyphs,
     });
+    search.sync(build.statuses, st.query);
     st.rows = build.rows;
     if (!build.sheetRow) st.open = null;
     return build;
@@ -98,6 +104,8 @@ export class TrophyRoomFlow {
     const st = this.#st;
     if (text === st.query) return;
     st.query = text;
+    // The worker ranks off the main thread; its answer draws the list again (`TrophySearch`).
+    this.#deps.search.request(text);
     this.#deps.resetScroll?.();
     this.#deps.store.changed();
   }

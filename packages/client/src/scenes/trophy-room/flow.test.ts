@@ -24,14 +24,17 @@ function setup(rows: readonly TrophyRow[] = []) {
   const focusKey = vi.fn((key: string) => (focused = key));
   let draw: (drawn: boolean) => void = () => undefined;
   const afterDraw = vi.fn(() => new Promise<boolean>((resolve) => (draw = resolve)));
+  const search = { request: vi.fn(), sync: vi.fn(), ids: null, rankedFor: null };
   const flow = new TrophyRoomFlow({
     host: { leave } as never,
     store,
+    search,
     focus: { focused: () => focused, focusKey },
     afterDraw,
   });
   return {
     flow,
+    search,
     st,
     changed,
     leave,
@@ -144,5 +147,13 @@ describe("TrophyRoomFlow", () => {
     expect(s.changed).toHaveBeenCalledTimes(1);
     s.flow.heard({ type: "search", text: "rhino" });
     expect(s.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands each new search text to the search worker once, and not the same text again", () => {
+    const s = setup();
+    s.flow.heard({ type: "search", text: "rhino" });
+    s.flow.heard({ type: "search", text: "rhino" });
+    s.flow.heard({ type: "search", text: "" });
+    expect(s.search.request.mock.calls).toEqual([["rhino"], [""]]);
   });
 });

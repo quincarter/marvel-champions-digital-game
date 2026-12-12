@@ -57,6 +57,13 @@ export function normalizeText(text: string): string {
 
 const wordsOf = (text: string): string[] => text.split(/[^a-z0-9]+/).filter((w) => w !== "");
 
+/**
+ * Whether `query` holds any word the search can match: a letter a-z or a digit, once accents and case are folded away
+ * (`rankDocuments` splits on exactly this). A query in another script (Cyrillic, Japanese) or of punctuation alone has
+ * none, and then every document "matches" it, so a caller that lists only matches decides with this first.
+ */
+export const hasSearchWords = (query: string): boolean => wordsOf(normalizeText(query).trim()).length > 0;
+
 function prepareField(text: string | null | undefined): PreparedField | null {
   if (text == null) return null;
   const normalized = normalizeText(text).trim();

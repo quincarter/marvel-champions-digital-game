@@ -4,7 +4,7 @@
  * module only words and orders it. State is always a word as well as a look (EARNED / LOCKED / SOON), never color alone.
  */
 import { artLanguageNow } from "../art/art-source.js";
-import { queryScoreOf } from "./deck-search.js";
+import type { SearchDocument } from "./deck-search.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { achievementTextIn } from "../progression/achievements-es.js";
 import {
@@ -286,36 +286,44 @@ export function trophyRowsOf(
 export const isTrophySearch = (query: string): boolean => /[\p{L}\p{N}]/u.test(query);
 
 /**
- * The achievements a search finds, best match first, across every family (the families' headings do not apply: a
- * match is listed by itself, its state and reward on the card). It reads what the card shows (the name and the
- * description in the app's language, the pack and the family), fuzzy and accent-free (`view/deck-search.ts`); every word
- * of the query must match. Ties keep the book's order. `hideEarned` drops the earned ones. A query that does not search
- * (`isTrophySearch`: blank, or no letter or digit) lists nothing: the caller shows the families then.
+ * What the search worker looks in for each achievement (`scenes/trophy-room/trophy-search.ts`): what the card shows,
+ * the name first, then the description in the app's language, the pack and the family. Document order is the book's, so
+ * ties in the ranking keep it. What is earned is not in them: `hideEarned` is applied to the answer.
  */
-export function trophySearchRowsOf(
-  statuses: readonly AchievementStatus[],
-  query: string,
-  hideEarned = false,
-): readonly AchievementTrophyRow[] {
-  if (!isTrophySearch(query)) return [];
-  const hits: { row: AchievementTrophyRow; score: number; index: number }[] = [];
-  statuses.forEach((status, index) => {
-    if (hideEarned && status.earned) return;
+export function trophySearchDocumentsOf(statuses: readonly AchievementStatus[]): readonly SearchDocument[] {
+  return statuses.map((status) => {
     const row = achievementRowOf(status);
-    const score = queryScoreOf(query, {
+    return {
+      id: row.id,
       primary: [row.name],
-      secondary: [row.detail, row.packName, familyLabelOf(status.def.family)],
-    });
-    if (score !== null) hits.push({ row, score, index });
+      secondary: [row.detail, row.packName ?? "", familyLabelOf(status.def.family)],
+    };
   });
-  return hits.sort((a, b) => b.score - a.score || a.index - b.index).map((hit) => hit.row);
+}
+
+/**
+ * The rows for the worker's answer (`ids`, best match first, across every family: the families' headings do not apply, a
+ * match is listed by itself with its state and reward on the card). `hideEarned` drops the earned ones; `anyMatch` says
+ * whether the search found any at all, earned or not, so the empty note can tell "nothing matches" from "all hidden".
+ * An id the list no longer holds (a pack removed since the answer) is skipped.
+ */
+export function trophyMatchRowsOf(
+  statuses: readonly AchievementStatus[],
+  ids: readonly string[],
+  hideEarned: boolean,
+): { readonly rows: readonly AchievementTrophyRow[]; readonly anyMatch: boolean } {
+  const byId = new Map(statuses.map((s) => [s.def.id, s]));
+  const matched = ids.flatMap((id) => {
+    const status = byId.get(id);
+    return status ? [status] : [];
+  });
+  const listed = hideEarned ? matched.filter((s) => !s.earned) : matched;
+  return { rows: listed.map(achievementRowOf), anyMatch: matched.length > 0 };
 }
 
 /** What a search that lists nothing says: that nothing matches, or that "Hide earned" hides all that does. */
-export function trophySearchNoteOf(statuses: readonly AchievementStatus[], query: string, hideEarned: boolean): string {
-  const hidden = hideEarned && trophySearchRowsOf(statuses, query).length > 0;
-  return t(hidden ? "trophies.onlyEarned" : "trophies.emptySearch");
-}
+export const trophySearchNoteOf = (anyMatch: boolean, hideEarned: boolean): string =>
+  t(hideEarned && anyMatch ? "trophies.onlyEarned" : "trophies.emptySearch");
 
 /** Row heights: a family heading is slim; an achievement takes a line more on a phone, where its text wraps. */
 export function trophyRowHeightsOf(phone: boolean): {

@@ -3,7 +3,7 @@ import type { TrophyFiltersModel } from "../../components/trophy-room/mc-trophy-
 import type { TrophySheetModel } from "../../components/trophy-room/mc-trophy-sheet/mc-trophy-sheet.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { t } from "../../i18n/translate.js";
-import { ACHIEVEMENT_FAMILIES } from "../../progression/achievements.js";
+import { ACHIEVEMENT_FAMILIES, type AchievementStatus } from "../../progression/achievements.js";
 import { achievementStatusesNow, lifetimeChampionPoints } from "../../progression/progression.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import {
@@ -11,8 +11,8 @@ import {
   trophyRowsOf,
   trophySortLabel,
   isTrophySearch,
+  trophyMatchRowsOf,
   trophySearchNoteOf,
-  trophySearchRowsOf,
   trophySorts,
   type TrophyRow,
   type TrophyView,
@@ -27,6 +27,11 @@ export interface TrophyRoomPageInput {
   readonly view: TrophyView;
   /** The search field's text; blank shows the families. */
   readonly query: string;
+  /**
+   * The ids the search worker ranked, best first (`TrophySearch`); null before any answer. `current` is false while the
+   * answer is for an earlier text than the field's: its rows stay up, but its empty note does not.
+   */
+  readonly ranking: { readonly ids: readonly string[]; readonly current: boolean } | null;
   /** The sort chips are showing. */
   readonly filtersOpen: boolean;
   /** The achievement whose sheet is open (its id), or null. */
@@ -39,6 +44,8 @@ export interface TrophyRoomPageBuild {
   readonly rows: readonly TrophyRow[];
   /** The row whose sheet is open now, if it is still listed. */
   readonly sheetRow: AchievementRow | null;
+  /** The achievements this page was drawn from: what the search worker is given. */
+  readonly statuses: readonly AchievementStatus[];
 }
 
 /** Whether every family is open, so the button folds them all instead. */
@@ -95,8 +102,10 @@ export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageB
   const { phone } = campaignFrameOf(size);
   const statuses = achievementStatusesNow();
   const searching = isTrophySearch(input.query);
-  // A search lists the matches by relevance across every family, with no headings; else the families.
-  const rows = searching ? trophySearchRowsOf(statuses, input.query, view.hideEarned) : trophyRowsOf(statuses, view);
+  // A search lists the worker's matches by relevance across every family, with no headings; else the families. Before
+  // the first answer the list is empty with no note; a later search shows the last answer until its own arrives.
+  const found = searching && input.ranking ? trophyMatchRowsOf(statuses, input.ranking.ids, view.hideEarned) : null;
+  const rows = searching ? (found?.rows ?? []) : trophyRowsOf(statuses, view);
   const open = rows.find((row): row is AchievementRow => row.kind === "achievement" && row.id === input.openId) ?? null;
   const back = phone ? "◂" : `◂ ${t("trophies.backTitle")}`;
   const title = t("trophies.title");
@@ -119,11 +128,11 @@ export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageB
     list: {
       rows,
       groupLabels,
-      ...(searching && rows.length === 0
-        ? { emptyNote: trophySearchNoteOf(statuses, input.query, view.hideEarned) }
+      ...(found && input.ranking?.current && rows.length === 0
+        ? { emptyNote: trophySearchNoteOf(found.anyMatch, view.hideEarned) }
         : {}),
     },
     sheet: open ? sheetOf(open, glyphs) : null,
   };
-  return { model, rows, sheetRow: open };
+  return { model, rows, sheetRow: open, statuses };
 }
