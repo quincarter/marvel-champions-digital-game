@@ -84,7 +84,7 @@ describe("modsInputOf (issue #1424)", () => {
       ["b", "v1.0.0", "missing"],
       ["c", "v1.0.0", "unavailable"],
     ]);
-    expect(input.rows[2]!.stateLabel).toBe("Not in the Mod Store");
+    expect(input.rows[2]!.stateLabel).toBe("Can't be reinstalled");
     expect(input.reinstallLabel).toBe("Reinstall missing mods");
     expect(input.note).toBeNull();
     expect(input.busy).toBe(false);
@@ -121,7 +121,7 @@ describe("modsInputOf (issue #1424)", () => {
   test("a mod not known to come from the store says the player has to add it, and why", () => {
     const input = modsInputOf({ ...step, unavailable: [pack("c"), { ...pack("d"), fromStore: false }] });
     expect(input.rows.slice(2).map((row) => [row.state, row.stateLabel])).toEqual([
-      ["unavailable", "Not in the Mod Store"],
+      ["unavailable", "Can't be reinstalled"],
       ["unavailable", "Add it again yourself"],
     ]);
     expect(input.note).toContain("Add your own file again");

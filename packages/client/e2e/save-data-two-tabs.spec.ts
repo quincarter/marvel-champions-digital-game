@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
-import { isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { clickText, isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { openSaveData, SAVE_DATA } from "./save-transfer-helpers.js";
 import { clickStop, waitForScene } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
@@ -124,8 +124,8 @@ test("a restore beside a tab with a game open: that tab's writes are lost, the f
     await waitFor(async () => ((await isOldDocument(page)) === false ? true : null), `${name} reloaded`, 40_000);
   }
   await waitForScene(one, "Title", 40_000);
-  // Back into its own game, from its address.
-  await waitForScene(two, "Board", 60_000);
+  // Back into its own game, from its address: at the file's point, the opening hand.
+  await waitForScene(two, "SetupDeal", 60_000);
   expect(await markOf(one)).toBe("file");
   expect(await markOf(two)).toBe("file");
   expect(await storedMoves(two, id)).toEqual(inFile);
@@ -134,7 +134,7 @@ test("a restore beside a tab with a game open: that tab's writes are lost, the f
   expect(await isSceneUp(one, SAVE_DATA)).toBe(false);
 
   // It plays on from there, and what it plays is saved.
-  await declineMulligans(two);
+  await clickText(two, "KEEP ALL", { sceneKey: "SetupDeal" });
   await waitFor(
     async () => ((await storedMoves(two, id))!.length > inFile.length ? true : null),
     "tab 2's next move saved",
