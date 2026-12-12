@@ -7,13 +7,14 @@ import { setBeforeResume } from "../../store/resume-hook.js";
 import { SCENES } from "../keys.js";
 import { forgetRoom } from "../../platform/recent-rooms.js";
 import { joinRoom as joinRoomReal, rejoinRoom } from "../../platform/room.js";
-import { declinePassword } from "../../platform/room-password.js";
+import { declinePassword, setPasswordWait } from "../../platform/room-password.js";
 import type { RoomServerData } from "../room-server.js";
 import { OnlineFlow } from "./online-flow.js";
 
 const room = vi.hoisted(() => ({
   listener: null as null | ((state: Record<string, unknown>) => void),
   left: vi.fn(),
+  state: {} as Record<string, unknown>,
 }));
 const session = vi.hoisted(() => ({
   guidedRun: false,
@@ -27,7 +28,7 @@ vi.mock("../../platform/room.js", () => ({
   hostRoom: vi.fn(async () => undefined),
   joinRoom: vi.fn(async () => undefined),
   rejoinRoom: vi.fn(async () => undefined),
-  leaveRoom: () => room.left(),
+  leaveRoom: (options?: unknown) => room.left(options),
   onlineName: () => "Bob",
   onRoomState: (fn: (state: Record<string, unknown>) => void) => {
     room.listener = fn;
@@ -36,13 +37,16 @@ vi.mock("../../platform/room.js", () => ({
     };
   },
   onRejoinGame: () => () => undefined,
-  roomState: () => ({ connection: "idle" }),
+  roomState: () => room.state,
 }));
 const bind = vi.hoisted(() => ({ hostCampaignRun: vi.fn(async (_runId: string) => ({ ok: true })) }));
 vi.mock("../../platform/campaign-room.js", () => bind);
+const hostedRows = vi.hoisted(() => new Set<string>());
 vi.mock("../../platform/recent-rooms.js", () => ({
   rememberRoom: vi.fn(),
   forgetRoom: vi.fn(),
+  keepHostedRoom: vi.fn((code: string, _now: number, on: string) => void hostedRows.add(`${code} ${on}`)),
+  isHostedRoom: (code: string, _now: number, on: string) => hostedRows.has(`${code} ${on}`),
   roomIsOver: (problem: string | null) => problem === "gone",
 }));
 vi.mock("../../platform/game-address.js", () => ({ clearGameAddress: vi.fn(), suppressGameAddress: vi.fn() }));
@@ -100,6 +104,8 @@ beforeEach(() => {
   server.saved = "";
   joinRoom.mockClear();
   room.listener = null;
+  room.state = { connection: "idle", locked: false };
+  hostedRows.clear();
   room.left.mockClear();
   bind.hostCampaignRun.mockClear();
 });
@@ -509,17 +515,44 @@ describe("OnlineFlow on a server that wants its password", () => {
     expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby);
   });
 
+  it("gives a host who cancels a row to come back by as the host, whether they press Cancel or Back", () => {
+    const asHost = { ...locked, role: "host", code: "ABC234" };
+    const { flow, store } = setup();
+    for (const cancel of [() => declinePassword(wait.server), () => flow.back()]) {
+      hostedRows.clear();
+      vi.mocked(rejoinRoom).mockClear();
+      flow.begin({ rejoin: "ABC234" });
+      room.state = asHost;
+      setPasswordWait("room", wait.server);
+      room.listener!(asHost);
+      cancel();
+      setPasswordWait("room", null);
+      expect(store.busy).toBeNull();
+      expect(room.left).toHaveBeenLastCalledWith({ keepRoom: true });
+
+      server.saved = wait.server;
+      flow.heard({ type: "live", target: "ABC234", server: "custom" });
+      expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, wait.server);
+      expect(joinRoom, "not as a guest").not.toHaveBeenCalled();
+      flow.back();
+    }
+  });
+
   it("leaves the room and says why when the player cancels, and only for the room it waits for", () => {
     const { flow, store } = setup();
     flow.startJoin("ABC234");
+    room.state = locked;
     room.listener!(locked);
-    declinePassword({ ...wait, who: "stream" });
+    setPasswordWait("stream", wait.server);
+    declinePassword(wait.server);
     expect(store.busy).toBe("join");
-    declinePassword(wait);
+    setPasswordWait("room", wait.server);
+    declinePassword(wait.server);
     expect(store.busy).toBeNull();
     expect(store.message).toContain("password");
-    expect(room.left).toHaveBeenCalledOnce();
-    declinePassword(wait);
+    expect(hostedRows.size, "a guest has no room to keep").toBe(0);
+    expect(room.left).toHaveBeenCalledExactlyOnceWith({ keepRoom: true });
+    declinePassword(wait.server);
     expect(room.left, "nothing waits any more").toHaveBeenCalledOnce();
   });
 });

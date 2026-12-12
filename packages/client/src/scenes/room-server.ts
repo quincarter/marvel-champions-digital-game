@@ -16,7 +16,7 @@ import { MAX_ROOM_SERVER_LENGTH } from "../live/room-server.js";
 import { MAX_SERVER_PASSWORD_UNITS } from "@mc/sync-worker/room-access-protocol";
 import { checkRoomServerAddress, enterRoomServer, roomServerSetting, setRoomServer } from "../platform/room-server.js";
 import { announceRoomAccess } from "../live/room-access.js";
-import { onPasswordWait, waitsForPassword } from "../platform/room-password.js";
+import { oncePasswordSettled } from "../platform/room-password.js";
 import { CLIENT_VERSION } from "../version.js";
 import {
   answerRoomServerCheck,
@@ -36,7 +36,7 @@ import {
   type RoomServerDialogState,
 } from "../view/room-server-dialog-model.js";
 import type { RoomServerEventDetail } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
-import type { PasswordOver } from "./room-password.js";
+import type { PasswordFor } from "./room-password.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -46,10 +46,11 @@ export interface RoomServerData {
   readonly onCancel?: () => void;
   /**
    * Asked on the way into a room. `address`: the server the join link named; without one, the code was not found and the
-   * player may know another server. `locked`: that server wants its password, for the room this device is in or for the game
-   * on the board (`scenes/room-password.ts`); the dialog closes by itself once nothing waits for it.
+   * player may know another server. `locked`: that server wants its password, and for what: the room this device is in, the
+   * game on the board, the people who watch that game, or a game being watched (`scenes/room-password.ts`). The dialog
+   * closes by itself once nothing waits for it.
    */
-  readonly join?: { readonly address?: string; readonly locked?: PasswordOver };
+  readonly join?: { readonly address?: string; readonly locked?: PasswordFor };
 }
 
 /** The height a pop-up button's glyph is drawn for. */
@@ -58,6 +59,7 @@ const BUTTON_HEIGHT = 48;
 const LOCKED_BODY = {
   room: "online.roomServerJoinLocked",
   game: "online.roomServerGameLocked",
+  stream: "online.roomServerStreamLocked",
   watch: "online.roomServerWatchLocked",
 } as const;
 
@@ -100,10 +102,6 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     })!;
     if (locked && address) {
       this.scene.bringToTop();
-      const off = onPasswordWait(() => {
-        if (!waitsForPassword(address)) this.#close();
-      });
-      this.events.once("shutdown", off);
     }
     element.addEventListener("mc-room-server", (event) => {
       // Typing is not a press: it never uses up the frame's one activation.
@@ -111,6 +109,14 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       this.#heard(event.detail);
     });
     this.#draw();
+    if (locked && address) {
+      // Also when it was entered elsewhere while this screen was still coming up.
+      this.events.once(
+        "shutdown",
+        oncePasswordSettled(address, () => this.#close()),
+      );
+      if (this.#done) return;
+    }
     // An address that is already there is checked at once: its name (and whether it wants a password) shows without
     // another press, and nothing is saved or joined until Save or Join.
     if (this.#state.mode === "custom") this.#check();

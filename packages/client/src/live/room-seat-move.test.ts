@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";

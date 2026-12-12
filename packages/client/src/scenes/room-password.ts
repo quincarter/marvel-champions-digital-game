@@ -19,14 +19,16 @@ import type { RoomServerData } from "./room-server.js";
 
 /** What the question is asked over, which is where it can be asked for again after Cancel. */
 export type PasswordOver = "room" | "game" | "watch";
+/** What the dialog says it is for. `stream`: only the people who watch this device's game are held up, not the game. */
+export type PasswordFor = PasswordOver | "stream";
 
 /** What the Room server dialog is opened with to ask for the password, or null when nothing waits for one. */
 export function roomPasswordDialog(over: PasswordOver, wait = passwordWait()): RoomServerData | null {
   if (!wait) return null;
   return {
-    join: { address: wait.server, locked: over },
+    join: { address: wait.server, locked: wait.who === "stream" ? "stream" : over },
     onDone: () => undefined,
-    onCancel: () => declinePassword(wait),
+    onCancel: () => declinePassword(wait.server),
   };
 }
 

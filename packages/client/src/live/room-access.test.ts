@@ -8,7 +8,7 @@ import {
   roomAccessHolds,
   signInToRoomServer,
 } from "./room-access.js";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 
 vi.mock("../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://official.example" }));
 

@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { activeScenes, clickText, pressAt, waitFor } from "./helpers.js";
 import { hosted } from "./room-server-helpers.js";
-import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
+import { clickStop, installWave6Helpers, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
 
 /**
@@ -134,6 +134,51 @@ test("a new password in the middle of a game is asked for, and both players come
     expect(await guest.evaluate(() => (globalThis as { __never?: boolean }).__never), "never reloaded").toBe(true);
   } finally {
     await guest.context().close();
+    await host.context().close();
+    await server.stop();
+  }
+});
+
+test("a host who reloads in the lobby and gives up for now is the host again after Rejoin", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "one size is enough");
+  test.setTimeout(180_000);
+  const server = await hosted(new URL(baseURL!).origin, FIRST);
+  const host = await player(browser, baseURL!, "Mara");
+  /** What the lobby lets this player press: a guest's is another list. */
+  const controls = async () => {
+    await waitForScene(host, "RoomLobby", 30_000);
+    return waitFor(
+      async () => {
+        const keys = (await routeStops(host, "RoomLobby"))?.stops.map((stop) => stop.key) ?? [];
+        return keys.length > 0 ? keys : null;
+      },
+      "the lobby's controls",
+      15_000,
+    );
+  };
+  try {
+    await useServer(host, server.address);
+    await clickStop(host, "host", "Online");
+    const asHost = await controls();
+    const code = await waitFor(() => roomParam(host), "the room in the address", 15_000);
+    await dropDevJump(host);
+    await server.restart(SECOND);
+    await expect(dialog(host)).toBeVisible({ timeout: 60_000 });
+    await host.reload();
+    await expect(dialog(host).locator('[data-stop="password"] input')).toBeVisible({ timeout: 30_000 });
+    await dialog(host).locator('[data-stop="cancel"]').click();
+    await expect(dialog(host)).toHaveCount(0);
+
+    const online = host.locator('[data-scene="Online"]');
+    await expect(online).toContainText("This server needs its password");
+    await online.getByText("Rejoin", { exact: true }).click();
+    await typePassword(host, SECOND);
+    await expect.poll(controls, { timeout: 30_000 }).toEqual(asHost);
+    expect(await roomParam(host)).toBe(code);
+  } finally {
     await host.context().close();
     await server.stop();
   }

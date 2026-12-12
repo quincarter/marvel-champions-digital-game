@@ -1,5 +1,5 @@
 /** A device's room server tokens for the tests: `enter` is the player typing the password. */
-import type { RoomAccess } from "./room-access.js";
+import type { RoomAccess } from "../room-access.js";
 
 export class FakeRoomAccess implements RoomAccess {
   readonly #listeners = new Map<() => void, string>();

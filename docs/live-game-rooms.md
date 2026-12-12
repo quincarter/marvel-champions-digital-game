@@ -288,8 +288,9 @@ Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the
   tab that waits for that server tries again at once (`onceEntered`).
 - **One place asks:** `scenes/room-password.ts` opens the Room server dialog over the screen that is up, on the room's own
   server, without changing the server in use. Cancel in the lobby or a game leaves the room waiting; the lobby's footer
-  and the pause menu offer **Enter the password** for as long as it does, and so does a watcher's bar, in the place of Go live. Cancel on Play online, where there is no room yet,
-  gives the room up.
+  and the pause menu offer **Enter the password** for as long as it does, and a watcher's bar has **Sign in** in the
+  place of Go live. Cancel on Play online only stops trying to get in: a host who
+  reloaded keeps its token and its game, and Live now has a **Rejoin** row for the room that makes them the host again.
 
 ## 9. Playing together (issue #881, stacked on #880)
 

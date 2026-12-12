@@ -27,11 +27,17 @@ export function liveRoomsFromBody(body: unknown): LiveRoomEntry[] {
   return out;
 }
 
+/** What a fetch of the list learns about the server's password. An empty list alone says nothing: a failure is one too. */
+export interface LiveRoomsAccess {
+  refused(token: string | null): void;
+  admitted(): void;
+}
+
 export async function fetchLiveRooms(
   baseUrl: string | null = roomServiceUrl(),
   fetchFn: FetchLike = (url, init) => fetch(url, init),
-  /** Told when the server wants its password, with the token it turned away (null: none was sent). */
-  onRefused?: (refused: string | null) => void,
+  /** `refused`: the server wants its password, and turned this token away (null: none was sent). `admitted`: it answered. */
+  heard?: LiveRoomsAccess,
 ): Promise<LiveRoomEntry[]> {
   if (!baseUrl) return [];
   if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
@@ -46,8 +52,9 @@ export async function fetchLiveRooms(
         signal: controller.signal,
       },
     );
-    if (response.status === 401) onRefused?.(token);
+    if (response.status === 401) heard?.refused(token);
     if (!response.ok) return [];
+    heard?.admitted();
     return liveRoomsFromBody(await response.json());
   } catch {
     return [];

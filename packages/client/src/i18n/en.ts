@@ -1108,6 +1108,8 @@ export const en = {
   "online.roomServerNeedsPassword": "Type the server's password first.",
   "online.roomServerJoinLocked":
     "This server needs its password. Whoever runs the server has it. You only enter it once on this device.",
+  "online.roomServerStreamLocked":
+    "This server needs its password, so nobody can watch your game. Whoever runs the server has it. The game goes on without it. If you cancel, you can enter it later from the pause menu.",
   "online.roomServerWatchLocked":
     "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later with Sign in on the playback bar.",
   "online.roomServerGameLocked":

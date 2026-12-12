@@ -1,7 +1,7 @@
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { describe, expect, it, vi } from "vitest";
-import { FakeRoomAccess } from "../live/fake-room-access.js";
+import { FakeRoomAccess } from "../live/test-support/fake-room-access.js";
 import type { LiveRoomsPoll } from "./live-rooms.js";
 import {
   LIVE_SOCKET_CONNECT_TIMEOUT_MS,
@@ -414,12 +414,25 @@ describe("watchLiveRooms on a server with a password (#1457)", () => {
     const t = await start(null);
     t.sockets[0]!.onclose?.({ code: 1006 });
     expect(t.startPoll).toHaveBeenCalledOnce();
-    t.startPoll.mock.calls[0]![1](null);
+    t.startPoll.mock.calls[0]![1].refused(null);
     expect(t.poll.stop).toHaveBeenCalled();
     expect(t.locked).toEqual([true]);
     t.access.enter(MINE, NEW);
     await settle();
     expect(t.sockets[1]!.token).toBe(NEW);
+  });
+
+  it("still says it is locked while the server is down, until it has let this device in", async () => {
+    const t = await start(OLD);
+    refuse(t.sockets[0]!);
+    t.watch.refresh();
+    await settle();
+    t.sockets[1]!.onclose?.({ code: 1006 });
+    const [rooms, heard] = t.startPoll.mock.calls[0]!;
+    rooms([]);
+    expect(t.locked).toEqual([true]);
+    heard.admitted();
+    expect(t.locked).toEqual([true, false]);
   });
 
   it("tries once more when the page comes back, and keeps saying it is locked until the server lets it in", async () => {

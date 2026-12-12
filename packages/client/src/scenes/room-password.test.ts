@@ -106,7 +106,7 @@ describe("asking for a room server's password", () => {
     expect(asked).toHaveLength(1);
     heard.stream!({ locked: OTHER });
     frame();
-    expect(asked.at(-1)!.data.join).toEqual({ address: OTHER, locked: "game" });
+    expect(asked.at(-1)!.data.join).toEqual({ address: OTHER, locked: "stream" });
   });
 
   it("asks for a room although a game's watchers on the same server were asked about and cancelled", () => {
@@ -116,6 +116,7 @@ describe("asking for a room server's password", () => {
     close(true);
     frame();
     expect(asked, "Cancel is an answer").toHaveLength(1);
+    expect(asked[0]!.data.join, "the game itself goes on").toEqual({ address: MINE, locked: "stream" });
     up.splice(0, 1, SCENES.online);
     heard.room!({ locked: true, server: MINE });
     frame();

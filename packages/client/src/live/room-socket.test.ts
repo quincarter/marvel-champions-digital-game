@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { noRoomAccess } from "./room-access.js";
 import {
   MAX_FAILED_ATTEMPTS,

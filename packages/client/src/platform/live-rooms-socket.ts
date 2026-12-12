@@ -25,7 +25,13 @@ import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
 import { accessArgs, deviceRoomAccess, noRoomAccess, onceEntered, type RoomAccess } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
-import { fetchLiveRooms, liveRoomsPollDeps, pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
+import {
+  fetchLiveRooms,
+  liveRoomsPollDeps,
+  pollLiveRooms,
+  type LiveRoomsAccess,
+  type LiveRoomsPoll,
+} from "./live-rooms.js";
 
 export const LIVE_SOCKET_PING_MS = 30_000;
 export const LIVE_SOCKET_BACKOFF_MIN_MS = 1_000;
@@ -59,11 +65,8 @@ export interface LiveRoomsSocketDeps {
   readonly listenOnline: (run: () => void) => () => void;
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
-  /** Starts the fallback poll. `onRefused`: the server wants its password, and turned this token away. */
-  readonly startPoll: (
-    onRooms: (rooms: LiveRoomEntry[]) => void,
-    onRefused: (refused: string | null) => void,
-  ) => LiveRoomsPoll;
+  /** Starts the fallback poll. */
+  readonly startPoll: (onRooms: (rooms: LiveRoomEntry[]) => void, heard: LiveRoomsAccess) => LiveRoomsPoll;
 }
 
 /** The browser's own parts, for the service at `baseUrl` (its socket and its fallback poll). */
@@ -88,10 +91,10 @@ export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSock
   },
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  startPoll: (onRooms, onRefused) =>
+  startPoll: (onRooms, heard) =>
     pollLiveRooms(
       onRooms,
-      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl(), undefined, onRefused)),
+      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl(), undefined, heard)),
     ),
 });
 
@@ -207,15 +210,12 @@ export function watchLiveRooms(
     // An opened socket that drops or goes silent also keeps reconnecting with the backoff.
     if (!poll) {
       const base = deps.baseUrl();
-      poll = deps.startPoll(
-        (rooms) => {
-          showLocked(false);
-          onRooms(rooms);
-        },
-        (refused) => {
+      poll = deps.startPoll(onRooms, {
+        admitted: () => showLocked(false),
+        refused: (refused) => {
           if (base && poll) awaitPassword(base, refused);
         },
-      );
+      });
     }
     if (!wasOpen) return;
     if (retry !== null) return;

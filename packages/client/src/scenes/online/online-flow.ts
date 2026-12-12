@@ -8,9 +8,9 @@
 import { t } from "../../i18n/translate.js";
 import { OFFICIAL_SERVER } from "../../live/join-link.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
-import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
+import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
-import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
+import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom, roomState } from "../../platform/room.js";
 import { onPasswordDeclined } from "../../platform/room-password.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { parseJoinTarget } from "../../live/room-socket.js";
@@ -119,7 +119,7 @@ export class OnlineFlow {
       case "code":
         return this.#typed(detail.text);
       case "live":
-        return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
+        return this.#openRow(detail.target, detail.server && liveServerUrl(detail.server));
       case "both":
         return this.#listBoth(detail.on);
       case "continue":
@@ -246,7 +246,7 @@ export class OnlineFlow {
     if (store.busy) {
       this.#hostGame.abandon();
       this.#stopWaiting();
-      leaveRoom();
+      this.#leaveForNow();
       store.busy = null;
       store.changed();
       return;
@@ -306,15 +306,21 @@ export class OnlineFlow {
     this.startJoin(link.target, link.server ?? store.codeServer);
   }
 
-  /** A reload inside a room: back into it without asking, after a name when none is set. */
-  #startRejoin(code: string): void {
+  /** A Live now row: a room this device is still the host of is gone back to as its host, any other is joined. */
+  #openRow(code: string, on: string | null | undefined): void {
+    if (!isHostedRoom(code, Date.now(), on)) return this.startJoin(code, null, on);
+    if (!this.#d.store.busy) this.#startRejoin(code, on ?? roomServiceUrl() ?? undefined);
+  }
+
+  /** A reload inside a room, or a host's own row: back into it without asking, after a name when none is set. */
+  #startRejoin(code: string, server = roomAddressServer(code)): void {
     const { store, host } = this.#d;
     if (this.#offline()) return;
     this.#withName(() => {
       store.joining = this.#target = code;
       // Back to the server the room was on, whatever is in use now: it was joined from the other server's rows, or another
       // tab changed the setting since. The same code can be another room elsewhere.
-      store.joiningServer = roomAddressServer(code);
+      store.joiningServer = server;
       this.#fromRow = false;
       store.busy = "join";
       this.#say(null);
@@ -383,6 +389,13 @@ export class OnlineFlow {
     });
   }
 
+  /** Stops trying to get in. A host kept out by the server's password stays the host, with a row to come back by. */
+  #leaveForNow(): void {
+    const { locked, role, code, server } = roomState();
+    if (locked && role === "host" && code) keepHostedRoom(code, Date.now(), server);
+    leaveRoom({ keepRoom: locked });
+  }
+
   /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
   #watchFor(runId?: string): void {
     const { store } = this.#d;
@@ -421,14 +434,15 @@ export class OnlineFlow {
         store.changed();
       }
     });
-    // Without its server's password there is no room to wait for (`scenes/room-password.ts` asks).
+    // Without its server's password there is no way in for now (`scenes/room-password.ts` asks). A host who reloaded is
+    // still the host when they come back with it.
     this.#offDeclined = onPasswordDeclined(({ who }) => {
       if (who !== "room" || !this.#alive() || !store.busy) return;
       this.#hostGame.abandon();
       this.#stopWaiting();
       this.#say(t("room.locked"));
       store.busy = null;
-      leaveRoom();
+      this.#leaveForNow();
       store.changed();
     });
   }

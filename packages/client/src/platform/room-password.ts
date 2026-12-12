@@ -39,11 +39,24 @@ export const watchPasswordWait = (): PasswordWait | null => passwordWaits().find
 /** What to ask for now; null when nothing waits. */
 export const passwordWait = (): PasswordWait | null => passwordWaits()[0] ?? null;
 
-export const waitsForPassword = (server: string): boolean => [...waits.values()].includes(server);
-
 export function onPasswordWait(listener: () => void): () => void {
   changed.add(listener);
   return () => void changed.delete(listener);
+}
+
+/** Runs `run` once nothing waits for `server` any more: at once when that is so already. */
+export function oncePasswordSettled(server: string, run: () => void): () => void {
+  const settled = (): boolean => ![...waits.values()].includes(server);
+  if (settled()) {
+    run();
+    return () => undefined;
+  }
+  const off = onPasswordWait(() => {
+    if (!settled()) return;
+    off();
+    run();
+  });
+  return off;
 }
 
 /** The player backed out of typing it. Whoever can't go on without it gives up; a game plays on and keeps waiting. */
@@ -52,8 +65,9 @@ export function onPasswordDeclined(listener: (wait: PasswordWait) => void): () =
   return () => void declined.delete(listener);
 }
 
-export function declinePassword(wait: PasswordWait): void {
-  for (const listener of [...declined]) listener(wait);
+/** One question stands for everything that waits for `server`, and so does backing out of it. */
+export function declinePassword(server: string): void {
+  for (const wait of passwordWaits()) if (wait.server === server) for (const listener of [...declined]) listener(wait);
 }
 
 /** The room and the stream say it in their state (a watched game's own screen reports for itself). */

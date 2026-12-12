@@ -4,7 +4,7 @@ import type { ReplayInfo } from "../replay/replay-session.js";
 import type { ReplayOpened, ReplayOpenSource } from "../replay/replay-core.js";
 import type { WebSocketLike } from "./room-socket.js";
 import type { RoomAccess } from "./room-access.js";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveWatcher, WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS, type LiveWatchCore } from "./watch-controller.js";
 import type { LiveWatchEvent } from "./watch-events.js";
 

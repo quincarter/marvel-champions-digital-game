@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import type { LiveGameMessage } from "./live-room-protocol.js";
 import type { CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";

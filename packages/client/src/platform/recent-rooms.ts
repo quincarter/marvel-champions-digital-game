@@ -1,8 +1,8 @@
 /**
  * The rooms this device hosted or joined lately (issue #880), for Play online's "Live now" panel: a short list in local
- * storage, newest first, forgotten once older than a room lives or once the room is known to be over. Only guest
- * rooms are kept: a host leaving closes its room, and there is no way to resume one as host. Only the code and what
- * the device did; no names, tokens or links.
+ * storage, newest first, forgotten once older than a room lives or once the room is known to be over. A host
+ * leaving closes its room, so a hosted room is listed in one case alone: the host stopped trying to get back in for now
+ * (`keepHostedRoom`). Only the code and what the device did; no names, tokens or links.
  */
 import { ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
 import { roomServiceUrlOf } from "../live/room-server.js";
@@ -61,7 +61,7 @@ export function recentRoomsFrom(raw: string | null, now: number, scope?: RoomSco
           typeof r === "object" &&
           r !== null &&
           typeof r.code === "string" &&
-          r.role === "guest" &&
+          (r.role === "guest" || r.role === "host") &&
           typeof r.at === "number" &&
           now - r.at < ROOM_IDLE_MS &&
           (r.server === undefined || typeof r.server === "string") &&
@@ -86,10 +86,12 @@ const allRooms = (now: number): StoredRoom[] => {
   }
 };
 
-/** The rooms of the room server in use now (#1395). */
+/** The rooms of the room server in use now (#1395). Not the stored address: a row's `server` says which list it is from. */
 export function recentRooms(now = Date.now()): RecentRoom[] {
   const scope = nowScope();
-  return allRooms(now).filter((r) => onCurrentServer(r.server, scope.current, scope.official));
+  return allRooms(now)
+    .filter((r) => onCurrentServer(r.server, scope.current, scope.official))
+    .map(({ code, role, at }) => ({ code, role, at }));
 }
 
 /** Both servers' rooms in one list, newest first, each saying where it was (#1456): the official one and the one in use. */
@@ -101,9 +103,29 @@ export function recentRoomsOfBoth(now = Date.now()): RecentListEntry[] {
   });
 }
 
-/** `server` is the room server the session used (`RoomState.server`); absent: the setting now. */
+/**
+ * This device is in the room. A host's is not listed, and no longer is if it was: leaving it from here on closes it.
+ * `server` is the room server the session used (`RoomState.server`); absent: the setting now.
+ */
 export function rememberRoom(code: string, role: "host" | "guest", now = Date.now(), server?: string | null): void {
-  if (role !== "guest") return;
+  if (role === "host") forgetRoom(code, now, server);
+  else listRoom(code, role, now, server);
+}
+
+/** A host that could not get back into its room for now: its row leads back to it as the host. */
+export function keepHostedRoom(code: string, now = Date.now(), server?: string | null): void {
+  listRoom(code, "host", now, server);
+}
+
+/** Whether the room's row is one this device is the host of. */
+export function isHostedRoom(code: string, now = Date.now(), server?: string | null): boolean {
+  const scope = scopeFor(server);
+  return allRooms(now).some(
+    (r) => r.code === code && r.role === "host" && onCurrentServer(r.server, scope.current, scope.official),
+  );
+}
+
+function listRoom(code: string, role: "host" | "guest", now: number, server: string | null | undefined): void {
   const scope = scopeFor(server);
   try {
     globalThis.localStorage?.setItem(

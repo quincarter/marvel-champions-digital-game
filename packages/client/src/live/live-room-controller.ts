@@ -452,7 +452,7 @@ export class LiveRoomController {
         return;
       }
       case "room-leave":
-        this.#closeSession(message.closeRoom === true);
+        this.#closeSession(message.closeRoom === true, message.keepRoom === true);
         return;
       case "room-lobby":
         this.#session?.lobbySet(message);
@@ -788,7 +788,7 @@ export class LiveRoomController {
     return session;
   }
 
-  #closeSession(closeRoom = false): void {
+  #closeSession(closeRoom = false, keepRoom = false): void {
     this.#rejoinTicket++;
     this.#hostFallback = null;
     this.#claim = null;
@@ -803,14 +803,19 @@ export class LiveRoomController {
     if (!session) return;
     const liveKey = this.#live?.room === session ? this.#live.gameKey : undefined;
     // The game streaming into the room is over with it: the room is told, then the socket closes.
-    if (this.#live?.room === session) this.#leave();
+    if (this.#live?.room === session) {
+      if (keepRoom) {
+        this.#end(this.#live, true);
+        this.#saveLobbyRecord(session, liveKey);
+      } else this.#leave();
+    }
     this.#session = null;
     session.close({ closeRoom });
     // A host who leaves closes its room as far as this device goes: the saved host token, and the game record that names
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
-    // (Not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
-    if (session.role === "host" && session.code && !this.#keepRecords) {
+    // (Not when the player only stopped trying to get in, `keepRoom`, and not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
+    if (session.role === "host" && session.code && !keepRoom && !this.#keepRecords) {
       if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
       void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }

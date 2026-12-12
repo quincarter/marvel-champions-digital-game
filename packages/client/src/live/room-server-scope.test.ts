@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore, lobbyRecordKey } from "./live-room-store.js";
-import { FakeRoomAccess } from "./fake-room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import {
   ServerScopedRoomStore,
@@ -576,6 +576,33 @@ describe("a server that wants its (new) password (#1457)", () => {
     answer("host");
     expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ token });
     expect(reloaded.states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+  });
+
+  it("keeps a reloaded host the host when they give up for now and come back with the password", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const [record] = [...store.records.values()];
+
+    const { controller, states, access } = setup(store, MINE);
+    const rejoin = { kind: "room-rejoin", code: "ABC234", name: "Hosty" } as const;
+    controller.onRoomCommand(rejoin);
+    await flush();
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    controller.onRoomCommand({ kind: "room-leave", keepRoom: true });
+    await flush();
+    expect(states.at(-1)).toMatchObject({ role: "none", locked: false });
+    access.enter(MINE);
+    controller.onRoomCommand(rejoin);
+    await flush();
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ token: record!.hostToken });
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+
+    controller.onRoomCommand({ kind: "room-leave" });
+    await flush();
+    expect(store.records.size, "a real leave still forgets it").toBe(0);
   });
 
   it("makes the room, and finds a code, once the player has entered it, and never after they gave up", async () => {

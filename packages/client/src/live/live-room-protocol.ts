@@ -91,8 +91,11 @@ export type LiveRoomIn =
       readonly name: string;
       readonly syncUrl?: string | null;
     }
-  /** `closeRoom`: a host who confirmed closing the lobby for everyone asks the room to shut down first. */
-  | { readonly kind: "room-leave"; readonly closeRoom?: boolean }
+  /**
+   * `closeRoom`: a host who confirmed closing the lobby for everyone asks the room to shut down first. `keepRoom`: the
+   * player stops trying to get in for now; a host stays the host of its room and game, for a later Rejoin.
+   */
+  | { readonly kind: "room-leave"; readonly closeRoom?: boolean; readonly keepRoom?: boolean }
   | {
       readonly kind: "room-lobby";
       readonly settings?: LobbySettingsPatch;
