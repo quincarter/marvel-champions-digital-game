@@ -16,7 +16,7 @@ export const McSegmentCellStyles = [
       justify-content: center;
       align-items: center;
       gap: 3px;
-      padding: 4px 8px;
+      padding: 4px var(--segment-pad-x, 8px);
       background: var(--mc-fill-ink);
       color: var(--mc-text-paper);
       outline: 2px solid var(--mc-line-paper);
@@ -29,7 +29,8 @@ export const McSegmentCellStyles = [
       line-height: 1.2;
       font-size: var(--mc-small-10, 10px);
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: var(--segment-label-tracking, 0.08em);
+      white-space: var(--segment-label-wrap, normal);
       text-transform: uppercase;
     }
     .detail {
