@@ -220,7 +220,7 @@ export class AdminHost {
     if (user.role !== "owner") this.#log = null;
     this.#user = user;
     this.#show({
-      gate: user.mustChange ? "choose-password" : "open",
+      ...this.#gate(user.mustChange ? "choose-password" : "open"),
       user: { name: user.name, role: this.#format.text.role[user.role] },
     });
   }
@@ -229,9 +229,12 @@ export class AdminHost {
   #turnAway(): void {
     this.#rest();
     this.#forget();
-    // What was refused was said to whoever has left. `busy` stays: a form still being sent lets itself go.
-    const form = this.#shown.gate === "sign-in" ? this.#shown.form : { ...this.#shown.form, field: null, error: "" };
-    this.#show({ gate: "sign-in", offline: false, form });
+    this.#show({ ...this.#gate("sign-in"), offline: false });
+  }
+
+  /** A new gate starts with nothing refused. `busy` stays: a form still being sent lets itself go. */
+  #gate(gate: AdminSnapshot["gate"]): Partial<AdminSnapshot> {
+    return gate === this.#shown.gate ? {} : { gate, form: { ...this.#shown.form, field: null, error: "" } };
   }
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */

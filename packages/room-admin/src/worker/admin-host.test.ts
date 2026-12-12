@@ -258,6 +258,17 @@ describe("who is signed in, when something else changes it", () => {
     expect(shown()).toMatchObject({ gate: "sign-in", form: { busy: false, field: null, error: "" } });
   });
 
+  it("does not carry a refused sign-in over to the first-password form", async () => {
+    const { start, host, shown, state } = setUp(null);
+    await start();
+    state.answers["POST /api/sign-in"] = () => json({ reason: "wrong-password" }, 401);
+    await host.handle({ type: "sign-in", name: "admin", password: "x" });
+    expect(shown().form.error).not.toBe("");
+    state.user = { ...OWNER, mustChange: true };
+    await host.handle({ type: "visible", visible: true });
+    expect(shown()).toMatchObject({ gate: "choose-password", form: { field: null, error: "" } });
+  });
+
   it("drops what the last person saw when another tab signs in as someone else", async () => {
     const { start, shown, patches, state } = setUp();
     await start();
