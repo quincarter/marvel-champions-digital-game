@@ -113,10 +113,20 @@ describe("a link to a room on a self-hosted server (#1456)", () => {
   const WEB = "https://marvel.champions-digital-game.com/#join=ABC234";
 
   it("names the server, and reads back to the same room and server", () => {
-    for (const server of ["https://rooms.example.com", "http://192.168.1.5:8787", "https://example.com/rooms"]) {
+    for (const server of [
+      "https://rooms.example.com",
+      "http://192.168.1.5:8787",
+      "https://example.com/rooms",
+      // A name on a private network that reads like the official server's mark.
+      "https://official",
+      "http://official",
+    ]) {
       const link = shareableJoinLink(WEB, server, OFFICIAL);
       const { bar, history } = address(link.slice(link.indexOf("#")));
-      expect(takeJoinLink(bar, history)).toEqual(room("ABC234", server));
+      const read = takeJoinLink(bar, history) as JoinLink;
+      expect(read).toEqual(room("ABC234", server));
+      const app = address(gameFragmentOf(joinAppLinkOf(read, true)!)!);
+      expect(takeJoinLink(app.bar, app.history)).toEqual(read);
     }
   });
   it("names the official server too, so the code is never looked up on the reader's own", () => {
