@@ -70,6 +70,29 @@ const RECOUNTED_SINCE = 4;
 /** The first version whose final blow names the event or upgrade whose "(attack)" it was, not the hero attacking with it. */
 const FINAL_BLOW_SINCE = 8;
 
+const sameCounts = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, count]) => b[id] === count);
+
+/** The replay played the recorded game out: every seat the same cards, abilities, damage and thwarting. */
+function sameSeats(given: GameSummary, replayed: GameSummary): boolean {
+  const [live, again] = [given.seats ?? [], replayed.seats ?? []];
+  return (
+    live.length > 0 &&
+    live.length === again.length &&
+    live.every((seat, index) => {
+      const other = again[index]!;
+      return (
+        seat.identityCardId === other.identityCardId &&
+        seat.damage === other.damage &&
+        seat.thwart === other.thwart &&
+        sameCounts(seat.plays, other.plays) &&
+        sameCounts(seat.activations, other.activations) &&
+        sameCounts(seat.entered, other.entered)
+      );
+    })
+  );
+}
+
 const withoutFields = <T extends object>(value: T, fields: readonly (keyof T)[]): T =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key as keyof T))) as T;
 
@@ -88,8 +111,8 @@ export function filledSummary(given: GameSummary | null | undefined, replayed: G
   if (!given) return replayed;
   const recount =
     (given.version ?? 1) >= 2 && (given.version ?? 1) < RECOUNTED_SINCE && (replayed.version ?? 1) >= RECOUNTED_SINCE;
-  // Only where the two tell the same blow: the live one named the hero itself, the replay's is the same seat's, and by an
-  // event or upgrade. An ally's is another blow (the replay drifted), and "Giant Slayer" reads those.
+  // Only where the two tell the same blow: every seat did the same in both, the live one named the hero itself, and the
+  // replay's is the same seat's by an event or upgrade. Anything else is a replay that drifted, and the live one stays.
   const blow = replayed.finalBlowCardId;
   const blowRenamed =
     (given.version ?? 1) < FINAL_BLOW_SINCE &&
@@ -98,6 +121,7 @@ export function filledSummary(given: GameSummary | null | undefined, replayed: G
     given.finalBlowCardId === given.finalBlowBy &&
     replayed.finalBlowBy === given.finalBlowBy &&
     blow != null &&
+    sameSeats(given, replayed) &&
     !replayed.seats?.some((seat) => seat.allyDamage?.[blow] !== undefined);
   const live: GameSummary = {
     ...(blowRenamed ? withoutFields(given, ["finalBlowCardId"]) : given),
