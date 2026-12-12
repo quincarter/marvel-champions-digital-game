@@ -5,6 +5,7 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
 import android.os.Build;
 import androidx.annotation.RequiresApi;
@@ -94,7 +95,13 @@ public class LocalNetworkPlugin extends Plugin {
         ConnectivityManager connectivity = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         Network network = connectivity == null ? null : connectivity.getActiveNetwork();
         LinkProperties link = network == null ? null : connectivity.getLinkProperties(network);
-        if (link == null) return false;
+        NetworkCapabilities kind = network == null ? null : connectivity.getNetworkCapabilities(network);
+        if (link == null || kind == null) return false;
+        // A VPN's routes have no gateway either and may cover the whole internet. The permission is not about those.
+        if (kind.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false;
+        if (!kind.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !kind.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+            return false;
+        }
         for (RouteInfo route : link.getRoutes()) {
             if (!route.isDefaultRoute() && !route.hasGateway() && route.matches(address)) return true;
         }

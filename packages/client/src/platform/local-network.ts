@@ -34,7 +34,10 @@ function hasPlugin(global: object): boolean {
   return Array.isArray(headers) && headers.some((header) => header?.name === "LocalNetwork");
 }
 
-/** False only when the player has refused the app their own network and `url` is on it. */
+/**
+ * False only when the player has refused the app their own network and `url` leads to an address on one. The server may
+ * still answer, through a VPN.
+ */
 export async function allowLocalNetwork(url: string, deps: LocalNetworkDeps = defaultDeps()): Promise<boolean> {
   if (deps.platform !== "capacitor" || !hasPlugin(deps.global)) return true;
   try {
