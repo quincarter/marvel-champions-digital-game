@@ -16,11 +16,11 @@
  */
 import {
   activeAbilityRefs,
+  attackKeywordsOf,
   cardOf,
   cardsInPlay,
   controllerOf,
   getPlayer,
-  hasKeyword,
   keywordTotal,
   limitReached,
   matchesQuery,
@@ -233,9 +233,10 @@ const defeatedIn = (events: readonly GameEvent[], id: InstanceId): boolean =>
   events.some((event) => event.type === "characterDefeated" && event.instanceId === id);
 
 /**
- * Whether this attack is known to have ranged, from the engine: the attacker has the keyword (printed or granted), the
- * attack's own event says so (`keywords`, "this attack gains ranged"), or the preview ran the attack's damage step and
- * reported that the enemy's retaliate was ignored (`retaliateIgnoredByRanged`). RRG 1.8 "Ranged" (p. 36).
+ * Whether this basic attack is known to have ranged, from the engine: `attackKeywordsOf` (the attacker's own keyword, a
+ * card's standing rule such as Sidearm's "its attacks gain ranged", less what its attacks lose) with the keywords the
+ * attack's own event carries ("this attack gains ranged"), or the preview ran the attack's damage step and reported that
+ * the enemy's retaliate was ignored (`retaliateIgnoredByRanged`). RRG 1.8 "Ranged" (p. 36).
  */
 function rangedKnown(
   state: GameState,
@@ -244,16 +245,18 @@ function rangedKnown(
   targetId: InstanceId,
   events: readonly GameEvent[],
 ): boolean {
-  if (hasKeyword(state, attackerId, "ranged", deps)) return true;
+  const keywords = events.flatMap((event) =>
+    event.type === "triggerEvent" && event.event.kind === "attack" && event.event.attackerInstanceId === attackerId
+      ? (event.event.keywords ?? [])
+      : [],
+  );
+  const attack = { attackerInstanceId: attackerId, targetInstanceId: targetId, basic: true, keywords };
+  if (attackKeywordsOf(state, deps, attack).includes("ranged")) return true;
   return events.some(
     (event) =>
-      (event.type === "retaliateIgnoredByRanged" &&
-        event.attackerInstanceId === attackerId &&
-        event.targetInstanceId === targetId) ||
-      (event.type === "triggerEvent" &&
-        event.event.kind === "attack" &&
-        event.event.attackerInstanceId === attackerId &&
-        event.event.keywords?.includes("ranged") === true),
+      event.type === "retaliateIgnoredByRanged" &&
+      event.attackerInstanceId === attackerId &&
+      event.targetInstanceId === targetId,
   );
 }
 

@@ -384,6 +384,7 @@ export {
 } from "./rules.js";
 export type { ConsequentialDamage, DamageSourceInfo, FormChangeCost, GrantedAbility } from "./rules.js";
 export {
+  attackKeywordsOf,
   hasKeyword,
   heldStatusCapacity,
   isPermanent,
