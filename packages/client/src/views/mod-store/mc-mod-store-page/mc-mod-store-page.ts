@@ -78,9 +78,10 @@ export class McModStorePage extends ModStoreElement {
 
   /**
    * The native scrollers on screen, the one the pad's stick moves first: the gallery, the grid, the credits, the text. While
-   * the settings sheet is open only its own, as nothing under a modal may move.
+   * the settings sheet is open only its own, and under a notice none, as nothing under a modal may move.
    */
   get scrollers(): readonly HTMLElement[] {
+    if (this.model?.notice) return [];
     const root = this.renderRoot;
     const sheet = root.querySelector<McModSettingsSheet>("mc-mod-settings-sheet");
     if (sheet) return sheet.scroller ? [sheet.scroller] : [];
@@ -120,9 +121,14 @@ export class McModStorePage extends ModStoreElement {
     this.emitRendered();
   }
 
+  /** What lies behind the settings sheet or a notice can be neither pressed nor read by assistive technology. */
+  get #covered(): boolean {
+    return Boolean(this.model?.settings || this.model?.notice);
+  }
+
   #browse(browse: BrowseModel) {
     const { body, finders } = browse;
-    return html`<div class="browse">
+    return html`<div class="browse" ?inert=${this.#covered}>
       <mc-mod-beta-caption
         .size=${this.size}
         .heading=${browse.caption.heading}
@@ -180,6 +186,7 @@ export class McModStorePage extends ModStoreElement {
     const phone = this.size === "phone";
     return html`<mc-top-bar
         class="header"
+        ?inert=${this.#covered}
         ?compact=${phone}
         .heading=${head.heading}
         .backLabel=${head.backLabel}
@@ -211,6 +218,7 @@ export class McModStorePage extends ModStoreElement {
       ${
         model.detail
           ? html`<mc-pack-detail
+              ?inert=${this.#covered}
               .size=${this.size}
               .pack=${model.detail}
               .scrollMemory=${this.scrollMemory}
@@ -221,7 +229,11 @@ export class McModStorePage extends ModStoreElement {
       }
       ${
         model.settings
-          ? html`<mc-mod-settings-sheet .size=${this.size} .sheet=${model.settings}></mc-mod-settings-sheet>`
+          ? html`<mc-mod-settings-sheet
+              ?inert=${Boolean(model.notice)}
+              .size=${this.size}
+              .sheet=${model.settings}
+            ></mc-mod-settings-sheet>`
           : nothing
       }
       ${
