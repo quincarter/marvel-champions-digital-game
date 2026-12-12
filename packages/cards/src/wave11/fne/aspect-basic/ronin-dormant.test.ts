@@ -61,6 +61,18 @@ describe("conditional constants the board dims", () => {
     expect(constantAbilitiesDormant(alterEgo, alone.id, DEPS)).toBe(true);
   });
 
+  it.each([
+    ["50153", "Radiation Exposure: its printed -1 THW and -1 ATK apply without the Gamma trait"],
+    ["40083", "Pushed to the Limit: its printed +1 ATK applies with no villain under Routed"],
+    ["55016", "Crown of the Enchantress: its Forced Response works outside expert mode"],
+    ["27181", "Snitches Get Stitches: its Forced Interrupt works while it is attached"],
+  ])("%s is never dormant: %s", (code) => {
+    const base = coreGame(RONIN);
+    const spare = playerOf(base, P1).deck[0]!;
+    const placed = stagedInPlay(patchInstance(base, spare, { cardId: code as never }), code, { attach: true });
+    expect(constantAbilitiesDormant(placed.state, placed.id, DEPS)).toBe(false);
+  });
+
   it("a card with one gated and one ungated effect is dormant only when neither is on", () => {
     const alone = stagedInPlay(coreGame(RONIN), RONIN, { attach: true });
     const noAllies = not(exists(query("ally", { controller: "you" })));
