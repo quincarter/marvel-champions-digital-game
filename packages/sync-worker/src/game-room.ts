@@ -2571,19 +2571,20 @@ export class GameRoomLogic {
     if (!meta) return null;
     const lobby = await this.loadLobby();
     await this.loadPlan();
-    let started = false;
+    let playing = false;
     let running: string | undefined;
     let played: string | undefined;
     for (const table of this.tables.values()) {
       // A table nobody has touched since a restart is not loaded: its stored header says whether a game began.
       const stored = table.hasHeader ? undefined : await this.storage.get<{ h: unknown }>(headerKey(table.id));
       if (!table.hasHeader && !stored) continue;
-      started = true;
       const id = scenarioIdOf(table.hasHeader ? table.header : stored?.h);
       played ??= id;
       const over =
         table.ended || meta.ended || (!table.loaded && (await this.storage.get(endKey(table.id))) !== undefined);
-      if (!over) running ??= id;
+      if (over) continue;
+      playing = true;
+      running ??= id;
     }
     // A game under way, else what the host has picked for the next one, else the last one played.
     const scenarioId = running ?? this.plan?.scenarioId ?? (this.activity?.scenario ? undefined : played);
@@ -2598,7 +2599,7 @@ export class GameRoomLogic {
       listed: lobby?.settings.listed === true,
       ...(scenarioId !== undefined ? { scenarioId } : {}),
       ...(scenario ? { scenario } : {}),
-      state: ended ? "ended" : started ? "playing" : "lobby",
+      state: ended ? "ended" : playing ? "playing" : "lobby",
       seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => ({
         id,
         ...(table !== undefined ? { table } : {}),

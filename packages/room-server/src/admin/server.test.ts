@@ -7,7 +7,7 @@ import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
 import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin, resetAdmin } from "./first-admin.js";
-import { createAdminServer, type AdminServer } from "./server.js";
+import { createAdminServer, ROOMS_FRESH_MS, type AdminServer } from "./server.js";
 import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "./sign-in-limiter.js";
 import { AdminStore, LOG_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS } from "./store.js";
 
@@ -146,6 +146,38 @@ describe("sessions", () => {
     expect(secure.headers.get("set-cookie")).toContain("; Secure");
   });
 
+  it("is one server's alone: another on the same host neither replaces nor ends it", async () => {
+    const otherStore = new AdminStore(":memory:");
+    const otherPassword = (await ensureFirstAdmin(otherStore, clock))!;
+    const other = createAdminServer({ store: otherStore, rooms, now: () => clock, log: () => {} });
+    try {
+      const there = `http://127.0.0.1:${await other.listen(0)}`;
+      // One browser: a cookie of the same name is replaced whichever port set it, and every cookie goes to both.
+      const jar = new Map<string, string>();
+      const call = async (at: string, path: string, body?: object): Promise<number> => {
+        const res = await fetch(`${at}${path}`, {
+          method: body ? "POST" : "GET",
+          headers: {
+            ...(body ? { "Content-Type": "application/json" } : {}),
+            Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        const [name, value] = (res.headers.get("set-cookie") ?? "").split(";")[0]!.split("=");
+        if (name) jar.set(name, value ?? "");
+        return res.status;
+      };
+      expect(await call(base, "/api/sign-in", { name: "admin", password: firstPassword })).toBe(200);
+      expect(await call(there, "/api/sign-in", { name: "admin", password: otherPassword })).toBe(200);
+      expect([await call(base, "/api/me"), await call(there, "/api/me")]).toEqual([200, 200]);
+      expect(await call(there, "/api/sign-out", {})).toBe(204);
+      expect([await call(base, "/api/me"), await call(there, "/api/me")]).toEqual([200, 401]);
+    } finally {
+      await other.close();
+      otherStore.close();
+    }
+  });
+
   it("ends after a day unused, and after a week whatever happens", async () => {
     const idle = await owner();
     clock += SESSION_IDLE_MS;
@@ -263,6 +295,9 @@ describe("something changing while a password is being checked", () => {
     const shared = new AdminStore(file);
     const password = (await ensureFirstAdmin(shared, clock))!;
     const there = createAdminServer({ store: shared, rooms, now: () => clock, log: () => {} });
+    const again = new AdminStore(file);
+    expect(again.serverId, "the same after a restart").toBe(shared.serverId);
+    again.close();
     const other = new DatabaseSync(file);
     other.exec("PRAGMA busy_timeout = 0");
     const write = (): void => void other.prepare("UPDATE users SET hash = 'another hash'").run();
@@ -546,8 +581,23 @@ describe("what is going on", () => {
     ws.close();
     await closed;
     await vi.waitFor(async () => {
+      clock += ROOMS_FRESH_MS;
       expect((await browser.call("GET", "/api/rooms")).body.rooms[0].people).toEqual([]);
     });
+  });
+
+  it("looks at the rooms once for everybody who asks at about the same time", async () => {
+    const browser = await owner();
+    const look = vi.spyOn(rooms, "adminRooms");
+    const ask = (path: string) => browser.call("GET", path);
+    await Promise.all([ask("/api/rooms"), ask("/api/overview"), ask("/api/rooms"), ask("/api/overview")]);
+    await ask("/api/rooms");
+    expect(look).toHaveBeenCalledOnce();
+    clock += ROOMS_FRESH_MS;
+    look.mockRejectedValueOnce(new Error("no"));
+    expect((await ask("/api/rooms")).status).toBe(500);
+    expect((await ask("/api/rooms")).status).toBe(200);
+    expect(look).toHaveBeenCalledTimes(3);
   });
 
   it("answers unknown paths, wrong methods and huge bodies plainly", async () => {
