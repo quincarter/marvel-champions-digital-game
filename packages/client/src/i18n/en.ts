@@ -1046,6 +1046,8 @@ export const en = {
   "watch.passwordButton": "Sign in",
   "watch.link.heading": "Live game",
   "watch.link.loading": "Joining the live game…",
+  "watch.link.choose":
+    "This game is on someone's own server. You can watch in the desktop app or here. A server on a home network may only open in the app.",
   "watch.link.opening": "Opening the live game…",
   "watch.link.gone": "That live game isn't open any more, or the link is wrong.",
   "watch.link.password":

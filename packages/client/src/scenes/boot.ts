@@ -100,7 +100,7 @@ export class BootScene extends Phaser.Scene {
     const replayScreen = sharedLink
       ? new SharedReplayLoading(this, () => goToScreen(this, SCENES.title), openInApp, watchLink !== null)
       : joinAppLink
-        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, goJoin)
+        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, true)
         : null;
     const replay = replayLink
       ? loadSharedReplay(replayLink, undefined, () => replayScreen?.loadingMods())
@@ -217,10 +217,11 @@ export class BootScene extends Phaser.Scene {
 
   /**
    * The server a watch link names, asked about over the loading screen (`scenes/room-server.ts`): whether to use it, and
-   * its password. False when the player backs out, there or on the loading screen before the question came up.
+   * its password. Where the desktop app could open the link instead, that choice comes first: a page on https can't reach
+   * an http:// server at all. False when the player backs out.
    */
   async #askWatchServer(address: string, screen: SharedReplayLoading): Promise<boolean> {
-    await Promise.all([screen.appOfferShown(), sceneLoader()?.load(SCENES.roomServer)]);
+    await Promise.all([screen.appChoice(), sceneLoader()?.load(SCENES.roomServer)]);
     if (screen.left || !this.sys.isActive()) return false;
     return new Promise((resolve) => {
       this.scene.launch(SCENES.roomServer, {

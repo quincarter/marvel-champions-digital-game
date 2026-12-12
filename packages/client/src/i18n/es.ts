@@ -1065,6 +1065,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "watch.passwordButton": "Entrar",
   "watch.link.heading": "Partida en directo",
   "watch.link.loading": "Uniéndose a la partida en directo…",
+  "watch.link.choose":
+    "Esta partida está en el servidor de otra persona. Puedes verla en la app de escritorio o aquí. Es posible que un servidor de una red de casa solo se abra en la app.",
   "watch.link.opening": "Abriendo la partida en directo…",
   "watch.link.gone": "Esa partida en directo ya no está abierta, o el enlace no es correcto.",
   "watch.link.password":
