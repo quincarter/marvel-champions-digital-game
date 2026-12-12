@@ -66,7 +66,7 @@ import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
 import { type RoomFacts, SeatMover, type SeatClaimBy } from "./seat-mover.js";
 import { newClaimToken } from "./seat-key.js";
-import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
+import { seatTokensFresh, type SeatTokens, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
 import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
@@ -207,6 +207,9 @@ export class RoomSession {
   #socket: RoomSocket | null = null;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
+  /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
+  #savedTokens: SeatTokens = {};
+  #saving: Promise<unknown> = Promise.resolve();
   /** The claim secret known to be saved on this device. */
   #claimSaved: string | null = null;
   #seatKey: string | null = null;
@@ -1435,26 +1438,33 @@ export class RoomSession {
     try {
       const record = await this.#deps.seatStore.load(roomId);
       if (!record) return;
-      if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) this.#tokens = { ...record.tokens };
-      else void this.#deps.seatStore.clear(roomId).catch(() => {});
+      if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) {
+        this.#tokens = { ...record.tokens };
+        this.#savedTokens = record.tokens;
+      } else void this.#deps.seatStore.clear(roomId).catch(() => {});
     } catch {
       // No stored seats: the player asks again.
     }
   }
 
   /** Whether they are saved. Never rejects: what could not be is still in memory. */
-  async #saveTokens(): Promise<boolean> {
+  #saveTokens(): Promise<boolean> {
     const roomId = this.#model.roomId;
-    if (!roomId) return false;
-    const store = this.#deps.seatStore;
-    try {
-      if (Object.keys(this.#tokens).length === 0) await store.clear(roomId);
-      else await store.save({ roomId, tokens: { ...this.#tokens }, savedAt: (this.#deps.now ?? Date.now)() });
-      return true;
-    } catch {
-      // Storage full or blocked.
-      return false;
-    }
+    if (!roomId) return Promise.resolve(false);
+    const tokens = { ...this.#tokens };
+    const saved = this.#saving.then(async () => {
+      try {
+        const savedAt = (this.#deps.now ?? Date.now)();
+        await this.#deps.seatStore.save({ roomId, tokens, savedAt }, this.#savedTokens);
+        this.#savedTokens = tokens;
+        return true;
+      } catch {
+        // Storage full or blocked.
+        return false;
+      }
+    });
+    this.#saving = saved;
+    return saved;
   }
 
   #connect(roomId: string): void {

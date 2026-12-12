@@ -64,6 +64,8 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 - **A lost answer loses nothing.** The new device makes the seat's new secret itself, and asks only once that is saved.
   Should its socket drop, or the page reload, between the write and the answer, its next hello already opens the seat, by
   code and by key alike. If it cannot be saved, nothing is asked: the seat stays where it was and the player is told.
+- **Two tabs of one browser keep their secrets in one place.** Each saves only what it changed, so the old tab letting go
+  never takes the new tab's secret with it.
 - **The old device always finds out.** Told at once when it is connected; else the first lobby on its return shows its seat
   under someone else, and it goes over to watching and says so. (Reloaded in between, it just opens as a watcher.)
 

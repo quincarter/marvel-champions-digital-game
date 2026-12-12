@@ -70,7 +70,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-function setup(options: { seatMasterComing?: boolean } = {}) {
+function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatTokenStore } = {}) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
   const timers: { run: () => void; live: boolean; ms: number }[] = [];
@@ -87,7 +87,7 @@ function setup(options: { seatMasterComing?: boolean } = {}) {
     },
     random: () => 0.5,
   };
-  const seatStore = new MemorySeatTokenStore();
+  const seatStore = options.seatStore ?? new MemorySeatTokenStore();
   const controller = new LiveRoomController({
     syncUrl: OFFICIAL,
     officialUrl: OFFICIAL,
@@ -466,8 +466,7 @@ describe("a claim that does not go to plan", () => {
     first.welcome();
     first.lobby("phone");
     t.controller.onRoomCommand({ kind: "room-seat-claim", code: "ABCDEF", mods: [] });
-    await saved();
-    await saved();
+    for (let i = 0; i < 4; i++) await saved();
     expect(first.of("seat-claim")).toMatchObject([{ code: "ABCDEF" }]);
 
     const u = setup();
@@ -476,7 +475,7 @@ describe("a claim that does not go to plan", () => {
     one.welcome();
     one.lobby("phone");
     one.drop();
-    await saved();
+    for (let i = 0; i < 4; i++) await saved();
     for (const timer of u.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
     const two = FakeSocket.all.at(-1)!;
@@ -669,6 +668,38 @@ describe("a claim code", () => {
     t.clock.now = 301_000;
     t.fire(300_000);
     expect(t.last().code).toBeNull();
+  });
+});
+
+describe("two tabs of one browser, which keep their seats in one place", () => {
+  it.each(["before", "after"])("keeps the new tab's secret when the old one lets go %s the lobby", async (when) => {
+    const { seatStore, ...b } = setup();
+    const pc = await b.join({}, "ABC234-7K4PQ2", null);
+    pc.welcome();
+    const a = setup({ seatStore });
+    const phone = await a.join({}, "ABC234", null);
+    phone.welcome();
+    phone.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
+    phone.lobby("me");
+    pc.lobby("phone");
+    await settle();
+    const token = pc.of("seat-claim")[0]!["token"];
+    const letGo = async () => {
+      phone.say({ kind: "seat-moved", seats: ["s1"] });
+      phone.lobby("pc");
+      await settle();
+    };
+    if (when === "before") await letGo();
+    expect(Object.values((await seatStore.load("room00000002"))!.tokens)).toContain(token);
+    pc.grant("s1");
+    pc.lobby("me");
+    await settle();
+    if (when === "after") await letGo();
+    expect((await seatStore.load("room00000002"))!.tokens).toEqual({ s1: token });
+    // Reloaded, the new tab still opens its seat.
+    const again = await setup({ seatStore }).join({}, "ABC234", null);
+    again.welcome();
+    expect(again.sent[0]).toMatchObject({ kind: "hello", seatTokens: [token] });
   });
 });
 

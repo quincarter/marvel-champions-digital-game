@@ -1,5 +1,6 @@
 /** The seat token store resolves a save only once its IndexedDB transaction completes, never on the request alone. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
 import { IdbSeatTokenStore } from "./room-seat-store.js";
 
 /** A fake IndexedDB: `put` reports request success, then the transaction aborts while `abortPuts` is set. */
@@ -17,6 +18,11 @@ function fakeIdb(control: { abortPuts: boolean; open?: "fails" | "throws" }) {
       if (closed) throw new Error("InvalidStateError");
       const tx: Record<string, any> = { error: null };
       tx.objectStore = () => ({
+        get(roomId: string) {
+          const request: Record<string, any> = { result: stored.get(roomId) };
+          setTimeout(() => request.onsuccess?.(), 0);
+          return request;
+        },
         put(value: Record<string, string>) {
           const request: Record<string, any> = { result: value.roomId };
           setTimeout(() => {
@@ -80,5 +86,26 @@ describe("IdbSeatTokenStore durability", () => {
     db.lose();
     await save("r2");
     expect([...stored.keys()]).toEqual(["r1", "r2"]);
+  });
+});
+
+describe("two tabs of one browser saving the same room's seats", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("changes only what each tab changed, even at the same moment", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const one = new IdbSeatTokenStore();
+    const two = new IdbSeatTokenStore();
+    const record = (tokens: Record<string, string>) => ({ roomId: "r", tokens, savedAt: 1 });
+    await one.save(record({ s1: "old", s2: "mine" }));
+    // The other tab took s1 over: its new token stays, whichever tab writes first.
+    await Promise.all([two.save(record({ s1: "new" })), one.save(record({ s2: "mine" }), { s1: "old", s2: "mine" })]);
+    expect((await one.load("r"))!.tokens).toEqual({ s1: "new", s2: "mine" });
+    // Nor does a tab that has not heard yet put the old one back.
+    await one.save(record({ s1: "old", s2: "mine", s3: "x" }), { s1: "old", s2: "mine" });
+    expect((await one.load("r"))!.tokens).toEqual({ s1: "new", s2: "mine", s3: "x" });
+    await two.save(record({}), { s1: "new" });
+    await one.save(record({}), { s1: "old", s2: "mine", s3: "x" });
+    expect(await one.load("r")).toBeNull();
   });
 });

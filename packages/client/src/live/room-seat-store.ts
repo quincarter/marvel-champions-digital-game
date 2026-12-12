@@ -21,7 +21,12 @@ export interface SeatTokenRecord {
 
 export interface SeatTokenStore {
   load(roomId: string): Promise<SeatTokenRecord | null>;
-  save(record: SeatTokenRecord): Promise<void>;
+  /**
+   * Saves a session's tokens as its changes to `had`, what it last loaded or saved, in one step: two tabs of a browser
+   * share a room's record, and a tab letting its old token go must not take the one the other tab has just saved (#886).
+   * A record left with no token is dropped.
+   */
+  save(record: SeatTokenRecord, had?: SeatTokens): Promise<void>;
   clear(roomId: string): Promise<void>;
   /** Drops every record that outlived the local cap (a room the player never came back to). */
   sweep?(now: number): Promise<void>;
@@ -30,13 +35,25 @@ export interface SeatTokenStore {
 export const seatTokensFresh = (record: SeatTokenRecord, now: number): boolean =>
   now - record.savedAt < SEAT_TOKEN_KEEP_MS;
 
+/** What to keep of `stored` once a session that knew `had` has `tokens`: another session's newer token stays. */
+export function mergedSeatTokens(stored: SeatTokens, tokens: SeatTokens, had: SeatTokens): SeatTokens {
+  const merged: Record<string, string> = { ...stored };
+  for (const [seat, token] of Object.entries(had))
+    if (tokens[seat] === undefined && merged[seat] === token) delete merged[seat];
+  for (const [seat, token] of Object.entries(tokens))
+    if (merged[seat] === undefined || token !== had[seat]) merged[seat] = token;
+  return merged;
+}
+
 export class MemorySeatTokenStore implements SeatTokenStore {
   readonly records = new Map<string, SeatTokenRecord>();
   async load(roomId: string): Promise<SeatTokenRecord | null> {
     return this.records.get(roomId) ?? null;
   }
-  async save(record: SeatTokenRecord): Promise<void> {
-    this.records.set(record.roomId, record);
+  async save(record: SeatTokenRecord, had: SeatTokens = {}): Promise<void> {
+    const tokens = mergedSeatTokens(this.records.get(record.roomId)?.tokens ?? {}, record.tokens, had);
+    if (Object.keys(tokens).length === 0) this.records.delete(record.roomId);
+    else this.records.set(record.roomId, { ...record, tokens });
   }
   async clear(roomId: string): Promise<void> {
     this.records.delete(roomId);
@@ -96,8 +113,17 @@ export class IdbSeatTokenStore implements SeatTokenStore {
   async load(roomId: string): Promise<SeatTokenRecord | null> {
     return ((await this.#run("readonly", (s) => s.get(roomId))) as SeatTokenRecord | undefined) ?? null;
   }
-  async save(record: SeatTokenRecord): Promise<void> {
-    await this.#run("readwrite", (s) => s.put(record));
+  async save(record: SeatTokenRecord, had: SeatTokens = {}): Promise<void> {
+    // Read and written in one transaction, so no other tab's save comes between.
+    await this.#run("readwrite", (s) => {
+      const read = s.get(record.roomId) as IDBRequest<SeatTokenRecord | undefined>;
+      read.onsuccess = () => {
+        const tokens = mergedSeatTokens(read.result?.tokens ?? {}, record.tokens, had);
+        if (Object.keys(tokens).length === 0) s.delete(record.roomId);
+        else s.put({ ...record, tokens });
+      };
+      return read;
+    });
   }
   async clear(roomId: string): Promise<void> {
     await this.#run("readwrite", (s) => s.delete(roomId));
