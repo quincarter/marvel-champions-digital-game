@@ -55,6 +55,7 @@ import {
   pushResourceAbilityEffects,
   repricedPaymentVars,
   resourcesGeneratedEvents,
+  savedOnPrintedCost,
   spentAnnouncements,
 } from "./actions.js";
 import type { Payment } from "./commands.js";
@@ -666,6 +667,7 @@ class Ledger {
         instanceId: this.effect.payingFor,
         paid: paying,
         overpaid: extra,
+        costReduced: savedOnPrintedCost(this.ctx.state, this.effect.payingFor, requirementTotal(requirement)),
       });
     const onlyKeyword = this.onlyKeywordVars();
     const cards = this.paidCards(repricing);
