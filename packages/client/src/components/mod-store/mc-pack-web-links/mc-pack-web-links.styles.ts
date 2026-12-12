@@ -44,6 +44,8 @@ export const McPackWebLinksStyles = css`
     flex: 0 1 auto;
     min-height: 44px;
     max-width: 100%;
+    /* Inherited by the label: a host longer than the line has no other place to break, and its end is the site's own name. */
+    overflow-wrap: anywhere;
     --mc-button-size: 12px;
   }
 `;
