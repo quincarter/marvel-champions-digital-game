@@ -80,6 +80,17 @@ export const McPackDetailStyles = css`
   :host([size="wide"]:not([square])) mc-pack-gallery {
     flex: 1 1 0;
   }
+  /* The page overflows: the description and the gallery take their natural height, and the page is the one scroller. */
+  :host([flow]) .scroll > mc-pack-text,
+  :host([flow]) .side mc-pack-text {
+    flex: none;
+    min-height: 0;
+    contain: none;
+  }
+  :host([flow]) .scroll > mc-pack-gallery {
+    flex: none;
+    min-height: 0;
+  }
   mc-pack-links,
   mc-pack-web-links,
   mc-pack-status,
