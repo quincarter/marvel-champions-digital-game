@@ -6,6 +6,7 @@
  * connection, until Host or Join is pressed.
  */
 import { t } from "../../i18n/translate.js";
+import { OFFICIAL_SERVER } from "../../live/join-link.js";
 import { knownServerUrl, liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
@@ -15,6 +16,7 @@ import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
 import { roomServerSetting, roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
+import { syncServiceUrl } from "../../save-data/transfer-config.js";
 import { appSession } from "../../session.js";
 import type { OnlineStore } from "../../shared/stores/online.store.js";
 import { joinLinkFromInput, tidyJoinInput } from "../../view/room-join-input.js";
@@ -48,7 +50,7 @@ export class OnlineFlow {
   #off: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
-  /** The room being joined came from a Live now row that names its server: no other server has it. */
+  /** The room being joined came with its server (a Live now row, or an official link): no other server has it. */
   #fromRow = false;
 
   constructor(deps: OnlineFlowDeps) {
@@ -86,6 +88,7 @@ export class OnlineFlow {
     else if (data.join) {
       // Kept in the field, so a cancelled prompt or a failed join doesn't lose the room with the link.
       this.#d.store.code = data.join;
+      this.#d.store.codeServer = data.joinServer ?? null;
       this.startJoin(data.join, data.joinServer);
     } else if (data.intent === "host") this.host(data.hostRun);
   }
@@ -129,6 +132,8 @@ export class OnlineFlow {
       this.#say(null);
       store.changed();
     }
+    // The server a link named goes with its code only.
+    if (tidy !== store.code) store.codeServer = null;
     store.code = tidy;
     if (tidy !== text) this.#d.restoreCode(tidy);
   }
@@ -170,8 +175,15 @@ export class OnlineFlow {
 
   /** "Try another server": the code that was not found here, joined on the server the player names. */
   #joinElsewhere(): void {
-    const target = this.#d.store.elsewhere;
-    if (target) this.#askServer({}, () => this.startJoin(target));
+    const { store } = this.#d;
+    const target = store.elsewhere;
+    if (!target) return;
+    this.#askServer({}, () => {
+      // The player's own choice of server now, not the one a link named: another Join stays on it.
+      store.codeServer = null;
+      if (store.code !== target) this.#d.restoreCode((store.code = target));
+      this.startJoin(target);
+    });
   }
 
   /** The line under the buttons; `elsewhere`: the room another server may have. */
@@ -281,7 +293,7 @@ export class OnlineFlow {
       store.changed();
       return;
     }
-    this.startJoin(link.target, link.server);
+    this.startJoin(link.target, link.server ?? store.codeServer);
   }
 
   /** A reload inside a room: back into it without asking, after a name when none is set. */
@@ -317,13 +329,21 @@ export class OnlineFlow {
   }
 
   /**
-   * Joins a room. `server`: the self-hosted server its link names, asked about first unless it is the one in use. `on`: the
-   * server a Live now row is on; both listed servers are the player's own choice, so nothing is asked and the one in use stays.
+   * Joins a room. `server`: the server its link names. A self-hosted one is asked about first unless it is the one in use;
+   * the official one is everybody's, so the room opens there and the one in use stays. `on`: the server a Live now row is
+   * on; both listed servers are the player's own choice, so it works the same way.
    */
   startJoin(target: string, server?: string | null, on?: string | null): void {
     const { store } = this.#d;
     // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
     if (store.busy || this.#resuming) return;
+    if (server === OFFICIAL_SERVER) {
+      const official = syncServiceUrl();
+      if (official) return this.startJoin(target, null, official);
+      this.#say(t("room.problem.noService"));
+      store.changed();
+      return;
+    }
     if (server && server !== roomServerSetting()) {
       this.#askServer({ address: server }, () => this.startJoin(target));
       return;

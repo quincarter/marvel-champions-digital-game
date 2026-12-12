@@ -3,6 +3,7 @@ import {
   holdJoinLink,
   joinAppLinkOf,
   joinLinkOf,
+  OFFICIAL_SERVER,
   joinTargetOf,
   releaseJoinLink,
   shareableJoinLink,
@@ -118,8 +119,16 @@ describe("a link to a room on a self-hosted server (#1456)", () => {
       expect(takeJoinLink(bar, history)).toEqual(room("ABC234", server));
     }
   });
-  it("leaves the official server's links as they were", () => {
-    expect(shareableJoinLink(WEB, OFFICIAL, OFFICIAL)).toBe(WEB);
+  it("names the official server too, so the code is never looked up on the reader's own", () => {
+    const link = shareableJoinLink(WEB, OFFICIAL, OFFICIAL);
+    expect(link).toBe(`${WEB}&server=official`);
+    const { bar, history } = address(link.slice(link.indexOf("#")));
+    const read = takeJoinLink(bar, history) as JoinLink;
+    expect(read).toEqual(room("ABC234", OFFICIAL_SERVER));
+    const app = address(gameFragmentOf(joinAppLinkOf(read, true)!)!);
+    expect(takeJoinLink(app.bar, app.history)).toEqual(read);
+  });
+  it("leaves the link alone while the room's server is not known", () => {
     expect(shareableJoinLink(WEB, null, OFFICIAL)).toBe(WEB);
   });
   it("survives the desktop prompt's reload and the hand-off to the installed app", () => {

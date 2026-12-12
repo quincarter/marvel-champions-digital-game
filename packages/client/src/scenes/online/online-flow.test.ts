@@ -373,6 +373,59 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(store.busy).toBeNull();
   });
 
+  it("asks for the link's server again at Join after a cancel, until the code is edited", () => {
+    const { flow, host } = setup();
+    flow.begin({ join: "ABC234", joinServer: THERE });
+    prompt(host)!.onCancel?.();
+    host.launch.mockClear();
+    flow.heard({ type: "join" });
+    expect(prompt(host)!.join).toEqual({ address: THERE });
+    expect(joinRoom).not.toHaveBeenCalled();
+    prompt(host)!.onCancel?.();
+    host.launch.mockClear();
+    flow.heard({ type: "code", text: "ABC23" });
+    flow.heard({ type: "code", text: "ABC234" });
+    flow.heard({ type: "join" });
+    expect(prompt(host)).toBeNull();
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
+  });
+
+  it("joins an official link on the official server without asking, also again after it failed", () => {
+    server.saved = THERE;
+    const { flow, host, store } = setup();
+    flow.begin({ join: "ABC234", joinServer: "official" });
+    expect(joinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://sync.example");
+    room.listener!({ connection: "ended", problem: "not-found", server: "https://sync.example" });
+    expect(store.elsewhere, "the link said where the room was").toBeNull();
+    flow.heard({ type: "join" });
+    expect(joinRoom).toHaveBeenCalledTimes(2);
+    expect(joinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://sync.example");
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(server.saved).toBe(THERE);
+  });
+
+  it("reads the server of a pasted official link", () => {
+    server.saved = THERE;
+    const { flow } = setup();
+    flow.heard({ type: "code", text: "https://x.test/#join=ABC234&server=official" });
+    flow.heard({ type: "join" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, "https://sync.example");
+  });
+
+  it("stays on the server chosen under Try another server at the next Join", () => {
+    const { flow, host } = setup();
+    server.saved = THERE;
+    flow.begin({ join: "ABC234", joinServer: THERE });
+    room.listener!({ connection: "ended", problem: "not-found", server: THERE });
+    flow.heard({ type: "elsewhere" });
+    save(prompt(host)!, "https://other.example");
+    room.listener!({ connection: "ended", problem: "full", server: "https://other.example" });
+    host.launch.mockClear();
+    flow.heard({ type: "join" });
+    expect(prompt(host)).toBeNull();
+    expect(joinRoom).toHaveBeenCalledTimes(3);
+  });
+
   it("does not ask when the link's server is the one in use", () => {
     server.saved = THERE;
     const { flow, host } = setup();
