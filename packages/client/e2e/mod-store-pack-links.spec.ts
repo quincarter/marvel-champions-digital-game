@@ -268,8 +268,9 @@ test("on a phone the page scrolls by a real swipe that starts on the description
     await expect(link).toBeVisible();
     expect(await inView()).toBe(true);
 
-    // Install the box (it brings the hero), open the hero's page and swipe from its gallery: it scrolls (the gallery, or the
-    // page when the page overflows), and never nothing.
+    // Install the box (it brings the hero), open the hero's page and swipe from its gallery. Its description
+    // is longer than a share of this page, so the page is the one scroller: the gallery is further down, and a swipe back
+    // that starts on it moves the page.
     await clickText(page, "INSTALL BOX SET", { sceneKey: "ModStore", timeoutMs: 30_000 });
     await waitFor(
       async () => (!(await has(page, "INSTALL BOX SET")) && (await has(page, "REMOVE")) ? true : null),
@@ -280,10 +281,13 @@ test("on a phone the page scrolls by a real swipe that starts on the description
     const gallery = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail mc-pack-gallery`);
     await expect(gallery).toBeVisible({ timeout: 30_000 });
     await settle(page);
+    await gallery.scrollIntoViewIfNeeded();
     const first = await offsets(page);
-    await swipeUp(page, await visibleMiddle(page, gallery), 150);
+    expect(first.page).toBeGreaterThan(0);
+    await swipeUp(page, await visibleMiddle(page, gallery), -150);
     const second = await offsets(page);
-    expect(second.page + second.gallery).toBeGreaterThan(first.page + first.gallery);
+    expect(second.page).toBeLessThan(first.page);
+    expect(second.gallery).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     staged.dispose();
@@ -318,6 +322,44 @@ test("on a short landscape screen PageDown and PageUp move the overflowing page 
     const down = (await offsets(page)).page;
     await page.keyboard.press("PageUp");
     await waitFor(async () => ((await offsets(page)).page < down ? true : null), "PageUp scrolls it back", 10_000);
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+  }
+});
+
+test("a long description on a page that fits: the page is the one scroller, from a wheel over the description", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "phones have the swipe test above");
+  test.setTimeout(240_000);
+  const errors = trackPageErrors(page);
+  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-pack-long-"));
+  cpSync(join(SAMPLES, HERO), dir, { recursive: true });
+  const path = join(dir, "pack.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  const description = Array.from({ length: 24 }, (_, i) => `Paragraph ${i + 1} of a long description.`).join("\n\n");
+  writeFileSync(path, JSON.stringify({ ...manifest, description }));
+  const staged = await stageCatalog(baseURL!, [HERO], { [HERO]: dir });
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?unlock=all&screen=mod-store&pack=${HERO}`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+    const detail = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail`);
+    await expect(detail).toHaveAttribute("flow", "", { timeout: 15_000 });
+    const text = detail.locator("mc-pack-text");
+    await text.hover({ position: { x: 40, y: 20 } });
+    await page.mouse.wheel(0, 300);
+    await waitFor(async () => ((await offsets(page)).page > 0 ? true : null), "the page scrolls", 5000);
+    // It stays one: nothing swaps back and forth.
+    await page.waitForTimeout(500);
+    await expect(detail).toHaveAttribute("flow", "");
+    await page.screenshot({ path: info.outputPath("long-description.png") });
     expect(errors).toEqual([]);
   } finally {
     staged.dispose();

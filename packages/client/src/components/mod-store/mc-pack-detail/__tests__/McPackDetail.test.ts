@@ -154,6 +154,8 @@ describe("mc-pack-detail", () => {
     // A layout stub: the page `.scroll` is 400px tall. A tall pack's page (id "tall") is 1500px once it flows and 700px while
     // it shares its height; a "short" pack fits. A scroller cannot go past what its content allows, as in a browser, so a place
     // restored while the page is not yet flowing is cut to 300.
+    let pageHeight = 400;
+    let longText = 300;
     const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
     const saved: Record<string, PropertyDescriptor | undefined> = {};
     const offsets = new WeakMap<Element, number>();
@@ -165,6 +167,8 @@ describe("mc-pack-detail", () => {
     const max = (el: Element): number => (!tall(el) ? 0 : flowing(el) ? 1100 : 300);
 
     beforeEach(() => {
+      pageHeight = 400;
+      longText = 300;
       for (const name of ["scrollTop", "scrollHeight", "clientHeight", "offsetHeight", "offsetTop"]) {
         saved[name] = Object.getOwnPropertyDescriptor(proto, name);
       }
@@ -183,13 +187,15 @@ describe("mc-pack-detail", () => {
       Object.defineProperty(proto, "clientHeight", {
         configurable: true,
         get(this: Element) {
-          return isPage(this) ? 400 : 0;
+          return isPage(this) ? pageHeight : 0;
         },
       });
       Object.defineProperty(proto, "scrollHeight", {
         configurable: true,
         get(this: Element) {
-          return isPage(this) ? 400 + max(this) : 0;
+          if (isPage(this)) return pageHeight + max(this);
+          // The text of the pack "long" is taller than its share of a page that fits, as long as it shows that text.
+          return this.classList.contains("text") && this.textContent!.includes("A long story") ? longText : 0;
         },
       });
       // Natural heights: every part of a tall pack is 500px, of a short pack 50px.
@@ -244,6 +250,35 @@ describe("mc-pack-detail", () => {
       expect(el.hasAttribute("flow")).toBe(true);
       // "mid" fits when shared (400 of 400) but its parts add up to 450: flowing would keep it flowing, starting shared does not.
       el.pack = pack({ id: "mid" });
+      await settle(el);
+      expect(el.hasAttribute("flow")).toBe(false);
+      el.remove();
+    });
+
+    it("flows when the description has more than its share shows, though the page itself fits (PR #1446 review)", async () => {
+      const long = pack({ id: "long", body: "A long story" });
+      const el = await mount<McPackDetail>("mc-pack-detail", { pack: long, size: "phone" });
+      await settle(el);
+      expect(el.hasAttribute("flow")).toBe(true);
+      expect(el.scrollers.map((s) => s.getAttribute("data-key"))).toEqual(["list:page"]);
+      // Its natural height fits, and it stays: shared, at this size, it was cut.
+      el.fit();
+      await settle(el);
+      expect(el.hasAttribute("flow")).toBe(true);
+      // On a taller page the share is enough.
+      pageHeight = 900;
+      longText = 0;
+      el.fit();
+      await settle(el);
+      expect(el.hasAttribute("flow")).toBe(false);
+      el.remove();
+    });
+
+    it("does not take the last pack's description for the next one's", async () => {
+      const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "long", body: "A long story" }) });
+      await settle(el);
+      expect(el.hasAttribute("flow")).toBe(true);
+      el.pack = pack({ id: "short" });
       await settle(el);
       expect(el.hasAttribute("flow")).toBe(false);
       el.remove();

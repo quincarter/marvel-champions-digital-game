@@ -85,8 +85,14 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     this.#watch = null;
   }
 
-  /** The page scroller's height measures, and whether the parts should flow (`wantsFlow`). Run after a draw and a resize. */
-  fit(): void {
+  /** The page scroller's size at which the shared layout last cut the description or the gallery; null for none. */
+  #cutAt: string | null = null;
+
+  /**
+   * The page scroller's height measures, and whether the parts should flow (`wantsFlow`). Run after a draw and a resize;
+   * `drawn` is false where the text and the gallery still show what they had before, so what they hold tells nothing yet.
+   */
+  fit(drawn = true): void {
     const scroll = this.renderRoot.querySelector<HTMLElement>(".scroll");
     if (!scroll) return;
     const parts = [...scroll.children] as HTMLElement[];
@@ -101,7 +107,22 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
       const gallery = scroll.querySelector<HTMLElement>(":scope > mc-pack-gallery");
       slack = (text ? Math.max(0, 84 - natural(text)) : 0) + (gallery ? Math.max(0, 142 - natural(gallery)) : 0);
     }
-    const next = wantsFlow({ flow: this.flow, client: scroll.clientHeight, content, slack });
+    const at = `${scroll.clientWidth}x${scroll.clientHeight}`;
+    const inner =
+      drawn &&
+      !this.flow &&
+      [...this.renderRoot.querySelectorAll<McPackText | McPackGallery>("mc-pack-text, mc-pack-gallery")].some(
+        ({ scroller }) => scroller != null && scroller.scrollHeight > scroller.clientHeight + 1,
+      );
+    if (drawn && !this.flow) this.#cutAt = inner ? at : null;
+    const next = wantsFlow({
+      flow: this.flow,
+      client: scroll.clientHeight,
+      content,
+      slack,
+      inner,
+      innerHere: this.#cutAt === at,
+    });
     if (next !== this.flow) this.flow = next;
   }
 
@@ -134,12 +155,16 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   #wanted: number | null = null;
   #wantedAt = 0;
 
-  protected override willUpdate(): void {
+  protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
     const id = this.pack?.id ?? null;
+    // What was cut may have been shortened since: the next fit tries the shared layout again, if the page would fit.
+    const was = changed.get("pack") as PackDetailModel | null | undefined;
+    if (was && was.body !== this.pack?.body) this.#cutAt = null;
     if (id !== this.#placedFor) {
       this.#placedFor = id;
       // Every pack starts shared: whether it flows is decided by its own measure, not the previous pack's.
       this.flow = false;
+      this.#cutAt = null;
       const place = id === null ? 0 : this.scrollMemory.get(`page:${id}`);
       this.#wanted = place > 0 ? place : null;
       this.#wantedAt = performance.now();
@@ -151,7 +176,9 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   protected override updated(changed: Map<PropertyKey, unknown>): void {
     this.emitRendered();
     this.#observe();
-    this.fit();
+    this.fit(false);
+    // The text and the gallery draw after this page does, and one that overflows its share does not resize.
+    void this.#partsDrawn().then(() => this.isConnected && this.fit());
     if (this.#wanted === null) return;
     // The place is owed for a moment after the pack opens: the flow it needs may be asked for by the fit above or, a draw
     // later, by the resize watch. Past that the reader has taken over and a stale place is never forced back.
@@ -165,17 +192,20 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     const id = this.pack?.id ?? null;
     this.#wanted = null;
     // The text and the gallery draw their own flow a moment after this page does: the page only has its full height then.
-    const parts = [
-      ...this.renderRoot.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>(
-        "mc-pack-text, mc-pack-gallery",
-      ),
-    ];
-    void Promise.all(parts.map((part) => part.updateComplete)).then(() => {
+    void this.#partsDrawn().then(() => {
       const scroller = this.pageScroller;
       if (!scroller || id === null || this.pack?.id !== id) return;
       if (scroller.scrollTop !== place) scroller.scrollTop = place;
       this.scrollMemory.keep(`page:${id}`, place);
     });
+  }
+
+  /** The text and the gallery as they stand, drawn. */
+  #partsDrawn(): Promise<unknown> {
+    const parts = this.renderRoot.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>(
+      "mc-pack-text, mc-pack-gallery",
+    );
+    return Promise.all([...parts].map((part) => part.updateComplete));
   }
 
   /** Watches the scroller and its parts, so a picture arriving or a resize re-fits the page. */
