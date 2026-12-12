@@ -48,6 +48,7 @@ export class McTrophyRoomPage extends LitElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.toggleAttribute("filters-open", this.model?.filters.open === true);
   }
 
   /** The list's scrolling box. */

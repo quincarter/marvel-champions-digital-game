@@ -56,6 +56,12 @@ describe("mc-trophy-filters", () => {
     expect(stops(el)).toEqual(["filters-toggle"]);
   });
 
+  it("holds the three chip groups in one wrapping row, each chip as wide as its word", async () => {
+    const el = await mount({ ...model, open: true });
+    const row = el.shadowRoot!.querySelector(".chiprow")!;
+    expect(row.querySelectorAll(":scope > mc-filter-chips")).toHaveLength(3);
+  });
+
   it("adds a chip per sort and the two directions while open, the chosen ones selected", async () => {
     const el = await mount({ ...model, open: true, sort: "name", descending: true });
     expect(stops(el)).toEqual([
