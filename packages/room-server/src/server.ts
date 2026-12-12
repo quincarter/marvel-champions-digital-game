@@ -290,7 +290,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   });
 
   const adminRoom = (id: string): Promise<AdminRoom | null> =>
-    rooms.run(id, "admin view", async (room, { sockets }) => {
+    rooms.look(id, "admin view", async (room, { sockets }) => {
       const view = await room.adminView();
       if (!view) return null;
       const addresses = new Map<string, string>();
