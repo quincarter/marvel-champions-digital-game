@@ -57,7 +57,10 @@
 
 import Phaser from "phaser";
 import { t } from "../i18n/translate.js";
+import { onRoomState, type RoomState } from "../platform/room.js";
+import { activeSeat } from "../platform/seat-play.js";
 import { seatContext } from "../view/seat-context.js";
+import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { handVisibleTo } from "../view/hand-privacy.js";
 import { cardRow } from "../view/layout.js";
 import { CARD_BACKS } from "../art/art-source.js";
@@ -118,6 +121,7 @@ import { onArtChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 
@@ -334,9 +338,17 @@ export class SetupDealScene extends Phaser.Scene {
     // asynchronously): the model carries each card's picture source, so it is built again, not only redrawn. Otherwise
     // the opening hand stays blank until the next game state (#738).
     const artSourcesOff = onArtChange(() => this.#onState(store.state));
+    // From the moment the scene runs, not before: it does not count as active in `create()`, so it could not leave.
+    let roomOff = (): void => undefined;
+    this.events.once(Phaser.Scenes.Events.CREATE, () => {
+      roomOff = onRoomState((room) => this.#onRoom(room));
+    });
+
+    // For a host, whose own hero can move too; a guest's notice waits for the board.
+    showSeatNotices(this, (room) => activeSeat() !== null && boardMustFollowSeat(room, "seat"));
 
     const binding = {
-      blocked: () => this.#choiceOpen || this.scene.isActive(SCENES.inspect),
+      blocked: () => this.#choiceOpen || this.scene.isActive(SCENES.seatMove) || this.scene.isActive(SCENES.inspect),
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
       // Hold Y (or E) enlarges the focused card as the desktop hover does; a tap still opens Inspect.
       onInspectZoom: (zooming: boolean) => this.#setZoom(zooming),
@@ -356,6 +368,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.#artUnsubscribe?.();
       this.#artUnsubscribe = null;
       artSourcesOff();
+      roomOff();
       this.#focusRing?.destroy();
       this.#focusRing = null;
       this.#hints.dispose();
@@ -403,6 +416,27 @@ export class SetupDealScene extends Phaser.Scene {
     const line = whoseTurnOf(room.room, { playerId: choice.playerId, kind: "choice" });
     return line ? t(line.key, line.params) : null;
   }
+
+  /**
+   * A guest whose seat moved to another device while the hands were dealt (#886): the board follows the room for every
+   * screen of a game (`BoardScene#followWhen`), so this one only hands over to it, and it opens the watch and says where
+   * the seat went. A host whose own hero moved stays here, hosting. Whose decision the open one is can change with the
+   * seats too, with no new game state.
+   */
+  #onRoom(room: RoomState): void {
+    if (this.#handedOff) return;
+    if (activeSeat() && boardMustFollowSeat(room, "seat")) {
+      this.#handedOff = true;
+      goToScreen(this, SCENES.board);
+      return;
+    }
+    const state = appSession().store.state;
+    const choice = state.game?.pendingChoice ?? null;
+    if (choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+  }
+
+  /** Whether the open decision was another seat's when the screen was last drawn. */
+  #drawnHeld = false;
 
   #onState(state: SessionState): void {
     if (!state.game || this.#handedOff) return;
@@ -497,6 +531,7 @@ export class SetupDealScene extends Phaser.Scene {
     // A mulligan for another seat's hero is theirs: no controls here, and the screen says who it waits for (#881).
     const waitingFor = choice ? this.#waitingWords(choice) : null;
     this.#waitingLine = waitingFor;
+    this.#drawnHeld = choice !== null && this.#heldChoice(choice);
     const mulliganChoice = choice && choice.prompt.kind === "mulligan" && waitingFor === null ? choice : null;
     this.#route = mulliganChoice
       ? setupWalkthroughFocusOrder({ optionIds: cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) })
@@ -1284,7 +1319,8 @@ export class SetupDealScene extends Phaser.Scene {
   #refusal: string | null = null;
 
   async #confirm(): Promise<void> {
-    if (this.#resolving) return;
+    // (The board is on its way up: what is still on screen is no longer this device's to answer.)
+    if (this.#resolving || this.#handedOff) return;
     this.#resolving = true;
     this.#refusal = null;
     try {

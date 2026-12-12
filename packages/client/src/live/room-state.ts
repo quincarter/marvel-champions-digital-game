@@ -476,6 +476,16 @@ export interface SeatMoveState {
    * claim code, or the host's word), and nobody told it. Null again once it holds a seat.
    */
   readonly lost: readonly string[] | null;
+  /**
+   * The seats this device had, while the room still has them under its last connection: `mySeats` is empty, but they are
+   * the player's all the same. Empty again with the lobby that shows them here, with somebody else or free.
+   */
+  readonly kept: readonly string[];
+  /**
+   * The `kept` seats this device can go on acting for, since it is about to be back in them. Empty when the room has said
+   * it could not put it back: they stay `kept`, and nothing can be played from them until the next connection.
+   */
+  readonly settling: readonly string[];
   /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
   readonly arrived: readonly string[];
   /** A claim the player asked for has not been answered yet. */
@@ -490,6 +500,8 @@ export const NO_SEAT_MOVE: SeatMoveState = {
   code: null,
   moved: null,
   lost: null,
+  kept: [],
+  settling: [],
   arrived: [],
   claiming: false,
   problem: null,
@@ -643,19 +655,29 @@ export interface SeatOfPlayer {
   readonly takenOver: boolean;
 }
 
+/**
+ * Whether this device holds the seat: the lobby shows it here, or a reconnect has not shown yet what became of it (else the
+ * player's hand, moves and open decision would all go and come back with every short drop). For whose seat it is, rather than
+ * what can be played from it, read `seatMove.kept`.
+ */
+export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSeat, "id" | "mine">): boolean =>
+  seat.mine || state.seatMove.settling.includes(seat.id);
+
 /** `null` when the room has no seat for `playerId` (a solo game, a watcher before Start, no room). */
 export function seatOfPlayerIn(state: RoomState, playerId: string): SeatOfPlayer | null {
   const seat = state.seats.find((s) => s.player === playerId);
   if (!seat) return null;
+  // (Away because its holder is this device's last connection.)
+  const away = seat.away && !state.seatMove.settling.includes(seat.id);
   return {
     seat,
     holderName: seat.holderName,
     // A seat I hold but that is away (I left it) is not one I act for until I take it up again.
     // A guest's seat the host took over, or one on another build, is not theirs to act for.
     mine:
-      (seat.mine && !seat.away && (state.role === "host" || (!seat.takenOver && !seat.mismatch))) ||
+      (holdsSeat(state, seat) && !away && (state.role === "host" || (!seat.takenOver && !seat.mismatch))) ||
       (state.role === "host" && seat.takenOver),
-    away: seat.away,
+    away,
     takenOver: seat.takenOver,
   };
 }

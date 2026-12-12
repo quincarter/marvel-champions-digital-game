@@ -20,7 +20,7 @@ export interface EpicViewInput {
   readonly follow: "all" | readonly string[];
   /** This table host's wait for the coordinator is stuck (`PodLink.onStuck`). */
   readonly podStuck?: boolean;
-  /** Ids of the seats I hold. */
+  /** Ids of the seats I hold, or held until a reconnect that has not shown them yet (my table is still that one). */
   readonly mySeats: readonly string[];
 }
 

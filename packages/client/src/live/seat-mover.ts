@@ -59,6 +59,8 @@ export class SeatMover {
   /** This device showed the room a seat key on this connection, so the room will answer it. */
   #keyed = false;
   #code: { readonly code: string; readonly until: number } | null = null;
+  /** The seats `#code` was made for. */
+  #codeSeats: readonly string[] = [];
   #codeTimer: unknown = null;
   #moved: SeatMoveState["moved"] = null;
   #problem: SeatMoveProblem | null = null;
@@ -75,6 +77,8 @@ export class SeatMover {
   /** The last seats this device had, and the ids it has gone by since, until it is known what became of them. */
   #had: { readonly seats: readonly string[]; readonly as: Set<string | null> } | null = null;
   #lost: readonly string[] | null = null;
+  /** The room could not store that this connection is back in its seats: they stay the last one's until the next. */
+  #notBack = false;
   /** The wanted claim's secret, once it is safely kept; and whether it is being kept now. */
   #token: string | null = null;
   #keeping = false;
@@ -89,9 +93,16 @@ export class SeatMover {
     this.#d = deps;
   }
 
+  /** The seats this device had that the room has not shown it in again, nor with anyone else (`SeatMoveState.kept`). */
+  get kept(): readonly string[] {
+    return this.#had?.seats ?? [];
+  }
+
   state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
-    const code = this.#code && this.#code.until > this.#d.now() && held ? this.#code : null;
+    const kept = held ? [] : this.kept;
+    const settling = this.#notBack ? [] : kept;
+    const code = this.#code && this.#code.until > this.#d.now() && (held || settling.length > 0) ? this.#code : null;
     return {
       available: this.#available,
       byKey: this.#available && this.#keyed,
@@ -102,6 +113,8 @@ export class SeatMover {
           : null,
       moved: held ? null : this.#moved,
       lost: held ? null : this.#lost,
+      kept,
+      settling,
       arrived: this.#arrived,
       claiming: this.#wanted !== null,
       problem: this.#problem,
@@ -144,7 +157,8 @@ export class SeatMover {
   }
 
   #askCode(): void {
-    if (!this.#codeWanted || this.#codeRid !== null) return;
+    // (The room makes one for the seats it has this device in: on a new connection it may not have put it back yet.)
+    if (!this.#codeWanted || this.#codeRid !== null || this.#fresh || this.#held.length === 0) return;
     const rid = this.#nextRid++;
     if (this.#d.say({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "seat-code-request", rid })) this.#codeRid = rid;
   }
@@ -209,12 +223,14 @@ export class SeatMover {
         this.#told = false;
         this.#claimRid = null;
         this.#fresh = true;
+        this.#notBack = false;
         this.#codeRid = null;
         this.#had?.as.add(room.me);
         break;
       case "seat-code": {
         this.#endCodeWait();
         this.#code = { code: message.code, until: this.#d.now() + message.ttlMs };
+        this.#codeSeats = room.mySeats;
         this.#armCodeTimer(message.ttlMs);
         this.#d.publish();
         return;
@@ -234,13 +250,14 @@ export class SeatMover {
       case "seat-moved":
         this.#moved = { seats: message.seats, ...(message.device ? { device: message.device } : {}) };
         this.#had = null;
-        this.#code = null;
-        this.#clearCodeTimer();
+        this.#dropCode();
         this.#endCodeWait();
         this.#d.publish();
         return;
       case "lobby": {
         this.#followHad(room);
+        // A seat the code was for has gone, and the code with it: it must not come back with the seat.
+        if (this.#had === null || !this.#codeSeats.every((seat) => this.#had?.seats.includes(seat))) this.#dropCode();
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
         this.#fresh = false;
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
@@ -256,7 +273,7 @@ export class SeatMover {
           // The room tells a holder of no other seat, and a later reconnect empties `mySeats` for a moment.
           this.#elsewhere = null;
           this.#askCode();
-        } else if (this.#codeWanted) this.#endCodeWait();
+        } else if (this.#codeWanted && this.#had === null) this.#endCodeWait();
         break;
       }
       default:
@@ -287,7 +304,13 @@ export class SeatMover {
 
   /** A refusal of this mover's own request: kept here, not in the lobby's refusal line. */
   takeRefusal(message: ServerMessage): boolean {
-    if (message.ch !== "room" || message.kind !== "refused" || message.rid === undefined) return false;
+    if (message.ch !== "room" || message.kind !== "refused") return false;
+    if (message.rid === undefined) {
+      // The answer to the hello's own tokens; someone else's lobby change may have come before it. (Any other change that
+      // was not saved finds this device in its seats, or with none to come back to, where it says nothing.)
+      if (message.reason === "not-saved") this.#notBack = true;
+      return false;
+    }
     if (message.rid === this.#claimRid) {
       this.#fail({ what: "claim", reason: message.reason });
       return true;
@@ -378,10 +401,15 @@ export class SeatMover {
   #armCodeTimer(ms: number): void {
     this.#clearCodeTimer();
     this.#codeTimer = this.#d.setTimer(() => {
-      this.#codeTimer = null;
-      this.#code = null;
+      this.#dropCode();
       this.#d.publish();
     }, ms);
+  }
+
+  #dropCode(): void {
+    this.#code = null;
+    this.#codeSeats = [];
+    this.#clearCodeTimer();
   }
 
   #clearCodeTimer(): void {

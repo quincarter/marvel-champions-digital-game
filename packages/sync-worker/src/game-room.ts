@@ -3646,7 +3646,7 @@ export class GameRoomLogic {
       tables: [...this.tables.values()].map((t) => this.info(t)),
     });
     this.broadcastRoster();
-    if (lobbyRoom) await this.joinLobby(socket, you, seatHashes);
+    if (lobbyRoom) await this.joinLobby(socket, you, seatHashes, message.seatTokens ?? []);
     // A co-host who comes back after the grace is offered the slot now, not at someone's claim. The offer saved here
     // reaches it through `sendHostStates` below, so it is not sent twice.
     if (lobbyRoom && this.limits.hostMigration && you.role !== "host" && this.hostedSlots().length > 0) {
@@ -4432,11 +4432,22 @@ export class GameRoomLogic {
    * A participant has joined a lobby room: stamps the host's build into the settings, puts the participant back in the
    * seats its tokens open, then sends the lobby (everyone when it changed, else just the joiner) and the chat backlog.
    */
-  private joinLobby(socket: RoomSocket, you: Participant, seatHashes: readonly string[]): Promise<void> {
-    return this.lobbyLock(() => this.joinLobbyLocked(socket, you, seatHashes));
+  private joinLobby(
+    socket: RoomSocket,
+    you: Participant,
+    seatHashes: readonly string[],
+    seatTokens: readonly string[],
+  ): Promise<void> {
+    return this.lobbyLock(() => this.joinLobbyLocked(socket, you, seatHashes, seatTokens));
   }
 
-  private async joinLobbyLocked(socket: RoomSocket, you: Participant, seatHashes: readonly string[]): Promise<void> {
+  /** `seatTokens` are the hello's own, in the order of their hashes. */
+  private async joinLobbyLocked(
+    socket: RoomSocket,
+    you: Participant,
+    seatHashes: readonly string[],
+    seatTokens: readonly string[],
+  ): Promise<void> {
     this.joining.delete(you.id);
     if (!this.participants.has(you.id)) return;
     const lobby = await this.loadLobby();
@@ -4446,6 +4457,7 @@ export class GameRoomLogic {
     // A seat its holder (same name, not away) takes back on a reconnect: only the participant id is new, so the lobby
     // is stored and sent but its revision stays, or a host's Start judged just before the drop is refused `lobby-changed`.
     let reattached = false;
+    const opened: { seat: string; token: string }[] = [];
     if (this.isOrganizer(you) && you.build) {
       const { appVersion, contentVersion, rules } = you.build;
       if (
@@ -4481,6 +4493,7 @@ export class GameRoomLogic {
         this.successors.set(seat.holder, you.id);
         while (this.successors.size > 64) this.successors.delete(this.successors.keys().next().value as string);
       }
+      opened.push({ seat: seat.id, token: seatTokens[seatHashes.indexOf(seat.tokenHash)]! });
       seat.holder = you.id;
       seat.holderName = you.name ?? "";
       // The token proves the holder, so the key this device now has becomes the seat's (signed in since, or in to another
@@ -4498,6 +4511,10 @@ export class GameRoomLogic {
         this.sendSocket(socket, { v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
         this.tellElsewhere(lobby);
       } else {
+        // Which of the secrets it showed opened each seat: a device that lost a claim's answer (#886) may hold an older one
+        // for the same seat, and cannot tell from the lobby.
+        for (const { seat, token } of opened)
+          this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token });
         this.broadcastRoster();
         this.broadcastLobby(lobby);
       }

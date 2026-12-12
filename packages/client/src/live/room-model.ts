@@ -738,7 +738,8 @@ export class RoomModel {
     return { code: problem.code, reason: problem.reason };
   }
 
-  state(): RoomState {
+  /** `kept`: the seats the mover says this device still has after a reconnect, while none is shown here (`SeatMoveState`). */
+  state(kept: readonly string[] = []): RoomState {
     const lobby = this.#lobby;
     const host = this.#participants.find((p) => p.role === "host");
     const hostBuild: RoomBuild | undefined = lobby
@@ -789,6 +790,7 @@ export class RoomModel {
         ...pingOf(p.id === meId && this.#myPing !== null ? this.#myPing : p.ping),
       }));
     const me = this.#participants.find((p) => p.id === meId);
+    const mySeats = seats.filter((s) => s.mine).map((s) => s.id);
     const code = this.#code;
     const joinTarget = code ?? this.#roomId;
     return {
@@ -808,7 +810,7 @@ export class RoomModel {
       seats,
       tableId: this.#view,
       gid: this.#table?.gid ?? null,
-      mySeats: seats.filter((s) => s.mine).map((s) => s.id),
+      mySeats,
       chat: this.#chat,
       chatLive: this.#chatLive,
       hostActivity: this.#hostActivity,
@@ -843,7 +845,7 @@ export class RoomModel {
         podState: this.#podState,
         follow: this.#follow,
         podStuck: this.#podStuck,
-        mySeats: seats.filter((s) => s.mine).map((s) => s.id),
+        mySeats: mySeats.length > 0 ? mySeats : kept,
       }),
     };
   }

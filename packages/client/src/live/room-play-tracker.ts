@@ -67,11 +67,15 @@ export interface TrackStep {
 
 const NOTHING: TrackStep = { tracker: null, progress: null, finished: null };
 
-/** Seats of the table this device plays at (all of them outside Epic Multiplayer). */
+/**
+ * Seats of the table this device plays at (all of them outside Epic Multiplayer). One with no seat, whose seat went to the
+ * player's other device say, is at the table it follows: never at the whole room's.
+ */
 function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
-  const table = state.epic?.tables.find((t) => t.id === state.epic?.myTable);
-  if (!table) return state.seats;
-  return state.seats.filter((s) => table.seats.includes(s.id));
+  const { epic } = state;
+  if (!epic) return state.seats;
+  const table = epic.tables.find((t) => t.id === (epic.myTable ?? state.tableId));
+  return state.seats.filter((s) => table?.seats.includes(s.id));
 }
 
 const isGone = (seat: RoomSeat): boolean => seat.holder !== null && (seat.away || !seat.holderConnected);
@@ -91,9 +95,12 @@ function seenOf(seats: readonly RoomSeat[]): Record<string, SeatSeen> {
 const runsGame = (state: RoomState): boolean =>
   state.role === "host" || (state.role === "guest" && (state.epic?.hostsTable ?? null) !== null);
 
+/** The player's own seat: shown here, or still under the id of this device's last connection after a reconnect (#886). */
+const isOwn = (state: RoomState, seat: RoomSeat): boolean => seat.mine || state.seatMove.kept.includes(seat.id);
+
 /** Does this device act for the seat's player (it holds it, or it runs the game and has taken it over)? */
 const isMine = (state: RoomState, seat: RoomSeat): boolean =>
-  seat.player !== null && (seat.mine || (runsGame(state) && seat.takenOver));
+  seat.player !== null && (isOwn(state, seat) || (runsGame(state) && seat.takenOver));
 
 /**
  * The game's identity: room, table and the table's persisted admission id (`gid`), which a lobby change (a seat
@@ -243,7 +250,7 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
       taken.push(player);
       tookOver.push({ player: player as PlayerId, reason: "away" });
     }
-    const theirs = seat.holder !== null && seat.holder !== meId && !away.includes(seat.id);
+    const theirs = seat.holder !== null && seat.holder !== meId && !isOwn(state, seat) && !away.includes(seat.id);
     if (theirs && seat.holderName && !friends.includes(seat.holderName)) {
       friends.push(seat.holderName);
     }

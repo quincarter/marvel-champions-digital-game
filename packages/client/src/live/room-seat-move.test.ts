@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LiveRoomController } from "./live-room-controller.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
 import type { RoomSocketDeps, WebSocketLike } from "./room-socket.js";
+import { seatMovePageOf } from "../scenes/seat-move-page-model.js";
 import { seatKeyFor } from "./seat-key.js";
 import { SEAT_ANSWER_MS, SEAT_CLAIM_MS } from "./seat-mover.js";
 
@@ -119,7 +120,16 @@ function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatToke
       timer.run();
     }
   };
-  return { controller, states, timers, clock, seatStore, join, fire, last: () => states.at(-1)!.seatMove };
+  /** The socket dropped: its retry comes due, and the next one is returned. */
+  const reconnect = async () => {
+    const dropped = FakeSocket.all.at(-1)!;
+    for (const timer of timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const next = FakeSocket.all.at(-1)!;
+    expect(next).not.toBe(dropped);
+    return next;
+  };
+  return { controller, states, timers, clock, seatStore, join, fire, reconnect, last: () => states.at(-1)!.seatMove };
 }
 
 describe("the key shown to the room", () => {
@@ -376,6 +386,64 @@ describe("a claim that does not go to plan", () => {
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
     expect(await kept()).toEqual([["s1", token]]);
+  });
+
+  /** A device that had s1 once, and still keeps its token from then. */
+  const withOldToken = async () => {
+    const seatStore = new MemorySeatTokenStore();
+    const old = "o".repeat(43);
+    await seatStore.save({ roomId: "room00000002", tokens: { s1: old }, savedAt: 1_000 });
+    const kept = async () => (await seatStore.load("room00000002"))?.tokens;
+    return { seatStore, old, kept };
+  };
+
+  it.each(["a drop", "a reload"])(
+    "knows the seat came by the claim after %s, though an older token for it was still kept here",
+    async (how) => {
+      const { seatStore, old, kept } = await withOldToken();
+      let t = setup({ seatStore });
+      const first = await t.join({}, "ABC234-7K4PQ2", null);
+      first.welcome();
+      first.lobby("phone");
+      await settle();
+      const claim = first.of("seat-claim")[0]!["token"] as string;
+      first.drop();
+      let second: FakeSocket;
+      if (how === "a drop") second = await t.reconnect();
+      else {
+        t = setup({ seatStore });
+        second = await t.join({}, "ABC234-7K4PQ2", null);
+      }
+      second.welcome();
+      expect(second.sent[0]).toMatchObject({ seatTokens: expect.arrayContaining([old, claim]) });
+      // The room had stored the claim: it says which of the two opened the seat.
+      second.say({ kind: "seat-token", seat: "s1", token: claim });
+      second.lobby("me");
+      await settle();
+      expect(second.of("seat-claim")).toHaveLength(0);
+      expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+      expect(await kept()).toEqual({ s1: claim });
+    },
+  );
+
+  it("keeps the token that opened the seat when a claim for it was out too, and is refused", async () => {
+    const { seatStore, old, kept } = await withOldToken();
+    const t = setup({ seatStore });
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    // Someone else's lobby change comes first: the seat is still under another tab's id, and the claim goes out.
+    socket.lobby("tab");
+    await settle();
+    const [claim] = socket.of("seat-claim");
+    socket.say({ kind: "seat-token", seat: "s1", token: old });
+    socket.lobby("me");
+    socket.say({ kind: "refused", reason: "bad-code", rid: claim!["rid"] });
+    await settle();
+    expect(await kept()).toMatchObject({ s1: old });
+    socket.drop();
+    const second = await t.reconnect();
+    second.welcome();
+    expect(second.sent[0]).toMatchObject({ seatTokens: expect.arrayContaining([old]) });
   });
 
   it("says nothing false when the seat comes by a claim given up on, pressed again or not", async () => {
@@ -693,6 +761,63 @@ describe("a claim code", () => {
     t.fire(300_000);
     expect(t.last().code).toBeNull();
   });
+
+  /** A device with seat s1 and a code for it on screen, whose socket then dropped and came back with a new id. */
+  const droppedWithCode = async () => {
+    const t = setup();
+    const first = await t.join();
+    first.welcome();
+    first.lobby("me");
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    first.say({ kind: "seat-code", code: "7K4PQ2", ttlMs: 300_000 });
+    const before = t.states.length;
+    first.drop();
+    const second = await t.reconnect();
+    second.welcome(CAPS, "me2");
+    return { t, second, before };
+  };
+  const codeSheet = (room: RoomState) =>
+    seatMovePageOf({
+      sheet: "code",
+      room,
+      now: 1_000,
+      synced: false,
+      official: OFFICIAL,
+      copy: "idle",
+      hadCode: true,
+    });
+
+  it("stays on its sheet through a reconnect, the same code, until the seat is here again", async () => {
+    const { t, second, before } = await droppedWithCode();
+    expect(t.states.at(-1)).toMatchObject({ mySeats: [], seatMove: { settling: ["s1"] } });
+    // Someone else's change comes first: the seat is still under this device's old id.
+    second.lobby("me");
+    second.lobby("me2");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
+    const pages = t.states.slice(before).map(codeSheet);
+    expect(pages.length).toBeGreaterThan(2);
+    for (const page of pages) expect(page).toMatchObject({ sheet: "code", needsCode: false });
+    for (const state of t.states.slice(before)) expect(state.seatMove.code?.code).toBe("7K4PQ2");
+    expect(second.of("seat-code-request")).toHaveLength(0);
+  });
+
+  it("is not asked for before the new connection has the seat, and is then", async () => {
+    const { t, second } = await droppedWithCode();
+    t.controller.onRoomCommand({ kind: "room-seat-code" });
+    second.lobby("me");
+    expect(second.of("seat-code-request")).toHaveLength(0);
+    second.lobby("me2");
+    expect(second.of("seat-code-request")).toHaveLength(1);
+  });
+
+  it("is spent once someone else has the seat, also when the seat comes back before it would have run out", async () => {
+    const { t, second } = await droppedWithCode();
+    second.lobby("pc");
+    expect(t.last()).toMatchObject({ code: null, settling: [], lost: ["s1"] });
+    expect(codeSheet(t.states.at(-1)!)).toMatchObject({ sheet: "notice" });
+    second.lobby("me2");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { code: null } });
+  });
 });
 
 describe("two tabs of one browser, which keep their seats in one place", () => {
@@ -928,6 +1053,67 @@ describe("a device that was off the air when its seat went", () => {
     second.welcome(CAPS, "me2");
     return { t, second };
   };
+
+  it("is not in its seat while the room could not store that it is back, until a connection that is", async () => {
+    const { t, second } = await seated();
+    expect(t.last().settling).toEqual(["s1"]);
+    // Someone else's change can come first, and says nothing of it.
+    second.lobby("me");
+    expect(t.last().settling).toEqual(["s1"]);
+    second.say({ kind: "refused", reason: "not-saved" });
+    second.lobby("me");
+    // It is still the player's seat, with nothing to be played from it.
+    expect(t.last()).toMatchObject({ kept: ["s1"], settling: [], lost: null });
+    second.drop();
+    const third = await t.reconnect();
+    third.welcome(CAPS, "me3");
+    expect(t.last().settling).toEqual(["s1"]);
+    third.lobby("me3");
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
+  });
+
+  it("stays at its Epic table, with the game it follows, through a reconnect and when the seat moves away", async () => {
+    const t = setup();
+    const feed = { postMessage: vi.fn(), close: vi.fn(), onmessage: null };
+    const gone = () => feed.postMessage.mock.calls.some(([message]) => (message as { kind: string }).kind === "gone");
+    const say = (socket: FakeSocket, holder: string) =>
+      socket.say({
+        kind: "lobby",
+        code: "ABC234",
+        settings: { playMode: "host", mode: "epic", tableRules: {}, mods: [], multiSeat: false, chat: true, ...BUILD },
+        tables: ["t1", "t2"].map((id) => ({ id, name: id, pod: "a" })),
+        seats: [
+          { id: "s1", label: "", table: "t2", holder },
+          { id: "s2", label: "", table: "t1", holder: "zed" },
+        ],
+      });
+    const first = await t.join({}, "ABC234", null);
+    first.welcome();
+    say(first, "me");
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t2", epic: { myTable: "t2" } });
+    t.controller.onRoomCommand({ kind: "room-follow", port: feed as never, feedId: 1 });
+    first.drop();
+    const second = await t.reconnect();
+    const before = t.states.length;
+    second.welcome(CAPS, "me2");
+    second.say({ kind: "refused", reason: "not-saved" });
+    say(second, "me");
+    say(second, "me2");
+    const since = t.states.slice(before);
+    expect(since.some((state) => state.mySeats.length === 0)).toBe(true);
+    expect(since.map((state) => [state.tableId, state.epic?.myTable])).toEqual(since.map(() => ["t2", "t2"]));
+    // Asked for by name: the room does not have it in its seat yet.
+    expect(second.of("follow").map((message) => message["tables"])).toEqual([["t2"]]);
+    // On the player's other device now: this one has no table of its own, and goes on watching the same game.
+    say(second, "pc");
+    second.say({ kind: "seat-moved", seats: ["s1"] });
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t2", epic: { myTable: null } });
+    expect(gone()).toBe(false);
+    // Until its player picks another table.
+    t.controller.onRoomCommand({ kind: "room-watch-table", table: "t1" });
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t1" });
+    expect(gone()).toBe(true);
+  });
 
   it("learns it from the lobby", async () => {
     const { t, second } = await seated();

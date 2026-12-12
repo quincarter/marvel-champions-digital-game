@@ -1172,11 +1172,22 @@ describe("seat tokens", () => {
     expect(back.id).not.toBe(a.id);
     expect(h.last("lobby")!.seats[0]).toMatchObject({ holder: back.id, holderName: "Ann" });
     expect(back.last("lobby")!.seats[0]!.holder).toBe(back.id);
-    expect(back.of("seat-token")).toHaveLength(0);
+    expect(back.of("seat-token")).toMatchObject([{ seat: "s1", token }]);
     // The old token still opens the seat on the next reconnect.
     await room.close(back);
     const again = await join(room, { name: "Ann", seatTokens: [token] });
     expect(h.last("lobby")!.seats[0]!.holder).toBe(again.id);
+  });
+
+  it("says which of the tokens shown opened the seat, to that device alone and before its lobby (#886)", async () => {
+    const { room, join, h, a, token } = await seated();
+    await room.close(a);
+    const before = h.of("seat-token").length;
+    const back = await join(room, { name: "Ann", seatTokens: ["Z".repeat(32), token] });
+    expect(back.of("seat-token")).toMatchObject([{ seat: "s1", token }]);
+    const kinds = back.sent.map((m) => (m as { kind: string }).kind);
+    expect(kinds.indexOf("seat-token")).toBeLessThan(kinds.indexOf("lobby"));
+    expect(h.of("seat-token")).toHaveLength(before);
   });
 
   it("restores after the room hibernates: a new object over the same storage, tokens from before", async () => {

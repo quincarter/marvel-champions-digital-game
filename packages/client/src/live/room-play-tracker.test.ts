@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { hostedAQuarter, staleHostRowIds } from "../engine/room-play.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import { NO_ROOM, type RoomSeat, type RoomState } from "./room-state.js";
+import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "./room-state.js";
 import {
   mergeRoomPlay,
   progressOf,
@@ -61,6 +61,58 @@ function run(states: readonly RoomState[], chats: readonly number[] = []) {
   });
   return { tracker, finished };
 }
+
+describe("a short reconnect (#886)", () => {
+  test.each(["guest", "host"] as const)(
+    "takes nobody over and makes the player no friend of their own (%s)",
+    (role) => {
+      // After the welcome the seat is still under the last connection's id, which is gone; then the lobby shows it here.
+      const gap = room({
+        role,
+        me: { id: "me2", name: "Me" },
+        seats: [
+          seat("s1", "p1", { holder: "me", holderName: "Me", holderConnected: false, away: true }),
+          friendSeat("s2", "p2", "Ava"),
+        ],
+        seatMove: { ...NO_SEAT_MOVE, kept: ["s1"] },
+      });
+      const back = room({
+        role,
+        me: { id: "me2", name: "Me" },
+        seats: [seat("s1", "p1", { holder: "me2", holderName: "Me", mine: true }), friendSeat("s2", "p2", "Ava")],
+      });
+      const { finished } = run([room({ role }), gap, back, { ...back, gameOver: true }]);
+      expect(finished).toMatchObject({ mySeats: ["p1"], friends: ["Ava"], tookOver: [] });
+    },
+  );
+});
+
+describe("a seat that moves to the player's other device and back, in Epic Multiplayer (#886)", () => {
+  test("makes no friend of a player at another table", () => {
+    const epic = (myTable: string | null) =>
+      ({
+        hostsTable: null,
+        myTable,
+        tables: [
+          { id: "t1", pod: "a", seats: ["s1", "s2"] },
+          { id: "t2", pod: "a", seats: ["s3"] },
+        ],
+        pods: [{ id: "a", name: "a", tables: ["t1", "t2"] }],
+      }) as unknown as RoomState["epic"];
+    const others = [friendSeat("s2", "p2", "Ava"), friendSeat("s3", "p3", "Zed")];
+    const here = room({ mode: "epic", tableId: "t1", epic: epic("t1"), seats: [mineSeat("s1", "p1"), ...others] });
+    const away = room({
+      mode: "epic",
+      tableId: "t1",
+      epic: epic(null),
+      seats: [friendSeat("s1", "p1", "Me"), ...others],
+      seatMove: { ...NO_SEAT_MOVE, moved: { seats: ["s1"] } },
+    });
+    const back = { ...here, seatMove: { ...NO_SEAT_MOVE, arrived: ["s1"] } };
+    const { finished } = run([here, away, back, { ...back, gameOver: true }]);
+    expect(finished).toMatchObject({ mySeats: ["p1"], friends: ["Ava"], tookOver: [] });
+  });
+});
 
 describe("room play tracker across a host hand-over", () => {
   const begun = () => trackRoomState(null, room({ role: "host" })).tracker;

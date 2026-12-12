@@ -226,6 +226,8 @@ export class RoomSession {
   readonly #epochs = new Map<string, number>();
   /** A watcher's explicit choice of table (`watchTable`), for a device with no seat and no table of its own. */
   #watchOverride: string | null = null;
+  /** Epic: the table of the last seat this device had. It goes on watching there when the seat moves to another device. */
+  #seatTable: string | null = null;
   /** After a (re)connect and until the lobby arrives, the lobby we hold is of the old connection: keep the view. */
   #awaitingLobby = false;
   /** Epic Multiplayer: the organizer's pod coordinator (made when the first table speaks) and its start. */
@@ -319,7 +321,7 @@ export class RoomSession {
   }
 
   state(): RoomState {
-    const state = this.#model.state();
+    const state = this.#model.state(this.#mover.kept);
     return { ...state, seatMove: this.#mover.state(state) };
   }
 
@@ -657,6 +659,9 @@ export class RoomSession {
   /** Chooses which tables' logs this device receives. A table it hosts or holds a seat at always comes. */
   followTables(tables: "all" | readonly string[]): void {
     this.#followChosen = tables;
+    // A watcher's own choice: no longer the table it once had a seat at.
+    if (this.#ownSeats().length === 0) this.#seatTable = null;
+    this.#syncView();
     this.#syncFollow();
     this.#publish();
   }
@@ -870,39 +875,60 @@ export class RoomSession {
   watchTable(table: string): boolean {
     const lobby = this.#model.lobby;
     if (!this.canWatch || !lobby?.tables?.some((t) => t.id === table)) return false;
-    if (this.#model.state().mySeats.length > 0 || this.#model.hostedTable !== null) return false;
+    if (this.#ownSeats().length > 0 || this.#model.hostedTable !== null) return false;
     this.#watchOverride = table;
     this.followTables([table]);
-    this.#syncView();
     return true;
   }
 
-  /** Tells the room which tables this device follows: its choice, else only its own table once it has one. */
+  /**
+   * Tells the room which tables this device follows: its choice, else only its own table once it has one. The table it
+   * shows is always among them by name (the host of one has its game already). The room sends a seat's table unasked only
+   * while it has this device in that seat, which is not so after a drop or once the seat has moved away; and one claimed
+   * after watching another table is new to the list, which is what makes the room send its log so far.
+   */
   #syncFollow(): void {
     if (!this.#epic()) return;
-    const own = this.hostedTable !== null || this.#model.state().mySeats.length > 0;
-    const follow = this.#followChosen ?? (own ? [] : "all");
+    const own = this.hostedTable !== null || this.#ownSeats().length > 0;
+    const chosen = this.#followChosen ?? (own ? [] : "all");
+    const shown = this.hostedTable === null ? [this.#model.view] : [];
+    const follow = chosen === "all" ? chosen : [...new Set([...chosen, ...shown])];
     this.#model.setFollow(follow);
     const key = JSON.stringify(follow);
-    if (key === this.#followSent) return;
+    // (The lobby still held after a reconnect may name a table the room no longer has. Until it hears, it sends them all.)
+    if (key === this.#followSent || this.#awaitingLobby) return;
     if (this.#socket?.send({ v: ROOM_PROTOCOL_VERSION, ch: "room", kind: "follow", tables: follow })) {
       this.#followSent = key;
     }
   }
 
-  /** The table whose game this device shows: its own, else the first it follows, else the first table. */
+  /** This device's seats: the ones the lobby shows here, else the ones it keeps through a reconnect (`SeatMover.kept`). */
+  #ownSeats(): readonly string[] {
+    const { mySeats } = this.#moveFacts();
+    return mySeats.length > 0 ? mySeats : this.#mover.kept;
+  }
+
+  #tablesOf(seats: readonly string[]): readonly string[] {
+    return (this.#model.lobby?.seats ?? []).filter((s) => seats.includes(s.id)).map((s) => s.table ?? FIRST_TABLE);
+  }
+
+  /** The table whose game this device shows: its own (or its last seat's), else the first it follows, else the first. */
   #syncView(): void {
     const lobby = this.#model.lobby;
-    const me = this.#model.meId;
     let view = FIRST_TABLE;
     if (lobby?.settings.mode === "epic") {
-      const seat = lobby.seats.find((s) => s.holder === me);
-      const follow = this.#model.follow;
+      const [own] = this.#tablesOf(this.#ownSeats());
+      if (own !== undefined) {
+        this.#seatTable = own;
+        // It plays now: the table it picked to watch before is over, with the list that came with it.
+        if (this.#watchOverride !== null) this.#followChosen = null;
+        this.#watchOverride = null;
+      }
+      const follow = this.#followChosen;
       view =
         this.#model.hostedTable ??
-        seat?.table ??
-        (seat ? FIRST_TABLE : undefined) ??
         this.#watchOverride ??
+        lobby.tables?.find((t) => t.id === this.#seatTable)?.id ??
         (Array.isArray(follow) ? follow[0] : undefined) ??
         lobby.tables?.[0]?.id ??
         FIRST_TABLE;
@@ -1823,7 +1849,9 @@ export class RoomSession {
       return;
     }
     if (message.ch === "room" && message.kind === "seat-token") {
-      // Private to this device: kept and presented on the next hello, never shown.
+      // Private to this device: kept and presented on the next hello, never shown. (A seat opened again says which of the
+      // secrets shown did it, most often the one already kept here.)
+      if (this.#tokens[message.seat] === message.token && this.#savedTokens[message.seat] === message.token) return;
       this.#tokens[message.seat] = message.token;
       void this.#saveTokens();
       return;
@@ -2017,8 +2045,9 @@ export class RoomSession {
   }
 
   /**
-   * A claim's secret goes to the seats it opened. The lobby says which, not the answer, which may have been lost: a seat
-   * of mine that no other token accounts for came by it (a seat given any other way has its token before the lobby).
+   * A claim's secret goes to the seats it opened. Its answer may have been lost, but the room names the secret that opened
+   * each seat before the lobby that shows it here. A room server from before it did leaves it to the lobby: a seat of mine
+   * that no other token accounts for came by the claim.
    */
   #takeClaimed(): void {
     const claim = this.#tokens[CLAIM_KEY];
