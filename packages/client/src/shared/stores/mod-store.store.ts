@@ -27,6 +27,8 @@ export function resetModStoreControllerForTests(): void {
 export class ModStoreState {
   /** The heads-up about mods is open, and what carries on when it closes. */
   notice: { readonly onClose?: (() => void) | undefined } | null = null;
+  /** The pack whose settings sheet is open over its page (the gear), or null. */
+  settings: string | null = null;
   /** The pack page last drawn: its card records and pictures, for the hover and Inspect. */
   detail: DetailBuild | null = null;
   /** The player has left (Back was pressed): nothing the page says counts any more. */

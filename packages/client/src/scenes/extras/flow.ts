@@ -11,8 +11,6 @@ import type { ExtrasEventDetail, ExtrasPlayerAction } from "../../components/ext
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { hasDesktopWindow } from "../../platform/desktop-window.js";
-import { loadedPacks } from "../../packs/pack-registry.js";
-import { setPackSetting } from "../../packs/pack-settings-store.js";
 import { extras } from "../../progression/progression.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
@@ -28,6 +26,7 @@ import type { ExtrasReaderData } from "../extras-reader.js";
 import type { ExtrasViewerData } from "../extras-viewer.js";
 import { SCENES } from "../keys.js";
 import type { SideStoryReaderData } from "../side-story-reader.js";
+import { applyModSetting } from "./mod-setting.js";
 import { extrasPageModelOf } from "./page-model.js";
 
 /** The heights the glyphs hung on Back and under the rail are drawn for. */
@@ -196,12 +195,9 @@ export class ExtrasFlow {
     this.#deps.store.changed();
   }
 
-  /** A switch or cell on the Mod settings tab: saved only for a setting a loaded pack declares, with a value it allows. */
+  /** A switch or cell on the Mod settings tab (`applyModSetting`, shared with the Mod Store's settings sheet). */
   #modSetting(packId: string, settingId: string, value: boolean | string): void {
-    const setting = loadedPacks()
-      .find((pack) => pack.id === packId)
-      ?.settings?.find((one) => one.id === settingId);
-    if (setting && setPackSetting(packId, setting, value)) this.#deps.store.changed();
+    if (applyModSetting(packId, settingId, value)) this.#deps.store.changed();
   }
 
   #activate(tile: ExtrasTileView): void {

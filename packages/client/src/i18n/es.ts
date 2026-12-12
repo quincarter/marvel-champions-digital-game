@@ -941,6 +941,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.cardsPreview": "CARTAS  ·  VISTA PREVIA, SIN INSTALAR",
   "modStore.starting": "Iniciando",
   "modStore.clearSearch": "Borrar la búsqueda",
+  "modStore.links.requires": "Requiere",
+  "modStore.links.includes": "Incluye",
+  "modStore.links.web": "Enlaces",
+  "modStore.links.refused": "La aplicación de escritorio no puede abrir este sitio. Copia la dirección: {url}",
+  "modStore.more.caption": "Más paquetes de aficionados:",
+  "modStore.settings.gear": "Ajustes del mod",
+  "modStore.more.discord": "Discord",
+  "modStore.more.drive": "Carpeta compartida",
   "modStore.finders": "Búsqueda y filtros",
   // A pack's Mod Store page and tile, in the player's language (#1275 follow-up).
   "modStore.kind.hero": "Héroe",
@@ -3864,9 +3872,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "houseRules.tag.many": "Reglas de la casa: {names}",
   "houseRules.short.one": "Regla de la casa",
   "houseRules.short.many": "Reglas de la casa",
-  "settings.houseRulesDefault.row": "{name}: activada por defecto",
+  "settings.houseRulesDefault.row": "Activada por defecto",
   "settings.houseRulesDefault.rowDetail":
     "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} Las partidas nuevas empiezan con ella desactivada; actívala en cada partida al prepararla, o activa este interruptor para que toda partida nueva empiece con ella. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",
   "roster.freeDetail": "Aspectos y mazo, entre números.",
   "roster.castNote":

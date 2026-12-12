@@ -1,0 +1,3 @@
+kind: Added
+body: Mod packs can list up to six web links (Discord threads, shared folders) in pack.json; they show as buttons on the pack's Mod Store page, and mc-pack validate accepts only https addresses (#1424)
+time: 2026-12-11T14:55:18.5505326-05:00

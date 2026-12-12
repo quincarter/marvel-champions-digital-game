@@ -11,7 +11,6 @@ import {
 } from "../../../components/mod-store/shared/mod-store-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
-import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { visitFrame } from "../../../dom/visit-frame.js";
 import { onArtChange } from "../../../language-change.js";
@@ -149,7 +148,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
       store,
       data,
       pictures,
-      focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
+      focus: { focused: () => this.#focus.focused, focusKey: (key) => this.#focus.focus(key) },
       view: {
         focusSearch: () => this.#page()?.searchField?.focusInput(),
         scrollList: (pixels) => this.#scrollList(pixels),
@@ -231,8 +230,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
   }
 
   #scrollList(pixels: number): void {
-    const scroller = this.#page()?.scrollers[0];
-    if (scroller) scrollRegionBy(scroller, { top: pixels });
+    this.#page()?.scrollList(this.#focus.focused ?? null, pixels);
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -290,7 +288,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
       if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       const st = store.st;
-      const stops = modStoreStopsOf(page, modStoreViewOf(st.notice !== null, st.detail !== null));
+      const stops = modStoreStopsOf(page, modStoreViewOf(st.notice !== null, st.detail !== null, st.settings !== null));
       this.#stops = stops;
       this.#handlers = modStoreFocusHandlers(stops.order, {
         host,

@@ -17,15 +17,15 @@ import type { ScreenHost } from "../../../services/screen-host.js";
 import { modStoreFocusOrder } from "../../../view/mod-store-page-model.js";
 
 /** What the page is showing: the focus route differs between them. */
-export type ModStoreView = "browse" | "pack" | "notice";
+export type ModStoreView = "browse" | "pack" | "notice" | "settings";
 
 export interface ModStoreStops {
   readonly stops: readonly FocusStop[];
   readonly order: readonly string[];
 }
 
-export const modStoreViewOf = (noticeOpen: boolean, packOpen: boolean): ModStoreView =>
-  noticeOpen ? "notice" : packOpen ? "pack" : "browse";
+export const modStoreViewOf = (noticeOpen: boolean, packOpen: boolean, settingsOpen = false): ModStoreView =>
+  noticeOpen ? "notice" : settingsOpen ? "settings" : packOpen ? "pack" : "browse";
 
 export function modStoreStopsOf(page: ParentNode, view: ModStoreView): ModStoreStops {
   const stops: FocusStop[] = [];

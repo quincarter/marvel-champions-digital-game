@@ -5,7 +5,7 @@
  * picture's hover and Inspect (`DetailBuild`): the records by id and the pictures the popover shows.
  */
 import { contentsParagraphOf } from "../../view/mod-store-box-set.js";
-import { parsePackAchievements, type AnyCard } from "@mc/content";
+import { parsePackAchievements, parsePackLinks, type AnyCard } from "@mc/content";
 import type { CardRef } from "@mc/ui";
 import { artFor, artLanguageNow, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { houseRuleFaceFor, packFileArt } from "../../art/pack-art.js";
@@ -19,6 +19,8 @@ import {
   canInstallIn,
   coverOf,
   featuredFacesOf,
+  installedIncludesOf,
+  installedRequiresOf,
   packPageOf,
   type ModStoreTile,
 } from "../../view/mod-store-model.js";
@@ -29,11 +31,20 @@ import {
   loadStatusOf,
   type GalleryCard,
 } from "../../view/pack-gallery-model.js";
-import { galleryHeadingOf, packBodyOf, packStatusOf, packTitleOf } from "../../view/mod-store-detail-model.js";
+import { includedPacksOf, requiredPacksOf } from "../../view/mod-store-box-set.js";
+import {
+  galleryHeadingOf,
+  packBodyOf,
+  packLinksOf,
+  packStatusOf,
+  packTitleOf,
+  packWebLinksOf,
+} from "../../view/mod-store-detail-model.js";
 import type { PackDetailModel } from "../../components/mod-store/mc-pack-detail/mc-pack-detail.types.js";
 import type { PackFacesModel } from "../../components/mod-store/mc-pack-faces/mc-pack-faces.types.js";
 import type { GalleryTileModel } from "../../components/mod-store/mc-pack-card/mc-pack-card.types.js";
 import type { ModStoreController } from "./store-controller.js";
+import { gearOf } from "./settings-sheet.js";
 import { ruleCardsOf, ruleFacesOf, type StorePictures } from "./pictures.js";
 
 /** What the popover shows for a card picture beyond its id: the record of a card no pool has, and the picture. */
@@ -61,11 +72,15 @@ export interface DetailBuild {
 export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, pictures: StorePictures): DetailBuild {
   const entry = ctl.index?.packs.find((one) => one.id === tile.id);
   const installed = ctl.installed.get(tile.id);
+  const own = new Map(installed ? [[tile.id, installed] as const] : []);
   const preview = pictures.previewOf(tile);
   const packCards = loadedPacks().find((pack) => pack.id === tile.id);
   const installedAchievements = parsePackAchievements(installed?.manifest.achievements);
   const achievements =
     installedAchievements.length > 0 ? installedAchievements : (packCards?.achievements ?? preview?.achievements ?? []);
+  // The installed copy's own manifest first, else the preview fetched from the store; both read through the https-only parser.
+  const installedLinks = parsePackLinks(installed?.manifest.links);
+  const webLinks = installedLinks.length > 0 ? installedLinks : (preview?.links ?? []);
   const contents =
     entry && ctl.index
       ? contentsParagraphOf(entry, ctl.index, new Set(ctl.installed.keys()), canInstallIn(ctl.context()))
@@ -177,14 +192,24 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     tile.kind,
   );
   const failed = tile.state === "update" && ctl.failedIds().has(tile.id);
+  const allTiles = ctl.tilesOf("all");
   const model: PackDetailModel = {
     id: tile.id,
     pictures: picturesModel,
     title: packTitleOf(tile, page, failed),
     textId: `text:${tile.id}`,
+    // With no catalog, or none that lists it (any more), an installed pack's own copy says what it goes with.
+    links: packLinksOf({
+      requires: entry ? requiredPacksOf(entry) : (installedRequiresOf(own).get(tile.id) ?? []),
+      includes: entry ? includedPacksOf(entry) : (installedIncludesOf(own).get(tile.id) ?? []),
+      tileOf: (id) => allTiles.find((one) => one.id === id),
+      thumbOf: (one) => pictures.thumbOf(one),
+    }),
+    webLinks: packWebLinksOf(webLinks, ctl.refusedLink),
     body: packBodyOf(loadStatus, page.body),
     status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),
+    gear: installed ? gearOf(tile.id) : null,
     gallery:
       cardCount > 0
         ? {

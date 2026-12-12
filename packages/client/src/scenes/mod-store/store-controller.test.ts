@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ModStoreController } from "./store-controller.js";
 
 // The catalog, the pack store and the install worker reach the network, IndexedDB and workers; nothing here uses them.
-const mocks = vi.hoisted(() => ({ loadCatalog: vi.fn(), notePackUpdates: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadCatalog: vi.fn(), notePackUpdates: vi.fn(), remove: vi.fn(async () => {}) }));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: mocks.loadCatalog }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: mocks.notePackUpdates }));
 vi.mock("../../packs/install-pack.js", () => ({ installPack: vi.fn() }));
@@ -10,7 +10,8 @@ vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn() }))
 vi.mock("../../packs/active-packs.js", () => ({
   refreshActivePacks: vi.fn(async () => undefined),
   reloadActivePacks: vi.fn(async () => null),
-  sharedPackStore: () => ({ list: async () => [] }),
+  activePackStatuses: () => [],
+  sharedPackStore: () => ({ list: async () => [], remove: mocks.remove }),
 }));
 
 const catalogOf = (name: string) => ({ index: { name } as never, offline: false });
@@ -63,5 +64,215 @@ describe("ModStoreController.load", () => {
     await a;
     expect(ctl.status).toBe("ready");
     expect(ctl.index).toEqual({ name: "normal" });
+  });
+});
+
+describe("ModStoreController.back", () => {
+  const hooksOf = () => {
+    const focusKey = vi.fn();
+    const ctl = new ModStoreController();
+    ctl.attach({
+      draw: vi.fn(),
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey,
+      hasFocus: () => true,
+      leave: vi.fn(),
+    });
+    return { ctl, focusKey };
+  };
+
+  it("Back from a pack opened by a link returns to the pack it came from, then to the grid", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("Back walks A to B to C back through B and A to the grid, the focus on the link left and then A's tile", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.openPack("c");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:c", "link:includes:c"]);
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+    expect(ctl.trail).toEqual([]);
+  });
+
+  it("a cyclic link A to B to A still takes three Backs to reach the grid", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b");
+    ctl.openPack("a");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("a link to the pack already open changes nothing, and a fresh visit starts with no trail", () => {
+    const { ctl } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("a");
+    expect(ctl.trail).toEqual([]);
+    ctl.openPack("b");
+    ctl.begin({});
+    expect(ctl.trail).toEqual([]);
+    ctl.openPack("c");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+  });
+
+  it("Back focuses the exact link pressed on each page, falling back to the same pack's other group", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b", "link:includes:b");
+    ctl.openPack("c", "link:requires:c");
+    ctl.back();
+    expect(ctl.packId).toBe("b");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:c", "link:includes:c"]);
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(focusKey).toHaveBeenLastCalledWith(["link:includes:b", "link:requires:b"]);
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+
+  it("the same pack linked from both groups returns to the group pressed", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.openPack("b", "link:includes:b");
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith(["link:includes:b", "link:requires:b"]);
+    ctl.openPack("b", "link:requires:b");
+    ctl.back();
+    expect(focusKey).toHaveBeenLastCalledWith(["link:requires:b", "link:includes:b"]);
+  });
+
+  it("a pack opened from the grid goes back to the grid with the focus on its tile", () => {
+    const { ctl, focusKey } = hooksOf();
+    ctl.openPack("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+    expect(focusKey).toHaveBeenLastCalledWith("tile:a");
+  });
+});
+
+describe("ModStoreController.refuseLink", () => {
+  it("keeps the refused address and draws, and opening another pack or going back clears it", () => {
+    const draw = vi.fn();
+    const ctl = new ModStoreController();
+    ctl.attach({
+      draw,
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey: vi.fn(),
+      hasFocus: () => false,
+      leave: vi.fn(),
+    });
+    ctl.openPack("a");
+    ctl.refuseLink("https://example.org/x", ctl.pageVisit);
+    expect(ctl.refusedLink).toBe("https://example.org/x");
+    expect(draw).toHaveBeenCalled();
+    ctl.openPack("b");
+    expect(ctl.refusedLink).toBeNull();
+    ctl.refuseLink("https://example.org/y", ctl.pageVisit);
+    ctl.back();
+    expect(ctl.refusedLink).toBeNull();
+  });
+
+  it("a refusal that comes after the player left the page is dropped: another pack, Back, the same pack again", () => {
+    const ctl = new ModStoreController();
+    const draw = vi.fn();
+    ctl.attach({
+      draw,
+      drawSoon: vi.fn(),
+      showNotice: vi.fn(),
+      focusKey: vi.fn(),
+      hasFocus: () => false,
+      leave: vi.fn(),
+    });
+    ctl.openPack("a");
+    const onA = ctl.pageVisit;
+    ctl.openPack("b");
+    draw.mockClear();
+    ctl.refuseLink("https://example.org/a", onA);
+    expect(ctl.refusedLink).toBeNull();
+    ctl.back();
+    ctl.refuseLink("https://example.org/a", onA);
+    expect(ctl.refusedLink).toBeNull();
+    expect(draw).toHaveBeenCalledTimes(1); // Back's own draw
+  });
+});
+
+describe("ModStoreController: removing a pack the store no longer lists", () => {
+  /** Opens the pages of `walk`, the last one's pack being `gone` (installed, not in the catalog), and presses its Remove. */
+  function removing(walk: readonly string[]) {
+    const ctl = new ModStoreController();
+    ctl.index = { schema: 2, generated: "now", packs: [] };
+    for (const id of walk) ctl.openPack(id);
+    let finish!: () => void;
+    mocks.remove.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    ctl.act({ id: "gone" } as never, { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true });
+    expect(ctl.busy()).toBe(true);
+    return {
+      ctl,
+      finish: async () => {
+        finish();
+        await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+      },
+    };
+  }
+
+  it("leaves its page for the one it was reached from, or the grid", async () => {
+    const linked = removing(["a", "gone"]);
+    const visit = linked.ctl.pageVisit;
+    await linked.finish();
+    expect(linked.ctl.packId).toBe("a");
+    expect(linked.ctl.trail).toEqual([]);
+    // A link pressed on the page that went has no page left to answer on.
+    linked.ctl.refuseLink("https://example.org/x", visit);
+    expect(linked.ctl.refusedLink).toBeNull();
+
+    const fromGrid = removing(["gone"]);
+    await fromGrid.finish();
+    expect(fromGrid.ctl.packId).toBeNull();
+  });
+
+  it("keeps the page the player has moved on to, and Back skips the removed pack", async () => {
+    const { ctl, finish } = removing(["a", "gone"]);
+    ctl.openPack("b");
+    ctl.refuseLink("https://example.org/b", ctl.pageVisit);
+    await finish();
+    expect(ctl.packId).toBe("b");
+    expect(ctl.refusedLink).toBe("https://example.org/b");
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
+  });
+
+  it("Back still leaves a page that was reached again through the removed pack", async () => {
+    const { ctl, finish } = removing(["a", "gone"]);
+    ctl.openPack("a");
+    await finish();
+    expect(ctl.packId).toBe("a");
+    ctl.back();
+    expect(ctl.packId).toBeNull();
   });
 });

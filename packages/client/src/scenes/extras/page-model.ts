@@ -10,6 +10,7 @@ import { PROMO_SETS } from "../../art/promo-art.js";
 import { t } from "../../i18n/translate.js";
 import type { Extras } from "../../progression/extras.js";
 import { artLanguageNow } from "../../art/art-source.js";
+import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { savedPackSettings } from "../../packs/pack-settings-store.js";
 import { modSettingsRowsOf } from "../../view/mod-settings-model.js";
@@ -141,7 +142,13 @@ export function extrasPageModelOf(input: ExtrasModelInput): ExtrasPageModel {
             empty: t("extras.empty"),
           },
     mods: mods
-      ? { rows: modSettingsRowsOf(loadedPacks(), savedPackSettings, artLanguageNow()), empty: t("extras.mods.empty") }
+      ? {
+          rows: modSettingsRowsOf(loadedPacks(), savedPackSettings, artLanguageNow(), {
+            rules: installedSetupHouseRules(),
+            defaults: appSession().settings.houseRulesDefault,
+          }),
+          empty: t("extras.mods.empty"),
+        }
       : null,
     tracks: music ? { tracks: views.map((view) => trackOf(view, playing)), empty: t("extras.empty") } : null,
   };

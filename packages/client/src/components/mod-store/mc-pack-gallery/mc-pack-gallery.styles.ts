@@ -20,10 +20,11 @@ export const McPackGalleryStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The cards run at their natural height: the page around them is the scroller. */
   .list {
-    flex: 1;
-    min-height: 0;
+    flex: none;
     padding-right: 12px;
+    overflow: visible;
   }
   .head {
     height: 22px;
