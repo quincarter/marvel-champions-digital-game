@@ -53,6 +53,8 @@ export class OnlineFlow {
   #resuming = false;
   /** The room being joined came with its server (a Live now row, or an official link): no other server has it. */
   #fromRow = false;
+  /** What is being joined, as it was asked for: with the claim code that moves a seat (#886), which the store leaves out. */
+  #target: string | null = null;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -281,7 +283,7 @@ export class OnlineFlow {
       store.busy = "host";
       this.#say(null);
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
-      store.joining = null;
+      store.joining = this.#target = null;
       void hostRoom();
       this.#watchFor(runId);
       store.changed();
@@ -305,7 +307,7 @@ export class OnlineFlow {
     const { store, host } = this.#d;
     if (this.#offline()) return;
     this.#withName(() => {
-      store.joining = code;
+      store.joining = this.#target = code;
       // Back to the server the room was on, whatever is in use now: it was joined from the other server's rows, or another
       // tab changed the setting since. The same code can be another room elsewhere.
       store.joiningServer = roomAddressServer(code);
@@ -366,6 +368,7 @@ export class OnlineFlow {
       // Only the room's own code: a claim code after it is a secret, and forgetting a room is by its code alone.
       const room = parseJoinTarget(target);
       store.joining = room && "code" in room ? room.code : target;
+      this.#target = target;
       store.joiningServer = on;
       this.#fromRow = on !== undefined;
       store.busy = "join";
@@ -404,7 +407,7 @@ export class OnlineFlow {
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
           !this.#fromRow &&
             (state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== ""))
-            ? store.joining
+            ? this.#target
             : null,
         );
         store.busy = null;

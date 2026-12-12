@@ -509,6 +509,18 @@ describe("OnlineFlow continuing a seat from another device (#886)", () => {
     expect(server.saved).toBe("https://rooms.example");
   });
 
+  it("keeps the claim code when the room is looked for on another server", () => {
+    const { flow, host, store } = setup();
+    flow.startJoin("ABC234-7K4PQ2");
+    room.listener!({ connection: "ended", problem: "not-found", server: null });
+    flow.heard({ type: "elsewhere" });
+    server.saved = "https://rooms.example";
+    (host.launch.mock.calls.at(-1)![1] as RoomServerData).onDone();
+    expect(joinRoom).toHaveBeenCalledTimes(2);
+    expect(joinRoom).toHaveBeenLastCalledWith("ABC234-7K4PQ2", undefined, undefined);
+    expect(store.joining).toBe("ABC234");
+  });
+
   it("does nothing while a room is opening", () => {
     const { flow, store } = setup();
     flow.host();
