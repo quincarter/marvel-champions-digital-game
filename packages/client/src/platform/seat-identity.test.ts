@@ -118,7 +118,7 @@ describe("the beacon the player's other devices read", () => {
     // The player's other device has taken a seat in another room since.
     storage.setItem(SEAT_BEACON_KEY, JSON.stringify({ code: "XYZ789", at: 11 }));
     const { seatMove } = room();
-    writer.onState(room({ mySeats: [], seats: [seat("before")], seatMove: { ...seatMove, settling: ["s1"] } }), 12);
+    writer.onState(room({ mySeats: [], seats: [seat("before")], seatMove: { ...seatMove, kept: ["s1"] } }), 12);
     writer.onState(room(), 13);
     expect(seatElsewhereRoom(20)).toBe("XYZ789");
   });

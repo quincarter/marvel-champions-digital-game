@@ -319,7 +319,7 @@ export class RoomSession {
   }
 
   state(): RoomState {
-    const state = this.#model.state();
+    const state = this.#model.state(this.#mover.kept);
     return { ...state, seatMove: this.#mover.state(state) };
   }
 

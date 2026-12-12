@@ -1062,13 +1062,46 @@ describe("a device that was off the air when its seat went", () => {
     expect(t.last().settling).toEqual(["s1"]);
     second.say({ kind: "refused", reason: "not-saved" });
     second.lobby("me");
-    expect(t.last()).toMatchObject({ settling: [], lost: null });
+    // It is still the player's seat, with nothing to be played from it.
+    expect(t.last()).toMatchObject({ kept: ["s1"], settling: [], lost: null });
     second.drop();
     const third = await t.reconnect();
     third.welcome(CAPS, "me3");
     expect(t.last().settling).toEqual(["s1"]);
     third.lobby("me3");
     expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
+  });
+
+  it("is at the same Epic table all along, so the game's record takes in nobody from another one", async () => {
+    const t = setup();
+    const say = (socket: FakeSocket, holder: string) =>
+      socket.say({
+        kind: "lobby",
+        code: "ABC234",
+        settings: { playMode: "host", mode: "epic", tableRules: {}, mods: [], multiSeat: false, chat: true, ...BUILD },
+        tables: ["t1", "t2"].map((id) => ({ id, name: id, pod: "a" })),
+        seats: [
+          { id: "s1", label: "", table: "t1", holder },
+          { id: "s2", label: "", table: "t2", holder: "zed" },
+        ],
+      });
+    const first = await t.join({}, "ABC234", null);
+    first.welcome();
+    say(first, "me");
+    expect(t.states.at(-1)!.epic).toMatchObject({ myTable: "t1" });
+    first.drop();
+    const second = await t.reconnect();
+    const before = t.states.length;
+    second.welcome(CAPS, "me2");
+    second.say({ kind: "refused", reason: "not-saved" });
+    say(second, "me");
+    say(second, "me2");
+    const since = t.states.slice(before);
+    expect(since.some((state) => state.mySeats.length === 0)).toBe(true);
+    expect(since.map((state) => state.epic?.myTable)).toEqual(since.map(() => "t1"));
+    // Somebody else's now: this device is at no table.
+    say(second, "pc");
+    expect(t.states.at(-1)!.epic).toMatchObject({ myTable: null });
   });
 
   it("learns it from the lobby", async () => {

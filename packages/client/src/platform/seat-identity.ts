@@ -93,7 +93,7 @@ export class SeatBeaconWriter {
     if (identity === null || identity !== roomIdentity) return this.#takeBack();
     // A room just (re)entered has no seats to read until its lobby comes: no seat there yet is not a seat given up,
     // and one held before a reconnect is not newly taken when it shows again.
-    const here = state.connection === "connected" && state.settings !== null && state.seatMove.settling.length === 0;
+    const here = state.connection === "connected" && state.settings !== null && state.seatMove.kept.length === 0;
     // A seat the room does not know by this identity is not one the player's other devices could claim.
     const held = here && state.mySeats.length > 0 && state.seatMove.byKey;
     const gained = held && !(this.#holding && this.#held?.roomId === state.roomId);

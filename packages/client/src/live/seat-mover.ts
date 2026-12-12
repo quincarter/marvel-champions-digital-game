@@ -93,9 +93,15 @@ export class SeatMover {
     this.#d = deps;
   }
 
+  /** The seats this device had that the room has not shown it in again, nor with anyone else (`SeatMoveState.kept`). */
+  get kept(): readonly string[] {
+    return this.#had?.seats ?? [];
+  }
+
   state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
-    const settling = held || this.#notBack ? [] : (this.#had?.seats ?? []);
+    const kept = held ? [] : this.kept;
+    const settling = this.#notBack ? [] : kept;
     const code = this.#code && this.#code.until > this.#d.now() && (held || settling.length > 0) ? this.#code : null;
     return {
       available: this.#available,
@@ -107,6 +113,7 @@ export class SeatMover {
           : null,
       moved: held ? null : this.#moved,
       lost: held ? null : this.#lost,
+      kept,
       settling,
       arrived: this.#arrived,
       claiming: this.#wanted !== null,

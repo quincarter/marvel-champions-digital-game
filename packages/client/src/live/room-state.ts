@@ -477,9 +477,13 @@ export interface SeatMoveState {
    */
   readonly lost: readonly string[] | null;
   /**
-   * The seats this device had, while the room has not shown on a new connection what became of them: `mySeats` is empty,
-   * but that does not mean they are gone. Empty again with the lobby that shows them here, with somebody else or free, and
-   * when the room says it could not put this device back in them.
+   * The seats this device had, while the room still has them under its last connection: `mySeats` is empty, but they are
+   * the player's all the same. Empty again with the lobby that shows them here, with somebody else or free.
+   */
+  readonly kept: readonly string[];
+  /**
+   * The `kept` seats this device can go on acting for, since it is about to be back in them. Empty when the room has said
+   * it could not put it back: they stay `kept`, and nothing can be played from them until the next connection.
    */
   readonly settling: readonly string[];
   /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
@@ -496,6 +500,7 @@ export const NO_SEAT_MOVE: SeatMoveState = {
   code: null,
   moved: null,
   lost: null,
+  kept: [],
   settling: [],
   arrived: [],
   claiming: false,
@@ -652,7 +657,8 @@ export interface SeatOfPlayer {
 
 /**
  * Whether this device holds the seat: the lobby shows it here, or a reconnect has not shown yet what became of it (else the
- * player's hand, moves and open decision would all go and come back with every short drop).
+ * player's hand, moves and open decision would all go and come back with every short drop). For whose seat it is, rather than
+ * what can be played from it, read `seatMove.kept`.
  */
 export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSeat, "id" | "mine">): boolean =>
   seat.mine || state.seatMove.settling.includes(seat.id);

@@ -74,7 +74,7 @@ describe("a short reconnect (#886)", () => {
           seat("s1", "p1", { holder: "me", holderName: "Me", holderConnected: false, away: true }),
           friendSeat("s2", "p2", "Ava"),
         ],
-        seatMove: { ...NO_SEAT_MOVE, settling: ["s1"] },
+        seatMove: { ...NO_SEAT_MOVE, kept: ["s1"] },
       });
       const back = room({
         role,
