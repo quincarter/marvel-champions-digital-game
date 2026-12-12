@@ -33,6 +33,12 @@ describe("takeJoinLink", () => {
     const { location, history } = at(`#join=${"a".repeat(12)}`);
     expect(takeJoinLink(location, history)).toEqual(room("a".repeat(12)));
   });
+  it("keeps a claim code that moves the player's seat here (#886)", () => {
+    const { location, history } = at("#join=abc234-7k4pq2");
+    expect(takeJoinLink(location, history)).toEqual(room("ABC234-7K4PQ2"));
+    expect(joinTargetOf("ABC234 7K4PQ2")).toBe("ABC234-7K4PQ2");
+    expect(joinTargetOf("ABC234-7K4P")).toBeNull();
+  });
   it("calls anything else invalid, and ignores other hashes", () => {
     expect(takeJoinLink(at("#join=zzz").location, at("").history)).toBe("invalid");
     expect(takeJoinLink(at("#watch=x").location, at("").history)).toBeNull();

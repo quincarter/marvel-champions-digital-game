@@ -12,6 +12,7 @@ import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-room
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
+import { parseJoinTarget } from "../../live/room-socket.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
 import { roomServerSetting, roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
@@ -115,6 +116,9 @@ export class OnlineFlow {
         return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
       case "both":
         return this.#listBoth(detail.on);
+      case "continue":
+        // The seat card is about official rooms alone, also while a self-hosted server is the one in use.
+        return this.startJoin(detail.target, null, syncServiceUrl(), { continueSeat: true });
     }
   }
 
@@ -330,11 +334,18 @@ export class OnlineFlow {
   }
 
   /**
-   * Joins a room. `server`: the server its link names. A self-hosted one is asked about first unless it is the one in use;
-   * the official one is everybody's, so the room opens there and the one in use stays. `on`: the server a Live now row is
-   * on; both listed servers are the player's own choice, so it works the same way.
+   * Joins `target` (a room code, with a claim code after a dash, or a room id). `server`: the server its link names. A
+   * self-hosted one is asked about first unless it is the one in use; the official one is everybody's, so the room opens
+   * there and the one in use stays. `on`: the server a Live now row is on; both listed servers are the player's own choice,
+   * so it works the same way. `continueSeat`: takes the player's seat in that room over from their other device (#886), as
+   * Play online's "Continue here" does.
    */
-  startJoin(target: string, server?: string | null, on?: string | null): void {
+  startJoin(
+    target: string,
+    server?: string | null,
+    on?: string | null,
+    options: { readonly continueSeat?: boolean } = {},
+  ): void {
     const { store } = this.#d;
     // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
     if (store.busy || this.#resuming) return;
@@ -352,12 +363,14 @@ export class OnlineFlow {
     // No connection (or no service): said here before a name is asked for.
     if (this.#offline()) return;
     this.#withName(() => {
-      store.joining = target;
+      // Only the room's own code: a claim code after it is a secret, and forgetting a room is by its code alone.
+      const room = parseJoinTarget(target);
+      store.joining = room && "code" in room ? room.code : target;
       store.joiningServer = on;
       this.#fromRow = on !== undefined;
       store.busy = "join";
       this.#say(null);
-      void joinRoom(target, undefined, on);
+      void (options.continueSeat ? joinRoom(target, undefined, on, options) : joinRoom(target, undefined, on));
       this.#watchFor();
       store.changed();
     });

@@ -10,7 +10,7 @@
 import type { ReceiveLinkHistory, ReceiveLinkLocation } from "../save-data/receive-link.js";
 import { appJoinLinkOf } from "../platform/app-links.js";
 import { normalizeRoomServer } from "./room-server.js";
-import { parseJoinTarget } from "./room-socket.js";
+import { joinTextOf, parseJoinTarget } from "./room-socket.js";
 
 /** What a link calls the official server: each build knows its address. */
 export const OFFICIAL_SERVER = "official";
@@ -21,7 +21,10 @@ export interface JoinLink {
   readonly server: string | null;
 }
 
-/** The text a join call takes (a code in capitals, or a room id), or null when `text` names neither. */
+/**
+ * The text a join call takes (a code in capitals, with any claim code that moves a seat to this device, or a room id), or
+ * null when `text` names neither.
+ */
 export function joinTargetOf(text: string): string | null {
   let decoded: string;
   try {
@@ -31,7 +34,7 @@ export function joinTargetOf(text: string): string | null {
   }
   const target = parseJoinTarget(decoded);
   if (!target) return null;
-  return "code" in target ? target.code : target.roomId;
+  return "code" in target ? joinTextOf(target) : target.roomId;
 }
 
 /**

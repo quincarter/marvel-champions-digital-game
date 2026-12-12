@@ -23,7 +23,9 @@ export type OnlineEventDetail =
   /** Live now's "Official rooms too": list both servers' rooms, or only the one in use. */
   | { readonly type: "both"; readonly on: boolean }
   /** A "Live now" row's button: Rejoin, Join or Watch that room; `server` says where it is when both are listed. */
-  | { readonly type: "live"; readonly target: string; readonly server?: "official" | "custom" };
+  | { readonly type: "live"; readonly target: string; readonly server?: "official" | "custom" }
+  /** "Continue here": takes the player's seat in room `target` (its plain 6-character code) over from their other device (#886). */
+  | { readonly type: "continue"; readonly target: string };
 
 export function onlineEvent(detail: OnlineEventDetail): CustomEvent<OnlineEventDetail> {
   return new CustomEvent<OnlineEventDetail>(ONLINE_EVENT, { detail, bubbles: true, composed: true });

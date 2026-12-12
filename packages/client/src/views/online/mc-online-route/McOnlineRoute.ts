@@ -15,6 +15,8 @@ import { SCENES } from "../../../scenes/keys.js";
 import { whenOnlineVisit, type OnlineVisit } from "../../../scenes/online.js";
 import { OnlineFlow } from "../../../scenes/online/online-flow.js";
 import { showClosedNotice } from "../../../scenes/online/online-closed-notice.js";
+import { askSyncForSeat } from "../../../scenes/online/online-seat-sync.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
 import { buildOnlineModel } from "../../../scenes/online/online-page-model.js";
 import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
@@ -156,6 +158,10 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     listenLive();
     visit.add(() => poll?.stop());
     visit.listen(document, "visibilitychange", () => poll?.refresh());
+    // The "seat in room ABC123" card follows device sync: a sync that brings the beacon in draws the page again, and opening
+    // the page asks the sync service for a fresh look (nothing at all on a device without a sync identity).
+    visit.add(onSyncApplied(() => store.changed()));
+    void askSyncForSeat();
     this.ready = true;
     this.#fade?.in();
     flow.begin(data);

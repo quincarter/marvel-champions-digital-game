@@ -11,7 +11,7 @@ import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-to
 import { syncRoomAddress } from "./room-address.js";
 import { syncGameAddress } from "./game-address.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
-import type { CampaignStamp, HostActivityStep, VillainCursorState } from "@mc/sync-worker/room-protocol";
+import type { CampaignStamp, HostActivityStep, LobbyMod, VillainCursorState } from "@mc/sync-worker/room-protocol";
 import { roomDraft, setRoomDraftListener } from "../view/room-table-setup.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { tablePlanOf } from "../view/room-table-plan.js";
@@ -27,6 +27,7 @@ import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
 import { cleanOnlineName } from "../settings.js";
+import { parseJoinTarget } from "../live/room-socket.js";
 import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
 import {
   NO_ROOM,
@@ -43,6 +44,8 @@ import {
 } from "../live/room-state.js";
 import type { CampaignBetweenState, CampaignEditMsg, CampaignMark } from "../live/campaign-between-types.js";
 import { CampaignRequestTracker, type CampaignRequestOutcome } from "../live/campaign-requests.js";
+import { nextFeedId } from "./feed-id.js";
+import { SeatBeaconWriter, seatMaster } from "./seat-identity.js";
 import { observeSeatedGame } from "./watch-history.js";
 import { RoomPlayBindings } from "./room-play-binding.js";
 import { RoomPlayWriter } from "./room-play-writer.js";
@@ -467,6 +470,15 @@ function publish(next: RoomState): void {
     // A guest joined or reconnected: the room may have forgotten the cursor while it sat idle, closed included (#1017).
     postRoomCommand({ kind: "room-villain-cursor", ...lastCursor });
   }
+  seatBeacon.onState(next);
+  // Continue here found no seat of the player's: their other devices stop offering it too.
+  if (next.code && next.seatMove.problem?.reason === "none" && next.seatMove.problem.seq !== prev.seatMove.problem?.seq)
+    seatBeacon.forget(next.code);
+  // The room it named is gone altogether: there is no room in the state to read that from.
+  if (continuing && next.connection === "ended") {
+    if (roomIsOver(next.problem)) seatBeacon.forget(continuing);
+    continuing = null;
+  } else if (next.connection === "connected") continuing = null;
   if (next.connection === "ended" && next.code && roomIsOver(next.problem))
     forgetRoom(next.code, Date.now(), next.server);
   // `?room=<CODE>` follows the room, whichever way it was entered (hosted, typed code, link, recent room, reload).
@@ -496,6 +508,10 @@ function publish(next: RoomState): void {
 }
 
 setRoomStateListener(publish);
+
+const seatBeacon = new SeatBeaconWriter();
+/** The room Continue here is opening, until it answers. */
+let continuing: string | null = null;
 
 const popoutRearm = new PopoutRearm((token) => void postRoomCommand({ kind: "chat-popout-arm", token }));
 
@@ -809,25 +825,79 @@ function unavailable(role: "host" | "guest"): void {
   publish({ ...NO_ROOM, role, connection: "ended", problem: "unavailable" });
 }
 
+/** Rises with each room entered or left, so an entry still waiting for its seat master gives up when a newer call came. */
+let entry = 0;
+
+/**
+ * Posts a command that enters a room, after the player's seat master where there is a sync identity (#886): the room is
+ * shown the player's key in the first hello. Without one it posts at once.
+ */
+async function enterRoom(role: "host" | "guest", message: LiveRoomIn): Promise<void> {
+  const mine = ++entry;
+  publish({ ...NO_ROOM, role, connection: "connecting" });
+  const pending = seatMaster();
+  if (pending) {
+    const master = await pending;
+    if (mine !== entry) return;
+    if (!postRoomCommand({ kind: "seat-master", master })) return unavailable(role);
+  } else {
+    // Signed out, or never on sync: the worker may still hold a master from before (its own start gives it one too).
+    postRoomCommand({ kind: "seat-master", master: null });
+  }
+  if (!postRoomCommand(message)) unavailable(role);
+}
+
+/** This device's mods, which a claim on a seat is checked against: all of them, even ones still loading at startup. */
+async function modsHere(): Promise<LobbyMod[]> {
+  if (startupPacksPending()) await startupPacksLoaded();
+  return loadedPacks().map(({ id, version }) => ({ id, version }));
+}
+
 /** Makes a lobby room and connects as its host. `name` (when given) is saved as the online name; empty: `problem: "no-name"`. */
 export async function hostRoom(name?: string): Promise<void> {
-  publish({ ...NO_ROOM, role: "host", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-host", name: nameFor(name), syncUrl: roomServiceUrl() })) unavailable("host");
+  await enterRoom("host", { kind: "room-host", name: nameFor(name), syncUrl: roomServiceUrl() });
 }
 
 /**
  * Joins a room by its 6-character code (any case, dashes and spaces ignored) or by room id (from a `#join=` link).
  * `name` (when given) is saved as the online name; empty: `problem: "no-name"`. `server`: the room server this room is
- * on, when it is not the one in use (a Live now row of the other server, #1456); the session stays on it.
+ * on, when it is not the one in use (a Live now row of the other server, #1456); the session stays on it. A code that
+ * carries a claim code (`ABC123-7K4PQ2`), or `continueSeat`, takes the player's seats over from their other device once
+ * in the room (#886).
  */
 export async function joinRoom(
   codeOrId: string,
   name?: string,
   server: string | null = roomServiceUrl(),
+  options: { readonly continueSeat?: boolean } = {},
 ): Promise<void> {
+  const target = parseJoinTarget(codeOrId);
+  const moves = options.continueSeat === true || (target !== null && "code" in target && target.seatCode !== undefined);
+  const message = { kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: server } as const;
+  if (!moves) return enterRoom("guest", message);
+  const asked = ++entry;
+  continuing = options.continueSeat && target !== null && "code" in target ? target.code : null;
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: server }))
-    unavailable("guest");
+  const mods = await modsHere();
+  if (asked !== entry) return;
+  return enterRoom("guest", { ...message, mods, ...(options.continueSeat ? { continueSeat: true } : {}) });
+}
+
+/** A seat holder asks for a code that moves its seats to another device: it comes back as `RoomState.seatMove.code`. */
+export function requestSeatCode(): void {
+  postRoomCommand({ kind: "room-seat-code" });
+}
+
+/** In a room: takes my seats over from my other device, with the `code` it shows or (none given) the sync identity both share. */
+export async function claimSeats(code?: string): Promise<void> {
+  const asked = entry;
+  const mods = await modsHere();
+  if (asked === entry) postRoomCommand({ kind: "room-seat-claim", ...(code === undefined ? {} : { code }), mods });
+}
+
+/** The player has read why a seat did not move (`RoomState.seatMove.problem`). */
+export function dismissSeatMove(): void {
+  postRoomCommand({ kind: "room-seat-move-dismiss" });
 }
 
 /**
@@ -835,8 +905,7 @@ export async function joinRoom(
  * host token, otherwise a guest with its seat tokens. `name` and `server` as for `joinRoom`.
  */
 export async function rejoinRoom(code: string, name?: string, server: string | null = roomServiceUrl()): Promise<void> {
-  publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name), syncUrl: server })) unavailable("guest");
+  await enterRoom("guest", { kind: "room-rejoin", code, name: nameFor(name), syncUrl: server });
 }
 
 /**
@@ -893,6 +962,8 @@ export function declineHost(slot: string, gen: number, why?: string): void {
 /** Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats. */
 export function leaveRoom(options: { readonly closeRoom?: boolean } = {}): void {
   lastActivity = null;
+  entry++;
+  continuing = null;
   if (state.role === "none") return;
   postRoomCommand({ kind: "room-leave", ...(options.closeRoom ? { closeRoom: true } : {}) });
   // A real leave, not the session swap's blip: a game that changed hands is not carried across it (`trackRoomState`).
@@ -1259,9 +1330,6 @@ export async function startGame(
   );
 }
 
-/** Names each watch feed, so closing an old one never closes the feed that replaced it. */
-let lastFeedId = 0;
-
 const followDeps: WatchOpenDeps = {
   // Read at each use: the room's own server, which need not be the one in use (#1395, #1456).
   get syncUrl() {
@@ -1272,7 +1340,7 @@ const followDeps: WatchOpenDeps = {
   open: async (roomId, syncUrl) => {
     const host = new ReplayHostClass(new WorkerReplayBackend());
     const channel = new MessageChannel();
-    const feedId = ++lastFeedId;
+    const feedId = nextFeedId();
     if (!postRoomCommand({ kind: "room-follow", port: channel.port1, feedId }, [channel.port1])) {
       host.dispose();
       throw new Error("no room worker");

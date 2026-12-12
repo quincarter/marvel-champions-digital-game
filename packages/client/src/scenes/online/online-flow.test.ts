@@ -488,3 +488,39 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(joinRoom).not.toHaveBeenCalled();
   });
 });
+
+describe("OnlineFlow continuing a seat from another device (#886)", () => {
+  const OFFICIAL = "https://sync.example";
+
+  it("Continue here joins the room with continueSeat, holding only the plain room code for forgetting it", () => {
+    const { flow, store } = setup();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, OFFICIAL, { continueSeat: true });
+    expect(store.busy).toBe("join");
+    expect(store.joining).toBe("ABC234");
+  });
+
+  it("goes to the official server for it while a self-hosted one is in use, and leaves that one in use", () => {
+    server.saved = "https://rooms.example";
+    const { flow, host } = setup();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, OFFICIAL, { continueSeat: true });
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(server.saved).toBe("https://rooms.example");
+  });
+
+  it("does nothing while a room is opening", () => {
+    const { flow, store } = setup();
+    flow.host();
+    flow.heard({ type: "continue", target: "ABC234" });
+    expect(joinRoom).not.toHaveBeenCalled();
+    expect(store.busy).toBe("host");
+  });
+
+  it("keeps a claim code out of the remembered room: a typed pair joins as it is, joining holds the room's code", () => {
+    const { flow, store } = setup();
+    flow.startJoin("ABC234-7K4PQ2");
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234-7K4PQ2", undefined, undefined);
+    expect(store.joining).toBe("ABC234");
+  });
+});

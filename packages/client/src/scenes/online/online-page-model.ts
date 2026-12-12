@@ -13,7 +13,16 @@ import { roomServerSetting } from "../../platform/room-server.js";
 import { roomServerHostOf } from "../../view/settings-rows.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
-import { liveRowKey, liveRowsOf, type LiveListEntry, type LivePing, type LiveRow } from "../../view/online-model.js";
+import { seatOfferRoom } from "./online-seat-offer.js";
+import {
+  liveRowKey,
+  liveRowsOf,
+  type LiveListEntry,
+  type LivePing,
+  type LiveRow,
+  type RecentListEntry,
+} from "../../view/online-model.js";
+import type { OnlineSeatModel } from "../../components/online/mc-online-seat/mc-online-seat.types.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
 import { liveDetailOf, livePingsText, liveServerWord } from "./live-detail.js";
@@ -54,6 +63,17 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
   };
 }
 
+function seatModel(code: string | null): OnlineSeatModel | null {
+  return code
+    ? {
+        heading: t("seatMove.online.title", { code }),
+        detail: t("seatMove.online.detail"),
+        label: t("seatMove.continue"),
+        target: code,
+      }
+    : null;
+}
+
 export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const { size, glyphs, busy: busyKind, code, live } = input;
   const frame = campaignFrameOf(size);
@@ -61,6 +81,10 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const busy = busyKind !== null;
   const mixed = mixesLiveServers();
   const name = onlineName();
+  const recent = mixed ? recentRoomsOfBoth() : recentRooms();
+  const seat = seatOfferRoom(recent);
+  // The card stands for its room's row. It is an official room: the same code on a self-hosted server is another one.
+  const notTheSeat = (room: RecentListEntry | LiveListEntry) => room.code !== seat || room.server === "custom";
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
@@ -69,6 +93,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     phone,
     backdrop: backdropUrl(width, height),
     bar: { title, backLabel: back, backGlyph },
+    seat: seatModel(seat),
     name: {
       label: name ? t("online.playingAs", { name }) : t("online.nameTitle"),
       changeLabel: name ? t("online.change") : t("online.nameSettingNone"),
@@ -91,7 +116,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
     live: {
       heading: t("online.live").toUpperCase(),
-      rows: liveRowsOf(mixed ? recentRoomsOfBoth() : recentRooms(), live).map((row) => liveRowModel(row, busy)),
+      rows: liveRowsOf(recent.filter(notTheSeat), live.filter(notTheSeat)).map((row) => liveRowModel(row, busy)),
       emptyTitle: t("online.liveEmpty"),
       emptyBody: t("online.liveEmptyBody"),
       ping: livePingsText(input.pings ?? []),

@@ -12,6 +12,7 @@ import type {
   CampaignMark,
   CampaignResultRefusal,
   DeckRefusalCode,
+  LobbyMod,
   ProposalRefusal,
   HostActivityStep,
   VillainCursorState,
@@ -50,6 +51,8 @@ export type LiveRoomIn =
       readonly device?: RoomDevice;
       /** The saved "Online name", the host's name for a lobby room resumed after a reload (`room-host` and `room-join` update it). */
       readonly onlineName?: string;
+      /** This device is on a sync identity: main posts `seat-master` right after this, and a room entered meanwhile waits for it. */
+      readonly seatMasterComing?: boolean;
       /** The presence worker's end, to post status to (Discord's "Watch live" button, a later task). */
       readonly presencePort?: MessagePort;
     }
@@ -61,7 +64,23 @@ export type LiveRoomIn =
   // and the main thread agree per operation whatever the worker's default is; absent: the worker's default.
   | { readonly kind: "room-host"; readonly name: string; readonly syncUrl?: string | null }
   /** `target` is a room code or a room id. */
-  | { readonly kind: "room-join"; readonly target: string; readonly name: string; readonly syncUrl?: string | null }
+  | {
+      readonly kind: "room-join";
+      readonly target: string;
+      readonly name: string;
+      readonly syncUrl?: string | null;
+      /** Continue here (#886): take the player's seats over from their other device. `target` may carry a claim code instead. */
+      readonly continueSeat?: boolean;
+      /** This device's installed mods, for either way of taking a seat over. */
+      readonly mods?: readonly LobbyMod[];
+    }
+  /** The sync identity's seat master (#886, `live/seat-key.ts`), or null without one; sent before the room is entered. */
+  | { readonly kind: "seat-master"; readonly master: Uint8Array | null }
+  /** A seat holder asks for the code that moves its seats to another device. */
+  | { readonly kind: "room-seat-code" }
+  /** Takes the player's seats over from their other device, by `code` or by the sync identity both share. */
+  | { readonly kind: "room-seat-claim"; readonly code?: string; readonly mods: readonly LobbyMod[] }
+  | { readonly kind: "room-seat-move-dismiss" }
   /**
    * Back into the room named by the address's `?room=<CODE>` after a reload: as the host when this device holds that
    * room's host token (`live-room-store.ts`), otherwise as a guest with its stored seat tokens.
