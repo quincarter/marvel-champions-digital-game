@@ -802,6 +802,30 @@ describe("a tab that opened a seat with the secret another tab has too", () => {
     expect(socket.of("seat-claim")[1]!["token"]).not.toBe(first);
   });
 
+  it.each(["o", "n"])("is not undone by a save that waited while the seat went (its secret: %s)", async (theirs) => {
+    const t = setup();
+    const socket = await t.join({}, "ABC234", null);
+    socket.welcome();
+    const save = t.seatStore.save.bind(t.seatStore);
+    socket.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
+    socket.lobby("me");
+    await settle();
+    // One save hangs; the next waits behind it while another tab takes the seat.
+    t.seatStore.save = () => new Promise(() => undefined);
+    socket.say({ kind: "seat-token", seat: "s8", token: "x".repeat(43) });
+    await settle();
+    t.seatStore.save = save;
+    socket.say({ kind: "seat-token", seat: "s9", token: "y".repeat(43) });
+    await save({ roomId: "room00000002", tokens: { s1: theirs.repeat(43) }, savedAt: 1_000 });
+    socket.say({ kind: "seat-moved", seats: ["s1"] });
+    t.fire(3_000);
+    await settle();
+    expect((await t.seatStore.load("room00000002"))!.tokens).toMatchObject({
+      s1: theirs.repeat(43),
+      s9: "y".repeat(43),
+    });
+  });
+
   it("claims with the secret another tab's claim left behind", async () => {
     const t = setup();
     const token = "k".repeat(43);

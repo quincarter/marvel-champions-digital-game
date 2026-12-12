@@ -1450,8 +1450,9 @@ export class RoomSession {
   #saveTokens(): Promise<boolean> {
     const roomId = this.#model.roomId;
     if (!roomId) return Promise.resolve(false);
-    const tokens = { ...this.#tokens };
     const saved = this.#saving.then(async () => {
+      // As they are by its turn: a token let go meanwhile is not put back over the one another tab has saved.
+      const tokens = { ...this.#tokens };
       const savedAt = (this.#deps.now ?? Date.now)();
       const save = this.#deps.seatStore.save({ roomId, tokens, savedAt }, this.#savedTokens);
       if (!(await this.#inTime(save.then(() => true)))) return false;
@@ -2002,10 +2003,13 @@ export class RoomSession {
    */
   #leaveToken(seat: string): void {
     delete this.#tokens[seat];
-    this.#saving = this.#saving.then(() => {
+    const leave = () => {
       const { [seat]: _left, ...rest } = this.#savedTokens;
       this.#savedTokens = rest;
-    });
+    };
+    // Now, so no save still to come takes it for one to delete; and again once a save under way has noted it as saved.
+    leave();
+    this.#saving = this.#saving.then(leave);
   }
 
   /**

@@ -61,15 +61,18 @@ export function seatMaster(): null | Promise<Uint8Array | null> {
     return null;
   }
   const identity = identityNow();
-  return import("../sync/seat-master.js")
-    .then(({ readSeatMaster }) => readSeatMaster(from))
-    .catch(() => null)
-    .then((master) => {
-      // The link changed while it was read: a seat must not be tied to the one that is gone, so it is made again.
-      if (identity !== identityNow()) return seatMaster();
-      roomIdentity = master ? identity : null;
-      return master;
-    });
+  return (
+    import("../sync/seat-master.js")
+      // (It reads the link at once, so the one compared here is the one it is made from.)
+      .then(({ readSeatMaster }) => (identity === identityNow() ? readSeatMaster(from) : null))
+      .catch(() => null)
+      .then((master) => {
+        // The link changed while it was read: a seat must not be tied to the one that is gone, so it is made again.
+        if (identity !== identityNow()) return seatMaster();
+        roomIdentity = master ? identity : null;
+        return master;
+      })
+  );
 }
 
 /** The official room this player has a seat in, as one of their devices last said, or null. */
