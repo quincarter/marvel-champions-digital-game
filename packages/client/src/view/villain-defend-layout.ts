@@ -288,6 +288,8 @@ export interface DefendOptionParts {
 }
 
 export const OPTION_PAD = 10;
+/** The room beside a card's picture that the pick glyph (a pad's button or a key) needs to sit there. */
+export const DEFEND_PICK_BESIDE = 50;
 /** What a card's text stack (title, cost, damage, HP line) needs at its least. */
 const TEXT_STACK_MIN = 112;
 
@@ -313,7 +315,10 @@ export function villainDefendOptionParts(
 ): DefendOptionParts {
   if (orientation === "top") {
     const room = slot.height - OPTION_PAD - (TEXT_STACK_MIN + noteLines * DEFEND_NOTE_LINE) - 8;
-    const height = Math.min(room, 170, Math.round((slot.width - OPTION_PAD * 2) / CARD_RATIO));
+    // The pick glyph's room beside the picture is kept however tall the card grows: without it the glyph moves to the
+    // title's line and cuts the name ("War Machine…").
+    const widest = slot.width - OPTION_PAD * 2 - DEFEND_PICK_BESIDE;
+    const height = Math.min(room, 170, Math.floor(widest / CARD_RATIO));
     if (height < 56) {
       return {
         picture: null,
