@@ -262,11 +262,13 @@ export function trophyRowsOf(
       ...sorted.filter((s) => !s.def.pack).map((status) => ({ status, heading: null as TrophyRow | null })),
       ...packIds.flatMap((packId) => {
         const members = sorted.filter((s) => s.def.pack?.id === packId);
+        // The heading counts the whole pack, as the family's does: what Hide earned leaves out is still earned.
+        const pack = f.members.filter((s) => s.def.pack?.id === packId);
         const heading: TrophyRow = {
           kind: "group",
           id: packId,
           title: members[0]!.def.pack!.name,
-          count: t("trophies.groupCount", { earned: members.filter((s) => s.earned).length, total: members.length }),
+          count: t("trophies.groupCount", { earned: pack.filter((s) => s.earned).length, total: pack.length }),
         };
         return members.map((status, i) => ({ status, heading: i === 0 ? heading : null }));
       }),
