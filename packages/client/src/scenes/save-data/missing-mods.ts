@@ -146,12 +146,18 @@ export async function reinstallMissing(
     planOf(packs, step.index, installed, statuses, deps.appVersion, own),
   );
   const next: ModsStep = { ...step, ...plan, running: false, progress: null };
-  const result = await reinstallPacks(modsToInstall(next), {
+  // One that failed last time (a download that stalls every time, say) does not keep the untried ones waiting again.
+  const items = modsToInstall(next);
+  const ordered = [...items].sort(
+    (a, b) => Number(step.outcomes.has(a.pack.id)) - Number(step.outcomes.has(b.pack.id)),
+  );
+  const result = await reinstallPacks(ordered, {
     store: deps.store,
     reload: deps.reload,
     statuses,
     onProgress,
     ...(deps.install ? { install: deps.install } : {}),
   });
-  return { ...next, outcomes: new Map([...step.outcomes, ...result]) };
+  const before = [...step.outcomes].filter(([id]) => !items.some((item) => item.pack.id === id));
+  return { ...next, outcomes: new Map([...before, ...result]) };
 }
