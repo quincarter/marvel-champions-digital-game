@@ -23,7 +23,8 @@
  * a session that hears "restoring" answers "closing", reloads, and answers "waiting" from its new page, which holds its
  * start until the messages stop. The import waits for every "closing" to come back as "waiting". Guaranteed there: a
  * session that answers is gone before anything is replaced. NOT guaranteed: one too frozen to answer within `answerMs`, and
- * one opened during the import, which starts and is only then told to reload. Without `BroadcastChannel` too, nothing is
+ * one opened during the import, which starts and is only then told to reload; and an importing page that says nothing for
+ * `quietMs` (frozen, or its timers held back) counts as gone, and the begun import is done again beside it. Without `BroadcastChannel` too, nothing is
  * known of other sessions and the import just runs.
  *
  * Never covered: a tab still running a version of the game from before this file, which takes no lock and hears nothing.
@@ -187,8 +188,6 @@ export class SessionGate {
   /** This page's own import: null, or whether its work has begun. */
   #restoring: { working: boolean } | null = null;
   #lastBeat = Number.NEGATIVE_INFINITY;
-  /** An import that holds the locks was heard or seen: they work here, and this page gets its share when that is over. */
-  #lockedOut = false;
   /** Without locks: when another import, which goes before this page's, was last heard of. */
   #yielded = Number.NEGATIVE_INFINITY;
   /** This tab's id in its answers, while it waits out the import it reloaded for. */
@@ -232,7 +231,7 @@ export class SessionGate {
     if (job) {
       wait.show("here");
       try {
-        if (locks && (await this.#look(locks)) === null && !this.#lockedOut) locks = null;
+        if (locks && (await this.#look(locks)) === null) locks = null;
         await this.#restore(locks, job, wait);
       } catch {
         await job.refused();
@@ -282,17 +281,15 @@ export class SessionGate {
       let running = heard();
       if (!running) {
         const state = await this.#look(locks);
-        if (state === null) {
-          // No answer says nothing about the import that was seen to hold them, or is heard by now.
-          running = this.#lockedOut || heard();
-          if (!running) return "broken";
-        } else {
+        if (state === null) return "broken";
+        // They work, so this lock really is held, though not seen by whom.
+        if (state === "busy") running = true;
+        else {
           const { held = [], pending = [] } = state;
           // An import holds `RESTORE_LOCK` from first to last. A request for it that is only pending may be this page's own.
           running =
             held.some((one) => one.name === RESTORE_LOCK) ||
             [...held, ...pending].some((one) => one.name === SESSION_LOCK && one.mode === "exclusive");
-          if (running) this.#lockedOut = true;
         }
       }
       if (running) {
@@ -307,13 +304,23 @@ export class SessionGate {
     }
   }
 
-  /** The locks as they are, or null from an API that does not answer. */
-  async #look(locks: SessionLocks): Promise<LockState | null> {
-    try {
-      return await within(locks.query(), this.#times.queryMs, null);
-    } catch {
-      return null;
-    }
+  /**
+   * The locks as they are; null from an API that does not work; or "busy" where it does, a lock nobody else can hold being
+   * granted meanwhile, and only this answer does not come. A slow answer is never taken for no import.
+   */
+  async #look(locks: SessionLocks): Promise<LockState | "busy" | null> {
+    const giveUp = new AbortController();
+    let works = false;
+    void locks
+      .request(`${SESSION_LOCK}-${newId()}`, { signal: giveUp.signal }, async () => void (works = true))
+      .catch(() => undefined);
+    const state = await within(
+      locks.query().catch(() => null),
+      this.#times.queryMs,
+      null,
+    ).catch(() => null);
+    giveUp.abort();
+    return state ?? (works ? "busy" : null);
   }
 
   /**
@@ -329,7 +336,7 @@ export class SessionGate {
     const answered = (): number => [...asking.here.values()].filter((share) => share).length;
     const others = async (): Promise<number | null> => {
       const state = this.#d.locks && (await this.#look(this.#d.locks));
-      if (!state) return null;
+      if (!state || state === "busy") return null;
       const shares = (state.held ?? []).filter((one) => one.name === SESSION_LOCK && one.mode === "shared").length;
       return shares - (this.#share ? 1 : 0);
     };
@@ -471,7 +478,6 @@ export class SessionGate {
 
   #restoringElsewhere(message: Extract<SessionMessage, { type: "restoring" }>): void {
     this.#lastBeat = performance.now();
-    if (message.locked) this.#lockedOut = true;
     const own = this.#restoring;
     if (own) {
       // Two imports with only messages between them: the one at work goes first, else the lower id.
@@ -488,7 +494,7 @@ export class SessionGate {
     const { locks } = this.#d;
     if (locked && locks && this.#share) {
       const state = await this.#look(locks);
-      if (state?.held && !state.held.some((lock) => lock.name === RESTORE_LOCK)) return;
+      if (state && state !== "busy" && state.held && !state.held.some((lock) => lock.name === RESTORE_LOCK)) return;
     }
     await this.#leave(!locked || !this.#share);
   }

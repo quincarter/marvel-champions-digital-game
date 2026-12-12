@@ -157,6 +157,8 @@ interface PageOptions {
   /** How long a reload takes to come, instead of `UNLOAD_MS`. */
   readonly unloadMs?: number;
   readonly hungMs?: number;
+  /** The Locks API grants as ever, but never answers `query`. */
+  readonly mute?: boolean;
   /** Where this tab looks for a staged file, instead of the browser's own databases. */
   readonly stagedIn?: IDBFactory;
 }
@@ -188,7 +190,7 @@ class Page {
   channel: SessionChannel | null = null;
   queries = 0;
   /** The Locks API of this page stops answering `query`, whatever it grants. */
-  mute = false;
+  mute: boolean;
   /** What a frozen page was sent, for when it thaws. */
   #frozen: SessionMessage[] | null = null;
 
@@ -198,6 +200,7 @@ class Page {
     readonly tab: Tab = { options, session: storageOf(new Map()), importData: importSaveData },
   ) {
     browser.pages.add(this);
+    this.mute = tab.options.mute === true;
     this.storage = storageOf(browser.entries);
     this.session = {
       getItem: (key) => (this.alive ? tab.session.getItem(key) : null),
@@ -818,7 +821,9 @@ describe("a session's start", () => {
         });
         await until(() => half && b.next !== null && b.current.shown.length > 0);
         b.current.mute = muted;
-        const late = new Page(browser, { locks });
+        // Nothing is heard from the importing page either: frozen, or its timers held back.
+        if (muted) a.current.freeze();
+        const late = new Page(browser, { locks, mute: muted });
         await sleep(400);
         // Nothing to press, nothing open, nothing given up.
         for (const page of [b.current, late]) {
@@ -828,6 +833,7 @@ describe("a session's start", () => {
         const id = begunRestore(b.current.storage);
         expect(id).not.toBeNull();
         expect(await stagedFile(id!, browser.indexedDB)).not.toBeNull();
+        expect(half).toBe(true);
         go();
         await until(() => [a, b].every((page) => page.current.started) && late.current.started);
         expect(await savedIn(browser)).toEqual(RESTORED);
@@ -871,6 +877,56 @@ describe("a session's start", () => {
     await late.starting;
     expect(await savedIn(browser)).toEqual(RESTORED);
     expect(takeRestoreFailure(late.tab.session)).toBeNull();
+  });
+
+  test("the copy of an importing tab that cannot read the file leaves the import its own", async () => {
+    const { browser, tabs } = await openTabs({});
+    const [a] = tabs as [Page];
+    const held = heldImport();
+    void a.restore(await fileWith("restored"), held.run);
+    await until(held.begun);
+    const id = begunRestore(a.current.storage)!;
+    // Its mark was copied before the import began, and its read fails after.
+    browser.entries.delete("mcrestore.begun");
+    const session = storageOf(new Map());
+    setStagedMark({ id, loose: false }, session);
+    const broken = {
+      open: () => {
+        browser.entries.set("mcrestore.begun", id);
+        throw new Error("UnknownError");
+      },
+    } as unknown as IDBFactory;
+    const copy = new Page(browser, {}, { options: { stagedIn: broken }, session, importData: importSaveData });
+    await sleep(150);
+    expect([copy.started, begunRestore(copy.storage)]).toEqual([false, id]);
+    expect(await stagedFile(id, browser.indexedDB)).not.toBeNull();
+    held.go();
+    held.finish();
+    await copy.starting;
+    expect(await savedIn(browser)).toEqual(RESTORED);
+  });
+
+  test("an unfinished import that another session keeps out is settled before any other page may begin it", async () => {
+    const { browser, tabs } = await openTabs({});
+    const [a] = tabs as [Page];
+    const held = heldImport();
+    void a.restore(await fileWith("restored"), held.run);
+    await until(held.begun);
+    browser.close(a.current);
+    const stays = new Page(new Browser());
+    void browser.locksOf(stays).request(SESSION_LOCK, { mode: "shared" }, () => new Promise(() => undefined));
+    const asking = new Page(browser);
+    await until(() => asking.answer !== null);
+    const other = new Page(browser);
+    await sleep(400);
+    expect(browser.holders(RESTORE_LOCK)).toBe(1);
+    expect([other.started, other.answer]).toEqual([false, null]);
+    asking.answer!(false);
+    await Promise.all([asking.starting, other.starting]);
+    expect([takeRestoreFailure(asking.tab.session), takeRestoreFailure(other.tab.session)]).toEqual([
+      "interrupted",
+      null,
+    ]);
   });
 
   test("while one tab asks whether to give an import up, no other begins it", async () => {

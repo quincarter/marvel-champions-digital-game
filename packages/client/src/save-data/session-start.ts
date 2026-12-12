@@ -76,7 +76,7 @@ async function unfinished(id: string, d: SessionStartDeps): Promise<null> {
 
 /** The import of the staged file `id`, or null where there is none to do. `flagged`: it has begun, and this device says so. */
 async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionStartDeps): Promise<RestoreJob | null> {
-  const ended = (): boolean => flagged && begunRestore(d.local) === null;
+  const ended = (): boolean => flagged && begunRestore(d.local) !== id;
   let staged: StagedFile | null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -84,10 +84,11 @@ async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionSt
     const late = new Promise<never>((_, reject) => (timer = setTimeout(reject, READ_MS)));
     staged = await Promise.race([stagedFile(id, d.indexedDB), late]);
   } catch {
-    if (!flagged) return refuse("not-kept", id, d);
+    // It may have begun since, in the tab this one is a copy of.
+    if (!flagged && begunRestore(d.local) !== id) return refuse("not-kept", id, d);
     // Asked as a job: another page may be at this very import, and it is not given up under that one.
     const ask = async (): Promise<void> => void (await unfinished(id, d));
-    return { loose, over: ended, work: ask, refused: ask };
+    return { loose, over: () => begunRestore(d.local) !== id, work: ask, refused: ask };
   } finally {
     clearTimeout(timer);
   }
