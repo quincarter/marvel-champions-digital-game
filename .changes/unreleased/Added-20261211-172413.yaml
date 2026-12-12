@@ -1,3 +1,3 @@
 kind: Added
-body: 'Self-hosted room server: an admin port with its own sign-in, users and a list of open rooms, off unless `ADMIN_PORT` is set. The panel that uses it comes next.'
+body: 'Self-hosted room server: an admin panel with its own sign-in that shows the server''s state, its open rooms and who is in them, in English and Spanish. It is off unless `ADMIN_PORT` is set.'
 time: 2026-12-11T17:24:13.1754988-05:00

@@ -24,6 +24,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr row - A call to action with a second line: the label at the left over `subtitle`, a `chevron` at the right.
  * @attr subtitle-label - A row's subtitle as a small tracked caption.
  * @attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
+ * @attr tabbable - Reached by Tab, with its own focus ring: for a page with no focus route (the room server's panel).
  * @fires mc-press - A tap on an enabled button.
  */
 export class McButton extends LitElement {
@@ -47,6 +48,7 @@ export class McButton extends LitElement {
     subtitleLabel: { type: Boolean, reflect: true, attribute: "subtitle-label" },
     chevron: { type: Boolean },
     accessibleLabel: { type: String, attribute: "accessible-label" },
+    tabbable: { type: Boolean, reflect: true },
   };
 
   declare kind: McButtonKind;
@@ -73,6 +75,8 @@ export class McButton extends LitElement {
   declare chevron: boolean;
   /** What assistive technology reads when the visible words are a symbol (`<`, `-`): already translated; empty reads the words. */
   declare accessibleLabel: string;
+  /** Reached by Tab: a page whose keyboard the browser owns, not a focus route. */
+  declare tabbable: boolean;
   #resize: ResizeObserver | null = null;
   #frame = 0;
 
@@ -95,6 +99,7 @@ export class McButton extends LitElement {
     this.subtitleLabel = false;
     this.chevron = false;
     this.accessibleLabel = "";
+    this.tabbable = false;
   }
 
   /**
@@ -185,7 +190,7 @@ export class McButton extends LitElement {
   override render() {
     return html`<button
       type="button"
-      tabindex="-1"
+      tabindex=${this.tabbable ? "0" : "-1"}
       aria-label=${ifDefined(this.accessibleLabel || undefined)}
       aria-pressed=${this.selected ? "true" : "false"}
       aria-disabled=${this.disabled ? "true" : "false"}

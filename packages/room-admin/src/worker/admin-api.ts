@@ -1,0 +1,87 @@
+/** The admin port, as the worker calls it. The session is a cookie no script can read, so there is nothing to keep here. */
+import type { AdminLogEntry, AdminOverview, AdminRoom, AdminServerName, AdminUser } from "../api/admin-api.types.js";
+
+const TIMEOUT_MS = 15_000;
+
+/** The server answered, and said no. */
+export class Refusal extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string,
+    /** Seconds it asked to be left alone for. */
+    readonly retryAfter: number,
+  ) {
+    super(reason);
+  }
+}
+
+/** The server did not answer, or something else answered in its place. */
+export class NoAnswer extends Error {}
+
+export type Fetch = (path: string, init: RequestInit) => Promise<Response>;
+
+export class AdminApi {
+  readonly #fetch: Fetch;
+  readonly #now: () => number;
+  #skew = 0;
+
+  constructor(fetch: Fetch, now: () => number) {
+    this.#fetch = fetch;
+    this.#now = now;
+  }
+
+  /** The server's clock: every time it reports is by that one, and a phone's can be minutes off. */
+  serverNow(): number {
+    return this.#now() + this.#skew;
+  }
+
+  async #call<T>(method: string, path: string, signal?: AbortSignal, body?: object): Promise<T> {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    let response: Response;
+    let answer: unknown;
+    try {
+      response = await this.#fetch(path, {
+        method,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        // A change must be JSON, body or not: the server refuses anything a plain form could send.
+        ...(method === "GET" ? {} : { headers: { "Content-Type": "application/json" } }),
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      answer = response.status === 204 ? null : await response.json();
+    } catch (error) {
+      throw new NoAnswer(String(error));
+    }
+    const date = Date.parse(response.headers.get("date") ?? "");
+    // The header has whole seconds, so a small difference is only rounding.
+    if (Number.isFinite(date)) this.#skew = Math.abs(date - this.#now()) < 2_000 ? 0 : date - this.#now();
+    if (response.ok) return answer as T;
+    const reason = (answer as { reason?: unknown } | null)?.reason;
+    const retry = Number(response.headers.get("retry-after"));
+    throw new Refusal(response.status, typeof reason === "string" ? reason : "", Number.isFinite(retry) ? retry : 0);
+  }
+
+  server(signal?: AbortSignal): Promise<AdminServerName> {
+    return this.#call("GET", "/api/server", signal);
+  }
+  async me(signal?: AbortSignal): Promise<AdminUser> {
+    return (await this.#call<{ user: AdminUser }>("GET", "/api/me", signal)).user;
+  }
+  overview(signal?: AbortSignal): Promise<AdminOverview> {
+    return this.#call("GET", "/api/overview", signal);
+  }
+  async rooms(signal?: AbortSignal): Promise<readonly AdminRoom[]> {
+    return (await this.#call<{ rooms: AdminRoom[] }>("GET", "/api/rooms", signal)).rooms;
+  }
+  async log(signal?: AbortSignal): Promise<readonly AdminLogEntry[]> {
+    return (await this.#call<{ entries: AdminLogEntry[] }>("GET", "/api/log", signal)).entries;
+  }
+  async signIn(name: string, password: string): Promise<AdminUser> {
+    return (await this.#call<{ user: AdminUser }>("POST", "/api/sign-in", undefined, { name, password })).user;
+  }
+  async choosePassword(next: string): Promise<AdminUser> {
+    return (await this.#call<{ user: AdminUser }>("POST", "/api/password", undefined, { next })).user;
+  }
+  async signOut(): Promise<void> {
+    await this.#call("POST", "/api/sign-out");
+  }
+}

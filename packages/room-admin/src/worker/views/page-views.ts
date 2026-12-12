@@ -1,0 +1,163 @@
+/** Turns what the server said into each page's finished view. Pure. */
+import { prepareDocuments, rankDocuments } from "@mc/ui/text-search";
+import type { AdminLogEntry, AdminOverview, AdminRoom } from "../../api/admin-api.types.js";
+import type {
+  OverviewView,
+  PeopleFilter,
+  PeopleView,
+  RoomsView,
+  RoomView,
+  TableView,
+} from "../../protocol/admin-protocol.js";
+import type { Format } from "../format.js";
+import { isOpen, isWatching, peopleIn, peopleTable, personKey, roomName, roomsTable, scenarioOf } from "./room-rows.js";
+
+const ACTIVITY_SHOWN = 6;
+
+function activityTable(entries: readonly AdminLogEntry[], format: Format, now: number): TableView {
+  const { activity, action, overview } = format.text;
+  return {
+    caption: overview.activity,
+    empty: overview.noActivity,
+    columns: [
+      { key: "what", label: activity.what, narrow: "title" },
+      { key: "who", label: activity.who, narrow: "line" },
+      { key: "when", label: activity.when, narrow: "line" },
+    ],
+    rows: entries.slice(0, ACTIVITY_SHOWN).map((entry) => ({
+      key: String(entry.id),
+      cells: [
+        // A newer server may log what this page has no words for.
+        { text: action[entry.action]?.(entry.target ?? "") ?? entry.action },
+        { text: entry.actor },
+        { text: format.moment(entry.at, now) },
+      ],
+    })),
+  };
+}
+
+export function overviewView(
+  overview: AdminOverview,
+  rooms: readonly AdminRoom[],
+  log: readonly AdminLogEntry[] | null,
+  format: Format,
+  now: number,
+): OverviewView {
+  const t = format.text.overview;
+  const people = peopleIn(rooms);
+  const watching = people.filter(isWatching).length;
+  const open = rooms.filter(isOpen);
+  const playing = open.filter((room) => room.state === "playing").length;
+  return {
+    page: "overview",
+    title: t.title,
+    subtitle: t.subtitle,
+    tiles: [
+      {
+        id: "people",
+        label: t.people,
+        value: String(people.length),
+        detail: t.peopleDetail(people.length - watching, watching),
+      },
+      {
+        id: "rooms",
+        label: t.rooms,
+        value: String(open.length),
+        detail: t.roomsDetail(playing, open.length - playing),
+      },
+      {
+        id: "uptime",
+        label: t.uptime,
+        value: format.duration(now - overview.startedAt),
+        detail: format.text.since(format.moment(overview.startedAt, now)),
+      },
+      { id: "version", label: t.version, value: overview.version, detail: t.connections(overview.sockets) },
+    ],
+    rooms: roomsTable(open, format, now, { short: true }),
+    activity: log && activityTable(log, format, now),
+  };
+}
+
+export function roomsView(rooms: readonly AdminRoom[], format: Format, now: number): RoomsView {
+  const t = format.text.rooms;
+  return {
+    page: "rooms",
+    title: t.title,
+    subtitle: t.subtitle(rooms.filter(isOpen).length),
+    rooms: roomsTable(rooms, format, now),
+  };
+}
+
+/** Best match first; the search is the game's own, so a typo or a missing accent still finds someone. */
+export function peopleView(
+  rooms: readonly AdminRoom[],
+  query: string,
+  filter: PeopleFilter,
+  format: Format,
+): PeopleView {
+  const t = format.text.people;
+  const everyone = peopleIn(rooms);
+  const byKey = new Map(everyone.map((one) => [personKey(one), one]));
+  const documents = prepareDocuments(
+    everyone.map((one) => ({
+      id: personKey(one),
+      primary: [one.person.name ?? ""],
+      secondary: [
+        roomName(one.room, format),
+        ...(one.person.device ? [format.text.platform[one.person.device.platform]] : []),
+      ],
+      // Matched only as typed: an address one digit off is someone else.
+      notes: [one.person.address ?? ""],
+    })),
+  );
+  const found = rankDocuments(documents, query).flatMap(({ id }) => byKey.get(id) ?? []);
+  const watching = found.filter(isWatching);
+  const seated = found.filter((one) => !isWatching(one));
+  const shown = { all: found, seated, watching }[filter];
+  return {
+    page: "people",
+    title: t.title,
+    subtitle: t.subtitle(everyone.length, new Set(everyone.map(({ room }) => room.id)).size),
+    query,
+    filter,
+    filters: [
+      { key: "all", label: t.filter.all(found.length) },
+      { key: "seated", label: t.filter.seated(seated.length) },
+      { key: "watching", label: t.filter.watching(watching.length) },
+    ],
+    people: peopleTable(shown, format, { empty: everyone.length === 0 ? t.none : t.noMatch }),
+  };
+}
+
+export function roomView(room: AdminRoom | undefined, format: Format, now: number): RoomView {
+  const { room: t, rooms } = format.text;
+  if (!room) {
+    return { page: "room", title: rooms.room, subtitle: t.closed, people: null, peopleNote: "", facts: [] };
+  }
+  const here = peopleIn([room]);
+  const watching = here.filter(isWatching).length;
+  const quiet = now - room.lastHostAt;
+  return {
+    page: "room",
+    title: roomName(room, format),
+    subtitle: rooms.states[room.state],
+    people: peopleTable(here, format, { empty: t.noPeople, inRoom: true }),
+    peopleNote: format.text.overview.peopleDetail(here.length - watching, watching),
+    facts: [
+      { label: rooms.scenario, value: scenarioOf(room, format) },
+      ...(room.mode ? [{ label: t.mode, value: t.modes[room.mode] }] : []),
+      ...(room.playMode ? [{ label: t.rules, value: t.playModes[room.playMode] }] : []),
+      { label: rooms.openFor, value: format.duration(now - room.createdAt) },
+      { label: t.hostActive, value: quiet < 60_000 ? t.justNow : t.ago(format.duration(quiet)) },
+      { label: rooms.access, value: room.listed ? rooms.listed : rooms.codeOnly },
+      ...(room.seats.length > 0
+        ? [
+            {
+              label: rooms.people,
+              value: rooms.seated(room.seats.filter((seat) => seat.holder !== undefined).length, room.seats.length),
+            },
+          ]
+        : []),
+    ],
+  };
+}

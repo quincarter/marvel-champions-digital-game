@@ -8,43 +8,12 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import type { AdminAction, AdminLogEntry, AdminRole, AdminUser } from "@mc/room-admin/api";
 
-/** An owner may do everything; a moderator manages people, rooms and chat. */
-export type AdminRole = "owner" | "moderator";
 export const isAdminRole = (value: unknown): value is AdminRole => value === "owner" || value === "moderator";
 
 /** User names are lower case: letters, digits, dots, dashes and underscores, 2 to 32 of them. */
 export const USER_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{1,31}$/;
-
-export interface AdminUser {
-  readonly name: string;
-  readonly role: AdminRole;
-  /** Turned off: the user is kept, but cannot sign in. */
-  readonly disabled: boolean;
-  /** The password is a one-time one: nothing opens until they choose their own. */
-  readonly mustChange: boolean;
-  readonly createdAt: number;
-  readonly lastSignInAt?: number;
-}
-
-export type AdminAction =
-  | "sign-in"
-  | "change-password"
-  | "add-user"
-  | "change-role"
-  | "turn-off-user"
-  | "turn-on-user"
-  | "reset-password"
-  | "remove-user";
-
-export interface AdminLogEntry {
-  readonly id: number;
-  readonly at: number;
-  /** The user who did it, or "server" for the server's own command line. */
-  readonly actor: string;
-  readonly action: AdminAction;
-  readonly target?: string;
-}
 
 /** A session ends this long after its last use, and this long after it began whatever happens. */
 export const SESSION_IDLE_MS = 24 * 60 * 60_000;

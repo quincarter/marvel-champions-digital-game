@@ -13,7 +13,7 @@ room logic behind them), so the wire protocol is the same and the game can't tel
 | `src/object-host.ts`  | Plays Cloudflare's runtime: one instance per name, one event at a time per instance, alarms as timers, the Hibernation API's socket calls. |
 | `src/server.ts`       | Plays the edge: Node HTTP requests and WebSocket upgrades into what the Worker's handlers expect, plus `GET /health`.                      |
 | `src/main.ts`         | The command line and container entry, configured by environment variables.                                                                 |
-| `src/admin/`          | The admin port: users, sign-in, sessions, the log and the rooms list, kept in `admin.sqlite`.                                              |
+| `src/admin/`          | The admin port: the panel, users, sign-in, sessions, the log and the rooms list, kept in `admin.sqlite`.                                   |
 
 Save transfers, device sync, global stats and replay links stay on the official server: their routes answer 503
 "turned off" here.
@@ -41,7 +41,7 @@ node packages/room-server/dist/room-server.mjs
 | `SEND_BUFFER_BYTES`            | 256 MiB                   | Bytes all sockets may have waiting to go out; past it the furthest behind are cut off. |
 | `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create per 24 hours.                                     |
 | `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up per hour.                                   |
-| `ADMIN_PORT`                   | off                       | Port for the admin API (below).                                                        |
+| `ADMIN_PORT`                   | off                       | Port for the admin panel (below).                                                      |
 | `ADMIN_HOST`                   | `127.0.0.1`               | Address the admin port binds; the Docker image sets `0.0.0.0`.                         |
 
 One process runs many rooms at once, one object per room.
@@ -58,8 +58,10 @@ rooms through it. The server's owner can read every room's log in the SQLite fil
 ## The admin port
 
 Set `ADMIN_PORT` (8788, say) to open a second port for whoever runs the server
-([#1454](https://github.com/quincarter/marvel-champions-digital-game/issues/1454)). It is an API only for now; the panel
-that uses it comes next. `src/admin/server.ts` lists its routes.
+([#1454](https://github.com/quincarter/marvel-champions-digital-game/issues/1454)), and open it in a browser. The panel
+shows the server's state, its rooms and who is in them, in English or Spanish. It only looks for now: closing a room or
+removing someone comes next. The page is [`@mc/room-admin`](../room-admin), baked into the one-file build
+(`src/admin/panel.ts`); `src/admin/server.ts` lists the routes it calls.
 
 - The first start makes the user `admin` and prints a random one-time password in the log. Nothing opens until it is
   replaced with one of 12 characters or more.

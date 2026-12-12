@@ -10,13 +10,20 @@ WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/sync-worker/package.json packages/sync-worker/
+COPY packages/ui/package.json packages/ui/
+COPY packages/room-admin/package.json packages/room-admin/
 COPY packages/room-server/package.json packages/room-server/
 # Scripts off: the root `prepare` script points git at the repo's hooks, and there is no git here.
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @mc/room-server...
 COPY packages/sync-worker packages/sync-worker
+COPY packages/ui packages/ui
+COPY packages/room-admin packages/room-admin
 COPY packages/room-server packages/room-server
+# The panel's tsconfig extends the root one, which its build reads.
+COPY tsconfig.base.json ./
 ARG VERSION=dev
-RUN MC_ROOM_SERVER_VERSION="$VERSION" node packages/room-server/scripts/build.mjs
+# The admin panel, then the server with the panel baked in.
+RUN MC_ROOM_SERVER_VERSION="$VERSION" pnpm --filter "@mc/room-server..." build
 
 FROM node:24-alpine
 ARG VERSION=dev

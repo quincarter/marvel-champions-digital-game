@@ -2,8 +2,11 @@
  * The admin port (GitHub issue #1454): a second HTTP server beside the players' one, for the people who run this room
  * server. Players never reach it: it listens on its own port, on this machine only unless told otherwise.
  *
- * Everything is JSON under `/api`, and everything but signing in needs a session cookie:
+ * It serves the admin panel (`@mc/room-admin`, built into this server: `panel.ts`) and the JSON under `/api` the panel
+ * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name and signing in needs a session
+ * cookie:
  *
+ *   GET    /api/server                          200 {name}, as the game shows it
  *   POST   /api/sign-in {name, password}        200 {user}, and the cookie; 401; 429 with Retry-After
  *   POST   /api/sign-out                        204
  *   GET    /api/me                              200 {user}
@@ -26,10 +29,12 @@
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
+import type { AdminOverview, AdminServerName, AdminUser } from "@mc/room-admin/api";
 import { SERVER_VERSION } from "../version.js";
+import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
-import { type AdminStore, type AdminUser, isAdminRole, USER_NAME_PATTERN } from "./store.js";
+import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
 
 export const SESSION_COOKIE = "mc_room_admin";
 const MAX_BODY_BYTES = 8 * 1024;
@@ -40,6 +45,8 @@ export interface AdminServerOptions {
   readonly store: AdminStore;
   /** The running room server, asked for its rooms. */
   readonly rooms: Pick<RoomServer, "health" | "adminRooms">;
+  /** The built panel; a run from source has none, and answers only `/api`. */
+  readonly panel?: PanelFiles;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -48,17 +55,6 @@ export interface AdminServer {
   readonly http: Server;
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
-}
-
-export interface AdminOverview {
-  readonly name: string;
-  readonly version: string;
-  readonly startedAt: number;
-  readonly rooms: number;
-  /** People in rooms; someone in two rooms, or on two devices, counts twice. */
-  readonly people: number;
-  /** Every open connection: people in rooms, plus those with the Live now list open. */
-  readonly sockets: number;
 }
 
 /** An answer other than success, thrown from anywhere in a route. */
@@ -140,6 +136,7 @@ const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> 
 
 export function createAdminServer(options: AdminServerOptions): AdminServer {
   const { store, rooms } = options;
+  const panel = options.panel ?? PANEL;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
   const startedAt = now();
@@ -277,6 +274,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const route = async (call: Call): Promise<Answer> => {
     const { req, url, token } = call;
     const at = `${req.method} ${url.pathname}`;
+    if (at === "GET /api/server") return { body: { name: rooms.health().name } satisfies AdminServerName };
     if (at === "POST /api/sign-in") return signIn(call);
     const user = token ? store.session(token, now()) : null;
     if (!user) throw new Refused(401, "signed-out");
@@ -330,6 +328,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   };
 
   const http = createServer((req, res) => {
+    const file = panelAnswer(panel, req);
+    if (file) {
+      res.writeHead(file.status, file.headers);
+      res.end(file.body);
+      return;
+    }
     void answer(req).then(({ status = 200, body, headers }) => {
       if (res.destroyed) return;
       res.writeHead(status, {

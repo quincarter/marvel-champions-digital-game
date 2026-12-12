@@ -145,6 +145,31 @@ Then run `docker compose up -d` again to apply it.
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
 
+## See who is on it
+
+Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,
+and how long the server has been running. Players never need it, so publish it only on the server's own machine:
+
+```yaml
+services:
+  room-server:
+    environment:
+      ADMIN_PORT: 8788
+    ports:
+      - "8787:8787"
+      - "127.0.0.1:8788:8788"
+```
+
+Then open `http://localhost:8788` there. The user name is `admin`, and the first start prints a one-time password in
+the log (`docker compose logs room-server`); the panel asks you to replace it. If you lose it, this prints a new one:
+
+```sh
+docker compose exec room-server node room-server.mjs reset-admin
+```
+
+To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
+than putting the port on the internet.
+
 ## Not on a self-hosted server yet
 
 Another player taking over when the host leaves (`docs/host-migration.md`) works on the official server only. On yours,

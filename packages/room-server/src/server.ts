@@ -21,7 +21,7 @@ import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
-import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
+import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
@@ -197,12 +197,6 @@ export interface Health {
   readonly protocol: number;
   readonly rooms: number;
   readonly sockets: number;
-}
-
-/** A room as the admin port reports it: the room's own view, its id, and the address each person came from. */
-export interface AdminRoom extends Omit<RoomAdminView, "people"> {
-  readonly id: string;
-  readonly people: readonly (RoomAdminPerson & { readonly address?: string })[];
 }
 
 export interface RoomServer {

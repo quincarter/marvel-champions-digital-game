@@ -222,6 +222,11 @@ export const McButtonStyles = css`
       inset 0 0 0 4.5px var(--mc-line-paper);
   }
 
+  /* The outline is the button's own border, so the focus ring is a shadow outside it. */
+  :host([tabbable]) button:focus-visible {
+    box-shadow: 0 0 0 4px var(--mc-line-cost);
+  }
+
   /* Hover only where there is one: on a phone a tapped button would keep its hover look after the tap. */
   @media (hover: hover) {
     :host([kind="secondary"]:hover:not([disabled])) {

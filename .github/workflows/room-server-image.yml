@@ -13,7 +13,7 @@
 # DOCKERHUB_USERNAME (a variable or a secret) and DOCKERHUB_TOKEN secret, and skips with a notice until both are there.
 # GHCR never waits for it.
 #
-# A pull request that changes the server, the room code it runs or this file builds the amd64 image and runs the same
+# A pull request that changes the server, the room code it runs, its admin panel or this file builds the amd64 image and runs the same
 # check, pushing nothing. A manual run builds from a tag (or the branch it runs on) and pushes only when asked.
 name: Room server image
 
@@ -30,6 +30,8 @@ on:
     paths:
       - packages/room-server/**
       - packages/sync-worker/**
+      - packages/room-admin/**
+      - packages/ui/**
       - pnpm-lock.yaml
       - .github/workflows/room-server-image.yml
   workflow_dispatch:
@@ -107,7 +109,8 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          docker run -d --name room-server -p 8787:8787 -e SERVER_NAME="CI check" mc-room-server:check
+          docker run -d --name room-server -p 8787:8787 -p 127.0.0.1:8788:8788 \
+            -e SERVER_NAME="CI check" -e ADMIN_PORT=8788 mc-room-server:check
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8787/health > health.json 2>/dev/null; then break; fi
             sleep 1
@@ -123,6 +126,12 @@ jobs:
             -H 'Content-Type: application/json' -d '{"lobby":true}' http://127.0.0.1:8787/room)
           cat room.json; echo
           [ "$code" = "201" ]
+          # The admin panel is in the image: its page, and the script the page names.
+          curl -fsS http://127.0.0.1:8788/rooms > panel.html
+          script="$(grep -o '/assets/[^"]*\.js' panel.html | head -1)"
+          [ -n "$script" ]
+          curl -fsS -o /dev/null "http://127.0.0.1:8788${script}"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8788/api/rooms)" = "401" ]
           docker logs room-server
 
       - name: Log in to GHCR
