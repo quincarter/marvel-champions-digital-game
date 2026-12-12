@@ -82,16 +82,23 @@ const definedFieldsOf = (value: object): Record<string, unknown> =>
  * the side schemes, everything a later summary version added), so nothing an achievement already read changes. Each
  * seat is merged the same way: the replay's seat, with the live seat's numbers over it. A version 2 or 3 summary also takes
  * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`), and one from before version 8 the
- * replay's final blow (`FINAL_BLOW_SINCE`). A save with no summary at all takes the replay's whole.
+ * card the hero's final blow was dealt with (`FINAL_BLOW_SINCE`). A save with no summary at all takes the replay's whole.
  */
 export function filledSummary(given: GameSummary | null | undefined, replayed: GameSummary): GameSummary {
   if (!given) return replayed;
   const recount =
     (given.version ?? 1) >= 2 && (given.version ?? 1) < RECOUNTED_SINCE && (replayed.version ?? 1) >= RECOUNTED_SINCE;
+  // Only where the two tell the same blow: the live one named the hero itself, the replay's is the same seat's, and by an
+  // event or upgrade. An ally's is another blow (the replay drifted), and "Giant Slayer" reads those.
+  const blow = replayed.finalBlowCardId;
   const blowRenamed =
     (given.version ?? 1) < FINAL_BLOW_SINCE &&
     (replayed.version ?? 1) >= FINAL_BLOW_SINCE &&
-    replayed.finalBlowCardId !== undefined;
+    given.finalBlowCardId != null &&
+    given.finalBlowCardId === given.finalBlowBy &&
+    replayed.finalBlowBy === given.finalBlowBy &&
+    blow != null &&
+    !replayed.seats?.some((seat) => seat.allyDamage?.[blow] !== undefined);
   const live: GameSummary = {
     ...(blowRenamed ? withoutFields(given, ["finalBlowCardId"]) : given),
     ...(recount && given.seats ? { seats: given.seats.map((seat) => withoutFields(seat, RECOUNTED_SEAT_FIELDS)) } : {}),
