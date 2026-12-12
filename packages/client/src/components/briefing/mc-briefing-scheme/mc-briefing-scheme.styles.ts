@@ -25,12 +25,13 @@ export const McBriefingSchemeStyles = css`
   }
   .cards {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 8px;
   }
+  /* A cell too narrow for a side scheme lying on its side (91px) takes another line, so no picture covers the next. */
   mc-briefing-pick-card {
-    flex: 1 1 0;
-    --pick-height: 64px;
+    flex: 1 1 88px;
   }
   .fixed-body {
     display: flex;
@@ -41,11 +42,5 @@ export const McBriefingSchemeStyles = css`
   .sets {
     font-size: 14px;
     overflow-wrap: anywhere;
-  }
-  /* Wide: the pictures are as tall as the side-scheme pick's own wide rows (mc-briefing-scheme-pick). */
-  @container (min-width: 560px) {
-    mc-briefing-pick-card {
-      --pick-height: 76px;
-    }
   }
 `;

@@ -86,6 +86,38 @@ const cardScansDrawn = (page: Page): Promise<number> =>
     return count;
   });
 
+/** Each recommended role-building card: its picture's height over width, and whether the words beside it are taller than a card. */
+const recommendedCards = (page: Page): Promise<{ ratio: number; wordsTaller: boolean }[]> =>
+  page.evaluate(() => {
+    const found: { ratio: number; wordsTaller: boolean }[] = [];
+    const visit = (node: ParentNode): void => {
+      for (const element of Array.from(node.querySelectorAll("*"))) {
+        const root = element.shadowRoot;
+        if (root && element.matches("mc-briefing-role-build-option[recommended]")) {
+          const picture = root.querySelector("mc-briefing-card-thumb")!.getBoundingClientRect();
+          const words = root.querySelector(".rec-text")!.getBoundingClientRect();
+          found.push({ ratio: picture.height / picture.width, wordsTaller: words.height > picture.width * 1.42 + 1 });
+        }
+        if (root) visit(root);
+      }
+    };
+    visit(document);
+    return found;
+  });
+
+/** The chosen side scheme's three pictures, none covering another (they may take a second line on a narrow panel). */
+async function expectChosenPicturesApart(page: Page): Promise<void> {
+  const rects = await Promise.all(
+    ["scheme", "environment", "encounter"].map(async (part) => (await stopRect(page, `scheme-chosen:${part}`))!),
+  );
+  for (const [i, a] of rects.entries()) {
+    for (const b of rects.slice(i + 1)) {
+      const apart = a.x + a.width < b.x || b.x + b.width < a.x || a.y + a.height < b.y || b.y + b.height < a.y;
+      expect(apart, `${JSON.stringify(a)} and ${JSON.stringify(b)} do not touch`).toBe(true);
+    }
+  }
+}
+
 /** Answers the Briefing's role picks with the first role until role-building shows its card list. */
 async function reachRoleBuilding(page: Page): Promise<void> {
   await expect(async () => {
@@ -154,7 +186,9 @@ test("NeXt Evolution issue #1: each side scheme shows its three cards, each open
   await inspectAndClose(page, "scheme-chosen:environment", "PREPARED DEFENSES");
 });
 
-test("NeXt Evolution on a phone: the stacked rows show the same pictures and Pick still picks", async ({ page }) => {
+test("NeXt Evolution on a phone: the stacked rows show the same pictures, Pick still picks, and no chosen picture covers another", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 375, height: 667 });
   await openBriefing(page, "seedNextEvolRun", "fresh");
@@ -163,10 +197,12 @@ test("NeXt Evolution on a phone: the stacked rows show the same pictures and Pic
   await scrollStopIntoView(page, "call-option:Gear Up", "CampaignBriefing");
   await clickStop(page, "call-option:Gear Up", "CampaignBriefing");
   await expect.poll(async () => await stopKeys(page), { timeout: 30_000 }).toContain("open");
-  // The chosen row: the scheme lies on its side, and still ends before the environment beside it.
-  const scheme = (await stopRect(page, "scheme-chosen:scheme"))!;
-  const environment = (await stopRect(page, "scheme-chosen:environment"))!;
-  expect(scheme.x + scheme.width).toBeLessThan(environment.x);
+  await expectChosenPicturesApart(page);
+  // A tablet held upright puts the chosen row in its narrow side panel, where three pictures do not fit on one line.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await settle(page);
+  await scrollStopIntoView(page, "scheme-chosen:scheme", "CampaignBriefing");
+  await expectChosenPicturesApart(page);
 });
 
 test("Age of Apocalypse: a pick whose option is a card shows the card, which opens Inspect, and the button still takes it", async ({
@@ -206,9 +242,14 @@ for (const [where, viewport] of [
     await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
 
     // A recommended card keeps a card's shape (1 : 1.42) however tall the words beside it are.
-    const recommended = (await stopKeys(page)).find((key) => key.startsWith("rb-card:"))!;
-    const frame = (await stopRect(page, recommended))!;
-    expect(frame.height / frame.width).toBeCloseTo(1.42, 2);
+    const recommended = await recommendedCards(page);
+    expect(recommended.length).toBeGreaterThan(0);
+    for (const { ratio } of recommended) expect(ratio).toBeCloseTo(1.42, 2);
+    if (where === "a phone")
+      expect(
+        recommended.some((card) => card.wordsTaller),
+        "some words are taller",
+      ).toBe(true);
 
     // Take swaps the list for the confirm step: the one chosen card, large.
     const take = (await stopKeys(page)).find((key) => key.startsWith("rb-take:"))!;
