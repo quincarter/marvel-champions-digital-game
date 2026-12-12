@@ -40,7 +40,7 @@ import {
 } from "@mc/room-admin/api";
 import { clientAddressOf } from "../client-address.js";
 import { SERVER_VERSION } from "../version.js";
-import { knownDevice, makeDevice } from "./known-device.js";
+import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
@@ -48,7 +48,6 @@ import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
 
 /** A browser keeps one cookie of a name per host, whatever the port, so the name says which server it is for. */
 const cookieNameOf = (serverId: string): string => `mc_room_admin_${serverId}`;
-const deviceCookieNameOf = (serverId: string): string => `${cookieNameOf(serverId)}_device`;
 const DEVICE_KEPT_S = 365 * 24 * 60 * 60;
 /**
  * How long one look at the rooms answers everybody. Looking takes a turn in every room, between its players' messages, so
@@ -165,9 +164,18 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
     "Set-Cookie": cookieFor(cookieName, req, token),
   });
-  const deviceCookieName = deviceCookieNameOf(store.serverId);
-  const deviceOf = (req: IncomingMessage, name: string): string | null =>
-    knownDevice(store.deviceKey, name, tokenOf(deviceCookieName, req));
+  const deviceCookieNameOf = (name: string): string => `${cookieName}_device_${deviceSuffixOf(name)}`;
+  const deviceOf = (req: IncomingMessage, user: DeviceUser): string | null =>
+    knownDevice(store.deviceKey, user, tokenOf(deviceCookieNameOf(user.name), req));
+  /** The cookies of someone who just proved their password: the session, and the device unless the browser has it. */
+  const signedInCookies = (req: IncomingMessage, user: DeviceUser, token: string): Record<string, string[]> => {
+    const cookies = [cookieFor(cookieName, req, token)];
+    if (!deviceOf(req, user)) {
+      const device = makeDevice(store.deviceKey, user);
+      cookies.push(cookieFor(deviceCookieNameOf(user.name), req, device, DEVICE_KEPT_S));
+    }
+    return { "Set-Cookie": cookies };
+  };
   const limiter = new SignInLimiter();
   /** What an unknown user's password is checked against, so the answer takes as long as for a real one. */
   const decoy = hashPassword(oneTimePassword());
@@ -191,7 +199,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     password: string,
     stored: string | null,
   ): Promise<boolean> => {
-    const device = deviceOf(req, name);
+    const device = stored === null ? null : deviceOf(req, { name, stored });
     const whose = device ? `device ${device}` : clientAddressOf(req, options.trustProxy);
     const wait = limiter.take(whose, now());
     if (wait > 0) throw new Refused(429, "too-many-tries", { "Retry-After": String(Math.ceil(wait / 1000)) });
@@ -236,11 +244,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (token) store.endSession(token);
       const started = store.startSession(name, now());
       store.noteSignIn(name, now());
-      const cookies = [cookieFor(cookieName, req, started)];
-      if (!deviceOf(req, name)) {
-        cookies.push(cookieFor(deviceCookieName, req, makeDevice(store.deviceKey, name), DEVICE_KEPT_S));
-      }
-      return { body: { user: store.user(name) }, headers: { "Set-Cookie": cookies } };
+      return { body: { user: store.user(name) }, headers: signedInCookies(req, { name, stored: stored! }, started) };
     });
   };
 
@@ -262,7 +266,10 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       store.log(user.name, "change-password", now());
       // Every session ended with the old password; this one carries on under a new token.
       const token = store.startSession(user.name, now());
-      return { body: { user: store.user(user.name) }, headers: sessionCookie(req, token) };
+      return {
+        body: { user: store.user(user.name) },
+        headers: signedInCookies(req, { name: user.name, stored: hash }, token),
+      };
     });
   };
 

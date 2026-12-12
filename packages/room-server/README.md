@@ -87,8 +87,9 @@ elsewhere through a VPN, an SSH tunnel or an HTTPS proxy. A proxy has to pass th
 it, port included (nginx: `proxy_set_header Host $http_host`; its `$host` drops the port), or signing in and every
 change are refused as coming from another site.
 
-Ten wrong passwords from one address mean a 15 minute wait. In Docker or behind a proxy everyone shares one address, so
-a browser an admin has signed in with before has ten of its own: someone else's guesses never lock it out. Set
+Ten wrong passwords from one address (for IPv6, one /64) mean a 15 minute wait. In Docker or behind a proxy everyone
+shares one address, so a browser an admin has signed in with before has ten of its own: someone else's guesses don't
+lock it out. A browser new to the server, or one whose user got a new password elsewhere, waits with the rest. Set
 `ADMIN_TRUST_PROXY=true` to tell addresses apart by `X-Forwarded-For`, and only when a proxy you run is the one way to
 the admin port: anyone who reaches the port directly could make that header up and guess without end.
 

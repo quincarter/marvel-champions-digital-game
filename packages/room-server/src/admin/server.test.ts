@@ -52,21 +52,23 @@ interface Reply {
 /** A browser with its two cookies: the session, and the one that says it was signed in before. */
 class Browser {
   cookie = "";
-  device = "";
+  /** By user: each has a cookie of their own. */
+  readonly devices = new Map<string, string>();
 
   async call(method: string, path: string, body?: object, headers: Record<string, string> = {}): Promise<Reply> {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
-        ...(this.cookie || this.device ? { Cookie: [this.cookie, this.device].filter(Boolean).join("; ") } : {}),
+        Cookie: [this.cookie, ...[...this.devices].map((device) => device.join("="))].filter(Boolean).join("; "),
         ...headers,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     for (const set of res.headers.getSetCookie()) {
       const cookie = set.split(";")[0]!;
-      if (cookie.includes("_device=")) this.device = cookie;
+      const [name = "", value = ""] = cookie.split("=");
+      if (name.includes("_device_")) this.devices.set(name, value);
       else this.cookie = cookie;
     }
     const text = await res.text();
@@ -243,23 +245,36 @@ describe("guessing passwords", () => {
 
   it("does not lock out a browser that has signed in before when others use up the shared address", async () => {
     const known = await owner();
-    const device = known.device;
+    const devices = [...known.devices];
+    const [name, device] = devices[0]!;
     for (let i = 0; i < SIGN_IN_TRIES; i += 1) await new Browser().signIn("admin", "wrong password");
     expect((await new Browser().signIn("admin", PASSWORD)).status, "a new browser waits").toBe(429);
     expect((await known.signIn("admin", PASSWORD)).status).toBe(200);
-    expect(known.device, "one device, however often it signs in").toBe(device);
+    expect([...known.devices], "one device, however often it signs in").toEqual(devices);
 
     // It is for its own user only, and has ten tries like an address.
     const borrowed = new Browser();
-    borrowed.device = device;
+    borrowed.devices.set(name, device);
     expect((await borrowed.signIn("nobody", "wrong password")).status).toBe(429);
-    borrowed.device = `${device}x`.replace(/=(.)/, (_all, first: string) => `=${first === "A" ? "B" : "A"}`);
+    borrowed.devices.set(name, `${device.startsWith("A") ? "B" : "A"}${device.slice(1)}`);
     expect((await borrowed.signIn("admin", PASSWORD)).status, "a made-up one").toBe(429);
-    borrowed.device = device;
+    borrowed.devices.set(name, device);
     for (let i = 0; i < SIGN_IN_TRIES; i += 1) {
       expect((await borrowed.signIn("admin", "wrong password")).status).toBe(401);
     }
     expect((await borrowed.signIn("admin", PASSWORD)).status).toBe(429);
+  });
+
+  it("knows each user of a browser two people sign in with, and forgets a device with its password", async () => {
+    const shared = await owner();
+    const mara = await added(shared, "mara", "moderator");
+    for (const [cookie, value] of mara.devices) shared.devices.set(cookie, value);
+    expect(shared.devices.size).toBe(2);
+    for (let i = 0; i < SIGN_IN_TRIES; i += 1) await new Browser().signIn("admin", "wrong password");
+    expect((await shared.signIn("mara", `${PASSWORD} mara`)).status).toBe(200);
+    expect((await shared.signIn("admin", PASSWORD)).status).toBe(200);
+    store.setPassword("admin", "another hash", false);
+    expect((await shared.signIn("admin", "wrong password")).status, "counts with the address again").toBe(429);
   });
 
   it("counts by the address a proxy passes on only when told to trust it", async () => {

@@ -186,7 +186,9 @@ docker compose exec room-server node room-server.mjs reset-admin
 
 To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
-`true`, so that wrong passwords are counted for each visitor rather than for the proxy.
+`true`, so that wrong passwords are counted for each visitor rather than for the proxy. The proxy has to pass on the
+`Host` header as the browser sent it, port included (Caddy does; nginx needs `proxy_set_header Host $http_host`), or
+signing in is refused.
 
 ## Not on a self-hosted server yet
 
