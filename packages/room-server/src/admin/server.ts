@@ -259,9 +259,17 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return mine.rooms;
   };
 
-  const overview = async (): Promise<AdminOverview> => {
-    const { name, sockets } = rooms.health();
+  /** The rooms for a question by `call`, whose session may have ended while a busy room kept it waiting. */
+  const roomsFor = async ({ token }: Call): Promise<AdminRoom[]> => {
     const all = await currentRooms();
+    const user = token ? store.session(token, now(), false) : null;
+    if (!user || user.mustChange) throw new Refused(401, "signed-out");
+    return all;
+  };
+
+  const overview = async (call: Call): Promise<AdminOverview> => {
+    const { name, sockets } = rooms.health();
+    const all = await roomsFor(call);
     const people = all.reduce((sum, room) => sum + room.people.length, 0);
     return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
   };
@@ -331,8 +339,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/me") return { body: { user } };
     if (at === "POST /api/password") return changePassword(call, user);
     if (user.mustChange) throw new Refused(403, "change-password");
-    if (at === "GET /api/overview") return { body: await overview() };
-    if (at === "GET /api/rooms") return { body: { rooms: await currentRooms() } };
+    if (at === "GET /api/overview") return { body: await overview(call) };
+    if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
     if (!one && url.pathname !== "/api/users" && url.pathname !== "/api/log") throw new Refused(404, "not-found");

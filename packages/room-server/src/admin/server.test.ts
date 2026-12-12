@@ -600,6 +600,21 @@ describe("what is going on", () => {
     expect(look).toHaveBeenCalledTimes(3);
   });
 
+  it("tells nothing to a session that ended while the rooms were being looked at", async () => {
+    await owner();
+    for (const path of ["/api/rooms", "/api/overview"]) {
+      const browser = new Browser();
+      await browser.signIn("admin", PASSWORD);
+      const look = vi.spyOn(rooms, "adminRooms").mockImplementationOnce(async () => {
+        store.setPassword("admin", store.passwordHash("admin")!, false);
+        return [];
+      });
+      clock += ROOMS_FRESH_MS;
+      expect(await browser.call("GET", path)).toMatchObject({ status: 401, body: { reason: "signed-out" } });
+      look.mockRestore();
+    }
+  });
+
   it("answers unknown paths, wrong methods and huge bodies plainly", async () => {
     const browser = await owner();
     expect((await browser.call("GET", "/api/nothing")).status).toBe(404);
