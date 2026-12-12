@@ -8,4 +8,5 @@ export interface McFormFieldProps {
   readonly help: string;
   readonly error: string;
   readonly disabled: boolean;
+  readonly locked: boolean;
 }

@@ -13,7 +13,11 @@ export const McAdminSignInViewStyles = css`
     font-size: inherit;
   }
   p {
-    margin: 4px 0 12px;
+    margin: 4px 0 0;
+  }
+  h3 {
+    margin: 12px 0 4px;
+    font-size: 13px;
   }
   code {
     display: block;

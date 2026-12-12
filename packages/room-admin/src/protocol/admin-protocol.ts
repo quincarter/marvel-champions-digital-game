@@ -3,6 +3,7 @@
  * views, every word in the page's language, so an element only draws what it is given.
  */
 import type { DataColumn, DataRow } from "@mc/ui/panel";
+import type { AdminSettings, AdminSettingsChange } from "../api/admin-api.types.js";
 import type { Language } from "../i18n/index.js";
 import type { Route } from "../shared/route.js";
 
@@ -16,22 +17,49 @@ export type AdminCommand =
   | { readonly type: "find-people"; readonly query: string; readonly filter: PeopleFilter }
   | { readonly type: "sign-in"; readonly name: string; readonly password: string }
   | { readonly type: "choose-password"; readonly next: string; readonly again: string }
+  /** On the settings page, or a step of the setup, which then goes on to the next. */
+  | { readonly type: "save-settings"; readonly change: AdminSettingsChange }
+  | { readonly type: "setup-back" }
+  /** Done with the setup, or skipping the rest of it. */
+  | { readonly type: "finish-setup" }
   | { readonly type: "sign-out" };
 
 /** Which door is shown: the panel, or what stands in front of it. */
-export type Gate = "loading" | "sign-in" | "choose-password" | "open";
+export type Gate = "loading" | "sign-in" | "choose-password" | "setup" | "open";
 
 export interface SignedIn {
   readonly name: string;
   readonly role: string;
+  readonly owner: boolean;
+  /** They are setting up a new server, of which choosing their password is the first step. */
+  readonly toSetUp: boolean;
 }
 
-/** A form's state while it is being sent, and why it was refused. */
+/** The setup after the owner's own password, in order. */
+export const SETUP_STEPS = ["name", "network", "password", "invite"] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+
+/** What an owner sends their players. */
+export interface InvitationView {
+  readonly message: string;
+  /** What is still missing from it, or "". */
+  readonly note: string;
+}
+
+export interface SetupView {
+  readonly step: SetupStep;
+  readonly settings: AdminSettings;
+  readonly invitation: InvitationView;
+}
+
+/** A form's state while it is being sent, and what came of it. */
 export interface FormState {
   readonly busy: boolean;
-  readonly field: "name" | "password" | "again" | null;
+  readonly field: "name" | "password" | "again" | "reach" | "address" | null;
   readonly error: string;
-  /** Goes up with every refusal, so the same words twice are still news. */
+  /** Said once it was taken, for a form that stays where it is. */
+  readonly done: string;
+  /** Goes up with every answer, so the same words twice are still news. */
   readonly attempt: number;
 }
 
@@ -83,7 +111,14 @@ export interface RoomView extends PageHead {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
 }
 
-export type PageView = OverviewView | PeopleView | RoomsView | RoomView;
+/** Owners only. */
+export interface SettingsView extends PageHead {
+  readonly page: "settings";
+  readonly settings: AdminSettings;
+  readonly invitation: InvitationView;
+}
+
+export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView;
 
 export interface AdminSnapshot {
   readonly gate: Gate;
@@ -91,6 +126,8 @@ export interface AdminSnapshot {
   readonly serverName: string;
   readonly user: SignedIn | null;
   readonly form: FormState;
+  /** The step of the setup shown, or null while its first answer is on the way. */
+  readonly setup: SetupView | null;
   /** The newest view of the page asked for, or null while its first answer is on the way. */
   readonly view: PageView | null;
   /** The server stopped answering: what is shown is the last it said. */
@@ -103,13 +140,14 @@ export interface AdminUpdate {
   readonly patch: Partial<AdminSnapshot>;
 }
 
-export const NO_FORM: FormState = { busy: false, field: null, error: "", attempt: 0 };
+export const NO_FORM: FormState = { busy: false, field: null, error: "", done: "", attempt: 0 };
 
 export const FIRST_SNAPSHOT: AdminSnapshot = {
   gate: "loading",
   serverName: "",
   user: null,
   form: NO_FORM,
+  setup: null,
   view: null,
   offline: false,
 };

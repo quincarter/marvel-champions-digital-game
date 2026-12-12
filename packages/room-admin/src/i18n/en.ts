@@ -1,10 +1,10 @@
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
-import type { AdminAction, AdminRole } from "../api/admin-api.types.js";
+import type { AdminAction, AdminReach, AdminRole } from "../api/admin-api.types.js";
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const en = {
-  nav: { label: "Admin", overview: "Overview", people: "People", rooms: "Rooms", more: "More" },
+  nav: { label: "Admin", overview: "Overview", people: "People", rooms: "Rooms", settings: "Settings", more: "More" },
   skip: "Skip to content",
   signedInAs: (name: string) => `Signed in as ${name}`,
   role: { owner: "Owner", moderator: "Moderator" } satisfies Record<AdminRole, string>,
@@ -18,11 +18,14 @@ export const en = {
     title: "Room server",
     intro: "Sign in to manage this room server.",
     name: "User name",
+    nameHelp: "First time here? It is admin.",
     password: "Password",
-    help: "First time here? The one-time password is in the server's log.",
+    help: "The first time, use the one-time password in the server's log.",
     button: "Sign in",
     lost: "Lost your password?",
-    lostHelp: "Run this on the machine that runs the server. It prints a new one-time password.",
+    lostHelp: "Run this in the server's folder, on the machine that runs it. It prints a new one-time password.",
+    inDocker: "With Docker Compose",
+    inNode: "With Node",
   },
   choose: {
     title: "Choose a password",
@@ -32,6 +35,68 @@ export const en = {
     help: "At least 12 characters. A few random words work well.",
     button: "Save and continue",
   },
+  setup: {
+    steps: "Setup steps",
+    step: {
+      own: "Account",
+      name: "Name",
+      network: "Network",
+      password: "Access",
+      invite: "Invite",
+    },
+    name: { title: "Name your server", intro: "Players see this name when they add your server." },
+    network: { title: "How players reach it", intro: "You can change this later under Settings." },
+    password: {
+      title: "A password for players",
+      intro: "Nobody gets in without it. Keep the one the server made, or type your own.",
+    },
+    invite: { title: "Invite your friends", intro: "Send them this. You will find it again under Settings." },
+    back: "Back",
+    skip: "Skip setup",
+    next: "Continue",
+    finish: "Open the panel",
+  },
+  settings: {
+    title: "Settings",
+    subtitle: "Changes work at once, without a restart.",
+    server: "This server",
+    name: "Server name",
+    nameHelp: "Up to 40 characters.",
+    reach: "Who will connect?",
+    reaches: {
+      internet: { label: "Friends over the internet", detail: "You need a web address with HTTPS." },
+      home: {
+        label: "Only people on my home network",
+        detail: "Nothing to open on your router. Players use the desktop app with this server's home address.",
+      },
+    } satisfies Record<AdminReach, { label: string; detail: string }>,
+    reachHelp: "The game's website and phone apps only connect over HTTPS, even at home.",
+    address: { internet: "Your web address", home: "This server's home address" } satisfies Record<AdminReach, string>,
+    addressHelp: {
+      internet: "Such as https://rooms.example.com. You can fill this in later.",
+      home: "Such as http://192.168.1.20:8787. You can fill this in later.",
+    } satisfies Record<AdminReach, string>,
+    addressFound: (addresses: string) => `This machine seems to be at ${addresses}`,
+    password: "Password for players",
+    passwordHelp:
+      "At least 8 characters. When you change it, everyone has to enter the new one, also in the middle of a game.",
+    locked: (variable: string) => `Set by ${variable} where the server is started. Change it there.`,
+    save: "Save changes",
+    saved: "Saved.",
+  },
+  invite: {
+    title: "Invite players",
+    message: (name: string, address: string, password: string) =>
+      [
+        `Play Marvel Champions on my room server, ${name}.`,
+        "In the game, open Play online, press Change server and choose Custom. Then enter:",
+        ...(address === "" ? [] : [`Address: ${address}`]),
+        `Password: ${password}`,
+      ].join("\n"),
+    noAddress: "The address is still missing. Players need it to find your server: add it, then send this.",
+    copy: "Copy",
+    copied: "Copied.",
+  },
   error: {
     empty: "Fill this in.",
     wrong: "That name and password don't match.",
@@ -40,6 +105,9 @@ export const en = {
     tooShort: "Use at least 12 characters.",
     tooLong: "Use at most 128 characters.",
     same: "That is the password you were given. Choose another.",
+    nameLong: "Use at most 40 characters.",
+    address: "Players can't use that address. Over the internet it has to start with https://.",
+    joinShort: "Use at least 8 characters.",
     differ: "The two passwords aren't the same.",
     offline: "The server isn't answering. Check that it's running and try again.",
     server: "Something went wrong on the server. Its log says more.",
@@ -77,6 +145,9 @@ export const en = {
     "turn-on-user": (target) => `Turned on ${target}`,
     "reset-password": (target) => `Reset the password of ${target}`,
     "remove-user": (target) => `Removed ${target}`,
+    "rename-server": (target) => `Named the server ${target}`,
+    "change-network": () => "Changed how players reach the server",
+    "change-join-password": () => "Changed the password for players",
   } satisfies Record<AdminAction, (target: string) => string>,
   rooms: {
     title: "Rooms",

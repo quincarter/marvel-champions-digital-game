@@ -4,7 +4,9 @@ import {
   type AdminOverview,
   type AdminRoom,
   type AdminServerName,
-  type AdminUser,
+  type AdminMe,
+  type AdminSettings,
+  type AdminSettingsChange,
   UNATTENDED_HEADER,
 } from "../api/admin-api.types.js";
 
@@ -75,8 +77,8 @@ export class AdminApi {
   server(signal?: AbortSignal): Promise<AdminServerName> {
     return this.#call("GET", "/api/server", signal);
   }
-  async me(signal?: AbortSignal): Promise<AdminUser> {
-    return (await this.#call<{ user: AdminUser }>("GET", "/api/me", signal)).user;
+  async me(signal?: AbortSignal): Promise<AdminMe> {
+    return (await this.#call<{ user: AdminMe }>("GET", "/api/me", signal)).user;
   }
   overview(signal?: AbortSignal): Promise<AdminOverview> {
     return this.#call("GET", "/api/overview", signal);
@@ -87,11 +89,17 @@ export class AdminApi {
   async log(signal?: AbortSignal): Promise<readonly AdminLogEntry[]> {
     return (await this.#call<{ entries: AdminLogEntry[] }>("GET", "/api/log", signal)).entries;
   }
-  async signIn(name: string, password: string): Promise<AdminUser> {
-    return (await this.#call<{ user: AdminUser }>("POST", "/api/sign-in", undefined, { name, password })).user;
+  settings(signal?: AbortSignal): Promise<AdminSettings> {
+    return this.#call("GET", "/api/settings", signal);
   }
-  async choosePassword(next: string): Promise<AdminUser> {
-    return (await this.#call<{ user: AdminUser }>("POST", "/api/password", undefined, { next })).user;
+  changeSettings(change: AdminSettingsChange): Promise<AdminSettings> {
+    return this.#call("PATCH", "/api/settings", undefined, change);
+  }
+  async signIn(name: string, password: string): Promise<AdminMe> {
+    return (await this.#call<{ user: AdminMe }>("POST", "/api/sign-in", undefined, { name, password })).user;
+  }
+  async choosePassword(next: string): Promise<AdminMe> {
+    return (await this.#call<{ user: AdminMe }>("POST", "/api/password", undefined, { next })).user;
   }
   async signOut(): Promise<void> {
     await this.#call("POST", "/api/sign-out");

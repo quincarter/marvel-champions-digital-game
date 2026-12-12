@@ -15,5 +15,6 @@ A visible label over an `mc-text-field`, with one line under it: the help, or th
 | `help`         | The line under the field                          |
 | `error`        | Why the text was refused, shown instead of `help` |
 | `disabled`     | Inert while its form is being sent                |
+| `locked`       | Shown, but set somewhere else: `help` says where  |
 
 Events come from the field itself: `mc-input` on every change, `mc-submit` on Enter.

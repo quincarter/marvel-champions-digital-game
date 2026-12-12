@@ -7,10 +7,14 @@ import { McAdminSignInViewStyles } from "./mc-admin-sign-in-view.styles.js";
 
 const t = text.signIn;
 const FIELDS: readonly AdminFormField[] = [
-  { key: "name", label: t.name, type: "text", autocomplete: "username" },
+  { key: "name", label: t.name, type: "text", autocomplete: "username", help: t.nameHelp },
   { key: "password", label: t.password, type: "password", autocomplete: "current-password", help: t.help },
 ];
-const RESET_COMMAND = "docker compose exec room-server node room-server.mjs reset-admin";
+const RESET = "node room-server.mjs reset-admin";
+const RESETS = [
+  { where: t.inDocker, command: `docker compose exec room-server ${RESET}` },
+  { where: t.inNode, command: RESET },
+];
 
 /**
  * # Sign in
@@ -50,7 +54,11 @@ export class McAdminSignInView extends LitElement {
         <section class="lost">
           <h2>${t.lost}</h2>
           <p>${t.lostHelp}</p>
-          <code>${RESET_COMMAND}</code>
+          ${RESETS.map(
+            ({ where, command }) =>
+              html`<h3>${where}</h3>
+                <code>${command}</code>`,
+          )}
         </section>
       </div>
     </mc-admin-gate>`;

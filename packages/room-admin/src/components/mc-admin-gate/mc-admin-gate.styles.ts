@@ -18,6 +18,12 @@ export const McAdminGateStyles = css`
     padding: 32px;
     background: var(--mc-fill-paper);
   }
+  :host([wide]) main {
+    max-width: 620px;
+  }
+  h1:focus {
+    outline: none;
+  }
   .host {
     margin: 0;
     font-family: var(--mc-font-mono);

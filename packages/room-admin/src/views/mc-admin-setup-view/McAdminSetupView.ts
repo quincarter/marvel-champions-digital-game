@@ -1,0 +1,81 @@
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { keyed } from "lit/directives/keyed.js";
+import type { AdminSaveDetail } from "../../components/mc-admin-settings-form/mc-admin-settings-form.types.js";
+import { type FormState, NO_FORM, SETUP_STEPS, type SetupView } from "../../protocol/admin-protocol.js";
+import { send, text } from "../../store/admin.store.js";
+import { setupSteps } from "../setup-steps.js";
+import { McAdminSetupViewStyles } from "./mc-admin-setup-view.styles.js";
+
+const t = text.setup;
+const NO_FIELDS: readonly never[] = [];
+
+/**
+ * # Setup
+ * What a new server's owner is taken through once they have their own password, a step at a time. Each can be left as it
+ * is, or the rest skipped: the settings page has them all.
+ *
+ * @element mc-admin-setup-view
+ */
+export class McAdminSetupView extends LitElement {
+  static override styles = [McAdminSetupViewStyles];
+  static override properties: PropertyDeclarations = { view: { attribute: false }, state: { attribute: false } };
+
+  declare view: SetupView;
+  declare state: FormState;
+
+  constructor() {
+    super();
+    this.state = NO_FORM;
+  }
+
+  /** Each step starts at its heading, unless its form puts the caret in a field. */
+  protected override async updated(changed: PropertyValues): Promise<void> {
+    const before = changed.get("view") as SetupView | undefined;
+    if (before?.step === this.view.step) return;
+    const gate = this.renderRoot.querySelector("mc-admin-gate")!;
+    await gate.updateComplete;
+    if (!this.shadowRoot?.activeElement) gate.focus();
+  }
+
+  #save = ({ detail }: CustomEvent<AdminSaveDetail>): void => send({ type: "save-settings", change: detail });
+  #back = (): void => send({ type: "setup-back" });
+  #finish = (): void => send({ type: "finish-setup" });
+
+  #button(label: string, press: () => void) {
+    return html`<mc-button slot="start" hug tabbable .label=${label} @mc-press=${press}></mc-button>`;
+  }
+
+  #step() {
+    const { step, settings, invitation } = this.view;
+    const back = step === SETUP_STEPS[0] ? nothing : this.#button(t.back, this.#back);
+    if (step === "invite") {
+      return html`<div class="invite">
+        <mc-admin-invitation .invitation=${invitation}></mc-admin-invitation>
+        <mc-admin-form
+          .fields=${NO_FIELDS}
+          .label=${t.invite.title}
+          .button=${t.finish}
+          .state=${this.state}
+          @mc-admin-submit=${this.#finish}
+          >${back}</mc-admin-form
+        >
+      </div>`;
+    }
+    return html`<mc-admin-settings-form
+      .settings=${settings}
+      .parts=${[step]}
+      .label=${t[step].title}
+      .button=${t.next}
+      .state=${this.state}
+      @mc-admin-save=${this.#save}
+      >${back}${this.#button(t.skip, this.#finish)}</mc-admin-settings-form
+    >`;
+  }
+
+  override render() {
+    const { step } = this.view;
+    return html`<mc-admin-gate wide .heading=${t[step].title} .intro=${t[step].intro}>
+      ${setupSteps(step)} ${keyed(step, this.#step())}
+    </mc-admin-gate>`;
+  }
+}

@@ -52,7 +52,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     const route = adminStore.route.get();
     const gate = adminStore.gate.get();
     const moved = this.#shownRoute !== null && this.#shownRoute !== route;
-    const letIn = gate === "open" && (this.#shownGate === "sign-in" || this.#shownGate === "choose-password");
+    const letIn = gate === "open" && this.#shownGate !== "open" && this.#shownGate !== "loading";
     this.#shownRoute = route;
     this.#shownGate = gate;
     if (!moved && !letIn) return;
@@ -67,13 +67,18 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     return view?.page === route.page ? view : null;
   }
 
+  /** The settings are an owner's: to anyone else there is no such page. */
+  #mayOpen(page: Route["page"]): boolean {
+    return page !== "settings" || (adminStore.user.get()?.owner ?? false);
+  }
+
   #headingOf(route: Route): string {
-    if (route.page === "missing") return text.missing.title;
+    if (route.page === "missing" || !this.#mayOpen(route.page)) return text.missing.title;
     return this.#viewFor(route)?.title ?? text.nav[navPageOf(route) ?? "overview"];
   }
 
   #page(route: Route): TemplateResult {
-    if (route.page === "missing") {
+    if (route.page === "missing" || !this.#mayOpen(route.page)) {
       return html`<mc-admin-page .heading=${text.missing.title} .subtitle=${text.missing.subtitle}></mc-admin-page>`;
     }
     if (route.page === "more") {
@@ -91,6 +96,8 @@ export class McAdminApp extends SignalWatcher(LitElement) {
         return html`<mc-admin-rooms-view .view=${view}></mc-admin-rooms-view>`;
       case "room":
         return html`<mc-admin-room-view .view=${view}></mc-admin-room-view>`;
+      case "settings":
+        return html`<mc-admin-settings-view .view=${view} .state=${adminStore.form.get()}></mc-admin-settings-view>`;
       default:
         return html`<mc-admin-page .heading=${this.#headingOf(route)}>
           <mc-empty-state .message=${text.loading}></mc-empty-state>
@@ -122,12 +129,27 @@ export class McAdminApp extends SignalWatcher(LitElement) {
           .serverName=${serverName}
         ></mc-admin-sign-in-view>`;
       case "choose-password":
-        return html`<mc-admin-choose-password-view .state=${adminStore.form.get()}></mc-admin-choose-password-view>`;
+        return html`<mc-admin-choose-password-view
+          .state=${adminStore.form.get()}
+          .setup=${adminStore.user.get()?.toSetUp ?? false}
+        ></mc-admin-choose-password-view>`;
+      case "setup": {
+        const setup = adminStore.setup.get();
+        if (setup) {
+          return html`<mc-admin-setup-view .view=${setup} .state=${adminStore.form.get()}></mc-admin-setup-view>`;
+        }
+        return html`<mc-admin-gate
+          wide
+          .address=${location.host}
+          .heading=${serverName}
+          .intro=${adminStore.offline.get() ? text.error.offline : text.loading}
+        ></mc-admin-gate>`;
+      }
       case "open":
         return html`<mc-admin-shell
           .serverName=${serverName}
           .address=${location.host}
-          .items=${NAV}
+          .items=${NAV.filter(({ key }) => this.#mayOpen(key))}
           .current=${navPageOf(route) ?? ""}
           .offline=${adminStore.offline.get()}
         >

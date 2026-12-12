@@ -4,6 +4,7 @@
  * them.
  */
 export { McButton } from "../components/mc-button/mc-button.js";
+export { McPressCard } from "../components/controls/mc-press-card/mc-press-card.js";
 export { McChip } from "../components/controls/mc-chip/mc-chip.js";
 export { McDataTable } from "../components/mc-data-table/mc-data-table.js";
 export { McEmptyState } from "../components/mc-empty-state/mc-empty-state.js";

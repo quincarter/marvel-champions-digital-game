@@ -1,0 +1,122 @@
+import { BlockStyles } from "@mc/ui/panel";
+import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
+import type { AdminReach, AdminSettings } from "../../api/admin-api.types.js";
+import { type FormState, NO_FORM } from "../../protocol/admin-protocol.js";
+import { text } from "../../store/admin.store.js";
+import type { AdminChooseDetail } from "../mc-admin-choice/mc-admin-choice.types.js";
+import "../mc-admin-form/mc-admin-form.js";
+import type { AdminFormField, AdminSubmitDetail, AdminTextField } from "../mc-admin-form/mc-admin-form.types.js";
+import type { AdminSaveDetail, AdminSettingsPart } from "./mc-admin-settings-form.types.js";
+
+const t = text.settings;
+const REACHES = (["internet", "home"] as const).map((key) => ({ key, ...t.reaches[key] }));
+
+/**
+ * # Admin settings form
+ * The server's settings, or the `parts` of them a step of the setup asks for. One the server's environment sets is
+ * shown, with where to change it.
+ *
+ * @element mc-admin-settings-form
+ * @attr label - What the form is for, for a screen reader.
+ * @attr button - The button's words.
+ * @slot start - Other buttons, before the form's own.
+ * @fires mc-admin-save - `AdminSaveDetail`.
+ */
+export class McAdminSettingsForm extends LitElement {
+  static override styles = [BlockStyles];
+
+  static override properties: PropertyDeclarations = {
+    settings: { attribute: false },
+    parts: { attribute: false },
+    label: { type: String },
+    button: { type: String },
+    state: { attribute: false },
+    reach: { state: true },
+  };
+
+  declare settings: AdminSettings;
+  declare parts: readonly AdminSettingsPart[];
+  declare label: string;
+  declare button: string;
+  declare state: FormState;
+  /** As chosen here, saved or not: the question about the address depends on it. */
+  declare reach: AdminReach | null;
+
+  constructor() {
+    super();
+    this.parts = [];
+    this.label = "";
+    this.button = "";
+    this.state = NO_FORM;
+    this.reach = null;
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (!changed.has("settings")) return;
+    const before = changed.get("settings") as AdminSettings | undefined;
+    if (before?.reach !== this.settings.reach) this.reach = this.settings.reach;
+  }
+
+  /** A field for a setting the environment may hold. */
+  #lockable(key: "name" | "password", help: string): AdminTextField {
+    const variable = this.settings.locked[key];
+    return {
+      key,
+      label: t[key],
+      type: "text",
+      autocomplete: "off",
+      value: this.settings[key],
+      help: variable ? t.locked(variable) : help,
+      locked: variable !== undefined,
+    };
+  }
+
+  #fieldsOf(part: AdminSettingsPart): readonly AdminFormField[] {
+    if (part === "name") return [this.#lockable("name", t.nameHelp)];
+    if (part === "password") return [this.#lockable("password", t.passwordHelp)];
+    const { address, homeAddresses } = this.settings;
+    const reach = this.reach ?? "internet";
+    const found = reach === "home" && homeAddresses.length > 0;
+    return [
+      {
+        key: "reach",
+        label: t.reach,
+        type: "choice",
+        options: REACHES,
+        value: this.reach ?? "",
+        help: t.reachHelp,
+      },
+      {
+        key: "address",
+        label: t.address[reach],
+        type: "text",
+        autocomplete: "off",
+        value: address,
+        help: found ? t.addressFound(homeAddresses.join(", ")) : t.addressHelp[reach],
+      },
+    ];
+  }
+
+  #choose = ({ detail }: CustomEvent<AdminChooseDetail>): void => {
+    this.reach = detail.value as AdminReach;
+  };
+
+  #submit = (event: CustomEvent<AdminSubmitDetail>): void => {
+    event.stopPropagation();
+    const { reach, ...typed } = event.detail.values;
+    const detail: AdminSaveDetail = { ...typed, ...(reach ? { reach: reach as AdminReach } : {}) };
+    this.dispatchEvent(new CustomEvent("mc-admin-save", { detail, bubbles: true, composed: true }));
+  };
+
+  override render() {
+    return html`<mc-admin-form
+      .fields=${this.parts.flatMap((part) => this.#fieldsOf(part))}
+      .label=${this.label}
+      .button=${this.button}
+      .state=${this.state}
+      @mc-admin-choose=${this.#choose}
+      @mc-admin-submit=${this.#submit}
+      ><slot name="start" slot="start"></slot
+    ></mc-admin-form>`;
+  }
+}
