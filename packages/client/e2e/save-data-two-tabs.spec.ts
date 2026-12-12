@@ -170,3 +170,32 @@ test("a tab that does not answer: nothing is replaced and neither tab reloads", 
   expect(await isSceneUp(two, "Board")).toBe(true);
   expect(await storedMoves(two, id)).toEqual(before);
 });
+
+test("a tab still on a version from before the import looked for others: refused until it is closed", async ({
+  page: one,
+  context,
+}, info) => {
+  const { two, id, path } = await twoTabs(context, one, info);
+  await two.close();
+  // Stands in for that version: a page at one of the game's addresses that takes no lock and hears nothing.
+  await context.route("**/older-version", (route) => route.fulfill({ contentType: "text/html", body: "<p>old</p>" }));
+  const old = await context.newPage();
+  await old.goto("/older-version");
+
+  await pickFile(one, path);
+  const before = await storedMoves(one, id);
+  await sheet(one).locator('[data-stop="replace"]').click();
+  await expect(sheet(one)).toContainText("still open in another tab", { timeout: 20_000 });
+  expect(await isOldDocument(one)).toBe(true);
+  expect(await markOf(one)).toBe("mine");
+  expect(await storedMoves(one, id)).toEqual(before);
+
+  await old.close();
+  const choosing = one.waitForEvent("filechooser");
+  await clickStop(one, "row:import", SAVE_DATA);
+  await (await choosing).setFiles(path);
+  await sheet(one).locator('[data-stop="replace"]').click();
+  await waitFor(async () => ((await isOldDocument(one)) === false ? true : null), "tab 1 reloaded", 40_000);
+  await waitForScene(one, "Title", 40_000);
+  expect(await markOf(one)).toBe("file");
+});

@@ -3472,6 +3472,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
   "saveData.mods.state.missing": "En la Tienda de mods",
   "saveData.mods.state.unavailable": "No está en la Tienda de mods",
+  "saveData.mods.state.own": "Vuelve a añadirlo tú",
+  "saveData.mods.own":
+    "Esta partida guardada no indica si algunos de estos mods venían de la Tienda de mods, así que no se reinstalan solos. Vuelve a añadir tu archivo o instálalos desde la Tienda de mods.",
   "saveData.mods.state.installing": "Instalando…",
   "saveData.mods.state.installed": "Instalado",
   "saveData.mods.state.failed": "No se pudo instalar",

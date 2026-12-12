@@ -50,6 +50,8 @@ class Browser {
   readonly indexedDB = new IDBFactory();
   readonly entries = new Map<string, string>();
   readonly pages = new Set<Page>();
+  /** Open pages of a version from before the gate; null: this browser cannot count its pages. */
+  olderTabs: number | null = 0;
   #held: Claim[] = [];
   #queue: Claim[] = [];
 
@@ -239,6 +241,7 @@ class Page {
       open: () => (tab.options.channel === false ? null : this.#channel()),
       begun: () => begunRestore(this.storage) !== null,
       reload: () => this.reload(),
+      gamePages: async () => (browser.olderTabs === null ? null : browser.pages.size + browser.olderTabs),
       times: { ...TIMES, ...tab.options.times },
     });
     const { indexedDB } = browser;
@@ -474,6 +477,58 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
     expect(a.next).toBe(a.current);
     expect(b.next).toBe(b.current);
     expect(stagedMark(a.tab.session)).toBeNull();
+  });
+
+  describe("a tab of a version from before the gate, which holds no lock and hears nothing (Codex review)", () => {
+    test("refused before any tab reloads, and it goes through once that tab is closed", async () => {
+      const { browser, tabs } = await openTabs({}, {});
+      const [a] = tabs as [Page];
+      browser.olderTabs = 1;
+      const before = await savedIn(browser);
+      const held = heldImport();
+      const file = await fileWith("restored");
+      await expect(a.restore(file, held.run)).rejects.toBeInstanceOf(OtherSessionsOpen);
+      expect(tabs.map((tab) => tab.reloading)).toEqual([false, false]);
+      expect(await savedIn(browser)).toEqual(before);
+
+      browser.olderTabs = 0;
+      held.go();
+      held.finish();
+      void a.restore(file, held.run);
+      await until(() => a.current !== a && a.current.started);
+      expect(await savedIn(browser)).toEqual(RESTORED);
+    });
+
+    test("one that only comes up during the reload: refused there, with nothing written", async () => {
+      const { browser, tabs } = await openTabs({});
+      const [a] = tabs as [Page];
+      const before = await savedIn(browser);
+      const held = heldImport();
+      void a.restore(await fileWith("restored"), held.run);
+      await until(() => a.reloading);
+      browser.olderTabs = 1;
+      await until(() => a.current !== a && a.current.started);
+      expect(held.begun()).toBe(false);
+      expect(takeRestoreFailure(a.tab.session)).toBe("other-tabs");
+      expect(begunRestore(storageOf(browser.entries))).toBeNull();
+      expect(await savedIn(browser)).toEqual(before);
+    });
+
+    test("one that closes while the import looks for it does not stop it, nor does a browser that cannot count", async () => {
+      const { browser, tabs } = await openTabs({});
+      const [a] = tabs as [Page];
+      browser.olderTabs = 1;
+      setTimeout(() => (browser.olderTabs = 0), 20);
+      void a.restore(await fileWith("restored"));
+      await until(() => a.current !== a && a.current.started);
+      expect(await savedIn(browser)).toEqual(RESTORED);
+
+      const b = a.current;
+      browser.olderTabs = null;
+      void b.restore(await fileWith("again"));
+      await until(() => b.current !== b && b.current.started);
+      expect(await savedIn(browser)).toEqual(whole("again"));
+    });
   });
 
   test("a tab that does not answer: refused at once, with no tab reloaded or held up", async () => {
@@ -1088,6 +1143,7 @@ describe("without Web Locks that work", () => {
         open: () => channel,
         begun: () => false,
         reload: () => undefined,
+        gamePages: () => Promise.resolve(null),
         times: { ...TIMES, answerMs },
       });
       let found: unknown = null;
