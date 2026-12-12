@@ -172,8 +172,8 @@ test("on a self-hosted server, Live now can list the official server's rooms too
     );
   });
   await page.addInitScript((address) => {
-    if (!localStorage.getItem("mc-settings"))
-      localStorage.setItem("mc-settings", JSON.stringify({ roomServer: address }));
+    const stored = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as Record<string, unknown>;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...stored, roomServer: address }));
   }, SERVER);
   await openApp(page, "screen=online", { landing: "Online" });
   const online = onlinePage(page);
