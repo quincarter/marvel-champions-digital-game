@@ -9,7 +9,7 @@ import { roomServiceUrlOf } from "../live/room-server.js";
 import { appSession } from "../session.js";
 import { onCurrentServer, serverStampFor, type ServerStamped } from "../live/room-server-scope.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
-import type { RecentRoom } from "../view/online-model.js";
+import type { RecentListEntry, RecentRoom } from "../view/online-model.js";
 
 const KEY = "mc-recent-rooms";
 export const RECENT_ROOMS_MAX = 6;
@@ -90,6 +90,15 @@ const allRooms = (now: number): StoredRoom[] => {
 export function recentRooms(now = Date.now()): RecentRoom[] {
   const scope = nowScope();
   return allRooms(now).filter((r) => onCurrentServer(r.server, scope.current, scope.official));
+}
+
+/** Both servers' rooms in one list, newest first, each saying where it was (#1456): the official one and the one in use. */
+export function recentRoomsOfBoth(now = Date.now()): RecentListEntry[] {
+  const { current, official } = nowScope();
+  return allRooms(now).flatMap(({ code, role, at, server }): RecentListEntry[] => {
+    if (onCurrentServer(server, official, official)) return [{ code, role, at, server: "official" }];
+    return onCurrentServer(server, current, official) ? [{ code, role, at, server: "custom" }] : [];
+  });
 }
 
 /** `server` is the room server the session used (`RoomState.server`); absent: the setting now. */

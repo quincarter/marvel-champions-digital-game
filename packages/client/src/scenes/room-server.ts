@@ -1,9 +1,10 @@
 /**
- * "Room server" (issue #1395): a dialog over Settings > More that points online rooms (host, join, watch, Live now) at
+ * "Room server" (issue #1395): a dialog over Play online or Settings > More that points online rooms (host, join, watch, Live now) at
  * the official server or at a self-hosted `@mc/room-server`. Choosing Official saves at once and closes (one tap back);
  * Custom takes an address that has to pass Check (`/health`: the server's name and version) before Save keeps it. Saved
  * through `setRoomServer`, which refuses while this device is in a room: the dialog then says to leave the room first
- * and stays open. Cancel leaves the setting as it was. Modeled on the online name prompt (`scenes/online-name.ts`).
+ * and stays open. Cancel leaves the setting as it was. With `join` (#1456) it is a step on the way into a room: it opens on
+ * the address the link named, checked at once, and its Save is "Join". Modeled on the online name prompt (`scenes/online-name.ts`).
  *
  * The dialog is one element, `mc-room-server-dialog` (`views/online/`), mounted by `OverlayScene`. This scene holds
  * the dialog state (`view/room-server-dialog-model.ts`, where the rules are) and sets the element's model.
@@ -19,6 +20,7 @@ import {
   chooseRoomServerMode,
   OFFICIAL_ADDRESS,
   openRoomServerDialog,
+  openRoomServerJoin,
   refuseRoomServerSave,
   roomServerDialogViewOf,
   roomServerSaveOf,
@@ -34,6 +36,11 @@ export interface RoomServerData {
   /** Called once the setting is saved. */
   readonly onDone: () => void;
   readonly onCancel?: () => void;
+  /**
+   * Asked on the way into a room. `address`: the server the join link named; without one, the code was not found and the
+   * player may know another server.
+   */
+  readonly join?: { readonly address?: string };
 }
 
 /** The height a pop-up button's glyph is drawn for. */
@@ -51,7 +58,10 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   init(data: RoomServerData): void {
     this.#data = data;
     // The check id keeps counting across opens, so a late answer to an earlier open is dropped.
-    this.#state = { ...openRoomServerDialog(roomServerSetting()), checkId: this.#state.checkId + 1 };
+    const opened = data.join
+      ? openRoomServerJoin(roomServerSetting(), data.join.address)
+      : openRoomServerDialog(roomServerSetting());
+    this.#state = { ...opened, checkId: this.#state.checkId + 1 };
     this.#done = false;
   }
 
@@ -70,6 +80,8 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       this.#heard(event.detail);
     });
     this.#draw();
+    // The link named the server: its name shows without another press, and nothing joins until Join.
+    if (this.#data?.join?.address) this.#check();
   }
 
   #heard(detail: RoomServerEventDetail): void {
@@ -152,11 +164,15 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     glyphs.reset();
     const state = this.#state;
     const view = roomServerDialogViewOf(state, CLIENT_VERSION, t("online.roomServerLeaveFirst"));
+    const join = this.#data?.join;
     this.present((element) => {
       element.model = {
         title: t("online.roomServerTitle"),
-        body: t("online.roomServerBody"),
+        body: t(
+          !join ? "online.roomServerBody" : join.address ? "online.roomServerJoinLink" : "online.roomServerJoinAsk",
+        ),
         mode: state.mode,
+        fixed: join?.address !== undefined,
         officialLabel: t("online.roomServerOfficial"),
         customLabel: t("online.roomServerCustom"),
         placeholder: t("online.roomServerPlaceholder"),
@@ -170,7 +186,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
             : {}),
         notes: view.notes,
         cancelLabel: t("online.roomServerCancel"),
-        saveLabel: t("online.roomServerSave"),
+        saveLabel: t(join ? "online.joinGo" : "online.roomServerSave"),
         ...(view.saveBlocked ? { saveDisabled: t("online.roomServerNeedsCheck") } : {}),
         cancelGlyph: glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
       };

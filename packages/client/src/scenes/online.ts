@@ -20,6 +20,8 @@ import { SCENES } from "./keys.js";
 export interface OnlineData {
   /** A room code or id from a `#join=` link: joined as soon as the screen is up (after a name, when none is set). */
   readonly join?: string;
+  /** The self-hosted server that link names (#1456): the player is asked before the game uses it. */
+  readonly joinServer?: string | undefined;
   /** The room code in the address's `?room=` after a reload: rejoined as the host or a guest once the screen is up (after a name, when none is set). */
   readonly rejoin?: string;
   /** A `#join=` link that named no room. */

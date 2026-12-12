@@ -29,6 +29,31 @@ export function writeRoomAddress(
   setPlaceParam("room", code, location, history);
 }
 
+/** Which server the addressed room is on, in this tab's storage: a reload goes back there, not to the one in use (#1456). */
+const SERVER_KEY = "mc-room-address-server";
+
+function keepRoomServer(code: string, server: string | null): void {
+  // Every room state comes through here; only a new room or server is written.
+  if (server !== null && roomAddressServer(code) === server) return;
+  try {
+    globalThis.sessionStorage?.setItem(SERVER_KEY, JSON.stringify({ code, server }));
+  } catch {
+    // Storage blocked: a reload asks the server in use.
+  }
+}
+
+/** The server the room `code` was on before a reload, or undefined when this tab does not know. */
+export function roomAddressServer(code: string): string | undefined {
+  try {
+    const kept: unknown = JSON.parse(globalThis.sessionStorage?.getItem(SERVER_KEY) ?? "null");
+    if (typeof kept !== "object" || kept === null) return undefined;
+    const { code: of, server } = kept as { code?: unknown; server?: unknown };
+    return of === code && typeof server === "string" ? server : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Takes `?room=` out of the address (no new history entry); everything else stays. */
 export function clearRoomAddress(
   location: ReceiveLinkLocation | undefined = globalThis.location,
@@ -43,7 +68,7 @@ export function clearRoomAddress(
  * address as it is, so a reload that is still rejoining keeps its `?room=` until the room answers.
  */
 export function syncRoomAddress(
-  state: Pick<RoomState, "role" | "connection" | "code">,
+  state: Pick<RoomState, "role" | "connection" | "code" | "server">,
   location: ReceiveLinkLocation | undefined = globalThis.location,
   history: ReceiveLinkHistory | undefined = globalThis.history,
 ): void {
@@ -51,5 +76,6 @@ export function syncRoomAddress(
     clearRoomAddress(location, history);
   } else if (state.code) {
     writeRoomAddress(state.code, location, history);
+    if (state.server !== undefined) keepRoomServer(state.code, state.server);
   }
 }

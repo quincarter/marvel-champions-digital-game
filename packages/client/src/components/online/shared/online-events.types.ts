@@ -10,14 +10,20 @@ export type OnlineEventDetail =
   | { readonly type: "back" }
   /** "Change name" / "Set a name". */
   | { readonly type: "name" }
+  /** "Change server": which server the rooms are on. */
+  | { readonly type: "server" }
+  /** "Try another server", after a code that was not found. */
+  | { readonly type: "elsewhere" }
   /** "Host a room". */
   | { readonly type: "host" }
   /** "Join" (the button, or Enter in the code field). */
   | { readonly type: "join" }
   /** The code field's text, as typed: the scene tidies it and puts the field back to what it accepted. */
   | { readonly type: "code"; readonly text: string }
-  /** A "Live now" row's button: Rejoin, Join or Watch that room. */
-  | { readonly type: "live"; readonly target: string }
+  /** Live now's "Official rooms too": list both servers' rooms, or only the one in use. */
+  | { readonly type: "both"; readonly on: boolean }
+  /** A "Live now" row's button: Rejoin, Join or Watch that room; `server` says where it is when both are listed. */
+  | { readonly type: "live"; readonly target: string; readonly server?: "official" | "custom" }
   /** "Continue here": takes the player's seat in room `target` (its plain 6-character code) over from their other device (#886). */
   | { readonly type: "continue"; readonly target: string };
 

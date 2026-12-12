@@ -25,6 +25,19 @@ describe("mc-list-row", () => {
     expect(row.shadowRoot!.querySelector(".badge")).toBeNull();
   });
 
+  it("puts a stamp beside the title only when it has one", async () => {
+    const row = document.createElement("mc-list-row");
+    document.body.append(row);
+    const model = { leading: "M", title: "Rhino", detail: "Mara", open: true, active: false };
+    row.model = model;
+    await row.updateComplete;
+    expect(row.shadowRoot!.querySelector("mc-stamp")).toBeNull();
+    row.model = { ...model, stamp: { label: "Official", tone: "ink" } };
+    await row.updateComplete;
+    expect(row.shadowRoot!.querySelector("mc-stamp")).toMatchObject({ label: "Official", tone: "ink" });
+    expect(row.shadowRoot!.querySelector(".title")!.textContent).toBe("Rhino");
+  });
+
   it("offers a trailing slot on a badge row", async () => {
     const row = document.createElement("mc-list-row");
     const button = document.createElement("button");

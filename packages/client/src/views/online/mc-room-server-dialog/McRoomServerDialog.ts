@@ -8,8 +8,8 @@ const KEYS = ["official", "custom", "check", "cancel", "save"];
 
 /**
  * # Room server (dialog)
- * Settings > More > Room server: which server hosts online rooms. Official / Custom choice (focus stops `official`,
- * `custom`), and for Custom the address field (`field`), a Check button (`check`), the notes the check left, and
+ * Which server hosts online rooms, from Play online, Settings > More and on the way into a room. Official / Custom
+ * choice (focus stops `official`, `custom`; left out when a join link named the server), and for Custom the address field (`field`), a Check button (`check`), the notes the check left, and
  * Cancel / Save (`cancel`, `save`). A tap on the scrim cancels. The body scrolls natively on a short screen while the
  * buttons stay put.
  *
@@ -62,10 +62,14 @@ export class McRoomServerDialog extends LitElement {
       @mc-activate=${this.#activate}
     >
       <p class="body">${m.body}</p>
-      <div class="choices">
-        ${dialogButton({ key: "official", label: m.officialLabel, kind: m.mode === "official" ? "primary" : "secondary", selected: !custom }, {})}
-        ${dialogButton({ key: "custom", label: m.customLabel, kind: custom ? "primary" : "secondary", selected: custom }, {})}
-      </div>
+      ${
+        m.fixed
+          ? nothing
+          : html`<div class="choices">
+              ${dialogButton({ key: "official", label: m.officialLabel, kind: m.mode === "official" ? "primary" : "secondary", selected: !custom }, {})}
+              ${dialogButton({ key: "custom", label: m.customLabel, kind: custom ? "primary" : "secondary", selected: custom }, {})}
+            </div>`
+      }
       ${
         custom
           ? html`<mc-text-field
