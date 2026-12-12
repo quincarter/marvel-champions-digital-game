@@ -46,6 +46,8 @@ const PHONE_LANDSCAPE_CROWDED_SUMMARY = 84;
 export const DEFEND_COMPACT_BELOW = 120;
 const WAITING_HEIGHT = 36;
 const SECTION_GAP = 10;
+/** On a phone held sideways with four or more options, whose cards need the height for two note lines. */
+const SECTION_GAP_CROWDED = 6;
 const SHEET_MARGIN_WIDE = 40;
 const SHEET_MARGIN_NARROW = 8;
 /**
@@ -105,7 +107,11 @@ export function defendChoiceLayout(
 
   const headerHeight = formFactor === "phoneLandscape" ? HEADER_HEIGHT_SHORT : HEADER_HEIGHT;
   const header: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: headerHeight };
-  const bodyTop = header.y + header.height + SECTION_GAP;
+  // A phone held sideways with four or more options gives the matchup back what the options need to stay readable:
+  // two rows of cards at 57px are text at a third of its size (#1449).
+  const crowdedSideways = formFactor === "phoneLandscape" && optionCount > 3;
+  const gap = crowdedSideways ? SECTION_GAP_CROWDED : SECTION_GAP;
+  const bodyTop = header.y + header.height + gap;
 
   if (wide) {
     const railWidth = Math.round(sheet.width * 0.28);
@@ -114,7 +120,7 @@ export function defendChoiceLayout(
 
     const commit: Rect = {
       x: railX,
-      y: sheet.y + sheet.height - hit.primary - SECTION_GAP,
+      y: sheet.y + sheet.height - hit.primary - gap,
       width: railWidth,
       height: hit.primary,
     };
@@ -137,18 +143,15 @@ export function defendChoiceLayout(
       height: Math.max(0, waitingOn.y - SECTION_GAP - stackTop),
     };
 
-    // A phone held sideways with four or more options gives the matchup back what the options need to stay readable:
-    // two rows of cards at 57px are text at a third of its size (#1449).
-    const crowdedSideways = formFactor === "phoneLandscape" && optionCount > 3;
     const summaryHeight = crowdedSideways
       ? PHONE_LANDSCAPE_CROWDED_SUMMARY
       : Math.min(250, Math.round((sheet.y + sheet.height - bodyTop) * 0.45));
     const summary: Rect = { x: sheet.x, y: bodyTop, width: mainWidth, height: summaryHeight };
     const options: Rect = {
       x: sheet.x,
-      y: summary.y + summary.height + SECTION_GAP,
+      y: summary.y + summary.height + gap,
       width: mainWidth,
-      height: Math.max(0, sheet.y + sheet.height - SECTION_GAP - (summary.y + summary.height + SECTION_GAP)),
+      height: Math.max(0, sheet.y + sheet.height - gap - (summary.y + summary.height + gap)),
     };
 
     return { formFactor, sheet, header, source, summary, options, stack, waitingOn, commit };
@@ -232,6 +235,13 @@ const OPTION_GAP = 8;
 const COMPACT_ROW = 76;
 /** A compact card with its notes: 76px holds one note line, a second takes it to 84 and each further one is 14 more. */
 export const compactRowHeight = (noteLines: number): number => Math.max(COMPACT_ROW, 56 + noteLines * 14);
+/**
+ * Whether a compact card with `y` the top of its keyword line ("Tough · Retaliate 1") has no room above `bottom` for the
+ * windows line under it, so the two share one: a phone held sideways, whose two rows of cards have no height to grow.
+ */
+export const compactNotesShareLine = (y: number, bottom: number): boolean => y + 12 + 2 + 12 > bottom + 0.5;
+/** Whether two 9px lines from `y` end inside the card, into the pad under `bottom`. */
+export const compactNotesStackSmall = (y: number, bottom: number): boolean => y + 11 + 11 <= bottom + 4;
 /** A full card's row in a tablet's two-column grid: the scan beside its text, about the card's usual height. */
 const TABLET_GRID_ROW = 170;
 /** Below this an option card stops holding its defender's scan beside a title, an exhaust line and a damage line. */

@@ -375,7 +375,7 @@ function optionViewOf(
     defeatAt: bandFactsOf(preview.bands).defeatAt,
     consequences: consequenceLines(state, attackerInstanceId, preview),
     consequencesShort: consequencesShortFrom(bandFactsOf(preview.bands)),
-    ...combatNotesOf(state, deps, preview, viewerId),
+    ...combatNotesOf(state, deps, preview, viewerId, attackerInstanceId),
   };
 }
 
@@ -387,17 +387,18 @@ function combatNotesOf(
   deps: EngineDeps,
   preview: DefendOptionPreview,
   viewerId: PlayerId | null,
+  attackerInstanceId: InstanceId,
 ): Pick<DefendOptionView, "tag" | "reminders" | "reminderNames"> {
   if (viewerId === null) return { tag: null, reminders: [], reminderNames: [] };
   if (preview.defenderInstanceId === null)
     return {
-      tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId) : null,
+      tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId) : null,
       reminders: [],
       reminderNames: [],
     };
   // The viewer's own hero defending, for a teammate's attack too: the windows are the defender's.
   const own = preview.defenderInstanceId === getPlayer(state, viewerId)?.identity.instanceId;
-  const found = own ? defenseRemindersOf(state, deps, viewerId, viewerId) : [];
+  const found = own ? defenseRemindersOf(state, deps, viewerId, viewerId, attackerInstanceId) : [];
   return {
     tag: null,
     reminders: found.map(defenseReminderLine),

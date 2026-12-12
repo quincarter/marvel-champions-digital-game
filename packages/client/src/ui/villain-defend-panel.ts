@@ -19,7 +19,7 @@ import { faceOf } from "../view/board-model.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
 import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
-import { defendMiddleLayout } from "../view/defend-choice-layout.js";
+import { compactNotesShareLine, compactNotesStackSmall, defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
 import {
   DEFEND_DAMAGE_FLOOR,
@@ -29,7 +29,7 @@ import {
   type VillainDefendLayout,
 } from "../view/villain-defend-layout.js";
 import { drawSourceCardPanel } from "./source-card-panel.js";
-import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort } from "./defend-notes.js";
+import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort, makeDefendWindowsShort } from "./defend-notes.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -653,6 +653,20 @@ export function drawDenseOption(
       } else if (tagEnd && y + keywords.height > bottom + 0.5) {
         keywords.setPosition(tagEnd.x + 10, tagEnd.y);
         fitText(keywords, Math.max(1, beside), 8);
+      } else if (option.reminders.length > 0 && compactNotesShareLine(y, bottom)) {
+        // One line for both, the windows as their count when the names do not fit beside the keywords. Where that would cut
+        // either of them, a line each at a smaller size.
+        fitText(keywords, text.width * 0.6, 8);
+        const x = keywords.x + keywords.width + 10;
+        const windows = makeDefendWindowsShort(scene, x, y, text.x + text.width - x, option.reminderNames, 10);
+        const cut = keywords.text !== option.consequencesShort || windows.text.endsWith("…");
+        if (cut && compactNotesStackSmall(y, bottom)) {
+          windows.destroy();
+          keywords.setText(option.consequencesShort).setFontSize(9);
+          fitText(keywords, text.width, 9);
+          makeDefendWindowsShort(scene, text.x, y + 11, text.width, option.reminderNames, 9);
+        }
+        return;
       } else {
         fitText(keywords, text.width, 10);
         y += keywords.height + 2;

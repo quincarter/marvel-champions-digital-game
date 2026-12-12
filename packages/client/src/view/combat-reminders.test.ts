@@ -93,6 +93,12 @@ async function playToDeclareDefender(
   throw new Error("never reached a declareDefender choice");
 }
 
+/** The enemy whose attack the defend prompt is about. */
+function attackerOf(choice: PendingChoice): InstanceId {
+  if (choice.prompt.kind !== "declareDefender") throw new Error("not a defend prompt");
+  return choice.prompt.attack.enemyInstanceId;
+}
+
 const COUNTER_PUNCH = "01077";
 const BACKFLIP = "01003";
 
@@ -113,12 +119,41 @@ describe("defense reminders on the You defend option (#1424 item 1)", () => {
     expect(without.options.every((option) => option.reminders.length === 0)).toBe(true);
   }, 120_000);
 
+  test("a card that answers only its own minion's attack is not listed for another enemy's (#1449 review)", async () => {
+    const { state, choice, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
+    const base = withWhiplash(outOfHand(state, viewer, COUNTER_PUNCH));
+    const minion = "whiplash" as InstanceId;
+    const id = base.players[0]!.deck[0]!;
+    // Under Control (48015), on the minion.
+    const attached: GameState = {
+      ...base,
+      players: base.players.map((seat) => ({ ...seat, deck: seat.deck.filter((one) => one !== id) })),
+      instances: {
+        ...base.instances,
+        [id]: {
+          ...base.instances[id]!,
+          cardId: cardId("48015"),
+          faceup: true,
+          controllerId: viewer,
+          attachedTo: minion,
+        },
+        [minion]: { ...base.instances[minion]!, attachments: [id] },
+      },
+    };
+    const names = (attacker: InstanceId) =>
+      defenseRemindersOf(attached, POOL_DEPS, viewer, viewer, attacker).map((reminder) => reminder.name);
+    expect(names(minion)).toEqual(["Under Control"]);
+    expect(names(attackerOf(choice))).toEqual([]);
+  }, 120_000);
+
   test("another seat's hand is never read: with no viewer there is nothing", async () => {
     const { state, choice, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
     const withCard = inHand(state, viewer, COUNTER_PUNCH);
     const view = defendChoiceViewOf(withCard, choice, POOL_DEPS, null, [])!;
     expect(view.options.every((option) => option.reminders.length === 0 && option.tag === null)).toBe(true);
-    expect(defenseRemindersOf(withCard, POOL_DEPS, viewer, viewer).map((r) => r.name)).toEqual(["Counter-Punch"]);
+    expect(defenseRemindersOf(withCard, POOL_DEPS, viewer, viewer, attackerOf(choice)).map((r) => r.name)).toEqual([
+      "Counter-Punch",
+    ]);
   }, 120_000);
 });
 
@@ -126,7 +161,7 @@ describe("the Backflip tag on No defense (#1424 item 2)", () => {
   test("an event in hand whose interrupt prevents an attack's damage tags No defense; Backflip out of hand does not", async () => {
     const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
     const held = inHand(state, viewer, BACKFLIP);
-    expect(attackSaverTagOf(held, POOL_DEPS, viewer)).toBe("Backflip in hand");
+    expect(attackSaverTagOf(held, POOL_DEPS, viewer, attackerOf(choice))).toBe("Backflip in hand");
     const tagged = defendChoiceViewOf(held, choice, POOL_DEPS, viewer, [])!;
     expect(tagged.options.find((option) => option.kind === "decline")!.tag).toBe("Backflip in hand");
     expect(tagged.options.filter((option) => option.kind === "defender").every((option) => option.tag === null)).toBe(
@@ -134,11 +169,36 @@ describe("the Backflip tag on No defense (#1424 item 2)", () => {
     );
 
     const gone = outOfHand(state, viewer, BACKFLIP);
-    expect(attackSaverTagOf(gone, POOL_DEPS, viewer)).toBeNull();
+    expect(attackSaverTagOf(gone, POOL_DEPS, viewer, attackerOf(choice))).toBeNull();
     expect(
       defendChoiceViewOf(gone, choice, POOL_DEPS, viewer, [])!.options.every((option) => option.tag === null),
     ).toBe(true);
   }, 120_000);
+
+  test.each([
+    ["03005", "Shield Block"],
+    ["05005", "Wiggle Room"],
+    ["14015", "Side Step"],
+    ["18004", "Crosscounter"],
+    ["19006", "Parry"],
+    ["27014", "Jump Flip"],
+  ])(
+    "%s %s, which prevents any damage, is tagged like one that names an attack's (#1449 review)",
+    async (code, name) => {
+      const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
+      const base = outOfHand(state, viewer, BACKFLIP);
+      const slot = base.players.find((seat) => seat.playerId === viewer)!.hand[0]!;
+      const held: GameState = {
+        ...base,
+        instances: { ...base.instances, [slot]: { ...base.instances[slot]!, cardId: cardId(code), faceup: true } },
+      };
+      expect(attackSaverTagOf(held, POOL_DEPS, viewer, attackerOf(choice))).toBe(`${name} in hand`);
+      const view = defendChoiceViewOf(held, choice, POOL_DEPS, viewer, [])!;
+      expect(view.defenseEventsNote).not.toBe("Nothing playable in hand right now.");
+    },
+    120_000,
+  );
+
   test("a card that waits on 'when an enemy attacks' is not promised: that window closed before the defender was declared", async () => {
     // Magic Barrier (45040) interrupts the enemy attack itself, which the engine opens as the attack begins, before this
     // prompt; Shadow and Steel, Arm Block and the like are the same. At the defend prompt it can no longer be played, so
@@ -151,7 +211,7 @@ describe("the Backflip tag on No defense (#1424 item 2)", () => {
       instances: { ...base.instances, [slot]: { ...base.instances[slot]!, cardId: cardId("45040"), faceup: true } },
     };
     expect(barrier.players.find((seat) => seat.playerId === viewer)!.hand).toContain(slot);
-    expect(attackSaverTagOf(barrier, POOL_DEPS, viewer)).toBeNull();
+    expect(attackSaverTagOf(barrier, POOL_DEPS, viewer, attackerOf(choice))).toBeNull();
     const view = defendChoiceViewOf(barrier, choice, POOL_DEPS, viewer, [])!;
     expect(view.options.every((option) => option.tag === null)).toBe(true);
     expect(view.defenseEventsNote).toBe("Nothing playable in hand right now.");
@@ -162,7 +222,7 @@ describe("what a defense card certainly cannot do is not promised (#1449 Codex)"
   test("another player's defense closing the attack takes the Backflip tag away", async () => {
     const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
     const held = inHand(state, viewer, BACKFLIP);
-    expect(attackSaverTagOf(held, POOL_DEPS, viewer)).toBe("Backflip in hand");
+    expect(attackSaverTagOf(held, POOL_DEPS, viewer, attackerOf(choice))).toBe("Backflip in hand");
     // Another seat has already resolved a "(defense)" ability for this attack (`defenseLabeledBy`): the engine's bar.
     const locked: GameState = {
       ...held,
@@ -173,13 +233,13 @@ describe("what a defense card certainly cannot do is not promised (#1449 Codex)"
       ),
     };
     expect(defenseBarFor(locked, viewer)).not.toBeNull();
-    expect(attackSaverTagOf(locked, POOL_DEPS, viewer)).toBeNull();
+    expect(attackSaverTagOf(locked, POOL_DEPS, viewer, attackerOf(choice))).toBeNull();
     const view = defendChoiceViewOf(locked, choice, POOL_DEPS, viewer, [])!;
     expect(view.options.every((option) => option.tag === null)).toBe(true);
   }, 120_000);
 
   test("a card in play that exhausts as its cost is left out once it is exhausted", async () => {
-    const { state, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
+    const { state, choice, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
     const held = inHand(state, viewer, COUNTER_PUNCH);
     const id = held.players[0]!.hand.at(-1)!;
     const down = (exhausted: boolean): GameState => ({
@@ -199,7 +259,8 @@ describe("what a defense card certainly cannot do is not promised (#1449 Codex)"
       ]),
     ) as typeof POOL_DEPS.abilities;
     const deps = { ...POOL_DEPS, abilities };
-    const names = (exhausted: boolean) => defenseRemindersOf(down(exhausted), deps, viewer, viewer).map((r) => r.name);
+    const names = (exhausted: boolean) =>
+      defenseRemindersOf(down(exhausted), deps, viewer, viewer, attackerOf(choice)).map((r) => r.name);
     expect(names(false)).toEqual(["Counter-Punch"]);
     expect(names(true)).toEqual([]);
   }, 120_000);
