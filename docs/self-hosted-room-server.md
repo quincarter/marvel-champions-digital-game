@@ -23,7 +23,7 @@ services:
     image: ghcr.io/quincarter/mc-room-server:latest
     restart: unless-stopped
     ports:
-      # This machine only, for the check below. Step 2 replaces this with HTTPS.
+      # This machine only. Step 2 opens it to your players.
       - "127.0.0.1:8787:8787"
       # The admin panel. Keep it off the internet.
       - "127.0.0.1:8788:8788"
@@ -69,7 +69,7 @@ Without Compose, this is the same server (`docker logs mc-room-server` shows its
 docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -p 127.0.0.1:8788:8788 -e ADMIN_PORT=8788 -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
 ```
 
-Compose is the better choice for a server you keep: the settings live in a file, and step 2 adds HTTPS to it.
+Compose is the better choice for a server you keep: the settings live in a file, and step 2 builds on it.
 
 The image runs on 64-bit Intel and AMD machines and on 64-bit ARM (a Raspberry Pi 4 or 5 with a 64-bit OS).
 
@@ -79,7 +79,17 @@ older version never does). Players on a different version than the room's host c
 official server. If your group updates the game together, `latest` is fine; otherwise pin the tag your group runs and
 change it when you update.
 
-## 2. Put it behind HTTPS
+## 2. Open it to your players
+
+### On your home network
+
+Publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
+admin panel's line as it is), then run `docker compose up -d`. If the machine has a firewall, let port 8787 in. In the
+setup, choose **Only people on my home network** and enter the machine's address, for example `192.168.1.20`.
+
+Players need the desktop app for this: the game's website and phone apps only open secure connections.
+
+### Over the internet, with HTTPS
 
 The game's website and phone apps only open secure connections (`https://`, `wss://`). Give the server a domain name
 and a certificate with a reverse proxy. With [Caddy](https://caddyserver.com/), which gets the certificate for you,

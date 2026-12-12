@@ -74,6 +74,7 @@ export interface AdminServerOptions {
   readonly settings: ServerSettings;
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
+  readonly inContainer?: boolean;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -336,6 +337,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const settingsView = (): AdminSettings => ({
     ...settings.view(),
     homeAddresses: options.homeAddresses?.() ?? [],
+    inContainer: options.inContainer ?? false,
   });
 
   const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {

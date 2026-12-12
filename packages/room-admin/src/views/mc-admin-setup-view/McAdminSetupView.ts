@@ -62,6 +62,7 @@ export class McAdminSetupView extends LitElement {
       </div>`;
     }
     return html`<mc-admin-settings-form
+      caret
       .settings=${settings}
       .parts=${[step]}
       .label=${t[step].title}

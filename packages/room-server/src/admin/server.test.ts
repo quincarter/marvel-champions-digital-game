@@ -125,6 +125,16 @@ describe("the first sign-in", () => {
     expect(await ensureFirstAdmin(store, clock)).toBeNull();
   });
 
+  it("leaves a password from reset-admin alone, whether or not anybody had come in before", async () => {
+    const enters = async (password: string) => (await new Browser().signIn("admin", password)).status;
+    const early = (await resetAdmin(store, clock))!.password;
+    expect([await ensureFirstAdmin(store, clock), await enters(early)]).toEqual([null, 200]);
+    firstPassword = early;
+    await owner();
+    const later = (await resetAdmin(store, clock))!.password;
+    expect([await ensureFirstAdmin(store, clock), await enters(later)]).toEqual([null, 200]);
+  });
+
   it("opens nothing until the one-time password is replaced", async () => {
     const browser = new Browser();
     const signedIn = await browser.signIn("Admin", firstPassword);

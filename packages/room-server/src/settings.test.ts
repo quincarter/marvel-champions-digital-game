@@ -57,6 +57,17 @@ describe("the server's settings", () => {
     expect(settings.view()).toEqual(before);
   });
 
+  it.each([
+    ["192.168.1.20", "http://192.168.1.20:9000"],
+    [" basement.local/ ", "http://basement.local:9000"],
+    ["192.168.1.20:8080", "http://192.168.1.20:8080"],
+    ["http://192.168.1.20", "http://192.168.1.20"],
+  ])("take %j at home as %j, on a server that listens on port 9000", (address, taken) => {
+    const settings = new ServerSettings(folder.dir, {}, 9000);
+    settings.change({ reach: "home", address });
+    expect(settings.view().address).toBe(taken);
+  });
+
   it("take a home address as it is typed, but not for players on the internet", () => {
     const settings = open();
     settings.change({ reach: "home", address: "192.168.1.20:8787" });

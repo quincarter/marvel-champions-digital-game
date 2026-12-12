@@ -78,6 +78,8 @@ export const es: Text = {
       internet: "Por ejemplo, https://rooms.example.com. Puedes rellenarla más tarde.",
       home: "Por ejemplo, http://192.168.1.20:8787. Puedes rellenarla más tarde.",
     },
+    addressContainer:
+      'Por ejemplo, http://192.168.1.20:8787. En Docker, abre antes el puerto a tu red: publícalo como "8787:8787", sin 127.0.0.1.',
     addressFound: (addresses) => `Parece que esta máquina está en ${addresses}`,
     password: "Contraseña para los jugadores",
     passwordHelp:

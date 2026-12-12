@@ -46,6 +46,8 @@ export interface AdminSettings {
   readonly locked: { readonly name?: string; readonly password?: string };
   /** Addresses players on the same network can probably use. */
   readonly homeAddresses: readonly string[];
+  /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
+  readonly inContainer: boolean;
 }
 
 export interface AdminSettingsChange {

@@ -92,6 +92,7 @@ describe("mc-admin-app", () => {
       password: "AAAAA-BBBBB",
       locked: {},
       homeAddresses: [],
+      inContainer: false,
     };
     const setup = { step: "name", settings, invitation: { message: "Join me", note: "" } } as const;
     await say({ gate: "setup", setup });

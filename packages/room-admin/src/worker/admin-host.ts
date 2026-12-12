@@ -338,11 +338,13 @@ export class AdminHost {
       this.#answerForm({ done });
     } catch (error) {
       this.#formFailed(error);
-      return;
+      // Nobody is signed in, so there is nothing to ask until the next try.
+      if (this.#shown.gate === "sign-in") return;
     }
     await this.#refresh();
   }
 
+  /** Says what was wrong. What the server knows better by now comes with the refresh after it. */
   #formFailed(error: unknown): void {
     const { error: t } = this.#format.text;
     if (error instanceof NoAnswer) return this.#refuse(null, t.offline);
@@ -369,8 +371,7 @@ export class AdminHost {
       case "password-long":
         return this.#refuse("password", t.tooLong);
       case "owners-only":
-        this.#refuse(null, "");
-        return void this.#refresh();
+        return this.#refuse(null, "");
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -378,13 +379,11 @@ export class AdminHost {
         return this.#turnAway();
       case "locked":
         // The server was started again with that setting in its environment: the next answer shows it locked.
-        this.#refuse(null, t.server);
-        return void this.#refresh();
+        return this.#refuse(null, t.server);
       case "bad-request":
         if (this.#shown.gate === "sign-in") return this.#refuse("password", t.wrong);
         // The first password was already chosen, in another tab: asking who they are again opens the panel.
-        this.#refuse(null, t.server);
-        return void this.#refresh();
+        return this.#refuse(null, t.server);
       default:
         return this.#refuse(null, t.server);
     }

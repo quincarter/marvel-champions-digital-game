@@ -39,6 +39,7 @@ export class McAdminChoosePasswordView extends LitElement {
     return html`<mc-admin-gate .wide=${this.setup} .address=${location.host} .heading=${t.title} .intro=${t.intro}>
       ${this.setup ? setupSteps(null) : nothing}
       <mc-admin-form
+        caret
         .fields=${FIELDS}
         .label=${t.title}
         .button=${t.button}

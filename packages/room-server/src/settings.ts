@@ -33,11 +33,16 @@ function keptFrom(value: unknown): Kept {
   };
 }
 
-/** The address as the game takes it, or null. Away from home only HTTPS works, so nothing else is taken. */
-function addressFor(typed: string, reach: AdminReach | undefined): string | null {
+/**
+ * The address as the game takes it, or null. Away from home only HTTPS works, so nothing else is taken. At home a bare
+ * machine's name or number means this server on it, so it gets the server's port.
+ */
+function addressFor(typed: string, reach: AdminReach | undefined, port: number): string | null {
   if (typed.trim() === "") return "";
   const bare = reach === "home" && !typed.includes("://");
-  const address = normalizeRoomServer(bare ? `http://${typed.trim()}` : typed);
+  const portless = bare && !/:\d+\/*$/.test(typed.trim());
+  const given = portless ? `${typed.trim().replace(/\/+$/, "")}:${port}` : typed.trim();
+  const address = normalizeRoomServer(bare ? `http://${given}` : given);
   return address !== null && (reach === "home" || address.startsWith("https://")) ? address : null;
 }
 
@@ -56,8 +61,12 @@ export class ServerSettings {
   #kept: Kept;
   #access: ServerPassword;
 
-  /** Throws when `SERVER_PASSWORD` can't be used, or the kept password can't be read. */
-  constructor(dataDir: string, env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string } = {}) {
+  /** Throws when `SERVER_PASSWORD` can't be used, or the kept password can't be read. `port`: the players'. */
+  constructor(
+    dataDir: string,
+    env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string } = {},
+    private readonly port = 8787,
+  ) {
     this.#file = join(dataDir, "settings.json");
     this.#accessFile = join(dataDir, "access.json");
     this.#setName = env.SERVER_NAME?.trim() || undefined;
@@ -78,7 +87,7 @@ export class ServerSettings {
     return this.#kept.setUp === true;
   }
 
-  view(): Omit<AdminSettings, "homeAddresses"> {
+  view(): Omit<AdminSettings, "homeAddresses" | "inContainer"> {
     return {
       name: this.name,
       reach: this.#kept.reach ?? null,
@@ -103,7 +112,7 @@ export class ServerSettings {
     if (name && [...name].length > MAX_SERVER_NAME_LENGTH) throw new SettingRefused("name-long");
     const reach = change.reach ?? this.#kept.reach;
     // Checked with a new answer to who connects too: an address that was fine at home may not be for the internet.
-    const address = addressFor(change.address ?? before.address, reach);
+    const address = addressFor(change.address ?? before.address, reach, this.port);
     if (address === null) throw new SettingRefused("bad-address");
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);

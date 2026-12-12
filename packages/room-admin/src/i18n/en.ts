@@ -76,6 +76,8 @@ export const en = {
       internet: "Such as https://rooms.example.com. You can fill this in later.",
       home: "Such as http://192.168.1.20:8787. You can fill this in later.",
     } satisfies Record<AdminReach, string>,
+    addressContainer:
+      'Such as http://192.168.1.20:8787. In Docker, open the port to your network first: publish it as "8787:8787", without 127.0.0.1.',
     addressFound: (addresses: string) => `This machine seems to be at ${addresses}`,
     password: "Password for players",
     passwordHelp:

@@ -45,6 +45,7 @@ export class McAdminSignInView extends LitElement {
     return html`<mc-admin-gate .address=${location.host} .heading=${this.serverName || t.title} .intro=${t.intro}>
       <div>
         <mc-admin-form
+          caret
           .fields=${FIELDS}
           .label=${t.button}
           .button=${t.button}

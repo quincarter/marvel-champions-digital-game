@@ -19,6 +19,7 @@ const REACHES = (["internet", "home"] as const).map((key) => ({ key, ...t.reache
  * @element mc-admin-settings-form
  * @attr label - What the form is for, for a screen reader.
  * @attr button - The button's words.
+ * @attr caret - It starts with the caret in its first field.
  * @slot start - Other buttons, before the form's own.
  * @fires mc-admin-save - `AdminSaveDetail`.
  */
@@ -31,6 +32,7 @@ export class McAdminSettingsForm extends LitElement {
     label: { type: String },
     button: { type: String },
     state: { attribute: false },
+    caret: { type: Boolean },
     reach: { state: true },
   };
 
@@ -39,6 +41,7 @@ export class McAdminSettingsForm extends LitElement {
   declare label: string;
   declare button: string;
   declare state: FormState;
+  declare caret: boolean;
   /** As chosen here, saved or not: the question about the address depends on it. */
   declare reach: AdminReach | null;
 
@@ -48,6 +51,7 @@ export class McAdminSettingsForm extends LitElement {
     this.label = "";
     this.button = "";
     this.state = NO_FORM;
+    this.caret = false;
     this.reach = null;
   }
 
@@ -74,9 +78,13 @@ export class McAdminSettingsForm extends LitElement {
   #fieldsOf(part: AdminSettingsPart): readonly AdminFormField[] {
     if (part === "name") return [this.#lockable("name", t.nameHelp)];
     if (part === "password") return [this.#lockable("password", t.passwordHelp)];
-    const { address, homeAddresses } = this.settings;
+    const { address, homeAddresses, inContainer } = this.settings;
     const reach = this.reach ?? "internet";
-    const found = reach === "home" && homeAddresses.length > 0;
+    const atHome = inContainer
+      ? t.addressContainer
+      : homeAddresses.length > 0
+        ? t.addressFound(homeAddresses.join(", "))
+        : t.addressHelp.home;
     return [
       {
         key: "reach",
@@ -92,7 +100,7 @@ export class McAdminSettingsForm extends LitElement {
         type: "text",
         autocomplete: "off",
         value: address,
-        help: found ? t.addressFound(homeAddresses.join(", ")) : t.addressHelp[reach],
+        help: reach === "home" ? atHome : t.addressHelp.internet,
       },
     ];
   }
@@ -114,6 +122,7 @@ export class McAdminSettingsForm extends LitElement {
       .label=${this.label}
       .button=${this.button}
       .state=${this.state}
+      .caret=${this.caret}
       @mc-admin-choose=${this.#choose}
       @mc-admin-submit=${this.#submit}
       ><slot name="start" slot="start"></slot

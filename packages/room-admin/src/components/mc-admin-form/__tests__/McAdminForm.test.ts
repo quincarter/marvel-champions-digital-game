@@ -7,9 +7,9 @@ const FIELDS: readonly AdminFormField[] = [
   { key: "password", label: "Password", type: "password", autocomplete: "current-password" },
 ];
 
-async function form(fields = FIELDS) {
+async function form(fields = FIELDS, caret = false) {
   const element = document.createElement("mc-admin-form");
-  Object.assign(element, { fields, label: "Sign in", button: "Sign in" });
+  Object.assign(element, { fields, label: "Sign in", button: "Sign in", caret });
   document.body.append(element);
   await element.updateComplete;
   onTestFinished(() => element.remove());
@@ -58,6 +58,19 @@ describe("mc-admin-form", () => {
       { name: "Half a na", reach: "internet" },
       { name: "Basement", reach: "internet" },
     ]);
+  });
+
+  it("takes the caret on a page that is only the form, and elsewhere just for a refused field", async () => {
+    const focus = vi.spyOn(customElements.get("mc-form-field")!.prototype, "focus");
+    onTestFinished(() => focus.mockRestore());
+    const focused = () => focus.mock.contexts.map((field) => (field as HTMLElement).dataset.key);
+    const { element } = await form(FIELDS, false);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(focused()).toEqual([]);
+    element.state = { ...NO_FORM, field: "password", error: "Too short.", attempt: 1 };
+    await vi.waitFor(() => expect(focused()).toEqual(["password"]));
+    await form(FIELDS, true);
+    await vi.waitFor(() => expect(focused()).toEqual(["password", "name"]));
   });
 
   it("says it was taken until something is typed again", async () => {

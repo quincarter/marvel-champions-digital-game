@@ -72,7 +72,7 @@ const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 
 let settings: ServerSettings;
 try {
-  settings = new ServerSettings(dataDir, env);
+  settings = new ServerSettings(dataDir, env, port);
 } catch (error) {
   console.error("The server did not start:", error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -121,6 +121,7 @@ const startAdmin = async (): Promise<void> => {
     store: adminStore,
     rooms: server,
     settings,
+    inContainer,
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });

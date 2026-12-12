@@ -159,6 +159,7 @@ describe("the door", () => {
       password: "open sesame",
       locked: {},
       homeAddresses: [],
+      inContainer: false,
     };
     state.answers["GET /api/settings"] = () => json(settings);
     await start({ page: "settings" });
@@ -170,6 +171,30 @@ describe("the door", () => {
     state.user = { ...OWNER, role: "moderator" };
     await host.handle({ type: "visible", visible: true });
     expect(shown().view).toBeNull();
+  });
+
+  it("goes on asking after a refused save, also for a page opened while it was on its way", async () => {
+    const { start, host, shown, state } = setUp();
+    const settings = { name: "Attic", reach: null, address: "", password: "open sesame", locked: {} };
+    state.answers["GET /api/settings"] = () => json({ ...settings, homeAddresses: [], inContainer: false });
+    let answer!: (response: Response) => void;
+    state.answers["PATCH /api/settings"] = () => new Promise((resolve) => (answer = resolve));
+    const refused = () => answer(json({ reason: "password-short" }, 400));
+    await start({ page: "settings" });
+    const first = host.handle({ type: "save-settings", change: { password: "short" } });
+    refused();
+    await first;
+    expect(shown().form).toMatchObject({ busy: false, field: "password" });
+    const before = state.asked.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.asked.length).toBeGreaterThan(before);
+    expect(shown().form.error, "still said after a poll").not.toBe("");
+
+    const second = host.handle({ type: "save-settings", change: { password: "short" } });
+    await host.handle({ type: "route", route: { page: "overview" } });
+    refused();
+    await second;
+    expect(shown().view).toMatchObject({ page: "overview" });
   });
 
   it("opens on the page the address named", async () => {

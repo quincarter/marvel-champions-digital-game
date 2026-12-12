@@ -17,6 +17,7 @@ const isLocked = (field: AdminFormField): boolean => field.type !== "choice" && 
  * @element mc-admin-form
  * @attr label - What the form is for, for a screen reader.
  * @attr button - The button's words.
+ * @attr caret - It is what the page is for: it starts with the caret in its first field.
  * @slot start - Other buttons, before the form's own.
  * @fires mc-admin-submit - `AdminSubmitDetail`: the button, or Enter in a field.
  * @fires mc-admin-choose - `AdminChooseDetail`, from a question.
@@ -29,6 +30,7 @@ export class McAdminForm extends LitElement {
     label: { type: String },
     button: { type: String },
     state: { attribute: false },
+    caret: { type: Boolean },
     edited: { state: true },
   };
 
@@ -36,6 +38,7 @@ export class McAdminForm extends LitElement {
   declare label: string;
   declare button: string;
   declare state: FormState;
+  declare caret: boolean;
   /** Something was typed since the last answer, so what it said is no longer true. */
   declare edited: boolean;
   readonly #values = new Map<string, string>();
@@ -46,6 +49,7 @@ export class McAdminForm extends LitElement {
     this.label = "";
     this.button = "";
     this.state = NO_FORM;
+    this.caret = false;
     this.edited = false;
   }
 
@@ -60,7 +64,7 @@ export class McAdminForm extends LitElement {
   }
 
   protected override firstUpdated(): void {
-    this.#focus(this.fields.find((field) => !isLocked(field))?.key);
+    if (this.caret) this.#focus(this.fields.find((field) => !isLocked(field))?.key);
   }
 
   #edit(key: string, value: string): void {
