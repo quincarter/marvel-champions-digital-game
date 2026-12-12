@@ -222,6 +222,11 @@ describe("summary version 2", () => {
     expect(filledSummary(won(7, "01001a"), byAlly).finalBlowCardId).toBe("01001a");
     expect(filledSummary(won(7, "01001a"), won(8, "01005", "01010a")).finalBlowCardId).toBe("01001a");
     expect(filledSummary(won(7, "01011"), won(8, "01005")).finalBlowCardId).toBe("01011");
+    // Or the same hero's, in a game that went another way: one more card played, or one more damage dealt.
+    for (const drift of [{ plays: { "01010": 1, "01005": 1 } }, { damage: 5 }, { activations: { "01010": 1 } }]) {
+      const other: GameSummary = { ...won(8, "01005"), seats: [seat(drift)] };
+      expect(filledSummary(won(7, "01001a"), other).finalBlowCardId).toBe("01001a");
+    }
   });
 
   test("a version 2 or 3 summary is replayed again, and takes only its recounted payment numbers from the replay", () => {
