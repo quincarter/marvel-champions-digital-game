@@ -184,7 +184,7 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 /** `promise`'s value, or `late` if it takes longer than `ms`. */
-function within<T, L>(promise: Promise<T>, ms: number, late: L): Promise<T | L> {
+export function within<T, L>(promise: Promise<T>, ms: number, late: L): Promise<T | L> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(late), ms);
     promise.then(resolve, reject).finally(() => clearTimeout(timer));

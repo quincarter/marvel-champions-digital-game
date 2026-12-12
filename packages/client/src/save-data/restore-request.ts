@@ -6,6 +6,7 @@
  * included. A sync run cut off there is one the next start repeats, like one cut off by closing the tab.
  */
 import type { SaveFile } from "./save-file.js";
+import { within } from "./session-gate.js";
 import type { StagedMark } from "./staged-restore.js";
 
 /** Why a restore did not happen, in words the Save data page has (`view/save-data-model.ts`). */
@@ -68,10 +69,16 @@ export interface RestoreRequestDeps {
   /** Waits (not for long) for the game's queued writes: after a refusal in the new page they are still wanted. */
   readonly flush: () => Promise<void>;
   readonly reload: () => void;
+  readonly stageMs?: number;
   readonly reloadMs?: number;
   readonly lateMs?: number;
 }
 
+/**
+ * Putting the file away may not hold the player for good (#871: an IndexedDB open that never settles on iOS), and a big file
+ * on a slow phone has its time.
+ */
+const STAGE_MS = 30_000;
 /** A page still here this long after its reload may not be going: the player is told. */
 const RELOAD_MS = 5000;
 /** A reload that comes later still is not for the import. */
@@ -87,9 +94,15 @@ export async function requestRestore(file: SaveFile, deps: RestoreRequestDeps): 
   if (!(await deps.canReload())) throw new RestoreRefused("offline");
   await deps.askOthers();
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  try {
-    await deps.stage(id, file);
-  } catch {
+  const staging = deps.stage(id, file);
+  const kept = await within(
+    staging.then(() => true),
+    deps.stageMs ?? STAGE_MS,
+    false,
+  ).catch(() => false);
+  if (!kept) {
+    // One that still lands restores nothing: pages go by the mark, and this one gets none. It only takes up room.
+    void staging.then(() => deps.drop(id)).catch(() => undefined);
     throw new RestoreRefused("not-kept");
   }
   await deps.flush();

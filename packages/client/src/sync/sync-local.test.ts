@@ -5,9 +5,15 @@ import { lineStamp } from "../campaign/campaign-stamp.js";
 import { IdbCampaignStorage } from "../engine/idb-campaign-storage.js";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
+import { WorkerCrashGuard } from "../platform/worker-crash-guard.js";
+import { UPDATE_DISMISSED_KEY } from "../platform/update-dismissal.js";
+import { SETTINGS_KEY } from "../settings-store.js";
+import { BREAK_START_KEY } from "../view/break-timer.js";
+import { REC_COLLAPSED_KEY } from "../view/seat-prefs.js";
+import { RENDERER_NOTICE_SEEN_KEY } from "../view/webgl-help.js";
 import { SAVED_DATABASES, type DatabaseSpec } from "../save-data/databases.js";
 import type { KeyValueStorage } from "../save-data/save-data.js";
-import { IdbLocalSaveData, SYNC_EXCLUDED_KEYS, canonicalJson, hashValue, isCampaignGame } from "./sync-local.js";
+import { IdbLocalSaveData, canonicalJson, hashValue, isCampaignGame } from "./sync-local.js";
 import { LOG_CHUNK, type LogicalRecord } from "./sync-types.js";
 
 class MapStorage implements KeyValueStorage {
@@ -278,12 +284,31 @@ describe("IdbLocalSaveData", () => {
     const d = device();
     await d.local.apply([{ key: "ls:mc-guide", value: '{"a":1}' }], []);
     expect(d.storage.getItem("mc-guide")).toBe('{"a":1}');
-    for (const key of ["mc-settings", "evil"]) {
-      await expect(d.local.apply([{ key: `ls:${key}`, value: "x" }], [])).rejects.toThrow(/does not carry/);
-    }
-    for (const key of SYNC_EXCLUDED_KEYS) d.storage.setItem(key, "device");
-    expect(SYNC_EXCLUDED_KEYS.has("mc-settings") && SYNC_EXCLUDED_KEYS.has("mc-break-time-start")).toBe(true);
+    const perDevice = [
+      SETTINGS_KEY,
+      BREAK_START_KEY,
+      UPDATE_DISMISSED_KEY,
+      REC_COLLAPSED_KEY,
+      RENDERER_NOTICE_SEEN_KEY,
+    ];
+    for (const key of perDevice) d.storage.setItem(key, "device");
+    // A worker with a job out, as the guard itself marks it.
+    const guard = new WorkerCrashGuard("text-paint", {
+      storage: d.storage,
+      where: "here",
+      setTimer: () => 0,
+      onLeave: () => undefined,
+    });
+    guard.starting();
+    const marks = [...d.storage.map.keys()].filter((key) => key !== "mc-guide" && !perDevice.includes(key));
+    expect(marks).toHaveLength(1);
     expect((await d.local.snapshot()).map((r) => r.key)).toEqual(["ls:mc-guide"]);
+    const held = new Map(d.storage.map);
+    for (const key of [...perDevice, ...marks, "evil"]) {
+      await expect(d.local.apply([{ key: `ls:${key}`, value: "x" }], [])).rejects.toThrow(/does not carry/);
+      await expect(d.local.apply([], [`ls:${key}`])).rejects.toThrow(/does not carry/);
+    }
+    expect(d.storage.map).toEqual(held);
   });
 
   test("kept progress of removed games syncs one record per game (`mc-retained-progress:<id>`)", async () => {

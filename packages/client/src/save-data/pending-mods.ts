@@ -4,22 +4,49 @@
  * which shows the missing-mods step (or closes again, with every mod here and loading) and clears the list once the player leaves it or every mod on it is back, so a
  * reload before that loses nothing and one after it repeats nothing.
  *
- * Kept in `sessionStorage`, which outlives a reload and is this tab's alone: the app's other tabs reload for an import too
- * (`session-gate.ts`) and must not make the same offer. It is never exported or synced, nor are its `mcrestore.*` names
- * `mc-*` ones. Boot and Title read it on every start, so this module loads nothing.
+ * In a browser it is kept in `sessionStorage`, which outlives a reload and is this tab's alone: the other tabs reload for an
+ * import too (`session-gate.ts`) and must not make the same offer. An app has one window, and its `sessionStorage` ends with
+ * its process, which a phone may end while the player is still reinstalling: there it is kept in `localStorage`. It is never
+ * exported or synced: its `mcrestore.*` names are no `mc-*` ones. Boot and Title read it on every start, so this module
+ * loads next to nothing.
  */
+import { isNativeShell } from "../platform/platform.js";
 import type { RestoreRefusal } from "./restore-request.js";
 
 export const PENDING_MODS_KEY = "mcrestore.missing-mods";
 
 export type PendingModsStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-function browserStorage(): PendingModsStorage | null {
+function storageOf(name: "localStorage" | "sessionStorage"): PendingModsStorage | null {
   try {
-    return globalThis.sessionStorage ?? null;
+    return globalThis[name] ?? null;
   } catch {
     return null;
   }
+}
+
+/** An app's: `device`, and `session` for what a full `device` does not take (an import has just filled it). */
+const appStorage = (device: PendingModsStorage, session: PendingModsStorage): PendingModsStorage => ({
+  getItem: (key) => device.getItem(key) ?? session.getItem(key),
+  setItem(key, value) {
+    try {
+      device.setItem(key, value);
+    } catch {
+      // An earlier import's would be read before this one.
+      device.removeItem(key);
+      session.setItem(key, value);
+    }
+  },
+  removeItem(key) {
+    device.removeItem(key);
+    session.removeItem(key);
+  },
+});
+
+function browserStorage(): PendingModsStorage | null {
+  const session = storageOf("sessionStorage");
+  const device = isNativeShell() ? storageOf("localStorage") : null;
+  return device && session ? appStorage(device, session) : (device ?? session);
 }
 
 /** Leaves the list for the starting app; an empty one clears what an earlier import left. Best effort. */

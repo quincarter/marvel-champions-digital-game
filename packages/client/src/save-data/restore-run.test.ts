@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { IdbDeckStorage } from "../engine/idb-deck-storage.js";
 import type { InstalledPack } from "../packs/pack-store.js";
 import { saveSyncCode } from "../sync/sync-credentials.js";
@@ -149,6 +149,32 @@ describe("a restore and sync (PR #1447 review)", () => {
   });
 });
 
+test("a join cut off in a version that still synced a per-device key is undone whole after the update (PR #1447 review)", async () => {
+  const staging = new IdbReplaceStaging(indexedDB);
+  const records = [
+    { key: "db:mc-decks:decks:old", value: deck("old") },
+    { key: "ls:mc-canvas-fallback-seen", value: "1" },
+    { key: "ls:mc-worker-crash:text-paint", value: "starting" },
+  ];
+  const before = records.map(({ key }) => key);
+  await staging.write({
+    operation: "join",
+    mode: "replace",
+    previous: CODE,
+    next: OTHER_CODE,
+    records,
+    before,
+    kept: null,
+  });
+  saveSyncCode(storage, OTHER_CODE);
+  await service().start();
+  await settle();
+  expect(await deckIds()).toEqual(["old"]);
+  expect(storage.getItem("mcsync.code")).toBe(CODE);
+  expect(storage.getItem("mc-worker-crash:text-paint")).toBeNull();
+  expect(await staging.read()).toBeNull();
+});
+
 describe("what a restore leaves for the app after it", () => {
   test("the missing mods, until they are shown, and never exported or synced", async () => {
     await restore(await fileWith("x"));
@@ -181,6 +207,56 @@ describe("what a restore leaves for the app after it", () => {
     expect(takeRestoreFailure(session)).toBe("other-tabs");
     expect(hasImportNews(session)).toBe(false);
     expect(takeRestoreFailure(session)).toBeNull();
+  });
+});
+
+describe("the app that comes up after it, with the storage of its own shell", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** A launch: this device's `localStorage`, a `sessionStorage` of its own, and nothing else from before. */
+  const launch = (app: boolean): MapStorage => {
+    const own = new MapStorage();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("sessionStorage", own);
+    vi.stubGlobal("__TAURI_INTERNALS__", app ? {} : undefined);
+    return own;
+  };
+
+  test("an app ended before the player answered offers the list, and says why an import failed, at its next start", () => {
+    launch(true);
+    leavePendingMods([missing]);
+    leaveRestoreFailure("interrupted");
+    launch(true);
+    expect(hasImportNews()).toBe(true);
+    expect(takeRestoreFailure()).toBe("interrupted");
+    expect(pendingMods()).toEqual([missing]);
+    // Answered: no later start asks again.
+    clearPendingMods();
+    launch(true);
+    expect(hasImportNews()).toBe(false);
+    expect(storage.length).toBe(0);
+  });
+
+  test("an app whose storage the import has filled still offers this import's list, not an earlier one's", () => {
+    launch(true);
+    leavePendingMods([{ id: "earlier" }]);
+    const full = vi.spyOn(storage, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    leavePendingMods([missing]);
+    full.mockRestore();
+    expect(pendingMods()).toEqual([missing]);
+    clearPendingMods();
+    expect(hasImportNews()).toBe(false);
+  });
+
+  test("in a browser the list is the importing tab's alone, over its reloads", () => {
+    const tab = launch(false);
+    leavePendingMods([missing]);
+    leaveRestoreFailure("other-tabs");
+    launch(false);
+    expect(hasImportNews()).toBe(false);
+    vi.stubGlobal("sessionStorage", tab);
+    expect(pendingMods()).toEqual([missing]);
   });
 });
 
@@ -220,6 +296,42 @@ describe("the file over the reload", () => {
     await expect(requestRestore(file, unmarked)).rejects.toMatchObject({ reason: "not-kept" });
     expect(dropped).not.toBe("");
     expect(reloads).toBe(0);
+  });
+
+  test("a file that is not put away in time is refused, and one that lands after that restores nothing", async () => {
+    const file = await fileWith("x");
+    let reloads = 0;
+    let open = (): void => undefined;
+    const stuck = new Promise<void>((resolve) => (open = resolve));
+    let late = { id: "", landed: Promise.resolve() };
+    const slow = request({
+      reload: () => void reloads++,
+      stageMs: 5,
+      stage: (id, staged) => {
+        const landed = stuck.then(() => stageFile(id, staged, indexedDB));
+        late = { id, landed };
+        return landed;
+      },
+    });
+    await expect(requestRestore(file, slow)).rejects.toMatchObject({ reason: "not-kept" });
+    open();
+    await late.landed;
+    await vi.waitFor(async () => expect(await stagedFile(late.id, indexedDB)).toBeNull());
+
+    expect([reloads, stagedMark(session)]).toEqual([0, null]);
+    // The next start has nothing to import.
+    let job: unknown = "unset";
+    await startSession({
+      gate: { start: async (_wait, given) => void (job = given) },
+      wait: { show: () => undefined, hide: () => undefined, ask: async () => false },
+      run: async () => undefined,
+      fail: () => undefined,
+      reload: () => undefined,
+      marks: session,
+      local: storage,
+      indexedDB,
+    });
+    expect(job).toBeNull();
   });
 
   test("no connection to reload over: refused before any other tab is asked, with nothing kept", async () => {

@@ -6,7 +6,7 @@
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
-import { SYNC_EXCLUDED_KEYS } from "./sync-local.js";
+import { isSyncExcludedKey } from "../save-data/device-keys.js";
 
 /** This device's synced saves by kind. A game counts once, by its meta record. */
 export interface DeviceSaveCounts {
@@ -42,7 +42,7 @@ const KEPT_PREFIX = `ls:${RETAINED_PROGRESS_PREFIX}`;
 
 /** Whether sync carries the record under `key` (a per-device `mc-*` setting it doesn't). */
 export function isSyncedKey(key: string): boolean {
-  return !(key.startsWith("ls:") && SYNC_EXCLUDED_KEYS.has(key.slice(3)));
+  return !(key.startsWith("ls:") && isSyncExcludedKey(key.slice(3)));
 }
 
 /** Counts a device's records by kind; keys sync excludes are skipped. */

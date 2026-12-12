@@ -4,7 +4,7 @@
  *
  * The file carries the `mc-settings` record and every other `mc-*` entry verbatim. Most of that is the player's and
  * travels everywhere: card size, house rules on by default, music volume, each mod's settings (`mc-pack-settings`). A
- * few fields and keys describe one kind of device:
+ * few fields describe one kind of device:
  *
  *  - `PLATFORM_ONLY_SETTINGS`: `mc-settings` fields with no meaning off their platforms. An import takes the file's value
  *    only where both the device that wrote the file and this one can use the field; otherwise this device keeps its
@@ -13,8 +13,8 @@
  *  - `HARDWARE_SETTINGS`: fields every platform reads but each device tunes to its own screen and GPU (render
  *    resolution, frame rate, couch mode; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
  *    otherwise, an older file of unknown origin included, the device keeps its own.
- *  - `DEVICE_LOCAL_KEYS` / `DEVICE_LOCAL_KEY_PREFIXES`: whole `mc-*` entries about this machine or install. Restored
- *    from a file this same platform wrote; otherwise the device keeps its own.
+ *
+ * Whole `mc-*` entries about this machine or install are in `device-keys.ts`.
  *
  * The Windows volume mixer level itself is the OS's (`platform/app-volume.ts`) and is never in a file. A new setting
  * that only one platform reads is added to `PLATFORM_ONLY_SETTINGS` with the platforms it means something on.
@@ -41,21 +41,6 @@ export const PLATFORM_ONLY_SETTINGS: Readonly<Partial<Record<keyof Settings, rea
 
 /** `mc-settings` fields tuned to a device's hardware: only a file from the same platform sets them. */
 export const HARDWARE_SETTINGS: readonly (keyof Settings)[] = ["renderScale", "frameRate", "couchMode"];
-
-/**
- * `mc-*` entries about this machine, not the player: the WebGL fallback notice (its GPU), the release this install's update
- * banner was closed for, a layout choice for this screen, the worker crash guard. Sync leaves them out too
- * (`sync/sync-local.ts`).
- */
-export const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
-  "mc-canvas-fallback-seen",
-  "mc-update-dismissed",
-  "mc-seats-recommended-collapsed",
-]);
-export const DEVICE_LOCAL_KEY_PREFIXES: readonly string[] = ["mc-worker-crash:"];
-
-export const isDeviceLocalKey = (key: string): boolean =>
-  DEVICE_LOCAL_KEYS.has(key) || DEVICE_LOCAL_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 
 /** Whether `field` means something on `platform`. Every field not listed means something everywhere. */
 export function settingMeansSomethingOn(field: string, platform: PlayPlatform | null): boolean {

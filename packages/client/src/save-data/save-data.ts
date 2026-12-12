@@ -1,7 +1,8 @@
 /**
  * Export and import of everything the client keeps on this device, as one `SaveFile` (`save-file.ts`).
  *
- * Export reads each database in `SAVED_DATABASES` store by store, plus the `mc-*` `localStorage` entries. Import
+ * Export reads each database in `SAVED_DATABASES` store by store, plus the `mc-*` `localStorage` entries but for those
+ * of this machine alone (`device-keys.ts`). Import
  * replaces all of it: every known store is cleared and refilled from the file in one transaction per database, and
  * every `mc-*` entry is removed before the file's are written, so nothing from before the import lingers beside it.
  * Callers validate with `parseSaveFile` first and reload the page after, since the storage classes and the
@@ -28,7 +29,8 @@ import { currentPlayPlatform, type PlayPlatform } from "../platform/play-platfor
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
-import { isDeviceLocalKey, mergeSettingsForPlatform } from "./platform-settings.js";
+import { isDeviceLocalKey, isMachineOnlyKey } from "./device-keys.js";
+import { mergeSettingsForPlatform } from "./platform-settings.js";
 import { SAVE_FILE_FORMAT, SAVE_FILE_VERSION, type SavedDatabase, type SaveFile } from "./save-file.js";
 import { readSavedPacks } from "./saved-packs.js";
 
@@ -216,6 +218,7 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
   const localStorage: Record<string, string> = {};
   if (deps.localStorage) {
     for (const key of savedKeys(deps.localStorage).sort()) {
+      if (isMachineOnlyKey(key)) continue;
       const value = deps.localStorage.getItem(key);
       if (value !== null) localStorage[key] = value;
     }
@@ -241,9 +244,10 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
  * here and sync would delete it on every linked device. With it gone the next run is a first join, where absence is
  * not a delete and games that differ are asked about.
  *
- * `localStorage` is replaced except for what is this device's own: from a file another platform wrote (or one that
- * does not say), the device-local entries stay as they are and the `mc-settings` fields only some platforms read keep
- * this device's values (`platform-settings.ts`). Installed mods are never touched: the result lists the file's that
+ * `localStorage` is replaced except for what is this device's own (`device-keys.ts`): this machine's entries whatever the
+ * file says, for an older one may hold another PC's; and from a file another platform wrote (or one that does not say),
+ * the device-local entries stay as they are and the `mc-settings` fields only some platforms read keep this device's
+ * values (`platform-settings.ts`). Installed mods are never touched: the result lists the file's that
  * this device lacks.
  */
 export async function importSaveData(
@@ -262,7 +266,7 @@ export async function importSaveData(
     const here = deps.platform ?? null;
     const from = file.platform ?? null;
     const samePlatform = from !== null && from === here;
-    const keepsOwn = (key: string): boolean => !samePlatform && isDeviceLocalKey(key);
+    const keepsOwn = (key: string): boolean => isMachineOnlyKey(key) || (!samePlatform && isDeviceLocalKey(key));
     const deviceSettings = storage.getItem(SETTINGS_KEY);
     // This device's settings stay where they are until the merged ones take their place: a write that fails (a full
     // storage) is followed by another try, which merges this device's own rows again.

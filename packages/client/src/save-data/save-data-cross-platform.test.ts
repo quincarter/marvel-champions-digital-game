@@ -5,6 +5,7 @@ import { buildPack } from "../packs/test-zip.js";
 import { IdbPackStore } from "../packs/pack-store.js";
 import { resolvePackSettingValues, savedPackSettings } from "../packs/pack-settings-store.js";
 import type { PlayPlatform } from "../platform/play-platform.js";
+import { WorkerCrashGuard } from "../platform/worker-crash-guard.js";
 import { SettingsStore } from "../settings-store.js";
 import { exportSaveData, importSaveData, type KeyValueStorage } from "./save-data.js";
 import { parseSaveFile, SAVE_FILE_VERSION, type SaveFile } from "./save-file.js";
@@ -185,6 +186,36 @@ describe("a save moved between platforms", () => {
     other.localStorage.setItem("mc-canvas-fallback-seen", "0");
     await importSaveData(file, other);
     expect(Object.fromEntries(other.localStorage.map)).toEqual(Object.fromEntries(pc.localStorage.map));
+  });
+
+  test("what crashed on a PC stays that PC's: in no file, and never taken from one, the same platform's included", async () => {
+    const guardOn = (on: Device) =>
+      new WorkerCrashGuard("text-paint", {
+        storage: on.localStorage,
+        where: "this version",
+        setTimer: () => 0,
+        onLeave: () => undefined,
+      });
+    const working = device("windows");
+    const clean = await exportSaveData(working);
+    guardOn(working).starting();
+    const marks = Object.fromEntries(working.localStorage.map);
+    expect(Object.keys(marks)).toHaveLength(1);
+    expect((await exportSaveData(working)).localStorage).toEqual({});
+
+    // A file from before they were left out, written while the worker was busy.
+    const other = device("windows");
+    await importSaveData(carried({ ...clean, localStorage: marks }), other);
+    expect(guardOn(other).skip()).toBe(false);
+
+    // A PC the worker does crash on goes on without it, whatever the file has or lacks.
+    const crashing = device("windows");
+    guardOn(crashing).starting();
+    expect(guardOn(crashing).skip()).toBe(true);
+    for (const localStorage of [{}, marks]) {
+      await importSaveData(carried({ ...clean, localStorage }), crashing);
+      expect(guardOn(crashing).skip()).toBe(true);
+    }
   });
 
   test("a file from before the platform and mod list imports as it did", async () => {

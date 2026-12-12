@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isDeviceLocalKey, mergeSettingsForPlatform, settingMeansSomethingOn } from "./platform-settings.js";
+import { mergeSettingsForPlatform, settingMeansSomethingOn } from "./platform-settings.js";
 
 const windows = JSON.stringify({ version: 1, displayMode: "fullscreen", resolution: "1920x1080", cardSize: "large" });
 
@@ -118,11 +118,4 @@ describe("a file with no settings record", () => {
     expect(mergeSettingsForPlatform(null, JSON.stringify({ version: 1, cardSize: "small" }), "web", "ios")).toBeNull();
     expect(mergeSettingsForPlatform(null, null, "web", "ios")).toBeNull();
   });
-});
-
-test("device-local keys", () => {
-  expect(isDeviceLocalKey("mc-canvas-fallback-seen")).toBe(true);
-  expect(isDeviceLocalKey("mc-worker-crash:engine")).toBe(true);
-  expect(isDeviceLocalKey("mc-settings")).toBe(false);
-  expect(isDeviceLocalKey("mc-pack-settings")).toBe(false);
 });

@@ -94,7 +94,7 @@ moving it once. It doesn't use the save file: each store row, each synced `mc-*`
 baseline, and its command log in chunks of 64) becomes its own encrypted record, so a turn uploads a chunk rather than
 everything. The databases and the `mc-*` prefix listed above are what it covers, so a store added to
 `save-data/databases.ts` syncs with no other change. Per-device keys stay out of sync but still travel in an export
-(`SYNC_EXCLUDED_KEYS` in `sync/sync-local.ts`), and sync's own state (`mcsync-state` database, `mcsync.*` keys) is in
+(`save-data/device-keys.ts`; but for the worker crash guard's marks, which are in neither), and sync's own state (`mcsync-state` database, `mcsync.*` keys) is in
 neither. Details, merge rules and limits: [docs/cloud-sync-plan.md](cloud-sync-plan.md).
 
 ## Platforms
