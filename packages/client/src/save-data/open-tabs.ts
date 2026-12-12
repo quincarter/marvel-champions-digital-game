@@ -7,6 +7,8 @@
  * (A version change on one of the databases such a tab keeps open would tell as well, and must not be used: Chrome holds
  * the blocked request for as long as that tab is open, even once the page that asked is gone, and every later open waits
  * behind it. The game would not start.)
+ *
+ * What stays unseen: a page of an older version that went on to another site, and comes back with Back as it was.
  */
 
 const SCRIPT = "/session-tabs.js";
@@ -15,11 +17,16 @@ const SCOPE = "/session-tabs/";
 /** Registering, starting and answering; a worker that takes longer does not count. */
 const ANSWER_MS = 4000;
 
-/** The pages of this origin that are not the game: the release reports, the chat's pop-out and the other static ones. */
+/**
+ * What this origin serves beside the game: the release reports, the sync page, the chat's pop-out, and files opened on
+ * their own. The live site drops the `.html` from an address, the dev server keeps it.
+ */
+const NOT_THE_GAME = /^\/((sync-info|chat-popout)(\.html)?$|(releases|assets|fonts|card-art[^/]*)(\/|$))/;
+
+/** Whether a page at `url` has the game. Any other address falls back to it. (An empty frame's is no address here.) */
 export function isGamePage(url: string): boolean {
   const { pathname } = new URL(url);
-  if (pathname.startsWith("/releases/")) return false;
-  return !pathname.endsWith(".html") || pathname.endsWith("/index.html");
+  return pathname.startsWith("/") && !NOT_THE_GAME.test(pathname);
 }
 
 /** The worker, once it runs. */
@@ -38,8 +45,9 @@ const browserContainer = (): ServiceWorkerContainer | undefined =>
   (globalThis as { navigator?: { serviceWorker?: ServiceWorkerContainer } }).navigator?.serviceWorker;
 
 /**
- * The number of open pages that have the game, this one included, or null where nothing can tell: no service workers (the
- * apps' webviews, which have one window, and some private windows), or one that does not answer in time. Never rejects.
+ * The number of open pages that have the game, this one included, or null where nothing can tell: no service workers (some
+ * private windows), or one that does not come or answer in time: there is no import then. The first call fetches the
+ * worker, so Save data makes one when it opens, long before an import needs the answer. Never rejects.
  */
 export async function openGamePages(
   container: ServiceWorkerContainer | undefined = browserContainer(),

@@ -45,7 +45,9 @@ describe("reinstallPlanOf", () => {
 
   test("a needed pack that is installed is fetched again only when it does not load for its own sake", () => {
     const index = indexOf(entryOf("fan-base"), entryOf("fan-hero", ["fan-base"]));
-    const installed = new Map([["fan-base", { id: "fan-base", version: "1.0.0", manifest: {} } as InstalledPack]]);
+    const installed = new Map([
+      ["fan-base", { id: "fan-base", version: "1.0.0", manifest: {}, source: { zipSha256: "a" } } as InstalledPack],
+    ]);
     const status = { id: "fan-base", version: "1.0.0", name: "fan-base", loaded: false };
     const stepsWith = (reason: string): string[] | undefined =>
       reinstallPlanOf(
@@ -68,6 +70,34 @@ describe("reinstallPlanOf", () => {
     );
     expect(plan.available.map((item) => item.pack.id)).toEqual(["fan-a"]);
     expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-b"]);
+  });
+
+  test("nor is it fetched for another mod: what needs it waits for it, what includes it comes without (PR #1447 review)", () => {
+    const boxed = entryOf("fan-box");
+    const latest = boxed.versions[boxed.latest]!;
+    const box = { ...boxed, versions: { [boxed.latest]: { ...latest, includes: { packs: ["fan-own", "fan-a"] } } } };
+    const index = indexOf(
+      entryOf("fan-own"),
+      entryOf("fan-hero", ["fan-own"]),
+      entryOf("fan-a"),
+      box as PackIndexEntry,
+    );
+    const own = { ...saved("fan-own"), fromStore: false };
+    const stepsOf = (plan: ReturnType<typeof reinstallPlanOf>) =>
+      plan.available.map((item) => [item.pack.id, item.steps.map((step) => step.id).sort()]);
+
+    const plan = reinstallPlanOf([saved("fan-hero"), own, saved("fan-box")], index, new Map(), canInstall);
+    expect(stepsOf(plan)).toEqual([["fan-box", ["fan-a", "fan-box"]]]);
+    expect(plan.unavailable.map((pack) => pack.id)).toEqual(["fan-hero", "fan-own"]);
+    // Planned again without it on the list (Try again).
+    const again = reinstallPlanOf([saved("fan-hero")], index, new Map(), canInstall, new Set(), new Set(["fan-own"]));
+    expect(again.unavailable.map((pack) => pack.id)).toEqual(["fan-hero"]);
+    // Back on the device, the player's own copy serves; one that does not load is not replaced either.
+    const installed = new Map([["fan-own", { id: "fan-own", version: "1.0.0", manifest: {} } as InstalledPack]]);
+    const back = (broken: string[]) =>
+      reinstallPlanOf([saved("fan-hero")], index, installed, canInstall, new Set(broken), new Set(["fan-own"]));
+    expect(stepsOf(back([]))).toEqual([["fan-hero", ["fan-hero"]]]);
+    expect(stepsOf(back(["fan-own"]))).toEqual([]);
   });
 
   test("with no catalog nothing can be reinstalled", () => {
