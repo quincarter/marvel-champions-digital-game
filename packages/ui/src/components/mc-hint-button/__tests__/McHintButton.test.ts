@@ -55,6 +55,13 @@ describe("mc-hint-button tap height", () => {
     expect(css.match(/min-block-size:\s*var\(--mc-button-min-height,\s*44px\)/g)).toHaveLength(2);
   });
 
+  it("hands wrap on to its mc-button, so a long word takes a second line", async () => {
+    const el = await button({ label: "A long word" });
+    el.wrap = true;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-button")!.hasAttribute("wrap")).toBe(true);
+  });
+
   it("focus() reaches the inner button of its mc-button", async () => {
     const el = await button({ label: "Play" });
     el.focus();
