@@ -77,19 +77,32 @@ export class MemorySeatTokenStore implements SeatTokenStore {
 
 const DB_NAME = "mc-room-seats";
 const STORE = "seats";
+/**
+ * A connection that has not opened by now, or a transaction that has not ended, is given up: browsers are known to leave
+ * either waiting for ever. Shorter than the session's own limit on a save, so its next one finds the way free.
+ */
+const STALL_MS = 2_500;
 
 export class IdbSeatTokenStore implements SeatTokenStore {
   #db: Promise<IDBDatabase> | null = null;
 
   #open(): Promise<IDBDatabase> {
     if (this.#db) return this.#db;
-    // A claim on a seat waits for its save (#886), so a connection that failed, or that the browser closed under the page
-    // (site data cleared, storage taken back), is not kept: the next save opens a new one. As `IdbRoomStore` does.
+    // A claim on a seat waits for its save (#886), so a connection that failed or never opened, or that the browser closed
+    // under the page (site data cleared, storage taken back), is not kept: the next save opens a new one.
     const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, 1);
+      let stalled = false;
+      const timer = setTimeout(() => {
+        stalled = true;
+        reject(new Error("the seat token store did not open"));
+      }, STALL_MS);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "roomId" });
       request.onsuccess = () => {
+        clearTimeout(timer);
         const db = request.result;
+        // Too late: what waited for it has failed already, so nothing old is written through it.
+        if (stalled) return db.close();
         db.onclose = drop;
         db.onversionchange = () => {
           drop();
@@ -97,7 +110,10 @@ export class IdbSeatTokenStore implements SeatTokenStore {
         };
         resolve(db);
       };
-      request.onerror = () => reject(request.error ?? new Error("could not open the seat token store"));
+      request.onerror = () => {
+        clearTimeout(timer);
+        reject(request.error ?? new Error("could not open the seat token store"));
+      };
     });
     const drop = () => {
       if (this.#db === opening) this.#db = null;
@@ -108,16 +124,36 @@ export class IdbSeatTokenStore implements SeatTokenStore {
   }
 
   async #run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await this.#open();
+    const opening = this.#open();
+    const db = await opening;
     return new Promise((resolve, reject) => {
       // A request succeeding does not make the write durable: the transaction can still abort (quota, shutdown), so
       // resolve only when it completes, as sweep() does, and reject on an abort or an error.
       const tx = db.transaction(STORE, mode);
       const request = work(tx.objectStore(STORE));
-      request.onerror = () => reject(request.error ?? new Error("seat token store request failed"));
-      tx.onabort = () => reject(tx.error ?? request.error ?? new Error("seat token store transaction aborted"));
-      tx.onerror = () => reject(tx.error ?? request.error ?? new Error("seat token store transaction failed"));
-      tx.oncomplete = () => resolve(request.result);
+      const fail = (error: Error) => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      // Aborted, so it neither holds up the transactions after it nor writes something old after them; and the next one
+      // gets a new connection, should it be this one that is stuck.
+      const timer = setTimeout(() => {
+        fail(new Error("the seat token store did not answer"));
+        try {
+          tx.abort();
+        } catch {
+          // It has just ended.
+        }
+        if (this.#db === opening) this.#db = null;
+        db.close();
+      }, STALL_MS);
+      request.onerror = () => fail(request.error ?? new Error("seat token store request failed"));
+      tx.onabort = () => fail(tx.error ?? request.error ?? new Error("seat token store transaction aborted"));
+      tx.onerror = () => fail(tx.error ?? request.error ?? new Error("seat token store transaction failed"));
+      tx.oncomplete = () => {
+        clearTimeout(timer);
+        resolve(request.result);
+      };
     });
   }
 
@@ -153,18 +189,15 @@ export class IdbSeatTokenStore implements SeatTokenStore {
     await this.#run("readwrite", (s) => s.delete(roomId));
   }
   async sweep(now: number): Promise<void> {
-    const db = await this.#open();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const request = tx.objectStore(STORE).openCursor();
+    await this.#run("readwrite", (s) => {
+      const request = s.openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) return;
         if (!seatTokensFresh(cursor.value as SeatTokenRecord, now)) cursor.delete();
         cursor.continue();
       };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("seat token sweep failed"));
+      return request;
     });
   }
 }

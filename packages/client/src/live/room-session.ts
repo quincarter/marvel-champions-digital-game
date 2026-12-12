@@ -1436,7 +1436,9 @@ export class RoomSession {
     const key = this.#deps.seatKey?.(roomId);
     if (key) await this.#loadSeatKey(key);
     try {
-      const record = await this.#deps.seatStore.load(roomId);
+      // Asked twice: a connection that stalled is opened again, and without the record the player comes back to no seat.
+      const store = this.#deps.seatStore;
+      const record = await store.load(roomId).catch(() => store.load(roomId));
       if (!record) return;
       // (A record too old is the sweep's to drop, in one step: another tab may just have saved to it.)
       if (seatTokensFresh(record, (this.#deps.now ?? Date.now)())) {

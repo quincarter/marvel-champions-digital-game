@@ -89,6 +89,80 @@ describe("IdbSeatTokenStore durability", () => {
   });
 });
 
+describe("a seat token store whose browser leaves it waiting", () => {
+  const record = (tokens: Record<string, string>) => ({ roomId: "r", tokens, savedAt: 1 });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens again after an open that never ended, and nothing old comes through the first one", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const real = new IDBFactory();
+    const waiting: (() => void)[] = [];
+    const closed = vi.fn();
+    vi.stubGlobal("indexedDB", {
+      open: () => {
+        const request: Record<string, any> = { result: { close: closed, transaction: vi.fn() } };
+        waiting.push(() => request.onsuccess());
+        return request;
+      },
+    });
+    const store = new IdbSeatTokenStore();
+    const first = expect(store.save(record({ s1: "old" }))).rejects.toThrow("did not open");
+    const second = expect(store.save(record({ s1: "older" }))).rejects.toThrow("did not open");
+    await vi.advanceTimersByTimeAsync(2_500);
+    await Promise.all([first, second]);
+    expect(waiting).toHaveLength(1);
+    vi.stubGlobal("indexedDB", real);
+    vi.useRealTimers();
+    await store.save(record({ s1: "new" }));
+    // The first connection comes after all: closed, and the good one stays in use.
+    waiting[0]!();
+    expect(closed).toHaveBeenCalledOnce();
+    await store.save(record({ s1: "new", s2: "x" }), { s1: "new" });
+    // After a reload.
+    expect((await new IdbSeatTokenStore().load("r"))!.tokens).toEqual({ s1: "new", s2: "x" });
+  });
+
+  it("aborts a transaction that never ends, and the next save goes through", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const abort = vi.fn();
+    const close = vi.fn();
+    let opened = 0;
+    const put = vi.fn();
+    // The first connection is the one that is stuck.
+    const transaction = (stuck: boolean) => () => {
+      const tx: Record<string, any> = { abort };
+      tx.objectStore = () => ({
+        get: () => {
+          const request: Record<string, any> = { result: undefined };
+          if (!stuck) queueMicrotask(() => (request.onsuccess(), tx.oncomplete()));
+          return request;
+        },
+        put,
+      });
+      return tx;
+    };
+    vi.stubGlobal("indexedDB", {
+      open: () => {
+        const request: Record<string, any> = { result: { transaction: transaction(++opened === 1), close } };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      },
+    });
+    const store = new IdbSeatTokenStore();
+    const first = expect(store.save(record({ s1: "old" }))).rejects.toThrow("did not answer");
+    await vi.advanceTimersByTimeAsync(2_500);
+    await first;
+    expect(abort).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    await store.save(record({ s1: "new" }));
+    expect(put.mock.calls).toEqual([[record({ s1: "new" })]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("two tabs of one browser saving the same room's seats", () => {
   afterEach(() => vi.unstubAllGlobals());
 
