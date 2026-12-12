@@ -54,5 +54,17 @@ export const McTrophyRoomPageStyles = [
       flex: 1 1 0;
       min-height: 60px;
     }
+    /* A short screen (a phone held sideways) with the filters open has no room for the list under them: the page's body
+       scrolls as one, the rank header and the filters going up with the achievements. */
+    @media (max-height: 480px) {
+      :host([filters-open]) .body {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      :host([filters-open]) .body > .list {
+        flex: none;
+        min-height: 240px;
+      }
+    }
   `,
 ];
