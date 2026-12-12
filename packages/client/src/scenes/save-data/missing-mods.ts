@@ -36,6 +36,9 @@ const INSTALLED_TIMEOUT_MS = 5000;
 /** How long a load of the installed packs may take, for the same reason; every one of them is read and checked. */
 const RELOAD_TIMEOUT_MS = 30_000;
 
+/** The same load before the list is first shown, where the player waits with nothing to see. */
+const LIST_RELOAD_TIMEOUT_MS = 8000;
+
 /** `reload`, answering null (nothing is known to load) when it fails or takes too long: the step waits for it. */
 function reloadWithin(ms: number, reload: ReinstallDeps["reload"]): ReinstallDeps["reload"] {
   return async (store) => {
@@ -116,14 +119,29 @@ function planOf(
   return reinstallPlanOf(missing, index, installed, canInstall, brokenPackIdsOf(statuses), own);
 }
 
-/** The step for the list an import left (`pendingMods`), or null when nothing on it is missing (any more). */
+/**
+ * The step for the list an import left (`pendingMods`), or null when nothing on it is missing (any more). One that is
+ * stored and does not load is not back, and one whose load is not known in time may not be: both stay on the list (PR #1447
+ * review).
+ */
 export async function missingModsStepOf(
   left: unknown,
   deps: MissingModsDeps = browserMissingModsDeps(),
 ): Promise<ModsStep | null> {
   // Unread, every one on the list is offered as it was left.
   const installed = (await installedIn(deps.store)) ?? new Map<string, InstalledPack>();
-  const missing = (parseSavedPacks(left) ?? []).filter((pack) => !installed.has(pack.id));
+  const listed = parseSavedPacks(left) ?? [];
+  const anyStored = listed.some((pack) => installed.has(pack.id));
+  const loaded = anyStored
+    ? await reloadWithin(deps.reloadMs ?? LIST_RELOAD_TIMEOUT_MS, deps.reload)(deps.store)
+    : null;
+  const statuses = loaded ?? deps.statuses();
+  const isBack = (pack: SavedPack): boolean => {
+    if (!installed.has(pack.id)) return false;
+    // A load that answered without naming it has nothing against it.
+    return statuses.find((one) => one.id === pack.id)?.loaded ?? loaded !== null;
+  };
+  const missing = listed.filter((pack) => !isBack(pack));
   if (missing.length === 0) return null;
   // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.
   let index: PackIndex | null = null;
@@ -135,7 +153,7 @@ export async function missingModsStepOf(
   }
   return {
     kind: "mods",
-    ...planOf(missing, index, installed, deps.statuses(), deps.appVersion),
+    ...planOf(missing, index, installed, statuses, deps.appVersion),
     index,
     offline: index === null ? "unreachable" : offline ? "cached" : null,
     outcomes: new Map(),

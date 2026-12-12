@@ -166,6 +166,37 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect(allModsBack(await run(step, other))).toBe(true);
   });
 
+  test("one that stored and does not load is still owed after a reload, and can be tried again (PR #1447 review)", async () => {
+    const d = device(indexOf(entryOf("a")), {});
+    const step = (await missingModsStepOf([saved("a")], d.deps))!;
+    const install = d.deps.install!;
+    const first = await reinstallMissing(step, nothing, {
+      ...d.deps,
+      install: async (...given) => {
+        await install(...given);
+        d.broken.add("a");
+      },
+    });
+    expect(first.outcomes.get("a")).toBe("failed");
+    // Loaded again: the pack is in the store, and broken.
+    const again = (await missingModsStepOf([saved("a")], d.deps))!;
+    expect(again.available.map((item) => item.pack.id)).toEqual(["a"]);
+    const second = await run(again, d);
+    expect(d.fetched).toEqual(["a"]);
+    expect(second.outcomes.get("a")).toBe("installed");
+    expect(await missingModsStepOf([saved("a")], d.deps)).toBeNull();
+  });
+
+  test("one whose load is not known in time stays on the list, and needs no second download if it loads", async () => {
+    const d = device(indexOf(entryOf("a")), { a: [] });
+    const silent = { ...d.deps, reload: () => new Promise<null>(() => undefined), reloadMs: 10 };
+    const step = (await missingModsStepOf([saved("a")], silent))!;
+    expect(step.available.map((item) => item.pack.id)).toEqual(["a"]);
+    const done = await run(step, d);
+    expect(d.fetched).toEqual([]);
+    expect(done.outcomes.get("a")).toBe("installed");
+  });
+
   test("Try again takes the ones not tried yet first, then the one that failed", async () => {
     const d = device(indexOf(entryOf("a"), entryOf("b"), entryOf("c")), {});
     const step = (await missingModsStepOf(["a", "b", "c"].map(saved), d.deps))!;
