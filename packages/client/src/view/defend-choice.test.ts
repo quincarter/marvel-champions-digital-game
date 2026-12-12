@@ -111,8 +111,11 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     expect(open).toHaveLength(1);
     expect(open[0]!.frameId).toBe(choice.frameId);
 
-    // A choice is open, so nothing else is independently playable right now (see the module's own doc comment).
-    expect(v.defenseEventsNote).toBe("Nothing playable in hand right now.");
+    // A choice is open, so nothing else is independently playable right now (see the module's own doc comment); the
+    // hand holds Backflip, which the "No defense" tag names, so the note agrees with it instead of saying "nothing" (#1424).
+    const tagged = v.options.find((option) => option.tag !== null);
+    expect(tagged?.tag).toBe("Backflip in hand");
+    expect(v.defenseEventsNote).toBe("Backflip in hand (an interrupt, played as the damage is dealt)");
 
     expect(v.waitingOn).toContain("Declare your defender");
     expect(v.waitingOn).toContain("other players may still respond");

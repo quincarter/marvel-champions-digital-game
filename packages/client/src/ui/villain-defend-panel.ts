@@ -28,7 +28,7 @@ import {
   type VillainDefendLayout,
 } from "../view/villain-defend-layout.js";
 import { drawSourceCardPanel } from "./source-card-panel.js";
-import { drawDefendReminders, drawDefendTag } from "./defend-notes.js";
+import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort } from "./defend-notes.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -458,26 +458,40 @@ function drawOption(
     drawDenseOption(scene, text, option, selected, pickHint);
     return;
   }
-  pickHint?.(option.optionId, titleHint);
   const bottom = text.y + text.height;
   const roomAt = (from: number): number => Math.floor((bottom - from) / 14);
-  // "Backflip in hand" on No defense: an event in hand that stops the damage instead (#1424).
-  if (option.tag && roomAt(y) >= 1) {
+  // "Backflip in hand" on No defense (an event in hand that stops the damage instead) and the short windows line on You
+  // defend (#1424). Never dropped, never drawn over the lines above: a card too short for its note lines takes the dense
+  // shape, which reserves them.
+  const noteLines = (option.tag ? 1 : 0) + (option.reminders.length > 0 ? 1 : 0);
+  if (noteLines > 0 && roomAt(y) < noteLines) {
+    for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
+    drawDenseOption(scene, text, option, selected, pickHint);
+    return;
+  }
+  pickHint?.(option.optionId, titleHint);
+  if (option.tag) {
     const [marker] = drawDefendTag(scene, text.x, y + 2, text.width, option.tag, 10);
     y += (marker?.height ?? 12) + 4;
   }
-  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
+  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above. The
+  // windows below come first when the card is short: they are the line the player is likeliest to need.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
-  if (rest.length > 0 && roomAt(y) >= 1) {
+  const windowsLines = option.reminders.length > 0 ? 2 : 0;
+  const consequenceRoom = roomAt(y) - windowsLines;
+  if (rest.length > 0 && consequenceRoom >= 1) {
     const consequences = scene.add
       .text(text.x, y + 2, rest.join(" "), textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary))
       .setWordWrapWidth(text.width)
-      .setMaxLines(roomAt(y));
+      .setMaxLines(consequenceRoom);
     y += consequences.height + 4;
   }
-  // The player's own windows to this hero defending, where a heading and a line fit (#1424).
-  if (option.reminders.length > 0 && roomAt(y) >= 2)
-    drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, 10);
+  // The player's own windows to this hero defending (#1424): a heading and a line each where they fit, else the short
+  // form, which is never left out.
+  if (option.reminders.length > 0) {
+    if (roomAt(y) >= 2) drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, 10);
+    else drawDefendWindowsShort(scene, text.x, y + 2, text.width, option.reminders, 10);
+  }
 }
 
 /**
@@ -536,8 +550,7 @@ function drawDenseOption(
   const defPart = option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}.` : "";
   const plainCost =
     defPart && option.costLine.endsWith(defPart) ? option.costLine.slice(0, -defPart.length) : option.costLine;
-  // No room for a line of its own: "Backflip in hand" leads the cost line, which shrinks to fit (#1424).
-  const costLine = option.tag ? `${option.tag} · ${plainCost}` : plainCost;
+  const costLine = plainCost;
   const costY = text.y + Math.max(title.height, damage.height) + 2;
   const costStyle = textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary);
   const def = defPart && plainCost !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
@@ -565,30 +578,47 @@ function drawDenseOption(
   const hpFor = (width: number) =>
     [full, short, outcome].find((line) => line && fits(line, width)) ?? (outcome || full);
   const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
+  // The notes (#1424) go under the last line drawn: "Backflip in hand" with its marker, the short windows line. The
+  // layout reserved their lines (`noteLines`), so they stay on the card.
+  let lastY = hpY;
   const hpLabel = (y: number, line: string, width: number) => {
     const made = label(scene, text.x, y, line, hpRole, surface.ink.hex, ink.secondary);
     fitText(made, Math.max(1, width), 9);
+    lastY = Math.max(lastY, made.y + made.height);
     return made;
   };
-  if (!threshold || !full) {
-    if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
-    return;
-  }
-  const oneLine = `${hpFor(text.width)} · ${threshold}`;
-  if (fits(oneLine, text.width)) {
-    hpLabel(hpY, oneLine, text.width);
-    return;
-  }
-  const hp = hpLabel(hpY, hpFor(text.width), text.width);
-  if (hp.y + hp.height * 2 + 2 <= text.y + text.height + 0.5) {
-    hpLabel(hp.y + hp.height + 2, threshold, text.width);
-    return;
-  }
-  hp.destroy();
-  const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
-  const room = text.width - defeat.width;
-  const shared = hpLabel(hpY, hpFor(room), room);
-  defeat.setX(shared.x + shared.width);
+  const noteHeight = (option.tag ? 12 : 0) + (option.reminders.length > 0 ? 12 : 0);
+  const notes = (): void => {
+    let y = lastY + 2;
+    if (option.tag) {
+      const [marker] = drawDefendTag(scene, text.x, y, text.width, option.tag, 10);
+      y += (marker?.height ?? 12) + 2;
+    }
+    if (option.reminders.length > 0) drawDefendWindowsShort(scene, text.x, y, text.width, option.reminders, 10);
+  };
+  const hpAndThreshold = (): void => {
+    if (!threshold || !full) {
+      if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
+      return;
+    }
+    const oneLine = `${hpFor(text.width)} · ${threshold}`;
+    if (fits(oneLine, text.width)) {
+      hpLabel(hpY, oneLine, text.width);
+      return;
+    }
+    const hp = hpLabel(hpY, hpFor(text.width), text.width);
+    if (hp.y + hp.height * 2 + 2 + noteHeight <= text.y + text.height + 0.5) {
+      hpLabel(hp.y + hp.height + 2, threshold, text.width);
+      return;
+    }
+    hp.destroy();
+    const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
+    const room = text.width - defeat.width;
+    const shared = hpLabel(hpY, hpFor(room), room);
+    defeat.setX(shared.x + shared.width);
+  };
+  hpAndThreshold();
+  notes();
 }
 
 /** "THE STACK · 2", the open window in yellow with "← here". */

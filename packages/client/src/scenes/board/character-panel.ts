@@ -777,7 +777,7 @@ function measureAttachmentChip(
     shown,
     typeRole.label,
     usable ? signal.heal.hex : surface.ink.hex,
-    (usable ? ink.body : ink.label) * dim * (attachment.dormant ? ink.disabled : 1),
+    (attachment.dormant ? ink.secondary : usable ? ink.body : ink.label) * dim,
   );
   fitText(name, nameWidth - iconRoom, typeRole.label.size);
   let height = 16;
@@ -1013,7 +1013,9 @@ function drawCardShapedPanel(
       stripRect,
       strip.text,
       strip.tone,
-      dim * (strip.dormant ? ink.disabled : 1),
+      // An inactive card's strip reads at the secondary level (its own words say "inactive"): at the disabled level the
+      // line was too pale to read (#1424).
+      dim * (strip.dormant ? ink.secondary : 1),
       strip.tag ?? null,
     );
     if (strip.instanceId) stripTargets.push({ rect: stripRect, instanceId: strip.instanceId });
@@ -1105,9 +1107,10 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
 }
 
 /**
- * An ally's consequential damage for the stat beside it (#1424): a small hero-red droplet plate at the badge's lower
- * left, the number in the stat face. The number says it without the colour; the printed scan shows the same icon in
- * the card's own art, and a 0 is never drawn.
+ * An ally's consequential damage for the stat beside it (#1424): a small hero-red plate at the badge's upper right, the
+ * number in the stat face. The upper right is the one corner that carries nothing: the stat's letters sit under the
+ * burst (centered, so a plate at the lower left covered the "H" of "HW") and the digit is in its middle. The number says
+ * it without the colour; the printed scan shows the same icon in the card's own art, and a 0 is never drawn.
  */
 function drawConsequentialMarker(
   scene: Phaser.Scene,
@@ -1116,12 +1119,10 @@ function drawConsequentialMarker(
   dim: number,
   stat: "ATK" | "THW",
 ): void {
-  // On a small badge (a phone's) the plate would sit over the stat's own digit: it is smaller and hangs further out of
-  // the lower-left corner, so the number in the badge stays whole.
   const small = slot.size < 32;
   const side = Math.max(small ? 12 : 14, Math.round(slot.size * 0.42));
-  const x = slot.cx - slot.size / 2 - side * (small ? 0.4 : 0.15);
-  const y = slot.cy + slot.size / 2 - side * (small ? 0.75 : 0.95);
+  const x = slot.cx + slot.size / 2 - side * (small ? 0.2 : 0.35);
+  const y = slot.cy - slot.size / 2 - side * 0.15;
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, dim).fillRect(x, y, side, side);
   g.lineStyle(2, surface.paper.hex, dim).strokeRect(x, y, side, side);
@@ -1354,20 +1355,42 @@ function statusEntries(
  */
 function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel, dim: number): void {
   const { scene } = ctx;
-  const size = Math.max(16, Math.min(26, Math.round(rect.width * 0.2)));
+  // A small card (a phone's minion, about 50px wide) has the stat badges down its left side: its marks are 13px squares in
+  // the right half, in rows from the top, Retaliate first (the keyword the table must see before it attacks), then the
+  // statuses in their order. Nothing leaves the card: a row that is full starts the next one under it.
+  const small = rect.width < 84;
+  const size = small ? 13 : Math.max(16, Math.min(26, Math.round(rect.width * 0.2)));
+  const gap = small ? 2 : 4;
+  const right = rect.x + rect.width - (small ? 5 : 6);
+  const leftLimit = small ? rect.x + rect.width * 0.3 : rect.x;
   // Pips lay out right to left; a longer label ("E12") widens its pip instead of overflowing it.
-  let cursor = rect.x + rect.width - 6;
+  let cursor = right;
+  let rowY = rect.y + (small ? 5 : 6);
+  const place = (width: number): Rect => {
+    if (small && cursor < right && cursor - width < leftLimit) {
+      cursor = right;
+      rowY += size + gap;
+    }
+    cursor -= width;
+    const at: Rect = { x: cursor, y: rowY, width, height: size };
+    cursor -= gap;
+    return at;
+  };
+  const retaliate = retaliateBadge(panel, true);
+  const retaliateFont = Math.max(8, Math.round(size * 0.5));
+  const retaliateWidth = retaliate
+    ? Math.max(size, Math.ceil(retaliate.length * retaliateFont * 0.62) + (small ? 4 : 6))
+    : 0;
+  const smallChip = small && retaliate ? place(retaliateWidth) : null;
   statusEntries(ctx, panel).forEach(({ status, count, ghost }) => {
     const label = pipLabel({ status, count });
-    const fontPx = Math.max(9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
+    const fontPx = Math.max(small ? 8 : 9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
     const width = label.length > 1 ? Math.max(size, Math.ceil(label.length * fontPx * 0.62) + 6) : size;
-    cursor -= width;
-    const pip: Rect = { x: cursor, y: rect.y + 6, width, height: size };
-    cursor -= 4;
+    const pip = place(width);
     const firstDrawn = scene.children.list.length;
     const pg = scene.add.graphics();
     pg.fillStyle(statusTokens[status].hex, dim).fillRect(pip.x, pip.y, pip.width, pip.height);
-    pg.lineStyle(2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
+    pg.lineStyle(small ? 2 : 2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
     scene.add
       .text(pip.x + pip.width / 2, pip.y + pip.height / 2, label, {
         ...textStyle(typeRole.statSmall, STATUS_TEXT[status], dim),
@@ -1383,17 +1406,19 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
     }
   });
   // Retaliate right now ("R1"), printed or gained: a keyword the table must see before it attacks this character.
-  const retaliate = retaliateBadge(panel, true);
   if (retaliate) {
-    const fontPx = Math.max(9, Math.round(size * 0.5));
-    const width = Math.max(size, Math.ceil(retaliate.length * fontPx * 0.62) + 6);
-    // A small card (a phone's) with two or three status pips has no room left of them before the cost badge: the chip
-    // goes under the pips, right-aligned, instead of running off the card's left edge.
-    const fits = cursor - width >= rect.x + rect.width * 0.4;
-    const chip: Rect = fits
-      ? { x: cursor - width, y: rect.y + 6, width, height: size }
-      : { x: rect.x + rect.width - 6 - width, y: rect.y + 6 + size + 4, width, height: size };
-    drawRetaliateChip(scene, chip, retaliate, fontPx, dim);
+    // A card with room draws the chip beside the pips; where there is not, under them, right-aligned.
+    const chip: Rect =
+      smallChip ??
+      (cursor - retaliateWidth >= rect.x + rect.width * 0.4
+        ? { x: cursor - retaliateWidth, y: rect.y + 6, width: retaliateWidth, height: size }
+        : {
+            x: rect.x + rect.width - 6 - retaliateWidth,
+            y: rect.y + 6 + size + 4,
+            width: retaliateWidth,
+            height: size,
+          });
+    drawRetaliateChip(scene, chip, retaliate, retaliateFont, dim);
   }
 }
 

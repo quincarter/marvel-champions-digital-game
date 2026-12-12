@@ -20,6 +20,11 @@ export type PreventionLevel = "all" | "some" | "none" | "warn";
 export interface OptionPrevention {
   readonly level: PreventionLevel;
   readonly note: string;
+  /**
+   * Shorter wordings of `note`, longest first, for a tile too narrow for it: the tile takes the first that fits, so a
+   * number is never cut from its unit by an ellipsis (#1424). Absent for notes that have none.
+   */
+  readonly shorter?: readonly string[];
 }
 
 export function preventionNoteOf(prevented: number, incoming: number): OptionPrevention {
