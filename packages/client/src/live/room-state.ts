@@ -68,7 +68,6 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * - `no-service`: this build has no sync service; `unavailable`: it did not answer; `rate-limited`, `disabled`: the
  *   service said so (rooms are off, or too many made or looked up from this address);
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
- * - `password`: a self-hosted server wants its password, or has a new one (give it, then call again);
  * - `gone`: the room vanished or no longer honours the host token; `replaced`: another device took over as host;
  * - `closed-ended` / `closed-idle` / `closed-disabled`: the room closed itself (all games over, idle for 12 hours,
  *   switched off); `closed-host`: the host closed it.
@@ -81,7 +80,6 @@ export type RoomProblem =
   | "disabled"
   | "not-found"
   | "full"
-  | "password"
   | "gone"
   | "replaced"
   | "closed-ended"
@@ -505,6 +503,11 @@ export interface RoomState {
   readonly server?: string | null;
   readonly role: RoomRole;
   readonly connection: RoomConnection;
+  /**
+   * The server (`server`) wants its password, or has a new one. Nothing of the room is lost: it goes on connecting by
+   * itself once the player has entered it (`scenes/room-password.ts` asks).
+   */
+  readonly locked: boolean;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */
@@ -590,6 +593,7 @@ export interface RoomState {
 export const NO_ROOM: RoomState = {
   role: "none",
   connection: "idle",
+  locked: false,
   problem: null,
   roomId: null,
   code: null,

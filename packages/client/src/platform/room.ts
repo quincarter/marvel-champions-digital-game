@@ -8,7 +8,7 @@
  */
 import { forgetRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
-import { holdRoomAddress, syncRoomAddress } from "./room-address.js";
+import { syncRoomAddress } from "./room-address.js";
 import { syncGameAddress } from "./game-address.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
 import type { CampaignStamp, HostActivityStep, LobbyMod, VillainCursorState } from "@mc/sync-worker/room-protocol";
@@ -959,16 +959,12 @@ export function declineHost(slot: string, gen: number, why?: string): void {
   postRoomCommand({ kind: "room-host-decline", slot, gen, ...(why === undefined ? {} : { why }) });
 }
 
-/**
- * Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats.
- * `comingBack`: only until the player has typed its server's password, so the address keeps the room for a reload.
- */
-export function leaveRoom(options: { readonly closeRoom?: boolean; readonly comingBack?: boolean } = {}): void {
+/** Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats. */
+export function leaveRoom(options: { readonly closeRoom?: boolean } = {}): void {
   lastActivity = null;
   entry++;
   continuing = null;
   if (state.role === "none") return;
-  if (options.comingBack) holdRoomAddress(state.code);
   postRoomCommand({ kind: "room-leave", ...(options.closeRoom ? { closeRoom: true } : {}) });
   // A real leave, not the session swap's blip: a game that changed hands is not carried across it (`trackRoomState`).
   playTracker = null;

@@ -166,6 +166,12 @@ the new one, also players who are in a room at the time; their rooms and seats w
 passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
 already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
 
+**When all players count as one address.** Some Docker setups hide where a connection came from: Docker Desktop on
+Windows and macOS, rootless Docker, and Docker's own port proxy (which it uses for `localhost`, for example). The server
+then sees Docker's address for everyone, so ten wrong passwords make everybody wait who still has to enter it, and the
+room limits are shared: raise them as for a game night. `TRUST_PROXY` alone does not help, as nothing in between passes
+the address on. Docker Engine on Linux shows the real addresses, and so does a reverse proxy that sees them itself.
+
 ## See who is on it
 
 Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,

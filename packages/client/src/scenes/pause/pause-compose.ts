@@ -51,6 +51,8 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
       span: 2,
       ...(c.cancelGlyph ? { glyph: c.cancelGlyph } : {}),
     },
+    // What a player who cancelled the question is looking for: first, so that no menu length hides it.
+    ...(c.passwordLabel ? [onInk("server-password", c.passwordLabel)] : []),
     onInk("full-game-log", t("pause.fullGameLog"), 2, { selected: c.logExpanded }),
     ...(c.roomHost ? [onInk("room", t("pause.room"), 2, { selected: c.roomOpen })] : []),
     onInk("rules-reference", t("pause.rulesReference")),
@@ -78,6 +80,9 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
 function phoneFooter(c: PauseContext): PauseMenuItem[] {
   return [
     { id: "resume", label: t("pause.resume"), kind: "primary", span: 2 },
+    ...(c.passwordLabel
+      ? [{ id: "server-password" as const, label: c.passwordLabel, kind: "onInk" as const, span: 2 as const }]
+      : []),
     ...(c.roomHost
       ? [
           {
@@ -333,7 +338,7 @@ export function composePause(c: PauseContext): ComposedPause {
 
   const searchResultIds = results ? { searchResultIds: results.stops } : {};
   const roomStops = c.roomOpen && c.roomHost ? { roomStops: pauseRoomStops(c.roomHost) } : {};
-  const roomButton = { roomButton: c.roomHost !== null };
+  const roomButton = { roomButton: c.roomHost !== null, serverPassword: c.passwordLabel !== null };
   const order = phone
     ? pauseFocusOrder({
         ...searchResultIds,

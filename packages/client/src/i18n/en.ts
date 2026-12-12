@@ -1106,6 +1106,8 @@ export const en = {
   "online.roomServerNeedsPassword": "Type the server's password first.",
   "online.roomServerJoinLocked":
     "This server needs its password. Whoever runs the server has it. You only enter it once on this device.",
+  "online.roomServerGameLocked":
+    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later from the pause menu.",
   "online.roomServerEntry.wrong": "That is not the password. Ask whoever runs the server.",
   "online.roomServerEntry.rate-limited":
     "Too many wrong passwords from this connection. Wait 15 minutes and try again.",
@@ -1220,7 +1222,7 @@ export const en = {
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",
   "room.problem.full": "That room is full.",
-  "room.problem.password": "This server needs its password.",
+  "room.locked": "This server needs its password.",
   "room.problem.gone": "The room is gone.",
   "room.problem.replaced": "Another device of yours took over as host.",
   "room.problem.closedEnded": "The game is over and the room has closed.",
@@ -1327,7 +1329,6 @@ export const en = {
   "room.watch.yourHeroes": "Your heroes: {names}",
   "room.opening": "The host started the game. Opening it…",
   "room.enterPassword": "Enter the password",
-  "room.lockedInGame": "The other players don't see your moves until you enter it. Cancel to play on without them.",
   "room.backToTitle": "Back to the title",
   "online.back": "TITLE",
   "online.playingAs": "Playing as {name}",

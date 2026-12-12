@@ -25,6 +25,7 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   watchLinkLabel: null,
   showHandLabel: null,
   seatMoveLabel: null,
+  passwordLabel: null,
   roomHost: null,
   roomOpen: false,
   quickRows: [
@@ -77,6 +78,21 @@ describe("composePause with Move to another device (#886)", () => {
     expect(item?.label).toBe("Move to another device");
     expect(on.order).toContain("seat-move");
   });
+});
+
+describe("composePause while a room server waits for its password (#1457)", () => {
+  it.each(["wide", "phone"] as const)(
+    "offers it right after Resume (%s), also to the keyboard, until it is in",
+    (mode) => {
+      const on = composePause(context({ mode, passwordLabel: "Enter the password" }));
+      const at = on.model.menu.findIndex((item) => item.id === "resume");
+      expect(on.model.menu[at + 1]).toMatchObject({ id: "server-password", label: "Enter the password" });
+      expect(on.order[on.order.indexOf("resume") + 1]).toBe("server-password");
+      const off = composePause(context({ mode }));
+      expect(off.model.menu.map((item) => item.id)).not.toContain("server-password");
+      expect(off.order).not.toContain("server-password");
+    },
+  );
 });
 
 describe("composePause", () => {

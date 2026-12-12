@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { serverPassword } from "../../room-server/src/access.js";
 import { createRoomServer, type RoomServer } from "../../room-server/src/server.js";
-import { clickText, waitFor } from "./helpers.js";
-import { installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
+import { activeScenes, clickText, waitFor } from "./helpers.js";
+import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 
 /**
  * A self-hosted server gets a new password in the middle of a game (#1457). The server is the real one
- * (`packages/room-server`), stopped and started again on the same data, as `docker compose up -d` does. The host is asked
- * over its board and can play on; the guest, who has no game without the room, goes to type it. Both come back to the
- * same room and the same game, the host after a reload with the question still open.
+ * (`packages/room-server`), stopped and started again on the same data, as `docker compose up -d` does. Both are
+ * asked over the board: the guest types it there and then; the host cancels, asks for it again from Pause, and reloads with
+ * the question still open. Both are in the same room and the same game after it.
  */
 
 const FIRST = "friday night";
@@ -134,27 +134,36 @@ test("a new password in the middle of a game is asked for, and both players come
     await waitForLine(guest, /^Mara's turn/, "the guest seeing it");
     for (const page of [host, guest]) await dropDevJump(page);
 
+    await guest.evaluate(() => void ((globalThis as { __never?: boolean }).__never = true));
+
     await server.restart(SECOND);
 
-    // The guest is taken to Play online and asked there; the room stays in the address meanwhile.
-    await waitForScene(guest, "Online", 60_000);
-    await expect(dialog(guest).locator('[data-stop="password"] input')).toBeVisible({ timeout: 30_000 });
-    expect(await roomParam(guest)).toBe(code);
+    // Both are asked over the board they are at; the room stays in the address.
+    for (const page of [host, guest]) {
+      await expect(dialog(page).locator('[data-stop="password"] input')).toBeVisible({ timeout: 60_000 });
+      expect(await activeScenes(page)).toContain("Board");
+      expect(await roomParam(page)).toBe(code);
+    }
 
-    // The host is asked over the board. Cancel would play on; a reload in between still knows the room and its host.
-    await host.locator("mc-confirm-prompt").getByText("Enter the password").click({ timeout: 60_000 });
-    await waitForScene(host, "Online", 30_000);
-    await expect(dialog(host).locator('[data-stop="password"] input')).toBeVisible({ timeout: 30_000 });
-    expect(await roomParam(host)).toBe(code);
+    // The guest types it there and is back in the game it never left.
+    await typePassword(guest, SECOND);
+
+    // The host looks at the board first: Pause asks again, and a reload still knows the room and its host.
+    await dialog(host).locator('[data-stop="cancel"]').click();
+    await expect(dialog(host)).toHaveCount(0);
+    await host.keyboard.press("Escape");
+    await waitForScene(host, "PauseOverlay", 10_000);
+    await clickStop(host, "server-password", "PauseOverlay");
+    await expect(dialog(host).locator('[data-stop="password"] input')).toBeVisible();
     await host.reload();
     await typePassword(host, SECOND);
     await waitForScene(host, "Board", 90_000);
     await waitForLine(host, /^Your turn/, "the host back at its turn");
 
-    await typePassword(guest, SECOND);
-    await waitForScene(guest, "Board", 90_000);
+    expect(await activeScenes(guest)).toContain("Board");
     await clickText(host, "End turn", { sceneKey: "Board" });
     await waitForLine(guest, /^Your turn/, "the guest's turn, after the host's move");
+    expect(await guest.evaluate(() => (globalThis as { __never?: boolean }).__never), "never reloaded").toBe(true);
   } finally {
     await guest.context().close();
     await host.context().close();

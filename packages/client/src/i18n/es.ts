@@ -1127,6 +1127,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerNeedsPassword": "Escribe primero la contraseña del servidor.",
   "online.roomServerJoinLocked":
     "Este servidor necesita su contraseña. La tiene quien gestiona el servidor. Solo tienes que escribirla una vez en este dispositivo.",
+  "online.roomServerGameLocked":
+    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego desde el menú de pausa.",
   "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",
   "online.roomServerEntry.rate-limited":
     "Demasiadas contraseñas incorrectas desde esta conexión. Espera 15 minutos y vuelve a intentarlo.",
@@ -1245,7 +1247,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.disabled": "Las salas están desactivadas ahora mismo.",
   "room.problem.notFound": "Ninguna sala abierta tiene ese código. Revísalo o pide uno nuevo al anfitrión.",
   "room.problem.full": "Esa sala está llena.",
-  "room.problem.password": "Este servidor necesita su contraseña.",
+  "room.locked": "Este servidor necesita su contraseña.",
   "room.problem.gone": "La sala ya no existe.",
   "room.problem.replaced": "Otro de tus dispositivos ha tomado el control como anfitrión.",
   "room.problem.closedEnded": "La partida terminó y la sala se cerró.",
@@ -1352,7 +1354,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.watch.yourHeroes": "Tus héroes: {names}",
   "room.opening": "El anfitrión empezó la partida. Abriéndola…",
   "room.enterPassword": "Escribir la contraseña",
-  "room.lockedInGame": "Los demás jugadores no verán tus jugadas hasta que la escribas. Cancela para seguir sin ellos.",
   "room.backToTitle": "Volver al título",
   "online.back": "TÍTULO",
   "online.playingAs": "Jugando como {name}",

@@ -296,6 +296,18 @@ describe("the room server under hostile or broken clients", () => {
     expect(limiterNames(server)).toEqual(["ip:9.9.9.9"]);
   });
 
+  it("counts a connection once, however its proxy writes the address", async () => {
+    const { base, server } = await start(":memory:", "Proxied", true);
+    for (const from of ["[2001:db8:1:2::1]:50001", "2001:db8:1:2:ffff::9", "9.9.9.9:443", "::ffff:9.9.9.9"]) {
+      await call(`${base}/room`, {
+        method: "POST",
+        headers: { Origin: ORIGIN, "X-Forwarded-For": from },
+        body: "{}",
+      });
+    }
+    expect(limiterNames(server)).toEqual([`ip:${clientKey("2001:db8:1:2::1")}`, "ip:9.9.9.9"]);
+  });
+
   it("answers 413 to a body over the limit", async () => {
     const { base } = await start();
     const res = await call(`${base}/room`, {

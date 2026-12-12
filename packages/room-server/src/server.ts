@@ -32,7 +32,7 @@ import {
 import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, type ServerPassword } from "./access.js";
-import { clientAddressOf } from "./client-address.js";
+import { clientAddressOf, countedAddress } from "./client-address.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -328,6 +328,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
 
   /** The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. */
   const clientIp = (req: IncomingMessage): string => clientAddressOf(req, options.trustProxy);
+  /** The address every limit of this port counts by. */
+  const countedIp = (req: IncomingMessage): string => countedAddress(clientIp(req));
 
   const headersOf = (req: IncomingMessage): Headers => {
     const headers = new Headers();
@@ -337,7 +339,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     }
     // Internal headers the handlers trust: only the server sets them.
     headers.delete("x-now");
-    headers.set("CF-Connecting-IP", clientIp(req));
+    headers.set("CF-Connecting-IP", countedIp(req));
     return headers;
   };
 
@@ -431,7 +433,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         return;
       }
       if (signingIn) {
-        await send(res, forPage(signIn(body, clientIp(req)), origin));
+        await send(res, forPage(signIn(body, countedIp(req)), origin));
         return;
       }
       const request = new Request(url, {
@@ -614,7 +616,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       }
 
       if (url.pathname === "/rooms/live/ws" && req.method === "GET") {
-        const ip = clientIp(req);
+        const ip = countedIp(req);
         await upgradeInto(
           directory,
           "live",

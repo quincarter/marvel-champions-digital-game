@@ -44,7 +44,6 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   disabled: "room.problem.disabled",
   "not-found": "room.problem.notFound",
   full: "room.problem.full",
-  password: "room.problem.password",
   gone: "room.problem.gone",
   replaced: "room.problem.replaced",
   "closed-ended": "room.problem.closedEnded",
@@ -66,6 +65,7 @@ export function myPingText(state: RoomState): string | null {
 
 /** The one line about the connection, or null while it is up. */
 export function connectionWords(state: RoomState): Words | null {
+  if (state.locked) return { key: "room.locked" };
   if (state.connection === "connecting") return { key: "room.state.connecting" };
   if (state.connection === "reconnecting") return { key: "room.state.reconnecting" };
   if (state.connection === "ended") return { key: PROBLEM_KEYS[state.problem ?? "unavailable"] };

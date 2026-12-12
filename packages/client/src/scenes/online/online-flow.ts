@@ -11,6 +11,7 @@ import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js
 import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
+import { onPasswordDeclined } from "../../platform/room-password.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { parseJoinTarget } from "../../live/room-socket.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
@@ -49,12 +50,11 @@ export class OnlineFlow {
   readonly #d: OnlineFlowDeps;
   readonly #hostGame: HostGameResume;
   #off: (() => void) | null = null;
+  #offDeclined: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
   /** The room being joined came with its server (a Live now row, or an official link): no other server has it. */
   #fromRow = false;
-  /** What opened the room being waited for, to do again once the server has its password. */
-  #again: (() => void) | null = null;
   /** What is being joined, as it was asked for: with the claim code that moves a seat (#886), which the store leaves out. */
   #target: string | null = null;
 
@@ -78,6 +78,8 @@ export class OnlineFlow {
   stop(): void {
     this.#off?.();
     this.#off = null;
+    this.#offDeclined?.();
+    this.#offDeclined = null;
     this.#hostGame.stop();
   }
 
@@ -170,9 +172,8 @@ export class OnlineFlow {
       ...(join ? { join } : {}),
       onDone: () => {
         if (!this.#alive()) return;
-        if (roomServerSetting() !== before || store.locked || join?.locked) {
-          // What was said about the last code was the other server's answer, or that this one wants its password.
-          store.locked = false;
+        if (roomServerSetting() !== before) {
+          // What was said about the last code was the other server's answer.
           this.#say(null);
           this.#d.serverChanged();
         }
@@ -284,7 +285,6 @@ export class OnlineFlow {
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
       store.busy = "host";
-      this.#again = () => this.host(runId);
       this.#say(null);
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = this.#target = null;
@@ -316,7 +316,6 @@ export class OnlineFlow {
       // tab changed the setting since. The same code can be another room elsewhere.
       store.joiningServer = roomAddressServer(code);
       this.#fromRow = false;
-      this.#again = () => this.#startRejoin(code);
       store.busy = "join";
       this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
@@ -376,11 +375,8 @@ export class OnlineFlow {
       this.#target = target;
       store.joiningServer = on;
       this.#fromRow = on !== undefined;
-      this.#again = () => this.startJoin(target, server, on, options);
       store.busy = "join";
       this.#say(null);
-      // A room this device hosted until the server wanted its password: it goes back as host, to its game if one runs.
-      this.#hostGame.listen();
       void (options.continueSeat ? joinRoom(target, undefined, on, options) : joinRoom(target, undefined, on));
       this.#watchFor();
       store.changed();
@@ -393,6 +389,8 @@ export class OnlineFlow {
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
       if (!this.#alive() || !store.busy) return;
+      // The password is asked for over this screen: the "Rejoining" sheet makes way for it.
+      if (state.locked) this.#d.host.stopOwn(SCENES.rejoin);
       if (this.#hostGame.pending && state.connection !== "connected") this.#hostGame.settle();
       if (state.connection === "connected") {
         // A host's game is being resumed: whether it is the board, the lobby or nothing waits on the room's confirmation.
@@ -410,7 +408,6 @@ export class OnlineFlow {
         this.#stopWaiting();
         if (store.joining && roomIsOver(state.problem))
           forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
-        const locked = state.problem === "password";
         this.#say(
           wordsText(problemWords(state.problem ?? "unavailable")),
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
@@ -419,15 +416,20 @@ export class OnlineFlow {
             ? this.#target
             : null,
         );
-        const again = this.#again;
         store.busy = null;
-        leaveRoom(locked ? { comingBack: true } : {});
+        leaveRoom();
         store.changed();
-        // Asked here for the server the room is on, which after a reload may not be the one in use any more; then what the
-        // player was doing goes on.
-        const address = state.server || (store.joining && store.joiningServer) || roomServerSetting();
-        if (locked && address) this.#askServer({ address, locked }, again ?? undefined);
       }
+    });
+    // Without its server's password there is no room to wait for (`scenes/room-password.ts` asks).
+    this.#offDeclined = onPasswordDeclined(({ who }) => {
+      if (who !== "room" || !this.#alive() || !store.busy) return;
+      this.#hostGame.abandon();
+      this.#stopWaiting();
+      this.#say(t("room.locked"));
+      store.busy = null;
+      leaveRoom();
+      store.changed();
     });
   }
 
@@ -454,6 +456,8 @@ export class OnlineFlow {
   #stopWaiting(): void {
     this.#off?.();
     this.#off = null;
+    this.#offDeclined?.();
+    this.#offDeclined = null;
     // Only the sheet this flow's host put up (`#startRejoin`): harmless when it is not up, and never another visit's.
     this.#d.host.stopOwn(SCENES.rejoin);
   }

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { FakeRoomAccess } from "./fake-room-access.js";
+import { noRoomAccess } from "./room-access.js";
 import {
   MAX_FAILED_ATTEMPTS,
   RECONNECT_CAP_MS,
@@ -216,45 +218,63 @@ describe("createRoom", () => {
     (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
 
   it("answers the room", async () => {
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(201, room) })).toEqual({ ok: true, room });
+    expect(await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(201, room) })).toEqual({
+      ok: true,
+      room,
+    });
   });
   it("maps failures", async () => {
-    expect(await createRoom({ baseUrl: null, fetch: respond(201, room) })).toEqual({
+    expect(await createRoom({ access: noRoomAccess, baseUrl: null, fetch: respond(201, room) })).toEqual({
       ok: false,
       failure: "unavailable",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(429, { reason: "rate-limited" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(429, { reason: "rate-limited" }) }),
+    ).toEqual({
       ok: false,
       failure: "rate-limited",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(503, { reason: "disabled" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(503, { reason: "disabled" }) }),
+    ).toEqual({
       ok: false,
       failure: "disabled",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(201, { ...room, roomId: "x" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(201, { ...room, roomId: "x" }) }),
+    ).toEqual({
       ok: false,
       failure: "unavailable",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(404, { reason: "not-found" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(404, { reason: "not-found" }) }),
+    ).toEqual({
       ok: false,
       failure: "rejected",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(403, { reason: "origin" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(403, { reason: "origin" }) }),
+    ).toEqual({
       ok: false,
       failure: "rejected",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(408, {}) })).toEqual({
+    expect(await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(408, {}) })).toEqual({
       ok: false,
       failure: "unavailable",
     });
-    expect(await createRoom({ baseUrl: "https://s", fetch: respond(500, { reason: "server" }) })).toEqual({
+    expect(
+      await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: respond(500, { reason: "server" }) }),
+    ).toEqual({
       ok: false,
       failure: "unavailable",
     });
     const boom = (async () => {
       throw new Error("offline");
     }) as typeof fetch;
-    expect(await createRoom({ baseUrl: "https://s", fetch: boom })).toEqual({ ok: false, failure: "unavailable" });
+    expect(await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: boom })).toEqual({
+      ok: false,
+      failure: "unavailable",
+    });
   });
 });
 
@@ -372,23 +392,24 @@ describe("host hand-over messages (#884)", () => {
 
 describe("a server with a password", () => {
   const TOKEN = "T".repeat(43);
-  const lookup = (token: string | null) =>
-    vi.fn((server: string) => (server.includes("mine") ? Promise.resolve(token) : null));
+  const MINE = "https://mine.example";
+  const given = (token: string | null): FakeRoomAccess => new FakeRoomAccess(new Map(token ? [[MINE, token]] : []));
   const open = (baseUrl: string, token: string | null) => {
     FakeSocket.all = [];
     const heard: string[] = [];
+    const access = given(token);
     const setTimer = vi.fn();
     const socket = new RoomSocket({
       baseUrl,
       roomId: "r1",
-      deps: { WebSocket: FakeSocket, setTimer, clearTimer: () => undefined, random: () => 0.5, access: lookup(token) },
+      deps: { WebSocket: FakeSocket, setTimer, clearTimer: () => undefined, random: () => 0.5, access },
       onConnection: () => undefined,
       onMessage: () => undefined,
       onGone: () => heard.push("gone"),
-      onLocked: () => heard.push("locked"),
+      onLocked: (locked) => heard.push(locked ? "locked" : "again"),
     });
     socket.connect();
-    return { socket, heard, setTimer };
+    return { socket, heard, setTimer, access };
   };
 
   it("brings the token as a subprotocol, never in the address, and looks nothing up for the official server", async () => {
@@ -401,18 +422,40 @@ describe("a server with a password", () => {
     expect(FakeSocket.all[0]!.protocols).toBeUndefined();
   });
 
-  it("stops and says so when the server turns the token away, and opens nothing once closed", async () => {
-    const { heard, setTimer } = open("https://mine.example", null);
+  it("waits for the password without asking the server again, then comes back with the new token", async () => {
+    const { heard, setTimer, access } = open(MINE, "old");
     await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(1));
     FakeSocket.all[0]!.open();
     FakeSocket.all[0]!.closeWithCode(4401);
     expect(heard).toEqual(["locked"]);
-    expect(setTimer, "no reconnect").not.toHaveBeenCalled();
-    const late = open("https://mine.example", TOKEN);
-    late.socket.connect();
-    late.socket.close();
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(setTimer, "no retry that is sure to be refused").not.toHaveBeenCalled();
+    access.enter(MINE, TOKEN);
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+    expect(FakeSocket.all[1]!.protocols).toEqual(["mc-room", `mc-access.${TOKEN}`]);
+    FakeSocket.all[1]!.open();
+    FakeSocket.all[1]!.closeWithCode(4401);
+    expect(heard, "refused again: asked again").toEqual(["locked", "again", "locked"]);
+  });
+
+  it("never gives a room up as gone for being refused, and stops waiting once closed", async () => {
+    const { socket, heard, access } = open(MINE, null);
+    for (let tries = 1; tries <= MAX_FAILED_ATTEMPTS + 1; tries++) {
+      await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(tries));
+      FakeSocket.all.at(-1)!.closeWithCode(4401);
+      access.enter(MINE, `token ${tries}`);
+    }
+    expect(heard).not.toContain("gone");
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(MAX_FAILED_ATTEMPTS + 2));
+    FakeSocket.all.at(-1)!.closeWithCode(4401);
+    expect(access.waiting).toBe(1);
+    socket.close();
+    expect(access.waiting).toBe(0);
+  });
+
+  it("opens nothing when it is closed while its token is being looked up", async () => {
+    const { socket } = open(MINE, TOKEN);
+    socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(FakeSocket.all).toHaveLength(0);
   });
 
@@ -420,9 +463,9 @@ describe("a server with a password", () => {
     const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) =>
       Response.json({ reason: "password" }, { status: 401 }),
     );
-    const deps = { baseUrl: "https://mine.example", fetch, access: lookup(TOKEN) };
-    expect(await createRoom(deps)).toEqual({ ok: false, failure: "password" });
-    expect(await resolveRoomCode(deps, "ABC234")).toEqual({ ok: false, failure: "password" });
+    const deps = { baseUrl: "https://mine.example", fetch, access: given(TOKEN) };
+    expect(await createRoom(deps)).toEqual({ ok: false, failure: "password", refused: TOKEN });
+    expect(await resolveRoomCode(deps, "ABC234")).toEqual({ ok: false, failure: "password", refused: TOKEN });
     for (const [, init] of fetch.mock.calls) {
       expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
     }

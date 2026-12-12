@@ -38,12 +38,13 @@ import {
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
-import { clientAddressOf } from "../client-address.js";
+import { clientAddressOf, countedAddress } from "../client-address.js";
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
-import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
-import { SignInLimiter } from "./sign-in-limiter.js";
+import { hashPassword, MAX_PASSWORD_LENGTH, passwordProblem, verifyPassword } from "./passwords.js";
+import { oneTimePassword } from "../one-time-password.js";
+import { SignInLimiter } from "../sign-in-limiter.js";
 import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
 
 /** A browser keeps one cookie of a name per host, whatever the port, so the name says which server it is for. */
@@ -200,7 +201,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     stored: string | null,
   ): Promise<boolean> => {
     const device = stored === null ? null : deviceOf(req, { name, stored });
-    const whose = device ? `device ${device}` : clientAddressOf(req, options.trustProxy);
+    const whose = device ? `device ${device}` : countedAddress(clientAddressOf(req, options.trustProxy));
     const wait = limiter.take(whose, now());
     if (wait > 0) throw new Refused(429, "too-many-tries", { "Retry-After": String(Math.ceil(wait / 1000)) });
     let wrong = false;

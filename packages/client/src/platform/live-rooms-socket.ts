@@ -20,7 +20,7 @@ import {
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
-import { accessArgs, deviceRoomAccess, type RoomAccessLookup } from "../live/room-access.js";
+import { accessArgs, deviceRoomAccess, type RoomAccess } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 import { fetchLiveRooms, liveRoomsPollDeps, pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 
@@ -48,7 +48,7 @@ export interface LiveRoomsSocketDeps {
   /** Opens a socket, or null when WebSocket is unavailable or throws. */
   readonly openSocket: (url: string, access: string | null) => LiveSocketLike | null;
   /** This device's token for a self-hosted server; absent: none is ever sent. */
-  readonly access?: RoomAccessLookup;
+  readonly access?: Pick<RoomAccess, "token">;
   readonly hidden: () => boolean;
   readonly online: () => boolean;
   readonly now: () => number;
@@ -194,7 +194,7 @@ export function watchLiveRooms(
     const base = deps.baseUrl();
     if (!base) return;
     if (!deps.online()) return failed(false);
-    const lookup = deps.access?.(base) ?? null;
+    const lookup = deps.access?.token(base) ?? null;
     if (!lookup) return open(base, null);
     lookingUp = true;
     void lookup.then((access) => {

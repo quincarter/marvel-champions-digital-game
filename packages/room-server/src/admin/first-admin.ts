@@ -4,7 +4,8 @@
  * looks: the server's log. `reset-admin` does the same for a lost password, from the command line.
  */
 
-import { hashPassword, oneTimePassword } from "./passwords.js";
+import { oneTimePassword } from "../one-time-password.js";
+import { hashPassword } from "./passwords.js";
 import type { AdminStore } from "./store.js";
 
 export const FIRST_ADMIN = "admin";

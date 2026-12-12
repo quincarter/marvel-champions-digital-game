@@ -39,6 +39,7 @@ import { SCENES } from "./keys.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { t } from "../i18n/translate.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
+import { onPasswordWait } from "../platform/room-password.js";
 import { pauseWatchLinkOf, watchLinkLabelOf } from "../view/live-watch-ui.js";
 import { SettingsSearchClient } from "../view/settings-search-client.js";
 import { PauseSearchSession } from "../view/pause-search.js";
@@ -56,6 +57,7 @@ import {
   roomConnectionOf,
   seatGame,
   seatMoveKey,
+  passwordLabelOf,
   seatMoveLabelOf,
   showHandKey,
   showHandLabelOf,
@@ -78,6 +80,7 @@ const COVERING_SCENES = [
   SCENES.inspect,
   // Move to another device (#886): the claim code sheet over Pause.
   SCENES.seatMove,
+  SCENES.roomServer,
 ];
 
 export class PauseOverlay extends Phaser.Scene {
@@ -135,6 +138,9 @@ export class PauseOverlay extends Phaser.Scene {
       handKey = key;
       if (this.sys.isActive()) this.#draw();
     });
+    const passwordOff = onPasswordWait(() => {
+      if (this.sys.isActive()) this.#draw();
+    });
     this.#searchClient = new SettingsSearchClient();
     this.#search = new PauseSearchSession(
       this.#searchClient,
@@ -177,6 +183,7 @@ export class PauseOverlay extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#render.close();
       liveOff();
+      passwordOff();
       roomOff();
       storeOff();
       guideOff();
@@ -300,6 +307,7 @@ export class PauseOverlay extends Phaser.Scene {
       watchLinkLabel: pauseWatchLinkOf(liveStatus()) !== null ? watchLinkLabelOf(actions.linkCopied, false) : null,
       showHandLabel: showHandLabelOf(true),
       seatMoveLabel: seatMoveLabelOf(),
+      passwordLabel: passwordLabelOf(),
       roomHost,
       roomOpen: actions.roomOpen,
       quickRows: quickRowsOf(actions.quick),

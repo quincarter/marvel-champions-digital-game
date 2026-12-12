@@ -38,7 +38,7 @@ describe("room server dialog state", () => {
   });
 
   it("leaves the server in use alone when only a room's own server wanted its password", () => {
-    const locked = { address: "https://a.b", locked: true };
+    const locked = { address: "https://a.b", locked: "room" };
     expect(roomServerSaveSwitches("https://a.b", locked)).toBe(false);
     expect(roomServerSaveSwitches("https://c.d", locked), "another one typed").toBe(true);
     expect(roomServerSaveSwitches("https://a.b", { address: "https://a.b" }), "a join link").toBe(true);

@@ -1,6 +1,14 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
-import { deviceRoomAccess, keepRoomAccess, roomAccessHolds, signInToRoomServer } from "./room-access.js";
+import {
+  announceRoomAccess,
+  deviceRoomAccess,
+  keepRoomAccess,
+  onceEntered,
+  roomAccessHolds,
+  signInToRoomServer,
+} from "./room-access.js";
+import { FakeRoomAccess } from "./fake-room-access.js";
 
 vi.mock("../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://official.example" }));
 
@@ -35,16 +43,16 @@ describe("getting into a self-hosted room server", () => {
 
   it("keeps each server's token apart, and never looks one up for the official server", async () => {
     await keepRoomAccess(MINE, TOKEN);
-    expect(await deviceRoomAccess(MINE)).toBe(TOKEN);
-    expect(await deviceRoomAccess("https://other.example")).toBeNull();
-    expect(deviceRoomAccess("https://official.example")).toBeNull();
+    expect(await deviceRoomAccess.token(MINE)).toBe(TOKEN);
+    expect(await deviceRoomAccess.token("https://other.example")).toBeNull();
+    expect(deviceRoomAccess.token("https://official.example")).toBeNull();
   });
 
   it("opens its storage again after the browser closed it", async () => {
     const opening = vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(() => {
       throw new DOMException("closed", "InvalidStateError");
     });
-    expect(await deviceRoomAccess(MINE)).toBe(TOKEN);
+    expect(await deviceRoomAccess.token(MINE)).toBe(TOKEN);
     expect(opening).toHaveBeenCalledTimes(2);
     opening.mockRestore();
   });
@@ -60,5 +68,39 @@ describe("getting into a self-hosted room server", () => {
     const never = answer(200);
     expect(await roomAccessHolds("https://other.example", never)).toBe(false);
     expect(never).not.toHaveBeenCalled();
+  });
+
+  it("tells whatever waits for a server's password that it was entered, and only for that server", async () => {
+    const mine = vi.fn();
+    const other = vi.fn();
+    const offs = [deviceRoomAccess.onEntered(MINE, mine), deviceRoomAccess.onEntered("https://other.example", other)];
+    await keepRoomAccess(MINE, TOKEN);
+    await vi.waitFor(() => expect(mine).toHaveBeenCalledOnce());
+    expect(other).not.toHaveBeenCalled();
+    offs.forEach((off) => off());
+    const later = vi.fn();
+    const off = deviceRoomAccess.onEntered(MINE, later);
+    announceRoomAccess(MINE);
+    await vi.waitFor(() => expect(later).toHaveBeenCalledOnce());
+    expect(mine, "no longer listening").toHaveBeenCalledOnce();
+    off();
+  });
+
+  it("goes on once, and at once when another tab kept a newer token before the wait began", async () => {
+    const access = new FakeRoomAccess(new Map([[MINE, "new"]]));
+    const then = vi.fn();
+    onceEntered(access, MINE, "old", then);
+    await vi.waitFor(() => expect(then).toHaveBeenCalledOnce());
+    access.enter(MINE);
+    expect(then).toHaveBeenCalledOnce();
+
+    const refused = vi.fn();
+    const stop = onceEntered(access, MINE, "T".repeat(43), refused);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(refused, "the token it has is the one that was refused").not.toHaveBeenCalled();
+    stop();
+    access.enter(MINE, "newer");
+    expect(refused, "given up").not.toHaveBeenCalled();
+    expect(access.waiting).toBe(0);
   });
 });

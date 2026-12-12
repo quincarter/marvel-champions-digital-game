@@ -5,7 +5,7 @@
  * network work off the main thread) and an answer is validated entry by entry, at most `LIVE_LIST_MAX` of them.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
-import { accessHeaders, deviceRoomAccess } from "../live/room-access.js";
+import { deviceRoomAccess, roomServerFetch } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 
 /** The screen asks again this often while it is open. */
@@ -38,9 +38,9 @@ export async function fetchLiveRooms(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const lookup = deviceRoomAccess(baseUrl);
-    const entry = lookup ? { headers: accessHeaders(await lookup) } : {};
-    const response = await fetchFn(`${baseUrl}/rooms/live`, { signal: controller.signal, ...entry });
+    const { response } = await roomServerFetch({ fetch: fetchFn, access: deviceRoomAccess }, baseUrl, "/rooms/live", {
+      signal: controller.signal,
+    });
     onLocked?.(response.status === 401);
     if (!response.ok) return [];
     return liveRoomsFromBody(await response.json());

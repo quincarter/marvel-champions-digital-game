@@ -62,12 +62,20 @@ describe("the server's password", () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  it("refuses a short one and a damaged file instead of starting without a password", () => {
+  it("refuses a short one instead of starting without a password", () => {
     expect(() => serverPassword(file, "short")).toThrow("8 to 128");
-    for (const damaged of ['{"key":""}', '{"key":"ab']) {
-      writeFileSync(file, damaged);
-      expect(() => serverPassword(file, "friday night")).toThrow("damaged");
-    }
+  });
+
+  it.each(['{"key":""}', '{"key":"ab', ""])("a damaged file (%j) stops only a server that needs it", (damaged) => {
+    const old = tokenOf(serverPassword(file, "friday night"));
+    writeFileSync(file, damaged);
+    expect(() => serverPassword(file, undefined), "the password it made is lost, and its owner must know").toThrow(
+      "damaged",
+    );
+    const own = serverPassword(file, "friday night");
+    expect(new RoomAccess(own).admits(old)).toBe(false);
+    expect(serverPassword(file, "friday night"), "repaired: the next start keeps everyone in").toEqual(own);
+    expect(serverPassword(file, undefined).password).toMatch(/^[2-9A-Z]{5}(-[2-9A-Z]{5}){3}$/);
   });
 
   it("another server's token is no use, and neither is none", () => {

@@ -92,7 +92,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
   const rows = liveRowsOf(recent.filter(notTheSeat), live.filter(notTheSeat)).map((row) => liveRowModel(row, busy));
   // With nothing listed, Live now says it in its own place.
-  const locked = input.locked && rows.length > 0 ? `${t("room.problem.password")} ${t("online.liveLockedBody")}` : null;
+  const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;
   return {
     layout: formFactor === "desktop" || formFactor === "tabletLandscape" ? "split" : "stacked",
     phone,
@@ -122,7 +122,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     live: {
       heading: t("online.live").toUpperCase(),
       rows,
-      emptyTitle: t(input.locked ? "room.problem.password" : "online.liveEmpty"),
+      emptyTitle: t(input.locked ? "room.locked" : "online.liveEmpty"),
       emptyBody: t(input.locked ? "online.liveLockedBody" : "online.liveEmptyBody"),
       ping: livePingsText(input.pings ?? []),
       both: canMixLiveServers()

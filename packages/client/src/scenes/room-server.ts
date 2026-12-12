@@ -15,6 +15,8 @@ import { t } from "../i18n/translate.js";
 import { MAX_ROOM_SERVER_LENGTH } from "../live/room-server.js";
 import { MAX_SERVER_PASSWORD_UNITS } from "@mc/sync-worker/room-access-protocol";
 import { checkRoomServerAddress, enterRoomServer, roomServerSetting, setRoomServer } from "../platform/room-server.js";
+import { announceRoomAccess } from "../live/room-access.js";
+import { onPasswordWait, waitsForPassword } from "../platform/room-password.js";
 import { CLIENT_VERSION } from "../version.js";
 import {
   answerRoomServerCheck,
@@ -35,7 +37,7 @@ import {
   type RoomServerDialogState,
 } from "../view/room-server-dialog-model.js";
 import type { RoomServerEventDetail } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
-import { SCENES } from "./keys.js";
+import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export interface RoomServerData {
@@ -44,9 +46,10 @@ export interface RoomServerData {
   readonly onCancel?: () => void;
   /**
    * Asked on the way into a room. `address`: the server the join link named; without one, the code was not found and the
-   * player may know another server. `locked`: it is the room's own server, and it wants its password.
+   * player may know another server. `locked`: that server wants its password, for the room this device is in or for the game
+   * on the board (`scenes/room-password.ts`); the dialog closes by itself once nothing waits for it.
    */
-  readonly join?: { readonly address?: string; readonly locked?: boolean };
+  readonly join?: { readonly address?: string; readonly locked?: "room" | "game" };
 }
 
 /** The height a pop-up button's glyph is drawn for. */
@@ -78,6 +81,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   }
 
   create(): void {
+    const { locked, address } = this.#data?.join ?? {};
     const { element } = this.openOverlay({
       tag: "mc-room-server-dialog",
       glyphs: true,
@@ -85,7 +89,16 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       // A pad that put the caret in the field can take it out again (B, A or Start).
       field: () => this.overlay?.element.field ?? null,
       route: { onCancel: () => this.#cancel(), primary: () => "save" },
+      // It comes up by itself over a game, where nothing under it may be pressed meanwhile.
+      ...(locked ? { silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) } } : {}),
     })!;
+    if (locked && address) {
+      this.scene.bringToTop();
+      const off = onPasswordWait(() => {
+        if (!waitsForPassword(address)) this.#close();
+      });
+      this.events.once("shutdown", off);
+    }
     element.addEventListener("mc-room-server", (event) => {
       // Typing is not a press: it never uses up the frame's one activation.
       if (event.detail.type !== "input" && event.detail.type !== "password" && !this.takePress()) return;
@@ -181,18 +194,21 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       this.#set(refuseRoomServerSave(this.#state));
       return;
     }
-    this.#done = true;
-    const data = this.#data;
-    this.scene.stop();
-    data?.onDone();
+    // Entered in another tab since: what waits for it is told all the same.
+    if (this.#data?.join?.locked) announceRoomAccess(address);
+    if (this.#close()) this.#data?.onDone();
   }
 
   #cancel(): void {
-    if (this.#done) return;
+    if (this.#close()) this.#data?.onCancel?.();
+  }
+
+  /** False when it was closed already. */
+  #close(): boolean {
+    if (this.#done) return false;
     this.#done = true;
-    const data = this.#data;
     this.scene.stop();
-    data?.onCancel?.();
+    return true;
   }
 
   /** Sets the dialog's model and gives the route its stops once it has drawn. */
@@ -210,7 +226,9 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
           !join
             ? "online.roomServerBody"
             : join.locked
-              ? "online.roomServerJoinLocked"
+              ? join.locked === "game"
+                ? "online.roomServerGameLocked"
+                : "online.roomServerJoinLocked"
               : join.address
                 ? "online.roomServerJoinLink"
                 : "online.roomServerJoinAsk",

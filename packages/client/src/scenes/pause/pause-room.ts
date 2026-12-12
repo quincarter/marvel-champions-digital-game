@@ -8,6 +8,7 @@ import { handoverOn, roomChatOn } from "../../view/room-prompts.js";
 import { roomCheatsOf } from "../../view/room-strict.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { canContinueSeat, canMoveSeat, type SeatMoveSheet } from "../../view/seat-move-model.js";
+import { passwordWait } from "../../platform/room-password.js";
 import { connectionWords, myPingText, participantRows, wordsText } from "../../view/room-lobby-model.js";
 import { pingShort } from "../../view/connection-ping.js";
 import type { RoomState } from "../../live/room-state.js";
@@ -60,6 +61,9 @@ export const seatMoveLabelOf = (room: RoomState = roomState()): string | null =>
   const sheet = seatMoveSheetOf(room);
   return sheet === null ? null : t(sheet === "code" ? "seatMove.open" : "seatMove.continue");
 };
+
+/** "Enter the password" while a room server waits for it, else null. */
+export const passwordLabelOf = (): string | null => (passwordWait() ? t("room.enterPassword") : null);
 
 /** What is offered, as a string, so Pause redraws when a seat arrives or leaves. */
 export const seatMoveKey = (): string => String(seatMoveSheetOf());

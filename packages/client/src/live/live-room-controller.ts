@@ -20,6 +20,7 @@ import {
   type CreateRoomResult,
   type RoomSocketDeps,
 } from "./room-socket.js";
+import { noRoomAccess, onceEntered, type RoomAccess } from "./room-access.js";
 import { gidOfGame, LivePublisher, NO_LIVE_STATUS, type LiveStatus } from "./live-publisher.js";
 import {
   FIRST_TABLE,
@@ -184,6 +185,8 @@ interface Live {
   touchedAt: number;
   createAttempts: number;
   retry: unknown;
+  /** Its server wants the password before it makes the room; calling it stops waiting for that. */
+  stopWaiting: (() => void) | null;
   /** Set when this game will not be streamed any more. */
   failed: boolean;
 }
@@ -209,6 +212,7 @@ function campaignKeyOf(state: RoomState): string {
 export class LiveRoomController {
   #deps: LiveRoomControllerDeps;
   readonly #timers: RoomSocketDeps;
+  readonly #access: RoomAccess;
   #enabled = false;
   #pending: GameMessage | null = null;
   #live: Live | null = null;
@@ -290,6 +294,7 @@ export class LiveRoomController {
       : null;
     this.#deps = this.#scopedStore ? { ...deps, store: this.#scopedStore } : deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
+    this.#access = this.#timers.access ?? noRoomAccess;
     // Never waited for long: without it the player's other devices only need a claim code to take the seat over.
     this.#seatMasterReady = deps.room?.seatMasterComing
       ? new Promise((resolve) => {
@@ -437,12 +442,13 @@ export class LiveRoomController {
         return;
       case "room-join": {
         this.#lastName = message.name.trim();
-        const server = this.#serverOf(message.syncUrl);
-        const target = parseJoinTarget(message.target);
-        // Only a self-hosted server has a password, so only there can this device be the room's locked-out host.
-        if (target && "code" in target && server !== this.#official)
-          void this.#joinByCode(message, target.code, server);
-        else this.#joinAsGuest(message, server);
+        const session = this.#newSession("guest", message.name, this.#serverOf(message.syncUrl));
+        if (message.name.trim() === "") session.failWith("no-name");
+        else
+          void session.startGuest(message.target, {
+            ...(message.continueSeat ? { continueSeat: true } : {}),
+            ...(message.mods ? { mods: message.mods } : {}),
+          });
         return;
       }
       case "room-leave":
@@ -613,47 +619,6 @@ export class LiveRoomController {
     }
   }
 
-  #joinAsGuest(message: Extract<LiveRoomIn, { kind: "room-join" }>, server: string | null): void {
-    const session = this.#newSession("guest", message.name, server);
-    if (message.name.trim() === "") session.failWith("no-name");
-    else
-      void session.startGuest(message.target, {
-        ...(message.continueSeat ? { continueSeat: true } : {}),
-        ...(message.mods ? { mods: message.mods } : {}),
-      });
-  }
-
-  /** Back as its host when this device hosted the room until its server wanted the password, else as a guest. */
-  async #joinByCode(
-    message: Extract<LiveRoomIn, { kind: "room-join" }>,
-    code: string,
-    server: string | null,
-  ): Promise<void> {
-    const ticket = ++this.#rejoinTicket;
-    const record = await this.#lobbyRecord(code, server);
-    if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
-    if (record?.locked) await this.#rejoin(code, message.name, server);
-    else this.#joinAsGuest(message, server);
-  }
-
-  async #lobbyRecord(code: string, server: string | null): Promise<LiveRoomRecord | null> {
-    try {
-      return (await this.#storeAt(server)?.load(lobbyRecordKey(code))) ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** The server wants its password from this host, or let it in again: its record says so, for `#joinByCode`. */
-  async #markLocked(code: string, server: string | null, locked: boolean): Promise<void> {
-    const record = await this.#lobbyRecord(code, server);
-    if (!record || (record.locked ?? false) === locked) return;
-    const { locked: _was, ...rest } = record;
-    await this.#storeAt(server)
-      ?.save({ ...rest, ...(locked ? { locked } : {}) })
-      .catch(() => {});
-  }
-
   /**
    * `?room=<CODE>` after a reload: the host token saved for that code puts this device back as the room's host (lobby
    * and game), otherwise it joins as a guest (the stored seat tokens give its seats back).
@@ -666,7 +631,14 @@ export class LiveRoomController {
     const ticket = ++this.#rejoinTicket;
     // The record is read from the keys of `server`, and the session built below is on that same server (#1395).
     const store = this.#storeAt(server);
-    const record = code && name !== "" ? await this.#lobbyRecord(code, server) : null;
+    let record: LiveRoomRecord | null = null;
+    if (code && name !== "") {
+      try {
+        record = (await store?.load(lobbyRecordKey(code))) ?? null;
+      } catch {
+        record = null;
+      }
+    }
     // Another call (a leave, a new host or join) came while the record was being read: that one wins.
     if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
     const now = (this.#deps.now ?? Date.now)();
@@ -761,9 +733,6 @@ export class LiveRoomController {
           void this.#newSession("guest", fallback.name, server).startGuest(fallback.code);
           return;
         }
-        if (role === "host" && state.code && state.connection === "ended" && state.problem === "password") {
-          void this.#markLocked(state.code, server, true);
-        }
         if (role === "host" && state.code && state.connection === "ended" && HOST_ROOM_OVER.has(state.problem ?? "")) {
           void this.#storeAt(server)
             ?.clear(lobbyRecordKey(state.code))
@@ -772,8 +741,6 @@ export class LiveRoomController {
         const seen = this.#seenConnection;
         if (seen?.session !== session || seen.connection !== state.connection) {
           this.#seenConnection = { session, connection: state.connection };
-          if (role === "host" && state.connection === "connected" && state.code && server !== this.#official)
-            void this.#markLocked(state.code, server, false);
           this.#vacancySerial++;
         }
         this.#postRoom(state, server);
@@ -843,9 +810,7 @@ export class LiveRoomController {
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
     // (Not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
-    // Nor when the server only wants its password: with it, the host goes back to the room.
-    const locked = session.state().problem === "password";
-    if (session.role === "host" && session.code && !this.#keepRecords && !locked) {
+    if (session.role === "host" && session.code && !this.#keepRecords) {
       if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
       void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
@@ -1611,7 +1576,8 @@ export class LiveRoomController {
 
   #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
     // The state says which server it is on, so the main thread stamps recent rooms with the one the session used.
-    const stamped = state.roomId !== null || state.code !== null ? { ...state, server: server ?? null } : state;
+    const stamped =
+      state.roomId !== null || state.code !== null || state.locked ? { ...state, server: server ?? null } : state;
     this.#roomState = stamped;
     this.#deps.room?.onState(stamped);
   }
@@ -1710,7 +1676,7 @@ export class LiveRoomController {
         watchBase: this.#deps.watchBase,
         send: (m) => (live.room ? live.room.send(m) : (live.socket?.send(m) ?? false)),
         onStatus: (status) => {
-          if (this.#live === live) this.#report(status);
+          if (this.#live === live) this.#report({ ...status, locked: this.#status.locked });
         },
         onResync: () => this.#deps.onResync?.(),
         onAdmitted: (gid) => {
@@ -1754,6 +1720,7 @@ export class LiveRoomController {
       touchedAt: 0,
       createAttempts: 0,
       retry: null,
+      stopWaiting: null,
       failed: false,
     };
     this.#live = live;
@@ -1927,9 +1894,8 @@ export class LiveRoomController {
         live.publisher.onMessage(message);
         live.pod?.onMessage(message);
       },
-      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay. They stay
-      // too when the server wants its password: with it, the host goes back to the same room.
-      onEnded: (problem) => this.#end(live, problem === "replaced" || problem === "password"),
+      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay.
+      onEnded: (problem) => this.#end(live, problem === "replaced"),
       onProposal: (proposal) => this.#deps.onProposal?.({ kind: "proposal", gameKey: live.gameKey, ...proposal }),
     };
     room.attachGame(hooks);
@@ -1942,12 +1908,19 @@ export class LiveRoomController {
     const result = await create({
       baseUrl: live.server,
       fetch: this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)),
-      access: this.#timers.access,
+      access: this.#access,
     });
     if (this.#live !== live) return;
     if (!result.ok) {
-      // A server that wants its password is asked again too: the player can enter it while the game goes on.
-      if ((result.failure === "unavailable" || result.failure === "password") && live.server) {
+      if (result.failure === "password" && live.server) {
+        // The player can enter it while the game goes on: the room is made then.
+        this.#lock(live, true);
+        live.stopWaiting = onceEntered(this.#access, live.server, result.refused, () => {
+          live.stopWaiting = null;
+          this.#lock(live, false);
+          void this.#create(live);
+        });
+      } else if (result.failure === "unavailable" && live.server) {
         live.retry = this.#timers.setTimer(
           () => {
             live.retry = null;
@@ -2067,7 +2040,7 @@ export class LiveRoomController {
         this.#end(live);
       },
       onGone: () => this.#replaceRoom(live),
-      onLocked: () => this.#end(live, true),
+      onLocked: (locked) => this.#lock(live, locked),
     });
     live.socket = socket;
     socket.connect();
@@ -2094,6 +2067,7 @@ export class LiveRoomController {
         ?.clear(live.gameKey)
         .catch(() => {});
     if (live.retry !== null) this.#timers.clearTimer(live.retry);
+    live.stopWaiting?.();
     live.socket?.close();
     live.socket = null;
     live.pod?.dispose();
@@ -2120,9 +2094,18 @@ export class LiveRoomController {
     this.#report(NO_LIVE_STATUS);
   }
 
+  #lock(live: Live, locked: boolean): void {
+    if (this.#live === live) this.#report({ ...this.#status, locked: locked ? live.server : null });
+  }
+
   #report(status: LiveStatus): void {
     const last = this.#status;
-    if (last.watchUrl === status.watchUrl && last.watchers === status.watchers && last.connected === status.connected) {
+    if (
+      last.watchUrl === status.watchUrl &&
+      last.watchers === status.watchers &&
+      last.connected === status.connected &&
+      last.locked === status.locked
+    ) {
       return;
     }
     this.#status = status;

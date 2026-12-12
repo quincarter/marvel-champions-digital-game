@@ -3,6 +3,8 @@ import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import type { ReplayInfo } from "../replay/replay-session.js";
 import type { ReplayOpened, ReplayOpenSource } from "../replay/replay-core.js";
 import type { WebSocketLike } from "./room-socket.js";
+import type { RoomAccess } from "./room-access.js";
+import { FakeRoomAccess } from "./fake-room-access.js";
 import { LiveWatcher, WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS, type LiveWatchCore } from "./watch-controller.js";
 import type { LiveWatchEvent } from "./watch-events.js";
 
@@ -75,7 +77,7 @@ const log = (commands: unknown[]) => ({
   checksums: {},
 });
 
-function watcher(openTimeoutMs?: number) {
+function watcher(openTimeoutMs?: number, access?: RoomAccess) {
   FakeSocket.all = [];
   const { core, calls } = fakeCore();
   const events: LiveWatchEvent[] = [];
@@ -92,6 +94,7 @@ function watcher(openTimeoutMs?: number) {
       setTimer: (run) => timers.push(run),
       clearTimer: () => undefined,
       random: () => 0.5,
+      ...(access ? { access } : {}),
     },
   });
   const socket = () => FakeSocket.all.at(-1)!;
@@ -122,6 +125,31 @@ describe("LiveWatcher", () => {
     expect(calls).toEqual(["open 2", "append 1", "rewind 1", "end"]);
     expect(events.slice(1).map((e) => (e.type === "info" ? e.change : e.type))).toEqual(["append", "rewind", "end"]);
     expect(events[1]).toMatchObject({ added: 1 });
+    w.dispose();
+  });
+
+  test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {
+    const access = new FakeRoomAccess();
+    const { w, calls, events, socket } = watcher(undefined, access);
+    const opening = w.open();
+    await flush();
+    socket().onopen?.({});
+    socket().say(welcome);
+    socket().say(log([1, 2]));
+    await opening;
+    socket().onclose?.({ code: 4401 });
+    await flush();
+    const asked = () => events.filter((event) => event.type === "locked").map((event) => event.locked);
+    expect(asked()).toEqual([true]);
+    expect(events).not.toContainEqual({ type: "failed" });
+    access.enter("http://sync");
+    await flush();
+    expect(asked()).toEqual([true, false]);
+    socket().onopen?.({});
+    socket().say(welcome);
+    socket().say(log([1, 2, 3]));
+    await flush();
+    expect(calls.at(-1), "the game as it stands now").toBe("open 3");
     w.dispose();
   });
 

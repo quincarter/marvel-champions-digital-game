@@ -65,6 +65,8 @@ export class SeatMover {
   #problemSeq = 0;
   /** The claim the player asked for, until the seats are here or the room refuses it: a dropped socket asks again. */
   #wanted: WantedClaim | null = null;
+  /** The server's password is being waited for (`hold`). */
+  #onHold = false;
   /** The request number of the claim, or code request, in flight on this connection. */
   #claimRid: number | null = null;
   #codeRid: number | null = null;
@@ -121,12 +123,26 @@ export class SeatMover {
     this.#token = null;
     this.#endClaimWait();
     this.#problem = null;
+    if (!this.#onHold) this.#armClaim();
+    this.#advance(room);
+    this.#d.publish();
+  }
+
+  #armClaim(): void {
     this.#claimTimer = this.#d.setTimer(() => {
       this.#claimTimer = null;
       this.#fail({ what: "claim", reason: "no-answer" });
     }, SEAT_CLAIM_MS);
-    this.#advance(room);
-    this.#d.publish();
+  }
+
+  /** The room can't answer until the player has typed its server's password: a claim's time starts after that. */
+  hold(on: boolean): void {
+    if (on === this.#onHold) return;
+    this.#onHold = on;
+    if (on && this.#claimTimer !== null) {
+      this.#d.clearTimer(this.#claimTimer);
+      this.#claimTimer = null;
+    } else if (!on && this.#wanted) this.#armClaim();
   }
 
   /** The player's press on the old device: a new code (it replaces the last one). */

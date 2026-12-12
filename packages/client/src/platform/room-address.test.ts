@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_ROOM, type RoomState } from "../live/room-state.js";
 import { fakePage } from "./address-page.js";
-import {
-  clearRoomAddress,
-  holdRoomAddress,
-  roomAddressServer,
-  roomLinkOf,
-  syncRoomAddress,
-  writeRoomAddress,
-} from "./room-address.js";
+import { clearRoomAddress, roomAddressServer, roomLinkOf, syncRoomAddress, writeRoomAddress } from "./room-address.js";
 
 const inRoom = (over: Partial<RoomState>): RoomState => ({
   ...NO_ROOM,
@@ -38,35 +31,6 @@ describe("the room in the address", () => {
     const p = fakePage("/play/?a=1");
     syncRoomAddress(inRoom(state), p.location, p.history);
     expect(p.log).toEqual(["/play/?a=1&room=ABC234"]);
-  });
-
-  it("keeps the room when its server only wants its password, so a reload goes back to it", () => {
-    const p = fakePage("/?room=ABC234");
-    const ended = { connection: "ended" as const, code: "ABC234" };
-    syncRoomAddress({ ...inRoom(ended), problem: "password" }, p.location, p.history);
-    expect(p.log).toEqual([]);
-    syncRoomAddress({ ...inRoom(ended), problem: "gone" }, p.location, p.history);
-    expect(p.url()).not.toContain("ABC234");
-  });
-
-  it("keeps it while the player fetches the password, until they leave Play online or a room answers", () => {
-    const p = fakePage("/?room=ABC234");
-    const sync = (state: RoomState): void => syncRoomAddress(state, p.location, p.history);
-    const locked = inRoom({ connection: "ended", problem: "password", code: "ABC234" });
-    sync(locked);
-    holdRoomAddress("ABC234", p.location);
-    sync(NO_ROOM);
-    sync(NO_ROOM);
-    expect(roomLinkOf(p.location)).toBe("ABC234");
-    clearRoomAddress(p.location, p.history);
-    expect(roomLinkOf(p.location)).toBeNull();
-
-    sync(inRoom({ code: "ABC234" }));
-    holdRoomAddress("ABC234", p.location);
-    sync(NO_ROOM);
-    sync(inRoom({ code: "ABC234" }));
-    sync(NO_ROOM);
-    expect(roomLinkOf(p.location), "left after coming back").toBeNull();
   });
 
   it("keeps a dev ?screen= jump and the hash beside it", () => {

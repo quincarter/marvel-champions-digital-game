@@ -7,10 +7,10 @@
  * token away for good: going back to an old password later does not let its old tokens in again.
  */
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { MAX_SERVER_PASSWORD_LENGTH, MIN_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
-import { oneTimePassword } from "./admin/passwords.js";
-import { SignInLimiter } from "./admin/sign-in-limiter.js";
+import { oneTimePassword } from "./one-time-password.js";
+import { SignInLimiter } from "./sign-in-limiter.js";
 
 interface Kept {
   readonly key: string;
@@ -42,9 +42,15 @@ function newKey(inUse: string, made: string): Kept {
   return { key, keyFor: hashFor(inUse, key), password: made };
 }
 
-/** Written beside the file and moved over it, so a power loss leaves the old one or the new one. */
+/** Written beside the file, down to the disk, and only then moved over it: a power loss leaves the old one or the new. */
 function keep(file: string, kept: Kept): Kept {
-  writeFileSync(`${file}.new`, JSON.stringify(kept), { mode: 0o600 });
+  const written = openSync(`${file}.new`, "w", 0o600);
+  try {
+    writeFileSync(written, JSON.stringify(kept));
+    fsyncSync(written);
+  } finally {
+    closeSync(written);
+  }
   renameSync(`${file}.new`, file);
   return kept;
 }
@@ -64,7 +70,11 @@ function keptIn(file: string, chosen: string | undefined): Kept {
     } catch {
       // Cut short, by a power loss say.
     }
-    if (!isKept(kept)) throw new Error(`${file} is damaged. Delete it to get a new password.`);
+    if (!isKept(kept)) {
+      // Nothing in it is needed when the owner chose the password: players only type that one again.
+      if (chosen) return keep(file, newKey(chosen, oneTimePassword()));
+      throw new Error(`${file} is damaged. Delete it to get a new password, or set SERVER_PASSWORD.`);
+    }
     const inUse = chosen || kept.password;
     return kept.keyFor === hashFor(inUse, kept.key) ? kept : keep(file, newKey(inUse, kept.password));
   }

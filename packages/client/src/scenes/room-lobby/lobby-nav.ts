@@ -26,6 +26,7 @@ import type { RoomModeId } from "../../view/room-mode-picker.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { askToConfirm } from "../end-turn-confirm.js";
 import type { EpicSheetData } from "../epic-sheet.js";
+import { roomPasswordDialog } from "../room-password.js";
 import { SCENES } from "../keys.js";
 import type { ModStoreSceneData } from "../mod-store.js";
 import type { OnlineData } from "../online.js";
@@ -85,13 +86,10 @@ export class LobbyNav implements LobbyOps {
     );
   }
 
-  /** The server wants its password: Play online goes back to this room, asks for it, and goes on from there. */
+  /** Asks for the server's password again, after a Cancel. */
   enterPassword(): void {
-    const { code } = this.#d.st.room;
-    if (!code) return this.goTitle();
-    this.#d.die();
-    leaveRoom({ comingBack: true });
-    this.#d.host.leave(SCENES.online, { rejoin: code } satisfies OnlineData);
+    const data = roomPasswordDialog(false);
+    if (data) this.#d.host.launch(SCENES.roomServer, data);
   }
 
   goTitle(): void {

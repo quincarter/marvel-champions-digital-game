@@ -9,7 +9,7 @@ import { createRoomServer, type RoomServer } from "../server.js";
 import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin, resetAdmin } from "./first-admin.js";
 import { createAdminServer, ROOMS_FRESH_MS, type AdminServer } from "./server.js";
-import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "./sign-in-limiter.js";
+import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "../sign-in-limiter.js";
 import { AdminStore, LOG_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS } from "./store.js";
 
 const PASSWORD = "four random words here";

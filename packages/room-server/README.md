@@ -51,6 +51,13 @@ One process runs many rooms at once, one object per room.
 `GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, password, rooms, sockets }`. The version is the
 game release the server was built from.
 
+A failed event (a room message, an alarm) is logged and fails alone, as on Cloudflare; a failed alarm is retried with
+backoff. An `unhandled rejection:` line in the log is a bug in the server: please report it.
+
+To play through it, run it on another port than 8787 (the dev build's official server), run `pnpm dev`,
+and enter `http://localhost:<port>` and the password (below) under Play online > Change server. The server's owner can
+read every room's log in the SQLite file.
+
 ## The password
 
 Every server has one (`src/access.ts`): `SERVER_PASSWORD`, or one made at the first start, kept in
@@ -58,13 +65,9 @@ Every server has one (`src/access.ts`): `SERVER_PASSWORD`, or one made at the fi
 is wrong, and 429 after ten wrong ones from one address in 15 minutes. Every call but `/health` and `/access` needs
 `Authorization: Bearer <token>`; a WebSocket offers the subprotocols `mc-room` and `mc-access.<token>`, and one without a
 good token is closed with code 4401. A new password ends every token. The wire format is in `@mc/sync-worker`'s
-`room-access-protocol.ts`.
-
-A failed event (a room message, an alarm) is logged and fails alone, as on Cloudflare; a failed alarm is retried with
-backoff. An `unhandled rejection:` line in the log is a bug in the server: please report it.
-
-To play through it, run it on another port than 8787 (the dev build's official server), run `pnpm dev`,
-and enter `http://localhost:<port>` and the password under Play online > Change server. The server's owner can read every room's log in the SQLite file.
+`room-access-protocol.ts`; what the game does with it is in
+[`docs/live-game-rooms.md`](../../docs/live-game-rooms.md), section 8. A damaged `access.json` stops the server only when
+it holds the password, that is without `SERVER_PASSWORD`.
 
 ## The admin port
 

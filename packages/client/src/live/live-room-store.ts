@@ -28,11 +28,6 @@ export interface LiveRoomRecord {
    * reloads mid-game finds "the game in progress for room X" and resumes it (`room-resume-game`). Absent in the lobby.
    */
   readonly liveGameKey?: string;
-  /**
-   * On a lobby room's code record: the server stopped taking this host until the player types its (new) password. Joining
-   * the room by its code then goes back as its host, after a reload too.
-   */
-  readonly locked?: true;
   /** When the host last published (written at most once a minute); absent on a record from before this field. */
   readonly lastActiveAt?: number;
 }

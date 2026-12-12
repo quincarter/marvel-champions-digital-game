@@ -146,7 +146,7 @@ export function roomServerSaveOf(state: RoomServerDialogState): string | null {
  */
 export function roomServerSaveSwitches(
   address: string,
-  join: { readonly address?: string; readonly locked?: boolean } | undefined,
+  join: { readonly address?: string; readonly locked?: string } | undefined,
 ): boolean {
   return !(join?.locked && address === join.address);
 }
