@@ -109,7 +109,7 @@ describe("a save moved between platforms", () => {
     phone.localStorage.setItem("mc-settings", JSON.stringify({ version: 1, powerSavingAdjust: false }));
     phone.localStorage.setItem("mc-canvas-fallback-seen", "phone's own");
 
-    const result = await importSaveData(file, phone);
+    await importSaveData(file, phone);
 
     expect(settingsOf(phone)).toEqual({
       version: 1,
@@ -145,12 +145,11 @@ describe("a save moved between platforms", () => {
     ).toEqual({ harder: true, mode: "brutal" });
     expect(phone.localStorage.getItem("mc-unlocks")).toBe('{"version":2}');
     expect(phone.localStorage.getItem("mc-canvas-fallback-seen")).toBe("phone's own");
-    // Nothing was installed or removed; both mods are reported missing.
-    expect(result.missingPacks.map((pack) => pack.id)).toEqual(["fan-rule", "fan-sideload"]);
+    // Nothing was installed or removed.
     expect(await new IdbPackStore({ factory: phone.indexedDB }).list()).toEqual([]);
   });
 
-  test("Android to Windows: the PC keeps its window rows; a mod it already has is not missing", async () => {
+  test("Android to Windows: the PC keeps its window rows and its mods", async () => {
     const phone = device("android");
     phone.localStorage.setItem(
       "mc-settings",
@@ -160,7 +159,7 @@ describe("a save moved between platforms", () => {
     const file = carried(await exportSaveData(phone));
 
     const pc = await windowsPlayer();
-    const result = await importSaveData(file, pc);
+    await importSaveData(file, pc);
     expect(settingsOf(pc)).toEqual({
       version: 1,
       cardSize: "small",
@@ -168,7 +167,6 @@ describe("a save moved between platforms", () => {
       resolution: "1920x1080",
       discordPresence: false,
     });
-    expect(result.missingPacks).toEqual([]);
     // The PC's own mods are untouched.
     expect((await new IdbPackStore({ factory: pc.indexedDB }).list()).map((pack) => pack.id)).toEqual([
       "fan-rule",
@@ -186,15 +184,14 @@ describe("a save moved between platforms", () => {
     expect(Object.fromEntries(other.localStorage.map)).toEqual(Object.fromEntries(pc.localStorage.map));
   });
 
-  test("a file from before the platform and mod list imports as it did, with nothing missing", async () => {
+  test("a file from before the platform and mod list imports as it did", async () => {
     const pc = await windowsPlayer();
     const { platform: _platform, packs: _packs, ...old } = await exportSaveData(pc);
     const file = carried(old as SaveFile);
     expect(file.platform).toBeUndefined();
     expect(file.packs).toBeUndefined();
     const web = device("web");
-    const result = await importSaveData(file, web);
-    expect(result.missingPacks).toEqual([]);
+    await importSaveData(file, web);
     // Unknown origin: what the file holds is taken where the web can use it, so the desktop rows stay out.
     expect(settingsOf(web)).toEqual({
       version: 1,

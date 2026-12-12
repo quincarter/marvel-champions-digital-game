@@ -197,6 +197,20 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect(done.outcomes.get("a")).toBe("installed");
   });
 
+  test("one this device had all along is offered too where it does not load: damaged, or short of a pack it needs (PR #1447 review)", async () => {
+    const d = device(
+      indexOf(entryOf("a"), entryOf("b", ["c"]), entryOf("c"), entryOf("ok")),
+      { a: [], b: ["c"], ok: [] },
+      ["a"],
+    );
+    const step = (await missingModsStepOf(["a", "b", "ok"].map(saved), d.deps))!;
+    expect(step.available.map((item) => item.pack.id)).toEqual(["a", "b"]);
+    const done = await run(step, d);
+    expect(d.fetched).toContain("c");
+    expect(Object.fromEntries(done.outcomes)).toEqual({ a: "installed", b: "installed" });
+    expect(allModsBack(done)).toBe(true);
+  });
+
   test("Try again takes the ones not tried yet first, then the one that failed", async () => {
     const d = device(indexOf(entryOf("a"), entryOf("b"), entryOf("c")), {});
     const step = (await missingModsStepOf(["a", "b", "c"].map(saved), d.deps))!;

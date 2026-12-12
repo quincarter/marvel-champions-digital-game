@@ -33,6 +33,8 @@ export async function runRestore(
   leaveMods: (packs: readonly unknown[]) => void = (packs) => leavePendingMods(packs),
 ): Promise<void> {
   await withoutJoin(new IdbReplaceStaging(deps.indexedDB), async () => {
-    leaveMods((await importSaveData(file, deps)).missingPacks);
+    await importSaveData(file, deps);
+    // All of them: which are missing, or here and not loading, only the started app can tell (`missingModsStepOf`).
+    leaveMods(file.packs ?? []);
   });
 }

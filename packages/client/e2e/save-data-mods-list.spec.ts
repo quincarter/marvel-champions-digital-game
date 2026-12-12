@@ -81,6 +81,15 @@ async function titleToSaveData(page: Page): Promise<void> {
   await expect(sheet(page)).toBeVisible();
 }
 
+/** Imports the file from the Save data menu: the picker, then the replace confirm. */
+async function importFile(page: Page, path: string): Promise<void> {
+  const choosing = page.waitForEvent("filechooser");
+  await clickStop(page, "row:import", SAVE_DATA);
+  await (await choosing).setFiles(path);
+  // A plain click: the import reloads the page under the press, so there is no screen left to check it against.
+  await sheet(page).locator('[data-stop="replace"]').click();
+}
+
 test("an export lists its mods; importing it where one is missing offers to reinstall it", async ({ page }, info) => {
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
@@ -114,12 +123,7 @@ test("an export lists its mods; importing it where one is missing offers to rein
   await titleToSaveData(page);
   expect(await installedIds(page)).not.toContain(packId);
 
-  // Import the file: the picker, then the replace confirm.
-  const choosing = page.waitForEvent("filechooser");
-  await clickStop(page, "row:import", SAVE_DATA);
-  await (await choosing).setFiles(path);
-  // A plain click: the import reloads the page under the press, so there is no screen left to check it against.
-  await sheet(page).locator('[data-stop="replace"]').click();
+  await importFile(page, path);
 
   // The reloaded app, on the missing-mods step: the mod, in the Mod Store, with Reinstall missing mods.
   await expect(mods(page)).toBeVisible({ timeout: 30_000 });
@@ -153,6 +157,18 @@ test("an export lists its mods; importing it where one is missing offers to rein
   await openApp(page);
   await settle(page);
   expect(await isSceneUp(page, SAVE_DATA)).toBe(false);
-  expect(await page.evaluate(() => sessionStorage.getItem("mcrestore.missing-mods"))).toBeNull();
+  const leftOver = () => page.evaluate(() => sessionStorage.getItem("mcrestore.missing-mods"));
+  expect(await leftOver()).toBeNull();
+
+  // A file whose mods are all here and load: they are checked once the app is back, and there is nothing to answer.
+  writeFileSync(path, JSON.stringify(file));
+  await openSaveData(page);
+  const reloaded = page.waitForEvent("load", { timeout: 60_000 });
+  await importFile(page, path);
+  await reloaded;
+  await expect.poll(leftOver, { timeout: 30_000 }).not.toBeNull();
+  await expect.poll(leftOver, { timeout: 30_000 }).toBeNull();
+  await waitFor(async () => ((await isSceneUp(page, SAVE_DATA)) ? null : true), "Save data closed itself", 20_000);
+  expect(await installedIds(page)).toContain(packId);
   expect(errors).toEqual([]);
 });

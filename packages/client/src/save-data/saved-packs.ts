@@ -43,8 +43,7 @@ const LIST_MS = 5000;
 
 /**
  * Reads the installed packs from `factory`'s `mc-packs` database and lists them. A store that cannot be read, or does not
- * answer in time, is null, which is not the same as none: neither an export nor a restore (which reads this with everything
- * else already replaced) is ever held up by it.
+ * answer in time, is null, which is not the same as none: an export is never held up by it.
  */
 export async function readSavedPacks(factory: IDBFactory, ms = LIST_MS): Promise<SavedPack[] | null> {
   const store = new IdbPackStore({ factory });
@@ -83,9 +82,4 @@ export function parseSavedPacks(raw: unknown): SavedPack[] | undefined {
     });
   }
   return out;
-}
-
-/** The file's packs this device has no version of (an older or newer one installed counts as there). */
-export function missingPacksOf(listed: readonly SavedPack[], installedIds: ReadonlySet<string>): SavedPack[] {
-  return listed.filter((pack) => !installedIds.has(pack.id));
 }
