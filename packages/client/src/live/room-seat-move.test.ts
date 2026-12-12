@@ -507,6 +507,17 @@ describe("a claim that does not go to plan", () => {
     expect(two!["token"]).toBe(one!["token"]);
   });
 
+  it("is asked again with a secret saved before, though storage fails now", async () => {
+    const { t, socket } = await claimed();
+    await settle();
+    t.fire(SEAT_CLAIM_MS);
+    t.seatStore.save = () => Promise.reject(new Error("full"));
+    t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    await settle();
+    expect(socket.of("seat-claim")).toHaveLength(2);
+    expect(t.last().problem).toBeNull();
+  });
+
   it("still names the seat when someone else's lobby change comes first on the new connection", async () => {
     const { t, socket } = await claimed();
     await settle();

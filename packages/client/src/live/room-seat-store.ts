@@ -54,17 +54,29 @@ export class IdbSeatTokenStore implements SeatTokenStore {
   #db: Promise<IDBDatabase> | null = null;
 
   #open(): Promise<IDBDatabase> {
-    this.#db ??= new Promise((resolve, reject) => {
+    if (this.#db) return this.#db;
+    // A claim on a seat waits for its save (#886), so a connection that failed, or that the browser closed under the page
+    // (site data cleared, storage taken back), is not kept: the next save opens a new one. As `IdbRoomStore` does.
+    const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "roomId" });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => {
-        // The next try opens it afresh.
-        this.#db = null;
-        reject(request.error ?? new Error("could not open the seat token store"));
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onclose = drop;
+        db.onversionchange = () => {
+          drop();
+          db.close();
+        };
+        resolve(db);
       };
+      request.onerror = () => reject(request.error ?? new Error("could not open the seat token store"));
     });
-    return this.#db;
+    const drop = () => {
+      if (this.#db === opening) this.#db = null;
+    };
+    this.#db = opening;
+    opening.catch(drop);
+    return opening;
   }
 
   async #run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {

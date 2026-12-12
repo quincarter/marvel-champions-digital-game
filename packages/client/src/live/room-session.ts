@@ -207,6 +207,8 @@ export class RoomSession {
   #socket: RoomSocket | null = null;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
+  /** The claim secret known to be saved on this device. */
+  #claimSaved: string | null = null;
   #seatKey: string | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
@@ -1998,9 +2000,10 @@ export class RoomSession {
     const { setTimer, clearTimer } = this.#timers;
     let timer: unknown;
     const late = new Promise<boolean>((resolve) => (timer = setTimer(() => resolve(false), CLAIM_SAVE_MS)));
-    const saved = await Promise.race([this.#saveTokens(), late]);
+    if (await Promise.race([this.#saveTokens(), late])) this.#claimSaved = token;
     clearTimer(timer);
-    return saved ? token : null;
+    // (Saved for an earlier claim is saved: that one may have moved the seat, so this one must not say nothing was asked.)
+    return this.#claimSaved === token ? token : null;
   }
 
   async #loadSeatKey(key: Promise<string | null>): Promise<void> {

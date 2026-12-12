@@ -26,7 +26,7 @@ export type SeatClaimBy = { readonly code: string } | "continue";
 
 export interface SeatMoverDeps {
   readonly say: (message: ClientMessage) => boolean;
-  /** The secret the claimed seats will open by, kept on this device before the claim goes out (`seat-claim.token`). Null: not saved. */
+  /** The secret the claimed seats will open by (`seat-claim.token`), once it is saved on this device. Null: it was not. */
   readonly claimToken: () => Promise<string | null>;
   /** The room as it is now, for what goes on after a wait. */
   readonly room: () => RoomFacts;

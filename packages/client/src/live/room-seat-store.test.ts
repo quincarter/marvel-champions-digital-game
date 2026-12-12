@@ -3,10 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IdbSeatTokenStore } from "./room-seat-store.js";
 
 /** A fake IndexedDB: `put` reports request success, then the transaction aborts while `abortPuts` is set. */
-function fakeIdb(control: { abortPuts: boolean }) {
+function fakeIdb(control: { abortPuts: boolean; open?: "fails" | "throws" }) {
   const stored = new Map<string, unknown>();
+  let closed = false;
   const db = {
+    onclose: null as (() => void) | null,
+    /** The browser closes the connection under the page. */
+    lose() {
+      closed = true;
+      this.onclose?.();
+    },
     transaction() {
+      if (closed) throw new Error("InvalidStateError");
       const tx: Record<string, any> = { error: null };
       tx.objectStore = () => ({
         put(value: Record<string, string>) {
@@ -29,12 +37,17 @@ function fakeIdb(control: { abortPuts: boolean }) {
   };
   const factory = {
     open() {
+      if (control.open === "throws") throw new Error("SecurityError");
       const request: Record<string, any> = { result: db };
-      setTimeout(() => request.onsuccess?.(), 0);
+      setTimeout(() => {
+        if (control.open === "fails") return request.onerror?.();
+        closed = false;
+        request.onsuccess?.();
+      }, 0);
       return request;
     },
   };
-  return { factory, stored };
+  return { factory, stored, db };
 }
 
 describe("IdbSeatTokenStore durability", () => {
@@ -51,5 +64,21 @@ describe("IdbSeatTokenStore durability", () => {
     control.abortPuts = false;
     await expect(store.save(record)).resolves.toBeUndefined();
     expect(stored.size).toBe(1);
+  });
+
+  it("opens again after a failed open, one that threw, and a connection the browser closed", async () => {
+    const control: Parameters<typeof fakeIdb>[0] = { abortPuts: false, open: "fails" };
+    const { factory, stored, db } = fakeIdb(control);
+    vi.stubGlobal("indexedDB", factory);
+    const store = new IdbSeatTokenStore();
+    const save = (roomId: string) => store.save({ roomId, tokens: { a: "t" }, savedAt: 1 });
+    await expect(save("r1")).rejects.toThrow("could not open");
+    control.open = "throws";
+    await expect(save("r1")).rejects.toThrow("SecurityError");
+    delete control.open;
+    await save("r1");
+    db.lose();
+    await save("r2");
+    expect([...stored.keys()]).toEqual(["r1", "r2"]);
   });
 });
