@@ -38,7 +38,9 @@ import {
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
+import { clientAddressOf } from "../client-address.js";
 import { SERVER_VERSION } from "../version.js";
+import { knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
@@ -46,6 +48,8 @@ import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
 
 /** A browser keeps one cookie of a name per host, whatever the port, so the name says which server it is for. */
 const cookieNameOf = (serverId: string): string => `mc_room_admin_${serverId}`;
+const deviceCookieNameOf = (serverId: string): string => `${cookieNameOf(serverId)}_device`;
+const DEVICE_KEPT_S = 365 * 24 * 60 * 60;
 /**
  * How long one look at the rooms answers everybody. Looking takes a turn in every room, between its players' messages, so
  * it happens this often at most, however many panels are open.
@@ -61,6 +65,8 @@ export interface AdminServerOptions {
   readonly rooms: Pick<RoomServer, "health" | "adminRooms">;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
+  /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
+  readonly trustProxy?: boolean;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
 }
@@ -92,7 +98,7 @@ interface Call {
 interface Answer {
   readonly status?: number;
   readonly body?: unknown;
-  readonly headers?: Record<string, string>;
+  readonly headers?: Record<string, string | string[]>;
 }
 
 const text = (value: unknown, max: number): string => {
@@ -103,11 +109,12 @@ const text = (value: unknown, max: number): string => {
 const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
 const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
-const cookieFor = (name: string, req: IncomingMessage, token: string | null): Record<string, string> => {
+/** A `Set-Cookie` value; without `keptS` the browser drops it when it closes. */
+const cookieFor = (name: string, req: IncomingMessage, value: string | null, keptS?: number): string => {
   // Plain http is normal here (http://localhost:8788), where a `Secure` cookie is not kept by every browser.
   const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
-  const gone = token === null ? "; Max-Age=0" : "";
-  return { "Set-Cookie": `${name}=${token ?? ""}; Path=/; HttpOnly; SameSite=Strict${secure}${gone}` };
+  const age = value === null ? "; Max-Age=0" : keptS ? `; Max-Age=${keptS}` : "";
+  return `${name}=${value ?? ""}; Path=/; HttpOnly; SameSite=Strict${secure}${age}`;
 };
 
 const tokenOf = (cookie: string, req: IncomingMessage): string | null => {
@@ -155,8 +162,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const log = options.log ?? ((line: string) => console.log(line));
   const startedAt = now();
   const cookieName = cookieNameOf(store.serverId);
-  const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> =>
-    cookieFor(cookieName, req, token);
+  const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
+    "Set-Cookie": cookieFor(cookieName, req, token),
+  });
+  const deviceCookieName = deviceCookieNameOf(store.serverId);
+  const deviceOf = (req: IncomingMessage, name: string): string | null =>
+    knownDevice(store.deviceKey, name, tokenOf(deviceCookieName, req));
   const limiter = new SignInLimiter();
   /** What an unknown user's password is checked against, so the answer takes as long as for a real one. */
   const decoy = hashPassword(oneTimePassword());
@@ -174,16 +185,22 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   };
 
   /** Checks a password someone typed. The try counts before the hash runs, so a burst cannot get past the limit. */
-  const checkTyped = async (req: IncomingMessage, password: string, stored: string | null): Promise<boolean> => {
-    const address = req.socket.remoteAddress ?? "unknown";
-    const wait = limiter.take(address, now());
+  const checkTyped = async (
+    req: IncomingMessage,
+    name: string,
+    password: string,
+    stored: string | null,
+  ): Promise<boolean> => {
+    const device = deviceOf(req, name);
+    const whose = device ? `device ${device}` : clientAddressOf(req, options.trustProxy);
+    const wait = limiter.take(whose, now());
     if (wait > 0) throw new Refused(429, "too-many-tries", { "Retry-After": String(Math.ceil(wait / 1000)) });
     let wrong = false;
     try {
       const right = await hashed(async () => verifyPassword(password, stored ?? (await decoy)));
       wrong = !right || stored === null;
     } finally {
-      if (!wrong) limiter.giveBack(address);
+      if (!wrong) limiter.giveBack(whose);
     }
     return !wrong;
   };
@@ -213,13 +230,17 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const signIn = async ({ req, body, token }: Call): Promise<Answer> => {
     const name = nameIn(body.name);
     const stored = store.passwordHash(name);
-    const right = await checkTyped(req, passwordIn(body.password), stored);
+    const right = await checkTyped(req, name, passwordIn(body.password), stored);
     return store.atomically(() => {
       if (!right || !unchanged(name, stored)) throw new Refused(401, "wrong-password");
       if (token) store.endSession(token);
       const started = store.startSession(name, now());
       store.noteSignIn(name, now());
-      return { body: { user: store.user(name) }, headers: sessionCookie(req, started) };
+      const cookies = [cookieFor(cookieName, req, started)];
+      if (!deviceOf(req, name)) {
+        cookies.push(cookieFor(deviceCookieName, req, makeDevice(store.deviceKey, name), DEVICE_KEPT_S));
+      }
+      return { body: { user: store.user(name) }, headers: { "Set-Cookie": cookies } };
     });
   };
 
@@ -229,7 +250,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     const problem = passwordProblem(next);
     if (problem) throw new Refused(400, problem);
     const stored = store.passwordHash(user.name) ?? "";
-    if (!user.mustChange && !(await checkTyped(req, passwordIn(body.current), stored))) {
+    if (!user.mustChange && !(await checkTyped(req, user.name, passwordIn(body.current), stored))) {
       throw new Refused(403, "wrong-password");
     }
     if (await hashed(() => verifyPassword(next, stored))) throw new Refused(400, "same-password");
