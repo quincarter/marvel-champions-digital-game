@@ -110,7 +110,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker run -d --name room-server -p 8787:8787 -p 127.0.0.1:8788:8788 \
-            -e SERVER_NAME="CI check" -e ADMIN_PORT=8788 mc-room-server:check
+            -e SERVER_NAME="CI check" -e SERVER_PASSWORD="ci check only" -e ADMIN_PORT=8788 mc-room-server:check
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8787/health > health.json 2>/dev/null; then break; fi
             sleep 1
@@ -121,8 +121,12 @@ jobs:
             if (h.server !== "mc-room-server" || h.version !== process.env.VERSION || h.name !== "CI check") {
               console.error("unexpected /health", h); process.exit(1);
             }'
+          # Nothing works without the password, and the password gives a token.
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8787/room)" = "401" ]
+          token=$(curl -fsS -d '{"password":"ci check only"}' http://127.0.0.1:8787/access | jq -r .token)
           # A room can be created: the full path through the handlers, the objects and SQLite.
           code=$(curl -s -o room.json -w '%{http_code}' -X POST -H 'Origin: http://localhost:5173' \
+            -H "Authorization: Bearer ${token}" \
             -H 'Content-Type: application/json' -d '{"lobby":true}' http://127.0.0.1:8787/room)
           cat room.json; echo
           [ "$code" = "201" ]

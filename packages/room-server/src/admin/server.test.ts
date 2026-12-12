@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
+import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin, resetAdmin } from "./first-admin.js";
 import { createAdminServer, type AdminServer } from "./server.js";
 import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "./sign-in-limiter.js";
@@ -24,7 +25,12 @@ beforeEach(async () => {
   clock = 1_800_000_000_000;
   store = new AdminStore(":memory:");
   firstPassword = (await ensureFirstAdmin(store, clock))!;
-  rooms = createRoomServer({ database: ":memory:", name: "Game night", log: () => {} });
+  rooms = createRoomServer({
+    access: ACCESS,
+    database: ":memory:",
+    name: "Game night",
+    log: () => {},
+  });
   admin = createAdminServer({ store, rooms, now: () => clock, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
@@ -421,11 +427,11 @@ describe("what is going on", () => {
     const port = await rooms.listen(0, "127.0.0.1");
     const made = await fetch(`http://127.0.0.1:${port}/room`, {
       method: "POST",
-      headers: { Origin: GAME, "Content-Type": "application/json" },
+      headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
       body: JSON.stringify({ lobby: true }),
     });
     const room = (await made.json()) as RoomCreated;
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${room.roomId}/ws`, { headers: { Origin: GAME } });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${room.roomId}/ws`, PROTOCOLS, { headers: { Origin: GAME } });
     const kinds: string[] = [];
     ws.on("message", (data) => void kinds.push(JSON.parse(data.toString()).kind));
     const send = (message: object) => ws.send(JSON.stringify({ v: 1, ...message }));

@@ -10,7 +10,8 @@
  * routes answer 503 "turned off", as the Worker's do when their kill switch is off.
  *
  * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts) for the game's server check
- * and for container health checks.
+ * and for container health checks, and `POST /access`, which takes the server's password (`access.ts`). Everything but
+ * those two is refused without the token `/access` gives.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -21,8 +22,16 @@ import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
+import {
+  MAX_SERVER_PASSWORD_LENGTH,
+  ROOM_ACCESS_CLOSE_CODE,
+  ROOM_ACCESS_PATH,
+  ROOM_SUBPROTOCOL,
+  tokenInSubprotocols,
+} from "@mc/sync-worker/room-access-protocol";
 import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import { RoomAccess, type ServerPassword } from "./access.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -167,6 +176,8 @@ const SWEEP_MS = 60_000;
 export interface RoomServerOptions {
   /** The SQLite file, or ":memory:" (tests). */
   readonly database: string;
+  /** What players type to get in, and the key their tokens are signed with. There is no server without one. */
+  readonly access: Pick<ServerPassword, "password" | "key">;
   /** Shown by `/health` and in the game's server check. */
   readonly name?: string;
   /** Comma-separated, `*` allowed in a host or as a port; defaults to `DEFAULT_ALLOWED_ORIGINS`. */
@@ -195,6 +206,8 @@ export interface Health {
   readonly name: string;
   readonly version: string;
   readonly protocol: number;
+  /** The game asks for the server's password before it saves the server. */
+  readonly password: true;
   readonly rooms: number;
   readonly sockets: number;
 }
@@ -263,6 +276,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const namespaces = [rooms, codes, directory, limiters];
   for (const ns of namespaces) ns.restoreAlarms();
 
+  const access = new RoomAccess(options.access);
   const name = options.name?.trim() || "Room server";
   const health = (): Health => ({
     ok: true,
@@ -270,6 +284,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     name,
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
+    password: true,
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
   });
@@ -353,23 +368,55 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     res.end(response.body ? Buffer.from(await response.arrayBuffer()) : undefined);
   };
 
+  const signIn = (body: Uint8Array | undefined, address: string): Response => {
+    let password: unknown;
+    try {
+      password = (JSON.parse(Buffer.from(body ?? []).toString("utf8")) as { password?: unknown } | null)?.password;
+    } catch {
+      password = undefined;
+    }
+    // Twice the length in UTF-16 units covers a password made of characters that take two.
+    if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_LENGTH * 2) {
+      return Response.json({ reason: "bad-request" }, { status: 400 });
+    }
+    const answer = access.signIn(password, address, now());
+    if (answer.ok) return Response.json({ token: answer.token });
+    if (answer.waitMs === 0) return Response.json({ reason: "password" }, { status: 401 });
+    const headers = { "Retry-After": String(Math.ceil(answer.waitMs / 1000)) };
+    return Response.json({ reason: "rate-limited" }, { status: 429, headers });
+  };
+  /** The same answer with what the game's page needs to read it, and never kept by a cache. */
+  const forPage = (response: Response, origin: string | null): Response => {
+    for (const [key, value] of Object.entries(corsHeaders(origin, allowedOrigins))) response.headers.set(key, value);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  };
+  const bearerOf = (req: IncomingMessage): string | null =>
+    /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? null;
+
   const onRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const url = new URL(req.url ?? "/", "http://room-server");
       const origin = req.headers.origin ?? null;
       if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
-        await send(
-          res,
-          Response.json(health(), {
-            headers: { ...corsHeaders(origin, allowedOrigins), "Cache-Control": "no-store" },
-          }),
-        );
+        await send(res, forPage(Response.json(health()), origin));
+        return;
+      }
+      const signingIn = url.pathname === ROOM_ACCESS_PATH && req.method === "POST";
+      // A preflight carries no token and does nothing. Any other call is refused before its body is read.
+      if (!signingIn && req.method !== "OPTIONS" && !access.admits(bearerOf(req))) {
+        req.resume();
+        await send(res, forPage(Response.json({ reason: "password" }, { status: 401 }), origin));
         return;
       }
       const hasBody = req.method !== "GET" && req.method !== "HEAD";
       const body = hasBody ? await readBody(req) : undefined;
       if (body === null) {
         await send(res, new Response(null, { status: 413, headers: { Connection: "close" } }));
+        return;
+      }
+      if (signingIn) {
+        await send(res, forPage(signIn(body, clientIp(req)), origin));
         return;
       }
       const request = new Request(url, {
@@ -385,7 +432,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     }
   };
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE_BYTES });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_SOCKET_MESSAGE_BYTES,
+    // Never the one that holds the token: the answer's headers are not the place for it.
+    handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
+  });
   const alive = new WeakMap<WebSocket, boolean>();
 
   const refuse = (socket: Duplex, status: number): void => {
@@ -518,6 +570,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       const origin = req.headers.origin;
       if (origin && !originAllowed(origin, allowedOrigins)) return refuse(socket, 403);
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
+
+      if (!access.admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]))) {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          ws.on("error", () => ws.terminate());
+          ws.close(ROOM_ACCESS_CLOSE_CODE, "password");
+        });
+        return;
+      }
 
       const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
       if (join) {

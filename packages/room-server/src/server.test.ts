@@ -5,10 +5,16 @@ import { connect as tcpConnect } from "node:net";
 import { WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/handler";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
+import { accessSubprotocols, ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
 import { createRoomServer, SendBudget, type RoomServer, type RoomServerOptions } from "./server.js";
+import { ACCESS, ENTERED, PROTOCOLS, TOKEN } from "./test-access.js";
 
 const BUILD = { appVersion: "1.6.0", contentVersion: "c1" };
 const ORIGIN = "https://marvel.champions-digital-game.com";
+
+/** A call from a player who gave the password. */
+const call = (url: string, init: RequestInit = {}): Promise<Response> =>
+  fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), ...ENTERED } });
 
 interface Client {
   readonly ws: WebSocket;
@@ -35,6 +41,7 @@ async function start(
   rates?: Pick<RoomServerOptions, "roomsPerIpPerDay" | "roomLookupsPerIpPerHour">,
 ) {
   const server = createRoomServer({
+    access: ACCESS,
     database,
     name,
     trustProxy,
@@ -49,7 +56,7 @@ async function start(
 }
 
 async function createRoom(base: string, lobby = true): Promise<RoomCreated> {
-  const res = await fetch(`${base}/room`, {
+  const res = await call(`${base}/room`, {
     method: "POST",
     headers: { Origin: ORIGIN, "Content-Type": "application/json" },
     body: JSON.stringify({ lobby }),
@@ -60,7 +67,7 @@ async function createRoom(base: string, lobby = true): Promise<RoomCreated> {
 
 function connect(url: string, origin = ORIGIN): Promise<Client> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { headers: { Origin: origin } });
+    const ws = new WebSocket(url, PROTOCOLS, { headers: { Origin: origin } });
     const messages: Client["messages"] = [];
     const waiters: { kind: string; after: number; done: (m: Client["messages"][number]) => void }[] = [];
     ws.on("message", (data) => {
@@ -118,7 +125,7 @@ describe("the room server", () => {
     const { base, ws, server } = await start();
     const room = await createRoom(base);
     expect(room.code).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
-    const resolved = await fetch(`${base}/room/code/${room.code!.toLowerCase()}`, { headers: { Origin: ORIGIN } });
+    const resolved = await call(`${base}/room/code/${room.code!.toLowerCase()}`, { headers: { Origin: ORIGIN } });
     expect(await resolved.json()).toEqual({ roomId: room.roomId });
 
     const host = await connect(`${ws}/room/${room.roomId}/ws`);
@@ -193,11 +200,11 @@ describe("the room server", () => {
 
   it("caps the rooms and code lookups of one address at 20 a day and 60 an hour, unless its owner says otherwise", async () => {
     const create = async (base: string) =>
-      (await fetch(`${base}/room`, { method: "POST", headers: { Origin: ORIGIN }, body: '{"lobby":true}' })).status;
+      (await call(`${base}/room`, { method: "POST", headers: { Origin: ORIGIN }, body: '{"lobby":true}' })).status;
     const lookups = async (base: string, code: string, count: number) => {
       const statuses: number[] = [];
       for (let i = 0; i < count; i++)
-        statuses.push((await fetch(`${base}/room/code/${code}`, { headers: { Origin: ORIGIN } })).status);
+        statuses.push((await call(`${base}/room/code/${code}`, { headers: { Origin: ORIGIN } })).status);
       return statuses;
     };
     const standard = await start();
@@ -226,7 +233,7 @@ describe("the room server", () => {
     await expect(connect(`${ws}/room/short/ws`)).rejects.toThrow("HTTP 404");
     const room = await createRoom(base);
     await expect(connect(`${ws}/room/${room.roomId}/ws`, "https://evil.example")).rejects.toThrow("HTTP 403");
-    const res = await fetch(`${base}/room`, { method: "POST", headers: { Origin: "https://evil.example" } });
+    const res = await call(`${base}/room`, { method: "POST", headers: { Origin: "https://evil.example" } });
     expect(res.status).toBe(403);
   });
 
@@ -241,7 +248,7 @@ describe("the room server", () => {
 
   it("answers the routes it does not run with the Worker's turned-off reply", async () => {
     const { base } = await start();
-    const res = await fetch(`${base}/transfer`, { method: "POST", headers: { Origin: ORIGIN }, body: "x" });
+    const res = await call(`${base}/transfer`, { method: "POST", headers: { Origin: ORIGIN }, body: "x" });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ reason: "disabled" });
   });
@@ -271,7 +278,7 @@ describe("the room server under hostile or broken clients", () => {
 
   it("takes the caller's address from the connection, never from a header the client sent", async () => {
     const { base, server } = await start();
-    await fetch(`${base}/room`, {
+    await call(`${base}/room`, {
       method: "POST",
       headers: { Origin: ORIGIN, "CF-Connecting-IP": "6.6.6.6", "X-Now": "1" },
       body: "{}",
@@ -281,7 +288,7 @@ describe("the room server under hostile or broken clients", () => {
 
   it("behind a trusted proxy, takes the address the proxy appended, not one the client put first", async () => {
     const { base, server } = await start(":memory:", "Proxied", true);
-    await fetch(`${base}/room`, {
+    await call(`${base}/room`, {
       method: "POST",
       headers: { Origin: ORIGIN, "X-Forwarded-For": "6.6.6.6, 9.9.9.9" },
       body: "{}",
@@ -291,7 +298,7 @@ describe("the room server under hostile or broken clients", () => {
 
   it("answers 413 to a body over the limit", async () => {
     const { base } = await start();
-    const res = await fetch(`${base}/room`, {
+    const res = await call(`${base}/room`, {
       method: "POST",
       headers: { Origin: ORIGIN },
       body: "x".repeat(64 * 1024),
@@ -456,3 +463,76 @@ function slowPeer(reads = false) {
   };
   return peer;
 }
+
+describe("the server's password", () => {
+  const signIn = (base: string, password: unknown) =>
+    fetch(`${base}/access`, { method: "POST", headers: { Origin: ORIGIN }, body: JSON.stringify({ password }) });
+  /** The close code of a socket that offers `protocols`. */
+  const closedWith = (url: string, protocols: string[]): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const socket = new WebSocket(url, protocols, { headers: { Origin: ORIGIN } });
+      socket.once("close", (code) => resolve(code));
+      socket.once("error", reject);
+    });
+
+  it("refuses every call without it, says why to the game's page, and makes no room", async () => {
+    const { base, server } = await start();
+    const room = await createRoom(base);
+    const tries: [string, string][] = [
+      ["POST", "/room"],
+      ["GET", `/room/code/${room.code}`],
+      ["GET", "/rooms/live"],
+      ["GET", "/access"],
+      ["GET", "/anything"],
+    ];
+    for (const [method, path] of tries) {
+      for (const headers of [{ Origin: ORIGIN }, { Origin: ORIGIN, Authorization: `Bearer ${"A".repeat(43)}` }]) {
+        const res = await fetch(`${base}${path}`, { method, headers });
+        expect([path, res.status]).toEqual([path, 401]);
+        expect(await res.json()).toEqual({ reason: "password" });
+        expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+      }
+    }
+    expect(server.health()).toMatchObject({ rooms: 1, password: true });
+  });
+
+  it("closes a room's or the list's socket that brings no good token, before it counts as one", async () => {
+    const { base, ws, server } = await start();
+    const room = await createRoom(base);
+    for (const path of [`/room/${room.roomId}/ws`, "/rooms/live/ws", "/room/unknown/ws"]) {
+      for (const protocols of [[], ["mc-room"], accessSubprotocols("B".repeat(43))]) {
+        expect(await closedWith(`${ws}${path}`, protocols)).toBe(ROOM_ACCESS_CLOSE_CODE);
+      }
+    }
+    expect(server.health().sockets).toBe(0);
+  });
+
+  it("gives a token for the password, which a browser may send, and never echoes it on a socket", async () => {
+    const { base, ws } = await start();
+    const res = await signIn(base, " open sesame ");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(await res.json()).toEqual({ token: TOKEN });
+    const preflight = await fetch(`${base}/room`, {
+      method: "OPTIONS",
+      headers: { Origin: ORIGIN, "Access-Control-Request-Headers": "authorization" },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("Authorization");
+    const live = await connect(`${ws}/rooms/live/ws`);
+    expect(live.ws.protocol).toBe("mc-room");
+    await live.close();
+  });
+
+  it("makes an address wait after ten wrong passwords, and does not count right ones", async () => {
+    const { base } = await start();
+    for (const body of [undefined, 5, "x".repeat(300)]) expect((await signIn(base, body)).status).toBe(400);
+    for (let i = 0; i < 12; i++) expect((await signIn(base, "open sesame")).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await signIn(base, "guess")).status).toBe(401);
+    const blocked = await signIn(base, "open sesame");
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    // Players already in keep playing.
+    expect((await call(`${base}/rooms/live`)).status).toBe(200);
+  });
+});
