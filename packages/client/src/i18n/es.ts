@@ -3430,11 +3430,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Importa el archivo de nuevo",
   "saveData.importUnfinished":
     "La importación no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Vuelve a intentarlo o empieza el juego tal como está.",
+  "saveData.importUnfinished.start": "Empezar de todos modos",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
-    "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala.",
-  "saveData.restoringElsewhere.start": "Empezar de todos modos",
+    "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
   "saveData.restoringHere": "Restaurando tus datos guardados…",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",

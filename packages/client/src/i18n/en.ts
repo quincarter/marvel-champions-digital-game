@@ -3374,11 +3374,11 @@ export const en = {
     "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
   "saveData.importUnfinished":
     "The import did not finish, maybe for lack of space, so your saved data is incomplete. Try again, or start the game as it is.",
+  "saveData.importUnfinished.start": "Start anyway",
   "saveData.importOtherTabs":
     "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
   "saveData.restoringElsewhere":
-    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it.",
-  "saveData.restoringElsewhere.start": "Start anyway",
+    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
   "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
