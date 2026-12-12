@@ -9,7 +9,7 @@
  */
 import type { ReceiveLinkHistory, ReceiveLinkLocation } from "../save-data/receive-link.js";
 import { appJoinLinkOf } from "../platform/app-links.js";
-import { normalizeRoomServer } from "./room-server.js";
+import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { joinTextOf, parseJoinTarget } from "./room-socket.js";
 
 /** What a link calls the official server: each build knows its address. */

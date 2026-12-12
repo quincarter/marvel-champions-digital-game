@@ -3,7 +3,8 @@
  * now use. The pure rules are in `live/room-server.ts`; this reads and writes the `roomServer` setting and tells the
  * live-room worker when it changes.
  */
-import { checkRoomServer, normalizeRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
+import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
+import { checkRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
 import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
