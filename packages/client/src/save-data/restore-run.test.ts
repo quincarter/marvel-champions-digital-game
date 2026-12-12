@@ -18,7 +18,7 @@ import {
   pendingMods,
   takeRestoreFailure,
 } from "./pending-mods.js";
-import { requestRestore } from "./restore-request.js";
+import { canReloadPage, requestRestore } from "./restore-request.js";
 import { runRestore } from "./restore-run.js";
 import { exportSaveData, type KeyValueStorage } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
@@ -186,6 +186,7 @@ describe("what a restore leaves for the app after it", () => {
 
 describe("the file over the reload", () => {
   const request = (over: Partial<Parameters<typeof requestRestore>[1]> = {}) => ({
+    canReload: async () => true,
     askOthers: async () => undefined,
     stage: (id: string, file: SaveFile) => stageFile(id, file, indexedDB),
     mark: (mark: Parameters<typeof setStagedMark>[0]) => setStagedMark(mark, session),
@@ -219,6 +220,35 @@ describe("the file over the reload", () => {
     await expect(requestRestore(file, unmarked)).rejects.toMatchObject({ reason: "not-kept" });
     expect(dropped).not.toBe("");
     expect(reloads).toBe(0);
+  });
+
+  test("no connection to reload over: refused before any other tab is asked, with nothing kept", async () => {
+    const did: string[] = [];
+    const offline = request({
+      canReload: async () => false,
+      askOthers: async () => void did.push("asked"),
+      stage: async () => void did.push("staged"),
+      reload: () => void did.push("reloaded"),
+    });
+    await expect(requestRestore(await fileWith("x"), offline)).rejects.toMatchObject({ reason: "offline" });
+    expect(did).toEqual([]);
+    expect(stagedMark(session)).toBeNull();
+  });
+
+  test("a page can reload where its site is up; an app always can", async () => {
+    const url = "https://game.example/";
+    for (const [status, up] of [
+      [200, true],
+      [404, true],
+      [502, false],
+    ] as const)
+      expect(await canReloadPage(false, url, async () => ({ status }))).toBe(up);
+    expect(await canReloadPage(false, url, () => Promise.reject(new TypeError("Failed to fetch")))).toBe(false);
+    // One that never answers is given up on.
+    const stalled = (_url: string, { signal }: RequestInit) =>
+      new Promise<never>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+    expect(await canReloadPage(false, url, stalled, 20)).toBe(false);
+    expect(await canReloadPage(true, url, () => Promise.reject(new Error("asked")))).toBe(true);
   });
 
   test("a mark whose file is gone starts the game, and says that nothing was replaced", async () => {

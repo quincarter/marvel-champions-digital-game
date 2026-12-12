@@ -351,6 +351,7 @@ class Page {
   restore(file: SaveFile, importData: typeof importSaveData = importSaveData): Promise<never> {
     this.tab.importData = importData;
     return requestRestore(file, {
+      canReload: async () => true,
       askOthers: () => this.gate.askOthers(),
       stage: (id, data) => stageFile(id, data, this.browser.indexedDB),
       mark: (mark) => setStagedMark(mark, this.session),

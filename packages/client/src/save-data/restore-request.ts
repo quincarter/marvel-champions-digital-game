@@ -14,6 +14,8 @@ export type RestoreRefusal =
   | "other-tabs"
   /** This browser has no Web Locks that work, so no page can know it is the only one. Nothing was replaced. */
   | "no-locks"
+  /** The site does not answer, and the page has to come from it again. Nothing was replaced. */
+  | "offline"
   /** The file could not be kept for the reload. Nothing was replaced. */
   | "not-kept"
   /** The page has not reloaded. Nothing was replaced. */
@@ -29,7 +31,32 @@ export class RestoreRefused extends Error {
   }
 }
 
+/** How long the site has to answer that it is there. */
+const REACH_MS = 8000;
+
+/**
+ * Whether a reload would bring the game back. In a browser the page comes from the site, and nothing of it is kept for
+ * offline, so a reload without a connection, or while the server is down (5xx), leaves an error page in the place of the
+ * game; an app has its own copy. Any other answer will do: some hosts serve the game from their 404 page.
+ */
+export async function canReloadPage(
+  app: boolean,
+  url: string,
+  request: (url: string, init: RequestInit) => Promise<{ readonly status: number }> = (to, init) => fetch(to, init),
+  ms = REACH_MS,
+): Promise<boolean> {
+  if (app) return true;
+  try {
+    const { status } = await request(url, { cache: "no-store", signal: AbortSignal.timeout(ms) });
+    return status < 500;
+  } catch {
+    return false;
+  }
+}
+
 export interface RestoreRequestDeps {
+  /** Whether the reload this ends in would bring the game back (`canReloadPage`). */
+  readonly canReload: () => Promise<boolean>;
   /** Throws `OtherSessionsOpen` or `NoTabLocks` (`SessionGate.askOthers`). */
   readonly askOthers: () => Promise<void>;
   readonly stage: (id: string, file: SaveFile) => Promise<void>;
@@ -56,6 +83,8 @@ let giveUpLast: () => void = () => undefined;
 /** Stages `file` and reloads. Only ever settles by rejecting: this page is staying, with nothing replaced. */
 export async function requestRestore(file: SaveFile, deps: RestoreRequestDeps): Promise<never> {
   giveUpLast();
+  // First: every other tab reloads for the import as well.
+  if (!(await deps.canReload())) throw new RestoreRefused("offline");
   await deps.askOthers();
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   try {
