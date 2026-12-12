@@ -202,10 +202,16 @@ importers:
       '@mc/ui':
         specifier: workspace:*
         version: link:../ui
+      idb:
+        specifier: ^8.0.4
+        version: 8.0.4
       lit:
         specifier: ^3.3.3
         version: 3.3.3
     devDependencies:
+      fake-indexeddb:
+        specifier: ^6.2.8
+        version: 6.2.8
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -1745,6 +1751,9 @@ packages:
 
   idb-keyval@6.2.1:
     resolution: {integrity: sha512-8Sb3veuYCyrZL+VBt9LJfZjLUPWVvqn8tG28VqYNFCo43KHcKuq+b4EiXGeuaLAQWL2YmyDgMp2aSpH9JHsEQg==}
+
+  idb@8.0.4:
+    resolution: {integrity: sha512-jd0ITCrN+Zah4J7R/Z2jnR3W7A4BXDAjmo62MwWuSjxCiueUAf7X5rbodEdidWzeknwXHmLpdZkoiiCppNi30Q==}
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
@@ -3591,6 +3600,8 @@ snapshots:
       '@babel/runtime': 7.29.14
 
   idb-keyval@6.2.1: {}
+
+  idb@8.0.4: {}
 
   inherits@2.0.4: {}
 

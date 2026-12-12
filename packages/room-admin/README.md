@@ -20,7 +20,8 @@ back, every word already in their language.
 | `src/i18n/`       | English and Spanish. `es.ts` must have every key `en.ts` has, or it doesn't compile.                   |
 
 The worker asks the server every 5 seconds, less often while it isn't answering, and never while the page is hidden.
-Without a worker there is no fallback: the page says it can't run.
+Its last answers stay in IndexedDB (through `idb`), without IP addresses, so the next visit opens on them once the server
+confirms who is signed in; signing out deletes them. Without a worker there is no fallback: the page says it can't run.
 
 ## Work on it
 

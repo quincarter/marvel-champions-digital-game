@@ -1,6 +1,7 @@
 import type { AdminLogEntry, AdminPerson, AdminRoom, AdminUser } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
 import { AdminHost, POLL_MS } from "./admin-host.js";
+import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 
 const NOW = 1_800_000_000_000;
 const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false } as AdminUser;
@@ -78,12 +79,24 @@ function server(user: AdminUser | null) {
   return { state, fetch };
 }
 
-function setUp(user: AdminUser | null = OWNER) {
+/** In place of IndexedDB. */
+function memory(kept: KeptAnswers | null = null) {
+  const state = { kept };
+  const keeper: AnswerKeeper = {
+    read: async () => state.kept,
+    write: async (answers) => void (state.kept = answers),
+    clear: async () => void (state.kept = null),
+  };
+  return { state, keeper };
+}
+
+function setUp(user: AdminUser | null = OWNER, keeper?: AnswerKeeper) {
   const { state, fetch } = server(user);
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const patches: Partial<AdminSnapshot>[] = [];
   const host = new AdminHost({
     fetch,
+    ...(keeper ? { keeper } : {}),
     now: () => NOW,
     post: ({ patch }) => {
       // Copied as a worker's message is, so a view that can't be posted fails here.
@@ -245,6 +258,46 @@ describe("asking the server", () => {
     late(json({ rooms: [] }));
     await first;
     expect(shown().view).toMatchObject({ people: { rows: [{}, {}, {}] } });
+  });
+});
+
+describe("what is kept for the next visit", () => {
+  const last: KeptAnswers = {
+    user: { name: "admin", role: "owner" },
+    rooms: [room({ people: [person("p1", "Last time", "host")] })],
+    overview: null,
+    log: null,
+  };
+
+  it("is shown while the server is asked again, and then replaced", async () => {
+    const { start, state, people } = setUp(OWNER, memory(last).keeper);
+    let answer!: (response: Response) => void;
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (answer = resolve));
+    const started = start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(people()).toEqual(["Last time"]);
+    answer(json({ rooms: state.rooms }));
+    await started;
+    expect(people()).toEqual(["Mara", "Jonas", "Noor"]);
+  });
+
+  it("is never shown before the server says who is signed in, nor to anyone else", async () => {
+    for (const user of [null, { ...OWNER, name: "mara" }, { ...OWNER, role: "moderator" } as AdminUser]) {
+      const { state: kept, keeper } = memory(last);
+      const { start, patches } = setUp(user, keeper);
+      await start();
+      expect(JSON.stringify(patches)).not.toContain("Last time");
+      expect(kept.kept?.user.name).toBe(user?.name);
+    }
+  });
+
+  it("is deleted on signing out", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host } = setUp(OWNER, keeper);
+    await start();
+    expect(kept.kept).not.toBeNull();
+    await host.handle({ type: "sign-out" });
+    expect(kept.kept).toBeNull();
   });
 });
 

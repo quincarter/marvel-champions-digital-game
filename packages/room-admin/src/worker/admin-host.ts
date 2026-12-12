@@ -3,7 +3,8 @@
  * search, the checks on a form and every word of each page. `admin.worker.ts` runs one off the main thread; the tests
  * (and `@mc/room-server`'s, against a real admin port) run one directly.
  *
- * It keeps the last answers, so going to another page draws at once and is then brought up to date. Only the parts of
+ * It keeps the last answers, so going to another page (or opening the panel again: `kept-answers.ts`) draws at once and
+ * is then brought up to date. Only the parts of
  * the snapshot that changed are posted, so a poll that brings nothing new redraws nothing.
  */
 import type { AdminLogEntry, AdminOverview, AdminRoom, AdminUser } from "../api/admin-api.types.js";
@@ -20,6 +21,7 @@ import {
 import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
+import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 
 export const POLL_MS = 5_000;
@@ -31,12 +33,16 @@ const PASSWORD_LENGTH = { min: 12, max: 128 };
 export interface AdminHostDeps {
   readonly fetch: Fetch;
   readonly post: (update: AdminUpdate) => void;
+  /** Where the last answers wait for the next visit; without one, nothing is kept. */
+  readonly keeper?: AnswerKeeper;
   readonly now?: () => number;
 }
 
 export class AdminHost {
   readonly #api: AdminApi;
   readonly #post: (update: AdminUpdate) => void;
+  readonly #keeper: AnswerKeeper | undefined;
+  #kept: Promise<KeptAnswers | null> | undefined;
   #shown: AdminSnapshot = FIRST_SNAPSHOT;
   #format: Format = formatOf("en", textOf("en"));
   #route: Route = { page: "overview" };
@@ -52,7 +58,8 @@ export class AdminHost {
   /** The refresh under way; replaced, and so ended, by whatever makes its answer stale. */
   #asking: AbortController | null = null;
 
-  constructor({ fetch, post, now = Date.now }: AdminHostDeps) {
+  constructor({ fetch, post, keeper, now = Date.now }: AdminHostDeps) {
+    this.#keeper = keeper;
     this.#api = new AdminApi(fetch, now);
     this.#post = post;
   }
@@ -64,6 +71,7 @@ export class AdminHost {
         this.#speak(command.language);
         this.#route = command.route;
         this.#visible = command.visible;
+        this.#kept = this.#keeper?.read();
         return this.#refresh();
       case "route":
         this.#route = command.route;
@@ -132,6 +140,7 @@ export class AdminHost {
         const user = await this.#api.me(signal);
         if (signal.aborted) return;
         this.#admit(user);
+        if (!user.mustChange) void this.#recall(user);
       }
       if (this.#user && !this.#user.mustChange) await this.#load(this.#user, signal);
       if (signal.aborted) return;
@@ -173,6 +182,21 @@ export class AdminHost {
       this.#overview = overview;
       this.#log = log;
     }
+    const { name, role } = user;
+    // The log is an owner's alone, and this one may have just been made a moderator.
+    if (role !== "owner") this.#log = null;
+    void this.#keeper?.write({ user: { name, role }, rooms, overview: this.#overview, log: this.#log });
+  }
+
+  /** Draws what was kept from the last visit, unless the server was quicker or someone else has signed in since. */
+  async #recall(user: AdminUser): Promise<void> {
+    const kept = await this.#kept;
+    if (!kept || this.#rooms || this.#user !== user) return;
+    if (kept.user.name !== user.name || kept.user.role !== user.role) return;
+    this.#rooms = kept.rooms;
+    this.#overview ??= kept.overview;
+    this.#log ??= kept.log;
+    this.#draw();
   }
 
   #refreshFailed(error: unknown): void {
@@ -196,8 +220,10 @@ export class AdminHost {
     });
   }
 
-  /** Signed out: nothing the last person could see stays in memory. */
+  /** Signed out: nothing the last person could see stays, in memory or in the browser's storage. */
   #turnAway(): void {
+    this.#kept = undefined;
+    void this.#keeper?.clear();
     this.#user = null;
     this.#overview = null;
     this.#rooms = null;

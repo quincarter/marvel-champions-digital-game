@@ -24,9 +24,11 @@
     "@lit-labs/signals": "^0.3.0",
     "@mc/sync-worker": "workspace:*",
     "@mc/ui": "workspace:*",
+    "idb": "^8.0.4",
     "lit": "^3.3.3"
   },
   "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
