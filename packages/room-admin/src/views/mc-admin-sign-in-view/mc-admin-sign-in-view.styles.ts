@@ -19,6 +19,9 @@ export const McAdminSignInViewStyles = css`
     margin: 12px 0 4px;
     font-size: 13px;
   }
+  p + code {
+    margin-top: 4px;
+  }
   code {
     display: block;
     padding: 12px;
