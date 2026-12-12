@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { POOL_CARDS } from "../content/pool.js";
 import { searchBook, type BookSection } from "./book-model.js";
 import { filterCollectionPicker, type CollectionPickerRow } from "./campaign-collection-picker-model.js";
-import { queryScoreOf } from "./deck-search.js";
+import { hasSearchWords, queryScoreOf } from "./deck-search.js";
 import { rulesGlossaryPoolOf } from "./rules-reference.js";
 import { matchesSearch } from "./roster-filter.js";
 
@@ -19,6 +19,18 @@ describe("queryScoreOf", () => {
     expect(queryScoreOf("crd siz", { primary: ["Card size"] })).not.toBeNull();
     expect(queryScoreOf("zard", { primary: ["Card size"] })).toBeNull();
     expect(queryScoreOf("  ", { primary: ["Card size"] })).toBe(0);
+  });
+});
+
+describe("hasSearchWords", () => {
+  test("is what the matcher splits on: a-z and 0-9 after accents fold, nothing in another script or punctuation", () => {
+    expect(hasSearchWords("Señor")).toBe(true);
+    expect(hasSearchWords("7")).toBe(true);
+    expect(hasSearchWords("S.H.I.E.L.D.")).toBe(true);
+    expect(hasSearchWords("паук")).toBe(false);
+    expect(hasSearchWords("½")).toBe(false);
+    expect(hasSearchWords("?! -")).toBe(false);
+    expect(hasSearchWords("   ")).toBe(false);
   });
 });
 
