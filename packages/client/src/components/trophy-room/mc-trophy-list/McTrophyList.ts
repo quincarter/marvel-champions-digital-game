@@ -25,6 +25,8 @@ import "../mc-trophy-tile/mc-trophy-tile.js";
  * @element mc-trophy-list
  * @prop model - The rows (`TrophyListModel`).
  * @attr phone - A slimmer heading and a taller card.
+ * @attr flow - The list is drawn at its full height and does not scroll itself: its page scrolls it along with everything
+ *   above it (a short screen with the filters open). Touch then moves the page, and the list's place is held, not recorded.
  * @fires mc-trophy-room - `{ type: "family" | "achievement", id }`.
  */
 export class McTrophyList extends LitElement implements McTrophyListProps {
@@ -33,11 +35,13 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    flow: { type: Boolean, reflect: true },
     memory: { attribute: false },
   };
 
   declare model: TrophyListModel;
   declare phone: boolean;
+  declare flow: boolean;
   /** Where the list was left, owned by the scene (it outlives this element: a visit to Stats and back). */
   declare memory: ScrollMemory;
 
@@ -45,12 +49,14 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
     super();
     this.model = { rows: [], groupLabels: {} };
     this.phone = false;
+    this.flow = false;
     this.memory = new ScrollMemory();
     // The shared lifecycle: the place is remembered under one key as the list scrolls (or is moved through `scrollRegionBy`)
     // and put back when the list is drawn again.
     new ScrollRegionController(this, {
       scroller: () => this.scroller,
-      key: () => "list",
+      // A flowing list is not scrolled by itself: nothing is recorded or restored for it.
+      key: () => (this.flow ? "" : "list"),
       memory: () => this.memory,
     });
     new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
@@ -59,6 +65,23 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
   /** The list's own scrolling box (the stick and the Page keys move it; the scene keeps and puts back its place). */
   get scroller(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".scroller");
+  }
+
+  #placeBeforeFlow: number | null = null;
+
+  protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
+    // The place as the scroll events last recorded it, before drawing the list full height clamps the scroller to 0.
+    if (changed.has("flow")) this.#placeBeforeFlow = this.memory.get("list");
+  }
+
+  protected override updated(changed: Map<PropertyKey, unknown>): void {
+    if (!changed.has("flow") || this.#placeBeforeFlow === null) return;
+    const place = this.#placeBeforeFlow;
+    this.#placeBeforeFlow = null;
+    this.memory.keep("list", place);
+    // Back to scrolling itself: the scroller is put where it was left.
+    const scroller = this.scroller;
+    if (!this.flow && scroller && scroller.scrollTop !== place) scroller.scrollTop = place;
   }
 
   override render() {

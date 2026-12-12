@@ -35,6 +35,32 @@ async function mount(): Promise<McTrophyList> {
   return el;
 }
 
+describe("mc-trophy-list flowing (the page scrolls it)", () => {
+  it("lets touch through: its scroller neither scrolls nor contains, and holds the place it had", async () => {
+    const memory = new ScrollMemory();
+    memory.keep("list", 120);
+    const el = document.createElement("mc-trophy-list");
+    el.model = { rows, groupLabels: {} };
+    el.memory = memory;
+    document.body.append(el);
+    await el.updateComplete;
+    el.flow = true;
+    await el.updateComplete;
+    expect(el.hasAttribute("flow")).toBe(true);
+    const css = (el.constructor as unknown as { elementStyles: { cssText: string }[] }).elementStyles
+      .map((sheet) => sheet.cssText)
+      .join("");
+    expect(css).toMatch(/:host\(\[flow\]\) \.scroller\s*\{[^}]*overflow:\s*visible[^}]*overscroll-behavior:\s*auto/);
+    // Nothing recorded while it flows; the place is as it was when it stops.
+    el.scroller!.scrollTop = 0;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    expect(memory.get("list")).toBe(120);
+    el.flow = false;
+    await el.updateComplete;
+    expect(memory.get("list")).toBe(120);
+  });
+});
+
 describe("mc-trophy-list", () => {
   it("draws a heading per family, a card per achievement and a label per pack, with a stop on the first two only", async () => {
     const el = await mount();

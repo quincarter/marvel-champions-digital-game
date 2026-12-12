@@ -138,8 +138,9 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       afterDraw: () => draws.next(() => visit.alive),
       resetScroll: () => {
         scrollMemory.reset("list");
-        const scroller = this.#page()?.listScroller;
-        if (scroller) scroller.scrollTop = 0;
+        const page = this.#page();
+        // Both: the list's own box, and the page body while it is the one that scrolls.
+        for (const scroller of [page?.listScroller, page?.activeScroller]) if (scroller) scroller.scrollTop = 0;
       },
     });
     this.#glyphs = new ControlGlyphs(
@@ -228,7 +229,7 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       const sheetOpen = st.open !== null;
       const stops = trophyRoomStopsOf(page, st.rows, st.filtersOpen, sheetOpen);
       this.#stops = stops;
-      this.#handlers = trophyRoomFocusHandlers(stops.order, { host, flow, scroller: () => page.listScroller });
+      this.#handlers = trophyRoomFocusHandlers(stops.order, { host, flow, scroller: () => page.activeScroller });
       this.#focus.set(stops.stops, this.#handlers);
       // The sheet's Close takes the focus as the sheet opens.
       if (sheetOpen && !this.#sheetWired) this.#focus.focus("close");
