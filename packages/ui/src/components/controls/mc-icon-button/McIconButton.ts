@@ -14,6 +14,7 @@ const ICONS: Readonly<Record<McIconName, SVGTemplateResult>> = {
   store: svg`<g fill="currentColor" stroke="currentColor" stroke-width="1.6"><path d="M3 3h18v6H3z"/><path fill="var(--ib-fill)" d="M7.5 3h3v6h-3zM13.5 3h3v6h-3z"/><path fill="none" d="M5 9v12h14V9"/><path d="M10 21v-6h4v6z"/></g>`,
   discord: svg`<g fill="currentColor"><path d="M3 12C3 7 6 4 12 4s9 3 9 8v4c0 1-.6 2-1.6 2H4.6C3.6 18 3 17 3 16z"/><rect x="5" y="16" width="4" height="5"/><rect x="15" y="16" width="4" height="5"/><ellipse cx="8.8" cy="12.6" rx="1.7" ry="2.4" fill="var(--ib-fill)"/><ellipse cx="15.2" cy="12.6" rx="1.7" ry="2.4" fill="var(--ib-fill)"/></g>`,
   person: svg`<g fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 21c0-4.6 3.6-7.6 8.2-7.6s8.2 3 8.2 7.6z"/></g>`,
+  gear: svg`<g fill="currentColor"><circle cx="12" cy="12" r="6.6"/>${[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => svg`<rect x="10.3" y="2.2" width="3.4" height="5" rx="0.7" transform="rotate(${angle} 12 12)"/>`)}</g><circle cx="12" cy="12" r="2.7" fill="var(--ib-fill)"/>`,
   "person-on": svg`<g fill="currentColor"><circle cx="11" cy="8.4" r="4"/><path d="M3 21c0-4.4 3.4-7.4 8-7.4s8 3 8 7.4z"/><circle cx="19.2" cy="5" r="3.4" fill="var(--mc-fill-heal)" stroke="var(--ib-fill)" stroke-width="1.6"/></g>`,
 };
 

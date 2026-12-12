@@ -55,6 +55,14 @@ describe("mc-icon-button", () => {
     expect(seen).toEqual([]);
   });
 
+  it("draws the gear: a disc, eight teeth and a hole that takes the button's fill", async () => {
+    const el = await button((b) => (b.icon = "gear"));
+    const svg = el.shadowRoot!.querySelector("svg")!;
+    expect(svg.querySelectorAll("rect").length).toBe(8);
+    expect(svg.querySelectorAll("circle").length).toBe(2);
+    expect(svg.querySelector('circle[fill="var(--ib-fill)"]')).not.toBeNull();
+  });
+
   it("draws the person pictures, the signed-in one with a dot", async () => {
     const plain = await button((b) => (b.icon = "person"));
     const on = await button((b) => (b.icon = "person-on"));

@@ -1,7 +1,17 @@
 import type { ControlGlyph } from "../../../shared/popup.types.js";
 
 /** The pictures an icon button draws. */
-export type McIconName = "globe" | "bug" | "note" | "moon" | "sun" | "store" | "discord" | "person" | "person-on";
+export type McIconName =
+  | "globe"
+  | "bug"
+  | "note"
+  | "moon"
+  | "sun"
+  | "store"
+  | "discord"
+  | "person"
+  | "person-on"
+  | "gear";
 
 /** The properties of `mc-icon-button`, besides the press ones (`data-stop`, `action`, `holdAction`) every pressable control takes. */
 export interface McIconButtonProps {

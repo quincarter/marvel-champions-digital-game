@@ -5,6 +5,7 @@ import { unzipSync } from "fflate";
 import type { PackManifest } from "@mc/content";
 import { assemblePack, buildPack, loadPackSource, PackBuildError } from "./build.js";
 import { TINY_PACK_DIR } from "./fixtures/load.js";
+import { buildPreview } from "./preview.js";
 import { readPackInput, validatePack } from "./validate.js";
 
 const dirs: string[] = [];
@@ -72,6 +73,24 @@ describe("buildPack", () => {
     const built = assemblePack({ ...source, author: { ...source.author, pictureCredits } });
     expect(built.manifest.pictureCredits).toEqual(pictureCredits);
     expect(validatePack(built)).toEqual([]);
+  });
+
+  it("carries links into the built manifest and the preview the store page reads", async () => {
+    const links = [{ label: "Discord thread", url: "https://discord.com/channels/1/2", lang: "en" }] as const;
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const built = assemblePack({ ...source, author: { ...source.author, links } });
+    expect(built.manifest.links).toEqual(links);
+    expect(buildPreview(built).preview.links).toEqual(links);
+    expect(validatePack(built)).toEqual([]);
+  });
+
+  it("carries malformed links into the built manifest, an empty value too, so validation sees them", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    for (const bad of [null, "", 0, false]) {
+      const author = { ...source.author, links: bad } as unknown as typeof source.author;
+      const problems = validatePack(assemblePack({ ...source, author }));
+      expect(problems).toContainEqual({ path: "pack.json links", message: "must be a list of { label, url }" });
+    }
   });
 
   it("carries includes into the built manifest, a malformed one too, so validation sees it", async () => {

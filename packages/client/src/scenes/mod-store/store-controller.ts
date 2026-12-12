@@ -86,7 +86,8 @@ export interface ModStoreHooks {
   drawSoon(): void;
   /** Open the heads-up about mods; `onClose` carries on with what it held back. */
   showNotice(onClose?: () => void): void;
-  focusKey(key: string): void;
+  /** Focuses the first of `key` (one, or several in order of preference) that is a stop on the page. */
+  focusKey(key: string | readonly string[]): void;
   /** A pad or keyboard player has the focus ring on something. */
   hasFocus(): boolean;
   /** Leaves the store (Back from the browse view). */
@@ -118,13 +119,33 @@ export class ModStoreController {
   /** The search box, tag chips, creator and sort (`view/mod-store-browse.ts`), kept across tabs and visits. */
   filter: ModStoreFilter = EMPTY_FILTER;
   packId: string | null = null;
+  /**
+   * The pages a linked pack was reached through, oldest first (the first is the pack opened from the grid's tile), each with
+   * the focus key of the link pressed on it (`link:<group>:<id>`, so a pack in both groups returns to the right one) and its
+   * `pagePlace`: Back pops one at a time and, with none left, returns to the grid with the focus on the opened pack's tile.
+   * Empty for a pack opened from the grid.
+   */
+  trail: { readonly id: string; readonly key: string | null; readonly place: string }[] = [];
+  /**
+   * What the open page's scroll place is kept under. Each opening has its own, so going forward to a pack starts at its top
+   * however it was left before, and only Back takes up an earlier opening (two of one pack on the trail keep their own).
+   */
+  pagePlace = "";
+  /** A pack link the desktop app would not open (a host outside its allow-list): its address is shown on the page to copy. */
+  refusedLink: string | null = null;
+  /**
+   * Counts the pages shown and the links pressed on them, so a link's answer that comes late is never drawn on another page,
+   * nor over a newer press.
+   */
+  pageVisit = 0;
   index: PackIndex | null = null;
   offline = false;
   status: "loading" | "ready" | "failed" = "loading";
   installed = new Map<string, InstalledPack>();
   install: InstallState | null = null;
   confirmingRemove = false;
-  error: string | null = null;
+  /** The last removal's failure, kept with its pack as `install` is (`removeErrorFor`): the player may be on another page by then. */
+  #removeFailure: { readonly id: string; readonly text: string } | null = null;
   /** A removal is running: the buttons stay disabled until it ends. */
   removing = false;
   /** Update all (issue #957): the run going now, and how the last one ended. A run carries on across visits. */
@@ -173,16 +194,16 @@ export class ModStoreController {
   begin(start: ModStoreStart): void {
     this.#catalogUrl = start.catalogUrl;
     this.#loadGen++;
-    this.packId = start.packId ?? null;
+    this.#showPage(start.packId ?? null);
+    this.trail = [];
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
+    this.#removeFailure = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
     if (!this.updateRun) this.updateResult = null;
     if (!this.installRun) this.installResult = null;
     this.#picks.clear();
-    this.confirmingRemove = false;
     this.removing = false;
-    this.error = null;
     this.status = "loading";
   }
 
@@ -208,13 +229,9 @@ export class ModStoreController {
     return tilesOf(this.index, this.context(), tab);
   }
 
-  /** The tile of the pack whose page is open, or null. */
+  /** The tile of the pack whose page is open, or null: the list shows, or the catalog the page waits for is still loading. */
   openTile(): ModStoreTile | null {
-    if (this.packId === null) return null;
-    const tile = this.tilesOf("all").find((one) => one.id === this.packId) ?? null;
-    // While the catalog loads a page opened by a dev jump has no tile yet: browse view, keep the id.
-    if (!tile && this.status !== "loading") this.packId = null;
-    return tile;
+    return this.packId === null ? null : (this.tilesOf("all").find((one) => one.id === this.packId) ?? null);
   }
 
   // ---- Loading -------------------------------------------------------------------------------------------------
@@ -245,6 +262,7 @@ export class ModStoreController {
         notePackUpdates(catalog.index, current ? installed : [...this.installed.values()], catalog.offline);
       }
       this.status = "ready";
+      this.#dropGonePages();
     } catch {
       if (stale()) return;
       // No network and no saved copy: still show what is installed.
@@ -252,6 +270,7 @@ export class ModStoreController {
       if (stale()) return;
       this.#keep(read.ticket, read.installed);
       this.status = "failed";
+      this.#dropGonePages();
     }
     this.#hooks.drawSoon();
   }
@@ -299,6 +318,7 @@ export class ModStoreController {
     }
     // A failed read, or one a newer read has already replaced, leaves the list (and the badge) to that one.
     if (!this.#keep(ticket, installed)) return;
+    this.#dropGonePages();
     if (!this.#catalogUrl && installed) notePackUpdates(this.index ?? undefined, installed, this.offline);
     // The retry lands on its own, after the install has redrawn from the old list: draw the new one.
     if (!retry) this.#hooks.drawSoon();
@@ -319,15 +339,51 @@ export class ModStoreController {
     if (this.packId !== null) {
       const opened = this.packId;
       const hadFocus = this.#hooks.hasFocus();
-      this.packId = null;
-      this.confirmingRemove = false;
-      this.error = null;
+      const entry = this.trail.pop() ?? null;
+      this.#showPage(entry?.id ?? null, entry?.place);
       this.#hooks.draw();
-      // Back from a page puts a pad or keyboard player on the tile they opened.
-      if (hadFocus) this.#hooks.focusKey(`tile:${opened}`);
+      // Back from a page puts a pad or keyboard player on what they opened: the link on the page they came from, or the tile.
+      // The exact link pressed, else that pack's tile in the other group.
+      if (hadFocus) {
+        this.#hooks.focusKey(
+          entry
+            ? [...new Set([...(entry.key ? [entry.key] : []), `link:requires:${opened}`, `link:includes:${opened}`])]
+            : `tile:${opened}`,
+        );
+      }
       return;
     }
     this.#hooks.leave();
+  }
+
+  /**
+   * Another page shows (null: the list), and nothing that was said or asked on the last one stays; why a pack could not be
+   * installed or removed is the pack's, and shows on its page again. `place` is the earlier opening's (`pagePlace`) when the
+   * player goes back to it; a page opened anew gets its own.
+   */
+  #showPage(id: string | null, place?: string): void {
+    this.packId = id;
+    this.refusedLink = null;
+    this.pageVisit += 1;
+    this.pagePlace = place ?? `page:${id}:${this.pageVisit}`;
+    this.confirmingRemove = false;
+  }
+
+  /**
+   * A pack the store has no tile for any more (removed here and no longer listed, or withdrawn) leaves the trail, and its
+   * page, when that is the one showing, gives way to the page it was reached from. A page the player has moved on to since
+   * stays. Run whenever what is listed or installed has changed; a page opened before the catalog is in waits for it.
+   */
+  #dropGonePages(): void {
+    if (this.packId === null || this.status === "loading") return;
+    const shown = new Set(this.tilesOf("all").map((tile) => tile.id));
+    const pages = [...this.trail, { id: this.packId, key: null, place: this.pagePlace }]
+      .filter((page) => shown.has(page.id))
+      // Two visits of one page with only gone packs between them are one step back.
+      .filter((page, at, all) => page.id !== all[at + 1]?.id);
+    const showing = pages.pop();
+    this.trail = pages;
+    if (showing?.id !== this.packId) this.#showPage(showing?.id ?? null, showing?.place);
   }
 
   select(tab: ModStoreTab): void {
@@ -382,10 +438,32 @@ export class ModStoreController {
     return !open;
   }
 
-  openPack(id: string): void {
-    this.packId = id;
-    this.confirmingRemove = false;
-    this.error = null;
+  /** `from` is the focus key of the link pressed (a pack tile of the grid has none), kept to return to on Back. */
+  openPack(id: string, from?: string): void {
+    // A link to the pack already open does nothing.
+    if (this.packId === id) return;
+    // A pack opened from another's page (a link) remembers that page on the trail; a tile of the grid starts afresh.
+    this.trail =
+      this.packId === null ? [] : [...this.trail, { id: this.packId, key: from ?? null, place: this.pagePlace }];
+    this.#showPage(id);
+    this.#hooks.draw();
+  }
+
+  /** A pack link is pressed: what an earlier one said goes. Returns the visit its answer is for (`refuseLink`). */
+  pressLink(): number {
+    this.pageVisit += 1;
+    if (this.refusedLink !== null) {
+      this.refusedLink = null;
+      this.#hooks.draw();
+    }
+    return this.pageVisit;
+  }
+
+  /** A pack link the shell refused to open: the page says so and shows the address. */
+  refuseLink(url: string, visit: number): void {
+    // The player has left the page the link was on (Back, another pack, a fresh visit), or pressed another link since.
+    if (visit !== this.pageVisit) return;
+    this.refusedLink = url;
     this.#hooks.draw();
   }
 
@@ -435,6 +513,7 @@ export class ModStoreController {
     if (plan.items.length === 0) return false;
     // A new run starts clean: an earlier run's failure on this pack does not outlive it.
     if (this.install?.id === rootId) this.install = null;
+    this.#removeFailure = null;
     const fail = (error: string): false => {
       this.install = { id: rootId, progress: null, error };
       this.#hooks.drawSoon();
@@ -632,15 +711,13 @@ export class ModStoreController {
     if (this.busy()) return;
     this.confirmingRemove = false;
     this.removing = true;
+    this.#removeFailure = null;
     this.#hooks.draw();
     try {
       await this.store.remove(tile.id);
-      this.error = null;
       await this.#refreshInstalled();
-      // A pack the store no longer lists has nothing left to show once it is gone.
-      if (!this.index?.packs.some((entry) => entry.id === tile.id)) this.packId = null;
     } catch (error) {
-      this.error = errorTextOf(error);
+      this.#removeFailure = { id: tile.id, text: errorTextOf(error) };
     }
     this.removing = false;
     this.#hooks.drawSoon();
@@ -823,6 +900,11 @@ export class ModStoreController {
       failureOf(this.updateResult, this.#stillFailing(this.updateResult), id) ??
       failureOf(this.installResult, this.#stillFailingInstalls(), id);
     return error ? { id, progress: null, error } : null;
+  }
+
+  /** Why a pack could not be removed, for its own page, until the next install or removal. */
+  removeErrorFor(id: string): string | null {
+    return this.#removeFailure?.id === id ? this.#removeFailure.text : null;
   }
 
   /**

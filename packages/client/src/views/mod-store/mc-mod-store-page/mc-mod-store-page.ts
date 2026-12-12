@@ -11,6 +11,7 @@
  */
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McSearchField } from "@mc/ui";
+import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import { ModStoreElement } from "../../../components/mod-store/shared/ModStoreElement.js";
@@ -20,15 +21,18 @@ import "../../../components/mod-store/mc-mod-tabs/mc-mod-tabs.js";
 import "../../../components/mod-store/mc-mod-message/mc-mod-message.js";
 import "../../../components/mod-store/mc-mod-update-bar/mc-mod-update-bar.js";
 import "../../../components/mod-store/mc-mod-finders/mc-mod-finders.js";
+import "../../../components/mod-store/mc-mod-more-links/mc-mod-more-links.js";
 import "../../../components/mod-store/mc-pack-grid/mc-pack-grid.js";
 import "../../../components/mod-store/mc-creator-list/mc-creator-list.js";
 import "../../../components/mod-store/mc-pack-detail/mc-pack-detail.js";
+import "../../../components/mod-store/mc-mod-settings-sheet/mc-mod-settings-sheet.js";
 import "../../../components/mod-store/mc-mod-notice/mc-mod-notice.js";
 import { McModStorePageStyles } from "./mc-mod-store-page.styles.js";
 import { ModStoreResponsiveStyles } from "./responsive.styles.js";
 import type { BrowseModel, ModStorePageModel, ModStoreSize } from "./mc-mod-store-page.types.js";
 import type { McModFinders } from "../../../components/mod-store/mc-mod-finders/McModFinders.js";
 import type { McPackDetail } from "../../../components/mod-store/mc-pack-detail/McPackDetail.js";
+import type { McModSettingsSheet } from "../../../components/mod-store/mc-mod-settings-sheet/McModSettingsSheet.js";
 import type { McPackGrid } from "../../../components/mod-store/mc-pack-grid/McPackGrid.js";
 import type { McCreatorList } from "../../../components/mod-store/mc-creator-list/McCreatorList.js";
 
@@ -58,22 +62,45 @@ export class McModStorePage extends ModStoreElement {
     return this.renderRoot.querySelector<McModFinders>("mc-mod-finders")?.searchField ?? null;
   }
 
-  /** The native scrollers on screen, the one the pad's stick moves first: the gallery, the grid, the credits, the text. */
+  /**
+   * The native scroller on screen, the one the pad's stick moves: a pack's page, the grid or the credits. While the
+   * settings sheet is open only its own, and under a notice none, as nothing under a modal may move.
+   */
   get scrollers(): readonly HTMLElement[] {
+    if (this.model?.notice) return [];
     const root = this.renderRoot;
+    const sheet = root.querySelector<McModSettingsSheet>("mc-mod-settings-sheet");
+    if (sheet) return sheet.scroller ? [sheet.scroller] : [];
     const detail = root.querySelector<McPackDetail>("mc-pack-detail")?.scrollers ?? [];
     const grid = root.querySelector<McPackGrid>("mc-pack-grid")?.scroller ?? null;
     const credits = root.querySelector<McCreatorList>("mc-creator-list")?.scroller ?? null;
     return [...detail, ...[grid, credits].filter((one): one is HTMLElement => one !== null)];
   }
 
+  /**
+   * Scrolls the region on screen by `pixels` (positive down), for the pad's stick and the page keys. Does nothing when there
+   * is none or it cannot move further that way.
+   */
+  scrollList(pixels: number): void {
+    const [region] = this.scrollers;
+    if (!region) return;
+    const canMove =
+      pixels > 0 ? region.scrollTop + region.clientHeight < region.scrollHeight - 1 : region.scrollTop > 0;
+    if (canMove) scrollRegionBy(region, { top: pixels });
+  }
+
   protected override updated(): void {
     this.emitRendered();
   }
 
+  /** What lies behind the settings sheet or a notice can be neither pressed nor read by assistive technology. */
+  get #covered(): boolean {
+    return Boolean(this.model?.settings || this.model?.notice);
+  }
+
   #browse(browse: BrowseModel) {
     const { body, finders } = browse;
-    return html`<div class="browse">
+    return html`<div class="browse" ?inert=${this.#covered}>
       <mc-mod-beta-caption
         .size=${this.size}
         .heading=${browse.caption.heading}
@@ -120,6 +147,7 @@ export class McModStorePage extends ModStoreElement {
               ></mc-creator-list>`
             : html`<mc-mod-message .text=${body.text} .retryLabel=${body.retryLabel}></mc-mod-message>`
       }
+      ${browse.more ? html`<mc-mod-more-links .more=${browse.more}></mc-mod-more-links>` : nothing}
     </div>`;
   }
 
@@ -130,6 +158,7 @@ export class McModStorePage extends ModStoreElement {
     const phone = this.size === "phone";
     return html`<mc-top-bar
         class="header"
+        ?inert=${this.#covered}
         ?compact=${phone}
         .heading=${head.heading}
         .backLabel=${head.backLabel}
@@ -161,6 +190,7 @@ export class McModStorePage extends ModStoreElement {
       ${
         model.detail
           ? html`<mc-pack-detail
+              ?inert=${this.#covered}
               .size=${this.size}
               .pack=${model.detail}
               .scrollMemory=${this.scrollMemory}
@@ -168,6 +198,15 @@ export class McModStorePage extends ModStoreElement {
           : model.browse
             ? this.#browse(model.browse)
             : nothing
+      }
+      ${
+        model.settings
+          ? html`<mc-mod-settings-sheet
+              ?inert=${Boolean(model.notice)}
+              .size=${this.size}
+              .sheet=${model.settings}
+            ></mc-mod-settings-sheet>`
+          : nothing
       }
       ${
         model.notice
