@@ -23,6 +23,8 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
   let before: Element | null = null;
   let buttons: HTMLButtonElement[] = [];
   let shown = "";
+  /** What each button does now. One that stays as it is may belong to a later question than the one it was drawn for. */
+  let presses: readonly (() => void)[] = [];
   // The start-up watchdog (`index.html`) does not count this wait as a failed start.
   const hold = (holding: boolean): void => {
     const boot = (doc.defaultView as WaitingWindow | null)?.__mcBoot;
@@ -34,6 +36,7 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
     if (!loader) return false;
     // Asked again and again while it waits: a screen reader hears a line once, and a button keeps its focus.
     const asked = [text, ...choices.map(([label]) => label)].join();
+    presses = choices.map(([, press]) => press);
     if (line && asked === shown) return true;
     shown = asked;
     const lang = APP_LANGUAGES.find((one) => one === loader.lang) ?? "en";
@@ -50,13 +53,13 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
     const said = t(text, undefined, lang);
     if (line.textContent !== said) line.textContent = said;
     for (const button of buttons) button.remove();
-    buttons = choices.map(([label, press]) => {
+    buttons = choices.map(([label], index) => {
       const button = doc.createElement("button");
       button.type = "button";
       button.textContent = t(label, undefined, lang);
       // The loader takes no presses; this does.
       button.style.cssText = "pointer-events:auto;min-height:44px;padding:10px 20px;font:inherit";
-      button.addEventListener("click", press);
+      button.addEventListener("click", () => presses[index]?.());
       loader.append(button);
       return button;
     });

@@ -52,8 +52,10 @@ class Browser {
   readonly pages = new Set<Page>();
   /** Open pages of a version from before the gate; null: this browser cannot count its pages. */
   olderTabs: number | null = 0;
-  /** An app's shell: there is one window, and nothing to count. */
-  oneWindow = false;
+  constructor(
+    /** An app's shell: there is one window. */
+    readonly oneWindow = false,
+  ) {}
   /** Called as the pages have been counted, before the answer is there. */
   counted: () => void = () => undefined;
   #held: Claim[] = [];
@@ -242,12 +244,12 @@ class Page {
       },
     };
     this.gate = new SessionGate({
+      oneWindow: browser.oneWindow,
       locks: locks[tab.options.locks ?? "working"],
       open: () => (tab.options.channel === false ? null : this.#channel()),
       begun: () => begunRestore(this.storage) !== null,
       reload: () => this.reload(),
       gamePages: async () => {
-        if (browser.oneWindow) return "one";
         const pages = browser.olderTabs === null ? null : browser.pages.size + browser.olderTabs;
         browser.counted();
         return pages;
@@ -613,15 +615,6 @@ describe("one import and the game's open sessions (PR #1447 review)", () => {
       expect(takeRestoreFailure(a.tab.session)).toBe("no-locks");
       expect(begunRestore(storageOf(browser.entries))).toBeNull();
       expect(await savedIn(browser)).toEqual(before);
-    });
-
-    test("an app has one window, and imports with nothing to count", async () => {
-      const { browser, tabs } = await openTabs({});
-      const [a] = tabs as [Page];
-      [browser.olderTabs, browser.oneWindow] = [null, true];
-      void a.restore(await fileWith("restored"));
-      await until(() => a.current !== a && a.current.started);
-      expect(await savedIn(browser)).toEqual(RESTORED);
     });
   });
 
@@ -1233,11 +1226,12 @@ describe("without Web Locks that work", () => {
         },
       };
       const gate = new SessionGate({
+        oneWindow: false,
         locks: browser.locksOf(ghost),
         open: () => channel,
         begun: () => false,
         reload: () => undefined,
-        gamePages: () => Promise.resolve("one"),
+        gamePages: () => Promise.resolve(1),
         times: { ...TIMES, answerMs },
       });
       let found: unknown = null;
@@ -1296,6 +1290,61 @@ describe("without Web Locks that work", () => {
     expect([page.started, page.shown.at(-1)]).toEqual([false, "elsewhere"]);
     clearInterval(beats);
     await page.starting;
+  });
+});
+
+/** The native apps have one window, and iOS before 15.4 no Web Locks (PR #1447 review). */
+describe("an app, whose one window is the only session", () => {
+  async function app(locks: LocksKind): Promise<{ browser: Browser; page: Page }> {
+    const browser = new Browser(true);
+    // Nothing counts its pages either.
+    browser.olderTabs = null;
+    await putGame(browser.indexedDB, "mine");
+    const page = new Page(browser, { locks });
+    await page.starting;
+    expect(page.shown).toEqual([null]);
+    return { browser, page };
+  }
+
+  for (const locks of ["working", "none", "refusing", "silent"] as const) {
+    test(`locks ${locks}: it imports, after the reload and with its line`, async () => {
+      const { browser, page } = await app(locks);
+      const held = heldImport();
+      void page.restore(await fileWith("restored"), held.run);
+      await until(held.begun);
+      expect([page.alive, page.current.started, page.current.shown]).toEqual([false, false, ["here", "here"]]);
+      // Noted as begun for as long as it runs: a launch after this one is killed goes by that.
+      expect(begunRestore(page.current.storage)).not.toBeNull();
+      held.go();
+      held.finish();
+      await page.current.starting;
+      expect(await savedIn(browser)).toEqual(RESTORED);
+      expect([stagedMark(page.tab.session), begunRestore(page.current.storage)]).toEqual([null, null]);
+      expect(takeRestoreFailure(page.tab.session)).toBeNull();
+    });
+  }
+
+  test("no locks, and killed half way: the next launch finishes the import before it starts", async () => {
+    const { browser, page } = await app("none");
+    const held = heldImport();
+    void page.restore(await fileWith("restored"), held.run);
+    await until(held.begun);
+    browser.close(page.current);
+    const next = new Page(browser, { locks: "none" });
+    await next.starting;
+    expect(await savedIn(browser)).toEqual(RESTORED);
+    expect([begunRestore(next.storage), takeRestoreFailure(next.tab.session)]).toEqual([null, null]);
+  });
+
+  test("no locks, and the import fails: the player is asked, and trying again finishes it", async () => {
+    const { browser, page } = await app("none");
+    void page.restore(await fileWith("restored"), () => Promise.reject(new Error("quota")));
+    await until(() => page.current.answer !== null);
+    expect(page.current.started).toBe(false);
+    page.tab.importData = importSaveData;
+    page.current.answer!(true);
+    await page.current.starting;
+    expect(await savedIn(browser)).toEqual(RESTORED);
   });
 });
 

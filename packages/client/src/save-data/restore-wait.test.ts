@@ -67,6 +67,25 @@ describe("what a start that waits on an import shows", () => {
     expect(await bootRestoreWait().ask()).toBe(false);
   });
 
+  test("asked again with nothing drawn in between, as after a reload that did not come: the same buttons answer (PR #1447 review)", async () => {
+    const wait = bootRestoreWait();
+    const first = wait.ask();
+    const buttons = [...document.querySelectorAll("button")];
+    buttons[0]!.focus();
+    buttons[0]!.click();
+    expect(await first).toBe(true);
+    for (const [index, again] of [true, false].entries()) {
+      const answers: boolean[] = [];
+      void wait.ask().then((answer) => answers.push(answer));
+      // The player's focus stays where it was.
+      expect([...document.querySelectorAll("button")]).toEqual(buttons);
+      expect(document.activeElement).toBe(buttons[0]);
+      buttons[index]!.click();
+      await Promise.resolve();
+      expect(answers).toEqual([again]);
+    }
+  });
+
   test("nothing to wait for, nothing touched", () => {
     const html = document.body.innerHTML;
     bootRestoreWait().hide();

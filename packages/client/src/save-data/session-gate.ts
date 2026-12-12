@@ -7,9 +7,13 @@
  * Before that reload `askOthers` finds out whether the others can go at all: each says it is there, and one that holds a
  * lock and says nothing (a frozen tab) is the refusal, at once, with no tab reloaded.
  *
- * Web Locks are the fence, and there is no import without them (every current browser has them, and the webviews the apps
- * ship in; sync's link changes need them too): where they are missing, refuse or never answer, it is `NoTabLocks`, before
- * and after the reload alike, and nothing is replaced. Messages cannot stand in for them: silence is not a page gone.
+ * The apps have one window (`oneWindow`), so there the page that comes up after the reload is the only session there is. It
+ * imports without locks, a count or a question, which is as well: iOS has Web Locks only from 15.4, and the app runs on
+ * 15.0. An import that was cut off is finished by the next launch, as in a browser. All that follows is about browsers.
+ *
+ * Web Locks are the fence, and there is no import without them (every current browser has them; sync's link changes need
+ * them too): where they are missing, refuse or never answer, it is `NoTabLocks`, before and after the reload alike, and
+ * nothing is replaced. Messages cannot stand in for them: silence is not a page gone.
  *  - Every session holds `SESSION_LOCK` shared from before it opens a store or worker (`start`) until its page is gone.
  *  - The importing page, which has opened nothing and so holds no share, takes `RESTORE_LOCK`, so imports go one at a
  *    time; says "restoring" over and over, at which every open session lets its queued writes land and reloads; and asks
@@ -39,8 +43,7 @@
  * A tab still running a version of the game from before this file takes no lock and hears nothing. It is found by counting:
  * every page that has the game open (`open-tabs.ts`), against those that hold or wait for `SESSION_LOCK`. One too many is
  * the refusal, before the reload and again before the first write. Where the pages cannot be counted (a window without
- * service workers, a worker that does not come or answer) nobody knows, and that is `NoTabLocks` too: only the apps, which
- * have one window, import without a count.
+ * service workers, a worker that does not come or answer) nobody knows, and that is `NoTabLocks` too.
  */
 import { isNativeShell } from "../platform/platform.js";
 import { openGamePages } from "./open-tabs.js";
@@ -153,16 +156,15 @@ export interface RestoreJob {
 }
 
 export interface SessionGateDeps {
+  /** The shell has a single window (the native apps): this page is the only session, whatever `locks` and `gamePages` say. */
+  readonly oneWindow: boolean;
   readonly locks: SessionLocks | null;
   readonly open: () => SessionChannel | null;
   /** Whether an import has begun on this device and not ended (`begunRestore`). */
   readonly begun: () => boolean;
   readonly reload: () => void;
-  /**
-   * How many pages have the game open, this one included (`open-tabs.ts`); null where nothing tells; "one" where the shell
-   * has a single window.
-   */
-  readonly gamePages: () => Promise<number | "one" | null>;
+  /** How many pages have the game open, this one included (`open-tabs.ts`); null where nothing tells. */
+  readonly gamePages: () => Promise<number | null>;
   readonly times?: Partial<SessionTimes>;
 }
 
@@ -251,6 +253,13 @@ export class SessionGate {
    * running. Never rejects. Call it once, before anything else.
    */
   async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<void> {
+    if (this.#d.oneWindow) {
+      if (job && !job.over()) {
+        wait.show("here");
+        await job.work(() => Promise.resolve());
+      }
+      return wait.hide();
+    }
     this.#listen();
     const { locks } = this.#d;
     let answers = true;
@@ -365,6 +374,7 @@ export class SessionGate {
    * `OtherSessionsOpen` where another session does not answer, or has no share; none has been touched.
    */
   async askOthers(): Promise<void> {
+    if (this.#d.oneWindow) return;
     // Already reloading for another tab's import: nothing is begun that the reload would cut off.
     await this.#staying();
     const { locks } = this.#d;
@@ -404,7 +414,6 @@ export class SessionGate {
       const before = await this.#known(locks);
       const pages = await this.#d.gamePages();
       const after = await this.#known(locks);
-      if (pages === "one") return false;
       // One too many, once seen, is not forgotten for an answer that did not come.
       if (pages === null || before === null || after === null) found ||= "unsure";
       else {
@@ -639,9 +648,10 @@ function browserChannel(): SessionChannel | null {
 
 /** This page's session; `session-start.ts` starts it before anything else runs. */
 export const sessionGate = new SessionGate({
+  oneWindow: isNativeShell(),
   locks: browserLocks(),
   open: browserChannel,
   begun: () => begunRestore() !== null,
   reload: () => location.reload(),
-  gamePages: () => (isNativeShell() ? Promise.resolve("one") : openGamePages()),
+  gamePages: openGamePages,
 });
