@@ -23,7 +23,7 @@ Save transfers, device sync, global stats and replay links stay on the official 
 Node 24 or later (it uses the built-in `node:sqlite`). The admin port needs 24.7, for `crypto.argon2`.
 
 ```sh
-pnpm --filter @mc/room-server build     # dist/room-server.mjs, one file with everything bundled
+pnpm --filter "@mc/room-server..." build     # the admin panel, then dist/room-server.mjs with everything bundled
 node packages/room-server/dist/room-server.mjs
 ```
 
