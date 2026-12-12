@@ -4,6 +4,9 @@ import "../mc-segment-cell/mc-segment-cell.js";
 import type { McSegmentOption } from "./mc-segments.types.js";
 import { McSegmentsStyles } from "./mc-segments.styles.js";
 
+/** Past this many cells a strip is `many`: it takes its own line and, where narrow, folds onto two rows. */
+const MANY_OPTIONS = 6;
+
 /**
  * # Segments
  * A strip of `mc-segment-cell`s on an ink ground, one per option, equal in width (a card size, a guide level, a choice
@@ -13,6 +16,9 @@ import { McSegmentsStyles } from "./mc-segments.styles.js";
  * With a `heading` it is a settings row: the title over a line of `detail` on the left and the strip on the right
  * (`--segments-width`, 300px, wide), the strip dropping under the words where the row is too narrow for both. Without
  * one it is the bare strip, as it always was.
+ *
+ * A strip of more than six cells (the volume steps) never squeezes them: in a row it takes the whole line under the words,
+ * and below 560px wide it folds into rows of five so every label stays on one line over a 44px target.
  *
  * @prop options - The cells (`McSegmentOption`).
  * @attr look - cell | tile.
@@ -47,7 +53,8 @@ export class McSegments extends LitElement {
   }
 
   override render() {
-    const strip = html`<div class="strip" role="group">
+    const many = this.options.length > MANY_OPTIONS;
+    const strip = html`<div class=${many ? "strip many" : "strip"} role="group">
       ${repeat(
         this.options,
         (option) => option.stop,

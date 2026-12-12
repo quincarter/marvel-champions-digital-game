@@ -4,6 +4,7 @@ export const McSegmentsStyles = css`
   :host {
     display: block;
     box-sizing: border-box;
+    container-type: inline-size;
   }
   .strip {
     display: grid;
@@ -43,6 +44,22 @@ export const McSegmentsStyles = css`
   .row .strip {
     flex: 1 1 var(--segments-width, 300px);
     max-width: 100%;
+  }
+  .row .strip.many {
+    flex-basis: 100%;
+  }
+  .strip.many {
+    --segment-pad-x: 4px;
+    --segment-label-wrap: nowrap;
+  }
+  /* Many cells in a narrow place: rows of five, tighter cells, each label whole on one line. */
+  @container (max-width: 560px) {
+    .strip.many {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      --segment-pad-x: 3px;
+      --segment-label-tracking: 0.04em;
+    }
   }
   :host([dimmed]) .row {
     opacity: 0.5;
