@@ -174,12 +174,31 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
    * never becomes an unhandled rejection that stops the whole server.
    */
   run<R>(name: string, where: string, event: (object: T, entry: Instance<T>) => Promise<R> | R): Promise<R> {
+    return this.enqueue(this.instance(name), where, event, true);
+  }
+
+  /**
+   * As `run`, for a question about an instance that is not a use of it: it doesn't keep the instance in memory any
+   * longer, and one made only to answer goes at the next sweep.
+   */
+  look<R>(name: string, where: string, event: (object: T, entry: Instance<T>) => Promise<R> | R): Promise<R> {
+    const known = this.instances.has(name);
     const entry = this.instance(name);
+    if (!known) entry.lastUsed = Number.NEGATIVE_INFINITY;
+    return this.enqueue(entry, where, event, false);
+  }
+
+  private enqueue<R>(
+    entry: Instance<T>,
+    where: string,
+    event: (object: T, entry: Instance<T>) => Promise<R> | R,
+    isUse: boolean,
+  ): Promise<R> {
     entry.pending += 1;
     const result = entry.queue.then(() => event(entry.object, entry));
     const settle = () => {
       entry.pending -= 1;
-      entry.lastUsed = this.now();
+      if (isUse) entry.lastUsed = this.now();
     };
     entry.queue = result.then(settle, (error: unknown) => {
       settle();
