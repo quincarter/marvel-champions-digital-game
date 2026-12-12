@@ -39,7 +39,7 @@ export class McRoomLobbyPage extends LitElement {
   declare model: LobbyPageModel | null;
   declare mode: string;
   declare compact: boolean;
-  /** A host hand-over line is up (mirrors `model.hostBanner`, so the compact layout keeps a row for it). */
+  /** A host hand-over or seat line is up (mirrors `model.hostBanner` / `seatBanner`, so the compact layout keeps a row for it). */
   declare banner: boolean;
 
   constructor() {
@@ -76,7 +76,7 @@ export class McRoomLobbyPage extends LitElement {
     if (changed.has("model") && this.model) {
       this.mode = this.model.mode;
       this.compact = this.model.compact;
-      this.banner = this.model.hostBanner !== null && this.model.hostBanner !== undefined;
+      this.banner = Boolean(this.model.hostBanner) || Boolean(this.model.seatBanner);
     }
     const art = this.model?.backdrop;
     if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);
@@ -108,6 +108,7 @@ export class McRoomLobbyPage extends LitElement {
       <div class="header">
         <mc-lobby-header ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
         ${m.hostBanner ? html`<mc-lobby-host-banner class="host" .model=${m.hostBanner}></mc-lobby-host-banner>` : nothing}
+        ${m.seatBanner ? html`<mc-lobby-seat-banner class="host" .model=${m.seatBanner}></mc-lobby-seat-banner>` : nothing}
       </div>
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
       ${

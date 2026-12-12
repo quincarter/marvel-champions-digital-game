@@ -4,6 +4,7 @@
  * (`progression/unlocks.ts`) plus `version`; this module reads it as plain JSON so sync doesn't import the content
  * pool.
  */
+import { mergeSeatBeacons, SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 
 type Json = Record<string, unknown>;
@@ -166,6 +167,7 @@ const PREFIX_MARK = "*";
 export const DEFAULT_MERGERS: Readonly<Record<string, (local: unknown, remote: unknown) => string>> = {
   "ls:mc-unlocks": mergeUnlocks,
   "ls:mc-mod-installs": mergeModInstalls,
+  [`ls:${SEAT_BEACON_KEY}`]: mergeSeatBeacons,
   [`ls:${RETAINED_PROGRESS_PREFIX}${PREFIX_MARK}`]: mergeRetainedRow,
 };
 

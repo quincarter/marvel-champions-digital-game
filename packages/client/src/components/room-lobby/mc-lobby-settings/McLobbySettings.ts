@@ -82,6 +82,8 @@ export class McLobbySettings extends LitElement {
           <span class="mod-state">${item.state}</span>
           ${item.store ? html`<mc-lobby-button .model=${item.store}></mc-lobby-button>` : nothing}
         </div>`;
+      case "action":
+        return html`<div class="action"><mc-lobby-button .model=${item.button}></mc-lobby-button></div>`;
       case "text":
         return html`<p class="text" ?data-bold=${item.bold === true}>${item.text}</p>`;
     }
@@ -109,9 +111,11 @@ export class McLobbySettings extends LitElement {
                           ? item.stop
                           : item.kind === "mod"
                             ? `mod:${item.name}`
-                            : item.kind === "text"
-                              ? `text:${item.text}`
-                              : item.kind,
+                            : item.kind === "action"
+                              ? `action:${item.button.stop}`
+                              : item.kind === "text"
+                                ? `text:${item.text}`
+                                : item.kind,
                       (item) => this.#item(item),
                     )}
                   </section>`,

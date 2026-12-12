@@ -476,3 +476,26 @@ describe("hand-over bookkeeping across a reload and the session swap (host-migra
     expect(all[0]).toMatchObject({ status: "won", roomPlay: { role: "host" } });
   });
 });
+
+describe("the player's own seat moving between their devices (#886)", () => {
+  const phoneHas = room({
+    seats: [friendSeat("s1", "p1", "Ann", { holderConnected: false }), friendSeat("s2", "p2", "Ava")],
+  });
+  const here = (over: Partial<RoomState["seatMove"]> = {}) =>
+    room({ seatMove: { ...NO_ROOM.seatMove, arrived: ["s1"], ...over } });
+
+  test("takes nobody over, and the player is not their own friend", () => {
+    const { finished } = run([phoneHas, here(), { ...here(), gameOver: true }]);
+    expect(finished).toMatchObject({ mySeats: ["p1"], tookOver: [], friends: ["Ava"] });
+  });
+
+  test("leaves no record on the device it left, even for a hero taken over before", () => {
+    const vacant = room({ seats: [seat("s1", "p1"), friendSeat("s2", "p2", "Ava")] });
+    const gone = room({
+      seats: [friendSeat("s1", "p1", "Ann"), friendSeat("s2", "p2", "Ava")],
+      seatMove: { ...NO_ROOM.seatMove, moved: { seats: ["s1"] } },
+    });
+    expect(run([vacant, room(), { ...room(), gameOver: true }]).finished?.tookOver).toHaveLength(1);
+    expect(run([vacant, room(), gone, { ...gone, gameOver: true }]).finished).toBeNull();
+  });
+});
