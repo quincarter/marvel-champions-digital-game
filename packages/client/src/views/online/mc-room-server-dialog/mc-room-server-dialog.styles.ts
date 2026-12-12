@@ -22,6 +22,12 @@ export const McRoomServerDialogStyles = css`
   mc-text-field {
     height: 52px;
   }
+  .address {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
   .check {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -40,6 +46,13 @@ export const McRoomServerDialogStyles = css`
   .note[data-tone="warn"] {
     font-weight: 700;
     font-style: italic;
+  }
+  .password {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+    font-size: 15px;
+    font-weight: 700;
   }
   .buttons {
     display: grid;

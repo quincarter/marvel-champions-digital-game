@@ -6,9 +6,10 @@ import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
+import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin, resetAdmin } from "./first-admin.js";
 import { createAdminServer, ROOMS_FRESH_MS, type AdminServer } from "./server.js";
-import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "./sign-in-limiter.js";
+import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "../sign-in-limiter.js";
 import { AdminStore, LOG_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS } from "./store.js";
 
 const PASSWORD = "four random words here";
@@ -25,7 +26,12 @@ beforeEach(async () => {
   clock = 1_800_000_000_000;
   store = new AdminStore(":memory:");
   firstPassword = (await ensureFirstAdmin(store, clock))!;
-  rooms = createRoomServer({ database: ":memory:", name: "Game night", log: () => {} });
+  rooms = createRoomServer({
+    access: ACCESS,
+    database: ":memory:",
+    name: "Game night",
+    log: () => {},
+  });
   admin = createAdminServer({ store, rooms, now: () => clock, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
@@ -46,21 +52,23 @@ interface Reply {
 /** A browser with its two cookies: the session, and the one that says it was signed in before. */
 class Browser {
   cookie = "";
-  device = "";
+  /** By user: each has a cookie of their own. */
+  readonly devices = new Map<string, string>();
 
   async call(method: string, path: string, body?: object, headers: Record<string, string> = {}): Promise<Reply> {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
-        ...(this.cookie || this.device ? { Cookie: [this.cookie, this.device].filter(Boolean).join("; ") } : {}),
+        Cookie: [this.cookie, ...[...this.devices].map((device) => device.join("="))].filter(Boolean).join("; "),
         ...headers,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     for (const set of res.headers.getSetCookie()) {
       const cookie = set.split(";")[0]!;
-      if (cookie.includes("_device=")) this.device = cookie;
+      const [name = "", value = ""] = cookie.split("=");
+      if (name.includes("_device_")) this.devices.set(name, value);
       else this.cookie = cookie;
     }
     const text = await res.text();
@@ -237,23 +245,36 @@ describe("guessing passwords", () => {
 
   it("does not lock out a browser that has signed in before when others use up the shared address", async () => {
     const known = await owner();
-    const device = known.device;
+    const devices = [...known.devices];
+    const [name, device] = devices[0]!;
     for (let i = 0; i < SIGN_IN_TRIES; i += 1) await new Browser().signIn("admin", "wrong password");
     expect((await new Browser().signIn("admin", PASSWORD)).status, "a new browser waits").toBe(429);
     expect((await known.signIn("admin", PASSWORD)).status).toBe(200);
-    expect(known.device, "one device, however often it signs in").toBe(device);
+    expect([...known.devices], "one device, however often it signs in").toEqual(devices);
 
     // It is for its own user only, and has ten tries like an address.
     const borrowed = new Browser();
-    borrowed.device = device;
+    borrowed.devices.set(name, device);
     expect((await borrowed.signIn("nobody", "wrong password")).status).toBe(429);
-    borrowed.device = `${device}x`.replace(/=(.)/, (_all, first: string) => `=${first === "A" ? "B" : "A"}`);
+    borrowed.devices.set(name, `${device.startsWith("A") ? "B" : "A"}${device.slice(1)}`);
     expect((await borrowed.signIn("admin", PASSWORD)).status, "a made-up one").toBe(429);
-    borrowed.device = device;
+    borrowed.devices.set(name, device);
     for (let i = 0; i < SIGN_IN_TRIES; i += 1) {
       expect((await borrowed.signIn("admin", "wrong password")).status).toBe(401);
     }
     expect((await borrowed.signIn("admin", PASSWORD)).status).toBe(429);
+  });
+
+  it("knows each user of a browser two people sign in with, and forgets a device with its password", async () => {
+    const shared = await owner();
+    const mara = await added(shared, "mara", "moderator");
+    for (const [cookie, value] of mara.devices) shared.devices.set(cookie, value);
+    expect(shared.devices.size).toBe(2);
+    for (let i = 0; i < SIGN_IN_TRIES; i += 1) await new Browser().signIn("admin", "wrong password");
+    expect((await shared.signIn("mara", `${PASSWORD} mara`)).status).toBe(200);
+    expect((await shared.signIn("admin", PASSWORD)).status).toBe(200);
+    store.setPassword("admin", "another hash", false);
+    expect((await shared.signIn("admin", "wrong password")).status, "counts with the address again").toBe(429);
   });
 
   it("counts by the address a proxy passes on only when told to trust it", async () => {
@@ -593,11 +614,11 @@ describe("what is going on", () => {
     const port = await rooms.listen(0, "127.0.0.1");
     const made = await fetch(`http://127.0.0.1:${port}/room`, {
       method: "POST",
-      headers: { Origin: GAME, "Content-Type": "application/json" },
+      headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
       body: JSON.stringify({ lobby: true }),
     });
     const room = (await made.json()) as RoomCreated;
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${room.roomId}/ws`, { headers: { Origin: GAME } });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${room.roomId}/ws`, PROTOCOLS, { headers: { Origin: GAME } });
     const kinds: string[] = [];
     ws.on("message", (data) => void kinds.push(JSON.parse(data.toString()).kind));
     const send = (message: object) => ws.send(JSON.stringify({ v: 1, ...message }));

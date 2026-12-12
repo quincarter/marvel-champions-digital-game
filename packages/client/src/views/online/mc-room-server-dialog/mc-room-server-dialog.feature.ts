@@ -10,6 +10,9 @@ export const ROOM_SERVER_FEATURE = defineFeature<RoomServerEventDetail>(ROOM_SER
   input: {
     text: ["string"],
   },
+  password: {
+    text: ["string"],
+  },
   check: {},
   save: {},
   cancel: {},

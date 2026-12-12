@@ -144,6 +144,7 @@ export class RoomModel {
   #roomId: string | null;
   #code: string | null;
   #connection: RoomConnection = "connecting";
+  #locked = false;
   #problem: RoomProblem | null = null;
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
@@ -432,8 +433,14 @@ export class RoomModel {
     this.#connection = this.#welcomed ? "reconnecting" : "connecting";
   }
 
+  /** The server waits for its password, or the player has entered it. */
+  setLocked(locked: boolean): void {
+    this.#locked = locked;
+  }
+
   /** Nothing more will come: `problem` says why. */
   ended(problem: RoomProblem): void {
+    this.#locked = false;
     this.#connection = "ended";
     this.#problem = problem;
   }
@@ -795,6 +802,7 @@ export class RoomModel {
       ...NO_ROOM,
       role: this.#role,
       connection: this.#connection,
+      locked: this.#locked,
       problem: this.#problem,
       roomId: this.#roomId,
       code,

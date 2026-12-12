@@ -300,16 +300,27 @@ describe("a live replay in the host", () => {
     await vi.waitFor(() => expect(host.position).toBe(6));
   });
 
+  test("a server that wants its password is named until it is entered, and the game stays open", async () => {
+    const { host, push } = await liveHost(5);
+    const seen: (string | null | undefined)[] = [];
+    host.onLiveState((state) => seen.push(state?.locked));
+    push({ type: "locked", locked: true });
+    push({ type: "locked", locked: false });
+    expect(seen).toEqual([null, "http://sync", null]);
+    expect(host.live).toMatchObject({ over: false, failed: false });
+    expect(host.position).toBe(5);
+  });
+
   test("presence, the end and a closed room update the live state", async () => {
     const { host, core, push } = await liveHost(5);
     const seen: (boolean | undefined)[] = [];
     host.onLiveState((state) => seen.push(state?.hostConnected));
     push({ type: "presence", hostConnected: true, watchers: 3 });
-    expect(host.live).toEqual({ hostConnected: true, watchers: 3, over: false, failed: false });
+    expect(host.live).toEqual({ hostConnected: true, watchers: 3, over: false, failed: false, locked: null });
     push({ type: "info", info: core.liveEnd({ result: "defeat" } as never), change: "end", added: 0 });
     expect(host.live?.over).toBe(true);
     push({ type: "presence", hostConnected: false, watchers: 3 });
-    expect(host.live).toEqual({ hostConnected: false, watchers: 3, over: true, failed: false });
+    expect(host.live).toEqual({ hostConnected: false, watchers: 3, over: true, failed: false, locked: null });
     push({ type: "closed", reason: "ended" });
     expect(host.live?.over).toBe(true);
     expect(seen).toEqual([false, true, true, false, false]);

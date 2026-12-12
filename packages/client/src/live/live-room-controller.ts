@@ -20,6 +20,7 @@ import {
   type CreateRoomResult,
   type RoomSocketDeps,
 } from "./room-socket.js";
+import { noRoomAccess, onceEntered, type RoomAccess } from "./room-access.js";
 import { gidOfGame, LivePublisher, NO_LIVE_STATUS, type LiveStatus } from "./live-publisher.js";
 import {
   FIRST_TABLE,
@@ -184,6 +185,8 @@ interface Live {
   touchedAt: number;
   createAttempts: number;
   retry: unknown;
+  /** Its server wants the password before it makes the room; calling it stops waiting for that. */
+  stopWaiting: (() => void) | null;
   /** Set when this game will not be streamed any more. */
   failed: boolean;
 }
@@ -209,6 +212,7 @@ function campaignKeyOf(state: RoomState): string {
 export class LiveRoomController {
   #deps: LiveRoomControllerDeps;
   readonly #timers: RoomSocketDeps;
+  readonly #access: RoomAccess;
   #enabled = false;
   #pending: GameMessage | null = null;
   #live: Live | null = null;
@@ -290,6 +294,7 @@ export class LiveRoomController {
       : null;
     this.#deps = this.#scopedStore ? { ...deps, store: this.#scopedStore } : deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
+    this.#access = this.#timers.access ?? noRoomAccess;
     // Never waited for long: without it the player's other devices only need a claim code to take the seat over.
     this.#seatMasterReady = deps.room?.seatMasterComing
       ? new Promise((resolve) => {
@@ -1571,7 +1576,8 @@ export class LiveRoomController {
 
   #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
     // The state says which server it is on, so the main thread stamps recent rooms with the one the session used.
-    const stamped = state.roomId !== null || state.code !== null ? { ...state, server: server ?? null } : state;
+    const stamped =
+      state.roomId !== null || state.code !== null || state.locked ? { ...state, server: server ?? null } : state;
     this.#roomState = stamped;
     this.#deps.room?.onState(stamped);
   }
@@ -1670,7 +1676,7 @@ export class LiveRoomController {
         watchBase: this.#deps.watchBase,
         send: (m) => (live.room ? live.room.send(m) : (live.socket?.send(m) ?? false)),
         onStatus: (status) => {
-          if (this.#live === live) this.#report(status);
+          if (this.#live === live) this.#report({ ...status, locked: this.#status.locked });
         },
         onResync: () => this.#deps.onResync?.(),
         onAdmitted: (gid) => {
@@ -1714,6 +1720,7 @@ export class LiveRoomController {
       touchedAt: 0,
       createAttempts: 0,
       retry: null,
+      stopWaiting: null,
       failed: false,
     };
     this.#live = live;
@@ -1901,10 +1908,19 @@ export class LiveRoomController {
     const result = await create({
       baseUrl: live.server,
       fetch: this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)),
+      access: this.#access,
     });
     if (this.#live !== live) return;
     if (!result.ok) {
-      if (result.failure === "unavailable" && live.server) {
+      if (result.failure === "password" && live.server) {
+        // The player can enter it while the game goes on: the room is made then.
+        this.#lock(live, true);
+        live.stopWaiting = onceEntered(this.#access, live.server, result.refused, () => {
+          live.stopWaiting = null;
+          this.#lock(live, false);
+          void this.#create(live);
+        });
+      } else if (result.failure === "unavailable" && live.server) {
         live.retry = this.#timers.setTimer(
           () => {
             live.retry = null;
@@ -2024,6 +2040,7 @@ export class LiveRoomController {
         this.#end(live);
       },
       onGone: () => this.#replaceRoom(live),
+      onLocked: (locked) => this.#lock(live, locked),
     });
     live.socket = socket;
     socket.connect();
@@ -2050,6 +2067,7 @@ export class LiveRoomController {
         ?.clear(live.gameKey)
         .catch(() => {});
     if (live.retry !== null) this.#timers.clearTimer(live.retry);
+    live.stopWaiting?.();
     live.socket?.close();
     live.socket = null;
     live.pod?.dispose();
@@ -2076,9 +2094,18 @@ export class LiveRoomController {
     this.#report(NO_LIVE_STATUS);
   }
 
+  #lock(live: Live, locked: boolean): void {
+    if (this.#live === live) this.#report({ ...this.#status, locked: locked ? live.server : null });
+  }
+
   #report(status: LiveStatus): void {
     const last = this.#status;
-    if (last.watchUrl === status.watchUrl && last.watchers === status.watchers && last.connected === status.connected) {
+    if (
+      last.watchUrl === status.watchUrl &&
+      last.watchers === status.watchers &&
+      last.connected === status.connected &&
+      last.locked === status.locked
+    ) {
       return;
     }
     this.#status = status;

@@ -1,10 +1,10 @@
 /**
  * What the player sees of a live room (issue #876): the watcher badge on the board's top bar and "Copy watch link" in
- * the pause menu. Plain functions over the live-room worker's status (`live/live-publisher.ts`'s `LiveStatus`), so the
+ * the pause menu. Plain functions over the live-room worker's status (`live/live-publisher.ts`'s `StreamStatus`), so the
  * scenes only draw what these say.
  */
 import { t } from "../i18n/translate.js";
-import type { LiveStatus } from "../live/live-publisher.js";
+import type { StreamStatus } from "../live/live-publisher.js";
 
 export interface WatchBadge {
   readonly count: number;
@@ -16,7 +16,7 @@ export interface WatchBadge {
  * The top bar's watch control: there whenever a watch link exists (an eye, so it can be pressed to share the link), with
  * the number beside it once anyone is watching. The eye and the number are drawn; no colour carries it.
  */
-export function watchBadgeOf(status: LiveStatus): WatchBadge | null {
+export function watchBadgeOf(status: StreamStatus): WatchBadge | null {
   if (!status.watchUrl) return null;
   return {
     count: status.watchers,
@@ -33,7 +33,7 @@ export function watchToastOf(outcome: WatchShareOutcome, url: string): string | 
 }
 
 /** The watch link to offer in the pause menu while the room is open, else null (the item is not drawn). */
-export function pauseWatchLinkOf(status: LiveStatus): string | null {
+export function pauseWatchLinkOf(status: StreamStatus): string | null {
   return status.watchUrl;
 }
 

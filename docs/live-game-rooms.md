@@ -272,6 +272,25 @@ exactly as watching did):
   10 seconds is closed. The cost notes are in `packages/sync-worker/wrangler.jsonc`.
 - The room's limits and kill switch are the ones #878 set up.
 
+### A server with a password (issue #1457)
+
+Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the official server has none.
+
+- **The token:** the player types the password once per device and server. `live/room-access.ts` trades it for a token,
+  keeps that in IndexedDB and puts it on every call and socket. Nothing is looked up or sent for the official server.
+- **A refusal is a dropped connection that waits for the player, never the end of a room.** A call answered 401 or a
+  socket closed with 4401 (a server that just got a password, or a new one) sets `RoomState.locked` (or
+  `LiveStatus.locked` for a game others can watch). The room, its seats, the host's token and the game stay as they are,
+  nothing is retried, and a seat claim's clock stands still.
+- **Not yet so:** opening a watch link on a server that wants its password says so and opens nothing. A link doesn't name its
+  server yet, so it can only open on one this device has entered before.
+- **Entered once, heard everywhere:** saving the password announces it on the `mc-room-access` channel. Every worker and
+  tab that waits for that server tries again at once (`onceEntered`).
+- **One place asks:** `scenes/room-password.ts` opens the Room server dialog over the screen that is up, on the room's own
+  server, without changing the server in use. Cancel in the lobby or a game leaves the room waiting; the lobby's footer
+  and the pause menu offer **Enter the password** for as long as it does, and so does a watcher's bar, in the place of Go live. Cancel on Play online, where there is no room yet,
+  gives the room up.
+
 ## 9. Playing together (issue #881, stacked on #880)
 
 What players get:

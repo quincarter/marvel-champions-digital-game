@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouteVisit } from "../../router/route-visit.js";
 import { OnlineStore } from "../../shared/stores/online.store.js";
 import { SessionStore } from "../../store/session-store.js";
@@ -7,6 +7,7 @@ import { setBeforeResume } from "../../store/resume-hook.js";
 import { SCENES } from "../keys.js";
 import { forgetRoom } from "../../platform/recent-rooms.js";
 import { joinRoom as joinRoomReal, rejoinRoom } from "../../platform/room.js";
+import { declinePassword } from "../../platform/room-password.js";
 import type { RoomServerData } from "../room-server.js";
 import { OnlineFlow } from "./online-flow.js";
 
@@ -87,8 +88,13 @@ function setup(alive = { up: true }) {
     restoreCode: () => undefined,
     serverChanged,
   });
+  flows.push(flow);
   return { serverChanged, flow, store, host, alive, visit };
 }
+
+/** Every screen a test opened is closed after it, as the page does: none of them listens on into the next test. */
+const flows: OnlineFlow[] = [];
+afterEach(() => flows.splice(0).forEach((flow) => flow.stop()));
 
 beforeEach(() => {
   server.saved = "";
@@ -486,6 +492,35 @@ describe("OnlineFlow and the room server (#1456)", () => {
     save(data, THERE);
     expect(serverChanged).toHaveBeenCalledOnce();
     expect(joinRoom).not.toHaveBeenCalled();
+  });
+});
+
+describe("OnlineFlow on a server that wants its password", () => {
+  const locked = { connection: "connecting", locked: true, role: "guest", server: "https://rooms.example" };
+  const wait = { who: "room", server: locked.server } as const;
+
+  it("goes on waiting for the room while the player types it, and to the lobby once the room answers", () => {
+    const { flow, store, host } = setup();
+    flow.begin({ rejoin: "ABC234" });
+    room.listener!(locked);
+    expect(store.busy).toBe("join");
+    expect(host.stopOwn, "the Rejoining sheet makes way for the question").toHaveBeenCalledWith(SCENES.rejoin);
+    room.listener!({ ...locked, locked: false, connection: "connected", code: "ABC234" });
+    expect(host.leave).toHaveBeenCalledWith(SCENES.roomLobby);
+  });
+
+  it("leaves the room and says why when the player cancels, and only for the room it waits for", () => {
+    const { flow, store } = setup();
+    flow.startJoin("ABC234");
+    room.listener!(locked);
+    declinePassword({ ...wait, who: "stream" });
+    expect(store.busy).toBe("join");
+    declinePassword(wait);
+    expect(store.busy).toBeNull();
+    expect(store.message).toContain("password");
+    expect(room.left).toHaveBeenCalledOnce();
+    declinePassword(wait);
+    expect(room.left, "nothing waits any more").toHaveBeenCalledOnce();
   });
 });
 

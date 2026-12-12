@@ -9,6 +9,9 @@
  * within the connect timeout, or goes quiet for two ping intervals, counts as dropped. Nothing here touches single
  * player or a room.
  *
+ * A server that wants its password (closing the socket with 4401, or answering the poll 401) is not asked again until
+ * the player has given it: the list is empty meanwhile and `onLocked` says why, as for a room (`live/room-socket.ts`).
+ *
  * Ping (#1419): the keepalive also times its pong, and `onPing` gets the round trip to the service in milliseconds (one
  * ping goes out as the socket opens, so the list shows one at once), or null when the socket is down and the poll runs.
  */
@@ -19,6 +22,8 @@ import {
   parseLiveRoomsMessage,
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { accessArgs, deviceRoomAccess, noRoomAccess, onceEntered, type RoomAccess } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 import { fetchLiveRooms, liveRoomsPollDeps, pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 
@@ -34,7 +39,7 @@ export const LIVE_SOCKET_SILENCE_MS = 2 * LIVE_SOCKET_PING_MS;
 export interface LiveSocketLike {
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { readonly code?: number }) => void) | null;
   onerror: (() => void) | null;
   send(data: string): void;
   close(): void;
@@ -44,7 +49,9 @@ export interface LiveRoomsSocketDeps {
   /** The service's base URL, or null with none configured. */
   readonly baseUrl: () => string | null;
   /** Opens a socket, or null when WebSocket is unavailable or throws. */
-  readonly openSocket: (url: string) => LiveSocketLike | null;
+  readonly openSocket: (url: string, access: string | null) => LiveSocketLike | null;
+  /** This device's token for a self-hosted server; absent: none is ever sent. */
+  readonly access?: RoomAccess;
   readonly hidden: () => boolean;
   readonly online: () => boolean;
   readonly now: () => number;
@@ -52,17 +59,21 @@ export interface LiveRoomsSocketDeps {
   readonly listenOnline: (run: () => void) => () => void;
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
-  /** Starts the fallback poll. */
-  readonly startPoll: (onRooms: (rooms: LiveRoomEntry[]) => void) => LiveRoomsPoll;
+  /** Starts the fallback poll. `onRefused`: the server wants its password, and turned this token away. */
+  readonly startPoll: (
+    onRooms: (rooms: LiveRoomEntry[]) => void,
+    onRefused: (refused: string | null) => void,
+  ) => LiveRoomsPoll;
 }
 
 /** The browser's own parts, for the service at `baseUrl` (its socket and its fallback poll). */
 export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSocketDeps => ({
   baseUrl,
-  openSocket: (url) => {
+  access: deviceRoomAccess,
+  openSocket: (url, access) => {
     if (typeof WebSocket === "undefined") return null;
     try {
-      return new WebSocket(url) as unknown as LiveSocketLike;
+      return new WebSocket(url, ...accessArgs(access)) as unknown as LiveSocketLike;
     } catch {
       return null;
     }
@@ -77,10 +88,10 @@ export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSock
   },
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  startPoll: (onRooms) =>
+  startPoll: (onRooms, onRefused) =>
     pollLiveRooms(
       onRooms,
-      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl())),
+      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl(), undefined, onRefused)),
     ),
 });
 
@@ -94,10 +105,18 @@ export function watchLiveRooms(
   onRooms: (rooms: LiveRoomEntry[]) => void,
   deps: LiveRoomsSocketDeps = liveRoomsSocketDeps(roomServiceUrl),
   onPing?: (ms: number | null) => void,
+  /** Whether the server waits for its password. */
+  onLocked?: (locked: boolean) => void,
 ): LiveRoomsPoll {
+  const access = deps.access ?? noRoomAccess;
+  let shownLocked = false;
+  /** Waiting for the player to give the server its password; calling it stops that. */
+  let stopWaiting: (() => void) | null = null;
   let stopped = false;
   let socket: LiveSocketLike | null = null;
   let opened = false;
+  /** The server's token is being looked up for the next connect. */
+  let lookingUp = false;
   let backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
   let retry: unknown = null;
   let ping: unknown = null;
@@ -137,6 +156,22 @@ export function watchLiveRooms(
     shownPing = ms;
     onPing?.(ms);
   };
+  const showLocked = (locked: boolean): void => {
+    if (locked === shownLocked) return;
+    shownLocked = locked;
+    onLocked?.(locked);
+  };
+  /** The server turned `refused` away. Nothing is tried until the player has entered its password, or comes back here. */
+  const awaitPassword = (base: string, refused: string | null): void => {
+    pause();
+    onRooms([]);
+    showLocked(true);
+    stopWaiting = onceEntered(access, base, refused, () => {
+      stopWaiting = null;
+      showLocked(false);
+      connect();
+    });
+  };
   const sendPing = (): void => {
     if (!socket || pingSentAt !== null) return;
     try {
@@ -170,7 +205,18 @@ export function watchLiveRooms(
     // Any failure leaves the list unfed, so the poll runs until a socket delivers a list. A connect that never opened
     // (refused, 503, timed out, no WebSocket) has no retry timer; a refresh or the browser coming online tries again.
     // An opened socket that drops or goes silent also keeps reconnecting with the backoff.
-    if (!poll) poll = deps.startPoll(onRooms);
+    if (!poll) {
+      const base = deps.baseUrl();
+      poll = deps.startPoll(
+        (rooms) => {
+          showLocked(false);
+          onRooms(rooms);
+        },
+        (refused) => {
+          if (base && poll) awaitPassword(base, refused);
+        },
+      );
+    }
     if (!wasOpen) return;
     if (retry !== null) return;
     retry = deps.setTimer(() => {
@@ -180,11 +226,20 @@ export function watchLiveRooms(
     backoff = Math.min(backoff * 2, LIVE_SOCKET_BACKOFF_MAX_MS);
   };
   const connect = (): void => {
-    if (stopped || socket || deps.hidden()) return;
+    if (stopped || socket || lookingUp || stopWaiting || deps.hidden()) return;
     const base = deps.baseUrl();
     if (!base) return;
     if (!deps.online()) return failed(false);
-    const next = deps.openSocket(liveRoomsSocketUrl(base));
+    const lookup = access.token(base);
+    if (!lookup) return open(base, null);
+    lookingUp = true;
+    void lookup.then((token) => {
+      lookingUp = false;
+      if (!stopped && !socket && !stopWaiting && !deps.hidden()) open(base, token);
+    });
+  };
+  const open = (base: string, token: string | null): void => {
+    const next = deps.openSocket(liveRoomsSocketUrl(base), token);
     if (!next) return failed(false);
     socket = next;
     opened = false;
@@ -214,16 +269,21 @@ export function watchLiveRooms(
       if (connecting !== null) deps.clearTimer(connecting);
       connecting = null;
       stopPoll();
+      showLocked(false);
       backoff = LIVE_SOCKET_BACKOFF_MIN_MS; // Only a delivered list proves the link, so a flapping open still backs off.
       onRooms([...message.rooms]);
     };
     next.onerror = () => undefined;
-    next.onclose = () => {
-      if (socket === next) failed(opened);
+    next.onclose = (event) => {
+      if (socket !== next) return;
+      if (event?.code === ROOM_ACCESS_CLOSE_CODE) awaitPassword(base, token);
+      else failed(opened);
     };
   };
   const pause = (): void => {
     clearTimers();
+    stopWaiting?.();
+    stopWaiting = null;
     detach();
     pingSentAt = null;
     showPing(null);
@@ -249,6 +309,9 @@ export function watchLiveRooms(
       if (stopped) return;
       if (deps.hidden()) return pause();
       poll?.refresh();
+      // A page that was frozen may have missed that the password was entered: one new try says.
+      stopWaiting?.();
+      stopWaiting = null;
       if (!socket) {
         if (retry !== null) deps.clearTimer(retry);
         retry = null;

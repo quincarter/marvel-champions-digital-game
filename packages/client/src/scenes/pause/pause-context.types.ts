@@ -48,6 +48,8 @@ export interface PauseContext {
   readonly showHandLabel: string | null;
   /** "Move to another device" (#886), null unless this device holds a seat in a room that can move it. */
   readonly seatMoveLabel: string | null;
+  /** "Enter the password", null unless a room server waits for its password. */
+  readonly passwordLabel: string | null;
   /** The host's Room section (#884), when this device is the host of a room that offers hand-over; else null (no Room button). */
   readonly roomHost: PauseRoomInput | null;
   /** The Room section is open in place of the rules / log (wide) or the Table group (phone). */

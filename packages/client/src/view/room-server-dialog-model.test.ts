@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RoomServerCheck } from "../live/room-server.js";
 import {
   answerRoomServerCheck,
+  answerRoomServerEntry,
   canCheckRoomServer,
   chooseRoomServerMode,
   openRoomServerDialog,
@@ -9,6 +10,8 @@ import {
   roomServerDialogViewOf,
   roomServerSaveOf,
   startRoomServerCheck,
+  startRoomServerEntry,
+  typeRoomServerPassword,
   typeRoomServerText,
 } from "./room-server-dialog-model.js";
 
@@ -68,8 +71,48 @@ describe("room server dialog state", () => {
   it("says why Check and Save are off", () => {
     const view = (s: ReturnType<typeof custom>) => roomServerDialogViewOf(s, "1.0.0", "x");
     expect(view(custom("")).checkBlocked).toBe("address");
-    expect(view(custom("a.b"))).toMatchObject({ checkBlocked: null, saveBlocked: true });
+    expect(view(custom("a.b"))).toMatchObject({ checkBlocked: null, saveBlocked: "check" });
     expect(view(startRoomServerCheck(custom("a.b"))!.state).checkBlocked).toBe("checking");
-    expect(roomServerDialogViewOf(openRoomServerDialog(""), "1.0.0", "x").saveBlocked).toBe(false);
+    expect(roomServerDialogViewOf(openRoomServerDialog(""), "1.0.0", "x").saveBlocked).toBeNull();
+  });
+});
+
+describe("a room server's password", () => {
+  const view = (s: ReturnType<typeof custom>) => roomServerDialogViewOf(s, "1.0.0", "x");
+  const found = (password?: "entered" | "needed") => {
+    const started = startRoomServerCheck(custom("a.b"))!;
+    const info = { name: "Friends", version: "1.0.0", ...(password ? { password } : {}) };
+    return answerRoomServerCheck(started.state, started.id, { ok: true, url: "https://a.b", info });
+  };
+
+  it("is asked for only when the server has one this device did not give yet", () => {
+    expect(view(found())).toMatchObject({ password: false, saveBlocked: null });
+    expect(view(found("entered"))).toMatchObject({ password: false, saveBlocked: null });
+    const needed = found("needed");
+    expect(view(needed)).toMatchObject({ password: true, saveBlocked: "password" });
+    expect(roomServerSaveOf(needed), "nothing is saved without it").toBeNull();
+    expect(startRoomServerEntry(typeRoomServerPassword(needed, "  "))).toBeNull();
+  });
+
+  it("goes to the checked server once, and the address can be saved when it was right", () => {
+    const started = startRoomServerEntry(typeRoomServerPassword(found("needed"), "friday night"))!;
+    expect(started.url).toBe("https://a.b");
+    expect(view(started.state).saveBlocked).toBe("asking");
+    expect(startRoomServerEntry(started.state)).toBeNull();
+    expect(typeRoomServerPassword(started.state, "other")).toBe(started.state);
+    const entered = answerRoomServerEntry(started.state, started.id, null);
+    expect(entered).toMatchObject({ password: "", entry: null });
+    expect(roomServerSaveOf(entered)).toBe("a.b");
+  });
+
+  it("says why it was not taken until it is typed again, and drops a late answer for another address", () => {
+    const started = startRoomServerEntry(typeRoomServerPassword(found("needed"), "guess"))!;
+    const wrong = answerRoomServerEntry(started.state, started.id, "wrong");
+    expect(view(wrong).notes.at(-1)!.tone).toBe("error");
+    expect(roomServerSaveOf(wrong)).toBeNull();
+    expect(view(typeRoomServerPassword(wrong, "guess 2")).notes.some((note) => note.tone === "error")).toBe(false);
+    const moved = typeRoomServerText(started.state, "other.example");
+    expect(moved).toMatchObject({ password: "", entry: null });
+    expect(answerRoomServerEntry(moved, started.id, null)).toBe(moved);
   });
 });

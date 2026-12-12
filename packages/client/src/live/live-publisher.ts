@@ -76,8 +76,8 @@ export function headerOf(game: LiveGame): LiveTableHeader {
   };
 }
 
-/** What the rest of the app learns about the room. */
-export interface LiveStatus {
+/** What the publisher knows of its stream. */
+export interface StreamStatus {
   /** The link a watcher opens; null until the room exists. */
   readonly watchUrl: string | null;
   readonly watchers: number;
@@ -85,7 +85,15 @@ export interface LiveStatus {
   readonly connected: boolean;
 }
 
-export const NO_LIVE_STATUS: LiveStatus = { watchUrl: null, watchers: 0, connected: false };
+const NO_STREAM: StreamStatus = { watchUrl: null, watchers: 0, connected: false };
+
+/** What the rest of the app learns about the room. */
+export interface LiveStatus extends StreamStatus {
+  /** The self-hosted server that wants its password before this game can stream (again); null when none does. */
+  readonly locked: string | null;
+}
+
+export const NO_LIVE_STATUS: LiveStatus = { ...NO_STREAM, locked: null };
 
 /**
  * The link that opens a live game: `base` is the web version's address (`replayLinkOf`'s rule, chosen by main). An Epic
@@ -119,7 +127,7 @@ export interface LivePublisherOptions {
   readonly game: LiveGame;
   /** Puts a message on the socket; false when it could not be sent (nothing went out). */
   readonly send: (message: ClientMessage) => boolean;
-  readonly onStatus: (status: LiveStatus) => void;
+  readonly onStatus: (status: StreamStatus) => void;
   /** The web version's address the watch link hangs off (see `watchLinkOf`). */
   readonly watchBase: string;
   readonly table?: string;
@@ -179,7 +187,7 @@ const randomGid = (): string =>
 
 export class LivePublisher {
   readonly #send: (message: ClientMessage) => boolean;
-  readonly #onStatus: (status: LiveStatus) => void;
+  readonly #onStatus: (status: StreamStatus) => void;
   readonly #watchBase: string;
   readonly #table: string;
   readonly #onResync: (() => void) | undefined;
@@ -226,7 +234,7 @@ export class LivePublisher {
   #outcome: GameOutcome | null;
   #watchers = 0;
   #gaveUp = false;
-  #last: LiveStatus = NO_LIVE_STATUS;
+  #last: StreamStatus = NO_STREAM;
 
   constructor(options: LivePublisherOptions) {
     this.#send = options.send;
@@ -633,7 +641,7 @@ export class LivePublisher {
   }
 
   #report(): void {
-    const status: LiveStatus = {
+    const status: StreamStatus = {
       watchUrl: this.#roomId ? watchLinkOf(this.#roomId, this.#watchBase, this.#table) : null,
       watchers: this.#watchers,
       connected: this.#connected,

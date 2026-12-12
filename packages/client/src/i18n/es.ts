@@ -1061,10 +1061,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "watch.hostAway": "Anfitrión ausente",
   "watch.liveButton": "Directo",
   "watch.goLiveTip": "Saltar a la última jugada",
+  "watch.needsPassword": "Pide contraseña",
+  "watch.passwordButton": "Entrar",
   "watch.link.heading": "Partida en directo",
   "watch.link.loading": "Uniéndose a la partida en directo…",
   "watch.link.opening": "Abriendo la partida en directo…",
   "watch.link.gone": "Esa partida en directo ya no está abierta, o el enlace no es correcto.",
+  "watch.link.password":
+    "Esta partida está en un servidor que necesita su contraseña. Pulsa Cambiar servidor en Jugar en línea y escríbela.",
   "watch.link.full":
     "Esa partida en directo ya tiene todos los espectadores que admite. Inténtalo de nuevo en un momento.",
   "watch.failed": "Conexión perdida",
@@ -1121,6 +1125,20 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerFound": "Se ha encontrado {name}, versión {version}.",
   "online.roomServerVersionDiffers":
     "Tienes la versión {game} del juego y ese servidor es la {version}. Todos los jugadores de una sala necesitan la misma versión del juego.",
+  "online.roomServerPassword": "Contraseña del servidor",
+  "online.roomServerNeedsPassword": "Escribe primero la contraseña del servidor.",
+  "online.roomServerJoinLocked":
+    "Este servidor necesita su contraseña. La tiene quien gestiona el servidor. Solo tienes que escribirla una vez en este dispositivo.",
+  "online.roomServerWatchLocked":
+    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego con Entrar en la barra de reproducción.",
+  "online.roomServerGameLocked":
+    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego desde el menú de pausa.",
+  "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",
+  "online.roomServerEntry.rate-limited":
+    "Demasiadas contraseñas incorrectas desde esta conexión. Espera 15 minutos y vuelve a intentarlo.",
+  "online.roomServerEntry.unreachable": "El servidor no ha respondido. Comprueba tu conexión y vuelve a intentarlo.",
+  "online.roomServerEntry.storage":
+    "Este navegador no guarda la contraseña. Desactiva la navegación privada y vuelve a intentarlo.",
   "online.roomServerLeaveFirst": "Sal primero de la sala y luego cambia el servidor.",
   "online.roomServerError.address": "Eso no es una dirección web. Prueba algo como salas.ejemplo.com.",
   "online.roomServerError.insecure":
@@ -1233,6 +1251,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.disabled": "Las salas están desactivadas ahora mismo.",
   "room.problem.notFound": "Ninguna sala abierta tiene ese código. Revísalo o pide uno nuevo al anfitrión.",
   "room.problem.full": "Esa sala está llena.",
+  "room.locked": "Este servidor necesita su contraseña.",
   "room.problem.gone": "La sala ya no existe.",
   "room.problem.replaced": "Otro de tus dispositivos ha tomado el control como anfitrión.",
   "room.problem.closedEnded": "La partida terminó y la sala se cerró.",
@@ -1338,6 +1357,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.watch.yourHero": "Tu héroe: {names}",
   "room.watch.yourHeroes": "Tus héroes: {names}",
   "room.opening": "El anfitrión empezó la partida. Abriéndola…",
+  "room.enterPassword": "Escribir la contraseña",
   "room.backToTitle": "Volver al título",
   "online.back": "TÍTULO",
   "online.playingAs": "Jugando como {name}",
@@ -1357,6 +1377,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.liveNeeds": "Faltan {count} personas",
   "online.liveFull": "Completa",
   "online.liveEmpty": "Aún no hay salas.",
+  "online.liveLockedBody": "Pulsa Cambiar servidor y escríbela para ver sus salas.",
   "online.liveEmptyBody":
     "Las salas se comparten con un código o un enlace. Crea una y envía el código, o únete a la de un amigo. Las salas que uses aparecen aquí.",
   "room.setupDone": "Volver a la sala",

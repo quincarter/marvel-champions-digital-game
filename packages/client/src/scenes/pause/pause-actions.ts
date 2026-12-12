@@ -10,6 +10,7 @@ import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
 import { roomState } from "../../platform/room.js";
 import type { CoHostsSent } from "../../view/host-handover-model.js";
+import { roomPasswordDialog } from "../room-password.js";
 import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
 import { appSession } from "../../session.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
@@ -206,6 +207,8 @@ export class PauseActions {
         return flipShowHand();
       case "seat-move":
         return this.#openSeatMove();
+      case "server-password":
+        return this.#enterPassword();
       case "guide-stop-tutorial":
         this.#boardScene()?.stopGuide();
         return this.#api.draw();
@@ -308,6 +311,11 @@ export class PauseActions {
   #openSeatMove(): void {
     const sheet = seatMoveSheetOf();
     if (sheet !== null) this.#launchOver(SCENES.seatMove, { sheet } satisfies SeatMoveSheetData);
+  }
+
+  #enterPassword(): void {
+    const data = roomPasswordDialog("game");
+    if (data) this.#launchOver(SCENES.roomServer, data);
   }
 
   #openChat(): void {

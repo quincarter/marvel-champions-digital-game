@@ -5,6 +5,7 @@
  * clock reaches the object; a missing header falls back to the real time.
  */
 
+import { clientKey } from "./client-key.js";
 import {
   ACCOUNT_ID_PATTERN,
   cleanDeviceInfo,
@@ -328,7 +329,7 @@ export class RoomDirectory {
     const now = nowOf(request);
     if (pathname === LIVE_ROOMS_SOCKET_PATH) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
-      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const ip = clientKey(request.headers.get("CF-Connecting-IP") ?? "unknown");
       const refused = this.admitSocket(ip);
       if (refused !== null) return new Response(null, { status: refused });
       const { WebSocketPair } = globalThis as unknown as {

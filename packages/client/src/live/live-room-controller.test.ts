@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Command } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
+import { FakeRoomAccess } from "./fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import type { LiveGameMessage } from "./live-room-protocol.js";
 import type { CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
@@ -89,6 +90,7 @@ function setup(
   FakeSocket.all = [];
   const statuses: LiveStatus[] = [];
   const timers: { run: () => void; live: boolean }[] = [];
+  const access = new FakeRoomAccess();
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
     setTimer: (run) => {
@@ -100,6 +102,7 @@ function setup(
       (h as { live: boolean }).live = false;
     },
     random: () => 0.5,
+    access,
   };
   const queue = [...createResults];
   const createRoom = vi.fn(async () => queue.shift() ?? roomOf());
@@ -117,7 +120,7 @@ function setup(
     ...(store ? { store, now } : {}),
   });
   controller.setEnabled(true);
-  return { controller, statuses, timers, createRoom, onEnabledChange, onResync };
+  return { controller, statuses, timers, createRoom, onEnabledChange, onResync, access };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -191,6 +194,37 @@ describe("live room controller", () => {
     expect(FakeSocket.all[1]!.gameKinds).toEqual(["start", "commands"]);
   });
 
+  it("a watched game waits for its server's password, whenever that is asked for, and then streams on (#1457)", async () => {
+    const locked = { ok: false, failure: "password", refused: null } as const;
+    const { controller, createRoom, statuses, timers, access } = setup([locked]);
+    controller.onGameMessage(gameMessage("g1"));
+    controller.onGameMessage(command("g1", 1));
+    await settle();
+    expect(statuses.at(-1)?.locked).toBe("https://sync.example");
+    expect(timers, "no retry that is sure to be refused").toHaveLength(0);
+    access.enter("https://sync.example");
+    await settle();
+    expect(createRoom).toHaveBeenCalledTimes(2);
+    FakeSocket.all[0]!.welcome("host");
+    expect(statuses.at(-1)).toMatchObject({ connected: true, locked: null });
+
+    FakeSocket.all[0]!.closeWith(4401);
+    await settle();
+    expect(statuses.at(-1)).toMatchObject({ connected: false, locked: "https://sync.example" });
+    controller.onGameMessage(command("g1", 2));
+    access.enter("https://sync.example", "another");
+    await settle();
+    FakeSocket.all[1]!.welcome("host");
+    expect(statuses.at(-1)).toMatchObject({ connected: true, locked: null });
+    expect(createRoom, "the same room").toHaveBeenCalledTimes(2);
+
+    FakeSocket.all[1]!.closeWith(4401);
+    await settle();
+    controller.setEnabled(false);
+    expect(statuses.at(-1)?.locked, "the game is not streamed any more").toBeNull();
+    expect(access.waiting).toBe(0);
+  });
+
   it("stops when replaced as host, and later commands open nothing", async () => {
     const { controller, createRoom, statuses } = setup();
     controller.onGameMessage(gameMessage("g1"));
@@ -202,7 +236,7 @@ describe("live room controller", () => {
     await settle();
     expect(createRoom).toHaveBeenCalledTimes(1);
     expect(FakeSocket.all).toHaveLength(1);
-    expect(statuses.at(-1)).toEqual({ watchUrl: null, watchers: 0, connected: false });
+    expect(statuses.at(-1)).toEqual({ watchUrl: null, watchers: 0, connected: false, locked: null });
   });
 
   it("stops when the room closes, with no stale reopen on the next command", async () => {
@@ -240,7 +274,7 @@ describe("live room controller", () => {
     FakeSocket.all[0]!.welcome("host");
     controller.onGameMessage({ kind: "none" });
     expect(FakeSocket.all[0]!.sent.at(-1)).toMatchObject({ kind: "end", outcome: null });
-    expect(statuses.at(-1)).toEqual({ watchUrl: null, watchers: 0, connected: false });
+    expect(statuses.at(-1)).toEqual({ watchUrl: null, watchers: 0, connected: false, locked: null });
     controller.onGameMessage(command("g1", 2));
     await settle();
     expect(FakeSocket.all).toHaveLength(1);

@@ -145,6 +145,10 @@ export class LiveWatcher {
         if (this.#opening) this.#failOpening(new ReplayOpenError("missing"));
         else this.#failFollowing();
       },
+      onLocked: (locked) => {
+        if (this.#opening) this.#failOpening(new ReplayOpenError("password"));
+        else this.#o.emit({ type: "locked", locked });
+      },
       onConnection: (connected) => {
         if (!connected) this.#queue(this.#feed.onDisconnected());
       },

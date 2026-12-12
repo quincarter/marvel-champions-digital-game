@@ -277,6 +277,7 @@ export class ReplayHost implements EngineHost {
 
   /** The room being watched, and whether its game's end is a watched game to note (#909). */
   #watchedRoom: string | null = null;
+  #watchedServer: string | null = null;
   #countsAsWatched = false;
   #identity: (() => { readonly tableId: string | null; readonly gid: string | null }) | null = null;
   readonly #recordWatched: typeof recordWatchedGame;
@@ -301,6 +302,7 @@ export class ReplayHost implements EngineHost {
     link?: WatchLinkOptions,
   ): Promise<ReplayInfo> {
     this.#watchedRoom = roomId;
+    this.#watchedServer = syncUrl;
     this.#countsAsWatched = !own;
     this.#identity = identity ?? null;
     const watch = this.#backend.watch;
@@ -347,6 +349,10 @@ export class ReplayHost implements EngineHost {
     if (this.#disposed || !this.#live) return;
     if (event.type === "presence") {
       this.#setLive({ ...this.#live, hostConnected: event.hostConnected, watchers: event.watchers });
+      return;
+    }
+    if (event.type === "locked") {
+      this.#setLive({ ...this.#live, locked: event.locked ? this.#watchedServer : null });
       return;
     }
     if (event.type === "closed") {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { clickText, isSceneUp, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { hosted } from "./room-server-helpers.js";
 import { routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
@@ -193,4 +194,55 @@ test("on a self-hosted server, Live now can list the official server's rooms too
   await online.locator('[data-stop="live-both"]').click();
   await expect.poll(details).toHaveLength(1);
   expect(errors).toEqual([]);
+});
+
+test("a server with a password asks for it once, and then lists its rooms", async ({ page, baseURL }) => {
+  const errors = trackPageErrors(page);
+  const server = await hosted(new URL(baseURL!).origin, "friday night");
+  const listCalls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url() === `${server.address}/rooms/live`) listCalls.push(request.method());
+  });
+  try {
+    await server.listRoom("Theo");
+    await openApp(page, "screen=online", { landing: "Online" });
+    const online = onlinePage(page);
+    await online.locator('[data-stop="server"]').click();
+    const prompt = dialog(page);
+    await prompt.locator('[data-stop="custom"]').click();
+    await prompt.locator('[data-stop="field"] input').fill(server.address);
+    await prompt.locator('[data-stop="check"]').click();
+    const password = prompt.locator('[data-stop="password"] input');
+    await expect(password).toHaveAttribute("type", "password");
+    await expect(prompt.locator('[data-stop="save"] button')).toBeDisabled();
+
+    await password.fill("a guess");
+    await prompt.locator('[data-stop="save"]').click();
+    await expect(prompt).toContainText("That is not the password");
+    expect((await storedServer(page)) ?? "", "nothing is saved without it").toBe("");
+
+    await password.fill("friday night");
+    await password.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await storedServer(page)).toBe(server.address);
+    await expect(online.locator("mc-list-row .detail").first()).toContainText("Theo");
+    expect(listCalls, "the list came over its socket, not the fallback").toEqual([]);
+
+    // Its password changes: the list says so, and comes back by itself once this device has the new one.
+    await server.restart("saturday night");
+    await expect(online).toContainText("This server needs its password", { timeout: 60_000 });
+    await online.locator('[data-stop="server"]').click();
+    const again = dialog(page).locator('[data-stop="password"] input');
+    await again.fill("saturday night");
+    await again.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(online).not.toContainText("This server needs its password");
+
+    await online.locator('[data-stop="server"]').click();
+    await expect(dialog(page)).toContainText("Found Room server");
+    await expect(dialog(page).locator('[data-stop="password"]'), "asked only once").toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await server.stop();
+  }
 });

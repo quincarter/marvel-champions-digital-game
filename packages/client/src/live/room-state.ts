@@ -503,6 +503,11 @@ export interface RoomState {
   readonly server?: string | null;
   readonly role: RoomRole;
   readonly connection: RoomConnection;
+  /**
+   * The server (`server`) wants its password, or has a new one. Nothing of the room is lost: it goes on connecting by
+   * itself once the player has entered it (`scenes/room-password.ts` asks).
+   */
+  readonly locked: boolean;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */
@@ -588,6 +593,7 @@ export interface RoomState {
 export const NO_ROOM: RoomState = {
   role: "none",
   connection: "idle",
+  locked: false,
   problem: null,
   roomId: null,
   code: null,

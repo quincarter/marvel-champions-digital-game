@@ -1042,10 +1042,14 @@ export const en = {
   "watch.hostAway": "Host away",
   "watch.liveButton": "Go live",
   "watch.goLiveTip": "Jump to the newest move",
+  "watch.needsPassword": "Needs password",
+  "watch.passwordButton": "Sign in",
   "watch.link.heading": "Live game",
   "watch.link.loading": "Joining the live game…",
   "watch.link.opening": "Opening the live game…",
   "watch.link.gone": "That live game isn't open any more, or the link is wrong.",
+  "watch.link.password":
+    "This game is on a server that needs its password. Press Change server on Play online and enter it.",
   "watch.link.full": "That live game already has as many watchers as it allows. Try again in a moment.",
   "watch.failed": "Feed lost",
   "title.playOnline": "Play online",
@@ -1100,6 +1104,19 @@ export const en = {
   "online.roomServerFound": "Found {name}, version {version}.",
   "online.roomServerVersionDiffers":
     "This game is version {game}, and that server is version {version}. Everyone in a room needs the same game version.",
+  "online.roomServerPassword": "Server password",
+  "online.roomServerNeedsPassword": "Type the server's password first.",
+  "online.roomServerJoinLocked":
+    "This server needs its password. Whoever runs the server has it. You only enter it once on this device.",
+  "online.roomServerWatchLocked":
+    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later with Sign in on the playback bar.",
+  "online.roomServerGameLocked":
+    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later from the pause menu.",
+  "online.roomServerEntry.wrong": "That is not the password. Ask whoever runs the server.",
+  "online.roomServerEntry.rate-limited":
+    "Too many wrong passwords from this connection. Wait 15 minutes and try again.",
+  "online.roomServerEntry.unreachable": "The server didn't answer. Check your connection and try again.",
+  "online.roomServerEntry.storage": "This browser won't keep the password. Turn off private browsing and try again.",
   "online.roomServerLeaveFirst": "Leave the room first, then change the server.",
   "online.roomServerError.address": "That is not a web address. Try something like rooms.example.com.",
   "online.roomServerError.insecure": "This page cannot reach an http:// server. Use an https:// address.",
@@ -1209,6 +1226,7 @@ export const en = {
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",
   "room.problem.full": "That room is full.",
+  "room.locked": "This server needs its password.",
   "room.problem.gone": "The room is gone.",
   "room.problem.replaced": "Another device of yours took over as host.",
   "room.problem.closedEnded": "The game is over and the room has closed.",
@@ -1314,6 +1332,7 @@ export const en = {
   "room.watch.yourHero": "Your hero: {names}",
   "room.watch.yourHeroes": "Your heroes: {names}",
   "room.opening": "The host started the game. Opening it…",
+  "room.enterPassword": "Enter the password",
   "room.backToTitle": "Back to the title",
   "online.back": "TITLE",
   "online.playingAs": "Playing as {name}",
@@ -1333,6 +1352,7 @@ export const en = {
   "online.liveNeeds": "Looking for {count} more",
   "online.liveFull": "Full",
   "online.liveEmpty": "No rooms yet.",
+  "online.liveLockedBody": "Press Change server and enter it to see its rooms.",
   "online.liveEmptyBody":
     "Rooms are shared by code or link. Host one and send the code, or join a friend's. Rooms you use show up here.",
   "room.setupDone": "Back to the lobby",

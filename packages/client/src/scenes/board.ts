@@ -205,6 +205,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
+import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/room-password.js";
 import {
   SoleTargetAnswerer,
   soleMandatoryTargetOf,
@@ -979,14 +980,25 @@ export class BoardScene extends Phaser.Scene {
     }
     // A watcher's pill (#876): drawn again only when its words change (the host leaving, the feed failing, the end).
     if (this.#replay) {
-      let pillShown = livePillKey(livePillOf(this.#replay.live));
-      const pillOff = this.#replay.onLiveState((state) => {
-        const key = livePillKey(livePillOf(state));
+      const pill = () => livePillOf(this.#replay?.live ?? null, watchPasswordWait() !== null);
+      let pillShown = livePillKey(pill());
+      const drawPill = (): void => {
+        const key = livePillKey(pill());
         if (key === pillShown) return;
         pillShown = key;
         if (this.#model) this.#draw();
+      };
+      // A guest without a seat watches over the room's own connection, so the room's wait counts too.
+      const lockOff = onPasswordWait(drawPill);
+      const pillOff = this.#replay.onLiveState((state) => {
+        setPasswordWait("watch", state?.locked ?? null);
+        drawPill();
       });
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, pillOff);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        lockOff();
+        pillOff();
+        setPasswordWait("watch", null);
+      });
     }
     // A cost pick left on the choice sheet goes with the table (`#syncLocalChoice`).
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setLocalChoice(null));
@@ -1027,6 +1039,7 @@ export class BoardScene extends Phaser.Scene {
         this.scene.isActive(SCENES.holdOn) ||
         // The "You can still…" question owns the keys too: a shortcut must not act on the table beneath it.
         this.scene.isActive(SCENES.endTurnConfirm) ||
+        this.scene.isActive(SCENES.roomServer) ||
         // The only-option notice (#412) owns its keys too.
         this.scene.isActive(SCENES.optionNotice) ||
         // The opened achievements list owns B (it collapses on it): the same press must not also reach the table. The
@@ -2480,7 +2493,7 @@ export class BoardScene extends Phaser.Scene {
             }
           : {}),
         ...(this.#replay
-          ? { live: livePillOf(this.#replay.live) }
+          ? { live: livePillOf(this.#replay.live, watchPasswordWait() !== null) }
           : {
               watchers: watchBadgeOf(liveStatus()),
               onWatch: () => this.#shareWatchLink(),

@@ -11,6 +11,7 @@ import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js
 import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
+import { onPasswordDeclined } from "../../platform/room-password.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { parseJoinTarget } from "../../live/room-socket.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
@@ -49,6 +50,7 @@ export class OnlineFlow {
   readonly #d: OnlineFlowDeps;
   readonly #hostGame: HostGameResume;
   #off: (() => void) | null = null;
+  #offDeclined: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
   /** The room being joined came with its server (a Live now row, or an official link): no other server has it. */
@@ -76,6 +78,8 @@ export class OnlineFlow {
   stop(): void {
     this.#off?.();
     this.#off = null;
+    this.#offDeclined?.();
+    this.#offDeclined = null;
     this.#hostGame.stop();
   }
 
@@ -385,6 +389,8 @@ export class OnlineFlow {
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
       if (!this.#alive() || !store.busy) return;
+      // The password is asked for over this screen: the "Rejoining" sheet makes way for it.
+      if (state.locked) this.#d.host.stopOwn(SCENES.rejoin);
       if (this.#hostGame.pending && state.connection !== "connected") this.#hostGame.settle();
       if (state.connection === "connected") {
         // A host's game is being resumed: whether it is the board, the lobby or nothing waits on the room's confirmation.
@@ -415,6 +421,16 @@ export class OnlineFlow {
         store.changed();
       }
     });
+    // Without its server's password there is no room to wait for (`scenes/room-password.ts` asks).
+    this.#offDeclined = onPasswordDeclined(({ who }) => {
+      if (who !== "room" || !this.#alive() || !store.busy) return;
+      this.#hostGame.abandon();
+      this.#stopWaiting();
+      this.#say(t("room.locked"));
+      store.busy = null;
+      leaveRoom();
+      store.changed();
+    });
   }
 
   /**
@@ -440,6 +456,8 @@ export class OnlineFlow {
   #stopWaiting(): void {
     this.#off?.();
     this.#off = null;
+    this.#offDeclined?.();
+    this.#offDeclined = null;
     // Only the sheet this flow's host put up (`#startRejoin`): harmless when it is not up, and never another visit's.
     this.#d.host.stopOwn(SCENES.rejoin);
   }

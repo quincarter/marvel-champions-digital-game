@@ -27,12 +27,19 @@ services:
       - "127.0.0.1:8787:8787"
     environment:
       SERVER_NAME: "My room server"
+      # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
+      # SERVER_PASSWORD: ""
     volumes:
       - room-data:/data
 
 volumes:
   room-data:
 ```
+
+**Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. Choose it with
+`SERVER_PASSWORD` (8 to 128 characters) and give it to your players with the address. If you leave it out, the server
+makes one at its first start, keeps it, and prints it in the log (`docker compose logs room-server`). In a compose file,
+write a `$` in the password as `$$`: Compose reads a single one as the start of a variable's name.
 
 Then:
 
@@ -42,9 +49,10 @@ curl http://localhost:8787/health
 ```
 
 The health check answers with the server's name and version, for example
-`{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"rooms":0,"sockets":0}`.
+`{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"password":true,"rooms":0,"sockets":0}`. This check is the one thing that needs no password.
 
-Without Compose, this is the same server:
+Without Compose, this is the same server (`docker logs mc-room-server` shows the password it made, or add
+`-e SERVER_PASSWORD=...` with your own):
 
 ```sh
 docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
@@ -74,6 +82,8 @@ services:
     # No ports: only Caddy reaches it, over the compose network.
     environment:
       SERVER_NAME: "My room server"
+      # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
+      # SERVER_PASSWORD: ""
       TRUST_PROXY: "true"
     volumes:
       - room-data:/data
@@ -113,7 +123,8 @@ is the only path to the server.
 ## 3. Use it in the game
 
 In the game, open **Play online** and press **Change server** (or open **Settings > More > Room server**), choose **Custom**, and enter your address (`https://rooms.example.com`).
-The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
+The game checks it, shows the server's name and version, and asks for the server's password before saving. A device is
+asked once: it keeps a key the server gave it, not the password. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 
 On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
@@ -136,6 +147,7 @@ Then run `docker compose up -d` again to apply it.
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
 | `SERVER_NAME`                  | `Room server`             | The name the game shows for your server.                                       |
+| `SERVER_PASSWORD`              | made by the server        | What players type to use your server, 8 to 128 characters (see step 1).        |
 | `PORT`                         | `8787`                    | The port inside the container.                                                 |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
 | `TRUST_PROXY`                  | off                       | `true` behind your own reverse proxy (see above).                              |
@@ -149,10 +161,25 @@ Then run `docker compose up -d` again to apply it.
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
 
+**Change the password** by changing `SERVER_PASSWORD` and running `docker compose up -d`. Everyone is then asked for
+the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
+passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
+already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
+
+On a server that can be reached from the internet, leave `SERVER_PASSWORD` out and use the password the server makes, or
+choose a long one, such as four or five words.
+
+**When all players count as one address.** Some Docker setups hide where a connection came from: Docker Desktop on
+Windows and macOS, rootless Docker, and Docker's own port proxy (which it uses for `localhost`, for example). The server
+then sees Docker's address for everyone, so ten wrong passwords make everybody wait who still has to enter it, and the
+room limits are shared: raise them as for a game night. `TRUST_PROXY` alone does not help, as nothing in between passes
+the address on. Docker Engine on Linux shows the real addresses, and so does a reverse proxy that sees them itself.
+
 ## See who is on it
 
 Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,
-and how long the server has been running. Players never need it, so publish it only on the server's own machine:
+and how long the server has been running. Players never need it, so publish it only on the server's own machine. Add these
+lines to what you have, and leave the players' port as it is (behind a proxy it has none):
 
 ```yaml
 services:
@@ -160,7 +187,6 @@ services:
     environment:
       ADMIN_PORT: 8788
     ports:
-      - "8787:8787"
       - "127.0.0.1:8788:8788"
 ```
 
@@ -173,7 +199,9 @@ docker compose exec room-server node room-server.mjs reset-admin
 
 To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
-`true`, so that wrong passwords are counted for each visitor rather than for the proxy.
+`true`, so that wrong passwords are counted for each visitor rather than for the proxy. The proxy has to pass on the
+`Host` header as the browser sent it, port included (Caddy does; nginx needs `proxy_set_header Host $http_host`), or
+signing in is refused.
 
 ## Not on a self-hosted server yet
 
