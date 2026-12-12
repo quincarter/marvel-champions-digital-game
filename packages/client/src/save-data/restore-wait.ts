@@ -8,6 +8,12 @@ import { APP_LANGUAGES, t, type MessageKey } from "../i18n/translate.js";
 import { BOOT_LOADER_ID } from "../ui/boot-loader.js";
 import type { RestoreWait } from "./session-gate.js";
 
+const WAITS = {
+  here: "saveData.restoringHere",
+  elsewhere: "saveData.restoringElsewhere",
+  unfinished: "saveData.restoreUnknown",
+} as const satisfies Readonly<Record<Parameters<RestoreWait["show"]>[0], MessageKey>>;
+
 interface WaitingWindow {
   __mcBoot?: { holding?: boolean };
 }
@@ -58,7 +64,7 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
   };
   return {
     show(where, reload) {
-      const text = where === "elsewhere" ? "saveData.restoringElsewhere" : "saveData.restoringHere";
+      const text = WAITS[where];
       if (reload) draw(text, ["title.savesStuckReload", reload]);
       else draw(text);
     },

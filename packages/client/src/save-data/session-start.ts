@@ -18,6 +18,7 @@ import {
   clearStagedMark,
   dropStagedFile,
   isStale,
+  noteBegunRestore,
   stagedFile,
   stagedMark,
   type MarkStorage,
@@ -114,15 +115,26 @@ async function jobFor(id: string, flagged: boolean, d: SessionStartDeps): Promis
       if (why === "other-tabs") await unfinished(id, d);
     },
     work: async (alone) => {
+      // An older one that did not end, in another tab: this one replaces all of it, or leaves it as unfinished as it was.
+      const older = begunRestore(d.local);
+      const leave = (reason: RestoreRefusal): void => {
+        refuse(reason, id, d);
+        if (older !== null && older !== id) noteBegunRestore(older, d.local);
+      };
       const pages = await watched(beginRestore(id, d.local, d.indexedDB)).catch(() => undefined);
       // Imported meanwhile, by another page.
       if (pages === null) return over(id, d);
-      if (pages === undefined && !begun) return void refuse("not-kept", id, d);
+      // Not without the note, which keeps other pages from starting.
+      if (pages === undefined && (!begun || begunRestore(d.local) !== id)) {
+        return void (begun ? await unfinished(id, d) : leave("not-kept"));
+      }
       try {
         await alone();
       } catch {
-        return void (begun ? await unfinished(id, d) : refuse("other-tabs", id, d));
+        return void (begun ? await unfinished(id, d) : leave("other-tabs"));
       }
+      // From the first write on there is nothing left of the older one to finish.
+      if (older !== null && older !== id) void dropStagedFile(older, d.indexedDB).catch(() => undefined);
       let go = (pages ?? 1) <= RESTORE_TRIES;
       for (;;) {
         try {

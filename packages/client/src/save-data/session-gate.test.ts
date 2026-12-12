@@ -22,6 +22,7 @@ import {
 } from "./session-gate.js";
 import { RESTORE_TRIES, startSession } from "./session-start.js";
 import {
+  beginRestore,
   begunRestore,
   clearStagedMark,
   dropStagedFile,
@@ -159,6 +160,10 @@ interface PageOptions {
   readonly hungMs?: number;
   /** The Locks API grants as ever, but never answers `query`. */
   readonly mute?: boolean;
+  /** The Locks API answers nothing, and grants nothing, for this long after the page has loaded. */
+  readonly locksAfterMs?: number;
+  /** Locks this page's browser refuses it. */
+  readonly refuses?: (name: string) => boolean;
   /** Where this tab looks for a staged file, instead of the browser's own databases. */
   readonly stagedIn?: IDBFactory;
 }
@@ -176,7 +181,7 @@ class Page {
   /** The tab's `sessionStorage`, out of reach once the document is gone: what is left of its code runs on only here. */
   readonly session: MarkStorage;
   readonly gate: SessionGate;
-  readonly shown: ("here" | "elsewhere" | null)[] = [];
+  readonly shown: ("here" | "elsewhere" | "unfinished" | null)[] = [];
   skip: (() => void) | null = null;
   /** The answer to "try again or start the game", while that is asked. */
   answer: ((again: boolean) => void) | null = null;
@@ -207,7 +212,19 @@ class Page {
       setItem: (key, value) => void (this.alive && tab.session.setItem(key, value)),
       removeItem: (key) => void (this.alive && tab.session.removeItem(key)),
     };
-    const real = browser.locksOf(this);
+    const own = browser.locksOf(this);
+    const ready = sleep(tab.options.locksAfterMs ?? 0);
+    const real: SessionLocks = {
+      request: async (name, options, callback) => {
+        if (tab.options.refuses?.(name)) throw new Error("SecurityError");
+        if (tab.options.locksAfterMs) await ready;
+        return own.request(name, options, callback);
+      },
+      query: async () => {
+        if (tab.options.locksAfterMs) await ready;
+        return own.query();
+      },
+    };
     const locks: Record<LocksKind, SessionLocks | null> = {
       working: { ...real, query: () => (this.mute ? new Promise(() => undefined) : real.query()) },
       none: null,
@@ -970,7 +987,7 @@ describe("without Web Locks that work", () => {
       await late.write();
       expect([late.started, late.answer, beside.begun()]).toEqual([false, null, false]);
       // All there is to press is a reload, for locks that work again.
-      expect([late.shown.at(-1), late.skip !== null]).toEqual(["elsewhere", true]);
+      expect([late.shown.at(-1), late.skip !== null]).toEqual(["unfinished", true]);
       const id = begunRestore(late.storage)!;
       expect(await stagedFile(id, browser.indexedDB)).not.toBeNull();
       a.current.thaw();
@@ -1025,5 +1042,158 @@ describe("without Web Locks that work", () => {
     expect([stagedMark(a.tab.session), begunRestore(a.current.storage)]).toEqual([null, null]);
     expect(await savedIn(browser)).toEqual(before);
     await until(() => opened!.current.started);
+  });
+
+  test("locks that were only slow when a tab started: its share still comes, and an import finds it frozen", async () => {
+    const { browser, tabs } = await openTabs({ locksAfterMs: 120 }, {});
+    const [slow, b] = tabs as [Page, Page];
+    await until(() => browser.holders(SESSION_LOCK) === 2);
+    await stageFile("f", await fileWith("restored"), browser.indexedDB);
+    setStagedMark({ id: "f" }, slow.tab.session);
+    const page = slow.renew();
+    await page.starting;
+    expect(takeRestoreFailure(slow.tab.session)).toBe("no-locks");
+    await until(() => browser.holders(SESSION_LOCK) === 2);
+    page.freeze();
+    const before = await savedIn(browser);
+    await expect(b.restore(await fileWith("restored"))).rejects.toBeInstanceOf(OtherSessionsOpen);
+    expect(await savedIn(browser)).toEqual(before);
+  });
+
+  test("the importing page is frozen while a session with no share answers it: the answer still counts", async () => {
+    const browser = new Browser();
+    const ghost = new Page(browser, { locks: "none", channel: false });
+    const clock = performance.now.bind(performance);
+    let skipped = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock() + skipped);
+    const channel: SessionChannel = {
+      onmessage: null,
+      postMessage: (message) => {
+        if (message.type !== "who") return;
+        // Long past the time to answer when it wakes, and the answer behind its timers.
+        skipped = 60_000;
+        const { ask } = message;
+        setTimeout(() => channel.onmessage?.({ data: { type: "here", ask, tab: "s", share: false } }), 70);
+      },
+    };
+    const gate = new SessionGate({
+      locks: browser.locksOf(ghost),
+      open: () => channel,
+      begun: () => false,
+      reload: () => undefined,
+      times: TIMES,
+    });
+    let found: unknown = null;
+    try {
+      await gate.start(
+        { show: () => undefined, hide: () => undefined, ask: async () => false },
+        {
+          over: () => false,
+          refused: async () => undefined,
+          work: (alone) => alone().catch((error: unknown) => void (found = error)),
+        },
+      );
+    } finally {
+      now.mockRestore();
+    }
+    expect(found).toBeInstanceOf(OtherSessionsOpen);
+  });
+
+  test("an import heard running holds a page without a share, its note to be seen or not", async () => {
+    const browser = new Browser();
+    const page = new Page(browser, { locks: "silent" });
+    await sleep(25);
+    const beats = setInterval(() => page.channel?.onmessage?.({ data: { type: "restoring" } }), 5);
+    await sleep(250);
+    expect([page.started, page.shown.at(-1)]).toEqual([false, "elsewhere"]);
+    clearInterval(beats);
+    await page.starting;
+  });
+});
+
+describe("an import that has begun and not ended", () => {
+  /** One that was cut off: its file, noted as begun, over half-replaced data. */
+  async function cutOff(browser: Browser, id: string): Promise<void> {
+    await stageFile(id, await fileWith(id), browser.indexedDB);
+    await beginRestore(id, storageOf(browser.entries), browser.indexedDB);
+    await new IdbDeckStorage(browser.indexedDB).put(deck("half"));
+  }
+
+  test("its page is refused the import's lock but gets its share: no game on it, the next page finishes it", async () => {
+    const browser = new Browser();
+    await cutOff(browser, "older");
+    let refusals = 0;
+    const page = new Page(browser, { refuses: (name) => name === RESTORE_LOCK && refusals++ === 0 });
+    await until(() => page.reloading || page.started);
+    expect(page.started).toBe(false);
+    await until(() => page.current.started);
+    expect(await savedIn(browser)).toEqual(whole("older"));
+  });
+
+  test("a session with no share is open: the player is asked, it is not given up unasked", async () => {
+    const browser = new Browser();
+    const stray = new Page(browser, { locks: "none", deadReload: true });
+    await stray.starting;
+    await cutOff(browser, "older");
+    const page = new Page(browser);
+    await until(() => page.answer !== null || page.started);
+    expect([page.started, begunRestore(page.storage)]).toEqual([false, "older"]);
+    expect(await stagedFile("older", browser.indexedDB)).not.toBeNull();
+  });
+
+  test("no locks and a file that cannot be read: nothing is asked, and no game starts", async () => {
+    const browser = new Browser();
+    await cutOff(browser, "older");
+    const stagedIn = { open: () => void fail() } as unknown as IDBFactory;
+    const fail = (): never => {
+      throw new Error("UnknownError");
+    };
+    const page = new Page(browser, { locks: "none", stagedIn });
+    await sleep(200);
+    expect([page.started, page.answer, begunRestore(page.storage)]).toEqual([false, null, "older"]);
+  });
+
+  test("a newer one that is refused leaves it as it was, to be finished", async () => {
+    const browser = new Browser();
+    const stray = new Page(browser, { locks: "none", unloadMs: 300 });
+    await stray.starting;
+    await cutOff(browser, "older");
+    await stageFile("newer", await fileWith("newer"), browser.indexedDB);
+    const session = storageOf(new Map());
+    setStagedMark({ id: "newer" }, session);
+    const page = new Page(browser, {}, { options: {}, session, importData: importSaveData });
+    await until(() => page.next !== null || page.started);
+    expect([page.started, begunRestore(page.current.storage)]).toEqual([false, "older"]);
+    expect(await stagedFile("newer", browser.indexedDB)).toBeNull();
+  });
+
+  test("a newer one that is done leaves nothing of it", async () => {
+    const browser = new Browser();
+    await cutOff(browser, "older");
+    await stageFile("newer", await fileWith("newer"), browser.indexedDB);
+    const session = storageOf(new Map());
+    setStagedMark({ id: "newer" }, session);
+    const page = new Page(browser, {}, { options: {}, session, importData: importSaveData });
+    await until(() => page.current.started);
+    expect(await savedIn(browser)).toEqual(whole("newer"));
+    expect(begunRestore(page.current.storage)).toBeNull();
+    await sleep(20);
+    expect(await stagedFile("older", browser.indexedDB)).toBeNull();
+  });
+
+  test("the device does not keep the note that it begins: nothing is replaced", async () => {
+    const { browser, tabs } = await openTabs({});
+    const [a] = tabs as [Page];
+    const before = await savedIn(browser);
+    const set = browser.entries.set.bind(browser.entries);
+    browser.entries.set = (key, value) => {
+      if (key === "mcrestore.begun") throw new DOMException("full", "QuotaExceededError");
+      return set(key, value);
+    };
+    const held = heldImport();
+    void a.restore(await fileWith("restored"), held.run);
+    await until(() => a.next !== null && (a.current.started || held.begun()));
+    expect([held.begun(), takeRestoreFailure(a.tab.session)]).toEqual([false, "not-kept"]);
+    expect(await savedIn(browser)).toEqual(before);
   });
 });

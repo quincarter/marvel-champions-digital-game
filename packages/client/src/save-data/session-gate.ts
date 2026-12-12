@@ -22,17 +22,18 @@
  * other, whole, and the last one stands. Sync's `LINK_LOCK` is not part of this: nothing that takes it is running.
  *
  * `start` must never strand the player (#871): nobody holding the lock, no wait; and a lock that does not come while
- * nothing says a restore is running is a broken API, and the game starts without a share. Such a session is the one the
- * locks do not count, so it and an import look for each other instead, each having said first that it is there: the import
- * notes that it has begun (`RestoreJob.begun`, kept on the device) and then asks who is open, and is refused if a session
- * without a share answers; the session, open to that question from then on, starts only while no import has begun. However
- * long one takes, or says nothing, that note stands until it has ended, and the waiting page has a button to reload, for
- * locks that work again. (Left over: a session without a share that is frozen just then, in a browser whose locks work for
- * the import. It does not answer.)
+ * nothing says a restore is running is a broken API, or a slow one, and the game starts without a share, which it still
+ * takes whenever it comes. Until then the locks do not count that session, so it and an import look for each other, each
+ * having said first that it is there: the import notes that it has begun (`beginRestore`, kept on the device, or there is
+ * no import) and then asks who is open, and is refused if a session without a share answers; the session, open to that
+ * question from then on, starts only while no import has begun. However long one takes, or says nothing, that note stands
+ * until it has ended. (Left over: a session whose lock request the browser refused outright, frozen just then, while the
+ * same browser's locks work for the import. It does not answer.)
  *
  * So nothing starts beside an import that is running, however long it takes: slow or hung, its writes may still come. The
  * way past it is to close or reload its tab, which the waiting one says. The browser then lets its locks go, and the next
- * page finishes the import.
+ * page whose locks work finishes the import. A page whose locks do not cannot tell that the import's own is gone, so it
+ * says that, and neither finishes the import nor starts the game.
  *
  * Never covered: a tab still running a version of the game from before this file, which takes no lock and hears nothing.
  */
@@ -110,10 +111,13 @@ export const SESSION_TIMES: SessionTimes = {
   reloadAgainMs: 60_000,
 };
 
-/** What `start` shows while it waits: for another tab's import, or this page's own. */
+/**
+ * What `start` shows while it waits: for another tab's import, this page's own, or one that has begun and not ended, where
+ * nothing tells whether a page is still at it.
+ */
 export interface RestoreWait {
   /** `reload` is a button's: for this page's own import once it may be hung, or for locks that do not answer. */
-  show(where: "here" | "elsewhere", reload?: () => void): void;
+  show(where: "here" | "elsewhere" | "unfinished", reload?: () => void): void;
   /** An import began and did not end. True: try again; false: start the game with what there is. */
   ask(): Promise<boolean>;
   hide(): void;
@@ -129,8 +133,9 @@ export interface RestoreJob {
    */
   readonly work: (alone: () => Promise<void>) => Promise<void>;
   /**
-   * Another session would not go, or there are no locks to tell, so `work` did not run. The game starts after this. With
-   * "other-tabs" no other import begins before it is settled; with "no-locks" another may be running.
+   * Another session would not go, or there are no locks to tell, so `work` did not run. With "other-tabs" no other import
+   * begins before this is settled, and the game starts after it. With "no-locks" another may be running: the game starts
+   * only if none has begun.
    */
   readonly refused: (why: "other-tabs" | "no-locks") => Promise<void>;
 }
@@ -228,24 +233,25 @@ export class SessionGate {
    */
   async start(wait: RestoreWait, job: RestoreJob | null = null): Promise<void> {
     this.#listen();
-    // A Locks API that answers nothing is found out once, here or in the first wait, and not used again.
-    let locks = this.#d.locks;
+    const { locks } = this.#d;
+    let answers = true;
     if (job) {
       wait.show("here");
-      if (locks && (await this.#look(locks)) === null) locks = null;
-      await this.#restore(locks, job, wait);
+      answers = locks !== null && (await this.#look(locks)) !== null;
+      await this.#restore(answers ? locks : null, job, wait);
     }
     if (locks) {
       const share = acquire(locks, SESSION_LOCK, "shared");
-      // Whenever it comes, it is kept.
+      // Whenever it comes, it is kept: locks that did not answer may only have been slow.
       void share.then(
         () => (this.#share = true),
         () => undefined,
       );
-      await this.#behind(share, locks, wait);
+      if (answers) await this.#behind(share, locks, wait);
     }
     while (!this.#share && (this.#d.begun() || this.#heardRestoring())) {
-      wait.show("elsewhere", this.#d.reload);
+      // Heard, it is surely running, its note perhaps not to be seen here yet (another process's `localStorage`).
+      wait.show(this.#heardRestoring() ? "elsewhere" : "unfinished", this.#d.reload);
       await pause(this.#times.beatMs);
     }
     // In one go with that last look: an import that begins after it finds this session by asking.
@@ -349,19 +355,28 @@ export class SessionGate {
     if ((expected !== null && answered < expected) || [...here.values()].includes(false)) throw new OtherSessionsOpen();
   }
 
-  /** Who is open: each tab that answers, and whether it has a share. It waits for `count` of them, or as long as it may. */
+  /**
+   * Who is open: each tab that answers, and whether it has a share. It waits for `count` of them, or as long as it may: in
+   * pauses it has sat out, not by the clock, which runs on while this page is frozen. And after a long one, a few more, for
+   * the answers that came meanwhile.
+   */
   async #ask(count: () => Promise<number | null>): Promise<ReadonlyMap<string, boolean>> {
     this.#listen();
     const asking = { ask: newId(), here: new Map<string, boolean>() };
     this.#asking = asking;
     this.#post({ type: "who", ask: asking.ask });
-    const from = performance.now();
+    const step = Math.min(50, this.#times.strayMs);
+    const least = Math.ceil(this.#times.strayMs / step);
+    const most = Math.ceil(this.#times.answerMs / step);
     try {
       const expected = await count();
-      while (performance.now() - from < this.#times.answerMs) {
+      let inARow = 0;
+      for (let pauses = 0; pauses < most || inARow < Math.min(5, most); pauses++) {
         const answered = [...asking.here.values()].filter((share) => share).length;
-        if (expected !== null && performance.now() - from >= this.#times.strayMs && answered >= expected) break;
-        await pause(Math.min(50, this.#times.strayMs));
+        if (expected !== null && pauses >= least && answered >= expected) break;
+        const from = performance.now();
+        await pause(step);
+        inARow = performance.now() - from < this.#times.answerMs ? inARow + 1 : 0;
       }
     } finally {
       this.#asking = null;
