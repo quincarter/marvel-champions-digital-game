@@ -17,6 +17,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { trophyRoomVisits, type TrophyRoomData } from "../../../scenes/trophy-room.js";
 import { TrophyRoomFlow } from "../../../scenes/trophy-room/flow.js";
+import { TrophySearch } from "../../../scenes/trophy-room/trophy-search.js";
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
@@ -131,9 +132,13 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       if (visit.alive) store.changed();
     };
     const draws = this.#draws;
+    // The search ranks in a worker; it ends with the visit, and an answer after that draws nothing.
+    const search = new TrophySearch(changed, () => visit.alive);
+    visit.add(() => search.destroy());
     this.#flow = new TrophyRoomFlow({
       host,
       store,
+      search,
       focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
       afterDraw: () => draws.next(() => visit.alive),
       resetScroll: () => {

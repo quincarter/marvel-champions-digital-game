@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./mc-button.js";
 import { McButtonStyles } from "./mc-button.styles.js";
 
@@ -111,6 +111,44 @@ describe("mc-button", () => {
     element.dispatchEvent(pointer("pointerup", 10, 10));
     expect(presses()).toBe(1);
     element.remove();
+  });
+});
+
+describe("mc-button wrap fit", () => {
+  // happy-dom lays nothing out, so the measures are stubbed: a label of three lines (36px) in a button 20px tall.
+  async function wrapped(grow: boolean): Promise<HTMLElement> {
+    const element = document.createElement("mc-button");
+    element.label = "A long label that needs three lines";
+    element.wrap = true;
+    element.grow = grow;
+    Object.defineProperty(element, "clientWidth", { value: 300, configurable: true });
+    Object.defineProperty(element, "clientHeight", { value: 20, configurable: true });
+    document.body.append(element);
+    await element.updateComplete;
+    const label = element.shadowRoot!.querySelector<HTMLElement>(".label")!;
+    Object.defineProperty(label, "scrollHeight", { value: 36, configurable: true });
+    // The label is 12px in the stylesheet; fit again now that the measures are in.
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({
+      fontSize: "12px",
+      getPropertyValue: () => "",
+    } as unknown as CSSStyleDeclaration);
+    element.updated();
+    return label;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it("shrinks a wrapping label a step at a time until its height fits the button", async () => {
+    const label = await wrapped(false);
+    expect(label.style.fontSize).toBe("8px");
+  });
+
+  it("leaves the size alone when the button grows with its label", async () => {
+    const label = await wrapped(true);
+    expect(label.style.fontSize).toBe("");
   });
 });
 

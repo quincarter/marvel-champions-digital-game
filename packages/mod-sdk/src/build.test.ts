@@ -5,6 +5,7 @@ import { unzipSync } from "fflate";
 import type { PackManifest } from "@mc/content";
 import { assemblePack, buildPack, loadPackSource, PackBuildError } from "./build.js";
 import { TINY_PACK_DIR } from "./fixtures/load.js";
+import { buildPreview } from "./preview.js";
 import { readPackInput, validatePack } from "./validate.js";
 
 const dirs: string[] = [];
@@ -71,6 +72,15 @@ describe("buildPack", () => {
     const source = await loadPackSource(TINY_PACK_DIR);
     const built = assemblePack({ ...source, author: { ...source.author, pictureCredits } });
     expect(built.manifest.pictureCredits).toEqual(pictureCredits);
+    expect(validatePack(built)).toEqual([]);
+  });
+
+  it("carries links into the built manifest and the preview the store page reads", async () => {
+    const links = [{ label: "Discord thread", url: "https://discord.com/channels/1/2", lang: "en" }] as const;
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const built = assemblePack({ ...source, author: { ...source.author, links } });
+    expect(built.manifest.links).toEqual(links);
+    expect(buildPreview(built).preview.links).toEqual(links);
     expect(validatePack(built)).toEqual([]);
   });
 

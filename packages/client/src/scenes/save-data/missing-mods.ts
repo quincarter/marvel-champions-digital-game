@@ -11,11 +11,11 @@ import {
   type ActivePackStatus,
 } from "../../packs/active-packs.js";
 import { loadCatalog, type FetchLike } from "../../packs/catalog.js";
+import { brokenPackIdsOf } from "../../packs/install-plan-run.js";
 import { packFetchFor } from "../../packs/pack-fetch.js";
 import type { InstalledPack, PackStorage } from "../../packs/pack-store.js";
 import { SUPPORTED_DSL_FEATURES } from "../../packs/supported-features.js";
 import {
-  brokenPackIdsOf,
   reinstallPacks,
   reinstallPlanOf,
   replanFailed,

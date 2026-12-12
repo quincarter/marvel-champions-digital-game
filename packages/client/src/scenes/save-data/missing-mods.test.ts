@@ -38,11 +38,9 @@ function device(index: PackIndex | null, installed: Record<string, string[]>, da
       loaded: loads(id),
       ...(loads(id)
         ? {}
-        : {
-            reason: broken.has(id)
-              ? "Damaged: cards.json is missing from the store"
-              : `Needs ${needs.join(", ")} to be installed and working`,
-          }),
+        : broken.has(id)
+          ? { reason: "Damaged: cards.json is missing from the store" }
+          : { reason: `Needs ${needs.join(", ")} to be installed and working`, waitsFor: "pack" }),
     }));
   const store = {
     list: async () =>
