@@ -10,7 +10,7 @@ import {
   headerOf,
   watchLinkOf,
   type LiveGame,
-  type LiveStatus,
+  type StreamStatus,
   type RoomTableState,
 } from "./live-publisher.js";
 
@@ -44,7 +44,7 @@ const room = (commands: number, extra: Partial<RoomTableState> = {}): RoomTableS
 
 function setup(opts: { commands?: Command[]; checksums?: Record<string, string> } = {}) {
   const sent: ClientMessage[] = [];
-  const statuses: LiveStatus[] = [];
+  const statuses: StreamStatus[] = [];
   const onResync = vi.fn();
   const onGiveUp = vi.fn();
   const publisher = new LivePublisher({

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore, lobbyRecordKey } from "./live-room-store.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import {
   ServerScopedRoomStore,
@@ -11,6 +12,7 @@ import {
   scopedKey,
   serverStampFor,
 } from "./room-server-scope.js";
+import { MAX_FAILED_ATTEMPTS } from "./room-socket.js";
 import type { CreateRoomDeps, CreateRoomResult, RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import type { RoomState } from "./room-state.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
@@ -47,18 +49,23 @@ const gameOf = () =>
     outcome: null,
   });
 
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
-};
+/** Lets everything already started finish: a timer runs only once no promise has anything left to do. */
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, codes: string[] = []) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
+  const access = new FakeRoomAccess(new Map(), OFFICIAL);
+  const timers: (() => void)[] = [];
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
-    setTimer: (run) => ({ run }),
+    setTimer: (run) => {
+      timers.push(run);
+      return run;
+    },
     clearTimer: () => undefined,
     random: () => 0.5,
+    access,
   };
   const createRoom = vi.fn(async (deps: CreateRoomDeps): Promise<CreateRoomResult> => ({
     ok: true,
@@ -91,7 +98,7 @@ function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, 
     },
   });
   controller.setEnabled(true);
-  return { controller, createRoom, resolveRoomCode, states };
+  return { controller, createRoom, resolveRoomCode, states, access, timers };
 }
 
 describe("server scope rules", () => {
@@ -515,5 +522,180 @@ describe("a game whose room was joined from the other server's rows (#1456)", ()
     await scoped(store, MINE).at(OFFICIAL).save(record);
     await scoped(store, MINE).save({ ...record, roomId: "room-on-mine" });
     expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: MINE, record: { roomId: "room-on-mine" } });
+  });
+});
+
+describe("a server that wants its (new) password (#1457)", () => {
+  const welcome = { v: 1, ch: "room", kind: "welcome", caps: [], participants: [], tables: [] };
+  const answer = (role: string): void => {
+    const socket = FakeSocket.all.at(-1)!;
+    socket.readyState = 1;
+    socket.onopen?.({});
+    socket.onmessage?.({ data: JSON.stringify({ ...welcome, you: { id: "p", role } }) });
+  };
+
+  it("keeps a host's room as it is while the player types, and goes back to it as its host", async () => {
+    const store = new MemoryRoomStore();
+    const t = setup(store, MINE);
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    answer("host");
+    const token = [...store.records.values()].find((kept) => kept.code === "ABC234")!.hostToken;
+    const sockets = FakeSocket.all.length;
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({
+      role: "host",
+      connection: "reconnecting",
+      locked: true,
+      problem: null,
+      server: MINE,
+      code: "ABC234",
+    });
+    expect(FakeSocket.all, "nothing is tried without it").toHaveLength(sockets);
+
+    t.access.enter(MINE);
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ locked: false, connection: "reconnecting" });
+    expect(FakeSocket.all).toHaveLength(sockets + 1);
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ kind: "hello", token });
+    expect(t.states.at(-1)).toMatchObject({ role: "host", connection: "connected", locked: false });
+    expect(t.createRoom, "no second room").toHaveBeenCalledTimes(1);
+  });
+
+  it("asks a reloaded host, who is still its host", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const token = [...store.records.values()].find((kept) => kept.code === "ABC234")!.hostToken;
+
+    const reloaded = setup(store, MINE);
+    reloaded.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    await flush();
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    expect(reloaded.states.at(-1)).toMatchObject({ role: "host", connection: "connecting", locked: true });
+    reloaded.access.enter(MINE);
+    await flush();
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ token });
+    expect(reloaded.states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+  });
+
+  it("keeps a reloaded host the host when they give up for now and come back with the password", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const [record] = [...store.records.values()];
+
+    const { controller, states, access } = setup(store, MINE);
+    const rejoin = { kind: "room-rejoin", code: "ABC234", name: "Hosty" } as const;
+    controller.onRoomCommand(rejoin);
+    await flush();
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    controller.onRoomCommand({ kind: "room-leave", keepRoom: true });
+    await flush();
+    expect(states.at(-1)).toMatchObject({ role: "none", locked: false });
+    access.enter(MINE);
+    controller.onRoomCommand(rejoin);
+    await flush();
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ token: record!.hostToken });
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+
+    controller.onRoomCommand({ kind: "room-leave" });
+    await flush();
+    expect(store.records.size, "a real leave still forgets it").toBe(0);
+  });
+
+  it.each([
+    ["no longer exists", { ok: false, failure: "not-found" }],
+    ["gave its code to another", { ok: true, roomId: "room-other" }],
+  ])("says at once that a reloaded host's room %s, and keeps nothing of it", async (_, answered) => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+
+    const { controller, states, resolveRoomCode } = setup(store, MINE);
+    resolveRoomCode.mockResolvedValueOnce(answered as never);
+    resolveRoomCode.mockResolvedValueOnce({ ok: false, failure: "not-found" } as never);
+    controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    await flush();
+    // What a browser shows of the 404 both servers answer an unknown room with.
+    FakeSocket.all.at(-1)!.onclose?.({ code: 1006 });
+    await flush();
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(states.at(-1)).toMatchObject({ connection: "ended", problem: "not-found" });
+    expect(store.records.size).toBe(0);
+  });
+
+  it("keeps a reloaded host the host when the server does not answer, also with a game in progress", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    answer("host");
+    before.controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    await flush();
+    const token = store.records.get(scopedKey("g1", MINE, OFFICIAL))!.hostToken;
+
+    const { controller, states, timers, createRoom, resolveRoomCode } = setup(store, MINE);
+    resolveRoomCode.mockResolvedValue({ ok: false, failure: "unavailable" } as never);
+    const rejoin = { kind: "room-rejoin", code: "ABC234", name: "Hosty" } as const;
+    controller.onRoomCommand(rejoin);
+    await flush();
+    controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    await flush();
+    for (let i = 0; i <= MAX_FAILED_ATTEMPTS; i++) {
+      FakeSocket.all.at(-1)!.onclose?.({ code: 1006 });
+      if (i < MAX_FAILED_ATTEMPTS) timers.pop()!();
+      await flush();
+    }
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "ended", problem: "unavailable" });
+    controller.onRoomCommand({ kind: "room-leave", keepRoom: true });
+    await flush();
+
+    const sockets = FakeSocket.all.length;
+    controller.onGameMessage({ kind: "game", gameKey: "g1", game: gameOf(), room: "room-on-mine" } as never);
+    controller.onGameMessage({ kind: "command", gameKey: "g1", command: {} as never, count: 1 });
+    await flush();
+    expect(FakeSocket.all, "the save that was still loading doesn't go back in by itself").toHaveLength(sockets);
+    expect(createRoom).not.toHaveBeenCalled();
+
+    controller.onRoomCommand(rejoin);
+    await flush();
+    answer("host");
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ kind: "hello", token });
+    expect(states.at(-1)).toMatchObject({ role: "host", connection: "connected" });
+    expect(store.records.get(scopedKey("g1", MINE, OFFICIAL)), "and its game is still known").toMatchObject({
+      hostToken: token,
+    });
+  });
+
+  it("makes the room, and finds a code, once the player has entered it, and never after they gave up", async () => {
+    const t = setup(new MemoryRoomStore(), MINE);
+    t.createRoom.mockResolvedValueOnce({ ok: false, failure: "password", refused: null });
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ role: "host", locked: true, server: MINE, roomId: null });
+    t.access.enter(MINE);
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ locked: false, code: "ABC234" });
+
+    const refused = t.access.tokens.get(MINE)!;
+    t.resolveRoomCode.mockResolvedValueOnce({ ok: false, failure: "password", refused } as never);
+    t.controller.onRoomCommand({ kind: "room-join", target: "XYZ234", name: "Ann" });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ role: "guest", locked: true, server: MINE });
+    t.controller.onRoomCommand({ kind: "room-leave" });
+    expect(t.states.at(-1)).toMatchObject({ role: "none", locked: false });
+    expect(t.access.waiting).toBe(0);
+    const lookups = t.resolveRoomCode.mock.calls.length;
+    t.access.enter(MINE);
+    await flush();
+    expect(t.resolveRoomCode).toHaveBeenCalledTimes(lookups);
   });
 });

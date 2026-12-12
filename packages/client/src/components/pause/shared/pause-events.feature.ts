@@ -19,6 +19,7 @@ export const PAUSE_FEATURE = defineFeature<PauseEventDetail>(PAUSE_EVENT, {
       "watch-link",
       "show-hand",
       "seat-move",
+      "server-password",
       "guide-stop-tutorial",
       "guide-turn-guide-off",
       "manual-adjust",

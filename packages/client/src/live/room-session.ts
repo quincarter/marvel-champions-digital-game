@@ -51,6 +51,7 @@ import type { RoomTableState } from "./live-publisher.js";
 import {
   createRoom as defaultCreateRoom,
   defaultSocketDeps,
+  isRoomLocked,
   parseJoinTarget,
   reconnectDelay,
   RECONNECT_CAP_MS,
@@ -59,8 +60,10 @@ import {
   type CreateRoomDeps,
   type CreateRoomResult,
   type ResolveCodeResult,
+  type RoomLocked,
   type RoomSocketDeps,
 } from "./room-socket.js";
+import { noRoomAccess, onceEntered, type RoomAccess } from "./room-access.js";
 import { GameMirror, type RoomGameSalvage } from "./room-game-mirror.js";
 import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
@@ -202,6 +205,9 @@ export class RoomSession {
   readonly role: "host" | "guest";
   readonly #deps: RoomSessionDeps;
   readonly #timers: RoomSocketDeps;
+  readonly #access: RoomAccess;
+  /** Waiting for the server's password before the room is made or found; calling it gives up. */
+  #stopWaiting: (() => void) | null = null;
   readonly #model: RoomModel;
   readonly #name: string;
   #socket: RoomSocket | null = null;
@@ -299,6 +305,7 @@ export class RoomSession {
     this.#name = name;
     this.#deps = deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
+    this.#access = this.#timers.access ?? noRoomAccess;
     this.#model = new RoomModel({
       role,
       name,
@@ -428,12 +435,12 @@ export class RoomSession {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl) return this.#fail("no-service");
     const create = this.#deps.createRoom ?? defaultCreateRoom;
-    const result = await create({ baseUrl, fetch: this.#fetch(), lobby: true });
-    if (generation !== this.#generation) return;
+    const result = await this.#entered(baseUrl, generation, () =>
+      create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access }),
+    );
+    if (!result || generation !== this.#generation) return;
     if (!result.ok) {
-      return this.#fail(
-        result.failure === "rate-limited" ? "rate-limited" : result.failure === "disabled" ? "disabled" : "unavailable",
-      );
+      return this.#fail(result.failure === "rejected" ? "unavailable" : result.failure);
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
@@ -473,15 +480,47 @@ export class RoomSession {
     if ("roomId" in parsed) roomId = parsed.roomId;
     else {
       const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
-      const result = await resolve({ baseUrl, fetch: this.#fetch() }, parsed.code);
-      if (generation !== this.#generation) return;
-      if (!result.ok) return this.#fail(result.failure === "unavailable" ? "unavailable" : result.failure);
+      const result = await this.#entered(baseUrl, generation, () =>
+        resolve({ baseUrl, fetch: this.#fetch(), access: this.#access }, parsed.code),
+      );
+      if (!result || generation !== this.#generation) return;
+      if (!result.ok) return this.#fail(result.failure);
       roomId = result.roomId;
     }
     this.#model.setRoom(roomId, "roomId" in parsed ? undefined : parsed.code);
     await this.#loadTokens(roomId);
     if (generation !== this.#generation) return;
     this.#connect(roomId);
+  }
+
+  /** `call`'s answer, asked again each time the player has entered the password its server wants; null once left. */
+  async #entered<T extends { readonly ok: boolean }>(
+    server: string,
+    generation: number,
+    call: () => Promise<T | RoomLocked>,
+  ): Promise<T | null> {
+    for (;;) {
+      const result = await call();
+      if (generation !== this.#generation) return null;
+      if (!isRoomLocked(result)) return result;
+      await new Promise<void>((resolve) => {
+        const stop = onceEntered(this.#access, server, result.refused, resolve);
+        this.#stopWaiting = () => {
+          stop();
+          resolve();
+        };
+        this.#lock(true);
+      });
+      if (generation !== this.#generation) return null;
+      this.#stopWaiting = null;
+      this.#lock(false);
+    }
+  }
+
+  #lock(locked: boolean): void {
+    this.#model.setLocked(locked);
+    this.#mover.hold(locked);
+    this.#publish();
   }
 
   /**
@@ -492,6 +531,8 @@ export class RoomSession {
     if (options.closeRoom && this.role === "host" && !this.#closed) this.#say({ ch: "room", kind: "room-close" });
     this.#generation++;
     this.#closed = true;
+    this.#stopWaiting?.();
+    this.#stopWaiting = null;
     this.#clearGapTimer();
     this.#cancelCoordinatorRetry();
     this.#socket?.close();
@@ -1515,6 +1556,10 @@ export class RoomSession {
   #connect(roomId: string): void {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl || this.#closed) return;
+    let asked = false;
+    /** This connection is the session's, and the room has not let it in yet. */
+    const entering = (): boolean => this.#socket === socket && this.state().connection === "connecting";
+    const over = (): void => this.#over(this.role === "host" ? "gone" : "not-found");
     const socket: RoomSocket = new RoomSocket({
       baseUrl,
       roomId,
@@ -1552,11 +1597,42 @@ export class RoomSession {
         if (this.#socket === socket && this.#model.latency(ms)) this.#publish();
       },
       onReplaced: () => this.#over("replaced"),
-      onGone: () => this.#over(this.role === "host" ? "gone" : "not-found"),
+      onRetry: () => {
+        // Asked once on the way in, so a room that is gone is said at once, not after every try.
+        if (asked || !entering()) return;
+        asked = true;
+        void this.#roomStands(roomId).then((stands) => {
+          if (stands === false && entering()) over();
+        });
+      },
+      onGone: (why) => {
+        if (why === "no-room" || !entering()) return over();
+        // Nothing got through to the room. It is gone only if the server says so: one that is down may have it again.
+        void this.#roomStands(roomId).then((stands) => {
+          if (!entering()) return;
+          if (stands === false || !this.code) over();
+          else this.#over("unavailable");
+        });
+      },
+      onLocked: (locked) => {
+        if (this.#socket === socket) this.#lock(locked);
+      },
     });
     this.#socket = socket;
     this.#publish();
     socket.connect();
+  }
+
+  /** Whether the room still has its code, by asking the server; null when it doesn't say, or the code isn't known. */
+  async #roomStands(roomId: string): Promise<boolean | null> {
+    const baseUrl = this.#deps.syncUrl;
+    const code = this.code;
+    if (!baseUrl || !code) return null;
+    const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
+    const result = await resolve({ baseUrl, fetch: this.#fetch(), access: this.#access }, code);
+    // Codes are used again: another room's means this one is closed.
+    if (result.ok) return result.roomId === roomId;
+    return result.failure === "not-found" ? false : null;
   }
 
   /** Nothing more will come from the room: say why, stop the socket and the game's stream. */

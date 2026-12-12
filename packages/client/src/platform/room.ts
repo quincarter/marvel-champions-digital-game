@@ -959,13 +959,20 @@ export function declineHost(slot: string, gen: number, why?: string): void {
   postRoomCommand({ kind: "room-host-decline", slot, gen, ...(why === undefined ? {} : { why }) });
 }
 
-/** Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats. */
-export function leaveRoom(options: { readonly closeRoom?: boolean } = {}): void {
+/**
+ * Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats.
+ * `keepRoom`: only gives up getting in for now, so a host can still Rejoin as the host.
+ */
+export function leaveRoom(options: { readonly closeRoom?: boolean; readonly keepRoom?: boolean } = {}): void {
   lastActivity = null;
   entry++;
   continuing = null;
   if (state.role === "none") return;
-  postRoomCommand({ kind: "room-leave", ...(options.closeRoom ? { closeRoom: true } : {}) });
+  postRoomCommand({
+    kind: "room-leave",
+    ...(options.closeRoom ? { closeRoom: true } : {}),
+    ...(options.keepRoom ? { keepRoom: true } : {}),
+  });
   // A real leave, not the session swap's blip: a game that changed hands is not carried across it (`trackRoomState`).
   playTracker = null;
   persistedPlay.clear();

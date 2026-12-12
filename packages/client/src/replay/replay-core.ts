@@ -39,7 +39,7 @@ export type ReplayOpenSource =
     };
 
 /** Why a replay could not be opened: the file's own reasons, a saved game that is gone, or a scenario that can't be set up. */
-export type ReplayOpenErrorCode = ReplayParseError | "missing" | "setup" | "missingPacks" | "full";
+export type ReplayOpenErrorCode = ReplayParseError | "missing" | "setup" | "missingPacks" | "full" | "password";
 
 export class ReplayOpenError extends Error {
   readonly code: ReplayOpenErrorCode;

@@ -7,7 +7,7 @@
 // `argon2` is read off the namespace: named in the import, an older Node would refuse to start the players' port too.
 import * as crypto from "node:crypto";
 
-const { randomBytes, randomInt, timingSafeEqual } = crypto;
+const { randomBytes, timingSafeEqual } = crypto;
 
 /** Whether this Node can hash passwords at all; without it there is no admin port. */
 export const canHashPasswords = (): boolean => typeof crypto.argon2 === "function";
@@ -21,11 +21,6 @@ const SALT_BYTES = 16;
 export const MIN_PASSWORD_LENGTH = 12;
 /** Long enough for any passphrase; keeps a sign-in from hashing a huge body. */
 export const MAX_PASSWORD_LENGTH = 128;
-
-/** No 0, 1, I, L, O or U: a one-time password is read off a screen and typed. 30 letters, so 20 hold about 98 bits. */
-const ONE_TIME_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
-const ONE_TIME_GROUPS = 4;
-const ONE_TIME_GROUP_LENGTH = 5;
 
 function derive(password: string, salt: Uint8Array, memory: number, passes: number, parallelism: number) {
   return new Promise<Buffer>((resolve, reject) => {
@@ -51,13 +46,6 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const expected = Buffer.from(tag, "base64url");
   const actual = await derive(password, Buffer.from(salt, "base64url"), Number(memory), Number(passes), Number(lanes));
   return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
-
-/** A random password in four groups of five, shown once and replaced at the first sign-in. */
-export function oneTimePassword(): string {
-  const letter = () => ONE_TIME_ALPHABET[randomInt(ONE_TIME_ALPHABET.length)];
-  const group = () => Array.from({ length: ONE_TIME_GROUP_LENGTH }, letter).join("");
-  return Array.from({ length: ONE_TIME_GROUPS }, group).join("-");
 }
 
 /** Why a new password is refused, or null when it is fine. Length counts characters, not UTF-16 units. */

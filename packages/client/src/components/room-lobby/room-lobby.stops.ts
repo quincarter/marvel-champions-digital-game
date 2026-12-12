@@ -38,6 +38,7 @@ export const LOBBY_STOP = {
   stay: "stay",
   close: "close",
   backTitle: "back-title",
+  enterPassword: "enter-password",
   list: (key: "seats" | "settings" | "chat"): string => `list:${key}`,
   /** The footer's line of words (`data-key`, read by the specs). */
   footerWords: "footer-words",

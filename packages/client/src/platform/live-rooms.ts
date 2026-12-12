@@ -5,13 +5,14 @@
  * network work off the main thread) and an answer is validated entry by entry, at most `LIVE_LIST_MAX` of them.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { deviceRoomAccess, roomServerFetch } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 
 /** The screen asks again this often while it is open. */
 export const LIVE_ROOMS_REFRESH_MS = 20_000;
 const FETCH_TIMEOUT_MS = 8_000;
 
-export type FetchLike = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The entries in an answer's body; anything that is not the expected shape gives none. */
 export function liveRoomsFromBody(body: unknown): LiveRoomEntry[] {
@@ -26,17 +27,34 @@ export function liveRoomsFromBody(body: unknown): LiveRoomEntry[] {
   return out;
 }
 
+/** What a fetch of the list learns about the server's password. An empty list alone says nothing: a failure is one too. */
+export interface LiveRoomsAccess {
+  refused(token: string | null): void;
+  admitted(): void;
+}
+
 export async function fetchLiveRooms(
   baseUrl: string | null = roomServiceUrl(),
   fetchFn: FetchLike = (url, init) => fetch(url, init),
+  /** `refused`: the server wants its password, and turned this token away (null: none was sent). `admitted`: it answered. */
+  heard?: LiveRoomsAccess,
 ): Promise<LiveRoomEntry[]> {
   if (!baseUrl) return [];
   if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetchFn(`${baseUrl}/rooms/live`, { signal: controller.signal });
+    const { response, token } = await roomServerFetch(
+      { fetch: fetchFn, access: deviceRoomAccess },
+      baseUrl,
+      "/rooms/live",
+      {
+        signal: controller.signal,
+      },
+    );
+    if (response.status === 401) heard?.refused(token);
     if (!response.ok) return [];
+    heard?.admitted();
     return liveRoomsFromBody(await response.json());
   } catch {
     return [];

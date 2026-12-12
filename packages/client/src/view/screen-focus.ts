@@ -389,6 +389,8 @@ export type PauseFocusInput =
       readonly showHand?: boolean;
       /** "Move to another device" (#886) follows Show my hand. */
       readonly seatMove?: boolean;
+      /** A room server waits for its password: the button to enter it follows Resume. */
+      readonly serverPassword?: boolean;
       /** The host's Room button (#884) follows Full game log. */
       readonly roomButton?: boolean;
       /** The Room section's stops (co-hosts, hand over), in draw order, in place of the cards and the log while it is open. */
@@ -407,6 +409,8 @@ export type PauseFocusInput =
       readonly confirmingConcede: boolean;
       /** §3.10, G5c part 3: true while a guided run is active, adding "Stop tutorial"/"Turn guide off" ahead of "Table". */
       readonly guidedRunActive?: boolean;
+      /** As wide's. */
+      readonly serverPassword?: boolean;
       /** The host's Room button (#884) follows Resume in the footer. */
       readonly roomButton?: boolean;
       /** The Room section's stops, in draw order, in place of the log moments and the Table and Guide rows while it is open. */
@@ -425,6 +429,7 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
   if (input.kind === "wide") {
     return [
       "resume",
+      ...(input.serverPassword ? ["server-password"] : []),
       "full-game-log",
       ...(input.roomButton ? ["room"] : []),
       "rules-reference",
@@ -448,7 +453,13 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
   }
   const footer = input.confirmingConcede
     ? ["concede-confirm-yes", "concede-confirm-cancel"]
-    : ["resume", ...(input.roomButton ? ["room"] : []), "save-quit", "concede"];
+    : [
+        "resume",
+        ...(input.serverPassword ? ["server-password"] : []),
+        ...(input.roomButton ? ["room"] : []),
+        "save-quit",
+        "concede",
+      ];
   if (input.searchResultIds) return ["close", "search", ...input.searchResultIds, ...footer];
   return [
     "close",

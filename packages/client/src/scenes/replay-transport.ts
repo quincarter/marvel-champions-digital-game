@@ -67,6 +67,8 @@ import {
 } from "../view/replay-transport-model.js";
 import type { BoardScene } from "./board.js";
 import { exitReplay } from "./replay-entry.js";
+import { onPasswordWait, watchPasswordWait } from "../platform/room-password.js";
+import { roomPasswordDialog } from "./room-password.js";
 import { SCENES } from "./keys.js";
 import { padLayoutUsableHere } from "../view/pad-mapping.js";
 
@@ -85,6 +87,7 @@ const OWNS_INPUT = [
   SCENES.saveData,
   SCENES.syncData,
   SCENES.unlocks,
+  SCENES.roomServer,
 ] as const;
 
 /** Standard-layout pad buttons, by what they do here. */
@@ -344,6 +347,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       this.#draw();
     });
     this.#live = null;
+    const unLocked = onPasswordWait(() => this.#draw());
     const unLive = host.onLiveState((state) => {
       this.#live = state;
       if (this.#alive) this.#draw();
@@ -363,6 +367,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       this.#alive = false;
       unPosition();
       unLive();
+      unLocked();
       unLanguage();
       unInspect();
       this.scale.off("resize", onResize, this);
@@ -563,6 +568,11 @@ export class ReplayTransportOverlay extends Phaser.Scene {
         break;
       case "end":
       case "live":
+        // At the newest move End has nowhere to go, so it asks too: the key and the pad reach the button by it.
+        if (watchPasswordWait() && (control === "live" || state?.position === state?.info.length)) {
+          this.scene.launch(SCENES.roomServer, roomPasswordDialog("watch", watchPasswordWait())!);
+          break;
+        }
         this.#stop();
         if (state) this.#settle(this.#seek(state.info.length));
         break;
@@ -1010,22 +1020,24 @@ export class ReplayTransportOverlay extends Phaser.Scene {
 
   /**
    * A live game's way back to the newest move (#876), in Export log's place on the bar: lit while the viewer is behind
-   * it, greyed while they are at it. Words (and the bar's own seek position), so nothing rests on colour.
+   * it, greyed while they are at it. Words (and the bar's own seek position), so nothing rests on colour. While the game's
+   * server waits for its password nothing new comes, so it asks for that instead.
    */
   #drawLiveButton(layout: TransportLayout, state: ReplayPositionState): void {
     const rect = layout.controls.get("live");
     if (!rect) return;
-    const behind = state.position < state.info.length;
+    const locked = watchPasswordWait() !== null;
+    const lit = locked || state.position < state.info.length;
     this.#buttons.push(
       new McButton(this, {
-        kind: behind ? "primary" : "onInk",
-        label: t("watch.liveButton"),
+        kind: lit ? "primary" : "onInk",
+        label: t(locked ? "watch.passwordButton" : "watch.liveButton"),
         type: { ...typeRole.label, size: 12 },
         rect,
         wrap: true,
-        enabled: behind,
+        enabled: lit,
         onClick: () => this.#act("live"),
-        onHover: (over: boolean) => this.#showTip(over ? rect : null, t("watch.goLiveTip")),
+        onHover: (over: boolean) => this.#showTip(over ? rect : null, this.#nameOf("live")),
       }),
     );
     this.#hint("live", rect, true);
@@ -1059,7 +1071,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       case "exportLog":
         return t("replay.exportLog");
       case "live":
-        return t("watch.goLiveTip");
+        return t(watchPasswordWait() ? "room.enterPassword" : "watch.goLiveTip");
       case "exit":
         return t("replay.exit");
       case "inspect":
