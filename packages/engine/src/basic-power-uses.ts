@@ -74,6 +74,7 @@ export interface BasicPowerStat {
  * progress, as the power itself will (`dividedBasicPowerValue`, of which one target is the plain case).
  *
  * `instructed`: the power is made on a card's instruction (`BasicPowerBy.instructed`), so no even split is forced on it.
+ * Each read is for `targetInstanceId` alone: a division the player chooses among several is not counted.
  */
 export function basicPowerStatOf(
   state: GameState,

@@ -984,6 +984,8 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     expect(reads.get(stinger.id)!.consequential).toBe(2);
     expect(reads.get(thug.id)!.consequential).toBe(0);
     answer(thug.id);
+    // All of ATK 3 + 1 on the one enemy.
+    expect(mustInstance(state, thug.id).damage).toBe(4);
     expect(mustInstance(state, stinger.id).damage).toBe(0);
     expect(mustInstance(state, ally.id).damage).toBe(0);
   });
