@@ -216,7 +216,11 @@ export class SeatsBook {
     const own = ownDeckId ? deckOptions.find((o) => (o.deck.id as string) === ownDeckId) : undefined;
     return randomHeroCandidatesOf(
       deckOptions,
-      (deckId) => seating.get(deckId)?.blockedBy ?? null,
+      (deckId) => {
+        const seat = seating.get(deckId);
+        // `blockedBy` is null for a deck at another seat, which the roster lets the player take out; Random takes no second.
+        return seat?.blockedBy ?? (seat?.seated ? "seated" : null);
+      },
       this.draft.heroFilter,
       this.ranking,
       own?.deck.identityCardId as string | undefined,

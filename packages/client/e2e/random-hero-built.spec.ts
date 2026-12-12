@@ -18,7 +18,8 @@ const activeSeat = async (page: Page): Promise<number> =>
   (await hook<number>(page, "__mcSeatsDebug", "activeSeat")) ?? 0;
 
 async function seedBuiltDecks(page: Page): Promise<void> {
-  const decks = CORE_STARTER_DECKS.slice(2, 4).map((starter, index) => ({
+  // She-Hulk and Iron Man.
+  const decks = CORE_STARTER_DECKS.slice(3, 5).map((starter, index) => ({
     id: BUILT_IDS[index]!,
     name: `E2E built ${index + 1}`,
     identityCardId: starter.identityCardId,
@@ -58,15 +59,34 @@ test("Random with 'Built' seats only decks from the Your decks list", async ({ p
   await waitFor(async () => ((await seats(page)).length === 2 ? true : null), "two seats drawn", 30_000);
   await settle(page);
 
-  for (let press = 0; press < 4; press++) {
+  // Seating a hero moves the active seat on to the next empty one, so each press reads the seat it fills first. Random is
+  // off while the decks are still being checked, so the first press may have to be made again.
+  const seated: string[] = [];
+  for (let press = 0; press < BUILT_IDS.length; press++) {
     const active = await activeSeat(page);
     const was = (await seats(page))[active];
-    await pressHookStop(page, "__mcSeatsDebug", "hero-random");
-    await settle(page);
-    const now = (await seats(page))[active];
-    // Two built heroes and one seat: there is always the other one to move to, and only those two.
-    expect(BUILT_IDS as readonly (string | undefined)[]).toContain(now);
-    expect(now).not.toBe(was);
+    const now = await waitFor(
+      async () => {
+        const at = async (): Promise<string | undefined> => (await seats(page))[active];
+        if ((await at()) === was) {
+          await pressHookStop(page, "__mcSeatsDebug", "hero-random");
+          await settle(page);
+        }
+        const deck = await at();
+        return deck !== was ? deck : null;
+      },
+      "Random seats another hero",
+      30_000,
+    );
+    seated.push(now!);
   }
+  // Both built decks, once each: never a precon, and never the deck another seat already has.
+  expect([...seated].sort()).toEqual([...BUILT_IDS]);
+
+  // Nothing is left to draw from, so the next empty seat stays empty.
+  const before = await seats(page);
+  await pressHookStop(page, "__mcSeatsDebug", "hero-random");
+  await settle(page);
+  expect(await seats(page)).toEqual(before);
   expect(errors).toEqual([]);
 });
