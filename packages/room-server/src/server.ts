@@ -23,6 +23,7 @@ import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/ha
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
 import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import { clientAddressOf } from "./client-address.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -310,18 +311,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     return found.sort((a, b) => a.createdAt - b.createdAt);
   };
 
-  /**
-   * The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. Behind
-   * a proxy, the last `X-Forwarded-For` entry is the one the proxy added; earlier entries are whatever the client sent.
-   */
-  const clientIp = (req: IncomingMessage): string => {
-    if (options.trustProxy) {
-      const forwarded = req.headers["x-forwarded-for"];
-      const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
-      if (last) return last;
-    }
-    return req.socket.remoteAddress ?? "unknown";
-  };
+  /** The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. */
+  const clientIp = (req: IncomingMessage): string => clientAddressOf(req, options.trustProxy);
 
   const headersOf = (req: IncomingMessage): Headers => {
     const headers = new Headers();

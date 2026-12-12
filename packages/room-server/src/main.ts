@@ -16,6 +16,7 @@
  *   ROOM_LOOKUPS_PER_IP_PER_HOUR  room codes one network address may look up per hour (default 60)
  *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
+ *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -91,7 +92,11 @@ const startAdmin = async (): Promise<void> => {
   const password = await ensureFirstAdmin(adminStore, Date.now());
   // Before listening: if the port is taken the user is already made, and this is the only time the password is known.
   if (password) console.log(`First admin sign-in: user ${FIRST_ADMIN}, one-time password ${password}`);
-  admin = createAdminServer({ store: adminStore, rooms: server });
+  admin = createAdminServer({
+    store: adminStore,
+    rooms: server,
+    trustProxy: env.ADMIN_TRUST_PROXY === "true",
+  });
   console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
 };
 if (env.ADMIN_PORT) {

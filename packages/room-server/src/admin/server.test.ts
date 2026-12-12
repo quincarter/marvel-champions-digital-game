@@ -43,22 +43,26 @@ interface Reply {
   readonly body: any;
 }
 
-/** A browser with a cookie jar of one. */
+/** A browser with its two cookies: the session, and the one that says it was signed in before. */
 class Browser {
   cookie = "";
+  device = "";
 
   async call(method: string, path: string, body?: object, headers: Record<string, string> = {}): Promise<Reply> {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
-        ...(this.cookie ? { Cookie: this.cookie } : {}),
+        ...(this.cookie || this.device ? { Cookie: [this.cookie, this.device].filter(Boolean).join("; ") } : {}),
         ...headers,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const set = res.headers.get("set-cookie");
-    if (set) this.cookie = set.split(";")[0]!;
+    for (const set of res.headers.getSetCookie()) {
+      const cookie = set.split(";")[0]!;
+      if (cookie.includes("_device=")) this.device = cookie;
+      else this.cookie = cookie;
+    }
     const text = await res.text();
     return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : undefined };
   }
@@ -131,14 +135,16 @@ describe("sessions", () => {
 
   it("keeps the cookie from scripts and other sites, and marks it Secure behind HTTPS", async () => {
     const plain = await new Browser().signIn("admin", firstPassword);
-    expect(plain.headers.get("set-cookie")).toMatch(/; HttpOnly; SameSite=Strict$/);
+    const [session, device] = plain.headers.getSetCookie();
+    expect(session).toMatch(/; HttpOnly; SameSite=Strict$/);
+    expect(device).toMatch(/; HttpOnly; SameSite=Strict; Max-Age=\d+$/);
     const secure = await new Browser().call(
       "POST",
       "/api/sign-in",
       { name: "admin", password: firstPassword },
       { "X-Forwarded-Proto": "https" },
     );
-    expect(secure.headers.get("set-cookie")).toContain("; Secure");
+    for (const cookie of secure.headers.getSetCookie()) expect(cookie).toContain("; Secure");
   });
 
   it("is one server's alone: another on the same host neither replaces nor ends it", async () => {
@@ -158,8 +164,10 @@ describe("sessions", () => {
           },
           ...(body ? { body: JSON.stringify(body) } : {}),
         });
-        const [name, value] = (res.headers.get("set-cookie") ?? "").split(";")[0]!.split("=");
-        if (name) jar.set(name, value ?? "");
+        for (const set of res.headers.getSetCookie()) {
+          const [name, value] = set.split(";")[0]!.split("=");
+          jar.set(name!, value ?? "");
+        }
         return res.status;
       };
       expect(await call(base, "/api/sign-in", { name: "admin", password: firstPassword })).toBe(200);
@@ -225,6 +233,48 @@ describe("guessing passwords", () => {
     expect(Number(waiting.headers.get("retry-after"))).toBe(SIGN_IN_WINDOW_MS / 1000);
     clock += SIGN_IN_WINDOW_MS;
     expect((await new Browser().signIn("admin", firstPassword)).status).toBe(200);
+  });
+
+  it("does not lock out a browser that has signed in before when others use up the shared address", async () => {
+    const known = await owner();
+    const device = known.device;
+    for (let i = 0; i < SIGN_IN_TRIES; i += 1) await new Browser().signIn("admin", "wrong password");
+    expect((await new Browser().signIn("admin", PASSWORD)).status, "a new browser waits").toBe(429);
+    expect((await known.signIn("admin", PASSWORD)).status).toBe(200);
+    expect(known.device, "one device, however often it signs in").toBe(device);
+
+    // It is for its own user only, and has ten tries like an address.
+    const borrowed = new Browser();
+    borrowed.device = device;
+    expect((await borrowed.signIn("nobody", "wrong password")).status).toBe(429);
+    borrowed.device = `${device}x`.replace(/=(.)/, (_all, first: string) => `=${first === "A" ? "B" : "A"}`);
+    expect((await borrowed.signIn("admin", PASSWORD)).status, "a made-up one").toBe(429);
+    borrowed.device = device;
+    for (let i = 0; i < SIGN_IN_TRIES; i += 1) {
+      expect((await borrowed.signIn("admin", "wrong password")).status).toBe(401);
+    }
+    expect((await borrowed.signIn("admin", PASSWORD)).status).toBe(429);
+  });
+
+  it("counts by the address a proxy passes on only when told to trust it", async () => {
+    const from = (at: string, address: string): Promise<number> =>
+      fetch(`${at}/api/sign-in`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": `203.0.113.99, ${address}` },
+        body: JSON.stringify({ name: "admin", password: "wrong password" }),
+      }).then((res) => res.status);
+    const trusting = createAdminServer({ store, rooms, now: () => clock, log: () => {}, trustProxy: true });
+    try {
+      const behind = `http://127.0.0.1:${await trusting.listen(0)}`;
+      for (const at of [behind, base]) {
+        for (let i = 0; i < SIGN_IN_TRIES; i += 1) expect(await from(at, "198.51.100.1")).toBe(401);
+        expect(await from(at, "198.51.100.1")).toBe(429);
+      }
+      expect(await from(behind, "198.51.100.2")).toBe(401);
+      expect(await from(base, "198.51.100.2"), "made up, for all it knows").toBe(429);
+    } finally {
+      await trusting.close();
+    }
   });
 
   it("counts tries sent together before checking any of them", async () => {

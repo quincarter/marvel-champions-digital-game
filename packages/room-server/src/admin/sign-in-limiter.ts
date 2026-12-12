@@ -1,7 +1,8 @@
 /**
  * Slows password guessing on the admin port: so many wrong passwords from one network address, then a wait. Kept in
- * memory, so a restart clears it. The address is the connection's own, never `X-Forwarded-For`, which anyone who reaches
- * the port directly could make up; behind a proxy or in Docker everyone shares one allowance.
+ * memory, so a restart clears it. The address is the connection's own unless `ADMIN_TRUST_PROXY` is on, since anyone who
+ * reaches the port directly could make `X-Forwarded-For` up; else everyone behind a proxy or in Docker shares one
+ * allowance. A browser an admin has used before has its own (`known-device.ts`).
  */
 
 export const SIGN_IN_TRIES = 10;
