@@ -56,6 +56,7 @@ import {
   exportStatusOf,
   modListStatusOf,
   importFailedStatusOf,
+  allModsBack,
   modsToInstall,
   NO_STATUS,
   restoreFailedStatusOf,
@@ -444,8 +445,8 @@ export class SaveDataOverlay extends Phaser.Scene {
 
   /**
    * The list an import left, as the missing-mods step. With nothing on it missing: the menu, or `only`
-   * here for it, closed again. The list is kept until the player leaves the step or nothing on it is left to install, so a
-   * reload before that (a download that hangs included) offers what is still missing another time.
+   * here for it, closed again. The list is kept until the player leaves the step or every mod on it is back, those only
+   * the player can add included, so a reload before that offers what is still missing another time.
    */
   async #offerMods(left: unknown, only: boolean): Promise<void> {
     const visit = this.#visit;
@@ -470,7 +471,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       const now = this.#step;
       if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
     }).catch(() => step);
-    if (modsToInstall(next).length === 0) clearPendingMods();
+    if (allModsBack(next)) clearPendingMods();
     if (this.sys.isActive()) this.#set(next, NO_STATUS);
   }
 

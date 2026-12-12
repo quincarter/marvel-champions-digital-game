@@ -1,7 +1,7 @@
 /**
  * What a save-data import leaves for the app that starts after it (issue #1424 §2): the missing mods still to offer, or why
  * it failed. The page that imported is the one that starts (`session-start.ts`); it goes to Title, which opens Save data,
- * which shows the missing-mods step and clears the list once the player leaves it or everything on it is installed, so a
+ * which shows the missing-mods step and clears the list once the player leaves it or every mod on it is back, so a
  * reload before that loses nothing and one after it repeats nothing.
  *
  * Kept in `sessionStorage`, which outlives a reload and is this tab's alone: the app's other tabs reload for an import too

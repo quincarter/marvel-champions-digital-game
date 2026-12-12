@@ -44,6 +44,10 @@ export interface ModsStep {
 export const modsToInstall = (step: ModsStep): readonly ReinstallItem[] =>
   step.available.filter((item) => step.outcomes.get(item.pack.id) !== "installed");
 
+/** Every mod on the list is back. One only the player can add (sideloaded, or gone from the store) still is not. */
+export const allModsBack = (step: ModsStep): boolean =>
+  step.unavailable.length === 0 && modsToInstall(step).length === 0;
+
 /** A step is the file waiting for the player's yes/no, the send or receive screen, or nothing (the action rows). */
 export type SaveDataStep =
   | { readonly kind: "menu" }

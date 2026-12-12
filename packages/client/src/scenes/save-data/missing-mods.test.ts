@@ -4,7 +4,7 @@ import type { ActivePackStatus } from "../../packs/active-packs.js";
 import type { InstalledPack, PackStorage } from "../../packs/pack-store.js";
 import { buildPack } from "../../packs/test-zip.js";
 import type { SavedPack } from "../../save-data/saved-packs.js";
-import type { ModsStep } from "../../view/save-data-model.js";
+import { allModsBack, type ModsStep } from "../../view/save-data-model.js";
 import { missingModsStepOf, reinstallMissing, type MissingModsDeps } from "./missing-mods.js";
 
 const saved = (id: string): SavedPack => ({ id, version: "1.0.0", name: id, kind: "hero", fromStore: true });
@@ -147,6 +147,23 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     const second = await run(first, d);
     expect(d.fetched).toEqual(["b", "a"]);
     expect(Object.fromEntries(second.outcomes)).toEqual({ a: "installed", c: "installed" });
+  });
+
+  test("with the store's mods back, one only the player can add is still owed, and offered again (PR #1447 review)", async () => {
+    const list = [saved("a"), { ...saved("own"), fromStore: false }, saved("gone")];
+    const d = device(indexOf(entryOf("a")), {});
+    const done = await run((await missingModsStepOf(list, d.deps))!, d);
+    expect([...done.outcomes]).toEqual([["a", "installed"]]);
+    expect(allModsBack(done)).toBe(false);
+    // Loaded again before the player answered: the list that was kept.
+    const again = (await missingModsStepOf(list, d.deps))!;
+    expect(again.available).toEqual([]);
+    expect(again.unavailable.map((pack) => pack.id)).toEqual(["own", "gone"]);
+    // With no such mod on the list, the last install settles it.
+    const other = device(indexOf(entryOf("a")), {});
+    const step = (await missingModsStepOf([saved("a")], other.deps))!;
+    expect(allModsBack(step)).toBe(false);
+    expect(allModsBack(await run(step, other))).toBe(true);
   });
 
   test("Try again takes the ones not tried yet first, then the one that failed", async () => {
