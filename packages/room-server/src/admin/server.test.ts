@@ -156,6 +156,16 @@ describe("sessions", () => {
     expect((await busy.call("GET", "/api/me")).status).toBe(401);
   });
 
+  it("ends after a day on a panel nobody touched, though the page kept asking", async () => {
+    const left = await owner();
+    for (let hours = 0; hours < 23; hours += 1) {
+      clock += 60 * 60_000;
+      expect((await left.call("GET", "/api/me", undefined, { "X-Admin-Unattended": "1" })).status).toBe(200);
+    }
+    clock += 60 * 60_000;
+    expect((await left.call("GET", "/api/me", undefined, { "X-Admin-Unattended": "1" })).status).toBe(401);
+  });
+
   it("ends everywhere else when the password changes, which needs the current one", async () => {
     const here = await owner();
     const there = new Browser();
@@ -291,6 +301,20 @@ describe("something changing while a password is being checked", () => {
     meanwhile("user", "admin", () => store.updateUser("mara", { role: "moderator" }));
     expect((await mara.call("POST", "/api/users/admin/password")).status).toBe(403);
     expect(store.passwordHash("admin")).toBe(before);
+  });
+
+  it("does not reset the password of somebody new under a removed user's name", async () => {
+    const browser = await owner();
+    await added(browser, "mara", "moderator");
+    meanwhile("passwordHash", "mara", () => {
+      store.removeUser("mara");
+      store.addUser("mara", "moderator", "the new one's hash", clock);
+    });
+    expect(await browser.call("POST", "/api/users/mara/password")).toMatchObject({
+      status: 409,
+      body: { reason: "user-changed" },
+    });
+    expect(store.passwordHash("mara")).toBe("the new one's hash");
   });
 
   /** The ways an owner's session can be over while one of their requests is still hashing. */

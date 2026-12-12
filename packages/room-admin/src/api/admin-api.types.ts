@@ -1,8 +1,14 @@
 /**
  * The admin port's JSON, shared by both ends: `@mc/room-server` (`src/admin/server.ts`, which lists the routes) answers
- * with these and the panel's worker reads them. Types only.
+ * with these and the panel's worker reads them.
  */
 import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
+
+/**
+ * Sent with a question the panel asks by itself, to stay up to date. It does not count as using the session, so a panel
+ * left open signs out like a closed one.
+ */
+export const UNATTENDED_HEADER = "x-admin-unattended";
 
 /** `owner` can do everything; `moderator` looks after rooms and the people in them. */
 export type AdminRole = "owner" | "moderator";

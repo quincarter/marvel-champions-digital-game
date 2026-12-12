@@ -56,6 +56,8 @@ export class AdminHost {
   /** `#rooms` is what was kept from the last visit: a room missing from it may be newer, not closed. */
   #recalled = false;
   #failures = 0;
+  /** Somebody did something the server has not heard of: the next refresh counts as their use of the session. */
+  #used = false;
   /** A sign-out is on its way. */
   #leaving = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,6 +72,10 @@ export class AdminHost {
 
   /** Does what the page asked. Resolves once it is done, which only the tests wait for. */
   async handle(command: AdminCommand): Promise<void> {
+    if (command.type !== "visible" || command.visible) {
+      this.#used = true;
+      this.#api.unattended = false;
+    }
     switch (command.type) {
       case "start":
         this.#speak(command.language);
@@ -137,6 +143,7 @@ export class AdminHost {
     const asking = new AbortController();
     this.#asking = asking;
     const { signal } = asking;
+    this.#api.unattended = !this.#used;
     try {
       if (this.#shown.serverName === "") {
         const { name } = await this.#api.server(signal);
@@ -146,6 +153,7 @@ export class AdminHost {
       // Asked every time: another tab, or another owner, may have changed who this is or what they may see.
       const user = await this.#api.me(signal);
       if (signal.aborted) return;
+      this.#used = false;
       this.#admit(user);
       if (!user.mustChange) {
         void this.#recall(user);

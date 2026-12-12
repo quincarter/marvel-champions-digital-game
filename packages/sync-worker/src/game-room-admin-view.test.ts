@@ -73,6 +73,17 @@ describe("the scenario a room's owner sees", () => {
     expect(view).not.toHaveProperty("scenario");
   });
 
+  it("says a room whose game is over has ended, also after a restart, until the next game starts", async () => {
+    const { room, pick, start, end, restarted } = await setUp();
+    await pick("rhino", "Rhino");
+    await start({ config: { scenarioId: "rhino" } });
+    await end();
+    expect(await room.adminView()).toMatchObject({ state: "ended", scenarioId: "rhino" });
+    expect(await restarted().adminView()).toMatchObject({ state: "ended", scenarioId: "rhino" });
+    await start({ config: { scenarioId: "klaw" } });
+    expect(await room.adminView()).toMatchObject({ state: "playing", scenarioId: "klaw" });
+  });
+
   it("is left out when the game's header names none", async () => {
     const { room, start } = await setUp();
     for (const header of [{}, { config: { scenarioId: 7 } }, { config: { scenarioId: "x".repeat(65) } }]) {
