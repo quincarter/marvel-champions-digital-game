@@ -65,6 +65,8 @@ export function fetchListedRooms(onRooms: (rooms: LiveListEntry[]) => void): voi
 export function watchListedRooms(
   onRooms: (rooms: LiveListEntry[]) => void,
   onPings: (pings: LivePing[]) => void,
+  /** Whether the self-hosted server wants its password (the official one has none). */
+  onLocked?: (locked: boolean) => void,
 ): LiveRoomsPoll {
   const servers = liveServers();
   const lists: LiveListEntry[][] = servers.map(() => []);
@@ -81,6 +83,7 @@ export function watchListedRooms(
         pings[i] = ms;
         onPings(servers.flatMap((of, n) => (pings[n] == null ? [] : [{ server: of, ms: pings[n] }])));
       },
+      server === "official" ? undefined : onLocked,
     );
   });
   return {

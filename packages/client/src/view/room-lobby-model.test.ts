@@ -70,6 +70,9 @@ describe("connectionWords", () => {
   it("is silent while connected and words the problem when ended", () => {
     expect(connectionWords(room())).toBeNull();
     expect(connectionWords(room({ connection: "reconnecting" }))?.key).toBe("room.state.reconnecting");
+    expect(connectionWords(room({ connection: "reconnecting", locked: true }))?.key, "not just a slow line").toBe(
+      "room.locked",
+    );
     expect(connectionWords(room({ connection: "ended", problem: "not-found" }))?.key).toBe("room.problem.notFound");
   });
 });

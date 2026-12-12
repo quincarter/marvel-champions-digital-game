@@ -27,6 +27,8 @@ export class OnlineStore {
   live: LiveListEntry[] = [];
   /** Each listed server's ping on its Live now socket (#1419); a server whose socket is down has none. */
   pings: LivePing[] = [];
+  /** The self-hosted server in use wants its password before it lists its rooms. */
+  locked = false;
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */

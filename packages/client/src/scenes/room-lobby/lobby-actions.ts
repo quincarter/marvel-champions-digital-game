@@ -96,13 +96,14 @@ export class LobbyActions {
     }
   }
 
-  #footer(action: "start" | "stay" | "close-room" | "back-title"): void {
+  #footer(action: Extract<LobbyEvent, { type: "footer" }>["action"]): void {
     const { st } = this.#d;
     if (action === "start") void this.#d.flows.start();
     else if (action === "stay") {
       st.confirmLeave = false;
       this.#d.redraw();
-    } else this.#d.nav.goTitle();
+    } else if (action === "enter-password") this.#d.nav.enterPassword();
+    else this.#d.nav.goTitle();
   }
 
   #copyLink(): void {

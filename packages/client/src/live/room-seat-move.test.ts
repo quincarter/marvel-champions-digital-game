@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
@@ -78,6 +79,8 @@ function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatToke
   const states: RoomState[] = [];
   const timers: { run: () => void; live: boolean; ms: number }[] = [];
   const clock = { now: 1_000 };
+  // (The official server has no password; here it stands for one that does.)
+  const access = new FakeRoomAccess();
   const socket: RoomSocketDeps = {
     WebSocket: FakeSocket,
     setTimer: (run, ms) => {
@@ -89,6 +92,7 @@ function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatToke
       (timer as { live: boolean }).live = false;
     },
     random: () => 0.5,
+    access,
   };
   const seatStore = options.seatStore ?? new MemorySeatTokenStore();
   const controller = new LiveRoomController({
@@ -129,7 +133,8 @@ function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatToke
     expect(next).not.toBe(dropped);
     return next;
   };
-  return { controller, states, timers, clock, seatStore, join, fire, reconnect, last: () => states.at(-1)!.seatMove };
+  const last = () => states.at(-1)!.seatMove;
+  return { controller, states, timers, clock, seatStore, access, join, fire, reconnect, last };
 }
 
 describe("the key shown to the room", () => {
@@ -296,6 +301,18 @@ describe("a claim that does not go to plan", () => {
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
     await settle();
     expect(socket.of("seat-claim")).toHaveLength(1);
+    t.fire(SEAT_CLAIM_MS);
+    expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "no-answer" } });
+  });
+
+  it("does not run out while the player types the server's password, and has its full time after that", async () => {
+    const { t, socket } = await claimed();
+    socket.readyState = 3;
+    socket.onclose?.({ code: 4401 });
+    t.fire(SEAT_CLAIM_MS);
+    expect(t.last()).toMatchObject({ claiming: true, problem: null });
+    t.access.enter(OFFICIAL);
+    await settle();
     t.fire(SEAT_CLAIM_MS);
     expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "no-answer" } });
   });

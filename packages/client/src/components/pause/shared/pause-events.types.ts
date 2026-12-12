@@ -22,6 +22,7 @@ export type PauseMenuId =
   | "show-hand"
   /** "Move to another device": opens the claim code sheet over Pause (#886). */
   | "seat-move"
+  | "server-password"
   | "guide-stop-tutorial"
   | "guide-turn-guide-off"
   | "manual-adjust"

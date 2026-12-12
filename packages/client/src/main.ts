@@ -37,6 +37,7 @@ import { setStartupPacksLoad } from "./packs/startup-packs.js";
 import { installSceneLoader, startIdlePreload } from "./scenes/scene-loader.js";
 import { startPadToastWatch } from "./scenes/pad-toast-watch.js";
 import { startRoomNoticeWatch } from "./scenes/room-notice-watch.js";
+import { startRoomPasswordWatch } from "./scenes/room-password.js";
 import { startDiscordPresence } from "./platform/discord-presence.js";
 import { setRoomStartRefusedHandler, startLiveWatch } from "./platform/live-watch.js";
 import { syncGameAddress } from "./platform/game-address.js";
@@ -344,6 +345,8 @@ watchStartup(game);
 startPadToastWatch(game);
 // The room's join toasts and sounds (`scenes/room-notice-watch.ts`), idle outside a room.
 startRoomNoticeWatch(game);
+// A self-hosted server's password, asked for over any screen (`scenes/room-password.ts`).
+startRoomPasswordWatch(game);
 startDiscordPresence(game);
 startLiveWatch();
 // A single-player game in progress keeps its save id in the address, so a reload resumes it (`platform/game-address.ts`).

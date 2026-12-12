@@ -7,6 +7,7 @@ import { AdminHost } from "@mc/room-admin/host";
 import type { AdminSnapshot } from "@mc/room-admin/protocol";
 import { WebSocket } from "ws";
 import { createRoomServer, type RoomServer } from "../server.js";
+import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin } from "./first-admin.js";
 import type { PanelFiles } from "./panel.js";
 import { type AdminServer, createAdminServer } from "./server.js";
@@ -29,7 +30,12 @@ let firstPassword: string;
 beforeEach(async () => {
   store = new AdminStore(":memory:");
   firstPassword = (await ensureFirstAdmin(store, Date.now()))!;
-  rooms = createRoomServer({ database: ":memory:", name: "Game night", log: () => {} });
+  rooms = createRoomServer({
+    access: ACCESS,
+    database: ":memory:",
+    name: "Game night",
+    log: () => {},
+  });
   admin = createAdminServer({ store, rooms, panel: PANEL, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
@@ -76,11 +82,11 @@ async function host(): Promise<{ readonly made: RoomCreated; readonly leave: () 
   const port = await rooms.listen(0, "127.0.0.1");
   const answer = await fetch(`http://127.0.0.1:${port}/room`, {
     method: "POST",
-    headers: { Origin: GAME, "Content-Type": "application/json" },
+    headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
     body: JSON.stringify({ lobby: true }),
   });
   const made = (await answer.json()) as RoomCreated;
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${made.roomId}/ws`, { headers: { Origin: GAME } });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${made.roomId}/ws`, PROTOCOLS, { headers: { Origin: GAME } });
   await new Promise((open) => ws.once("open", open));
   const hello = {
     token: made.hostToken,

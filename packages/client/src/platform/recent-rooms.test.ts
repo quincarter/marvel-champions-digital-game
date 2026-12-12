@@ -7,6 +7,8 @@ import {
   recentRooms,
   recentRoomsOfBoth,
   rememberRoom,
+  keepHostedRoom,
+  isHostedRoom,
   roomIsOver,
   withRecentRoom,
 } from "./recent-rooms.js";
@@ -36,13 +38,33 @@ describe("recent rooms", () => {
     const now = ROOM_IDLE_MS * 3;
     const raw = JSON.stringify([
       { code: "OLD", role: "guest", at: 0 },
-      { code: "HOSTED", role: "host", at: now - 1000 },
+      { code: "ODD", role: "watcher", at: now - 1000 },
       { code: "OK", role: "guest", at: now - 1000 },
       { code: 5, role: "guest", at: now },
     ]);
     expect(recentRoomsFrom(raw, now).map((r) => r.code)).toEqual(["OK"]);
     expect(recentRoomsFrom("{nope", now)).toEqual([]);
     expect(recentRoomsFrom(null, now)).toEqual([]);
+  });
+
+  it("lists a host's room only while they are kept out of it, on its own server", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    try {
+      keepHostedRoom("ABC234", 10, "https://mine.example");
+      expect(isHostedRoom("ABC234", 11, "https://mine.example")).toBe(true);
+      expect(isHostedRoom("ABC234", 11, "https://official.example"), "another room there").toBe(false);
+      server.current = "https://mine.example";
+      expect(recentRooms(11), "a row's press takes no address").toEqual([{ code: "ABC234", role: "host", at: 10 }]);
+      rememberRoom("ABC234", "host", 12, "https://mine.example");
+      expect(recentRooms(13), "back in it").toEqual([]);
+    } finally {
+      server.current = "https://official.example";
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps only guest rooms, and forgets a room that is over", () => {

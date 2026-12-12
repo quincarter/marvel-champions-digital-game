@@ -42,6 +42,8 @@ export function roomServiceUrlOf(saved: string, official: string | null): string
 export interface RoomServerInfo {
   readonly name: string;
   readonly version: string;
+  /** The server has a password: this device gave it already, or the player has to. */
+  readonly password?: "entered" | "needed";
 }
 
 export type RoomServerCheck =
@@ -58,6 +60,8 @@ export interface RoomServerCheckDeps {
   /** The page's own origin: an `https:` page cannot reach an `http:` server (mixed content). */
   readonly pageProtocol: string;
   readonly timeoutMs?: number;
+  /** Whether this device already gave the server's password. */
+  readonly entered?: (url: string) => Promise<boolean>;
 }
 
 const isLocalHost = (host: string): boolean =>
@@ -91,14 +95,22 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
     clearTimeout(timer);
   }
   if (typeof body !== "object" || body === null) return { ok: false, reason: "not-room-server" };
-  const health = body as { server?: unknown; name?: unknown; version?: unknown; protocol?: unknown };
+  const health = body as {
+    server?: unknown;
+    name?: unknown;
+    version?: unknown;
+    protocol?: unknown;
+    password?: unknown;
+  };
   if (health.server !== "mc-room-server" || typeof health.protocol !== "number") {
     return { ok: false, reason: "not-room-server" };
   }
   if (health.protocol !== ROOM_PROTOCOL_VERSION) return { ok: false, reason: "protocol" };
   const text = (value: unknown, fallback: string) =>
     typeof value === "string" && value.trim() ? [...value.trim()].slice(0, 40).join("") : fallback;
-  return { ok: true, url, info: { name: text(health.name, url), version: text(health.version, "?") } };
+  const info = { name: text(health.name, url), version: text(health.version, "?") };
+  if (health.password !== true) return { ok: true, url, info };
+  return { ok: true, url, info: { ...info, password: (await deps.entered?.(url)) ? "entered" : "needed" } };
 }
 
 /**
