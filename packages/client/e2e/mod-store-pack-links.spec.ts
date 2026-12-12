@@ -404,6 +404,8 @@ test("a long description on a page that fits: the page is the one scroller, from
     await settle(page);
     const detail = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail`);
     const text = detail.locator("mc-pack-text");
+    // The pictures come with the pack's preview and move the description beside them: what is hovered before that is not it.
+    await expect(detail.locator("mc-pack-faces .face").first()).toBeVisible({ timeout: 15_000 });
     await expect(text).toBeVisible({ timeout: 15_000 });
     // Beside the pictures too, the description's box is as tall as its words: none run out under what follows it.
     const spill = await text.evaluate((host) => {
