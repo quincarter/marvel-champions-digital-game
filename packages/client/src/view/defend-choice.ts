@@ -75,6 +75,12 @@ export interface DefendOptionView {
   /** Defeat threshold, Tough, Overkill, Retaliate — only the ones that actually apply to this option. */
   readonly consequences: readonly string[];
   /**
+   * The same facts as one short line, "Tough · Overkill 2 · Retaliate 1" (the defeat threshold is on its own line), for
+   * the dense and compact cards that have no room for the sentences. Empty when none applies. These change what the
+   * player picks, so a card never drops them (#1449 review N2).
+   */
+  readonly consequencesShort: string;
+  /**
    * On "No defense" for the viewer's own character: the events in their hand that stop the attack's damage instead of
    * defending ("Backflip in hand", #1424), drawn like a "prevents" note. Null otherwise.
    */
@@ -274,6 +280,15 @@ export function consequenceLinesFrom(
   return lines;
 }
 
+/** `BandFacts` as the short line "Tough · Overkill 2 · Retaliate 1": the keywords alone, in that order. */
+export function consequencesShortFrom(facts: BandFacts, overkillHasRecipient = true): string {
+  const parts: string[] = [];
+  if (facts.toughAbsorbsUpTo !== null) parts.push(t("combat.toughShort"));
+  if (facts.overkill && overkillHasRecipient) parts.push(t("combat.overkillShort", { n: facts.overkill.amount }));
+  if (facts.retaliate !== null) parts.push(t("combat.retaliate", { n: facts.retaliate }));
+  return parts.join(" · ");
+}
+
 function consequenceLines(
   state: GameState,
   attackerInstanceId: InstanceId,
@@ -359,6 +374,7 @@ function optionViewOf(
     hpAfterRange: hpAfterRange(state, preview, deps),
     defeatAt: bandFactsOf(preview.bands).defeatAt,
     consequences: consequenceLines(state, attackerInstanceId, preview),
+    consequencesShort: consequencesShortFrom(bandFactsOf(preview.bands)),
     ...combatNotesOf(state, deps, preview, viewerId),
   };
 }

@@ -17,6 +17,7 @@ import {
   bandFactsOf,
   boostLabelOf,
   consequenceLinesFrom,
+  consequencesShortFrom,
   damageHeadline,
   defendCauseFrom,
   defendChoiceViewOf,
@@ -534,5 +535,30 @@ describe("a friendly character's attack (Old Rivals)", () => {
     // No boost card, so no "+0 boost facedown" under the arrow.
     expect(boostLabelOf(view.summary, false)).toBeNull();
     expect(boostLabelOf(view.summary, true)).toBeNull();
+  });
+});
+
+describe("consequencesShortFrom (#1449 review N2): the keywords a dense card must never drop", () => {
+  const none = { defeatAt: null, toughAbsorbsUpTo: null, overkill: null, retaliate: null };
+  test("empty when nothing applies", () => {
+    expect(consequencesShortFrom(none)).toBe("");
+  });
+  test("Tough, Overkill and Retaliate in that order, with their numbers", () => {
+    expect(
+      consequencesShortFrom({
+        defeatAt: 3,
+        toughAbsorbsUpTo: 2,
+        overkill: { amount: 2, recipientInstanceId: "i1" as InstanceId },
+        retaliate: 1,
+      }),
+    ).toBe("Tough · Overkill 2 · Retaliate 1");
+  });
+  test("the defeat threshold is not repeated here (it has its own line)", () => {
+    expect(consequencesShortFrom({ ...none, defeatAt: 4 })).toBe("");
+  });
+  test("an Overkill with nobody to spill to is not claimed", () => {
+    expect(
+      consequencesShortFrom({ ...none, overkill: { amount: 2, recipientInstanceId: "i1" as InstanceId } }, false),
+    ).toBe("");
   });
 });
