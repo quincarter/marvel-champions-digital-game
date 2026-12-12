@@ -38,15 +38,26 @@ export function savedPacksOf(installed: readonly InstalledPack[]): SavedPack[] {
   return installed.map(savedPackOf).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** Reads the installed packs from `factory`'s `mc-packs` database and lists them; an unreadable store lists none. */
-export async function readSavedPacks(factory: IDBFactory): Promise<SavedPack[]> {
+/** How long the list may take: on iOS an IndexedDB open can stay pending for good (#871). */
+const LIST_MS = 5000;
+
+/**
+ * Reads the installed packs from `factory`'s `mc-packs` database and lists them. A store that cannot be read, or does not
+ * answer in time, lists none: neither an export nor a restore (which reads this with everything else already replaced) is
+ * ever held up by it.
+ */
+export async function readSavedPacks(factory: IDBFactory, ms = LIST_MS): Promise<SavedPack[]> {
   const store = new IdbPackStore({ factory });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<readonly InstalledPack[]>((resolve) => (timer = setTimeout(() => resolve([]), ms)));
   try {
-    return savedPacksOf(await store.list());
+    return savedPacksOf(await Promise.race([store.list(), late]));
   } catch {
     return [];
   } finally {
-    await store.close().catch(() => undefined);
+    clearTimeout(timer);
+    // Not waited for: a database that opens later still is closed then.
+    void store.close().catch(() => undefined);
   }
 }
 
