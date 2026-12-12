@@ -34,8 +34,14 @@ export function joinTargetOf(text: string): string | null {
   return "code" in target ? target.code : target.roomId;
 }
 
-/** The address as a link carries it: `https://` goes without saying (`normalizeRoomServer` puts it back). */
-const serverInLink = (server: string): string => server.replace(/^https:\/\//, "");
+/**
+ * The address as a link carries it: `https://` goes without saying (`normalizeRoomServer` puts it back), except for a
+ * server whose name is the word for the official one.
+ */
+const serverInLink = (server: string): string => {
+  const short = server.replace(/^https:\/\//, "");
+  return short === OFFICIAL_SERVER ? server : short;
+};
 
 /** A link's value after `join=` (`ABC234`, `ABC234&server=rooms.example.com`), or null when it names no room or a bad server. */
 export function joinLinkOf(value: string): JoinLink | null {
