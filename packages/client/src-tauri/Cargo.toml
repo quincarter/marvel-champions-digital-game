@@ -6,7 +6,7 @@ authors = ["Quin Carter"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/quincarter/marvel-champions-digital-game"
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.94"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
