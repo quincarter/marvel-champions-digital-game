@@ -12,6 +12,7 @@ const model = (over: Partial<OnlineLiveModel> = {}): OnlineLiveModel => ({
   emptyTitle: "No rooms yet.",
   emptyBody: "Rooms you host appear here.",
   ping: null,
+  both: null,
   rows: [
     {
       key: "live:ABC123:rejoin",
@@ -67,6 +68,31 @@ describe("mc-online-live", () => {
     el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
     chips(el)[1]!.click();
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live", target: "XYZ789" });
+  });
+
+  it("says which server the room is on when both are listed", async () => {
+    const m = model();
+    const el = await mount({
+      ...m,
+      rows: [{ ...m.rows[1]!, key: "live:XYZ789:join:official", server: { id: "official", label: "Official" } }],
+    });
+    const row = el.shadowRoot!.querySelector("mc-list-row")!;
+    expect(row.model!.stamp).toEqual({ label: "Official", tone: "ink" });
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chips(el)[0]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live", target: "XYZ789", server: "official" });
+  });
+
+  it("switches the official server's rooms on and off, with no switch when there is nothing to mix", async () => {
+    expect(chips(await mount(model())).map((c) => (c as unknown as { stop: string }).stop)).not.toContain("live-both");
+    const heard = vi.fn();
+    for (const on of [false, true]) {
+      const el = await mount(model({ rows: [], both: { label: "Official rooms too", on, disabled: false } }));
+      el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+      chips(el)[0]!.click();
+      expect(heard).toHaveBeenLastCalledWith({ type: "both", on: !on });
+    }
   });
 
   it("says there are no rooms in place of the rows", async () => {

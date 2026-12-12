@@ -2,11 +2,12 @@
 
 `<mc-room-server-dialog>`
 
-Settings > More > Room server (issue #1395): which server hosts online rooms. An `mc-dialog` with a short explanation
+Play online > Change server and Settings > More > Room server (issue #1395): which server hosts online rooms. An `mc-dialog` with a short explanation
 (Custom is for a server you or a friend run; everyone in a room must use the same one), an Official / Custom choice,
 for Custom an address field and a Check button, the notes the check left (what was found, a version warning, or a plain
 error), and Cancel / Save. Mounted as an overlay by `scenes/room-server.ts`, which keeps the choice, the text and the
-check, and lets Save through only after the typed text passed its check.
+check, and lets Save through only after the typed text passed its check. On the way into a room (#1456) Save reads "Join",
+and `model.fixed` leaves out the Official / Custom choice when a join link named the server.
 
 | Property | Type                  | Notes                                                                                         |
 | -------- | --------------------- | --------------------------------------------------------------------------------------------- |

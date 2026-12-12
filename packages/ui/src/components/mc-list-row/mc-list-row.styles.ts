@@ -25,7 +25,7 @@ export const McListRowStyles = css`
     display: flex;
     align-items: center;
     justify-content: center;
-    height: calc(100% - 16px);
+    height: var(--mc-badge-size, calc(100% - 16px));
     aspect-ratio: 1;
     border-radius: var(--mc-badge-radius, 50%);
     background: var(--mc-badge-fill, var(--mc-fill-red));
@@ -53,13 +53,28 @@ export const McListRowStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    min-width: 0;
+  }
+  .head .title {
+    min-width: 0;
+  }
+  .head mc-stamp {
+    flex: none;
+    --stamp-height: 17px;
+    --stamp-pad: 6px;
+  }
   :host(.closed) .title {
     opacity: var(--mc-disabled-alpha, 0.5);
   }
   .detail {
     font-size: var(--mc-small-10);
     line-height: 1.2;
-    white-space: nowrap;
+    white-space: var(--mc-row-detail-wrap, nowrap);
     overflow: hidden;
     text-overflow: ellipsis;
     opacity: 0.75;

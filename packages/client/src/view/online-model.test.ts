@@ -72,3 +72,19 @@ describe("live row keys", () => {
     expect(after.map(liveRowKey)).not.toContain("live:LIVE22:join");
   });
 });
+
+describe("both servers' rooms in one list (#1456)", () => {
+  it("keeps the same code on two servers as two rows with their own keys", () => {
+    const rows = liveRowsOf(
+      [{ code: "ABC234", role: "guest", at: 4, server: "official" }],
+      [entry("ABC234", { updatedAt: 9 }), entry("ABC234")].map((room, i) => ({
+        ...room,
+        server: i === 0 ? ("custom" as const) : ("official" as const),
+      })),
+    );
+    expect(rows.map((row) => [row.kind, row.server, liveRowKey(row)])).toEqual([
+      ["joined", "official", "live:ABC234:rejoin:official"],
+      ["live", "custom", "live:ABC234:join:custom"],
+    ]);
+  });
+});

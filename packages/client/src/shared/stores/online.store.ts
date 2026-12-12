@@ -4,23 +4,29 @@
  * here: its state comes from the network (`platform/room.ts#onRoomState`) and the flow (`scenes/online/online-flow.ts`)
  * reacts to it, then calls `changed()`.
  */
-import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import type { OnlineBusy } from "../../scenes/online/online-page-model.js";
+import type { LiveListEntry, LivePing } from "../../view/online-model.js";
 import { state } from "./signals.js";
 
 export class OnlineStore {
   /** The code field's accepted text (tidied): what Join reads and what the field is put back to. */
   code = "";
+  /** The server the link in `code` named (`JoinLink.server`), until the player edits the field; null: none did. */
+  codeServer: string | null = null;
   /** What is opening: a hosted room, a joined one, or nothing. */
   busy: OnlineBusy = null;
   /** The code or id the current join asked for, so a room that is gone can be forgotten. */
   joining: string | null = null;
+  /** The server that room is on, when the join named one (a Live now row); undefined: the one in use. */
+  joiningServer: string | null | undefined = undefined;
   /** A line under the buttons: why the last try did not open a room. */
   message: string | null = null;
+  /** The room whose code or link was not found on this server: "Try another server" joins it there (#1456). */
+  elsewhere: string | null = null;
   /** The public "Live now" rooms last fetched (empty when offline or the fetch failed). */
-  live: LiveRoomEntry[] = [];
-  /** The Live now socket's ping to the service in milliseconds (#1419), or null while it is down. */
-  ping: number | null = null;
+  live: LiveListEntry[] = [];
+  /** Each listed server's ping on its Live now socket (#1419); a server whose socket is down has none. */
+  pings: LivePing[] = [];
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */

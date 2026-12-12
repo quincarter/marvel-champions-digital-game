@@ -3,20 +3,29 @@
  * Host and Join blocks, the message line and the "Live now" rows. Pure of the scene's state: the scene passes in what is
  * typed, what is busy and the public rooms last fetched.
  */
-import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { t } from "../../i18n/translate.js";
 import { onlineName } from "../../platform/room.js";
-import { recentRooms } from "../../platform/recent-rooms.js";
+import { canMixLiveServers, mixesLiveServers } from "../../platform/live-servers.js";
+import { recentRooms, recentRoomsOfBoth } from "../../platform/recent-rooms.js";
+import { roomServerSetting } from "../../platform/room-server.js";
+import { roomServerHostOf } from "../../view/settings-rows.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { seatOfferRoom } from "./online-seat-offer.js";
-import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
-import { livePingText } from "../../view/connection-ping.js";
+import {
+  liveRowKey,
+  liveRowsOf,
+  type LiveListEntry,
+  type LivePing,
+  type LiveRow,
+  type RecentListEntry,
+} from "../../view/online-model.js";
 import type { OnlineSeatModel } from "../../components/online/mc-online-seat/mc-online-seat.types.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
+import { liveDetailOf, livePingsText, liveServerWord } from "./live-detail.js";
 
 export type OnlineBusy = null | "host" | "join";
 
@@ -29,20 +38,11 @@ export interface OnlineModelInput {
   readonly code: string;
   /** Why the last try did not open a room, or null. */
   readonly message: string | null;
-  readonly live: readonly LiveRoomEntry[];
-  /** The Live now socket's ping to the service (#1419), or null while it is down. */
-  readonly ping?: number | null;
-}
-
-/** A public row's second line: the host, how many seats are taken, and whether the game is on. */
-export function liveDetailOf(row: LiveRow): string {
-  return [
-    row.host ?? "",
-    t("online.liveSeats", { taken: row.players ?? 0, total: row.seatsTotal ?? 0 }),
-    row.started ? t("online.liveStarted") : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" · ");
+  /** The last code was not found: offer another server. */
+  readonly elsewhere?: boolean;
+  readonly live: readonly LiveListEntry[];
+  /** Each listed server's ping on its Live now socket (#1419). */
+  readonly pings?: readonly LivePing[];
 }
 
 function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
@@ -58,6 +58,7 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
       row.action === "watch" ? "online.liveWatch" : row.action === "join" ? "online.liveJoin" : "online.liveRejoin",
     ),
     target: row.target,
+    server: row.server && { id: row.server, label: liveServerWord(row.server) },
     disabled: busy,
   };
 }
@@ -78,9 +79,12 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const frame = campaignFrameOf(size);
   const { width, height, phone, formFactor } = frame;
   const busy = busyKind !== null;
+  const mixed = mixesLiveServers();
   const name = onlineName();
-  const recent = recentRooms();
+  const recent = mixed ? recentRoomsOfBoth() : recentRooms();
   const seat = seatOfferRoom(recent);
+  // The card stands for its room's row. It is an official room: the same code on a self-hosted server is another one.
+  const notTheSeat = (room: RecentListEntry | LiveListEntry) => room.code !== seat || room.server === "custom";
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
@@ -94,6 +98,12 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       label: name ? t("online.playingAs", { name }) : t("online.nameTitle"),
       changeLabel: name ? t("online.change") : t("online.nameSettingNone"),
     },
+    server: {
+      label: t("online.roomServerLine", {
+        server: roomServerHostOf(roomServerSetting()) || t("online.roomServerOfficial"),
+      }),
+      changeLabel: t("online.roomServerChange"),
+    },
     host: { detail: t("online.hostDetail"), label: busyKind === "host" ? t("online.connecting") : t("online.host") },
     join: {
       detail: t("online.joinDetail"),
@@ -103,15 +113,16 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     },
     busy,
     message: busy ? t("online.connecting") : input.message,
+    elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
     live: {
       heading: t("online.live").toUpperCase(),
-      rows: liveRowsOf(
-        recent.filter((room) => room.code !== seat),
-        live.filter((room) => room.code !== seat),
-      ).map((row) => liveRowModel(row, busy)),
+      rows: liveRowsOf(recent.filter(notTheSeat), live.filter(notTheSeat)).map((row) => liveRowModel(row, busy)),
       emptyTitle: t("online.liveEmpty"),
       emptyBody: t("online.liveEmptyBody"),
-      ping: input.ping == null ? null : livePingText(input.ping),
+      ping: livePingsText(input.pings ?? []),
+      both: canMixLiveServers()
+        ? { label: `${mixed ? "✓ " : ""}${t("online.liveBoth")}`, on: mixed, disabled: busy }
+        : null,
     },
   };
 }
