@@ -36,8 +36,12 @@
  * page whose locks work finishes the import. A page whose locks do not cannot tell that the import's own is gone, so it
  * says that, and neither finishes the import nor starts the game.
  *
- * Never covered: a tab still running a version of the game from before this file, which takes no lock and hears nothing.
+ * A tab still running a version of the game from before this file takes no lock and hears nothing. It is found by counting:
+ * every page that has the game open (`open-tabs.ts`), against those that hold or wait for `SESSION_LOCK`. One too many is
+ * the refusal, before the reload and again before the first write. Where the pages cannot be counted (a browser or window
+ * without service workers) such a tab stays unseen; the apps have one window.
  */
+import { openGamePages } from "./open-tabs.js";
 import { begunRestore } from "./staged-restore.js";
 
 /** Held shared by every session, exclusively by an import. */
@@ -65,6 +69,8 @@ export type SessionMessage =
   /** A page about to restore asks who is open; each session answers "here" to that `ask`, with whether it has a share. */
   | { readonly type: "who"; readonly ask: string }
   | { readonly type: "here"; readonly ask: string; readonly tab: string; readonly share: boolean }
+  /** The answer of a page that waits in `start` with locks that do not work: nothing open, and the locks do not count it. */
+  | { readonly type: "waiting"; readonly ask: string; readonly tab: string }
   /** A page is importing, or waiting for the others to go. It holds `RESTORE_LOCK`. */
   | { readonly type: "restoring" };
 
@@ -147,6 +153,8 @@ export interface SessionGateDeps {
   /** Whether an import has begun on this device and not ended (`begunRestore`). */
   readonly begun: () => boolean;
   readonly reload: () => void;
+  /** How many pages have the game open, this one included, or null where nothing tells (`open-tabs.ts`). */
+  readonly gamePages: () => Promise<number | null>;
   readonly times?: Partial<SessionTimes>;
 }
 
@@ -205,7 +213,9 @@ export class SessionGate {
   #restoring = false;
   #lastBeat = Number.NEGATIVE_INFINITY;
   /** The question this page has out, and who answered it: each tab, and whether it has a share. */
-  #asking: { readonly ask: string; readonly here: Map<string, boolean> } | null = null;
+  #asking: { readonly ask: string; readonly here: Map<string, boolean>; readonly waiting: Set<string> } | null = null;
+  /** This page waits in `start` for an import to end, and its locks do not work. */
+  #waiting = false;
 
   constructor(deps: SessionGateDeps) {
     this.#d = deps;
@@ -252,6 +262,7 @@ export class SessionGate {
     }
     while (!this.#share && (this.#d.begun() || this.#heardRestoring())) {
       // Heard, it is surely running, its note perhaps not to be seen here yet (another process's `localStorage`).
+      this.#waiting = true;
       wait.show(this.#heardRestoring() ? "elsewhere" : "unfinished", this.#d.reload);
       await pause(this.#times.beatMs);
     }
@@ -354,6 +365,39 @@ export class SessionGate {
     if (expected !== null && answered < expected) expected = await others();
     await this.#staying();
     if ((expected !== null && answered < expected) || [...here.values()].includes(false)) throw new OtherSessionsOpen();
+    if (await this.#olderTab(locks, this.#times.answerMs)) throw new OtherSessionsOpen();
+    await this.#staying();
+  }
+
+  /**
+   * Whether a page has the game open that neither holds nor wants `SESSION_LOCK`, for all of `ms`: one that is loading asks
+   * for it in a moment, and one that is closing is gone in one.
+   */
+  async #olderTab(locks: SessionLocks, ms: number): Promise<boolean> {
+    const until = performance.now() + ms;
+    for (;;) {
+      const pages = await this.#d.gamePages();
+      if (pages === null) return false;
+      const state = await this.#look(locks);
+      if (state !== null && state !== "busy") {
+        const { held = [], pending = [] } = state;
+        // One each: a page waiting to import asks for no session lock before it is its turn.
+        const known =
+          [...held, ...pending].filter((one) => one.name === SESSION_LOCK).length +
+          pending.filter((one) => one.name === RESTORE_LOCK).length;
+        if (pages <= known) return false;
+        let waiting = 0;
+        const here = await this.#ask(
+          async () => null,
+          (tabs) => (waiting = tabs),
+        );
+        // A session without a share, come up since the caller asked: not an older tab, and as little to be written beside.
+        if ([...here.values()].includes(false)) return true;
+        if (pages <= known + waiting) return false;
+      }
+      if (performance.now() >= until) return true;
+      await pause(this.#times.beatMs);
+    }
   }
 
   /**
@@ -361,9 +405,12 @@ export class SessionGate {
    * pause that took far too long was this page frozen, not the others silent: it does not count, and a few more follow for
    * the answers that came meanwhile. Two in a row are a hidden tab's timers, and answers do come in between those.
    */
-  async #ask(count: () => Promise<number | null>): Promise<ReadonlyMap<string, boolean>> {
+  async #ask(
+    count: () => Promise<number | null>,
+    waiting: (tabs: number) => void = () => undefined,
+  ): Promise<ReadonlyMap<string, boolean>> {
     this.#listen();
-    const asking = { ask: newId(), here: new Map<string, boolean>() };
+    const asking = { ask: newId(), here: new Map<string, boolean>(), waiting: new Set<string>() };
     this.#asking = asking;
     this.#post({ type: "who", ask: asking.ask });
     const { strayMs, answerMs } = this.#times;
@@ -389,6 +436,7 @@ export class SessionGate {
     } finally {
       this.#asking = null;
     }
+    waiting(asking.waiting.size);
     return asking.here;
   }
 
@@ -435,6 +483,8 @@ export class SessionGate {
       await job.work(async () => {
         // Those with a share are gone: nobody should answer, so it listens as long as it may.
         if ((await this.#ask(async () => null)).size > 0) throw new OtherSessionsOpen();
+        // And nobody is left who cannot.
+        if (await this.#olderTab(locks, this.#times.aloneMs)) throw new OtherSessionsOpen();
       });
     } finally {
       stop();
@@ -480,7 +530,10 @@ export class SessionGate {
         // Not a page still starting: it has nothing open, and its lock request waits its turn.
         if (this.#open || this.#share) {
           this.#post({ type: "here", ask: message.ask, tab: this.#tab, share: this.#share });
-        }
+        } else if (this.#waiting) this.#post({ type: "waiting", ask: message.ask, tab: this.#tab });
+        return;
+      case "waiting":
+        if (message.ask === this.#asking?.ask) this.#asking.waiting.add(message.tab);
         return;
       case "here":
         if (message.ask === this.#asking?.ask) this.#asking.here.set(message.tab, message.share);
@@ -551,4 +604,5 @@ export const sessionGate = new SessionGate({
   open: browserChannel,
   begun: () => begunRestore() !== null,
   reload: () => location.reload(),
+  gamePages: () => openGamePages(),
 });

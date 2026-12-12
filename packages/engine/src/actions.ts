@@ -7090,6 +7090,13 @@ export function repricedPaymentVars(
 }
 
 /**
+ * What a play saved on its card's printed cost (#1424), `taken` being the resources its cost took: reductions, a cost
+ * set to 0, a free play. Overpaid resources are no part of the cost (RRG 1.8 "Cost", p. 13), so `taken` leaves them out.
+ */
+export const savedOnPrintedCost = (state: GameState, cardInstanceId: InstanceId, taken: number): number =>
+  Math.max(0, printedCostOf(state, mustCardOf(state, cardInstanceId), cardInstanceId) - taken);
+
+/**
  * Pays for a priced play and records it; the caller pushes the play frame, then passes the returned spent cards to
  * `announceResourcesSpent`.
  */
@@ -7173,12 +7180,11 @@ export function commitPlay(
   // is played faceup and is itself again: its owner may look at it, and a played card is revealed as it is played.
   if (mustInstance(ctx.state, cardInstanceId).facedownAs !== null)
     updateInstance(ctx, cardInstanceId, (i) => ({ ...i, facedownAs: null, faceup: true }));
-  // What the play saved on the printed cost (#1424): reductions, a cost set to 0, a free play. Overpaid resources are no
-  // part of the cost (RRG 1.8 "Cost", p. 13), so `paid.count` is read, not the payment's total.
-  const costReduced = Math.max(
-    0,
-    printedCostOf(ctx.state, mustCardOf(ctx.state, cardInstanceId), cardInstanceId) -
-      (priced.vars["paid.count"] ?? poolTotal(priced.pool)),
+  // As priced; a failed resource ability may change it (`playPaymentSettled.costReduced`).
+  const costReduced = savedOnPrintedCost(
+    ctx.state,
+    cardInstanceId,
+    priced.vars["paid.count"] ?? poolTotal(priced.pool),
   );
   emit(ctx, {
     type: "cardPlayed",
