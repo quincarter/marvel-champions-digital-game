@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackIndex, PackIndexEntry } from "@mc/content";
+import type { ActivePackStatus } from "../../packs/active-packs.js";
 import { ModStoreController } from "./store-controller.js";
 import { actionsOf } from "../../view/mod-store-model.js";
 
@@ -20,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   /** What the loader last reported (set by each refresh). */
   staleVersion: null as string | null,
   reloadFails: false,
-  statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
+  /** How the installed packs loaded before the run, in place of what `installed` and `unloaded` say. */
+  statuses: null as null | ActivePackStatus[],
 }));
 // A bulk run's downloads ahead (issue #1363) never reach the network here: each prefetch is answered "not found", so
 // the (mocked) install fetches as usual.
@@ -46,6 +48,7 @@ vi.mock("../../packs/install-pack.js", () => ({
 }));
 vi.mock("../../packs/active-packs.js", () => ({
   activePackStatuses: () =>
+    mocks.statuses ??
     mocks.installed.map((one) => ({
       id: one.id,
       version: one.version,
@@ -122,7 +125,7 @@ beforeEach(() => {
   mocks.afterInstall = null;
   mocks.unreported = new Set();
   mocks.hold = null;
-  mocks.statuses = [];
+  mocks.statuses = null;
   mocks.staleVersion = null;
   mocks.reloadFails = false;
 });
@@ -485,7 +488,7 @@ describe("ModStoreController: box set installs", () => {
   it("keeps an installed pack that only waits on a pack it needs, and fetches what it needs", async () => {
     mocks.installed = [{ id: "a", version: "1.0.0" }];
     mocks.statuses = [
-      { id: "a", version: "1.0.0", name: "a", loaded: false, reason: "Needs b to be installed and working" },
+      { id: "a", version: "1.0.0", name: "a", loaded: false, reason: "Waiting for b", waitsFor: "pack" },
     ];
     const ctl = controller();
     ctl.index = { ...index, packs: [entry("box", [], ["a"]), entry("a", ["b"]), entry("b")] };

@@ -9,6 +9,7 @@ import type { PackManifest } from "@mc/content";
 // Node only, and only here: the client itself never imports the SDK's build.
 import { buildPack } from "@mc/mod-sdk/build";
 import { loadActivePacks, type PackLoader } from "./active-packs.js";
+import { brokenPackIdsOf } from "./install-plan-run.js";
 import { loadPackRuntime } from "./pack-load.js";
 import { loadedPacks, setLoadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
@@ -120,6 +121,21 @@ describe("requires.app at load time", () => {
     const future = statuses.find((s) => s.id === "future");
     expect(future).toMatchObject({ loaded: false });
     expect(future?.reason).toMatch(/Needs app >=99\.0\.0/);
+  });
+});
+
+describe("which installed packs an install fetches again", () => {
+  it("is one that is damaged, never one that waits for a pack it needs or for a newer game", async () => {
+    const store = newStore();
+    const damaged = new Map([...files].slice(1));
+    await store.install({ ...manifest, id: "damaged" }, damaged);
+    await store.install(depManifest, depFiles);
+    await store.install({ ...manifest, id: "old-app", requires: { ...manifest.requires, app: ">=99.0.0" } }, files);
+    const dslFeatures = ["effect:not-yet"];
+    await store.install({ ...manifest, id: "old-dsl", requires: { ...manifest.requires, dslFeatures } }, files);
+    const statuses = await loadActivePacks(store);
+    expect(statuses.filter((one) => !one.loaded)).toHaveLength(4);
+    expect([...brokenPackIdsOf(statuses)]).toEqual(["damaged"]);
   });
 });
 
