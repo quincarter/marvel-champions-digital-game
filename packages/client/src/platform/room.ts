@@ -817,22 +817,26 @@ export async function hostRoom(name?: string): Promise<void> {
 
 /**
  * Joins a room by its 6-character code (any case, dashes and spaces ignored) or by room id (from a `#join=` link).
- * `name` (when given) is saved as the online name; empty: `problem: "no-name"`.
+ * `name` (when given) is saved as the online name; empty: `problem: "no-name"`. `server`: the room server this room is
+ * on, when it is not the one in use (a Live now row of the other server, #1456); the session stays on it.
  */
-export async function joinRoom(codeOrId: string, name?: string): Promise<void> {
+export async function joinRoom(
+  codeOrId: string,
+  name?: string,
+  server: string | null = roomServiceUrl(),
+): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: roomServiceUrl() }))
+  if (!postRoomCommand({ kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: server }))
     unavailable("guest");
 }
 
 /**
  * Back into the room the address names (`?room=<CODE>`, see `room-address.ts`) after a reload: the host with its saved
- * host token, otherwise a guest with its seat tokens. `name` as for `joinRoom`; empty: `problem: "no-name"`.
+ * host token, otherwise a guest with its seat tokens. `name` and `server` as for `joinRoom`.
  */
-export async function rejoinRoom(code: string, name?: string): Promise<void> {
+export async function rejoinRoom(code: string, name?: string, server: string | null = roomServiceUrl()): Promise<void> {
   publish({ ...NO_ROOM, role: "guest", connection: "connecting" });
-  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name), syncUrl: roomServiceUrl() }))
-    unavailable("guest");
+  if (!postRoomCommand({ kind: "room-rejoin", code, name: nameFor(name), syncUrl: server })) unavailable("guest");
 }
 
 /**
@@ -1259,9 +1263,9 @@ export async function startGame(
 let lastFeedId = 0;
 
 const followDeps: WatchOpenDeps = {
-  // Read at each use: the room server can change in Settings (#1395).
+  // Read at each use: the room's own server, which need not be the one in use (#1395, #1456).
   get syncUrl() {
-    return roomServiceUrl();
+    return state.server ?? roomServiceUrl();
   },
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,

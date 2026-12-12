@@ -1,6 +1,6 @@
 /**
  * Play online's focus: its stops (read off the page's own `data-stop` parts, in viewport pixels), the order they walk (Back,
- * the name, Host, the code, Join, then the "Live now" rows as they come) and the rules the old scene route carried (Escape
+ * the name, the room server, Host, the code, Join, "Try another server", "Official rooms too", then the "Live now" rows as they come) and the rules the old scene route carried (Escape
  * and B back out, the right stick scrolls), now the `FocusService`'s handlers. A field with the caret keeps the keys, and a
  * press of Escape or B takes the caret out first: the service does both.
  */
@@ -14,7 +14,16 @@ import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 
 /** The fixed stops' order; the "Live now" rows follow. */
-export const ONLINE_ORDER: readonly string[] = ["back", "name", "host", "code", "join"];
+export const ONLINE_ORDER: readonly string[] = [
+  "back",
+  "name",
+  "server",
+  "host",
+  "code",
+  "join",
+  "elsewhere",
+  "live-both",
+];
 
 export interface OnlineStops {
   readonly stops: readonly FocusStop[];

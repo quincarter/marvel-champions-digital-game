@@ -7,7 +7,8 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { t } from "../../../i18n/translate.js";
-import { watchLiveRooms } from "../../../platform/live-rooms-socket.js";
+import { watchListedRooms } from "../../../platform/live-servers.js";
+import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
@@ -99,10 +100,12 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     const store = new OnlineStore();
     this.#store = store;
     store.message = data.invalidLink ? t("online.codeInvalid") : null;
+    let poll: LiveRoomsPoll | null = null;
     const flow = new OnlineFlow({
       host,
       store,
       visit,
+      serverChanged: () => listenLive(),
       restoreCode: (text) => this.#page()?.codeField?.restoreValue(text),
     });
     this.#flow = flow;
@@ -131,21 +134,28 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened
     // when the tab comes back.
-    const poll = watchLiveRooms(
-      (rooms) => {
-        if (!alive() || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
-        store.live = rooms;
-        store.changed();
-      },
-      undefined,
-      (ms) => {
-        if (!alive()) return;
-        store.ping = ms;
-        store.changed();
-      },
-    );
-    visit.add(poll.stop);
-    visit.listen(document, "visibilitychange", () => poll.refresh());
+    const listenLive = (): void => {
+      poll?.stop();
+      // Another room server, or both, has other rooms: the old list goes at once, and the new one comes over its own socket.
+      store.live = [];
+      store.pings = [];
+      const source = watchListedRooms(
+        (rooms) => {
+          if (!alive() || poll !== source || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
+          store.live = rooms;
+          store.changed();
+        },
+        (pings) => {
+          if (!alive() || poll !== source) return;
+          store.pings = pings;
+          store.changed();
+        },
+      );
+      poll = source;
+    };
+    listenLive();
+    visit.add(() => poll?.stop());
+    visit.listen(document, "visibilitychange", () => poll?.refresh());
     this.ready = true;
     this.#fade?.in();
     flow.begin(data);
@@ -176,8 +186,9 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       busy: store.busy,
       code: store.code,
       message: store.message,
+      elsewhere: store.elsewhere !== null,
       live: store.live,
-      ping: store.ping,
+      pings: store.pings,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

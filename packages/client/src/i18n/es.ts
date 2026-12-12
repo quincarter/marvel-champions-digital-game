@@ -1108,6 +1108,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerCheck": "Comprobar",
   "online.roomServerChecking": "Comprobando…",
   "online.roomServerSave": "Guardar",
+  "online.roomServerLine": "Servidor de salas: {server}",
+  "online.roomServerChange": "Cambiar servidor",
+  "online.roomServerElsewhere": "Probar otro servidor",
+  "online.roomServerJoinLink":
+    "Esta sala está en el servidor de otra persona. Únete solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea.",
+  "online.roomServerJoinAsk":
+    "Puede que la sala esté en otro servidor. Elige Oficial o escribe la dirección que te ha dado el anfitrión. Tus salas usarán ese servidor hasta que lo cambies en Jugar en línea.",
   "online.roomServerCancel": "Cancelar",
   "online.roomServerNeedsCheck": "Comprueba primero la dirección.",
   "online.roomServerNeedsAddress": "Escribe primero la dirección del servidor.",
@@ -1346,6 +1353,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.livePublic": "Sala de {host}",
   "online.liveStarted": "En juego",
   "online.liveSeats": "{taken}/{total} asientos",
+  "online.liveNeedsOne": "Falta 1 persona",
+  "online.liveNeeds": "Faltan {count} personas",
+  "online.liveFull": "Completa",
   "online.liveEmpty": "Aún no hay salas.",
   "online.liveEmptyBody":
     "Las salas se comparten con un código o un enlace. Crea una y envía el código, o únete a la de un amigo. Las salas que uses aparecen aquí.",
@@ -1359,6 +1369,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.ping.line": "Ping {value} · {quality}",
   "room.ping.last": "Último ping: {value}",
   "online.livePing": "Ping al servidor {value} · {quality}",
+  "online.livePings": "Ping: {list}",
+  "online.liveBoth": "Ver también las oficiales",
+  "online.liveSelfHosted": "Autoalojado",
   "room.device.web": "Web",
   "room.device.windows": "Windows",
   "room.device.macos": "macOS",

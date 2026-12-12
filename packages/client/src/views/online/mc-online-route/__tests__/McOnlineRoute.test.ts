@@ -34,8 +34,8 @@ vi.mock("../../../../scenes/online/online-flow.js", () => ({
     begin(): void {}
   },
 }));
-vi.mock("../../../../platform/live-rooms-socket.js", () => ({
-  watchLiveRooms: () => {
+vi.mock("../../../../platform/live-servers.js", () => ({
+  watchListedRooms: () => {
     h.allocated++;
     return { stop: () => undefined, refresh: () => undefined };
   },

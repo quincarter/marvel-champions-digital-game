@@ -112,9 +112,13 @@ is the only path to the server.
 
 ## 3. Use it in the game
 
-In the game, open **Settings > More > Room server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
+In the game, open **Play online** and press **Change server** (or open **Settings > More > Room server**), choose **Custom**, and enter your address (`https://rooms.example.com`).
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
+
+On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
+yours in one list, newest first; each room has a badge, **Official** or **Self-hosted**. Joining an official room uses the official server
+for that room only, and the rooms you host stay on yours.
 
 ## Settings
 

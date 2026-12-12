@@ -1,6 +1,7 @@
 import { ThemeStyles, type McInputDetail, type McTextField, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { MAX_JOIN_INPUT_LENGTH } from "../../../view/room-join-input.js";
 import { onlineEvent, type OnlineEventDetail } from "../shared/online-events.types.js";
 import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineJoinStyles } from "./mc-online-join.styles.js";
@@ -87,7 +88,7 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
       <div class="row">
         <mc-text-field
           data-stop="code"
-          maxlength="80"
+          maxlength=${MAX_JOIN_INPUT_LENGTH}
           submits
           ?disabled=${this.disabled}
           .value=${this.value}

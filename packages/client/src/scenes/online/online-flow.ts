@@ -6,21 +6,23 @@
  * connection, until Host or Join is pressed.
  */
 import { t } from "../../i18n/translate.js";
+import { knownServerUrl, liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
-import { clearRoomAddress } from "../../platform/room-address.js";
+import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
-import { roomServiceUrl } from "../../platform/room-server.js";
+import { roomServerSetting, roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
 import type { OnlineStore } from "../../shared/stores/online.store.js";
-import { joinTargetFromInput, tidyJoinInput } from "../../view/room-join-input.js";
+import { joinLinkFromInput, tidyJoinInput } from "../../view/room-join-input.js";
 import { problemWords, wordsText } from "../../view/room-lobby-model.js";
 import type { OnlineEventDetail } from "../../components/online/shared/online-events.types.js";
 import { SCENES } from "../keys.js";
 import type { OnlineNameData } from "../online-name.js";
+import type { RoomServerData } from "../room-server.js";
 import type { RejoinData } from "../rejoin.js";
 import { HostGameResume } from "./online-host-game.js";
 import type { RoomLobbyData } from "../room-lobby/lobby-screen.js";
@@ -36,6 +38,8 @@ export interface OnlineFlowDeps {
   readonly visit: Pick<RouteVisit, "alive" | "guard" | "add" | "signal">;
   /** Puts the code field back to the accepted text. */
   readonly restoreCode: (text: string) => void;
+  /** The room server changed: "Live now" lists the new one's rooms. */
+  readonly serverChanged: () => void;
 }
 
 export class OnlineFlow {
@@ -44,6 +48,8 @@ export class OnlineFlow {
   #off: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
+  /** The room being joined came from a Live now row that names its server: no other server has it. */
+  #fromRow = false;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -72,12 +78,16 @@ export class OnlineFlow {
   begin(data: {
     readonly rejoin?: string;
     readonly join?: string;
+    readonly joinServer?: string | undefined;
     readonly intent?: "host" | "join";
     readonly hostRun?: string;
   }): void {
     if (data.rejoin) this.#startRejoin(data.rejoin);
-    else if (data.join) this.startJoin(data.join);
-    else if (data.intent === "host") this.host(data.hostRun);
+    else if (data.join) {
+      // Kept in the field, so a cancelled prompt or a failed join doesn't lose the room with the link.
+      this.#d.store.code = data.join;
+      this.startJoin(data.join, data.joinServer);
+    } else if (data.intent === "host") this.host(data.hostRun);
   }
 
   /** The page said something (a tap, or the focus service's activation of a stop). */
@@ -88,6 +98,10 @@ export class OnlineFlow {
         return this.back();
       case "name":
         return this.#changeName();
+      case "server":
+        return this.#askServer();
+      case "elsewhere":
+        return this.#joinElsewhere();
       case "host":
         return this.host();
       case "join":
@@ -95,7 +109,9 @@ export class OnlineFlow {
       case "code":
         return this.#typed(detail.text);
       case "live":
-        return this.startJoin(detail.target);
+        return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
+      case "both":
+        return this.#listBoth(detail.on);
     }
   }
 
@@ -108,6 +124,11 @@ export class OnlineFlow {
       return;
     }
     const tidy = tidyJoinInput(text);
+    // Another code: what was said about the last one, and the offer to try it elsewhere, no longer apply.
+    if (tidy !== store.code && store.elsewhere !== null) {
+      this.#say(null);
+      store.changed();
+    }
     store.code = tidy;
     if (tidy !== text) this.#d.restoreCode(tidy);
   }
@@ -117,6 +138,46 @@ export class OnlineFlow {
     this.#d.host.launch(SCENES.onlineName, {
       onDone: () => this.#alive() && this.#d.store.changed(),
     } satisfies OnlineNameData);
+  }
+
+  /** Live now lists the official server's rooms too, or only those of the server in use. */
+  #listBoth(on: boolean): void {
+    if (this.#d.store.busy || this.#resuming) return;
+    setMixLiveServers(on);
+    this.#d.serverChanged();
+    this.#d.store.changed();
+  }
+
+  /** The room server prompt (#1395). `then` runs once a server is saved, on the way into a room (`join`). */
+  #askServer(join?: RoomServerData["join"], then?: () => void): void {
+    const { store, host } = this.#d;
+    if (store.busy || this.#resuming) return;
+    const before = roomServerSetting();
+    host.launch(SCENES.roomServer, {
+      ...(join ? { join } : {}),
+      onDone: () => {
+        if (!this.#alive()) return;
+        if (roomServerSetting() !== before) {
+          // What was said about the last code was the other server's answer.
+          this.#say(null);
+          this.#d.serverChanged();
+        }
+        store.changed();
+        then?.();
+      },
+    } satisfies RoomServerData);
+  }
+
+  /** "Try another server": the code that was not found here, joined on the server the player names. */
+  #joinElsewhere(): void {
+    const target = this.#d.store.elsewhere;
+    if (target) this.#askServer({}, () => this.startJoin(target));
+  }
+
+  /** The line under the buttons; `elsewhere`: the room another server may have. */
+  #say(message: string | null, elsewhere: string | null = null): void {
+    this.#d.store.message = message;
+    this.#d.store.elsewhere = elsewhere;
   }
 
   /** "Continue in single player": opens the game this device kept of the closed room, as the Title's Continue does. */
@@ -145,7 +206,7 @@ export class OnlineFlow {
     }
     if (!opened || !this.#alive()) return;
     if (session.store.state.status === "failed") {
-      store.message = t("room.closedNotice.continueFailed");
+      this.#say(t("room.closedNotice.continueFailed"));
       store.changed();
       return;
     }
@@ -189,7 +250,7 @@ export class OnlineFlow {
   #offline(): boolean {
     const noNetwork = typeof navigator !== "undefined" && navigator.onLine === false;
     if (noNetwork || !roomServiceUrl()) {
-      this.#d.store.message = t(noNetwork ? "online.offline" : "room.problem.noService");
+      this.#say(t(noNetwork ? "online.offline" : "room.problem.noService"));
       this.#d.store.changed();
       return true;
     }
@@ -202,7 +263,7 @@ export class OnlineFlow {
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
       store.busy = "host";
-      store.message = null;
+      this.#say(null);
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = null;
       void hostRoom();
@@ -214,13 +275,13 @@ export class OnlineFlow {
   #join(): void {
     const { store } = this.#d;
     if (store.busy || this.#resuming) return;
-    const target = joinTargetFromInput(store.code);
-    if (!target) {
-      store.message = t("online.codeInvalid");
+    const link = joinLinkFromInput(store.code);
+    if (!link) {
+      this.#say(t("online.codeInvalid"));
       store.changed();
       return;
     }
-    this.startJoin(target);
+    this.startJoin(link.target, link.server);
   }
 
   /** A reload inside a room: back into it without asking, after a name when none is set. */
@@ -229,12 +290,15 @@ export class OnlineFlow {
     if (this.#offline()) return;
     this.#withName(() => {
       store.joining = code;
+      // A room joined from the other server's rows is not on the one in use: back to where it was.
+      store.joiningServer = knownServerUrl(roomAddressServer(code));
+      this.#fromRow = false;
       store.busy = "join";
-      store.message = null;
+      this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
       // back to the board with it (which reattaches to the same room) instead of to the lobby.
       this.#hostGame.listen();
-      void rejoinRoom(code);
+      void rejoinRoom(code, undefined, store.joiningServer);
       this.#watchFor();
       store.changed();
       // "Rejoining room ABC123…", with Cancel, until the room answers (`#stopWaiting` takes it down).
@@ -252,17 +316,27 @@ export class OnlineFlow {
     });
   }
 
-  startJoin(target: string): void {
+  /**
+   * Joins a room. `server`: the self-hosted server its link names, asked about first unless it is the one in use. `on`: the
+   * server a Live now row is on; both listed servers are the player's own choice, so nothing is asked and the one in use stays.
+   */
+  startJoin(target: string, server?: string | null, on?: string | null): void {
     const { store } = this.#d;
     // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
     if (store.busy || this.#resuming) return;
+    if (server && server !== roomServerSetting()) {
+      this.#askServer({ address: server }, () => this.startJoin(target));
+      return;
+    }
     // No connection (or no service): said here before a name is asked for.
     if (this.#offline()) return;
     this.#withName(() => {
       store.joining = target;
+      store.joiningServer = on;
+      this.#fromRow = on !== undefined;
       store.busy = "join";
-      store.message = null;
-      void joinRoom(target);
+      this.#say(null);
+      void joinRoom(target, undefined, on);
       this.#watchFor();
       store.changed();
     });
@@ -289,8 +363,16 @@ export class OnlineFlow {
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();
-        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining, Date.now(), state.server);
-        store.message = wordsText(problemWords(state.problem ?? "unavailable"));
+        if (store.joining && roomIsOver(state.problem))
+          forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
+        this.#say(
+          wordsText(problemWords(state.problem ?? "unavailable")),
+          // A self-hosted server that is down may not be where this room is either. A row said where its room is.
+          !this.#fromRow &&
+            (state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== ""))
+            ? store.joining
+            : null,
+        );
         store.busy = null;
         leaveRoom();
         store.changed();
