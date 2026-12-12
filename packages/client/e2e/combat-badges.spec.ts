@@ -87,9 +87,11 @@ test("Retaliate shows on a hero and the villain that have it (Storm with Hurrica
 
   const badges = async (): Promise<NamedText[]> => namedTexts(page, "combat-retaliate");
   // Hurricane grants retaliate 1 to every character: the hero's tile and the villain's both wear the new badge, a
-  // named object ("R1" chip or "RETALIATE 1" tag) the old granted-keyword strip does not draw.
+  // named object ("R1" chip or "RETALIATE 1" tag) the old granted-keyword strip does not draw. A phone shows one tab at a
+  // time, and the turn opens on the player's own.
+  const shown = isPhonePage(page) ? 1 : 2;
   await waitFor(
-    async () => ((await badges()).length >= 2 ? true : null),
+    async () => ((await badges()).length >= shown ? true : null),
     "a Retaliate badge on the hero and the villain",
     30_000,
   );
