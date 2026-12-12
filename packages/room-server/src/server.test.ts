@@ -541,6 +541,16 @@ describe("the server's password", () => {
     await live.close();
   });
 
+  it("takes no tries from a page of another site, so it can't use up its visitor's", async () => {
+    const { base } = await start();
+    for (let i = 0; i < 11; i += 1) {
+      const headers = { Origin: "https://elsewhere.example", "Content-Type": "text/plain" };
+      const res = await fetch(`${base}/access`, { method: "POST", headers, body: '{"password":"a guess"}' });
+      expect(res.status).toBe(403);
+    }
+    expect((await signIn(base, "a guess")).status).toBe(401);
+  });
+
   it("makes an address wait after ten wrong passwords, and does not count right ones", async () => {
     const { base } = await start();
     for (const body of [undefined, 5, "x".repeat(300)]) expect((await signIn(base, body)).status).toBe(400);

@@ -27,7 +27,8 @@ services:
       - "127.0.0.1:8787:8787"
     environment:
       SERVER_NAME: "My room server"
-      SERVER_PASSWORD: "choose a password for your players"
+      # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
+      # SERVER_PASSWORD: ""
     volumes:
       - room-data:/data
 
@@ -37,7 +38,8 @@ volumes:
 
 **Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. Choose it with
 `SERVER_PASSWORD` (8 to 128 characters) and give it to your players with the address. If you leave it out, the server
-makes one at its first start, keeps it, and prints it in the log (`docker compose logs room-server`).
+makes one at its first start, keeps it, and prints it in the log (`docker compose logs room-server`). In a compose file,
+write a `$` in the password as `$$`: Compose reads a single one as the start of a variable's name.
 
 Then:
 
@@ -49,10 +51,11 @@ curl http://localhost:8787/health
 The health check answers with the server's name and version, for example
 `{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"password":true,"rooms":0,"sockets":0}`. This check is the one thing that needs no password.
 
-Without Compose, this is the same server:
+Without Compose, this is the same server (`docker logs mc-room-server` shows the password it made, or add
+`-e SERVER_PASSWORD=...` with your own):
 
 ```sh
-docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -e SERVER_PASSWORD="choose a password" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
+docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
 ```
 
 Compose is the better choice for a server you keep: the settings live in a file, and step 2 adds HTTPS to it.
@@ -79,7 +82,8 @@ services:
     # No ports: only Caddy reaches it, over the compose network.
     environment:
       SERVER_NAME: "My room server"
-      SERVER_PASSWORD: "choose a password for your players"
+      # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
+      # SERVER_PASSWORD: ""
       TRUST_PROXY: "true"
     volumes:
       - room-data:/data
@@ -165,7 +169,8 @@ already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all 
 ## See who is on it
 
 Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,
-and how long the server has been running. Players never need it, so publish it only on the server's own machine:
+and how long the server has been running. Players never need it, so publish it only on the server's own machine. Add these
+lines to what you have, and leave the players' port as it is (behind a proxy it has none):
 
 ```yaml
 services:
@@ -173,7 +178,6 @@ services:
     environment:
       ADMIN_PORT: 8788
     ports:
-      - "8787:8787"
       - "127.0.0.1:8788:8788"
 ```
 

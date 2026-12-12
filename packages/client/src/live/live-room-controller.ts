@@ -219,8 +219,6 @@ export class LiveRoomController {
   #lastName = "";
   /** Bumped by every session change, so a rejoin whose record read returns late knows it was overtaken. */
   #rejoinTicket = 0;
-  /** Rooms this device hosted until their server wanted its (new) password, by server and code: a join goes back as host. */
-  readonly #lockedOut = new Set<string>();
   /** Rooms this worker left as host (Cancel, Back, Quit): a game still loading for one never reattaches to it. */
   readonly #leftRooms = new Set<string>();
   /** A host session a rejoin resumed: when its room turns out gone, the code is joined as a guest instead. */
@@ -441,17 +439,10 @@ export class LiveRoomController {
         this.#lastName = message.name.trim();
         const server = this.#serverOf(message.syncUrl);
         const target = parseJoinTarget(message.target);
-        if (target && "code" in target && this.#lockedOut.delete(leftRoomKey(server, target.code))) {
-          void this.#rejoin(target.code, message.name, server);
-          return;
-        }
-        const session = this.#newSession("guest", message.name, this.#serverOf(message.syncUrl));
-        if (message.name.trim() === "") session.failWith("no-name");
-        else
-          void session.startGuest(message.target, {
-            ...(message.continueSeat ? { continueSeat: true } : {}),
-            ...(message.mods ? { mods: message.mods } : {}),
-          });
+        // Only a self-hosted server has a password, so only there can this device be the room's locked-out host.
+        if (target && "code" in target && server !== this.#official)
+          void this.#joinByCode(message, target.code, server);
+        else this.#joinAsGuest(message, server);
         return;
       }
       case "room-leave":
@@ -622,6 +613,47 @@ export class LiveRoomController {
     }
   }
 
+  #joinAsGuest(message: Extract<LiveRoomIn, { kind: "room-join" }>, server: string | null): void {
+    const session = this.#newSession("guest", message.name, server);
+    if (message.name.trim() === "") session.failWith("no-name");
+    else
+      void session.startGuest(message.target, {
+        ...(message.continueSeat ? { continueSeat: true } : {}),
+        ...(message.mods ? { mods: message.mods } : {}),
+      });
+  }
+
+  /** Back as its host when this device hosted the room until its server wanted the password, else as a guest. */
+  async #joinByCode(
+    message: Extract<LiveRoomIn, { kind: "room-join" }>,
+    code: string,
+    server: string | null,
+  ): Promise<void> {
+    const ticket = ++this.#rejoinTicket;
+    const record = await this.#lobbyRecord(code, server);
+    if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
+    if (record?.locked) await this.#rejoin(code, message.name, server);
+    else this.#joinAsGuest(message, server);
+  }
+
+  async #lobbyRecord(code: string, server: string | null): Promise<LiveRoomRecord | null> {
+    try {
+      return (await this.#storeAt(server)?.load(lobbyRecordKey(code))) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The server wants its password from this host, or let it in again: its record says so, for `#joinByCode`. */
+  async #markLocked(code: string, server: string | null, locked: boolean): Promise<void> {
+    const record = await this.#lobbyRecord(code, server);
+    if (!record || (record.locked ?? false) === locked) return;
+    const { locked: _was, ...rest } = record;
+    await this.#storeAt(server)
+      ?.save({ ...rest, ...(locked ? { locked } : {}) })
+      .catch(() => {});
+  }
+
   /**
    * `?room=<CODE>` after a reload: the host token saved for that code puts this device back as the room's host (lobby
    * and game), otherwise it joins as a guest (the stored seat tokens give its seats back).
@@ -634,14 +666,7 @@ export class LiveRoomController {
     const ticket = ++this.#rejoinTicket;
     // The record is read from the keys of `server`, and the session built below is on that same server (#1395).
     const store = this.#storeAt(server);
-    let record: LiveRoomRecord | null = null;
-    if (code && name !== "") {
-      try {
-        record = (await store?.load(lobbyRecordKey(code))) ?? null;
-      } catch {
-        record = null;
-      }
-    }
+    const record = code && name !== "" ? await this.#lobbyRecord(code, server) : null;
     // Another call (a leave, a new host or join) came while the record was being read: that one wins.
     if (ticket !== this.#rejoinTicket || !this.#deps.room) return;
     const now = (this.#deps.now ?? Date.now)();
@@ -737,7 +762,7 @@ export class LiveRoomController {
           return;
         }
         if (role === "host" && state.code && state.connection === "ended" && state.problem === "password") {
-          this.#lockedOut.add(leftRoomKey(server, state.code));
+          void this.#markLocked(state.code, server, true);
         }
         if (role === "host" && state.code && state.connection === "ended" && HOST_ROOM_OVER.has(state.problem ?? "")) {
           void this.#storeAt(server)
@@ -747,6 +772,8 @@ export class LiveRoomController {
         const seen = this.#seenConnection;
         if (seen?.session !== session || seen.connection !== state.connection) {
           this.#seenConnection = { session, connection: state.connection };
+          if (role === "host" && state.connection === "connected" && state.code && server !== this.#official)
+            void this.#markLocked(state.code, server, false);
           this.#vacancySerial++;
         }
         this.#postRoom(state, server);

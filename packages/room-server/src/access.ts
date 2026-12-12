@@ -72,6 +72,8 @@ function keptIn(file: string, chosen: string | undefined): Kept {
   return keep(file, newKey(chosen || made, made));
 }
 
+const GUIDE_EXAMPLES: ReadonlySet<string> = new Set(["choose a password", "choose a password for your players"]);
+
 export interface ServerPassword {
   readonly password: string;
   readonly key: string;
@@ -83,6 +85,12 @@ export interface ServerPassword {
 export function serverPassword(file: string, own: string | undefined): ServerPassword {
   const chosen = own?.trim();
   if (chosen) {
+    // Once in the guide's examples: whoever kept one has a password anybody can read.
+    if (GUIDE_EXAMPLES.has(chosen.toLowerCase())) {
+      throw new Error(
+        "SERVER_PASSWORD is still the guide's example. Choose your own, or leave it out to have one made.",
+      );
+    }
     const length = [...chosen].length;
     if (length < MIN_SERVER_PASSWORD_LENGTH || length > MAX_SERVER_PASSWORD_LENGTH) {
       throw new Error(

@@ -12,6 +12,8 @@ import type { RoomProblem } from "../live/room-state.js";
 import { goToScreen } from "../ui/transitions.js";
 import type { OnlineData } from "./online.js";
 import { appSession } from "../session.js";
+import { t } from "../i18n/translate.js";
+import { askToConfirm } from "./end-turn-confirm.js";
 import {
   ChatSoundGate,
   IN_GAME_SCENES,
@@ -19,6 +21,7 @@ import {
   requestsForHostToAnswer,
   participantChanges,
   roomClosedInGame,
+  roomLockedInGame,
   windowFocused,
 } from "../view/room-notices.js";
 import { roomToasts } from "../view/room-toast.js";
@@ -35,22 +38,63 @@ function leaveToClosedRoom(game: Phaser.Game, problem: RoomProblem, state: RoomS
   // Play online then offers to carry on with it in single player.
   const kept = keepClosedRoomGame(state, problem);
   leaveRoom();
-  clearRoomTable();
-  const active = game.scene.getScenes(true);
-  const main =
-    active.find((scene) => scene.scene.key === SCENES.board) ?? active.find((s) => IN_GAME_SCENES.has(s.scene.key));
+  const main = stopGameScenes(game);
   if (!main) return;
-  for (const scene of active) {
-    const key = scene.scene.key;
-    if (scene === main || CHROME_SCENES.has(key) || key === SCENES.music || key === SCENES.boot) continue;
-    scene.scene.stop();
-  }
   void kept.then((continueGameId) =>
     goToScreen(main, SCENES.online, {
       closedNotice: problem,
       ...(continueGameId ? { continueGameId } : {}),
     } satisfies OnlineData),
   );
+}
+
+const gameSceneOf = (active: readonly Phaser.Scene[]): Phaser.Scene | undefined =>
+  active.find((scene) => scene.scene.key === SCENES.board) ?? active.find((s) => IN_GAME_SCENES.has(s.scene.key));
+
+/** Stops what is over the game and drops the room's table; the game's own scene is returned, to leave from. */
+function stopGameScenes(game: Phaser.Game): Phaser.Scene | undefined {
+  clearRoomTable();
+  const active = game.scene.getScenes(true);
+  const main = gameSceneOf(active);
+  if (!main) return undefined;
+  for (const scene of active) {
+    const key = scene.scene.key;
+    if (scene === main || CHROME_SCENES.has(key) || key === SCENES.music || key === SCENES.boot) continue;
+    scene.scene.stop();
+  }
+  return main;
+}
+
+/** The server wants its (new) password: Play online goes back to this room, asks for it, and returns to the game. */
+function leaveForPassword(game: Phaser.Game, code: string): void {
+  leaveRoom({ comingBack: true });
+  const main = stopGameScenes(game);
+  if (main) goToScreen(main, SCENES.online, { rejoin: code } satisfies OnlineData);
+}
+
+/**
+ * The server stopped taking a player in a game. A guest has no game without the room, so they go and type the password.
+ * A host has the whole game here: they are asked, and Cancel plays on without the room.
+ */
+function askForPassword(game: Phaser.Game, state: RoomState): void {
+  const { code, roomId } = state;
+  if (!code) return;
+  if (state.role !== "host") return leaveForPassword(game, code);
+  const ask = (): void => {
+    // The host may have left, or gone back in, while another question was up.
+    const now = roomState();
+    const main = gameSceneOf(game.scene.getScenes(true));
+    if (!main || now.roomId !== roomId || now.problem !== "password") return;
+    const other = game.scene.getScene(SCENES.endTurnConfirm);
+    if (other && game.scene.isActive(SCENES.endTurnConfirm)) {
+      other.events.once("shutdown", () => setTimeout(ask, 0));
+      return;
+    }
+    askToConfirm(main, t("room.problem.password"), t("room.lockedInGame"), t("room.enterPassword"), () =>
+      leaveForPassword(game, code),
+    );
+  };
+  ask();
 }
 
 export function startRoomNoticeWatch(game: Phaser.Game): () => void {
@@ -89,6 +133,10 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
       const closed = roomClosedInGame(before, state, active);
       if (closed) {
         leaveToClosedRoom(game, closed, state);
+        return;
+      }
+      if (roomLockedInGame(before, state, active)) {
+        askForPassword(game, state);
         return;
       }
     }

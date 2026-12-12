@@ -80,7 +80,7 @@ describe("a server that wants its (new) password", () => {
     const { nav, leave, st } = setup();
     Object.assign(st.room, { code: "ABC234", problem: "password" });
     nav.enterPassword();
-    expect(room.leaveRoom).toHaveBeenCalledExactlyOnceWith();
+    expect(room.leaveRoom).toHaveBeenCalledExactlyOnceWith({ comingBack: true });
     expect(room.clearRoomTable).not.toHaveBeenCalled();
     expect(leave).toHaveBeenCalledExactlyOnceWith(SCENES.online, { rejoin: "ABC234" });
   });

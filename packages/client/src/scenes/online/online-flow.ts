@@ -421,7 +421,7 @@ export class OnlineFlow {
         );
         const again = this.#again;
         store.busy = null;
-        leaveRoom();
+        leaveRoom(locked ? { comingBack: true } : {});
         store.changed();
         // Asked here for the server the room is on, which after a reload may not be the one in use any more; then what the
         // player was doing goes on.

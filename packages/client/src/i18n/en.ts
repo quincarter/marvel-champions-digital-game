@@ -1327,6 +1327,7 @@ export const en = {
   "room.watch.yourHeroes": "Your heroes: {names}",
   "room.opening": "The host started the game. Opening it…",
   "room.enterPassword": "Enter the password",
+  "room.lockedInGame": "The other players don't see your moves until you enter it. Cancel to play on without them.",
   "room.backToTitle": "Back to the title",
   "online.back": "TITLE",
   "online.playingAs": "Playing as {name}",

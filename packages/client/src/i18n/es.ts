@@ -1352,6 +1352,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.watch.yourHeroes": "Tus héroes: {names}",
   "room.opening": "El anfitrión empezó la partida. Abriéndola…",
   "room.enterPassword": "Escribir la contraseña",
+  "room.lockedInGame": "Los demás jugadores no verán tus jugadas hasta que la escribas. Cancela para seguir sin ellos.",
   "room.backToTitle": "Volver al título",
   "online.back": "TÍTULO",
   "online.playingAs": "Jugando como {name}",

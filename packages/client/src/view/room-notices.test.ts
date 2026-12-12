@@ -11,6 +11,7 @@ import {
   selfAnsweredRequests,
   participantChanges,
   roomClosedInGame,
+  roomLockedInGame,
   unreadChatCount,
   windowFocused,
 } from "./room-notices.js";
@@ -56,6 +57,21 @@ describe("roomClosedInGame", () => {
   it("fires once, at the moment the room ends", () => {
     expect(roomClosedInGame(closed, closed, ["Board"])).toBeNull();
     expect(roomClosedInGame(connected, connected, ["Board"])).toBeNull();
+  });
+});
+
+describe("roomLockedInGame", () => {
+  const connected = { connection: "connected" } as const;
+  const locked = { connection: "ended", problem: "password" } as const;
+  it("says so once, to a player in a game, and never as a closed room", () => {
+    expect(roomLockedInGame(connected, locked, ["Board"])).toBe(true);
+    expect(roomClosedInGame(connected, locked, ["Board"])).toBeNull();
+    expect(roomLockedInGame(locked, locked, ["Board"])).toBe(false);
+    expect(roomLockedInGame(connected, { connection: "ended", problem: "gone" }, ["Board"])).toBe(false);
+  });
+  it("leaves the lobby, Play online and a finished game to their own screens", () => {
+    for (const scenes of [["RoomLobby"], ["Online"], ["Board", "GameOver"]])
+      expect(roomLockedInGame(connected, locked, scenes)).toBe(false);
   });
 });
 

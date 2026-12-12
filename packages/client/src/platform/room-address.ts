@@ -54,11 +54,28 @@ export function roomAddressServer(code: string): string | undefined {
   }
 }
 
+/** The room was left only to come back with its server's password: leaving it does not take it out of the address. */
+let held = false;
+
+/**
+ * Called before leaving the room `code` (null: it never said) to ask for its server's password. A reload meanwhile, on a
+ * phone that went to fetch the password say, still goes back to the room. Over once a room answers, or on
+ * `clearRoomAddress` (the player leaves Play online).
+ */
+export function holdRoomAddress(
+  code: string | null,
+  location: ReceiveLinkLocation | undefined = globalThis.location,
+): void {
+  const named = roomLinkOf(location);
+  held = named !== null && (code === null || named === code);
+}
+
 /** Takes `?room=` out of the address (no new history entry); everything else stays. */
 export function clearRoomAddress(
   location: ReceiveLinkLocation | undefined = globalThis.location,
   history: ReceiveLinkHistory | undefined = globalThis.history,
 ): void {
+  held = false;
   clearPlaceParam("room", location, history);
 }
 
@@ -74,9 +91,11 @@ export function syncRoomAddress(
 ): void {
   // The server only wants its password: the room is still there, and a reload goes back to it after asking.
   if (state.connection === "ended" && state.problem === "password") return;
+  if (held && state.role === "none") return;
   if (state.role === "none" || state.connection === "ended" || state.connection === "idle") {
     clearRoomAddress(location, history);
   } else if (state.code) {
+    held = false;
     writeRoomAddress(state.code, location, history);
     if (state.server !== undefined) keepRoomServer(state.code, state.server);
   }

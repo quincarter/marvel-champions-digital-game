@@ -48,7 +48,7 @@ const gameOf = () =>
   });
 
 const flush = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
+  for (let i = 0; i < 16; i++) await Promise.resolve();
 };
 
 function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, codes: string[] = []) {
@@ -534,5 +534,34 @@ describe("a host whose server has a new password (#1457)", () => {
     await flush();
     expect(t.states.at(-1)).toMatchObject({ role: "host", server: MINE });
     expect(FakeSocket.all.at(-1)!.url).toContain("room-on-mine");
+  });
+
+  it("is still its host after a reload, and a join once it is back in is a guest's again", async () => {
+    const store = new MemoryRoomStore();
+    const before = setup(store, MINE);
+    before.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const token = [...store.records.values()].find((kept) => kept.code === "ABC234")!.hostToken;
+    FakeSocket.all.at(-1)!.onclose?.({ code: 4401 });
+    before.controller.onRoomCommand({ kind: "room-leave" });
+    await flush();
+
+    const reloaded = setup(store, MINE);
+    reloaded.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Hosty" });
+    await flush();
+    const socket = FakeSocket.all.at(-1)!;
+    expect(reloaded.states.at(-1)).toMatchObject({ role: "host", server: MINE });
+    socket.readyState = 1;
+    socket.onopen?.({});
+    const you = { id: "p", role: "host" };
+    const welcome = { v: 1, ch: "room", kind: "welcome", you, caps: [], participants: [], tables: [] };
+    socket.onmessage?.({ data: JSON.stringify(welcome) });
+    await flush();
+    expect(socket.sent[0]).toMatchObject({ token });
+
+    const otherTab = setup(store, MINE);
+    otherTab.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Hosty" });
+    await flush();
+    expect(otherTab.states.at(-1)).toMatchObject({ role: "guest" });
   });
 });

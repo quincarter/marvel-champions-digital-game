@@ -127,11 +127,28 @@ export function roomClosedInGame(
   next: Pick<RoomState, "connection"> & { readonly problem?: RoomState["problem"] },
   activeScenes: readonly string[],
 ): RoomProblem | null {
-  if (before.connection === "ended" || next.connection !== "ended" || !closedUnderPlayer(next.problem ?? null))
-    return null;
-  if (activeScenes.includes("GameOver")) return null;
-  return activeScenes.some((key) => IN_GAME_SCENES.has(key)) ? (next.problem ?? null) : null;
+  if (!closedUnderPlayer(next.problem ?? null)) return null;
+  return endedInGame(before, next, activeScenes) ? (next.problem ?? null) : null;
 }
+
+/** The server just stopped taking a player who is in a game until they type its (new) password. The room is still there. */
+export function roomLockedInGame(
+  before: Pick<RoomState, "connection">,
+  next: Pick<RoomState, "connection"> & { readonly problem?: RoomState["problem"] },
+  activeScenes: readonly string[],
+): boolean {
+  return next.problem === "password" && endedInGame(before, next, activeScenes);
+}
+
+const endedInGame = (
+  before: Pick<RoomState, "connection">,
+  next: Pick<RoomState, "connection">,
+  activeScenes: readonly string[],
+): boolean =>
+  before.connection !== "ended" &&
+  next.connection === "ended" &&
+  !activeScenes.includes("GameOver") &&
+  activeScenes.some((key) => IN_GAME_SCENES.has(key));
 
 /** Whether this window is in front of the player: focused and visible. Read from the document, never from Phaser. */
 export function windowFocused(doc: Pick<Document, "hasFocus" | "visibilityState"> | undefined): boolean {

@@ -90,7 +90,7 @@ export class LobbyNav implements LobbyOps {
     const { code } = this.#d.st.room;
     if (!code) return this.goTitle();
     this.#d.die();
-    leaveRoom();
+    leaveRoom({ comingBack: true });
     this.#d.host.leave(SCENES.online, { rejoin: code } satisfies OnlineData);
   }
 

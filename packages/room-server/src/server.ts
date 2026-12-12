@@ -412,6 +412,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         return;
       }
       const signingIn = url.pathname === ROOM_ACCESS_PATH && req.method === "POST";
+      // Another site's page can't read the answer, but its tries would use up those of its visitor's address.
+      if (signingIn && origin !== null && !originAllowed(origin, allowedOrigins)) {
+        req.resume();
+        await send(res, new Response(null, { status: 403 }));
+        return;
+      }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
       if (!signingIn && req.method !== "OPTIONS" && !access.admits(bearerOf(req))) {
         req.resume();

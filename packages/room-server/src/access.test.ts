@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -54,6 +54,12 @@ describe("the server's password", () => {
     expect(access.admits(token)).toBe(false);
     expect(access.admits(between)).toBe(false);
     expect(access.admits(tokenOf(back))).toBe(true);
+  });
+
+  it("refuses the example text of the guide and the compose file", () => {
+    for (const example of ["choose a password", " Choose a password for your players "])
+      expect(() => serverPassword(file, example)).toThrow("example");
+    expect(existsSync(file)).toBe(false);
   });
 
   it("refuses a short one and a damaged file instead of starting without a password", () => {
