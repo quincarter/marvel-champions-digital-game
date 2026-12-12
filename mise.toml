@@ -6,8 +6,8 @@
 
 [tools]
 go = "latest"
-pnpm = "11.24"
-uv = "0.12.11"
+pnpm = "12.29"
+uv = "0.13.14"
 node = "24"
 # The desktop build (Tauri) needs cargo on PATH; mise drives it through rustup.
 rust = "stable"

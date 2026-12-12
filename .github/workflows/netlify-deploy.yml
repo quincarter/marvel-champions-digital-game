@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uvx yamllint@1.38.0 --strict --format github .
 
   # Its own check, so a malformed changelog fragment (an unescaped quote in a single-quoted body, an unknown kind,

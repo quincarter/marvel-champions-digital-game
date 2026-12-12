@@ -286,8 +286,6 @@ export class McVariableList {
         this.#rows.delete(index);
       }
     }
-    let top = 0;
-    for (let i = 0; i < window.start; i++) top += this.#heights[i]!;
     for (const index of wanted) {
       if (this.#rows.has(index)) continue;
       let rowTop = 0;

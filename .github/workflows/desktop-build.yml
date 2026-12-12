@@ -220,7 +220,7 @@ jobs:
 
       # Runs `pnpm build` (tauri.conf.json's beforeBuildCommand: the Vite build,
       # which copies the pool's card scans into dist/) and then bundles.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Discord Rich Presence's public application id, compiled in (src-tauri/src/discord_presence.rs); empty keeps the default.

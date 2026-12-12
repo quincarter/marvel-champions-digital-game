@@ -175,6 +175,10 @@ const game = new Phaser.Game({
     // columns, so menu and settings text came out soft (#453). Scaled or rotated objects are left as they were.
     // `?roundpixels=off` draws as before, to compare.
     roundPixels: new URLSearchParams(window.location.search).get("roundpixels") !== "off",
+    // Phaser 4.3 draws rounded boxes, circles and outlines with a shader of their own, which splits the batches the card
+    // pictures and text share: 30 to 40% more draw calls on the table. With the GPU as the limit the table ran slower
+    // than on 4.2.1; drawn as triangles it runs faster (`docs/bench/README.md`, "Phaser 4.2.1 and 4.3").
+    sdfShapes: false,
     ...(rendererOptions.preserveDrawingBuffer ? { preserveDrawingBuffer: true } : {}),
     ...(rendererOptions.antialiasGL === false ? { antialiasGL: false } : {}),
     ...(rendererOptions.powerPreference ? { powerPreference: rendererOptions.powerPreference } : {}),

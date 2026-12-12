@@ -35,7 +35,7 @@
  *    dealEncounterCards, ...), which would otherwise re-open a walkthrough the
  *    player already skipped (see "Skip", below).
  *  - The `isActive` guard is load-bearing and must not be dropped. `launch` is
- *    NOT a no-op on an already-running scene in Phaser 4.2.1: it queues
+ *    NOT a no-op on an already-running scene in Phaser 4.3: it queues
  *    `SceneManager.start`, which for a scene in RUNNING..SLEEPING calls
  *    `sys.shutdown()` and then `sys.start()` — a full restart that would throw
  *    away this scene's accumulated beats and reveal cursor mid-phase. `run()`
