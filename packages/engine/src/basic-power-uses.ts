@@ -17,6 +17,7 @@ import {
   consequentialDamageEvent,
   defaultHandDiscardPicks,
   dividedBasicPowerValue,
+  evenSplitOf,
   isPriceFault,
   planCost,
   resourceVars,
@@ -92,6 +93,7 @@ export function basicPowerStatOf(
       : expectedConsequentialDamage(
           state,
           deps,
+          playerId,
           characterInstanceId,
           power,
           atk ? "attack" : "thwart",
@@ -116,12 +118,14 @@ export function basicPowerStatOf(
 function expectedConsequentialDamage(
   state: GameState,
   deps: EngineDeps,
+  playerId: PlayerId,
   characterId: InstanceId,
   power: BasicPowerKind,
   column: BasicPowerKind,
   targetId: InstanceId,
 ): number {
-  const amount = consequentialAmount(createCtx(state, deps), characterId, power, column) ?? 0;
+  const ctx = createCtx(state, deps);
+  const amount = consequentialAmount(ctx, characterId, power, column) ?? 0;
   if (amount <= 0 || cannotTakeDamage(state, deps, characterId, [characterId])) return 0;
   const damage: ConsequentialDamage = {
     from: power,
@@ -134,11 +138,15 @@ function expectedConsequentialDamage(
   const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
   const capped = Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
   // A tough status card stops it, unless retaliate takes that card first: consequential damage comes last (RRG 1.8
-  // "Consequential Damage", p. 13).
-  const toughLeft =
-    (getInstance(state, characterId)?.statuses.tough ?? 0) -
-    (power === "attack" && expectedRetaliate(state, deps, characterId, targetId) > 0 ? 1 : 0);
-  return toughLeft > 0 ? 0 : capped;
+  // "Consequential Damage", p. 13). A mandatory even split (Bombshell, `ironheart` 29033) attacks the other enemies too.
+  const tough = getInstance(state, characterId)?.statuses.tough ?? 0;
+  if (tough <= 0) return capped;
+  const split = power === "attack" ? evenSplitOf(ctx, playerId, characterId, targetId) : [];
+  const attacked = split.length > 0 ? split.map((share) => share.targetInstanceId) : [targetId];
+  const retaliates = attacked.filter(
+    (id) => power === "attack" && expectedRetaliate(state, deps, characterId, id) > 0,
+  ).length;
+  return tough > retaliates ? 0 : capped;
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;

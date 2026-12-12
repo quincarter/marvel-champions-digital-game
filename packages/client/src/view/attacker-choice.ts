@@ -69,6 +69,23 @@ export function powerEntries(actions: LegalActions | null | undefined, power: Po
   return readyEntries(actions.legal).filter((entry) => entry.action.kind === KIND[power]);
 }
 
+/**
+ * For each of `entries`, whether a status card will replace the power (`PowerSource.cancelledBy`). The action bar asks on
+ * every redraw, and `powerSources` reads the engine once per character and target, so it is for an open picker only.
+ */
+export function powerCancelled(
+  state: GameState,
+  entries: readonly LegalAction[],
+  power: PowerKind,
+  deps: EngineDeps,
+): readonly boolean[] {
+  return entries.flatMap(({ action }) =>
+    "instanceId" in action
+      ? [statusActive(state, action.instanceId, power === "attack" ? "stunned" : "confused", deps)]
+      : [],
+  );
+}
+
 export function powerSources(
   state: GameState,
   entries: readonly LegalAction[],

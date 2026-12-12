@@ -233,6 +233,26 @@ const SCOPING = stubAbility(
     effects: [],
   }),
 );
+/** "Divide damage from this ally's attack among each enemy as evenly as possible" (Bombshell, `ironheart` 29033). */
+const BURSTING = stubAbility(
+  "bursting.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      rules: [{ kind: "divideBasicPower", power: "attack", target: { self: true }, evenly: true }],
+    },
+    effects: [],
+  }),
+);
+const BURSTER = stubAlly({
+  id: "burster",
+  cost: 0,
+  atk: 3,
+  thw: 1,
+  hp: 6,
+  consequentialAttack: 2,
+  abilities: [BURSTING.ref],
+});
 const SCOPE = stubSupport({ id: "scope", cost: 0, abilities: [SCOPING.ref] });
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
@@ -259,6 +279,7 @@ const deps: EngineDeps = depsOf(
   EASING,
   GUARDING,
   SCOPING,
+  BURSTING,
 );
 
 interface Setup {
@@ -308,6 +329,7 @@ function setup(): Setup {
       STINGER,
       ARCHER,
       SCOPE,
+      BURSTER,
     ],
     deps,
     deck: [
@@ -325,6 +347,7 @@ function setup(): Setup {
       GUARDER.id,
       ARCHER.id,
       SCOPE.id,
+      BURSTER.id,
     ],
     encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, STINGER.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 25)],
   });
@@ -912,6 +935,31 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     expect(basicPowerStatOf(state, deps, P2, attack).consequential).toBe(damage);
     const after = run(state, { player: P2, power: `attack:${ally.id}`, target: minion.id }, use(s.phone, CALL)).state;
     expect(mustInstance(after, ally.id)).toMatchObject({ damage });
+  });
+
+  it.each([
+    ["the one that retaliates", STINGER.id],
+    ["the one that does not", THUG.id],
+  ])("a tough ally that must attack every enemy loses the card to retaliate, aimed at %s", (_what, aimed) => {
+    const s = setup();
+    const ally = playerCardIntoPlay(s.state, BURSTER.id);
+    const stinger = minionEngagedWith(ally.state, STINGER.id, P1);
+    const thug = minionEngagedWith(stinger.state, THUG.id, P1);
+    const statuses = { ...mustInstance(thug.state, ally.id).statuses, tough: 1 };
+    const state = patch(thug.state, ally.id, { statuses });
+    const target = aimed === THUG.id ? thug.id : stinger.id;
+    const attack = { characterInstanceId: ally.id, power: "attack", targetInstanceId: target, useAtk: false } as const;
+    expect(basicPowerStatOf(state, deps, P1, attack).consequential).toBe(2);
+    const command = {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: ally.id,
+      targetInstanceId: target,
+    } as const;
+    const result = applyCommand(state, command, deps);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(mustInstance(result.state, thug.id).damage).toBe(1);
+    expect(mustInstance(result.state, ally.id).damage).toBe(2);
   });
 
   // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).

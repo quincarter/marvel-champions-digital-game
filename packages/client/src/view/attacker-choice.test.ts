@@ -17,7 +17,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
-import { powerStatSuffix, powerEntries, powerSources } from "./attacker-choice.js";
+import { powerStatSuffix, powerCancelled, powerEntries, powerSources } from "./attacker-choice.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -82,6 +82,8 @@ describe("powerSources", () => {
     const hero = state.players[0]!.identity.instanceId;
     expect(sources.map((source) => source.instanceId)).toEqual([hero, ally]);
     expect(sources[0]!.cancelledBy).toBe("stunned");
+    // The action bar's own light read says the same.
+    expect(powerCancelled(state, powerEntries(actions, "attack"), "attack", CORE_DEPS)).toEqual([true, false]);
     expect(sources[0]!.note).toMatch(/Stunned/);
     expect(sources[1]!.cancelledBy).toBeNull();
     expect(sources[1]!.stat).toMatch(/^ATK \d/);

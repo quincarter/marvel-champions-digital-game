@@ -9811,17 +9811,30 @@ function withEvenSplit(
 ): Command & { type: "basicAttack" } {
   const { attackerInstanceId: attacker, targetInstanceId: declared } = command;
   if (command.divide || by.instructed === true) return command;
-  if (!evenlyDividesBasicPower(ctx.state, ctx.deps, attacker, "attack")) return command;
-  const enemies = evenSplitTargets(ctx, command.playerId, attacker);
-  if (enemies.length < 2 || !enemies.includes(declared)) return command;
+  const divide = evenSplitOf(ctx, command.playerId, attacker, declared);
+  return divide.length === 0 ? command : { ...command, divide };
+}
+
+/**
+ * The shares of `attacker`'s basic attack on `declared` when it must divide evenly (`withEvenSplit`), in order; empty
+ * when it need not, or has fewer than two enemies to divide among.
+ */
+export function evenSplitOf(
+  ctx: Ctx,
+  playerId: PlayerId,
+  attacker: InstanceId,
+  declared: InstanceId,
+): readonly BasicPowerShare[] {
+  if (!evenlyDividesBasicPower(ctx.state, ctx.deps, attacker, "attack")) return [];
+  const enemies = evenSplitTargets(ctx, playerId, attacker);
+  if (enemies.length < 2 || !enemies.includes(declared)) return [];
   const ordered = [declared, ...enemies.filter((id) => id !== declared)];
-  const value = dividedBasicPowerValue(ctx.state, ctx.deps, command.playerId, attacker, "attack", "atk", ordered);
+  const value = dividedBasicPowerValue(ctx.state, ctx.deps, playerId, attacker, "attack", "atk", ordered);
   const base = Math.floor(value / ordered.length);
   const extra = value % ordered.length;
-  const divide = ordered
+  return ordered
     .map((targetInstanceId, index) => ({ targetInstanceId, amount: base + (index < extra ? 1 : 0) }))
     .filter((share) => share.amount > 0);
-  return divide.length === 0 ? command : { ...command, divide };
 }
 
 /** The enemies a mandatory even split (`divideBasicPower.evenly`) spreads over: each one the attacker may attack. */

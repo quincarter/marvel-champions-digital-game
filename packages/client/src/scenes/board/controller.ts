@@ -25,6 +25,7 @@ import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js
 import { pagedOffset } from "../../view/pick-assign.js";
 import {
   powerStatSuffix,
+  powerCancelled,
   powerEntries,
   powerSources,
   type PowerKind,
@@ -1054,6 +1055,13 @@ export class BoardController {
     const { game, legal } = appSession().store.state;
     if (!game) return [];
     return powerSources(game, powerEntries(legal?.actions, power), power, gameDeps());
+  }
+
+  /** For each character that could make this basic power, whether a status card will replace it: cheap enough to draw. */
+  powerCancelledFor(power: PowerKind): readonly boolean[] {
+    const { game, legal } = appSession().store.state;
+    if (!game) return [];
+    return powerCancelled(game, powerEntries(legal?.actions, power), power, gameDeps());
   }
 
   /** Every legal `changeForm` destination right now, labeled. */
