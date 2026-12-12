@@ -210,8 +210,6 @@ export class RoomSession {
   /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
   #savedTokens: SeatTokens = {};
   #saving: Promise<unknown> = Promise.resolve();
-  /** The claim secret known to be saved on this device. */
-  #claimSaved: string | null = null;
   #seatKey: string | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
@@ -1978,12 +1976,26 @@ export class RoomSession {
       // Keeping that token is on purpose (a not-saved rejoin): the room matches the hash, so a token that is not the
       // seat's current one is refused there, and a kept stale token costs nothing.
       const held = lobby.seats.some((s) => s.id === seat && (s.holder === me || (s.holder && !here.has(s.holder))));
-      if (!held) {
+      if (held) continue;
+      if (lobby.seats.some((s) => s.id === seat && s.holder)) this.#leaveToken(seat);
+      else {
         delete this.#tokens[seat];
         dropped = true;
       }
     }
     if (dropped) void this.#saveTokens();
+  }
+
+  /**
+   * Forgets a token here but not in the store: whoever sits there now may be another tab of this browser, which opened the
+   * seat with that very token and reads it from the same record on its next reload.
+   */
+  #leaveToken(seat: string): void {
+    delete this.#tokens[seat];
+    this.#saving = this.#saving.then(() => {
+      const { [seat]: _left, ...rest } = this.#savedTokens;
+      this.#savedTokens = rest;
+    });
   }
 
   /**
@@ -2002,18 +2014,34 @@ export class RoomSession {
   }
 
   /**
-   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Null when
-   * this device could not save it: a claim sent then could leave the seat with a secret that nobody has after a reload.
+   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it, also after
+   * a reload or from another tab. Null when this device could not save it: a claim sent then could leave the seat with a
+   * secret that nobody has after a reload.
    */
   async #claimToken(): Promise<string | null> {
-    const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
     const { setTimer, clearTimer } = this.#timers;
     let timer: unknown;
-    const late = new Promise<boolean>((resolve) => (timer = setTimer(() => resolve(false), CLAIM_SAVE_MS)));
-    if (await Promise.race([this.#saveTokens(), late])) this.#claimSaved = token;
+    const late = new Promise<null>((resolve) => (timer = setTimer(() => resolve(null), CLAIM_SAVE_MS)));
+    const token = await Promise.race([this.#keptClaimToken(), late]);
     clearTimer(timer);
-    // (Saved for an earlier claim is saved: that one may have moved the seat, so this one must not say nothing was asked.)
-    return this.#claimSaved === token ? token : null;
+    return token;
+  }
+
+  async #keptClaimToken(): Promise<string | null> {
+    const roomId = this.#model.roomId;
+    if (!roomId) return null;
+    const read = this.#saving.then(async () => {
+      const kept = (await this.#deps.seatStore.load(roomId).catch(() => null))?.tokens[CLAIM_KEY];
+      if (kept === undefined) return null;
+      this.#tokens[CLAIM_KEY] = kept;
+      this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: kept };
+      return kept;
+    });
+    this.#saving = read;
+    const kept = await read;
+    if (kept !== null) return kept;
+    const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
+    return (await this.#saveTokens()) ? token : null;
   }
 
   async #loadSeatKey(key: Promise<string | null>): Promise<void> {

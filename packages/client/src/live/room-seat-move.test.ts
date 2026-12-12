@@ -70,6 +70,8 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
+const person = (id: string) => ({ id, role: "watcher", name: "Ann", build: BUILD });
+
 function setup(options: { seatMasterComing?: boolean; seatStore?: MemorySeatTokenStore } = {}) {
   FakeSocket.all = [];
   const states: RoomState[] = [];
@@ -700,6 +702,49 @@ describe("two tabs of one browser, which keep their seats in one place", () => {
     const again = await setup({ seatStore }).join({}, "ABC234", null);
     again.welcome();
     expect(again.sent[0]).toMatchObject({ kind: "hello", seatTokens: [token] });
+  });
+});
+
+describe("a tab that opened a seat with the secret another tab has too", () => {
+  it("still has it after a reload, though the other tab has let go", async () => {
+    const a = setup();
+    const { seatStore } = a;
+    const token = "o".repeat(43);
+    const first = await a.join({}, "ABC234", null);
+    first.welcome();
+    first.say({ kind: "seat-token", seat: "s1", token });
+    first.lobby("me");
+    await settle();
+    const second = await setup({ seatStore }).join({}, "ABC234", null);
+    second.welcome();
+    expect(second.sent[0]).toMatchObject({ seatTokens: [token] });
+    // The room gave the seat to the second tab, which is here.
+    first.say({ kind: "roster", participants: [person("me"), person("tab2")] });
+    first.lobby("tab2");
+    first.lobby("tab2");
+    // Something else to save must not take it out after all.
+    first.say({ kind: "seat-token", seat: "s9", token: "n".repeat(43) });
+    await settle();
+    expect((await seatStore.load("room00000002"))!.tokens).toMatchObject({ s1: token });
+    // The first tab itself does not ask for the seat again.
+    first.drop();
+    for (const timer of a.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const back = FakeSocket.all.at(-1)!;
+    back.welcome();
+    expect(back.sent[0]!["seatTokens"] ?? []).not.toContain(token);
+  });
+
+  it("claims with the secret another tab's claim left behind", async () => {
+    const t = setup();
+    const token = "k".repeat(43);
+    const socket = await t.join({}, "ABC234", null);
+    socket.welcome();
+    socket.lobby("phone");
+    await t.seatStore.save({ roomId: "room00000002", tokens: { "claim:": token }, savedAt: 1_000 });
+    t.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+    await settle();
+    expect(socket.of("seat-claim")).toMatchObject([{ token }]);
   });
 });
 
