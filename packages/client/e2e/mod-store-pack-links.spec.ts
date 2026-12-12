@@ -351,14 +351,17 @@ test("a long description on a page that fits: the page is the one scroller, from
     await answerModNotice(page);
     await settle(page);
     const detail = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-detail`);
-    await expect(detail).toHaveAttribute("flow", "", { timeout: 15_000 });
     const text = detail.locator("mc-pack-text");
+    await expect(text).toBeVisible({ timeout: 15_000 });
+    // Beside the pictures too, the description's box is as tall as its words: none run out under what follows it.
+    const spill = await text.evaluate((host) => {
+      const words = host.shadowRoot!.querySelector(".body")!.getBoundingClientRect();
+      return words.bottom - host.getBoundingClientRect().bottom;
+    });
+    expect(spill).toBeLessThanOrEqual(0);
     await text.hover({ position: { x: 40, y: 20 } });
     await page.mouse.wheel(0, 300);
     await waitFor(async () => ((await offsets(page)).page > 0 ? true : null), "the page scrolls", 5000);
-    // It stays one: nothing swaps back and forth.
-    await page.waitForTimeout(500);
-    await expect(detail).toHaveAttribute("flow", "");
     await page.screenshot({ path: info.outputPath("long-description.png") });
     expect(errors).toEqual([]);
   } finally {
