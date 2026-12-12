@@ -152,11 +152,15 @@ describe("the music volume (#243)", () => {
     expect(volumeAtTrack(999, track)).toBe(100);
   });
 
-  test("− and + step to the next mark of ten", () => {
+  test("− and + step to the next mark (every 5 to 50, then every 10)", () => {
     expect(steppedVolume(47, 1)).toBe(50);
-    expect(steppedVolume(47, -1)).toBe(40);
+    expect(steppedVolume(47, -1)).toBe(45);
     expect(steppedVolume(50, 1)).toBe(60);
-    expect(steppedVolume(50, -1)).toBe(40);
+    expect(steppedVolume(50, -1)).toBe(45);
+    expect(steppedVolume(0, 1)).toBe(5);
+    expect(steppedVolume(5, -1)).toBe(0);
+    expect(steppedVolume(95, 1)).toBe(100);
+    expect(steppedVolume(95, -1)).toBe(90);
     expect(steppedVolume(100, 1)).toBe(100);
     expect(steppedVolume(0, -1)).toBe(0);
   });

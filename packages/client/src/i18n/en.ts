@@ -2866,10 +2866,11 @@ export const en = {
   "settings.threatMeterStyle.outline": "Outlined",
   "settings.randomHeroFrom.title": "Random hero draws from",
   "settings.randomHeroFrom.detail":
-    "Which decks the Random button on Take your seats picks among: Any (every deck the list shows, as it always has), Precons (only preconstructed decks) or Your decks (your own, imported and community decks, no precons). The list's filters and search still apply.",
+    "Which decks the Random button on Take your seats picks among: Any (every deck the list shows, as it always has), Precons (only preconstructed decks), Not precons (your own, imported and community decks) or Built (only the decks on the Your decks list, built and imported, no community or precons). The list's filters and search still apply.",
   "settings.randomHeroFrom.any": "Any",
   "settings.randomHeroFrom.precon": "Precons",
-  "settings.randomHeroFrom.built": "Your decks",
+  "settings.randomHeroFrom.built": "Not precons",
+  "settings.randomHeroFrom.build": "Built",
   "settings.deckListOnOpen.title": "Deck list on open",
   "settings.deckListOnOpen.detail":
     "Which list the Decks screen opens on: all three together (as it always has), only the preconstructed decks (Precons), only your own (Yours, the Your decks chip), only the community decks (Comm., the Community chip), or whichever you had open last. The list chips switch it any time.",
@@ -3381,12 +3382,36 @@ export const en = {
   "sync.status.newerElsewhereText": "Another device has a newer version of the game",
   "sync.checkingText": "Checking your other devices…",
   "saveData.exported": "Exported.",
+  "saveData.noModList":
+    "Your saves are all included, but your list of mods couldn't be read, so importing won't offer to reinstall them. Try again to include the list.",
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
+  "saveData.importNotKept":
+    "the browser could not keep the file while the game reloads, maybe for lack of space. Nothing was replaced",
+  "saveData.importNoReload":
+    "the game has not reloaded itself, so nothing is replaced yet. Reload it now to finish, or try again later",
+  "saveData.importExpired":
+    "the file waited more than 10 minutes for the game to reload, and you may have played since. Nothing was replaced. Import it again",
+  "saveData.importInterrupted":
+    "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
+  "saveData.importUnfinished":
+    "The import did not finish, maybe for lack of space or because the game is open in another tab, so your saved data is incomplete. Close any other tab of the game and try again, or start the game as it is.",
+  "saveData.importUnfinished.start": "Start anyway",
+  "saveData.importOtherTabs":
+    "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.importOffline":
+    "the game reloads from its website to import, and the website can't be reached. Check your connection and try again. Nothing was replaced",
+  "saveData.importNoLocks":
+    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Try again, use a window that isn't private, or update the browser. Nothing was replaced",
+  "saveData.restoringElsewhere":
+    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
+  "saveData.restoreUnknown":
+    "A save data import did not finish, and this browser can't tell whether another tab is still running it. Close every other tab of the game, then reload. If this message stays, restart the browser.",
+  "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
   "saveData.replace.overwritten":
-    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone.",
+    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone. Any other open tab of the game will reload and lose unsaved deck edits.",
   "saveData.replace.syncOn":
     "Sync is on: your other devices keep their saves, and anything only there comes back here.",
   "saveData.replace.confirm": "Replace",
@@ -3405,6 +3430,26 @@ export const en = {
   "saveData.summary.campaigns_other": "{count} campaigns",
   "saveData.summary.unlocks": "unlocks and points",
   "saveData.summary.settings": "settings",
+  "saveData.summary.mods_one": "a list of {count} installed mod",
+  "saveData.summary.mods_other": "a list of {count} installed mods",
+  "saveData.mods.title": "Mods missing on this device",
+  "saveData.mods.body":
+    "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.offline":
+    "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
+  "saveData.mods.state.missing": "In the Mod Store",
+  "saveData.mods.state.unavailable": "Can't be reinstalled",
+  "saveData.mods.state.own": "Add it again yourself",
+  "saveData.mods.own":
+    "This save can't tell whether some of these mods came from the Mod Store, so they aren't reinstalled for you. Add your own file again, or install them from the Mod Store.",
+  "saveData.mods.state.installing": "Installing…",
+  "saveData.mods.state.installed": "Installed",
+  "saveData.mods.state.failed": "Couldn't install",
+  "saveData.mods.progress": "Installing {done} of {total}…",
+  "saveData.mods.reinstall": "Reinstall missing mods",
+  "saveData.mods.done": "Done",
+  "saveData.mods.retry": "Try again",
+  "saveData.mods.cached": "The Mod Store couldn't be reached, so this list goes by its last saved copy.",
   "saveData.summary.nothing": "nothing saved",
   "saveData.summary.exported": "{what}, exported {when}",
   "saveData.transfer.unsupported": "This browser can't send saves online. Use Export instead.",

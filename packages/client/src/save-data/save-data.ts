@@ -7,6 +7,10 @@
  * Callers validate with `parseSaveFile` first and reload the page after, since the storage classes and the
  * progression/guide caches hold what they read at startup.
  *
+ * The file also names the platform it was written on and the installed mods (issue #1424 §2). An import keeps this
+ * device's own values for what only means something on some platforms (`platform-settings.ts`), and reports the listed
+ * mods this device lacks so the page can offer to reinstall them (`mod-reinstall.ts`); it never installs or removes one.
+ *
  * The factory and storage are injectable so the tests run on `fake-indexeddb` and a plain map.
  */
 import { isOnlineCopy } from "../campaign/campaign-stamp.js";
@@ -19,10 +23,17 @@ import {
   type CampaignRecord,
 } from "../engine/campaign-storage.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
+import { detectPlatform } from "../platform/platform.js";
+import { currentPlayPlatform, type PlayPlatform } from "../platform/play-platform.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
+import { isDeviceLocalKey, mergeSettingsForPlatform } from "./platform-settings.js";
 import { SAVE_FILE_FORMAT, SAVE_FILE_VERSION, type SavedDatabase, type SaveFile } from "./save-file.js";
+import { readSavedPacks } from "./saved-packs.js";
+
+/** `settings-store.ts`'s `SETTINGS_KEY`, named here so the save-data code does not load the settings code. */
+const SETTINGS_KEY = "mc-settings";
 
 /** The slice of `Storage` this needs; `localStorage` satisfies it. */
 export type KeyValueStorage = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
@@ -32,6 +43,11 @@ export interface SaveDataDeps {
   /** `null` where `localStorage` is missing or throws (private mode, some webviews): only the databases travel. */
   readonly localStorage: KeyValueStorage | null;
   readonly now?: () => number;
+  /**
+   * This device's platform: an export records it, an import keeps this device's values for what another platform's
+   * file has no say in. Absent or null when unknown.
+   */
+  readonly platform?: PlayPlatform | null;
 }
 
 function browserLocalStorage(): KeyValueStorage | null {
@@ -43,7 +59,11 @@ function browserLocalStorage(): KeyValueStorage | null {
 }
 
 export function browserSaveDataDeps(): SaveDataDeps {
-  return { indexedDB: globalThis.indexedDB, localStorage: browserLocalStorage() };
+  return {
+    indexedDB: globalThis.indexedDB,
+    localStorage: browserLocalStorage(),
+    platform: currentPlayPlatform(detectPlatform()),
+  };
 }
 
 export function settle<T>(request: IDBRequest<T>): Promise<T> {
@@ -200,6 +220,8 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
       if (value !== null) localStorage[key] = value;
     }
   }
+  // Left out where it could not be read: the file says nothing of mods, and the player is told (`exportStatusOf`).
+  const packs = await readSavedPacks(deps.indexedDB);
   return {
     format: SAVE_FILE_FORMAT,
     version: SAVE_FILE_VERSION,
@@ -207,6 +229,8 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
     appVersion: CLIENT_VERSION,
     databases,
     localStorage,
+    platform: deps.platform ?? null,
+    ...(packs ? { packs } : {}),
   };
 }
 
@@ -216,6 +240,11 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
  * Device sync's memory of what it last saw is forgotten first: otherwise everything the file lacks would look deleted
  * here and sync would delete it on every linked device. With it gone the next run is a first join, where absence is
  * not a delete and games that differ are asked about.
+ *
+ * `localStorage` is replaced except for what is this device's own: from a file another platform wrote (or one that
+ * does not say), the device-local entries stay as they are and the `mc-settings` fields only some platforms read keep
+ * this device's values (`platform-settings.ts`). Installed mods are never touched: the result lists the file's that
+ * this device lacks.
  */
 export async function importSaveData(
   file: SaveFile,
@@ -229,8 +258,23 @@ export async function importSaveData(
     total.copiesSkipped += done.copiesSkipped;
   }
   const storage = deps.localStorage;
-  if (!storage) return total;
-  for (const key of savedKeys(storage)) storage.removeItem(key);
-  for (const [key, value] of Object.entries(file.localStorage)) storage.setItem(key, value);
+  if (storage) {
+    const here = deps.platform ?? null;
+    const from = file.platform ?? null;
+    const samePlatform = from !== null && from === here;
+    const keepsOwn = (key: string): boolean => !samePlatform && isDeviceLocalKey(key);
+    const deviceSettings = storage.getItem(SETTINGS_KEY);
+    // This device's settings stay where they are until the merged ones take their place: a write that fails (a full
+    // storage) is followed by another try, which merges this device's own rows again.
+    for (const key of savedKeys(storage)) if (key !== SETTINGS_KEY && !keepsOwn(key)) storage.removeItem(key);
+    for (const [key, value] of Object.entries(file.localStorage)) {
+      if (keepsOwn(key)) continue;
+      if (key !== SETTINGS_KEY) storage.setItem(key, value);
+    }
+    // The settings record goes last, also when the file has none: this device's own rows are kept either way.
+    const settings = mergeSettingsForPlatform(file.localStorage[SETTINGS_KEY] ?? null, deviceSettings, from, here);
+    if (settings !== null) storage.setItem(SETTINGS_KEY, settings);
+    else storage.removeItem(SETTINGS_KEY);
+  }
   return total;
 }

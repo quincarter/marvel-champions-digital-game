@@ -24,6 +24,7 @@ const GAP = 8;
  * @attr pressable - With `disabled`: a tap still raises `mc-press`.
  * @attr display - A Bangers label.
  * @attr plain - A label in its own case.
+ * @attr wrap - As `mc-button`: a long word wraps onto a second line, shrinking a step before a third.
  * @attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
  * @attr row - As `mc-button`: a row with `subtitle`, `subtitle-label` and a `chevron` (the glyph then hangs at its left).
  * @prop glyph - `HintGlyph`, or null for none.
@@ -41,6 +42,7 @@ export class McHintButton extends LitElement {
     display: { type: Boolean, reflect: true },
     plain: { type: Boolean, reflect: true },
     hug: { type: Boolean, reflect: true },
+    wrap: { type: Boolean, reflect: true },
     reason: { type: String },
     row: { type: Boolean, reflect: true },
     subtitle: { type: String },
@@ -57,6 +59,7 @@ export class McHintButton extends LitElement {
   declare display: boolean;
   declare plain: boolean;
   declare hug: boolean;
+  declare wrap: boolean;
   declare reason: string;
   declare row: boolean;
   declare subtitle: string;
@@ -74,6 +77,7 @@ export class McHintButton extends LitElement {
     this.display = false;
     this.plain = false;
     this.hug = false;
+    this.wrap = false;
     this.reason = "";
     this.row = false;
     this.subtitle = "";
@@ -115,6 +119,7 @@ export class McHintButton extends LitElement {
         ?display=${this.display}
         ?plain=${this.plain}
         ?hug=${this.hug}
+        ?wrap=${this.wrap}
         .reason=${this.reason}
         ?row=${this.row}
         .subtitle=${this.subtitle}

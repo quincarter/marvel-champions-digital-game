@@ -12,6 +12,7 @@ import { loadCatalog } from "../../packs/catalog.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
+import { brokenPackIdsOf, runInstallPlan } from "../../packs/install-plan-run.js";
 import { packFetchFor } from "../../packs/pack-fetch.js";
 import { ZipPrefetch, type PrefetchItem } from "../../packs/zip-prefetch.js";
 import {
@@ -205,14 +206,7 @@ export class ModStoreController {
   }
 
   context(): ModStoreContext {
-    // Packs that did not load for their own sake (damaged, failed validation, a clash). One waiting on a pack it needs
-    // ("Needs ... to be installed and working", `packs/active-packs.ts`) or on a newer game is not: fetching its missing
-    // needs, or updating the game, is what helps, and its installed copy is kept.
-    const broken = new Set(
-      activePackStatuses()
-        .filter((one) => !one.loaded && !(one.reason ?? "").startsWith("Needs "))
-        .map((one) => one.id),
-    );
+    const broken = brokenPackIdsOf(activePackStatuses());
     for (const id of this.#unverified) broken.add(id);
     return {
       appVersion: CLIENT_VERSION,
@@ -520,26 +514,22 @@ export class ModStoreController {
     const failedIds = new Set<string>();
     const failures: SetFailure[] = [];
     const installedNames: string[] = [];
-    for (const [at, item] of items.entries()) {
+    const nameOf = (id: string): string => plan.items.find((one) => one.id === id)?.name ?? id;
+    const turns = runInstallPlan(items, (item, at) => {
       const step = items.length > 1 ? { name: item.name, at: at + 1, of: items.length } : undefined;
-      const missing = item.needs.find((id) => failedIds.has(id));
-      // A pack only nested boxes bring is skipped when every box that brings it failed.
-      const lostWith = item.carriers?.every((path) => path.some((id) => failedIds.has(id)))
-        ? item.carriers[0]?.find((id) => failedIds.has(id))
-        : undefined;
-      let why: string | null = null;
-      if (lostWith !== undefined) {
-        why = `came with ${plan.items.find((one) => one.id === lostWith)?.name ?? lostWith}`;
-      } else if (missing === undefined) {
-        const ok = await this.#installTile(item, rootId, step, item);
-        if (ok) {
-          installedNames.push(item.name);
-          continue;
-        }
-        why = this.install?.error ?? null;
-      } else {
-        why = `needs ${plan.items.find((one) => one.id === missing)?.name ?? missing}`;
+      return this.#installTile(item, rootId, step, item);
+    });
+    for await (const turn of turns) {
+      const { item } = turn;
+      if (turn.installed) {
+        installedNames.push(item.name);
+        continue;
       }
+      const needs = turn.tried ? undefined : turn.needs;
+      let why: string | null;
+      if (turn.tried) why = this.install?.error ?? null;
+      else if (turn.cameWith !== undefined) why = `came with ${nameOf(turn.cameWith)}`;
+      else why = `needs ${nameOf(turn.needs!)}`;
       failedIds.add(item.id);
       if (item.role !== "included") {
         const text =
@@ -549,7 +539,7 @@ export class ModStoreController {
         return fail(withEarlierInstalls(text, installedNames));
       }
       // The page's full error sentence is too long for the list; the pack's own page shows it on a retry.
-      failures.push({ name: item.name, why: missing === undefined ? "could not be installed" : why! });
+      failures.push({ name: item.name, why: needs === undefined ? "could not be installed" : why! });
     }
 
     // Stored is not enough: every pack of the set, installed before or now, must also load (the loader skips a pack

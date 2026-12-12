@@ -104,6 +104,19 @@ import {
 import { applyScreenSettings, readRefreshInfo } from "./platform/screen-settings.js";
 import { PowerSavingNoticeScene } from "./scenes/power-saving-notice.js";
 import { AchievementToastScene } from "./scenes/achievement-toast.js";
+import { sessionGate } from "./save-data/session-gate.js";
+import { startSession } from "./save-data/session-start.js";
+import { WorkerEngineHost } from "./engine/worker-host.js";
+
+// Before any store, setting or worker is opened: save data is never replaced under a running session, so a restore this
+// page was reloaded for runs here, and this page waits here while another tab has one (`save-data/session-start.ts`). At
+// once otherwise.
+await startSession();
+// The moves still on their way to the saved game, before this page reloads for an import.
+sessionGate.beforeLeaving(async () => {
+  const { host } = appSession();
+  if (host instanceof WorkerEngineHost) await host.flushed();
+});
 
 // The one `Settings` instance for the whole app (`appSession().settings`), not a
 // second copy: `scenes/settings.ts` mutates that same object, and every text

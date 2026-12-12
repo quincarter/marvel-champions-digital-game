@@ -3,8 +3,14 @@
  * import such a file back. Launched over Settings (`scenes/settings.ts`); Back or Escape stops only this overlay.
  *
  * Importing replaces what's on the device, so a good file first lands on a confirm step inside this overlay
- * (wording from `view/save-data-model.ts`); only "Replace" writes anything, then reloads so every store re-reads
- * what it was just given. The I/O lives in `save-data/`; this scene only hands the page its model and calls it.
+ * (wording from `view/save-data-model.ts`). "Replace" puts the file away and reloads (`save-data/restore-request.ts`), and
+ * the new page replaces everything before it opens a store. The I/O lives in `save-data/`; this scene only hands the page
+ * its model and calls it.
+ *
+ * An import that failed, or whose file lists mods this device lacks (issue #1424 §2), leaves that for the app that starts
+ * after it (`save-data/pending-mods.ts`): Title opens this overlay again, with the reason, or on the missing-mods step
+ * (`save-data/missing-mods.ts`), with Reinstall missing mods (the Mod Store's own install, from its catalog) and Done,
+ * which closes it.
  *
  * Send to / Receive from another device (issue #276) move the same file through the sync Worker with a short code:
  * Send shows the code, a QR code of the receive link and a countdown; Receive takes a typed code (or one filled in
@@ -36,15 +42,24 @@ import { t } from "../i18n/translate.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
-import { exportSaveData, importSaveData } from "../save-data/save-data.js";
+import { exportSaveData } from "../save-data/save-data.js";
+import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
+import { canReloadPage, requestRestore, RestoreRefused } from "../save-data/restore-request.js";
+import { openGamePages } from "../save-data/open-tabs.js";
+import { NoTabLocks, OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
+import { clearStagedMark, dropStagedFile, setStagedMark, stageFile } from "../save-data/staged-restore.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import {
   badFileStatusOf,
   exportStatusOf,
+  modListStatusOf,
   importFailedStatusOf,
+  allModsBack,
+  modsToInstall,
   NO_STATUS,
+  restoreFailedStatusOf,
   type SaveDataStatus,
   type SaveDataStep,
 } from "../view/save-data-model.js";
@@ -63,11 +78,12 @@ import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { finishedIdsOf, readConsent, turnOffGlobalStats, turnOnGlobalStats } from "../global-stats/global-consent.js";
 import { globalRowFailed } from "../view/global-stats-ui.js";
 import { appSession } from "../session.js";
-import { openExternal } from "../platform/platform.js";
+import { isNativeShell, openExternal } from "../platform/platform.js";
 import { PRIVACY_URL } from "../site/site-urls.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 import { FocusRoute } from "./focus-route.js";
+import { missingModsStepOf, reinstallMissing } from "./save-data/missing-mods.js";
 import { composeStep, statusInputOf } from "./save-data/save-data-compose.js";
 import { SCENES } from "./keys.js";
 
@@ -78,6 +94,8 @@ export interface SaveDataSceneData {
   readonly syncLink?: SyncLinkAddress;
   /** Opened from a Settings search result: the action row to put the ring on. */
   readonly row?: string;
+  /** Opened by Title only to offer the mods an import left: with none missing after all, it closes again. */
+  readonly offerMods?: boolean;
 }
 
 export class SaveDataOverlay extends Phaser.Scene {
@@ -86,7 +104,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   #mounted: MountedElement<HTMLElementTagNameMap["mc-save-data-page"]> | null = null;
   #glyphs!: ControlGlyphs;
   #motion = new OverlayMotion();
-  #anchor: Phaser.GameObjects.Graphics | null = null;
+  #anchor!: Phaser.GameObjects.Graphics;
   #step: SaveDataStep = { kind: "menu" };
   #status: SaveDataStatus = NO_STATUS;
   /** One more each time `#set` sets a status (the page scrolls a new one into view). */
@@ -95,6 +113,10 @@ export class SaveDataOverlay extends Phaser.Scene {
   #ticker: Phaser.Time.TimerEvent | null = null;
   /** The stop Start presses on the step now showing, or null (the menu and the replace confirm have none). */
   #primary: (() => void) | null = null;
+  /** The missing-mods step is being made: nothing is written, so Back leaves. */
+  #offering = false;
+  /** One more each time the overlay opens: a step made for an earlier opening is not shown on this one. */
+  #visit = 0;
   /** The caret is in the code field: the route stands aside. */
   #typing = false;
   /** The code field takes the caret when the Receive step is drawn next (a keyboard or mouse player types at once). */
@@ -111,10 +133,15 @@ export class SaveDataOverlay extends Phaser.Scene {
     // Phaser hands a later launch with no data this same object again: take the code once.
     this.sys.settings.data = {};
     this.#motion = new OverlayMotion();
+    // What an import left for the app after it, shown once; a link's own step goes first and leaves it for the next visit.
+    const mods = data.receive || data.syncLink ? null : pendingMods();
     this.#step = data.receive
       ? { kind: "receive", phase: "typing", input: codeTextOf(data.receive) }
-      : { kind: "menu" };
-    this.#status = NO_STATUS;
+      : { kind: mods === null ? "menu" : "busy" };
+    this.#offering = mods !== null;
+    this.#visit += 1;
+    const failed = data.receive || data.syncLink ? null : takeRestoreFailure();
+    this.#status = failed ? restoreFailedStatusOf(failed) : NO_STATUS;
     this.#typing = false;
     this.#focusCode = false;
     const { width, height } = this.scale.gameSize;
@@ -175,8 +202,13 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.#focusCode = this.#step.kind === "receive" && !this.sys.game.device.input.touch && this.#step.input === "";
     this.#draw(() => {
       if (data.row !== undefined) this.#route?.focusKey(`row:${data.row}`);
+      // Said again now that the page is laid out: it scrolls to a new status, which sits under all the rows.
+      if (failed) this.#set(this.#step, this.#status);
     });
+    // Asked now, so that what answers is fetched and ready by the time an import needs it: without it there is none.
+    void openGamePages();
     if (data.syncLink) this.#openSync(data.syncLink);
+    if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
   }
 
   #heard(detail: SaveDataEventDetail): void {
@@ -184,7 +216,12 @@ export class SaveDataOverlay extends Phaser.Scene {
     switch (detail.type) {
       case "back":
         // Nothing is pressed while a file is being written, uploaded or fetched.
-        return this.#working ? undefined : this.#close();
+        return this.#held ? undefined : this.#close();
+      case "reinstall":
+        return void this.#reinstall();
+      case "done":
+        if (this.#step.kind === "mods" && !this.#working) this.#close();
+        return;
       case "action":
         if (this.#working) return;
         return this.#act(detail.id);
@@ -248,13 +285,14 @@ export class SaveDataOverlay extends Phaser.Scene {
   }
 
   #close(): void {
+    if (this.#step.kind === "mods") clearPendingMods();
     this.#motion.exit(this, () => this.scene.stop());
   }
 
   /** Escape: backs out of the confirm, Send or Receive first, then closes; ignored while something is in flight. */
   #cancel(): void {
-    if (this.#working) return;
-    if (this.#step.kind === "menu") this.#close();
+    if (this.#held) return;
+    if (this.#step.kind === "menu" || this.#step.kind === "mods" || this.#offering) this.#close();
     else this.#set({ kind: "menu" }, NO_STATUS);
   }
 
@@ -263,9 +301,15 @@ export class SaveDataOverlay extends Phaser.Scene {
     const step = this.#step;
     return (
       step.kind === "busy" ||
+      (step.kind === "mods" && step.running) ||
       (step.kind === "send" && step.phase.kind === "uploading") ||
       (step.kind === "receive" && step.phase === "fetching")
     );
+  }
+
+  /** `#working`, and leaving would walk away from it: everything but the missing-mods step still being made. */
+  get #held(): boolean {
+    return this.#working && !this.#offering;
   }
 
   #set(step: SaveDataStep, status: SaveDataStatus): void {
@@ -279,12 +323,14 @@ export class SaveDataOverlay extends Phaser.Scene {
     if (this.#working) return;
     this.#set({ kind: "busy" }, NO_STATUS);
     let error: unknown;
+    let file: SaveFile | null = null;
     try {
-      await deliverSaveFile(await exportSaveData());
+      file = await exportSaveData();
+      await deliverSaveFile(file);
     } catch (caught) {
       error = caught ?? new Error("unknown error");
     }
-    if (this.sys.isActive()) this.#set({ kind: "menu" }, exportStatusOf(error));
+    if (this.sys.isActive()) this.#set({ kind: "menu" }, exportStatusOf(error, file));
   }
 
   async #import(): Promise<void> {
@@ -310,15 +356,18 @@ export class SaveDataOverlay extends Phaser.Scene {
     }
     this.#set({ kind: "send", phase: { kind: "uploading" } }, NO_STATUS);
     let sent: Awaited<ReturnType<typeof sendSaveFile>>;
+    let mods = NO_STATUS;
     try {
-      sent = await sendSaveFile(await exportSaveData());
+      const file = await exportSaveData();
+      mods = modListStatusOf(file);
+      sent = await sendSaveFile(file);
     } catch (error) {
       if (this.sys.isActive()) this.#set({ kind: "menu" }, sendFailedStatusOf(error));
       return;
     }
     if (!this.sys.isActive()) return;
     if (sent.ok) {
-      this.#set({ kind: "send", phase: { kind: "showing", code: sent.code, expiresAt: sent.expiresAt } }, NO_STATUS);
+      this.#set({ kind: "send", phase: { kind: "showing", code: sent.code, expiresAt: sent.expiresAt } }, mods);
     } else this.#set({ kind: "menu" }, transferFailureStatusOf(sent.failure));
   }
 
@@ -365,12 +414,65 @@ export class SaveDataOverlay extends Phaser.Scene {
   async #replace(file: SaveFile): Promise<void> {
     this.#set({ kind: "busy" }, NO_STATUS);
     try {
-      await importSaveData(file);
+      // Reloads and never comes back here: the new page does the rest, and Title opens this again with what came of it.
+      await requestRestore(file, {
+        canReload: () => canReloadPage(isNativeShell(), location.href),
+        askOthers: () => sessionGate.askOthers(),
+        stage: stageFile,
+        mark: setStagedMark,
+        unmark: clearStagedMark,
+        drop: dropStagedFile,
+        onLeaving: (leaving) => {
+          window.addEventListener("pagehide", leaving);
+          return () => window.removeEventListener("pagehide", leaving);
+        },
+        flush: () => sessionGate.flushed(),
+        reload: () => location.reload(),
+      });
     } catch (error) {
-      if (this.sys.isActive()) this.#set({ kind: "menu" }, importFailedStatusOf(error));
-      return;
+      if (!this.sys.isActive()) return;
+      const reason =
+        error instanceof OtherSessionsOpen
+          ? "other-tabs"
+          : error instanceof NoTabLocks
+            ? "no-locks"
+            : error instanceof RestoreRefused
+              ? error.reason
+              : null;
+      this.#set({ kind: "menu" }, reason ? restoreFailedStatusOf(reason) : importFailedStatusOf(error));
     }
-    location.reload();
+  }
+
+  /**
+   * The list an import left, as the missing-mods step. With nothing on it missing: the menu, or `only`
+   * here for it, closed again. The list is kept until the player leaves the step or every mod on it is back, those only
+   * the player can add included, so a reload before that offers what is still missing another time.
+   */
+  async #offerMods(left: unknown, only: boolean): Promise<void> {
+    const visit = this.#visit;
+    const step = await missingModsStepOf(left).catch(() => null);
+    if (visit !== this.#visit || !this.sys.isActive() || this.#motion.leaving) return;
+    this.#offering = false;
+    if (!step) clearPendingMods();
+    if (!step && only && this.#status === NO_STATUS) return this.#close();
+    // A failed import's reason, where an earlier one's list was still to be shown.
+    this.#set(step ?? { kind: "menu" }, this.#status);
+  }
+
+  /**
+   * Reinstall missing mods (or Try again for the ones that failed): their Mod Store plans, through the store's install,
+   * then a load of the active packs so a mod counts as installed only once it loads. Nothing is removed.
+   */
+  async #reinstall(): Promise<void> {
+    const step = this.#step;
+    if (step.kind !== "mods" || step.running || modsToInstall(step).length === 0) return;
+    this.#set({ ...step, running: true, progress: null }, NO_STATUS);
+    const next = await reinstallMissing(step, (done, total) => {
+      const now = this.#step;
+      if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
+    }).catch(() => step);
+    if (allModsBack(next)) clearPendingMods();
+    if (this.sys.isActive()) this.#set(next, NO_STATUS);
   }
 
   #clearTicker(): void {
@@ -423,7 +525,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       bar: {
         title: t("settings.saveData.title"),
         backLabel: phone ? "◂" : "◂ " + t("guide.back"),
-        backGlyph: this.#working ? null : hintGlyphOf(backGlyph),
+        backGlyph: this.#held ? null : hintGlyphOf(backGlyph),
       },
       step: input,
       status,
@@ -431,7 +533,10 @@ export class SaveDataOverlay extends Phaser.Scene {
     };
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
-    this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
+    // Not drawn anew as `enter` expects: from where it ends, or a draw mid-entrance would end it half way, unseen.
+    this.tweens.killTweensOf(this.#anchor);
+    this.#anchor.setAlpha(1).setY(0);
+    this.#motion.enter(this, { scrim: [], panels: [this.#anchor] });
     void this.#render.render(element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));

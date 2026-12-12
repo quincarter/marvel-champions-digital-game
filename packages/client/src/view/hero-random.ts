@@ -9,6 +9,7 @@
 import type { RandomHeroFrom } from "../settings.js";
 import type { DeckOption } from "./deck-list-model.js";
 import { isCommunityDeckId } from "./community-deck-id.js";
+import { deckListGroupOf } from "./deck-list-open.js";
 import { heroSourceMatches, type RosterFilter } from "./roster-filter.js";
 
 export type RandomSource = () => number;
@@ -74,12 +75,20 @@ export function randomHeroCandidatesOf(
   if (searchPending(filter, rankedFor)) return [];
   return takeableHeroesOf(deckOptions, blockedBy, filter, ranking, false)
     .filter(({ shown, option }) => shown && (option.deck.identityCardId as string) !== ownIdentityCardId)
-    .filter(({ option }) => from === "any" || (option.deck.source.kind === "precon") === (from === "precon"))
+    .filter(({ option }) => randomHeroFromAllows(from, option))
     .map(({ option }) => ({
       deckId: option.deck.id as string,
       identityCardId: option.deck.identityCardId as string,
       precon: option.deck.source.kind === "precon",
     }));
+}
+
+/** Does the Random hero setting let this deck in? "build" is the Decks screen's Your decks list, by the same rule that fills it. */
+function randomHeroFromAllows(from: RandomHeroFrom, option: DeckOption): boolean {
+  const precon = option.deck.source.kind === "precon";
+  if (from === "any") return true;
+  if (from === "build") return deckListGroupOf(precon, isCommunityDeckId(option.deck.id as string)) === "build";
+  return precon === (from === "precon");
 }
 
 export interface RandomHeroCandidate {

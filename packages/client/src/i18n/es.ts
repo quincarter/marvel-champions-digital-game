@@ -2917,10 +2917,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.threatMeterStyle.outline": "Contorneado",
   "settings.randomHeroFrom.title": "El héroe aleatorio sale de",
   "settings.randomHeroFrom.detail":
-    "Entre qué mazos elige el botón Aleatorio de Toma asiento: Cualquiera (todos los mazos de la lista, como siempre), Precons (solo mazos preconstruidos) o Tus mazos (tus mazos, los importados y los de la comunidad, sin precons). Los filtros y la búsqueda de la lista siguen aplicándose.",
+    "Entre qué mazos elige el botón Aleatorio de Toma asiento: Cualquiera (todos los mazos de la lista, como siempre), Precons (solo mazos preconstruidos), Sin precons (tus mazos, los importados y los de la comunidad) o Tus mazos (solo los de la lista Tus mazos, creados e importados, sin comunidad ni precons). Los filtros y la búsqueda de la lista siguen aplicándose.",
   "settings.randomHeroFrom.any": "Cualquiera",
   "settings.randomHeroFrom.precon": "Precons",
-  "settings.randomHeroFrom.built": "Tus mazos",
+  "settings.randomHeroFrom.built": "Sin precons",
+  "settings.randomHeroFrom.build": "Tus mazos",
   "settings.deckListOnOpen.title": "Lista de mazos al abrir",
   "settings.deckListOnOpen.detail":
     "Con qué lista se abre la pantalla Mazos: las tres juntas (como siempre), solo los mazos preconstruidos (Precons), solo los tuyos (Tuyos, el filtro Tus mazos), solo los de la comunidad (Com., el filtro Comunidad), o la que tuvieras abierta la última vez. Los filtros de la lista la cambian cuando quieras.",
@@ -3444,12 +3445,36 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.status.newerElsewhereText": "Otro dispositivo tiene una versión más nueva del juego",
   "sync.checkingText": "Comprobando tus otros dispositivos…",
   "saveData.exported": "Exportado.",
+  "saveData.noModList":
+    "Tus partidas están todas incluidas, pero no se pudo leer tu lista de mods, así que al importar no se ofrecerá reinstalarlos. Inténtalo de nuevo para incluir la lista.",
   "saveData.exportFailed": "No se pudo exportar: {detail}",
   "saveData.importFailed": "No se pudo importar: {detail}",
+  "saveData.importNotKept":
+    "el navegador no pudo conservar el archivo mientras se recarga el juego, quizá por falta de espacio. No se ha reemplazado nada",
+  "saveData.importNoReload":
+    "el juego no se ha recargado, así que aún no se ha reemplazado nada. Recárgalo ahora para terminar, o inténtalo más tarde",
+  "saveData.importExpired":
+    "el archivo esperó más de 10 minutos a que se recargara el juego, y puede que hayas jugado desde entonces. No se ha reemplazado nada. Impórtalo de nuevo",
+  "saveData.importInterrupted":
+    "no terminó, quizá por falta de espacio, así que tus datos guardados están incompletos. Importa el archivo de nuevo",
+  "saveData.importUnfinished":
+    "La importación no terminó, quizá por falta de espacio o porque el juego está abierto en otra pestaña, así que tus datos guardados están incompletos. Cierra las demás pestañas del juego y vuelve a intentarlo, o empieza el juego tal como está.",
+  "saveData.importUnfinished.start": "Empezar de todos modos",
+  "saveData.importOtherTabs":
+    "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.importOffline":
+    "el juego se recarga desde su web para importar y no se puede acceder a ella. Comprueba la conexión e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.importNoLocks":
+    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Inténtalo de nuevo, usa una ventana que no sea privada o actualiza el navegador. No se ha reemplazado nada",
+  "saveData.restoringElsewhere":
+    "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
+  "saveData.restoreUnknown":
+    "Una importación de datos guardados no terminó, y este navegador no puede saber si otra pestaña sigue con ella. Cierra las demás pestañas del juego y recarga. Si este mensaje no desaparece, reinicia el navegador.",
+  "saveData.restoringHere": "Restaurando tus datos guardados…",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",
   "saveData.replace.overwritten":
-    "Tus partidas guardadas, mazos, campañas, desbloqueos y opciones actuales se sobrescribirán. No se puede deshacer.",
+    "Tus partidas guardadas, mazos, campañas, desbloqueos y opciones actuales se sobrescribirán. No se puede deshacer. Cualquier otra pestaña abierta del juego se recargará y perderá los cambios de mazo sin guardar.",
   "saveData.replace.syncOn":
     "La sincronización está activada: tus otros dispositivos conservan sus datos, y lo que solo esté allí vuelve aquí.",
   "saveData.replace.confirm": "Reemplazar",
@@ -3469,6 +3494,26 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.summary.campaigns_other": "{count} campañas",
   "saveData.summary.unlocks": "desbloqueos y puntos",
   "saveData.summary.settings": "opciones",
+  "saveData.summary.mods_one": "una lista de {count} mod instalado",
+  "saveData.summary.mods_other": "una lista de {count} mods instalados",
+  "saveData.mods.title": "Faltan mods en este dispositivo",
+  "saveData.mods.body":
+    "Tus datos guardados ya están aquí. El archivo incluye mods que este dispositivo no tiene: vuelve a instalarlos desde la Tienda de mods o sigue sin ellos. No se ha quitado nada de lo instalado aquí.",
+  "saveData.mods.offline":
+    "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
+  "saveData.mods.state.missing": "En la Tienda de mods",
+  "saveData.mods.state.unavailable": "No se puede reinstalar",
+  "saveData.mods.state.own": "Vuelve a añadirlo tú",
+  "saveData.mods.own":
+    "Estos datos guardados no indican si algunos de estos mods venían de la Tienda de mods, así que no se reinstalan solos. Vuelve a añadir tu archivo o instálalos desde la Tienda de mods.",
+  "saveData.mods.state.installing": "Instalando…",
+  "saveData.mods.state.installed": "Instalado",
+  "saveData.mods.state.failed": "No se pudo instalar",
+  "saveData.mods.progress": "Instalando {done} de {total}…",
+  "saveData.mods.reinstall": "Reinstalar los mods que faltan",
+  "saveData.mods.done": "Hecho",
+  "saveData.mods.retry": "Reintentar",
+  "saveData.mods.cached": "No se pudo conectar con la Tienda de mods, así que esta lista usa su última copia guardada.",
   "saveData.summary.nothing": "nada guardado",
   "saveData.summary.exported": "{what}, exportado el {when}",
   "saveData.transfer.unsupported": "Este navegador no puede enviar datos en línea. Usa Exportar.",

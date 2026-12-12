@@ -51,6 +51,12 @@ describe("send and receive", () => {
 
     const got = await receiveSaveFile(sent.code, deps);
     expect(got).toEqual({ ok: true, file: expect.objectContaining({ exportedAt: file.exportedAt }) });
+    // The same file format as Export: the platform and the mod list come across too (issue #1424).
+    if (got.ok) {
+      expect(got.file.platform).toBe("windows");
+      expect(got.file.packs).toEqual(file.packs);
+      expect(got.file.localStorage).toEqual(file.localStorage);
+    }
     expect(await receiveSaveFile(sent.code, deps)).toEqual({ ok: false, failure: { kind: "not-found" } });
   });
 
