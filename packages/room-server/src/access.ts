@@ -2,27 +2,55 @@
  * Who may use the server: people who know its password (`room-access-protocol.ts`). There is no way to run without one:
  * it is `SERVER_PASSWORD`, or one the server makes at its first start and keeps in the data folder.
  *
- * A token is the password signed with a random key that never leaves the server, so nothing has to be stored per player
- * and a new password turns every token away. It can't be used to guess the password without the key.
+ * A token is the password signed with a random key that never leaves the server, so nothing has to be stored per player.
+ * It can't be used to guess the password without the key. Each password gets its own key, so a new password turns every
+ * token away for good: going back to an old password later does not let its old tokens in again.
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { MAX_SERVER_PASSWORD_LENGTH, MIN_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
 import { oneTimePassword } from "./admin/passwords.js";
 import { SignInLimiter } from "./admin/sign-in-limiter.js";
 
 interface Kept {
   readonly key: string;
+  /** A slow hash of the password `key` was made for, to see at the next start that it is another one. */
+  readonly keyFor: string;
   /** The password the server made; kept although `SERVER_PASSWORD` is set, for when it is taken out again. */
   readonly password: string;
 }
 
 const isKept = (value: unknown): value is Kept => {
-  const { key, password } = (value ?? {}) as Partial<Kept>;
-  return typeof key === "string" && key.length >= 43 && typeof password === "string" && password !== "";
+  const { key, keyFor, password } = (value ?? {}) as Partial<Kept>;
+  return (
+    typeof key === "string" &&
+    key.length >= 43 &&
+    typeof keyFor === "string" &&
+    typeof password === "string" &&
+    password !== ""
+  );
 };
 
-function keptIn(file: string): Kept {
+/** The same password typed on two keyboards can arrive as different code points; NFKC makes them one. */
+const plain = (password: string): string => password.trim().normalize("NFKC");
+
+const hashFor = (password: string, key: string): string => scryptSync(plain(password), key, 32).toString("base64url");
+
+/** A new key for the password in use; `made`: the password the server made. */
+function newKey(inUse: string, made: string): Kept {
+  const key = randomBytes(32).toString("base64url");
+  return { key, keyFor: hashFor(inUse, key), password: made };
+}
+
+/** Written beside the file and moved over it, so a power loss leaves the old one or the new one. */
+function keep(file: string, kept: Kept): Kept {
+  writeFileSync(`${file}.new`, JSON.stringify(kept), { mode: 0o600 });
+  renameSync(`${file}.new`, file);
+  return kept;
+}
+
+/** What `file` holds, with a key that belongs to the password in use: `chosen`, or the one the server made. */
+function keptIn(file: string, chosen: string | undefined): Kept {
   let text: string | null = null;
   try {
     text = readFileSync(file, "utf8");
@@ -37,11 +65,11 @@ function keptIn(file: string): Kept {
       // Cut short, by a power loss say.
     }
     if (!isKept(kept)) throw new Error(`${file} is damaged. Delete it to get a new password.`);
-    return kept;
+    const inUse = chosen || kept.password;
+    return kept.keyFor === hashFor(inUse, kept.key) ? kept : keep(file, newKey(inUse, kept.password));
   }
-  const made: Kept = { key: randomBytes(32).toString("base64url"), password: oneTimePassword() };
-  writeFileSync(file, JSON.stringify(made), { mode: 0o600, flag: "wx" });
-  return made;
+  const made = oneTimePassword();
+  return keep(file, newKey(chosen || made, made));
 }
 
 export interface ServerPassword {
@@ -62,7 +90,7 @@ export function serverPassword(file: string, own: string | undefined): ServerPas
       );
     }
   }
-  const kept = keptIn(file);
+  const kept = keptIn(file, chosen);
   return { password: chosen || kept.password, key: kept.key, made: !chosen };
 }
 
@@ -76,8 +104,7 @@ export class RoomAccess {
   readonly #limiter = new SignInLimiter();
 
   constructor({ password, key }: Pick<ServerPassword, "password" | "key">) {
-    // The same password typed on two keyboards can arrive as different code points; NFKC makes them one.
-    this.#sign = (text) => createHmac("sha256", key).update(text.trim().normalize("NFKC")).digest();
+    this.#sign = (text) => createHmac("sha256", key).update(plain(text)).digest();
     this.#token = this.#sign(password);
   }
 

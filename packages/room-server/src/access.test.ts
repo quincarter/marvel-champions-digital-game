@@ -29,10 +29,31 @@ describe("the server's password", () => {
   it("is the owner's own when set, and changing it turns away everyone who had the old one", () => {
     const made = serverPassword(file, undefined);
     const own = serverPassword(file, "friday night");
-    expect(own).toEqual({ password: "friday night", key: made.key, made: false });
+    expect(own).toMatchObject({ password: "friday night", made: false });
     expect(new RoomAccess(own).admits(tokenOf(own))).toBe(true);
     expect(new RoomAccess(own).admits(tokenOf(made))).toBe(false);
-    expect(serverPassword(file, undefined)).toEqual(made);
+    expect(serverPassword(file, undefined)).toMatchObject({ password: made.password, made: true });
+  });
+
+  it("keeps everyone in after a restart with the same password, however it is typed", () => {
+    const token = tokenOf(serverPassword(file, "caf\u00e9 night"));
+    for (const same of ["caf\u00e9 night", " cafe\u0301 night "])
+      expect(new RoomAccess(serverPassword(file, same)).admits(token)).toBe(true);
+  });
+
+  it.each([
+    ["one of the owner's own", "friday night"],
+    ["the one the server made", undefined],
+  ])("does not let old tokens in again when it goes back to %s", (_what, first) => {
+    const before = serverPassword(file, first);
+    const token = tokenOf(before);
+    const between = tokenOf(serverPassword(file, "saturday night"));
+    const back = serverPassword(file, first);
+    expect(back.password).toBe(before.password);
+    const access = new RoomAccess(back);
+    expect(access.admits(token)).toBe(false);
+    expect(access.admits(between)).toBe(false);
+    expect(access.admits(tokenOf(back))).toBe(true);
   });
 
   it("refuses a short one and a damaged file instead of starting without a password", () => {
