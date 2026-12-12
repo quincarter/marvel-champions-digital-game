@@ -1,17 +1,19 @@
 /**
  * "Reinstall missing mods" after an import (issue #1424 §2): which of the file's packs this device lacks the Mod Store's
  * catalog can bring back, and installing them the way the store's own Install does: each pack's plan
- * (`installPlanOf`: the packs it needs first, a box set's contents, each pinned to the catalog version read), the plans'
- * packs one after another through `installPack`, then one load of the active packs, so "installed" means it loads. Kept
- * apart from `saved-packs.ts` so export, import and device sync never load the install code.
+ * (`installPlanOf`: the packs it needs first, a box set's contents, each pinned to the catalog version read), the plans
+ * merged into one run (`runInstallPlan`, the store's) through `installPack`, then one load of the active packs, so
+ * "installed" means it loads. Kept apart from `saved-packs.ts` so export, import and device sync never load the install
+ * code.
  */
 import type { PackIndex, PackIndexEntry } from "@mc/content";
 import type { ActivePackStatus } from "../packs/active-packs.js";
 import { installPack, type InstallDeps } from "../packs/install-pack.js";
+import { runInstallPlan } from "../packs/install-plan-run.js";
 import { packFetchFor } from "../packs/pack-fetch.js";
 import { detectPlatform } from "../platform/platform.js";
 import type { InstalledPack, PackStorage } from "../packs/pack-store.js";
-import { installPlanOf, type InstallPlanItem } from "../view/mod-store-box-set.js";
+import { installPlanOf, mergedPlanItemsOf, type InstallPlanItem } from "../view/mod-store-box-set.js";
 import { installedIncludesOf, installedRequiresOf } from "../view/mod-store-model.js";
 import type { SavedPack } from "./saved-packs.js";
 
@@ -29,17 +31,6 @@ export interface ReinstallPlan {
    * (a pack the player added, whatever the catalog has under its id), or needing one of those: listed, never installed.
    */
   readonly unavailable: readonly SavedPack[];
-}
-
-/**
- * The installed packs that do not load for their own sake (damaged, failed validation, a clash): a plan fetches them
- * again. One only waiting on a pack it needs ("Needs ..." in `packs/active-packs.ts`) is not: fetching that pack is what
- * helps, and its installed copy is kept. The Mod Store's own rule (`ModStoreController.context`).
- */
-export function brokenPackIdsOf(statuses: readonly ActivePackStatus[]): ReadonlySet<string> {
-  return new Set(
-    statuses.filter((one) => !one.loaded && !(one.reason ?? "").startsWith("Needs ")).map((one) => one.id),
-  );
 }
 
 /**
@@ -161,10 +152,10 @@ export interface ReinstallDeps {
 }
 
 /**
- * The items' plans merged in order (a pack two plans need is installed once), installed one after another; a pack whose
- * needed pack failed is not tried, and once one has stalled none is: an item left untried for that has no outcome. Then
- * the active packs load again, and an item counts as installed only when its own pack and every pack its plan brings
- * stored (or loaded already), and its own pack loaded at the version planned.
+ * The items' plans merged (`mergedPlanItemsOf`) and run as the Mod Store runs one (`runInstallPlan`), except that once a
+ * pack has stalled none of the rest is tried: an item left untried for that has no outcome. Then the active packs load
+ * again, and an item counts as installed only when its own pack and every pack its plan brings stored (or loaded
+ * already), and its own pack loaded at the version planned.
  * Answers each item's pack: installed and loading, or not.
  */
 export async function reinstallPacks(
@@ -175,33 +166,36 @@ export async function reinstallPacks(
   const loadedVersions = (statuses: readonly ActivePackStatus[]): ReadonlyMap<string, string> =>
     new Map(statuses.filter((one) => one.loaded).map((one) => [one.id, one.version]));
   const before = loadedVersions(deps.statuses ?? []);
-  const merged = new Map<string, InstallPlanItem>();
-  for (const item of items) for (const step of item.steps) if (!merged.has(step.id)) merged.set(step.id, step);
-  const steps = [...merged.values()].filter((step) => before.get(step.id) !== step.version);
+  const merged = mergedPlanItemsOf(items.map((item) => item.steps));
+  const steps = merged.filter((step) => before.get(step.id) !== step.version);
   const failed = new Set<string>();
+  const untried = new Set(steps.map((step) => step.id));
   let done = 0;
   let stalled = false;
-  const untried = new Set<string>();
-  for (const step of steps) {
-    if (stalled) untried.add(step.id);
-    else if (step.needs.some((id) => failed.has(id))) failed.add(step.id);
-    else {
-      try {
-        await unlessStalled(deps.stallMs ?? stallMsOf(step), deps.store, (installDeps) =>
-          install(step.entry, installDeps, step.version),
-        );
-      } catch (error) {
-        stalled = error instanceof InstallStalled;
-        failed.add(step.id);
-      }
+  const turns = runInstallPlan(steps, async (step) => {
+    try {
+      await unlessStalled(deps.stallMs ?? stallMsOf(step), deps.store, (installDeps) =>
+        install(step.entry, installDeps, step.version),
+      );
+      return true;
+    } catch (error) {
+      stalled = error instanceof InstallStalled;
+      return false;
     }
+  });
+  for await (const { item, installed } of turns) {
+    untried.delete(item.id);
+    if (!installed) failed.add(item.id);
     deps.onProgress?.(++done, steps.length);
+    if (stalled) break;
   }
+  // What a stall left untried is done with too.
+  for (const _ of untried) deps.onProgress?.(++done, steps.length);
   const loaded = loadedVersions((await deps.reload(deps.store)) ?? []);
   const outcomes = new Map<string, ReinstallOutcome>();
   for (const item of items) {
     if (item.steps.some((step) => untried.has(step.id)) && !item.steps.some((step) => failed.has(step.id))) continue;
-    const own = merged.get(item.pack.id);
+    const own = merged.find((step) => step.id === item.pack.id);
     const ok =
       own !== undefined && item.steps.every((step) => !failed.has(step.id)) && loaded.get(item.pack.id) === own.version;
     outcomes.set(item.pack.id, ok ? "installed" : "failed");

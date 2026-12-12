@@ -13,7 +13,8 @@ import { applyCommands, defendPreview, type Command, type GameState, type Player
 import { POOL_DEPS } from "../content/pool.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
-import { defendChoiceViewOf, redirectNoteOf } from "./defend-choice.js";
+import { defendChoiceViewOf, namedOutcomeLine, redirectNoteOf } from "./defend-choice.js";
+import { defendNoteLinesOf } from "./villain-defend-layout.js";
 
 const replay = JSON.parse(readFileSync(new URL("./fixtures/issue-665-replay.json", import.meta.url), "utf8")) as {
   readonly config: Parameters<EngineSessionCore["start"]>[0];
@@ -58,9 +59,23 @@ describe("issue #665: the defend sheet after Psychic Misdirection", () => {
     const decline = view.options.find((o) => o.kind === "decline")!;
     const cable = view.options.find((o) => o.kind === "defender")!;
     expect(decline.hpLine).toMatch(/^To Hydra Mercenary: Now \d+ of \d+ HP/);
+    // A small card words the outcome itself and needs the name, and a line for it.
+    expect([decline.damageTo, cable.damageTo]).toEqual(["Hydra Mercenary", "Hydra Mercenary"]);
+    expect(defendNoteLinesOf([{ ...decline, tag: null, reminders: [], consequencesShort: "" }])).toBe(1);
     expect(cable.consequences[0]).toBe("DEF 6 comes off the damage Hydra Mercenary takes.");
     expect(cable.hpAfterRange?.low).toBe(cable.hpNow?.current);
     expect(decline.hpAfterRange?.low).toBe(decline.hpNow?.current);
+  });
+});
+
+describe("namedOutcomeLine", () => {
+  const within = (letters: number) => (line: string) => line.length <= letters;
+
+  test("the name gives up letters before the outcome does, and is left out only when none of it fits", () => {
+    expect(namedOutcomeLine("Hydra Mercenary", "3 left", within(40))).toBe("Hydra Mercenary: 3 left");
+    expect(namedOutcomeLine("Hydra Mercenary", "3 left", within(20))).toBe("Hydra Merce…: 3 left");
+    expect(namedOutcomeLine("Hydra Mercenary", "3 left", within(14))).toBe("Hydra…: 3 left");
+    expect(namedOutcomeLine("Hydra Mercenary", "3 left", within(9))).toBeNull();
   });
 });
 

@@ -8,8 +8,6 @@ import {
   type AchievementHistory,
 } from "../progression/achievements.js";
 import type { PackAchievementSource } from "../progression/mod-achievements.js";
-import { achievementTextIn } from "../progression/achievements-es.js";
-import { artLanguageNow, setArtLanguage } from "../art/art-source.js";
 import {
   ALL_OPEN_TROPHY_VIEW as ALL_OPEN,
   DEFAULT_TROPHY_VIEW,
@@ -18,20 +16,13 @@ import {
   isTrophySearch,
   trophyHeaderOf,
   trophyRowHeightsOf,
+  trophyMatchRowsOf,
   trophyRowsOf,
   trophySearchNoteOf,
-  trophySearchRowsOf,
   trophySortLabel,
   type TrophyRow,
   type TrophyView,
 } from "./trophy-room-model.js";
-
-/** A text's lowercase words, for picking test words the way a player would type them. */
-const wordsIn = (text: string): string[] =>
-  text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
 
 const won = (scenarioId: string) => ({
   status: "won",
@@ -263,88 +254,42 @@ describe("formatting and sizing", () => {
   });
 });
 
-describe("trophySearchNoteOf", () => {
-  test("says the matches are earned and hidden, not that there are none", () => {
-    const earned = achievementStatuses({ saves: [], campaigns: [] }).map((status) => ({ ...status, earned: true }));
-    const name = earned[0]!.def.name;
-    expect(trophySearchRowsOf(earned, name, true)).toEqual([]);
-    expect(trophySearchNoteOf(earned, name, true)).toBe("Only earned achievements match, and they are hidden.");
-    expect(trophySearchNoteOf(earned, "zzzqqq nothing", true)).toBe("No achievements match that search.");
-    expect(trophySearchNoteOf(earned, "zzzqqq nothing", false)).toBe("No achievements match that search.");
-  });
-});
-
-describe("trophySearchRowsOf", () => {
-  const statuses = achievementStatuses(history);
-
-  it("lists nothing for a blank query", () => {
-    expect(trophySearchRowsOf(statuses, "   ")).toEqual([]);
-  });
-
-  it("finds an achievement by a word of its name or description, accents and case aside, best match first", () => {
-    const target = ACHIEVEMENTS.find((a) => a.family === "villains") ?? ACHIEVEMENTS[0]!;
-    const word = target.name.split(/\s+/).find((w) => w.length > 4) ?? target.name;
-    const rows = trophySearchRowsOf(statuses, word.toUpperCase());
-    expect(rows.map((r) => r.id)).toContain(target.id);
-    expect(rows.every((r) => r.kind === "achievement")).toBe(true);
-    expect(trophySearchRowsOf(statuses, "zzzqqq nothing")).toEqual([]);
-  });
-
-  it("matches an accented word typed without its accents (Spanish)", () => {
-    const before = artLanguageNow();
-    setArtLanguage("es");
-    try {
-      const strip = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "");
-      let found: { id: string; word: string } | null = null;
-      for (const def of ACHIEVEMENTS) {
-        const words = achievementTextIn(def, "es");
-        const word = `${words.name} ${words.description}`
-          .split(/[^\p{L}]+/u)
-          .find((w) => w.length > 4 && strip(w) !== w);
-        if (word) {
-          found = { id: def.id, word };
-          break;
-        }
-      }
-      expect(found, "an achievement with an accented word in Spanish").not.toBeNull();
-      const rows = trophySearchRowsOf(achievementStatuses(history), strip(found!.word));
-      expect(rows.map((r) => r.id)).toContain(found!.id);
-      // And the other way round: the accented word finds it too.
-      expect(trophySearchRowsOf(achievementStatuses(history), found!.word).map((r) => r.id)).toContain(found!.id);
-    } finally {
-      setArtLanguage(before);
-    }
-  });
-
-  it("ranks a match in the name above a match only in the description", () => {
-    const named = (word: string) => (a: (typeof ACHIEVEMENTS)[number]) => wordsIn(a.name).includes(word);
-    const described = (word: string) => (a: (typeof ACHIEVEMENTS)[number]) =>
-      !wordsIn(a.name).some((w) => w.startsWith(word.slice(0, 3))) && wordsIn(a.description).includes(word);
-    const word = [...new Set(ACHIEVEMENTS.flatMap((a) => wordsIn(a.name)))]
-      .filter((w) => w.length > 4)
-      .find((w) => ACHIEVEMENTS.some(named(w)) && ACHIEVEMENTS.some(described(w)));
-    expect(word, "a word in one achievement's name and only another's description").toBeDefined();
-    const ids = trophySearchRowsOf(statuses, word!).map((r) => r.id);
-    const inName = ACHIEVEMENTS.filter(named(word!)).map((a) => ids.indexOf(a.id));
-    const inDescription = ACHIEVEMENTS.filter(described(word!)).map((a) => ids.indexOf(a.id));
-    expect(inName.every((at) => at >= 0)).toBe(true);
-    expect(inDescription.every((at) => at >= 0)).toBe(true);
-    expect(Math.max(...inName)).toBeLessThan(Math.min(...inDescription));
-  });
-
-  it("lists nothing for a query with no letter or digit", () => {
-    expect(trophySearchRowsOf(statuses, "?! -")).toEqual([]);
+describe("isTrophySearch", () => {
+  it("is a query with a letter or a digit in any script: punctuation alone keeps the families", () => {
     expect(isTrophySearch("?! -")).toBe(false);
+    expect(isTrophySearch("   ")).toBe(false);
     expect(isTrophySearch("é")).toBe(true);
     expect(isTrophySearch("7")).toBe(true);
   });
+});
 
-  it("drops the earned ones when asked", () => {
-    const all = trophySearchRowsOf(statuses, "win");
-    const kept = trophySearchRowsOf(statuses, "win", true);
-    expect(all.some((r) => r.state === "earned")).toBe(true);
-    expect(kept.length).toBeLessThan(all.length);
-    expect(kept.every((r) => r.state !== "earned")).toBe(true);
+describe("trophyMatchRowsOf and trophySearchNoteOf", () => {
+  const statuses = achievementStatuses(history);
+  const ids = statuses.map((s) => s.def.id);
+
+  it("lists the ranked ids in the answer's order, and drops the earned ones when asked", () => {
+    const earned = statuses.find((s) => s.earned)!;
+    const locked = statuses.find((s) => !s.earned)!;
+    const ranked = [locked.def.id, earned.def.id];
+    expect(trophyMatchRowsOf(statuses, ranked, false).rows.map((r) => r.id)).toEqual(ranked);
+    const hidden = trophyMatchRowsOf(statuses, ranked, true);
+    expect(hidden.rows.map((r) => r.id)).toEqual([locked.def.id]);
+    expect(hidden.anyMatch).toBe(true);
+  });
+
+  it("skips an id the list no longer holds", () => {
+    const found = trophyMatchRowsOf(statuses, ["pack:gone/none", ids[0]!], false);
+    expect(found.rows.map((r) => r.id)).toEqual([ids[0]]);
+    expect(trophyMatchRowsOf(statuses, ["pack:gone/none"], false).anyMatch).toBe(false);
+  });
+
+  it("says the matches are earned and hidden, not that there are none", () => {
+    const earned = statuses.map((status) => ({ ...status, earned: true }));
+    const found = trophyMatchRowsOf(earned, [ids[0]!], true);
+    expect(found.rows).toEqual([]);
+    expect(trophySearchNoteOf(found.anyMatch, true)).toBe("Only earned achievements match, and they are hidden.");
+    expect(trophySearchNoteOf(false, true)).toBe("No achievements match that search.");
+    expect(trophySearchNoteOf(true, false)).toBe("No achievements match that search.");
   });
 });
 

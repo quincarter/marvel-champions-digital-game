@@ -14,7 +14,7 @@
 
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
-import { defendNoteLinesOf } from "../view/villain-defend-layout.js";
+import { defendNoteLinesOf, defendOptionNoteLines } from "../view/villain-defend-layout.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
 import { activationTarget } from "../view/primary-activation.js";
 import {
@@ -149,8 +149,9 @@ import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../v
 import { boostLabelOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
 import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
-  DEFEND_COMPACT_BELOW,
+  DEFEND_MIN_SCALE,
   defendChoiceLayout,
+  defendFullCardNeed,
   defendMatchupLayout,
   defendMiddleLayout,
   defendOptionPicture,
@@ -2301,19 +2302,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
 
     // Options.
-    // A row with a long consequence line (Overkill, a defender that would be defeated) is given the height to say it.
-    const weights = view.options.map((option) => 1 + Math.min(0.8, option.consequences.join(" ").length / 120));
-    const slots = defendOptionSlots(layout.options, view.options.length, layout.formFactor, weights);
-    // Cards too short for the full shape are all drawn compact (a prompt's cards are one shape): a phone held sideways
-    // with four options, a crowded phone's two-column grid (#1449).
-    // Only on a phone: a tablet's wide cards keep their picture (and with it the hover and the hold to read).
-    const compact =
-      slots.length >= 4 &&
-      (layout.formFactor === "phone" || layout.formFactor === "phoneLandscape") &&
-      slots.some((slot) => slot.height < DEFEND_COMPACT_BELOW);
+    // A row is given the height its own stack needs: its tag, its windows line and its keywords each take a line, so a
+    // plain option beside a noted one does not end up scaled below the phone's smallest text (#1449).
+    const weights = view.options.map((option) => defendFullCardNeed(defendOptionNoteLines(option)));
+    const slots = defendOptionSlots(layout.options, view.options.length, layout.formFactor, weights, layout.grid);
+    // Cards too short for the full shape are all drawn compact (a prompt's cards are one shape): the layout says so
+    // (`DefendChoiceLayout.compact`), only on a phone: a tablet's wide cards keep their picture (and with it the hover
+    // and the hold to read).
     view.options.forEach((option, index) => {
       const slot = slots[index];
-      if (slot) this.#drawDefendOption(slot, option, compact);
+      if (slot) this.#drawDefendOption(slot, option, layout.compact);
     });
 
     // The stack, "← here" on the open window.
@@ -2806,14 +2804,20 @@ export class ChoiceOverlay extends Phaser.Scene {
     const hp = option.hpLine
       ? this.add.text(textX, y, option.hpLine, textStyle(typeRole.label, surface.ink.hex, ink.secondary))
       : null;
-    if (hp) y += hp.height + 4;
+    if (hp) {
+      // Too long for the card (a redirected attack names the enemy first): the short wording, as the docked cards do. Not
+      // wrapped: Phaser's wrap does not count the label's letter spacing, so a line a little too long stays one line.
+      if (hp.width > textWidth && option.hpLineShort) hp.setText(option.hpLineShort);
+      fitText(hp, textWidth, typeRole.label.size);
+      y += hp.height + 4;
+    }
 
     // The windows' short line is part of the stack the card is fitted to: it is drawn and scaled with the lines above
     // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list below.
     // Consequences (Overkill, Tough, Retaliate) are part of the stack too, wrapped to the card: the card is fitted to
     // them, never drawn past its own edge (#1449 review N3).
     const consequenceStyle = textStyle(typeRole.body, surface.ink.hex, ink.secondary);
-    const consequences =
+    let consequences =
       option.consequences.length > 0
         ? this.add.text(textX, y, option.consequences.join(" "), consequenceStyle).setWordWrapWidth(textWidth)
         : null;
@@ -2823,11 +2827,27 @@ export class ChoiceOverlay extends Phaser.Scene {
     // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list.
     const windowsShort =
       option.reminders.length > 0 ? makeDefendWindowsShort(this, textX, y, textWidth, option.reminderNames, 11) : null;
-    const windowsY = y;
+    let windowsY = y;
     if (windowsShort) y += windowsShort.height + 4;
 
     // The lines above are the option; the card holds all of them (issue #125).
-    const fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
+    let fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
+    // The sentences would scale the card's smallest text under the phone minimum: they give way to the keywords alone
+    // ("Tough · Retaliate 1", what the player decides on) before any text is drawn that small (#1449).
+    if (fit.scale < DEFEND_MIN_SCALE && consequences) {
+      const before = consequences.height;
+      if (option.consequencesShort) {
+        consequences.setText(option.consequencesShort);
+      } else {
+        consequences.destroy();
+        consequences = null;
+      }
+      const given = before - (consequences?.height ?? -4);
+      windowsShort?.setY(windowsShort.y - given);
+      windowsY -= given;
+      y -= given;
+      fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
+    }
     const slot: Rect = { ...fullSlot, height: fit.height };
     if (fit.scale < 1) {
       cost.setWordWrapWidth(textWidth / fit.scale);

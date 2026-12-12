@@ -3,9 +3,10 @@ import { describe, expect, test, vi } from "vitest";
 import type { ActivePackStatus } from "../packs/active-packs.js";
 import type { InstallDeps } from "../packs/install-pack.js";
 import type { InstalledPack, PackStorage } from "../packs/pack-store.js";
+import { brokenPackIdsOf } from "../packs/install-plan-run.js";
 import { buildPack } from "../packs/test-zip.js";
 import { canInstallIn } from "../view/mod-store-model.js";
-import { brokenPackIdsOf, reinstallPacks, reinstallPlanOf } from "./mod-reinstall.js";
+import { reinstallPacks, reinstallPlanOf } from "./mod-reinstall.js";
 import type { SavedPack } from "./saved-packs.js";
 
 const saved = (id: string): SavedPack => ({ id, version: "1.0.0", name: id, kind: "hero", fromStore: true });
@@ -49,16 +50,18 @@ describe("reinstallPlanOf", () => {
       ["fan-base", { id: "fan-base", version: "1.0.0", manifest: {}, source: { zipSha256: "a" } } as InstalledPack],
     ]);
     const status = { id: "fan-base", version: "1.0.0", name: "fan-base", loaded: false };
-    const stepsWith = (reason: string): string[] | undefined =>
+    const stepsWith = (why: Pick<ActivePackStatus, "reason" | "waitsFor">): string[] | undefined =>
       reinstallPlanOf(
         [saved("fan-hero")],
         index,
         installed,
         canInstall,
-        brokenPackIdsOf([{ ...status, reason }]),
+        brokenPackIdsOf([{ ...status, ...why }]),
       ).available[0]?.steps.map((step) => step.id);
-    expect(stepsWith("Damaged: cards.json is missing from the store")).toEqual(["fan-base", "fan-hero"]);
-    expect(stepsWith("Needs fan-other to be installed and working")).toEqual(["fan-hero"]);
+    // The words do not decide it: a reason is for the player.
+    expect(stepsWith({ reason: "Needs repair: cards.json is missing" })).toEqual(["fan-base", "fan-hero"]);
+    expect(stepsWith({ reason: "Waiting for fan-other", waitsFor: "pack" })).toEqual(["fan-hero"]);
+    expect(stepsWith({ reason: "Waiting for an update", waitsFor: "game" })).toEqual(["fan-hero"]);
   });
 
   test("a pack not known to come from the store is left to the player, whatever the catalog has under its id", () => {
@@ -163,6 +166,71 @@ describe("reinstallPacks", () => {
       ["fan-a", "installed"],
       ["fan-b", "installed"],
     ]);
+  });
+
+  describe("what a nested box brings, when that box fails", () => {
+    const boxOf = (id: string, includes: string[], needs: string[] = []): PackIndexEntry => {
+      const entry = entryOf(id, needs);
+      const latest = entry.versions[entry.latest]!;
+      return { ...entry, versions: { [entry.latest]: { ...latest, includes: { packs: includes } } } };
+    };
+    const catalog = indexOf(
+      boxOf("fan-big", ["fan-small"]),
+      boxOf("fan-small", ["fan-inner"]),
+      entryOf("fan-inner"),
+      boxOf("fan-other", ["fan-nested"]),
+      boxOf("fan-nested", ["fan-inner"]),
+      boxOf("fan-direct", ["fan-inner"]),
+      entryOf("fan-needy", ["fan-inner"]),
+    );
+    /** Reinstalls `ids` with the downloads of `failing` failing: what was tried, and how each came out. */
+    const reinstall = async (ids: string[], failing: string[]) => {
+      const { available } = reinstallPlanOf(ids.map(saved), catalog, new Map(), canInstall);
+      expect(available.map((item) => item.pack.id)).toEqual(ids);
+      const tried: string[] = [];
+      const progress = vi.fn();
+      const outcomes = await reinstallPacks(available, {
+        store,
+        install: async (entry) => {
+          tried.push(entry.id);
+          if (failing.includes(entry.id)) throw new Error("offline");
+        },
+        reload: async () => tried.filter((id) => !failing.includes(id)).map((id) => status(id)),
+        onProgress: progress,
+      });
+      const [done, total] = progress.mock.lastCall!;
+      expect(done).toBe(total);
+      return { tried, outcomes: Object.fromEntries(outcomes) };
+    };
+
+    test("is not installed, as the Mod Store would not", async () => {
+      const { tried, outcomes } = await reinstall(["fan-big"], ["fan-small"]);
+      expect(tried).toEqual(["fan-small", "fan-big"]);
+      expect(outcomes).toEqual({ "fan-big": "failed" });
+    });
+
+    test.each([
+      ["on the missing list itself", "fan-inner"],
+      ["what another missing box includes itself", "fan-direct"],
+      ["what another missing mod needs", "fan-needy"],
+    ])("is installed all the same when it is %s, whichever comes first", async (_why, other) => {
+      for (const ids of [
+        ["fan-big", other],
+        [other, "fan-big"],
+      ]) {
+        const { tried, outcomes } = await reinstall(ids, ["fan-small"]);
+        expect(tried).toContain("fan-inner");
+        expect(outcomes).toEqual({ "fan-big": "failed", [other]: "installed" });
+      }
+    });
+
+    test("is installed when another missing box's nested box brings it too, and not when that one fails as well", async () => {
+      const one = await reinstall(["fan-big", "fan-other"], ["fan-small"]);
+      expect(one.tried).toContain("fan-inner");
+      expect(one.outcomes).toEqual({ "fan-big": "failed", "fan-other": "installed" });
+      const both = await reinstall(["fan-big", "fan-other"], ["fan-small", "fan-nested"]);
+      expect(both.tried).not.toContain("fan-inner");
+    });
   });
 
   test("a download that stalls is given up on, and with it the rest; one that keeps going is not (PR #1447 review)", async () => {

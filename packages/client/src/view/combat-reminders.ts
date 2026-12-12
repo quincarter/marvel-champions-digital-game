@@ -59,9 +59,11 @@ const kindsOf = (pattern: EventPattern): readonly string[] =>
   typeof pattern.on === "string" ? [pattern.on] : pattern.on;
 
 /**
- * Whether the pattern answers this attack on the player: its own `targetIs` / `subjectIs`, when it names one, must be the
- * player's identity ("you", not an ally), and its `sourceIs` the attacker (Under Control answers only the attack of the
- * minion it is attached to).
+ * Whether the pattern answers this attack on `characterId`: its own `targetIs` / `subjectIs`, when it names one, must
+ * match that character ("you" matches the player's identity and no ally; "a friendly character" matches either), and its
+ * `sourceIs` the attacker (Under Control answers only the attack of the minion it is attached to). `characterId` is the
+ * character the card would act for: the defending hero for a defense window, the one taking the damage for a damage
+ * interrupt.
  */
 function answersAttack(
   state: GameState,
@@ -70,20 +72,22 @@ function answersAttack(
   selfId: InstanceId,
   playerId: PlayerId,
   attackerId: InstanceId,
+  characterId: InstanceId,
 ): boolean {
-  const identityId = getPlayer(state, playerId)?.identity.instanceId;
-  if (!identityId) return false;
   const context: EffectContext = { selfInstanceId: selfId, controllerId: playerId, event: null, bindings: {}, deps };
   for (const query of [pattern.targetIs, pattern.subjectIs]) {
-    if (query && !matchesQuery(state, identityId, query, context)) return false;
+    if (query && !matchesQuery(state, characterId, query, context)) return false;
   }
   return !pattern.sourceIs || matchesQuery(state, attackerId, pattern.sourceIs, context);
 }
 
-/** An ability's trigger when it is an interrupt or a response the player may be offered, else null. */
+/**
+ * An ability's trigger when it is an interrupt or a response the player may be offered, else null. A forced one is not
+ * offered: it resolves by itself (Shadowcat's Phased), so it is no window to remember and no answer to count.
+ */
 function windowTriggerOf(definition: AbilityDefinition | undefined) {
   const trigger = definition?.trigger;
-  return trigger?.kind === "interrupt" || trigger?.kind === "response" ? trigger : null;
+  return (trigger?.kind === "interrupt" || trigger?.kind === "response") && !trigger.forced ? trigger : null;
 }
 
 /**
@@ -138,15 +142,8 @@ function certainlyUnusable(
       // Twice its icons: some resource cards generate double for the right card ("The Power of Protection").
       return sum + 2 * (icons.physical + icons.mental + icons.energy + icons.wild);
     }, 0);
-  return costIsOutOfReach(cost, most, false);
+  return cost > most;
 }
-
-/**
- * Whether a play cost of `cost` resources is certainly out of reach: more than every other card in hand could give when
- * discarded, with nothing else (`otherSources`: a resource generator in play, a teammate who could pay) to add to it.
- */
-export const costIsOutOfReach = (cost: number, resourcesInHand: number, otherSources: boolean): boolean =>
-  !otherSources && cost > resourcesInHand;
 
 /** Form-limited abilities ("Hero Interrupt") answer only in that form of the identity. */
 const formAllows = (state: GameState, playerId: PlayerId, form: string | undefined): boolean =>
@@ -186,6 +183,9 @@ export function defenseRemindersOf(
   viewerId: PlayerId,
   attackerId: InstanceId,
 ): readonly DefenseReminder[] {
+  // The window is the defending hero's own: "you defend" names their identity, never an ally.
+  const identityId = getPlayer(state, playerId)?.identity.instanceId;
+  if (!identityId) return [];
   const found: DefenseReminder[] = [];
   for (const { id, zone } of answeringCardsOf(state, playerId)) {
     for (const ref of activeAbilityRefs(state, id, deps)) {
@@ -198,7 +198,7 @@ export function defenseRemindersOf(
         if (limitReached(state, id, ref.id, definition, null, playerId)) continue;
       }
       if (!formAllows(state, playerId, trigger.form)) continue;
-      if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId)) continue;
+      if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId, identityId)) continue;
       if (certainlyUnusable(state, deps, playerId, id, zone, definition)) continue;
       found.push({
         instanceId: id,
@@ -228,6 +228,7 @@ function preventsAttackDamage(
   id: InstanceId,
   playerId: PlayerId,
   attackerId: InstanceId,
+  damagedId: InstanceId,
   ref: { id: string },
 ): boolean {
   const definition = deps.abilities[ref.id as never];
@@ -240,7 +241,7 @@ function preventsAttackDamage(
   const hears =
     (kinds.includes("dealDamage") && trigger.on.fromAttack !== false) || kinds.includes("enemyAttackDamageStep");
   if (!hears || !formAllows(state, playerId, trigger.form)) return false;
-  if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId)) return false;
+  if (!answersAttack(state, deps, trigger.on, id, playerId, attackerId, damagedId)) return false;
   // Another player's defense has closed this attack to defense cards (RRG 1.8 "Defend, Defense", pp. 14-15): the
   // engine's own bar, the one the summary reads, so a "(defense)" card held now cannot be played against it.
   if (definition?.label?.includes("defense") === true && defenseBarFor(state, playerId) !== null) return false;
@@ -253,19 +254,25 @@ function preventsAttackDamage(
   );
 }
 
-/** The names of the events in the player's hand that can prevent an attack's damage to them, once each. */
+/**
+ * The names of the events in the player's hand that can prevent an attack's damage to `damagedId`, once each: the
+ * character that takes it, the player's own hero unless the attack is on an ally or its damage was sent elsewhere. A card
+ * that names "you" does not answer damage to an ally; one that protects any friendly character does.
+ */
 export function attackSaversInHand(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   attackerId: InstanceId,
+  damagedId: InstanceId | undefined = getPlayer(state, playerId)?.identity.instanceId,
 ): readonly string[] {
   const names: string[] = [];
+  if (!damagedId) return names;
   for (const { id, zone } of answeringCardsOf(state, playerId)) {
     if (zone !== "hand") continue;
     if (
       !activeAbilityRefs(state, id, deps).some((ref) =>
-        preventsAttackDamage(state, deps, id, playerId, attackerId, ref),
+        preventsAttackDamage(state, deps, id, playerId, attackerId, damagedId, ref),
       )
     )
       continue;
@@ -275,14 +282,18 @@ export function attackSaversInHand(
   return names;
 }
 
-/** "Backflip in hand" for the "No defense" option, or null with nothing in hand that stops the damage. */
+/**
+ * "Backflip in hand" for the "No defense" option, or null with nothing in hand that stops the damage to `damagedId` (the
+ * character that takes it; the player's hero when not given).
+ */
 export function attackSaverTagOf(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   attackerId: InstanceId,
+  damagedId?: InstanceId,
 ): string | null {
-  const names = attackSaversInHand(state, deps, playerId, attackerId);
+  const names = attackSaversInHand(state, deps, playerId, attackerId, damagedId);
   return names.length > 0 ? t("combat.inHand", { cards: names.join(", ") }) : null;
 }
 
