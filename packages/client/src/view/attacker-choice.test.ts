@@ -192,6 +192,35 @@ describe("powerSources against an assault scheme (RRG 1.8 p. 8)", () => {
     const [normal] = powerSources(state, [entry], "thwart", POOL_DEPS, state.mainScheme.instanceId);
     expect(normal!.consequential).toBe(card.consequentialDamage.thwart);
   });
+
+  test("Enraged (03031, after it attacks) adds no consequential damage to a thwart made with ATK", async () => {
+    const { state: withA, ally } = withAlly(await intoTurn(), false);
+    const { state: base, scheme } = withAssaultScheme(withA);
+    const enraged = instanceId("enraged-test");
+    const state: GameState = {
+      ...base,
+      instances: {
+        ...base.instances,
+        [ally]: { ...base.instances[ally]!, attachments: [enraged] },
+        [enraged]: {
+          ...base.instances[ally]!,
+          instanceId: enraged,
+          cardId: cardId("03031"),
+          attachedTo: ally,
+          attachments: [],
+        },
+      },
+    };
+    const card = cardOf(state, ally);
+    if (card?.type !== "ally") throw new Error("expected an ally");
+    const actions = legalActions(state, state.players[0]!.playerId, POOL_DEPS);
+    const of = (power: "attack" | "thwart") =>
+      powerEntries(actions, power).filter((e) => "instanceId" in e.action && e.action.instanceId === ally);
+    const [attack] = powerSources(state, of("attack"), "attack", POOL_DEPS);
+    expect(attack!.consequential).toBe(card.consequentialDamage.attack + 1);
+    const [thwart] = powerSources(state, of("thwart"), "thwart", POOL_DEPS, scheme);
+    expect(thwart!.consequential).toBe(card.consequentialDamage.attack);
+  });
 });
 
 describe("powerSources before a scheme is chosen, assault side scheme (Keep Them Busy) and main scheme both in play", () => {

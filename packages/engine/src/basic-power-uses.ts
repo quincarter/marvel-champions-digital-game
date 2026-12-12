@@ -48,8 +48,10 @@ export interface BasicPowerStat {
   readonly stat: "thw" | "atk";
   /** The stat as it reads during that use, not capped by the threat or hit points the target has left. */
   readonly value: number;
-  /** The consequential damage an ally takes for it; 0 for an identity. */
+  /** The consequential damage an ally takes for it; 0 for an identity, and when `replacedBy` is set. */
   readonly consequential: number;
+  /** The status card that will be discarded in place of the attack (stunned) or thwart (confused), or null. */
+  readonly replacedBy: "stunned" | "confused" | null;
 }
 
 /**
@@ -70,13 +72,15 @@ export function basicPowerStatOf(
   const stat = atk ? "atk" : "thw";
   // A stunned (confused) status card replaces the attack (thwart), so the ally has not attacked (thwarted) and takes no
   // consequential damage (RRG 1.8 "Confuse, Confused", p. 13; "Ally", p. 7).
-  const replaced = statusActive(state, characterInstanceId, power === "attack" ? "stunned" : "confused", deps);
+  const status = power === "attack" ? "stunned" : "confused";
+  const replacedBy = statusActive(state, characterInstanceId, status, deps) ? status : null;
   return {
     stat,
     value: dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]),
-    consequential: replaced
+    consequential: replacedBy
       ? 0
       : (consequentialAmount(createCtx(state, deps), characterInstanceId, power, atk ? "attack" : "thwart") ?? 0),
+    replacedBy,
   };
 }
 

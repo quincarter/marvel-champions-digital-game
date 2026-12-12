@@ -2642,6 +2642,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.alreadyTough": "Ya tiene Duro",
   "choice.thwartWith": "Con {stat} {value}",
   "choice.thwartTakes": "recibe {n} de daño",
+  "choice.thwartConfused": "Confundido: no interviene",
   "choice.status.stunned": "Aturdido",
   "choice.status.confused": "Confundido",
   "choice.status.tough": "Duro",

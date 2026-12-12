@@ -2593,6 +2593,7 @@ export const en = {
   "choice.alreadyTough": "Already tough",
   "choice.thwartWith": "With {stat} {value}",
   "choice.thwartTakes": "takes {n} damage",
+  "choice.thwartConfused": "Confused: no thwart",
   "choice.status.stunned": "Stunned",
   "choice.status.confused": "Confused",
   "choice.status.tough": "Tough",

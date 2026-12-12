@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'An ally with Enraged that thwarts a scheme with assault is no longer shown 1 damage too many: it thwarted, so the extra damage after it attacks does not count.'
+time: 2026-12-12T15:25:01.0000000-05:00

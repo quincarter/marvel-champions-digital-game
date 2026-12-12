@@ -145,6 +145,22 @@ const EITHER = stubAbility(
   def({ trigger: { kind: "constant", rules: [{ kind: "thwartWithAtk", scheme: { self: true } }] }, effects: [] }),
 );
 
+/** "Takes +1 consequential damage after it attacks" (Enraged, 03031), and +2 after it thwarts, on every ally you control. */
+const WEARING = stubAbility(
+  "wearing.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      modifiers: [
+        { stat: "consequentialAttack", amount: 1, target: { categories: ["ally"], controller: "you" } },
+        { stat: "consequentialThwart", amount: 2, target: { categories: ["ally"], controller: "you" } },
+      ],
+    },
+    effects: [],
+  }),
+);
+const WEARER = stubSupport({ id: "wearer", cost: 0, abilities: [WEARING.ref] });
+
 const PHONE = stubSupport({ id: "phone", cost: 0, abilities: [CALL.ref] });
 const SPLITTER = stubAlly({ id: "splitter", cost: 0, atk: 2, thw: 1, hp: 3, abilities: [SPLIT.ref] });
 /** An ally whose two consequential damage columns differ. */
@@ -153,7 +169,7 @@ const BRAWLER = stubAlly({
   cost: 0,
   atk: 2,
   thw: 1,
-  hp: 4,
+  hp: 6,
   consequentialAttack: 2,
   consequentialThwart: 1,
 });
@@ -169,7 +185,7 @@ const TOLLED = stubSideScheme({ id: "tolled", startingThreat: 6, abilities: [TOL
 const RED_HOUSE = stubSideScheme({ id: "redhouse", startingThreat: 6, abilities: [EITHER.ref] });
 const SPARK = stubResource({ id: "spark", icons: 0, produces: { energy: 1 } });
 
-const deps: EngineDeps = depsOf(CALL, ORDER, HEAR, TAX, TOLL, SPLIT, DROP, DROP_AND_TAX, EITHER);
+const deps: EngineDeps = depsOf(CALL, ORDER, HEAR, TAX, TOLL, SPLIT, DROP, DROP_AND_TAX, EITHER, WEARING);
 
 interface Setup {
   readonly state: GameState;
@@ -212,9 +228,21 @@ function setup(): Setup {
       THUG,
       RED_HOUSE,
       BRAWLER,
+      WEARER,
     ],
     deps,
-    deck: [PHONE.id, ORDERS.id, LISTENER.id, TAXED.id, SPARK.id, SPLITTER.id, DROPPER.id, BOTH.id, BRAWLER.id],
+    deck: [
+      PHONE.id,
+      ORDERS.id,
+      LISTENER.id,
+      TAXED.id,
+      SPARK.id,
+      SPLITTER.id,
+      DROPPER.id,
+      BOTH.id,
+      BRAWLER.id,
+      WEARER.id,
+    ],
     encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 26)],
   });
   const phone = playerCardIntoPlay(base, PHONE.id);
@@ -704,9 +732,10 @@ describe("basicPowerBy: a character who may divide the basic power may divide it
 /** A scheme that may be thwarted with either stat is two options on one card, so a client asks what each comes to. */
 describe("basicPowerTargetStats: what each option of the target choice does", () => {
   /** Cell Phone stopped on "choose a scheme" for player 2's Brawler. */
-  function atTheSchemes(statuses: Partial<GameState["instances"][string]["statuses"]> = {}) {
+  function atTheSchemes(statuses: Partial<GameState["instances"][string]["statuses"]> = {}, worn = false) {
     const s = setup();
-    const brawler = playerCardIntoPlay(s.state, BRAWLER.id, P2);
+    const before = worn ? playerCardIntoPlay(s.state, WEARER.id, P2).state : s.state;
+    const brawler = playerCardIntoPlay(before, BRAWLER.id, P2);
     const house = encounterCardInVillainArea(brawler.state, RED_HOUSE.id, 6);
     const held = mustInstance(house.state, brawler.id);
     let state: GameState = {
@@ -736,19 +765,30 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
   it("the same scheme reads THW 1 + 1 one way and ATK 2 + 1 the other, with each column's consequential damage", () => {
     const t = atTheSchemes();
     expect(Object.fromEntries(basicPowerTargetStats(t.choice(), deps))).toEqual({
-      [t.main]: { stat: "thw", value: 2, consequential: 1 },
-      [t.house]: { stat: "thw", value: 2, consequential: 1 },
-      [`${t.house}#atk`]: { stat: "atk", value: 3, consequential: 2 },
+      [t.main]: { stat: "thw", value: 2, consequential: 1, replacedBy: null },
+      [t.house]: { stat: "thw", value: 2, consequential: 1, replacedBy: null },
+      [`${t.house}#atk`]: { stat: "atk", value: 3, consequential: 2, replacedBy: null },
     });
   });
 
   it.each(["", "#atk"])("a confused ally's option '%s' reads no consequential damage, and it takes none", (suffix) => {
     const t = atTheSchemes({ confused: 1 });
     const read = basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!;
-    expect(read.consequential).toBe(0);
+    expect(read).toMatchObject({ consequential: 0, replacedBy: "confused" });
     t.answer(`${t.house}${suffix}`);
     expect(mustInstance(t.choice(), t.house).threat).toBe(6);
     expect(mustInstance(t.choice(), t.brawler).damage).toBe(0);
+  });
+
+  // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).
+  it.each([
+    ["", 1 + 2],
+    ["#atk", 2 + 2],
+  ])("the option '%s' adds the thwart's consequential modifier and never the attack's", (suffix, damage) => {
+    const t = atTheSchemes({}, true);
+    expect(basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!.consequential).toBe(damage);
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(damage);
   });
 
   it.each(["", "#atk"])("the option '%s' then does what it read", (suffix) => {

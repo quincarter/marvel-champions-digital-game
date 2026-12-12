@@ -55,7 +55,7 @@ export function thwartStatOptions(
  * What a choice sheet writes on each scheme when a card has a character thwart (Grapnel Launcher, Cell Phone) and one of
  * the schemes may be thwarted with either stat: the engine offers that scheme twice, and the two tiles are the same
  * card. "With THW 3" and "With ATK 2" tell them apart, and every other scheme says its stat too, so the numbers can be
- * compared. By option id; empty when no scheme is offered twice.
+ * compared. A confused character's tiles say there will be no thwart. By option id; empty when no scheme is offered twice.
  */
 export function thwartStatCaptionsOf(
   state: GameState,
@@ -66,7 +66,13 @@ export function thwartStatCaptionsOf(
   if (choice.prompt.kind !== "chooseBasicPowerTarget" || choice.prompt.power !== "thwart") return captions;
   const schemes = choice.options.flatMap((option) => (option.ref.kind === "card" ? [option.ref.instanceId] : []));
   if (new Set(schemes).size === schemes.length) return captions;
-  for (const [optionId, { stat, value, consequential }] of basicPowerTargetStats(state, deps)) {
+  for (const [optionId, { stat, value, consequential, replacedBy }] of basicPowerTargetStats(state, deps)) {
+    // A confused character's thwart only discards the status card, whichever stat is picked (RRG 1.8 "Confuse,
+    // Confused", p. 13), so no tile promises a number.
+    if (replacedBy) {
+      captions.set(optionId, t("choice.thwartConfused"));
+      continue;
+    }
     const words = t("choice.thwartWith", { stat: t(`trait.stat.${stat}`), value });
     captions.set(optionId, consequential > 0 ? `${words} · ${t("choice.thwartTakes", { n: consequential })}` : words);
   }

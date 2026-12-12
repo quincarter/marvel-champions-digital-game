@@ -2,7 +2,7 @@
  * The `?screen=board&fixture=grapnel-red-house` dev jump (`scenes/boot-dev-jump.ts`): Cable (THW 2, ATK 2) against Red
  * Skull, with Grapnel Launcher (61023: "make a basic thwart ... your hero gets +1 THW") just discarded and its "Choose a
  * scheme to thwart" open. The Red House (04139, "they may use their ATK instead of their THW") is on offer twice, once
- * for each stat, beside the main scheme. `dev-grapnel-red-house-game.test.ts` proves it.
+ * for each stat, beside Cable's own side scheme Technovirus Purge (40006); the main scheme has no threat yet. `dev-grapnel-red-house-game.test.ts` proves it.
  *
  * Played forward through the store with `SessionConfig.stack` and the engine's own example commands, never a state edit.
  */
