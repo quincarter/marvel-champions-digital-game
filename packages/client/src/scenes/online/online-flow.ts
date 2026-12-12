@@ -407,8 +407,9 @@ export class OnlineFlow {
         store.busy = null;
         leaveRoom();
         store.changed();
-        // The server in use is the one that wants it: asked here, then what the player was doing goes on.
-        const address = roomServerSetting();
+        // Asked here for the server the room is on, which after a reload may not be the one in use any more; then what the
+        // player was doing goes on.
+        const address = state.server || (store.joining && store.joiningServer) || roomServerSetting();
         if (locked && address) this.#askServer({ address, locked }, again ?? undefined);
       }
     });

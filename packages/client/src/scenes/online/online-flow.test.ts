@@ -508,6 +508,16 @@ describe("OnlineFlow on a server that wants its password", () => {
     expect(serverChanged, "its rooms are listed again").toHaveBeenCalledTimes(1);
   });
 
+  it("asks for the password of the room's own server after a reload, when another one is in use by now", () => {
+    server.saved = "https://another.example";
+    mix.kept = MINE;
+    const { flow, host } = setup();
+    flow.begin({ rejoin: "ABC234" });
+    room.listener!(locked);
+    expect(host.launch.mock.calls.at(-1)![1].join).toEqual({ address: MINE, locked: true });
+    mix.kept = undefined;
+  });
+
   it("keeps saying why when the player cancels", () => {
     server.saved = MINE;
     const { flow, store } = setup();
