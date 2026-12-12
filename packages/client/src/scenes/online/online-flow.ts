@@ -119,7 +119,7 @@ export class OnlineFlow {
       case "code":
         return this.#typed(detail.text);
       case "live":
-        return this.#openRow(detail.target, detail.server && liveServerUrl(detail.server));
+        return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
       case "both":
         return this.#listBoth(detail.on);
       case "continue":
@@ -306,13 +306,7 @@ export class OnlineFlow {
     this.startJoin(link.target, link.server ?? store.codeServer);
   }
 
-  /** A Live now row: a room this device is still the host of is gone back to as its host, any other is joined. */
-  #openRow(code: string, on: string | null | undefined): void {
-    if (!isHostedRoom(code, Date.now(), on)) return this.startJoin(code, null, on);
-    this.#startRejoin(code, on ?? roomServiceUrl() ?? undefined);
-  }
-
-  /** A reload inside a room, or a host's own row (`on`, its server): back into it without asking, after a name when none is set. */
+  /** A reload inside a room, or a room this device is still the host of (`on`, its server): back into it without asking, after a name when none is set. */
   #startRejoin(code: string, on?: string): void {
     const { store, host } = this.#d;
     if (store.busy || this.#resuming || this.#offline()) return;
@@ -351,7 +345,8 @@ export class OnlineFlow {
    * self-hosted one is asked about first unless it is the one in use; the official one is everybody's, so the room opens
    * there and the one in use stays. `on`: the server a Live now row is on; both listed servers are the player's own choice,
    * so it works the same way. `continueSeat`: takes the player's seat in that room over from their other device (#886), as
-   * Play online's "Continue here" does.
+   * Play online's "Continue here" does. A room this device is still the host of (it gave up getting in for now) is gone back
+   * to as its host, however it was named: its row, its code or its link.
    */
   startJoin(
     target: string,
@@ -375,9 +370,19 @@ export class OnlineFlow {
     }
     // No connection (or no service): said here before a name is asked for.
     if (this.#offline()) return;
+    // Only the room's own code: a claim code after it is a secret, and forgetting a room is by its code alone.
+    const room = parseJoinTarget(target);
+    const at = on ?? roomServiceUrl();
+    if (
+      at &&
+      room &&
+      "code" in room &&
+      !room.seatCode &&
+      !options.continueSeat &&
+      isHostedRoom(room.code, Date.now(), at)
+    )
+      return this.#startRejoin(room.code, at);
     this.#withName(() => {
-      // Only the room's own code: a claim code after it is a secret, and forgetting a room is by its code alone.
-      const room = parseJoinTarget(target);
       store.joining = room && "code" in room ? room.code : target;
       this.#target = target;
       store.joiningServer = on;

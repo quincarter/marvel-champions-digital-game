@@ -189,7 +189,7 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
     flow.heard({ type: "back" } as never);
     flow.heard({ type: "live", target: "ABC123" } as never);
     void flow.continueSingle("g2");
-    hostedRows.add("ABC234 undefined");
+    hostedRows.add("ABC234 https://sync.example");
     flow.heard({ type: "live", target: "ABC234" });
     expect(rejoinRoom, "nor a room this device hosts").not.toHaveBeenCalled();
     expect(store.busy).toBeNull();
@@ -541,6 +541,33 @@ describe("OnlineFlow on a server that wants its password", () => {
       expect(joinRoom, "not as a guest").not.toHaveBeenCalled();
       flow.back();
     }
+  });
+
+  it("goes back to a room this device hosts as its host, by its code or its link too, on that server only", () => {
+    const { flow, store } = setup();
+    hostedRows.add(`ABC234 ${locked.server}`);
+    server.saved = locked.server;
+    for (const enter of [
+      () => flow.begin({ join: "ABC234", joinServer: locked.server }),
+      () => {
+        store.code = "abc-234";
+        flow.heard({ type: "join" });
+      },
+    ]) {
+      vi.mocked(rejoinRoom).mockClear();
+      enter();
+      expect(rejoinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, locked.server);
+      flow.back();
+    }
+    expect(joinRoom).not.toHaveBeenCalled();
+
+    server.saved = "";
+    flow.startJoin("ABC234");
+    expect(joinRoom, "the same code elsewhere is another room").toHaveBeenCalledOnce();
+    flow.back();
+    server.saved = locked.server;
+    flow.startJoin("ABC234-7K4PQ2");
+    expect(joinRoom, "a claim code asks for someone's seat").toHaveBeenCalledTimes(2);
   });
 
   it("keeps a host's way back when the server doesn't answer: Cancel on the sheet, Back, and giving up", () => {

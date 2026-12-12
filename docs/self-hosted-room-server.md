@@ -211,14 +211,17 @@ save.
 
 ## Back up and update
 
-Rooms live in one SQLite file, `/data/rooms.sqlite`, in the `room-data` volume. A room lasts only while people use it,
-so a backup matters little, but you can copy the volume while the server is stopped:
+Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
+player's sign-in (`access.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server
-docker run --rm -v <project>_room-data:/data -v "$PWD":/backup alpine cp /data/rooms.sqlite /backup/
+docker run --rm -v <project>_room-data:/data -v "$PWD/room-backup":/backup alpine cp -a /data/. /backup/
 docker compose start room-server
 ```
+
+Keep the copy private, since it holds the password. A server that starts without `access.json` makes a new key, and a new
+password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.
 
 To update, `docker compose pull && docker compose up -d`. Rooms open at the time are kept.
 

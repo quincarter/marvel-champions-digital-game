@@ -31,7 +31,7 @@ node packages/room-server/dist/room-server.mjs
 | ------------------------------ | ------------------------- | -------------------------------------------------------------------------------------- |
 | `PORT`                         | `8787`                    | Port to listen on.                                                                     |
 | `HOST`                         | `0.0.0.0`                 | Address to bind.                                                                       |
-| `DATA_DIR`                     | `./data`                  | Folder for `rooms.sqlite`.                                                             |
+| `DATA_DIR`                     | `./data`                  | Folder for all it keeps.                                                               |
 | `SERVER_NAME`                  | `Room server`             | The name the game shows for this server.                                               |
 | `SERVER_PASSWORD`              | made at the first start   | What players type to use the server, 8 to 128 characters (below).                      |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
