@@ -237,7 +237,8 @@ export type ChoicePrompt =
    * `mayDivide` (owner decision, 2026-10-08, docs/phase7-wave8.md §4.1 row 82): the character may divide this basic
    * power (`RuleSpec divideBasicPower`), so one target or several may be selected (`maxSelections` says how many).
    * Several are a division, attacked or thwarted in the order selected, and a `divide` choice with `eachAtLeast: 1`
-   * follows for the shares; an `#atk` option cannot be one of several.
+   * follows for the shares; an `#atk` option cannot be one of several. Absent for a mandatory even split (Bombshell):
+   * the one enemy selected gets the first point of any remainder.
    */
   | {
       readonly kind: "chooseBasicPowerTarget";

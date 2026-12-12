@@ -253,6 +253,12 @@ const BURSTER = stubAlly({
   consequentialAttack: 2,
   abilities: [BURSTING.ref],
 });
+/** "This minion cannot take damage" (Madame Hydra, `core` 01181, while her side scheme is in play). */
+const SHIELDING = stubAbility(
+  "shielding.constant",
+  def({ trigger: { kind: "constant", rules: [{ kind: "cannotTakeDamage", target: { self: true } }] }, effects: [] }),
+);
+const SHIELDED = stubMinion({ id: "shielded", atk: 0, sch: 0, hp: 6, abilities: [SHIELDING.ref] });
 const SCOPE = stubSupport({ id: "scope", cost: 0, abilities: [SCOPING.ref] });
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
@@ -280,6 +286,7 @@ const deps: EngineDeps = depsOf(
   GUARDING,
   SCOPING,
   BURSTING,
+  SHIELDING,
 );
 
 interface Setup {
@@ -330,6 +337,7 @@ function setup(): Setup {
       ARCHER,
       SCOPE,
       BURSTER,
+      SHIELDED,
     ],
     deps,
     deck: [
@@ -349,7 +357,16 @@ function setup(): Setup {
       SCOPE.id,
       BURSTER.id,
     ],
-    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, STINGER.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 25)],
+    encounter: [
+      BODYGUARD.id,
+      CRISIS.id,
+      TOLLED.id,
+      THUG.id,
+      STINGER.id,
+      RED_HOUSE.id,
+      SHIELDED.id,
+      ...copiesOf(TREACHERY.id, 25),
+    ],
   });
   const phone = playerCardIntoPlay(base, PHONE.id);
   const order = playerCardIntoPlay(phone.state, ORDERS.id);
@@ -962,7 +979,7 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     expect(mustInstance(result.state, ally.id).damage).toBe(2);
   });
 
-  it("an attack made on a card's instruction is not split, so only its own target's retaliate counts", () => {
+  it("an attack a card instructs is split the same way, so every enemy's retaliate counts", () => {
     const s = setup();
     const ally = playerCardIntoPlay(s.state, BURSTER.id, P2);
     const stinger = minionEngagedWith(ally.state, STINGER.id, P2);
@@ -982,12 +999,92 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     answer(`attack:${ally.id}`);
     const reads = basicPowerTargetStats(state, deps);
     expect(reads.get(stinger.id)!.consequential).toBe(2);
-    expect(reads.get(thug.id)!.consequential).toBe(0);
+    expect(reads.get(thug.id)!.consequential).toBe(2);
+    // The split is no choice: one enemy is picked, and no division is offered.
+    expect(state.pendingChoice).toMatchObject({ minSelections: 1, maxSelections: 1 });
+    expect(state.pendingChoice!.prompt).not.toHaveProperty("mayDivide");
     answer(thug.id);
-    // All of ATK 3 + 1 on the one enemy.
-    expect(mustInstance(state, thug.id).damage).toBe(4);
-    expect(mustInstance(state, stinger.id).damage).toBe(0);
-    expect(mustInstance(state, ally.id).damage).toBe(0);
+    // ATK 3 + 1 among the villain and both minions: the one picked gets the point left over.
+    expect(mustInstance(state, thug.id).damage).toBe(2);
+    expect(mustInstance(state, stinger.id).damage).toBe(1);
+    expect(mustInstance(state, s.villain).damage).toBe(1);
+    expect(mustInstance(state, ally.id).damage).toBe(2);
+  });
+
+  describe("a character that must attack every enemy (Bombshell)", () => {
+    /** The ally of `player`, with these minions engaged with them. */
+    const board = (player: PlayerId, ...cards: readonly string[]) => {
+      const s = setup();
+      const ally = playerCardIntoPlay(s.state, BURSTER.id, player);
+      let state = ally.state;
+      const minions = cards.map((card) => {
+        const placed = minionEngagedWith(state, card as typeof THUG.id, player);
+        state = placed.state;
+        return placed.id;
+      });
+      return { ...s, state, ally: ally.id, minions };
+    };
+    const own = (b: ReturnType<typeof board>, targetInstanceId: InstanceId) =>
+      applyCommand(b.state, { type: "basicAttack", playerId: P1, attackerInstanceId: b.ally, targetInstanceId }, deps);
+    const called = (b: ReturnType<typeof board>, target: InstanceId) =>
+      run(b.state, { player: P2, power: `attack:${b.ally}`, target }, use(b.phone, CALL));
+
+    // "A target that 'cannot take damage' is not a valid target" (RRG 1.8 "Target", p. 43), so the split leaves it out.
+    it("an enemy that cannot take damage is left out of her own attack", () => {
+      const b = board(P1, SHIELDED.id, THUG.id);
+      const [shielded, thug] = b.minions as [InstanceId, InstanceId];
+      const result = own(b, thug);
+      if (!result.ok) throw new Error(result.error.message);
+      expect(mustInstance(result.state, thug).damage).toBe(2);
+      expect(mustInstance(result.state, b.villain).damage).toBe(1);
+      expect(mustInstance(result.state, shielded).damage).toBe(0);
+      expect(own(b, shielded).ok).toBe(false);
+    });
+
+    it("an enemy that cannot take damage is left out of an attack a card instructs", () => {
+      const b = board(P2, SHIELDED.id, THUG.id);
+      const [shielded, thug] = b.minions as [InstanceId, InstanceId];
+      const { state, events, seen } = called(b, thug);
+      expect([...optionIds(prompt(seen, "chooseBasicPowerTarget"))].sort()).toEqual([b.villain, thug].sort());
+      expect(mustInstance(state, thug).damage).toBe(2);
+      expect(mustInstance(state, b.villain).damage).toBe(2);
+      expect(mustInstance(state, shielded).damage).toBe(0);
+      // The log names each share.
+      expect(of(events, "basicPowerInstructed")).toEqual([
+        expect.objectContaining({
+          targetInstanceId: thug,
+          divide: [
+            { targetInstanceId: thug, amount: 2 },
+            { targetInstanceId: b.villain, amount: 2 },
+          ],
+        }),
+      ]);
+    });
+
+    it("with one enemy there is nothing to divide", () => {
+      const b = board(P2);
+      const { state, events } = called(b, b.villain);
+      expect(mustInstance(state, b.villain).damage).toBe(4);
+      expect(of(events, "basicPowerInstructed")[0]).not.toHaveProperty("divide");
+    });
+
+    // RRG 1.8 "Stun, Stunned" (p. 41): no attack is made, so any enemy may be named, whatever makes it no valid target.
+    it.each(["own", "instructed"] as const)("stunned, an attempt on any enemy only removes the card (%s)", (route) => {
+      const b = board(route === "own" ? P1 : P2, SHIELDED.id, THUG.id);
+      const [shielded, thug] = b.minions as [InstanceId, InstanceId];
+      const statuses = { ...mustInstance(b.state, b.ally).statuses, stunned: 1 };
+      const stunned = { ...b, state: patch(b.state, b.ally, { statuses }) };
+      const attempt = () => {
+        if (route === "instructed") return called(stunned, shielded);
+        const result = own(stunned, shielded);
+        if (!result.ok) throw new Error(result.error.message);
+        return result;
+      };
+      const { state, events } = attempt();
+      expect(mustInstance(state, b.ally).statuses.stunned).toBe(0);
+      for (const id of [shielded, thug, b.villain, b.ally]) expect(mustInstance(state, id).damage).toBe(0);
+      for (const event of of(events, "basicPowerInstructed")) expect(event).not.toHaveProperty("divide");
+    });
   });
 
   // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).

@@ -2397,6 +2397,7 @@ export type GameEvent =
    * logged as any basic power's is. `useAtk`: a thwart they chose to make with ATK (`RuleSpec thwartWithAtk`).
    * `divide`: they divided it (a character who may: `RuleSpec divideBasicPower`; owner decision, 2026-10-08,
    * docs/phase7-wave8.md §4.1 row 82), with each target's share in the order chosen; `targetInstanceId` is the first.
+   * Also the shares of a division that is mandatory (`evenly`, Bombshell).
    * `withoutExhausting`, `ignores`, `noConsequentialDamage`: the effect's `BasicPowerTerms`
    * (docs/phase7-wave11-hero-packs.md §H3.14).
    */
