@@ -11,6 +11,8 @@ export interface TrophyListModel {
    * shows its heading (its count says they are earned) and nothing under it.
    */
   readonly emptyNote?: string;
+  /** The rows are a search's results, not the families: the list keeps that place apart from the families' own. */
+  readonly searching?: boolean;
 }
 
 export interface McTrophyListProps {

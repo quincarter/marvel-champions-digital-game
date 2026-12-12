@@ -108,4 +108,27 @@ describe("mc-trophy-list", () => {
     await second.updateComplete;
     expect(second.scroller!.scrollTop).toBe(66);
   });
+
+  it("keeps a search's results and the families each at their own place", async () => {
+    const memory = new ScrollMemory();
+    const el = document.createElement("mc-trophy-list");
+    el.model = { rows, groupLabels: {} };
+    el.memory = memory;
+    document.body.append(el);
+    await el.updateComplete;
+    scrollRegionBy(el.scroller!, { top: 40 });
+    // A search starts: the results draw from the top, and the families' place is not touched.
+    el.model = { rows, groupLabels: {}, searching: true };
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(0);
+    expect(memory.get("list")).toBe(40);
+    scrollRegionBy(el.scroller!, { top: 90 });
+    expect(memory.get("search")).toBe(90);
+    expect(memory.get("list")).toBe(40);
+    // The search is cleared: the families are where they were left, not at the results' offset.
+    el.model = { rows, groupLabels: {} };
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(40);
+    expect(memory.get("search")).toBe(90);
+  });
 });

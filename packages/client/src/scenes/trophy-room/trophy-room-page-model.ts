@@ -128,6 +128,7 @@ export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageB
     list: {
       rows,
       groupLabels,
+      searching,
       ...(found && input.ranking?.current && rows.length === 0
         ? { emptyNote: trophySearchNoteOf(found.anyMatch, view.hideEarned) }
         : {}),

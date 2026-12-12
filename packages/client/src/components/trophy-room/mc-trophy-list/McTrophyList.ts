@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
+import { settleElements } from "../../../dom/element-settle.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
 import { TROPHY_ROOM_FEATURE } from "../shared/trophy-room-events.feature.js";
@@ -56,10 +57,17 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
     new ScrollRegionController(this, {
       scroller: () => this.scroller,
       // A flowing list is not scrolled by itself: nothing is recorded or restored for it.
-      key: () => (this.flow ? "" : "list"),
+      key: () => (this.flow ? "" : this.#placeKey),
       memory: () => this.memory,
+      // The families and the cards draw after the list does: until then it is too short to be put back where it was.
+      ready: () => settleElements(this, () => this.isConnected),
     });
     new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
+  }
+
+  /** Which list this is: a search's results and the families each keep their own place. */
+  get #placeKey(): string {
+    return this.model.searching ? "search" : "list";
   }
 
   /** The list's own scrolling box (the stick and the Page keys move it; the scene keeps and puts back its place). */
@@ -71,14 +79,14 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
 
   protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
     // The place as the scroll events last recorded it, before drawing the list full height clamps the scroller to 0.
-    if (changed.has("flow")) this.#placeBeforeFlow = this.memory.get("list");
+    if (changed.has("flow")) this.#placeBeforeFlow = this.memory.get(this.#placeKey);
   }
 
   protected override updated(changed: Map<PropertyKey, unknown>): void {
     if (!changed.has("flow") || this.#placeBeforeFlow === null) return;
     const place = this.#placeBeforeFlow;
     this.#placeBeforeFlow = null;
-    this.memory.keep("list", place);
+    this.memory.keep(this.#placeKey, place);
     // Back to scrolling itself: the scroller is put where it was left.
     const scroller = this.scroller;
     if (!this.flow && scroller && scroller.scrollTop !== place) scroller.scrollTop = place;

@@ -38,6 +38,8 @@ import {
 
 /** Where the list was left: kept across redraws and visits, as the scene kept it. */
 const scrollMemory = new ScrollMemory();
+/** The key a search's results keep their place under in that memory (`mc-trophy-list`'s, apart from the families'). */
+const SEARCH_PLACE = "search";
 
 /**
  * # Trophy Room route
@@ -69,6 +71,8 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
   /** The sheet was up at the last wiring: Close takes the focus once, as the sheet opens. */
   #sheetWired = false;
   #wiring = 0;
+  /** The list drawn last shows a search's results (not the families). */
+  #drawnSearch = false;
 
   constructor() {
     super();
@@ -128,6 +132,9 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
     this.#host = host;
     const store = new TrophyRoomStore();
     this.#store = store;
+    // The search is new at each visit: results scrolled in an earlier one are not put back.
+    scrollMemory.reset(SEARCH_PLACE);
+    this.#drawnSearch = false;
     const changed = (): void => {
       if (visit.alive) store.changed();
     };
@@ -142,10 +149,16 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
       afterDraw: () => draws.next(() => visit.alive),
       resetScroll: () => {
-        scrollMemory.reset("list");
+        // The results have their own place; the families' (`list`) stays as it was.
+        scrollMemory.reset(SEARCH_PLACE);
         const page = this.#page();
-        // Both: the list's own box, and the page body while it is the one that scrolls.
-        for (const scroller of [page?.listScroller, page?.activeScroller]) if (scroller) scroller.scrollTop = 0;
+        const list = page?.listScroller;
+        // The list's own box moves only while it shows results: the families' box is not the results' to move (its
+        // place would be overwritten); a list drawn for the new search starts at the top by its reset place.
+        if (list && this.#drawnSearch) list.scrollTop = 0;
+        // The page body too, while it is the one that scrolls.
+        const body = page?.activeScroller;
+        if (body && body !== list) body.scrollTop = 0;
       },
     });
     this.#glyphs = new ControlGlyphs(
@@ -210,6 +223,7 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
     void store.revision;
     glyphs.reset();
     const build = flow.build(this.size, glyphs);
+    this.#drawnSearch = build.model.list?.searching === true;
     return html`<mc-trophy-room-page
       style="position:absolute;inset:0"
       .scrollMemory=${scrollMemory}
