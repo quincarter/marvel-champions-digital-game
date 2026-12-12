@@ -4,7 +4,9 @@
  */
 import { describe, expect, test } from "vitest";
 import { cardId } from "@mc/content";
+import { t } from "../i18n/translate.js";
 import {
+  defenseBarFor,
   legalActions,
   maxHitPoints,
   remainingHitPoints,
@@ -20,7 +22,7 @@ import { startAttackersGame } from "../store/dev-attackers-game.js";
 import { SHOCKER, startSidearmAttackGame, withWhiplash } from "../store/dev-combat-reminders-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
-import { attackedEnemyNotesOf, attackSaverTagOf, defenseRemindersOf } from "./combat-reminders.js";
+import { attackedEnemyNotesOf, attackSaverTagOf, costIsOutOfReach, defenseRemindersOf } from "./combat-reminders.js";
 import { defendChoiceViewOf } from "./defend-choice.js";
 import { targetingPanelOf } from "./targeting-panel.js";
 
@@ -154,6 +156,74 @@ describe("the Backflip tag on No defense (#1424 item 2)", () => {
     expect(view.options.every((option) => option.tag === null)).toBe(true);
     expect(view.defenseEventsNote).toBe("Nothing playable in hand right now.");
   }, 120_000);
+});
+
+describe("what a defense card certainly cannot do is not promised (#1449 Codex)", () => {
+  test("another player's defense closing the attack takes the Backflip tag away", async () => {
+    const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
+    const held = inHand(state, viewer, BACKFLIP);
+    expect(attackSaverTagOf(held, POOL_DEPS, viewer)).toBe("Backflip in hand");
+    // Another seat has already resolved a "(defense)" ability for this attack (`defenseLabeledBy`): the engine's bar.
+    const locked: GameState = {
+      ...held,
+      stack: held.stack.map((frame) =>
+        frame.kind === "event" && frame.event.kind === "enemyAttack"
+          ? { ...frame, defenseLabeledBy: "someone-else" as PlayerId }
+          : frame,
+      ),
+    };
+    expect(defenseBarFor(locked, viewer)).not.toBeNull();
+    expect(attackSaverTagOf(locked, POOL_DEPS, viewer)).toBeNull();
+    const view = defendChoiceViewOf(locked, choice, POOL_DEPS, viewer, [])!;
+    expect(view.options.every((option) => option.tag === null)).toBe(true);
+  }, 120_000);
+
+  test("a card in play that exhausts as its cost is left out once it is exhausted", async () => {
+    const { state, viewer } = await playToDeclareDefender("core-black-panther-protection", 5);
+    const held = inHand(state, viewer, COUNTER_PUNCH);
+    const id = held.players[0]!.hand.at(-1)!;
+    const down = (exhausted: boolean): GameState => ({
+      ...held,
+      players: held.players.map((seat) => ({
+        ...seat,
+        hand: seat.hand.filter((one) => one !== id),
+        playArea: [...seat.playArea, id],
+      })),
+      instances: { ...held.instances, [id]: { ...held.instances[id]!, exhausted } },
+    });
+    // Counter-Punch's own window, as a card in play with "Exhaust this" for its cost would have it.
+    const abilities = Object.fromEntries(
+      Object.entries(POOL_DEPS.abilities).map(([key, one]) => [
+        key,
+        key.includes(COUNTER_PUNCH) || key.includes("counter-punch") ? { ...one, cost: { exhaustSelf: true } } : one,
+      ]),
+    ) as typeof POOL_DEPS.abilities;
+    const deps = { ...POOL_DEPS, abilities };
+    const names = (exhausted: boolean) => defenseRemindersOf(down(exhausted), deps, viewer, viewer).map((r) => r.name);
+    expect(names(false)).toEqual(["Counter-Punch"]);
+    expect(names(true)).toEqual([]);
+  }, 120_000);
+
+  test("a cost that nothing in hand or in play could pay is out of reach; one that could is not", () => {
+    expect(costIsOutOfReach(3, 2, false)).toBe(true);
+    expect(costIsOutOfReach(2, 2, false)).toBe(false);
+    expect(costIsOutOfReach(0, 0, false)).toBe(false);
+    // A generator in play or a teammate who could pay: unsure, so kept.
+    expect(costIsOutOfReach(5, 0, true)).toBe(false);
+  });
+
+  test("the words claim a possibility, never a certainty", () => {
+    for (const text of [
+      t("combat.windows"),
+      t("combat.windowsShort", { count: 2, names: "A, B" }),
+      t("combat.windowsShortOne", { names: "A" }),
+      t("combat.windowsCount", { count: 2 }),
+      t("combat.windowsCountOne"),
+      t("combat.saverNote", { tag: "Backflip in hand" }),
+    ]) {
+      expect(text).toMatch(/may/);
+    }
+  });
 });
 
 describe("the Retaliate warning on an ally's attack target (#1424 item 3)", () => {

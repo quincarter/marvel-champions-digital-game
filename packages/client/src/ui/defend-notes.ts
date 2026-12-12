@@ -69,7 +69,7 @@ export function drawDefendWindowsShort(
 
 /**
  * The reminders as a heading and wrapped lines down to `bottom`: each line keeps the first words of its card. When
- * they do not all fit the room, none is drawn in full and the short form ("2 cards answer this: ...") takes their
+ * they do not all fit the room, none is drawn in full and the short form ("2 cards may answer this: ...") takes their
  * place, so the player is never shown part of the list as if it were the whole. Returns the y below the last.
  */
 export function drawDefendReminders(

@@ -116,7 +116,7 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     // hand holds Backflip, which the "No defense" tag names, so the note agrees with it instead of saying "nothing" (#1424).
     const tagged = v.options.find((option) => option.tag !== null);
     expect(tagged?.tag).toBe("Backflip in hand");
-    expect(v.defenseEventsNote).toBe("Backflip in hand (an interrupt, played as the damage is dealt)");
+    expect(v.defenseEventsNote).toBe("Backflip in hand (an interrupt you may play as the damage is dealt)");
 
     expect(v.waitingOn).toContain("Declare your defender");
     expect(v.waitingOn).toContain("other players may still respond");
