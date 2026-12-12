@@ -32,11 +32,6 @@ export function liveServerUrl(server: LiveServer | undefined): string | null {
   return server === "official" ? syncServiceUrl() : roomServiceUrl();
 }
 
-/** `url` when it is one of the two servers the player uses (official, or the one in use); undefined for any other. */
-export function knownServerUrl(url: string | undefined): string | undefined {
-  return url !== undefined && (url === syncServiceUrl() || url === roomServiceUrl()) ? url : undefined;
-}
-
 /** The servers to list: both when mixed, else the one in use, which then needs no name. */
 export function liveServers(): readonly (LiveServer | undefined)[] {
   return mixesLiveServers() ? ["official", "custom"] : [undefined];
