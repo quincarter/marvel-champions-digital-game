@@ -24,10 +24,11 @@ describe("loadLiveWatch", () => {
   });
 
   it("names the refused local network only when the server doesn't answer", async () => {
-    const deps = (open: WatchOpenDeps["open"], allowed: boolean): WatchOpenDeps => ({
+    const deps = (open: WatchOpenDeps["open"], allowed: boolean, answers = false): WatchOpenDeps => ({
       syncUrl: "https://rooms.example.com",
       open,
       leave: async () => allowed,
+      answers: async () => answers,
       packsPending: () => false,
       packsLoaded: async () => undefined,
     });
@@ -37,6 +38,8 @@ describe("loadLiveWatch", () => {
     expect(await loadLiveWatch("room12345678", deps(down, false))).toEqual(refused);
     const gone = { ok: false, message: "watch.link.gone" };
     expect(await loadLiveWatch("room12345678", deps(down, true))).toEqual(gone);
+    // Reached through a VPN: the room is what is gone.
+    expect(await loadLiveWatch("room12345678", deps(down, false, true))).toEqual(gone);
     expect(await loadLiveWatch("room12345678", deps(fails("missing"), false))).toEqual(gone);
     expect(await loadLiveWatch("room12345678", deps(fails("full"), false))).toEqual({
       ok: false,

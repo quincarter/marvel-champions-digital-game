@@ -12,7 +12,7 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { roomServerLeave, roomServiceUrl } from "../platform/room-server.js";
+import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "../platform/room-server.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
@@ -22,6 +22,8 @@ export interface WatchOpenDeps {
   readonly open: (roomId: string, syncUrl: string, table?: string) => Promise<ReplayHost>;
   /** Asks for the player's own network where the server may be on it; false: refused. Null or absent: nothing to ask. */
   readonly leave?: (syncUrl: string) => Promise<boolean> | null;
+  /** Whether the server answers at all: asked after a refusal, before the missing leave is blamed. */
+  readonly answers?: (syncUrl: string) => Promise<boolean>;
   readonly packsPending: () => boolean;
   readonly packsLoaded: () => Promise<void>;
 }
@@ -47,6 +49,7 @@ const defaultDeps: WatchOpenDeps = {
     }
   },
   leave: roomServerLeave,
+  answers: roomServerAnswers,
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
 };
@@ -83,9 +86,10 @@ export async function loadLiveWatch(
     const table = target.table === FIRST_TABLE ? undefined : target.table;
     return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
-    // A server that answered says what is wrong itself; one that didn't can't be reached without the player's leave.
-    if (refused && cause instanceof ReplayOpenError && cause.code === "unreachable")
-      return { ok: false, message: "room.problem.localNetwork" };
+    // A room the server does not know reads as `unreachable` too (`RoomSocket`'s `onGone`), and a server may be reached
+    // without the player's leave, through a VPN: only one that does not answer at all needs it.
+    const silent = refused && cause instanceof ReplayOpenError && cause.code === "unreachable";
+    if (silent && !(await deps.answers?.(syncUrl))) return { ok: false, message: "room.problem.localNetwork" };
     return { ok: false, message: watchFailureKey(cause) };
   }
 }

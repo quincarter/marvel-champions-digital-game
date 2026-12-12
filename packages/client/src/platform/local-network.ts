@@ -19,13 +19,15 @@ export interface LocalNetworkDeps {
   readonly load: () => Promise<{ readonly plugin: LocalNetworkPlugin }>;
 }
 
+let loaded: { readonly plugin: LocalNetworkPlugin } | null = null;
+
 const defaultDeps = (): LocalNetworkDeps => ({
   platform: detectPlatform(),
   global: globalThis,
-  // Boxed, as `openExternal` does: the plugin proxy answers every property, `then` included.
+  // Made once, and boxed, as `openExternal` does: the plugin proxy answers every property, `then` included.
   load: async () => {
     const { registerPlugin } = await import("@capacitor/core");
-    return { plugin: registerPlugin<LocalNetworkPlugin>("LocalNetwork") };
+    return (loaded ??= { plugin: registerPlugin<LocalNetworkPlugin>("LocalNetwork") });
   },
 });
 

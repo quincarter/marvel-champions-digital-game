@@ -61,7 +61,7 @@ export function fetchListedRooms(onRooms: (rooms: LiveListEntry[]) => void): voi
 /**
  * Watches every listed server over its own socket (`live-rooms-socket.ts`). Each keeps its own fallback and retries, so
  * one server that is down leaves the other's rooms on the list. A server at home that the app may not reach yet is asked
- * about here, as Play online opens or its server changes; the list keeps trying meanwhile.
+ * about here, as Play online opens or its server changes, and connected to once the player has answered.
  */
 export function watchListedRooms(
   onRooms: (rooms: LiveListEntry[]) => void,
@@ -74,19 +74,25 @@ export function watchListedRooms(
   const pings: (number | null)[] = servers.map(() => null);
   const sources = servers.map((server, i) => {
     const url = liveServerUrl(server);
-    void roomServerLeave(url);
-    return watchLiveRooms(
+    const leave = roomServerLeave(url);
+    let asking = leave !== null;
+    const source = watchLiveRooms(
       (rooms) => {
         lists[i] = placed(rooms, server);
         onRooms(mixLiveRooms(lists));
       },
-      liveRoomsSocketDeps(() => url),
+      liveRoomsSocketDeps(() => (asking ? null : url)),
       (ms) => {
         pings[i] = ms;
         onPings(servers.flatMap((of, n) => (pings[n] == null ? [] : [{ server: of, ms: pings[n] }])));
       },
       server === "official" ? undefined : onLocked,
     );
+    void leave?.then(() => {
+      asking = false;
+      source.refresh();
+    });
+    return source;
   });
   return {
     stop: () => sources.forEach((source) => source.stop()),

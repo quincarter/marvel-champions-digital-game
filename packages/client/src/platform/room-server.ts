@@ -3,7 +3,13 @@
  * now use. The pure rules are in `live/room-server.ts`; this reads and writes the `roomServer` setting and tells the
  * live-room worker when it changes.
  */
-import { checkRoomServer, normalizeRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
+import {
+  checkRoomServer,
+  normalizeRoomServer,
+  ROOM_SERVER_CHECK_MS,
+  roomServiceUrlOf,
+  type RoomServerCheck,
+} from "../live/room-server.js";
 import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
@@ -75,6 +81,16 @@ function askLocalNetwork(url: string, prompt = true): Promise<boolean> {
 export function roomServerLeave(server: string | null = roomServiceUrl()): Promise<boolean> | null {
   if (!server || server === syncServiceUrl()) return null;
   return askLocalNetwork(server, !localNetworkRefused.has(server));
+}
+
+/** Whether a server answers at all, whatever it says. */
+export async function roomServerAnswers(server: string): Promise<boolean> {
+  try {
+    await fetch(`${server}/health`, { signal: AbortSignal.timeout(ROOM_SERVER_CHECK_MS) });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Checks an address before it is saved: the server's name and version, or why it can't be used. */
