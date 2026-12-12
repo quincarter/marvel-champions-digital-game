@@ -358,6 +358,9 @@ describe("following tables", () => {
       participants: [org, meHost],
       tables: TABLES.map((x) => info(x.id)),
     });
+    // Not from the lobby of the last connection: the room may have lost that table since, and would refuse the list.
+    expect(second.of("room", "follow")).toHaveLength(0);
+    second.receive(lobbyEpic());
     expect(second.of("room", "follow").at(-1)).toMatchObject({ tables: ["t3"] });
   });
 });
@@ -1283,7 +1286,7 @@ describe("a seat holder's view of its own table", () => {
 
   it("follows only its own table by default, and everything for a watcher with no seat", async () => {
     const t = await seatHolder();
-    expect(t.sock.of("room", "follow").at(-1)).toMatchObject({ tables: [] });
+    expect(t.sock.of("room", "follow").at(-1)).toMatchObject({ tables: ["t2"] });
     const watcher = setup();
     watcher.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "Wat" });
     await flush();
@@ -1393,7 +1396,7 @@ describe("a guest at any table, and watching another", () => {
 
   it("a seat at the third table gets that table's log as the only one, proposes and asks there", async () => {
     const t = await guestAt("me");
-    expect(t.sock.of("room", "follow").at(-1)).toMatchObject({ tables: [] });
+    expect(t.sock.of("room", "follow").at(-1)).toMatchObject({ tables: ["t3"] });
     const { port, posted, raw } = feed();
     t.controller.onRoomCommand({ kind: "room-follow", port });
     t.sock.receive(log("t2"));
@@ -1428,7 +1431,7 @@ describe("a guest at any table, and watching another", () => {
     second.receive(log("t3", { table: "t3", again: true }));
     second.receive(lobbyWith("me2"));
     expect(games(posted).at(-1)).toMatchObject({ table: "t1", header: { table: "t3", again: true } });
-    expect(second.of("room", "follow").at(-1)).toMatchObject({ tables: [] });
+    expect(second.of("room", "follow").at(-1)).toMatchObject({ tables: ["t3"] });
     // Another table's log is still not this seat's game.
     second.receive(log("t2"));
     expect(games(posted).at(-1)?.header?.table).toBe("t3");
@@ -1511,6 +1514,24 @@ describe("a guest at any table, and watching another", () => {
     const { port, posted } = feed();
     t.controller.onRoomCommand({ kind: "room-follow", port });
     expect(games(posted)).toEqual([expect.objectContaining({ table: "t1", header: { table: "t2" } })]);
+  });
+
+  it("a seat taken after watching another table brings its own game, also once the seat has moved away (#886)", async () => {
+    const t = await guestAt(null);
+    const follows = () => t.sock.of("room", "follow").map((message) => message["tables"]);
+    t.controller.onRoomCommand({ kind: "room-watch-table", table: "t1" });
+    expect(follows().at(-1)).toEqual(["t1"]);
+    // New to the list, so the room sends its log (`GameRoomLogic.follow`).
+    t.sock.receive(lobbyWith("me"));
+    expect(t.last().tableId).toBe("t3");
+    expect(follows().at(-1)).toEqual(["t3"]);
+    // The room knows this device by no seat there now: with a list that left t3 out it would get no more of the game.
+    t.sock.receive(lobbyWith("w"));
+    expect(t.last().tableId).toBe("t3");
+    expect(follows().at(-1)).toBe("all");
+    t.controller.onRoomCommand({ kind: "room-watch-table", table: "t2" });
+    expect(t.last().tableId).toBe("t2");
+    expect(follows().at(-1)).toEqual(["t2"]);
   });
 
   it("a seat holder and a table host watch their own table: watchTable changes nothing for them", async () => {

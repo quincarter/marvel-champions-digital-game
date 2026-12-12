@@ -1704,7 +1704,10 @@ export type ServerMessage =
       readonly seatHint?: string;
       readonly gone?: true;
     }
-  /** To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. */
+  /**
+   * To the one participant given the seat, never broadcast: keep it and present it in `hello.seatTokens`. Sent again when a
+   * hello opens the seat, before the lobby that shows it: the one of its tokens that did.
+   */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-token"; readonly seat: string; readonly token: string }
   /** To the seat holder that asked (`seat-code-request`), and to nobody else. `ttlMs` counts from now, whatever its clock says. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "seat-code"; readonly code: string; readonly ttlMs: number }

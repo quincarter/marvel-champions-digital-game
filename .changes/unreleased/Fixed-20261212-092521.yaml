@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Online rooms: the code for moving your seat stays on screen through a short connection drop, and a used code is no longer shown as a live one (#886)'
+time: 2026-12-12T09:25:21.9564348-05:00
