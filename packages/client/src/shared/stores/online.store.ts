@@ -11,6 +11,8 @@ import { state } from "./signals.js";
 export class OnlineStore {
   /** The code field's accepted text (tidied): what Join reads and what the field is put back to. */
   code = "";
+  /** The server the link in `code` named (`JoinLink.server`), until the player edits the field; null: none did. */
+  codeServer: string | null = null;
   /** What is opening: a hosted room, a joined one, or nothing. */
   busy: OnlineBusy = null;
   /** The code or id the current join asked for, so a room that is gone can be forgotten. */
