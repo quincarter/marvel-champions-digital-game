@@ -128,7 +128,7 @@ export const SHADOWLAND_NINJA_SWARM: AbilityRegistry = defineAbilities({
   "65035.dancing-shadows-constant-2": constant(
     rule({ kind: "threatCannotBeRemoved", target: { self: true }, while: exists(NINJA_MINION) }),
   ),
-  "65035.boost": boost(atEndOfActivation(revealCard(self))),
+  "65035.boost": boost(revealCard(self)),
 
   "65036.when-revealed": whenRevealed(moveCards(encounterCards(["discard"], NINJA_MINION), "encounterDeckShuffle")),
   // Provisional exception: the boost resolves only the non-surge When Revealed. FFG ruling, September 22, 2026: surge
