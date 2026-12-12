@@ -180,6 +180,8 @@ export const en = {
   "trophies.hideEarned": "Hide earned",
   "trophies.search": "Search achievements by hero, villain or text",
   "trophies.emptySearch": "No achievements match that search.",
+  // A search whose every match is left out by "Hide earned".
+  "trophies.onlyEarned": "Only earned achievements match, and they are hidden.",
   "trophies.expandAll": "Expand all",
   "trophies.collapseAll": "Collapse all",
   "trophies.ascending": "Ascending ▲",

@@ -19,6 +19,7 @@ import {
   trophyHeaderOf,
   trophyRowHeightsOf,
   trophyRowsOf,
+  trophySearchNoteOf,
   trophySearchRowsOf,
   trophySortLabel,
   type TrophyRow,
@@ -259,6 +260,17 @@ describe("formatting and sizing", () => {
 
   it("gives a phone taller achievement rows than a desktop", () => {
     expect(trophyRowHeightsOf(true).achievement).toBeGreaterThan(trophyRowHeightsOf(false).achievement);
+  });
+});
+
+describe("trophySearchNoteOf", () => {
+  test("says the matches are earned and hidden, not that there are none", () => {
+    const earned = achievementStatuses({ saves: [], campaigns: [] }).map((status) => ({ ...status, earned: true }));
+    const name = earned[0]!.def.name;
+    expect(trophySearchRowsOf(earned, name, true)).toEqual([]);
+    expect(trophySearchNoteOf(earned, name, true)).toBe("Only earned achievements match, and they are hidden.");
+    expect(trophySearchNoteOf(earned, "zzzqqq nothing", true)).toBe("No achievements match that search.");
+    expect(trophySearchNoteOf(earned, "zzzqqq nothing", false)).toBe("No achievements match that search.");
   });
 });
 

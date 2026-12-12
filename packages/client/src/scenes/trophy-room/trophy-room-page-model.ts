@@ -11,6 +11,7 @@ import {
   trophyRowsOf,
   trophySortLabel,
   isTrophySearch,
+  trophySearchNoteOf,
   trophySearchRowsOf,
   trophySorts,
   type TrophyRow,
@@ -118,7 +119,9 @@ export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageB
     list: {
       rows,
       groupLabels,
-      ...(searching ? { emptyNote: t("trophies.emptySearch") } : {}),
+      ...(searching && rows.length === 0
+        ? { emptyNote: trophySearchNoteOf(statuses, input.query, view.hideEarned) }
+        : {}),
     },
     sheet: open ? sheetOf(open, glyphs) : null,
   };
