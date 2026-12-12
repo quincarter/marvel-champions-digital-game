@@ -4,6 +4,8 @@ import type { Rect } from "./layout.js";
 import {
   DEFEND_DAMAGE_FLOOR,
   DEFEND_NOTE_LINE,
+  DEFEND_PICK_BESIDE,
+  OPTION_PAD,
   defendNoteLinesOf,
   shrunkDamageSize,
   villainDefendLayout,
@@ -128,6 +130,23 @@ describe("villainDefendLayout", () => {
         }
       }
     });
+  });
+
+  describe("a tall card keeps the pick glyph's room beside its picture (#1449 review)", () => {
+    it.each([0, 1, 2])(
+      "four options on a desktop's rail, %i note lines: the title's line is the name's alone",
+      (noteLines) => {
+        const panel = { x: 680, y: 42, width: 760, height: 858 };
+        const layout = villainDefendLayout({ panel, kind: "rail", optionCount: 4, noteLines });
+        expect(layout.orientation).toBe("top");
+        for (const slot of layout.options) {
+          const picture = villainDefendOptionParts(slot, layout.orientation, layout.noteLines).picture!;
+          expect(slot.x + slot.width - OPTION_PAD - (picture.x + picture.width)).toBeGreaterThanOrEqual(
+            DEFEND_PICK_BESIDE,
+          );
+        }
+      },
+    );
   });
 
   describe("note lines count the short keyword line (#1449 review N2)", () => {

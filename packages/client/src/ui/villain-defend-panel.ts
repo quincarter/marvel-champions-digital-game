@@ -23,6 +23,7 @@ import { compactNotesShareLine, compactNotesStackSmall, defendMiddleLayout } fro
 import type { Rect } from "../view/layout.js";
 import {
   DEFEND_DAMAGE_FLOOR,
+  DEFEND_PICK_BESIDE,
   OPTION_PAD,
   shrunkDamageSize,
   villainDefendOptionParts,
@@ -77,8 +78,6 @@ export interface DefendPanelArgs {
 
 /** Width an option's title leaves clear for its pick glyph. */
 export const DEFEND_PICK_RESERVE = 72;
-/** The least room beside an option's picture that holds a trigger + button glyph pair. */
-const DEFEND_PICK_BESIDE = 50;
 
 /** Below this a caption is not read at a glance across a phone; the tag then says less, larger. */
 const TAG_READABLE_SIZE = 12;
