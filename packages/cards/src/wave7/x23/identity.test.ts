@@ -238,6 +238,14 @@ describe("X-23 (43001a): Living Weapon", () => {
     expect(damageOn(two.state, identityOf(two.state))).toBe(4);
     expect(exhausted(two.state)).toBe(true);
   });
+  it("a ready X-23 is not offered it: readying a ready identity has no effect, so the ability cannot be triggered", () => {
+    const base = heroGame();
+    expect(exhausted(base)).toBe(false);
+    const log = { offered: 0 };
+    const { state } = playEvent(base, HURT_2, 0, accepting(log));
+    expect(damageOn(state, identityOf(state))).toBe(2);
+    expect(log.offered).toBe(0);
+  });
   it("damage a tough status card wholly prevents is not 'any amount': not offered, she stays exhausted", () => {
     const start = heroGame();
     const base = patchInstance(start, identityOf(start), {
@@ -259,31 +267,42 @@ describe("X-23 (43001a): Living Weapon", () => {
     expect(log.offered).toBe(0);
     expect(exhausted(state)).toBe(true);
   });
-  it("a villain attack in the villain phase: she takes damage, is offered it once, and is ready for her next turn", () => {
+  /**
+   * `state` played through a player's `endTurn` to the villain's attack: the player phase's ready step has readied
+   * everyone by then, so `tired` exhausts `who` as the defender is asked for (she is exhausted when hit, as after a
+   * defense), and the attack is left undefended. Returns the state at the start of the next player phase.
+   */
+  function villainAttackOn(start: GameState, ender: typeof P1, who: typeof P1 | null, log: { offered: number }) {
+    const ended = applyCommand(start, endTurn(ender), DEPS);
+    if (!ended.ok) throw new Error(ended.error.message);
+    const pick = accepting(log);
+    let s = settle(ended.state, pick, (st) => st.pendingChoice?.prompt.kind === "declareDefender", DEPS);
+    if (who) s = exhaust(s, who);
+    const noDefense: Picker = (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : pick(st));
+    return settle(s, noDefense, (st) => st.step.phase === "player" && st.round > start.round, DEPS);
+  }
+  it("a villain attack on her while she is exhausted: she is offered it once, and is ready for her next turn", () => {
     const log = { offered: 0 };
     const base = heroGame();
-    const next = settle(
-      driveEventsPicking(DEPS, base, accepting(log), endTurn(P1)).state,
-      accepting(log),
-      (s) => s.step.phase === "player" && s.round > base.round,
-      DEPS,
-    );
+    const next = villainAttackOn(base, P1, P1, log);
     expect(next.round).toBe(base.round + 1);
     expect(damageOn(next, identityOf(next))).toBeGreaterThan(0);
     expect(log.offered).toBe(1);
     expect(exhausted(next)).toBe(false);
   });
+  it("a villain attack on her while she is ready (the player phase's ready step readied her): not offered", () => {
+    const log = { offered: 0 };
+    const base = heroGame();
+    const next = villainAttackOn(base, P1, null, log);
+    expect(damageOn(next, identityOf(next))).toBeGreaterThan(0);
+    expect(log.offered).toBe(0);
+  });
   it("two players: Living Weapon answers only damage to X-23's own identity", () => {
-    // Spider-Man is P1, X-23 is P2; a fixture hurts only P1's identity through a patch-free path: the villain phase.
+    // Spider-Man is P1, X-23 is P2; the villain phase attacks one of them, with X-23 exhausted at the attack.
     const log = { offered: 0 };
     const start = withForm(heroGame([SPIDER_MAN, X23]), { heroForm: 0 }, P2);
     const one = driveEventsPicking(DEPS, start, accepting(log), endTurn(P1)).state;
-    const after = settle(
-      driveEventsPicking(DEPS, one, accepting(log), endTurn(P2)).state,
-      accepting(log),
-      (s) => s.step.phase === "player" && s.round > start.round,
-      DEPS,
-    );
+    const after = villainAttackOn(one, P2, P2, log);
     const hurt = damageOn(after, identityOf(after, P2)) > 0;
     // Someone was attacked, and the response is offered exactly when it was X-23.
     expect(damageOn(after, identityOf(after, P1)) + damageOn(after, identityOf(after, P2))).toBeGreaterThan(0);

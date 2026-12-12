@@ -1,5 +1,13 @@
 import { PLAYABLE_CARDS } from "@mc/content";
-import { characterProfile, createGame, keywordTotal, playCostOf, type GameState, type InstanceId } from "@mc/engine";
+import {
+  applyCommand,
+  characterProfile,
+  createGame,
+  keywordTotal,
+  playCostOf,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { coreScenario } from "../../../core/setup.js";
 import { validateDefinition } from "../../../dsl/validate.js";
@@ -258,7 +266,7 @@ describe("wave 11 fne/aspect-basic/protection", () => {
     const upgrade = attached(coreGame(STAND_ALONE), STAND_ALONE);
     const base = engageMinion(upgrade.state, SHOCKER, "m-shocker");
     const heroId = hero(base);
-    const used = villainAttack(base, ["60054.stand-alone-interrupt", heroId], [], 1);
+    const used = villainAttack(base, ["60054.stand-alone-interrupt", heroId]);
     const control = villainAttack(base, [heroId], [], 99);
     const last = (r: { defenders: string[][] }) => r.defenders[r.defenders.length - 1]!;
     // Still exhausted from the first defense, the hero is not offered against the Shocker: no defender prompt at all.
@@ -268,7 +276,7 @@ describe("wave 11 fne/aspect-basic/protection", () => {
     expect(last(used)).toContain(heroId);
     expect(inst(used.state, upgrade.id).exhausted).toBe(true);
 
-    const blocked = villainAttack(withAlly(base), ["60054.stand-alone-interrupt", heroId], [], 1);
+    const blocked = villainAttack(withAlly(base), ["60054.stand-alone-interrupt", heroId]);
     expect(last(blocked)).not.toContain(heroId); // only the ally can defend now
     expect(inst(blocked.state, upgrade.id).exhausted).toBe(false);
   });
@@ -291,5 +299,29 @@ describe("wave 11 fne/aspect-basic/protection", () => {
     const ally = Object.keys(theirs.instances).find((i) => theirs.instances[i as InstanceId]!.cardId === ALLY)!;
     const moved = patchInstance(theirs, ally as InstanceId, { controllerId: P2 });
     expect(playCostOf(moved, P1, start.id, DEPS)!.current).toBe(1);
+  });
+
+  it("60054.stand-alone-interrupt: not offered while your hero is ready, offered once exhausted (#1016)", () => {
+    // Not offered while your hero is ready: an ability known to have no effect cannot be triggered (FFG ruling, March 19, 2026 - Ruling 5, Redwing; RRG 1.8 "Ready", p. 36).
+    const upgrade = attached(coreGame(STAND_ALONE), STAND_ALONE);
+    const standAlone = (r: { windows: string[][] }) =>
+      r.windows.flat().filter((o) => o.endsWith("60054.stand-alone-interrupt"));
+    // Rhino attacks a ready hero with no allies: no window offers Stand Alone.
+    expect(inst(upgrade.state, hero(upgrade.state)).exhausted).toBe(false);
+    expect(standAlone(villainAttack(upgrade.state, ["60054.stand-alone-interrupt"]))).toHaveLength(0);
+    // The hero defends Rhino and is exhausted when the Shocker attacks: now it is offered.
+    const base = engageMinion(upgrade.state, SHOCKER, "m-shocker");
+    const exhausted = villainAttack(base, ["60054.stand-alone-interrupt", hero(base)]);
+    expect(standAlone(exhausted)).toHaveLength(1);
+  });
+
+  it("60048.army-of-one-action: not playable while your hero is ready, playable while exhausted (#1016)", () => {
+    const start = inHand(coreGame(ARMY_OF_ONE), ARMY_OF_ONE);
+    const energy = inHand(start.state, ENERGY);
+    const cmd = play(P1, start.id, [energy.id]);
+    expect(inst(energy.state, hero(energy.state)).exhausted).toBe(false);
+    expect(applyCommand(energy.state, cmd, DEPS).ok).toBe(false);
+    const tired = patchInstance(energy.state, hero(energy.state), { exhausted: true });
+    expect(applyCommand(tired, cmd, DEPS).ok).toBe(true);
   });
 });

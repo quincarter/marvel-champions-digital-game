@@ -282,7 +282,7 @@ import {
 } from "../view/villain-dock.js";
 import { defendChoiceViewOf, type DefendChoiceView } from "../view/defend-choice.js";
 import type { VillainSeatNote } from "../view/villain-seat-note.js";
-import { villainDefendLayout } from "../view/villain-defend-layout.js";
+import { defendNoteLinesOf, villainDefendLayout } from "../view/villain-defend-layout.js";
 import { drawVillainDefendPanel } from "../ui/villain-defend-panel.js";
 import { logTypeFor, logWithShownBeats, shownBeatsOf } from "../view/log-dock.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
@@ -2611,7 +2611,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         : null;
     const source = causeCard ? sourceCardPanelFor(game, causeCard, viewer ?? choice.playerId, gameDeps()) : null;
     const layout = view
-      ? villainDefendLayout({ panel, kind, optionCount: view.options.length, footer, source: source !== null })
+      ? villainDefendLayout({
+          panel,
+          kind,
+          optionCount: view.options.length,
+          footer,
+          source: source !== null,
+          noteLines: defendNoteLinesOf(view.options),
+        })
       : null;
     if (view && layout?.fits) this.#unfitSince = null;
     else {

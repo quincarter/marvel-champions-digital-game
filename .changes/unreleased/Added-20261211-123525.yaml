@@ -1,0 +1,3 @@
+kind: Added
+body: Upgrades with a conditional constant ability, such as Ronin, are dimmed and marked "inactive" while their condition is false (#1424)
+time: 2026-12-11T12:35:25.063036-05:00
