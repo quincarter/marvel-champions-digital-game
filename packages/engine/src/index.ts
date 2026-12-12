@@ -396,7 +396,6 @@ export {
 } from "./keywords.js";
 export { linkedKeywordNames, linkedKeywordsOf } from "./linked.js";
 export { constantAbilitiesDormant } from "./constant-activity.js";
-export { limitReached } from "./resolve/ability.js";
 export { consequentialAmountOf } from "./consequential-amount.js";
 export { counterRoom } from "./counter-limit.js";
 export { tuckLimitOf, tuckRoom } from "./tuck-limit.js";
