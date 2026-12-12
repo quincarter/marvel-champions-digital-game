@@ -6,11 +6,13 @@ import { describe, expect, test } from "vitest";
 import { cardId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import {
+  cardOf,
   defenseBarFor,
   legalActions,
   maxHitPoints,
   remainingHitPoints,
   type Command,
+  type DefendOptionPreview,
   type GameState,
   type InstanceId,
   type PendingChoice,
@@ -22,8 +24,8 @@ import { startAttackersGame } from "../store/dev-attackers-game.js";
 import { SHOCKER, startSidearmAttackGame, withWhiplash } from "../store/dev-combat-reminders-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
-import { attackedEnemyNotesOf, attackSaverTagOf, costIsOutOfReach, defenseRemindersOf } from "./combat-reminders.js";
-import { defendChoiceViewOf } from "./defend-choice.js";
+import { attackedEnemyNotesOf, attackSaversInHand, attackSaverTagOf, defenseRemindersOf } from "./combat-reminders.js";
+import { combatNotesOf, defendChoiceViewOf } from "./defend-choice.js";
 import { targetingPanelOf } from "./targeting-panel.js";
 
 /** `code`'s first copy of `player` moved into their hand (state surgery, as the cards package's harness does). */
@@ -265,12 +267,93 @@ describe("what a defense card certainly cannot do is not promised (#1449 Codex)"
     expect(names(true)).toEqual([]);
   }, 120_000);
 
-  test("a cost that nothing in hand or in play could pay is out of reach; one that could is not", () => {
-    expect(costIsOutOfReach(3, 2, false)).toBe(true);
-    expect(costIsOutOfReach(2, 2, false)).toBe(false);
-    expect(costIsOutOfReach(0, 0, false)).toBe(false);
-    // A generator in play or a teammate who could pay: unsure, so kept.
-    expect(costIsOutOfReach(5, 0, true)).toBe(false);
+  describe("an event whose cost nothing could pay (the real path, #1449)", () => {
+    const SIDE_STEP = "14015"; // cost 1, one [mental] icon
+    const STAND_TOGETHER = "23034"; // cost 4, one [energy] icon
+    const FALCONS_FLOCK = "53006"; // a support with a resource ability
+
+    /** The viewer's hand cut to `codes`, each the first of their cards relabeled as that code, the rest under their deck. */
+    function holding(state: GameState, viewer: PlayerId, codes: readonly string[]): GameState {
+      const seat = state.players.find((one) => one.playerId === viewer)!;
+      const slots = seat.hand.slice(0, codes.length);
+      return {
+        ...state,
+        players: state.players.map((one) =>
+          one.playerId === viewer
+            ? { ...one, hand: slots, deck: [...one.deck, ...one.hand.filter((id) => !slots.includes(id))] }
+            : one,
+        ),
+        instances: {
+          ...state.instances,
+          ...Object.fromEntries(
+            slots.map((id, index) => [id, { ...state.instances[id]!, cardId: cardId(codes[index]!), faceup: true }]),
+          ),
+        },
+      };
+    }
+
+    /** A card in play under the viewer's control, taken from the top of their deck. */
+    function withInPlay(state: GameState, viewer: PlayerId, code: string): GameState {
+      const seat = state.players.find((one) => one.playerId === viewer)!;
+      const id = seat.deck[0]!;
+      return {
+        ...state,
+        players: state.players.map((one) =>
+          one.playerId === viewer
+            ? { ...one, deck: one.deck.filter((other) => other !== id), playArea: [...one.playArea, id] }
+            : one,
+        ),
+        instances: {
+          ...state.instances,
+          [id]: { ...state.instances[id]!, cardId: cardId(code), faceup: true, controllerId: viewer },
+        },
+      };
+    }
+
+    test("one the rest of the hand cannot pay for is left out; a resource generator in play brings it back", async () => {
+      const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
+      const attacker = attackerOf(choice);
+      // Side Step costs 1 and is the only card in hand: nothing to discard for it.
+      const alone = holding(state, viewer, [SIDE_STEP]);
+      expect(attackSaverTagOf(alone, POOL_DEPS, viewer, attacker)).toBeNull();
+      // With a support that makes resources in play, the cost may be paid after all.
+      expect(attackSaverTagOf(withInPlay(alone, viewer, FALCONS_FLOCK), POOL_DEPS, viewer, attacker)).toBe(
+        "Side Step in hand",
+      );
+    }, 120_000);
+
+    test("a teammate could pay: in a game with two players the same hand keeps the tag", async () => {
+      const store = new SessionStore(new LocalEngineHost());
+      await store.start({
+        scenarioId: "rhino",
+        difficulty: "standard",
+        players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-black-panther-protection" }],
+        seed: 7,
+      });
+      const game = store.state.game!;
+      const viewer = game.players[0]!.playerId;
+      const attacker = Object.values(game.instances).find(
+        (instance) => cardOf(game, instance.instanceId)?.type === "villain",
+      )!.instanceId;
+      // In hero form, so the hero interrupt may be played at all.
+      const hero: GameState = {
+        ...game,
+        players: game.players.map((seat) =>
+          seat.playerId === viewer ? { ...seat, identity: { ...seat.identity, form: "hero" } } : seat,
+        ),
+      };
+      const held = holding(hero, viewer, [SIDE_STEP]);
+      expect(attackSaverTagOf(held, POOL_DEPS, viewer, attacker)).toBe("Side Step in hand");
+    }, 120_000);
+
+    test("each icon in hand counts twice: cost 4 is within reach of two 1-icon cards, out of reach of one", async () => {
+      const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
+      const attacker = attackerOf(choice);
+      const names = (codes: readonly string[]) =>
+        attackSaversInHand(holding(state, viewer, codes), POOL_DEPS, viewer, attacker);
+      expect(names([STAND_TOGETHER, SIDE_STEP, SIDE_STEP])).toContain("Stand Together");
+      expect(names([STAND_TOGETHER, SIDE_STEP])).not.toContain("Stand Together");
+    }, 120_000);
   });
 
   test("the words claim a possibility, never a certainty", () => {
@@ -285,6 +368,112 @@ describe("what a defense card certainly cannot do is not promised (#1449 Codex)"
       expect(text).toMatch(/may/);
     }
   });
+});
+
+describe("the saver tag follows the character that takes the damage (#1449)", () => {
+  const AERIAL_INTERVENTION = "42014"; // "When a character would take damage from an attack": any character, cost 0
+
+  /** The attackers game (Captain Marvel in hero form, three allies) with Whiplash engaged, and one card relabeled in hand. */
+  async function tableHolding(code: string) {
+    const store = new SessionStore(new LocalEngineHost());
+    await startAttackersGame(store);
+    const base = withWhiplash(store.state.game!);
+    const seat = base.players[0]!;
+    const slot = seat.hand[0]!;
+    const ally = seat.playArea.find((id) => cardOf(base, id)?.type === "ally")!;
+    const state: GameState = {
+      ...base,
+      instances: { ...base.instances, [slot]: { ...base.instances[slot]!, cardId: cardId(code), faceup: true } },
+    };
+    return {
+      state,
+      viewer: seat.playerId,
+      hero: seat.identity.instanceId,
+      ally,
+      enemy: "whiplash" as InstanceId,
+    };
+  }
+
+  /** A "No defense" option preview aimed at `damaged`: only the fields the notes read. */
+  const declineOn = (viewer: PlayerId, damaged: InstanceId): DefendOptionPreview =>
+    ({
+      defenderInstanceId: null,
+      targetPlayerId: viewer,
+      targetInstanceId: damaged,
+      damagedInstanceId: damaged,
+    }) as unknown as DefendOptionPreview;
+
+  test("Backflip, which names the hero, is tagged for the hero's damage but not for an ally's or a redirected one", async () => {
+    const { state, viewer, hero, ally, enemy } = await tableHolding(BACKFLIP);
+    expect(attackSaverTagOf(state, POOL_DEPS, viewer, enemy, hero)).toBe("Backflip in hand");
+    expect(attackSaverTagOf(state, POOL_DEPS, viewer, enemy)).toBe("Backflip in hand");
+    expect(attackSaverTagOf(state, POOL_DEPS, viewer, enemy, ally)).toBeNull();
+    // Psychic Misdirection and the like send the damage to an enemy: the card cannot protect that.
+    expect(attackSaverTagOf(state, POOL_DEPS, viewer, enemy, enemy)).toBeNull();
+  }, 120_000);
+
+  test("a card that protects any character is still listed for an ally's attack", async () => {
+    const { state, viewer, hero, ally, enemy } = await tableHolding(AERIAL_INTERVENTION);
+    for (const damaged of [hero, ally]) {
+      expect(attackSaverTagOf(state, POOL_DEPS, viewer, enemy, damaged)).toBe("Aerial Intervention in hand");
+    }
+  }, 120_000);
+
+  test("the No defense option of an attack on an ally carries the tag its damage allows", async () => {
+    const backflip = await tableHolding(BACKFLIP);
+    const onAlly = declineOn(backflip.viewer, backflip.ally);
+    expect(combatNotesOf(backflip.state, POOL_DEPS, onAlly, backflip.viewer, backflip.enemy).tag).toBeNull();
+    const onHero = declineOn(backflip.viewer, backflip.hero);
+    expect(combatNotesOf(backflip.state, POOL_DEPS, onHero, backflip.viewer, backflip.enemy).tag).toBe(
+      "Backflip in hand",
+    );
+
+    const aerial = await tableHolding(AERIAL_INTERVENTION);
+    const aerialOnAlly = declineOn(aerial.viewer, aerial.ally);
+    expect(combatNotesOf(aerial.state, POOL_DEPS, aerialOnAlly, aerial.viewer, aerial.enemy).tag).toBe(
+      "Aerial Intervention in hand",
+    );
+  }, 120_000);
+});
+
+describe("a forced response is no defense window (#1449)", () => {
+  async function shadowcat(phased: boolean) {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "shadowcat-aggression" }],
+      seed: 3,
+    });
+    // Setup puts the mass form into play: keep the dealt hand and take the first answer to anything else.
+    for (let choice = store.state.game!.pendingChoice; choice; choice = store.state.game!.pendingChoice) {
+      await store.resolveChoice(choice.minSelections > 0 ? [choice.options[0]!.optionId] : []);
+    }
+    const game = store.state.game!;
+    const viewer = game.players[0]!.playerId;
+    const mass = Object.values(game.instances).find((instance) =>
+      String(instance.cardId).startsWith("32031"),
+    )!.instanceId;
+    const villain = Object.values(game.instances).find(
+      (instance) => cardOf(game, instance.instanceId)?.type === "villain",
+    )!.instanceId;
+    const state: GameState = {
+      ...game,
+      instances: { ...game.instances, [mass]: { ...game.instances[mass]!, flipped: phased } },
+    };
+    return { state, viewer, mass, villain };
+  }
+
+  test("Solid's optional response is a window; Phased's forced one, which resolves by itself, is not", async () => {
+    const solid = await shadowcat(false);
+    const solidWindows = defenseRemindersOf(solid.state, POOL_DEPS, solid.viewer, solid.viewer, solid.villain);
+    expect(solidWindows.map((window) => window.instanceId)).toContain(solid.mass);
+
+    // Cards in the opening hand may answer a defense themselves: only the mass form's own forced response is under test.
+    const phased = await shadowcat(true);
+    const phasedWindows = defenseRemindersOf(phased.state, POOL_DEPS, phased.viewer, phased.viewer, phased.villain);
+    expect(phasedWindows.map((window) => window.instanceId)).not.toContain(phased.mass);
+  }, 120_000);
 });
 
 describe("the Retaliate warning on an ally's attack target (#1424 item 3)", () => {
