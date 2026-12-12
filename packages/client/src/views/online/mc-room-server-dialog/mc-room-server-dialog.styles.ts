@@ -22,6 +22,12 @@ export const McRoomServerDialogStyles = css`
   mc-text-field {
     height: 52px;
   }
+  .address {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
   .check {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

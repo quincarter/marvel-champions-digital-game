@@ -28,7 +28,6 @@ import {
   refuseRoomServerSave,
   roomServerDialogViewOf,
   roomServerSaveOf,
-  roomServerSaveSwitches,
   roomServerWantsPassword,
   startRoomServerCheck,
   startRoomServerEntry,
@@ -37,6 +36,7 @@ import {
   type RoomServerDialogState,
 } from "../view/room-server-dialog-model.js";
 import type { RoomServerEventDetail } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
+import type { PasswordOver } from "./room-password.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -49,11 +49,17 @@ export interface RoomServerData {
    * player may know another server. `locked`: that server wants its password, for the room this device is in or for the game
    * on the board (`scenes/room-password.ts`); the dialog closes by itself once nothing waits for it.
    */
-  readonly join?: { readonly address?: string; readonly locked?: "room" | "game" };
+  readonly join?: { readonly address?: string; readonly locked?: PasswordOver };
 }
 
 /** The height a pop-up button's glyph is drawn for. */
 const BUTTON_HEIGHT = 48;
+
+const LOCKED_BODY = {
+  room: "online.roomServerJoinLocked",
+  game: "online.roomServerGameLocked",
+  watch: "online.roomServerWatchLocked",
+} as const;
 
 const SAVE_BLOCKED = {
   check: "online.roomServerNeedsCheck",
@@ -190,7 +196,8 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   }
 
   #save(address: string): void {
-    if (roomServerSaveSwitches(address, this.#data?.join) && !setRoomServer(address)) {
+    // A room's own server may not be the one in use (a reload after another tab changed it), and stays the room's alone.
+    if (!this.#data?.join?.locked && !setRoomServer(address)) {
       this.#set(refuseRoomServerSave(this.#state));
       return;
     }
@@ -226,15 +233,14 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
           !join
             ? "online.roomServerBody"
             : join.locked
-              ? join.locked === "game"
-                ? "online.roomServerGameLocked"
-                : "online.roomServerJoinLocked"
+              ? LOCKED_BODY[join.locked]
               : join.address
                 ? "online.roomServerJoinLink"
                 : "online.roomServerJoinAsk",
         ),
         mode: state.mode,
         fixed: join?.address !== undefined,
+        locked: join?.locked !== undefined,
         officialLabel: t("online.roomServerOfficial"),
         customLabel: t("online.roomServerCustom"),
         placeholder: t("online.roomServerPlaceholder"),

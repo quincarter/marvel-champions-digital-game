@@ -78,11 +78,12 @@ export function watchListedRooms(
         lists[i] = placed(rooms, server);
         onRooms(mixLiveRooms(lists));
       },
-      liveRoomsSocketDeps(() => url, server === "official" ? undefined : onLocked),
+      liveRoomsSocketDeps(() => url),
       (ms) => {
         pings[i] = ms;
         onPings(servers.flatMap((of, n) => (pings[n] == null ? [] : [{ server: of, ms: pings[n] }])));
       },
+      server === "official" ? undefined : onLocked,
     );
   });
   return {

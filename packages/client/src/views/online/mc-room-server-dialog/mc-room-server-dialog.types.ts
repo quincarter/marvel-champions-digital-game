@@ -33,6 +33,8 @@ export interface RoomServerDialogModel {
   readonly mode: "official" | "custom";
   /** Leaves out the Official / Custom choice: a join link named the server. */
   readonly fixed?: boolean;
+  /** Only the password is asked for: the address is words, not a field, and Check goes once the server answered. */
+  readonly locked?: boolean;
   readonly officialLabel: string;
   readonly customLabel: string;
   readonly placeholder: string;

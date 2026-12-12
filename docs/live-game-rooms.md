@@ -282,11 +282,13 @@ Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the
   socket closed with 4401 (a server that just got a password, or a new one) sets `RoomState.locked` (or
   `LiveStatus.locked` for a game others can watch). The room, its seats, the host's token and the game stay as they are,
   nothing is retried, and a seat claim's clock stands still.
+- **Not yet so:** opening a watch link on a server that wants its password says so and opens nothing. A link doesn't name its
+  server yet, so it can only open on one this device has entered before.
 - **Entered once, heard everywhere:** saving the password announces it on the `mc-room-access` channel. Every worker and
   tab that waits for that server tries again at once (`onceEntered`).
 - **One place asks:** `scenes/room-password.ts` opens the Room server dialog over the screen that is up, on the room's own
   server, without changing the server in use. Cancel in the lobby or a game leaves the room waiting; the lobby's footer
-  and the pause menu offer **Enter the password** for as long as it does. Cancel on Play online, where there is no room yet,
+  and the pause menu offer **Enter the password** for as long as it does, and so does a watcher's bar, in the place of Go live. Cancel on Play online, where there is no room yet,
   gives the room up.
 
 ## 9. Playing together (issue #881, stacked on #880)

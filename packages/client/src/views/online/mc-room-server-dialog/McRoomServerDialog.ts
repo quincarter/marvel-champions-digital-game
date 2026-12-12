@@ -50,6 +50,38 @@ export class McRoomServerDialog extends LitElement {
     else if (key === "check" || key === "save" || key === "cancel") this.dispatchEvent(roomServerEvent({ type: key }));
   };
 
+  #address(m: RoomServerDialogModel) {
+    return html`<mc-text-field
+      data-stop="field"
+      submits
+      .maxLength=${m.maxLength}
+      .value=${m.value}
+      .placeholder=${m.placeholder}
+      @mc-input=${(event: CustomEvent<McInputDetail>) => {
+        event.stopPropagation();
+        this.dispatchEvent(roomServerEvent({ type: "input", text: event.detail.value }));
+      }}
+      @mc-submit=${(event: CustomEvent<McTextSubmitDetail>) => {
+        event.stopPropagation();
+        this.dispatchEvent(roomServerEvent({ type: "check" }));
+      }}
+    ></mc-text-field>`;
+  }
+
+  #check(m: RoomServerDialogModel) {
+    return html`<div class="check">
+      ${dialogButton(
+        {
+          key: "check",
+          label: m.checkLabel,
+          kind: "secondary",
+          ...(m.checkDisabled !== undefined ? { disabled: m.checkDisabled } : {}),
+        },
+        {},
+      )}
+    </div>`;
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
@@ -73,32 +105,8 @@ export class McRoomServerDialog extends LitElement {
       }
       ${
         custom
-          ? html`<mc-text-field
-                data-stop="field"
-                submits
-                .maxLength=${m.maxLength}
-                .value=${m.value}
-                .placeholder=${m.placeholder}
-                @mc-input=${(event: CustomEvent<McInputDetail>) => {
-                  event.stopPropagation();
-                  this.dispatchEvent(roomServerEvent({ type: "input", text: event.detail.value }));
-                }}
-                @mc-submit=${(event: CustomEvent<McTextSubmitDetail>) => {
-                  event.stopPropagation();
-                  this.dispatchEvent(roomServerEvent({ type: "check" }));
-                }}
-              ></mc-text-field>
-              <div class="check">
-                ${dialogButton(
-                  {
-                    key: "check",
-                    label: m.checkLabel,
-                    kind: "secondary",
-                    ...(m.checkDisabled !== undefined ? { disabled: m.checkDisabled } : {}),
-                  },
-                  {},
-                )}
-              </div>`
+          ? html`${m.locked ? html`<p class="address">${m.value}</p>` : this.#address(m)}
+            ${m.locked && m.password ? nothing : this.#check(m)}`
           : nothing
       }
       ${m.notes.map(

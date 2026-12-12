@@ -76,7 +76,6 @@ export function headerOf(game: LiveGame): LiveTableHeader {
   };
 }
 
-/** What the rest of the app learns about the room. */
 /** What the publisher knows of its stream. */
 export interface StreamStatus {
   /** The link a watcher opens; null until the room exists. */
@@ -88,6 +87,7 @@ export interface StreamStatus {
 
 const NO_STREAM: StreamStatus = { watchUrl: null, watchers: 0, connected: false };
 
+/** What the rest of the app learns about the room. */
 export interface LiveStatus extends StreamStatus {
   /** The self-hosted server that wants its password before this game can stream (again); null when none does. */
   readonly locked: string | null;

@@ -17,6 +17,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import { clientKey } from "@mc/sync-worker/client-key";
 import { corsHeaders, originAllowed, preflightHeaders } from "@mc/sync-worker/cors";
 import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/durable-objects";
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
@@ -32,7 +33,7 @@ import {
 import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, type ServerPassword } from "./access.js";
-import { clientAddressOf, countedAddress } from "./client-address.js";
+import { clientAddressOf } from "./client-address.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -52,6 +53,8 @@ export const DEFAULT_ALLOWED_ORIGINS = [
   "https://tauri.localhost",
 ].join(",");
 
+/** How long a socket without the password has to close its side. */
+const TURNED_AWAY_MS = 2_000;
 /** The largest request body the room routes read (a create carries `{ "lobby": true }`). */
 const MAX_BODY_BYTES = 16 * 1024;
 /** The largest WebSocket message; the room logic enforces its own, smaller limits per message kind. */
@@ -328,8 +331,6 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
 
   /** The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. */
   const clientIp = (req: IncomingMessage): string => clientAddressOf(req, options.trustProxy);
-  /** The address every limit of this port counts by. */
-  const countedIp = (req: IncomingMessage): string => countedAddress(clientIp(req));
 
   const headersOf = (req: IncomingMessage): Headers => {
     const headers = new Headers();
@@ -339,7 +340,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     }
     // Internal headers the handlers trust: only the server sets them.
     headers.delete("x-now");
-    headers.set("CF-Connecting-IP", countedIp(req));
+    headers.set("CF-Connecting-IP", clientIp(req));
     return headers;
   };
 
@@ -433,7 +434,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         return;
       }
       if (signingIn) {
-        await send(res, forPage(signIn(body, countedIp(req)), origin));
+        await send(res, forPage(signIn(body, clientKey(clientIp(req))), origin));
         return;
       }
       const request = new Request(url, {
@@ -453,6 +454,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     noServer: true,
     maxPayload: MAX_SOCKET_MESSAGE_BYTES,
     // Never the one that holds the token: the answer's headers are not the place for it.
+    handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
+  });
+  /**
+   * Takes a socket only to close it with a code the game can read. Whoever opened it gave no password and counts towards
+   * no limit, so it may send next to nothing, and is cut off soon when it does not close its side.
+   */
+  const turnedAway = new WebSocketServer({
+    noServer: true,
+    maxPayload: 1024,
     handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
   });
   const alive = new WeakMap<WebSocket, boolean>();
@@ -589,9 +599,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
 
       if (!access.admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]))) {
-        wss.handleUpgrade(req, socket, head, (ws) => {
+        turnedAway.handleUpgrade(req, socket, head, (ws) => {
           ws.on("error", () => ws.terminate());
           ws.close(ROOM_ACCESS_CLOSE_CODE, "password");
+          const cutOff = setTimeout(() => ws.terminate(), TURNED_AWAY_MS);
+          ws.once("close", () => clearTimeout(cutOff));
         });
         return;
       }
@@ -616,7 +628,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       }
 
       if (url.pathname === "/rooms/live/ws" && req.method === "GET") {
-        const ip = countedIp(req);
+        const ip = clientKey(clientIp(req));
         await upgradeInto(
           directory,
           "live",
@@ -672,7 +684,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       clearInterval(heartbeat);
       clearInterval(sweep);
       for (const ns of namespaces) ns.shutdown();
-      for (const ws of wss.clients) ws.terminate();
+      for (const ws of [...wss.clients, ...turnedAway.clients]) ws.terminate();
       const closed = new Promise<void>((resolve) => http.close(() => resolve()));
       http.closeAllConnections();
       await closed;

@@ -314,7 +314,7 @@ export class PauseActions {
   }
 
   #enterPassword(): void {
-    const data = roomPasswordDialog(true);
+    const data = roomPasswordDialog("game");
     if (data) this.#launchOver(SCENES.roomServer, data);
   }
 

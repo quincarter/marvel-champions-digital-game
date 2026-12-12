@@ -88,7 +88,7 @@ export class LobbyNav implements LobbyOps {
 
   /** Asks for the server's password again, after a Cancel. */
   enterPassword(): void {
-    const data = roomPasswordDialog(false);
+    const data = roomPasswordDialog("room");
     if (data) this.#d.host.launch(SCENES.roomServer, data);
   }
 

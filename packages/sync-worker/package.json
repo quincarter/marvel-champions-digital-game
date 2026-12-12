@@ -19,6 +19,7 @@
     "./game-room": "./src/game-room.ts",
     "./env": "./src/env.ts",
     "./cors": "./src/cors.ts",
+    "./client-key": "./src/client-key.ts",
     "./handler": "./src/handler.ts",
     "./durable-objects": "./src/durable-objects.ts",
     "./test-support": "./src/test-support.ts"

@@ -32,6 +32,15 @@ describe("fetchLiveRooms", () => {
     expect(fetchFn).toHaveBeenCalledWith("https://sync.test/rooms/live", expect.anything());
   });
 
+  it("says a server wants its password, and says nothing of other refusals", async () => {
+    const refused = vi.fn();
+    const answer = (status: number) => async () => new Response(null, { status });
+    expect(await fetchLiveRooms("https://sync.test", answer(401), refused)).toEqual([]);
+    expect(refused).toHaveBeenCalledExactlyOnceWith(null);
+    await fetchLiveRooms("https://sync.test", answer(503), refused);
+    expect(refused).toHaveBeenCalledOnce();
+  });
+
   it("is quietly empty with no service, a failed fetch, an error status or a bad body", async () => {
     expect(await fetchLiveRooms(null, vi.fn())).toEqual([]);
     expect(

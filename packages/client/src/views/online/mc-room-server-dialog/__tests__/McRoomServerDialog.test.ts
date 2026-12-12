@@ -78,6 +78,16 @@ describe("mc-room-server-dialog", () => {
     expect(seen).toEqual([{ type: "password", text: "friday night" }, { type: "save" }]);
   });
 
+  it("asks for a room's own server's password alone: its address can't be typed over, and Check is there until it answers", async () => {
+    const password = { label: "Server password", value: "", maxLength: 128, invalid: false, disabled: false };
+    const { el } = await mount(model({ fixed: true, locked: true, value: "rooms.me.org" }));
+    expect(collectStops(el).map((s) => s.key)).toEqual(["check", "cancel", "save"]);
+    expect(el.shadowRoot!.querySelector(".address")!.textContent).toBe("rooms.me.org");
+    el.model = model({ fixed: true, locked: true, value: "rooms.me.org", password });
+    await el.updateComplete;
+    expect(collectStops(el).map((s) => s.key)).toEqual(["password", "cancel", "save"]);
+  });
+
   it("says each press and what was typed, and checks on Enter", async () => {
     const { el, seen } = await mount(model());
     stop(el, "official").click();

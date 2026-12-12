@@ -300,6 +300,17 @@ describe("a live replay in the host", () => {
     await vi.waitFor(() => expect(host.position).toBe(6));
   });
 
+  test("a server that wants its password is named until it is entered, and the game stays open", async () => {
+    const { host, push } = await liveHost(5);
+    const seen: (string | null | undefined)[] = [];
+    host.onLiveState((state) => seen.push(state?.locked));
+    push({ type: "locked", locked: true });
+    push({ type: "locked", locked: false });
+    expect(seen).toEqual([null, "http://sync", null]);
+    expect(host.live).toMatchObject({ over: false, failed: false });
+    expect(host.position).toBe(5);
+  });
+
   test("presence, the end and a closed room update the live state", async () => {
     const { host, core, push } = await liveHost(5);
     const seen: (boolean | undefined)[] = [];

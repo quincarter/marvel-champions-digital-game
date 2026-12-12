@@ -1,51 +1,19 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { serverPassword } from "../../room-server/src/access.js";
-import { createRoomServer, type RoomServer } from "../../room-server/src/server.js";
-import { activeScenes, clickText, waitFor } from "./helpers.js";
+import { activeScenes, clickText, pressAt, waitFor } from "./helpers.js";
+import { hosted } from "./room-server-helpers.js";
 import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
-import { quietGuide } from "./wave6-helpers-b.js";
+import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
 
 /**
  * A self-hosted server gets a new password in the middle of a game (#1457). The server is the real one
  * (`packages/room-server`), stopped and started again on the same data, as `docker compose up -d` does. Both are
  * asked over the board: the guest types it there and then; the host cancels, asks for it again from Pause, and reloads with
- * the question still open. Both are in the same room and the same game after it.
+ * the question still open. Both are in the same room and the same game after it. Someone who watches a game has no
+ * pause menu: after Cancel their playback bar asks, in the place of Go live.
  */
 
 const FIRST = "friday night";
 const SECOND = "saturday night";
-
-interface Hosted {
-  readonly address: string;
-  restart(password: string): Promise<void>;
-  stop(): Promise<void>;
-}
-
-async function hosted(origin: string): Promise<Hosted> {
-  const dir = mkdtempSync(join(tmpdir(), "mc-room-server-"));
-  let server: RoomServer;
-  let port = 0;
-  const start = async (password: string): Promise<void> => {
-    const access = serverPassword(join(dir, "access.json"), password);
-    server = createRoomServer({ access, database: join(dir, "rooms.sqlite"), allowedOrigins: origin, log: () => {} });
-    port = await server.listen(port, "127.0.0.1");
-  };
-  await start(FIRST);
-  return {
-    address: `http://127.0.0.1:${port}`,
-    restart: async (password) => {
-      await server.close();
-      await start(password);
-    },
-    stop: async () => {
-      await server.close();
-      rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
 
 async function player(browser: Browser, baseURL: string, name: string): Promise<Page> {
   const context = await browser.newContext({
@@ -112,7 +80,7 @@ test("a new password in the middle of a game is asked for, and both players come
 }, info) => {
   test.skip(info.project.name !== "desktop", "two desktop contexts");
   test.setTimeout(300_000);
-  const server = await hosted(new URL(baseURL!).origin);
+  const server = await hosted(new URL(baseURL!).origin, FIRST);
   const host = await player(browser, baseURL!, "Mara");
   const guest = await player(browser, baseURL!, "Ava");
   try {
@@ -166,6 +134,82 @@ test("a new password in the middle of a game is asked for, and both players come
     expect(await guest.evaluate(() => (globalThis as { __never?: boolean }).__never), "never reloaded").toBe(true);
   } finally {
     await guest.context().close();
+    await host.context().close();
+    await server.stop();
+  }
+});
+
+/** The middle of a control on a watched game's playback bar. */
+async function pressPlayback(page: Page, control: string): Promise<void> {
+  type Box = { x: number; y: number; width: number; height: number };
+  const rect = await page.evaluate(
+    (id) =>
+      (globalThis as unknown as { __mcReplayDebug?: { rect: (id: string) => Box | null } }).__mcReplayDebug?.rect(id) ??
+      null,
+    control,
+  );
+  if (!rect) throw new Error(`no ${control} on the playback bar`);
+  await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+}
+
+test("someone watching is asked too, and after Cancel finds it on the playback bar", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const server = await hosted(new URL(baseURL!).origin, FIRST);
+  const host = await player(browser, baseURL!, "Mara");
+  const watcher = await player(browser, baseURL!, "Ava");
+  const shows = (word: string) =>
+    waitFor(
+      async () => ((await visibleTexts(watcher)).some((t) => t.text.trim() === word) ? true : null),
+      `the watcher seeing ${word}`,
+      60_000,
+    );
+  try {
+    await useServer(host, server.address);
+    await useServer(watcher, server.address);
+    const room = host.waitForEvent("websocket", {
+      predicate: (socket) => /\/room\/[^/]+\/ws$/.test(socket.url()),
+      timeout: 60_000,
+    });
+    await host.goto("/?screen=board&scenario=rhino&deck=drs-protection&seed=3&watch=1");
+    await waitForScene(host, "Board", 60_000);
+    await declineMulligans(host);
+    const id = /\/room\/([^/]+)\/ws$/.exec((await room).url())![1]!;
+    await watcher.goto(`/?unlock=all#watch=${id}`);
+    await waitFor(
+      async () => {
+        const scenes = await activeScenes(watcher);
+        if (scenes.includes("Board") && scenes.includes("ReplayTransportOverlay")) return true;
+        if (scenes.includes("ReplayVersus")) await watcher.keyboard.press("Space");
+        return null;
+      },
+      "the watched board",
+      60_000,
+    );
+    await shows("LIVE");
+
+    await server.restart(SECOND);
+    await typePassword(host, SECOND);
+
+    await expect(dialog(watcher)).toContainText("playback bar", { timeout: 60_000 });
+    // Escape closes the question, not the game under it.
+    await watcher.keyboard.press("Escape");
+    await expect(dialog(watcher)).toHaveCount(0);
+    await shows("NEEDS PASSWORD");
+    await pressPlayback(watcher, "live");
+    await expect(dialog(watcher)).toBeVisible();
+    await watcher.keyboard.press("Escape");
+    await expect(dialog(watcher)).toHaveCount(0);
+    // At the newest move the End key has nowhere to go, so it is the button's key.
+    await watcher.keyboard.press("End");
+    await typePassword(watcher, SECOND);
+    await shows("LIVE");
+    expect(await activeScenes(watcher)).toContain("Board");
+  } finally {
+    await watcher.context().close();
     await host.context().close();
     await server.stop();
   }

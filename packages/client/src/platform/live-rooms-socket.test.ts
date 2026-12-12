@@ -1,6 +1,7 @@
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { describe, expect, it, vi } from "vitest";
+import { FakeRoomAccess } from "../live/fake-room-access.js";
 import type { LiveRoomsPoll } from "./live-rooms.js";
 import {
   LIVE_SOCKET_CONNECT_TIMEOUT_MS,
@@ -26,11 +27,14 @@ const msg = (...codes: string[]): string => JSON.stringify({ type: "rooms", room
 class FakeSocket implements LiveSocketLike {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event?: { readonly code?: number }) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
   closed = false;
-  constructor(readonly url: string) {}
+  constructor(
+    readonly url: string,
+    readonly token: string | null = null,
+  ) {}
   send(data: string): void {
     this.sent.push(data);
   }
@@ -46,11 +50,11 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
   const state = { hidden: false, now: 0 };
   const onlineRuns = new Set<() => void>();
   const poll: LiveRoomsPoll = { stop: vi.fn(), refresh: vi.fn() };
-  const startPoll = vi.fn(() => poll);
+  const startPoll = vi.fn<LiveRoomsSocketDeps["startPoll"]>(() => poll);
   const deps: LiveRoomsSocketDeps = {
     baseUrl: () => "https://sync.test",
-    openSocket: (url) => {
-      const s = new FakeSocket(url);
+    openSocket: (url, token) => {
+      const s = new FakeSocket(url, token);
       sockets.push(s);
       return s;
     },
@@ -70,7 +74,13 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
     ...over,
   };
   const got: string[][] = [];
-  const watch = watchLiveRooms((rooms) => got.push(rooms.map((r) => r.code)), deps);
+  const locked: boolean[] = [];
+  const watch = watchLiveRooms(
+    (rooms) => got.push(rooms.map((r) => r.code)),
+    deps,
+    undefined,
+    (is) => locked.push(is),
+  );
   const fire = (ms?: number): void => {
     const [key, t] = [...timers.entries()].find(([, v]) => ms === undefined || v.ms === ms) ?? [];
     if (key === undefined || !t) throw new Error("no timer");
@@ -78,7 +88,7 @@ function setup(over: Partial<LiveRoomsSocketDeps> = {}) {
     t.run();
   };
   const goOnline = (): void => onlineRuns.forEach((run) => run());
-  return { sockets, timers, state, poll, startPoll, got, watch, fire, onlineRuns, goOnline };
+  return { sockets, timers, state, poll, startPoll, got, locked, watch, fire, onlineRuns, goOnline };
 }
 
 describe("watchLiveRooms", () => {
@@ -350,5 +360,84 @@ describe("watchLiveRooms", () => {
     expect(t.timers.size).toBe(0);
     t.watch.refresh();
     expect(t.sockets).toHaveLength(1);
+  });
+});
+
+describe("watchLiveRooms on a server with a password (#1457)", () => {
+  const MINE = "https://sync.test";
+  const OLD = "old token";
+  const NEW = "new token";
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const refuse = (socket: FakeSocket): void => {
+    socket.onopen?.();
+    socket.onclose?.({ code: 4401 });
+  };
+  const start = async (token: string | null, over: Partial<LiveRoomsSocketDeps> = {}) => {
+    const access = new FakeRoomAccess(new Map(token ? [[MINE, token]] : []));
+    const t = setup({ access, ...over });
+    await settle();
+    return { ...t, access };
+  };
+
+  it("sends this device's token, and after a refusal asks nothing until the player has entered the password", async () => {
+    const t = await start(OLD);
+    expect(t.sockets[0]!.token).toBe(OLD);
+    t.sockets[0]!.onopen?.();
+    t.sockets[0]!.onmessage?.({ data: msg("AAAAAA") });
+    t.sockets[0]!.onclose?.({ code: 4401 });
+    expect(t.locked).toEqual([true]);
+    expect(t.got.at(-1), "rooms nobody here can join").toEqual([]);
+    expect(t.startPoll).not.toHaveBeenCalled();
+    expect(t.timers.size).toBe(0);
+    t.goOnline();
+    expect(t.sockets).toHaveLength(1);
+
+    t.access.enter(MINE, NEW);
+    await settle();
+    expect(t.locked).toEqual([true, false]);
+    expect(t.sockets[1]!.token).toBe(NEW);
+    t.sockets[1]!.onopen?.();
+    t.sockets[1]!.onmessage?.({ data: msg("BBBBBB") });
+    expect(t.got.at(-1)).toEqual(["BBBBBB"]);
+  });
+
+  it("goes on at once when the password was entered while the refused answer was on its way", async () => {
+    const t = await start(OLD);
+    t.access.enter(MINE, NEW);
+    refuse(t.sockets[0]!);
+    await settle();
+    expect(t.sockets[1]!.token).toBe(NEW);
+    expect(t.locked).toEqual([true, false]);
+  });
+
+  it("waits just the same when only the poll gets through and is refused", async () => {
+    const t = await start(null);
+    t.sockets[0]!.onclose?.({ code: 1006 });
+    expect(t.startPoll).toHaveBeenCalledOnce();
+    t.startPoll.mock.calls[0]![1](null);
+    expect(t.poll.stop).toHaveBeenCalled();
+    expect(t.locked).toEqual([true]);
+    t.access.enter(MINE, NEW);
+    await settle();
+    expect(t.sockets[1]!.token).toBe(NEW);
+  });
+
+  it("tries once more when the page comes back, and keeps saying it is locked until the server lets it in", async () => {
+    const t = await start(OLD);
+    refuse(t.sockets[0]!);
+    t.state.hidden = true;
+    t.watch.refresh();
+    expect(t.access.waiting).toBe(0);
+    t.state.hidden = false;
+    t.watch.refresh();
+    await settle();
+    refuse(t.sockets[1]!);
+    expect(t.locked).toEqual([true]);
+    expect(t.access.waiting).toBe(1);
+    t.watch.stop();
+    expect(t.access.waiting).toBe(0);
+    t.access.enter(MINE, NEW);
+    await settle();
+    expect(t.sockets).toHaveLength(2);
   });
 });

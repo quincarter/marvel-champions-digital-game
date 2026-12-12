@@ -7,8 +7,6 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { t } from "../../../i18n/translate.js";
-import { deviceRoomAccess } from "../../../live/room-access.js";
-import { roomServerSetting } from "../../../platform/room-server.js";
 import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -138,14 +136,8 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // The public "Live now" rooms: live over a socket while the screen is up (the poll is the fallback), reopened
     // when the tab comes back.
-    let offEntered: (() => void) | null = null;
     const listenLive = (): void => {
       poll?.stop();
-      offEntered?.();
-      // Wherever the player gave the server its password, in this tab or another: its rooms can be listed now.
-      offEntered = deviceRoomAccess.onEntered(roomServerSetting(), () => {
-        if (alive() && store.locked) listenLive();
-      });
       // Another room server, or both, has other rooms: the old list goes at once, and the new one comes over its own socket.
       store.live = [];
       store.pings = [];
@@ -171,7 +163,6 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     };
     listenLive();
     visit.add(() => poll?.stop());
-    visit.add(() => offEntered?.());
     visit.listen(document, "visibilitychange", () => poll?.refresh());
     // The "seat in room ABC123" card follows device sync: a sync that brings the beacon in draws the page again, and opening
     // the page asks the sync service for a fresh look (nothing at all on a device without a sync identity).

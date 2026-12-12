@@ -1042,6 +1042,8 @@ export const en = {
   "watch.hostAway": "Host away",
   "watch.liveButton": "Go live",
   "watch.goLiveTip": "Jump to the newest move",
+  "watch.needsPassword": "Needs password",
+  "watch.passwordButton": "Sign in",
   "watch.link.heading": "Live game",
   "watch.link.loading": "Joining the live game…",
   "watch.link.opening": "Opening the live game…",
@@ -1106,6 +1108,8 @@ export const en = {
   "online.roomServerNeedsPassword": "Type the server's password first.",
   "online.roomServerJoinLocked":
     "This server needs its password. Whoever runs the server has it. You only enter it once on this device.",
+  "online.roomServerWatchLocked":
+    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later with Sign in on the playback bar.",
   "online.roomServerGameLocked":
     "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later from the pause menu.",
   "online.roomServerEntry.wrong": "That is not the password. Ask whoever runs the server.",

@@ -1061,6 +1061,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "watch.hostAway": "Anfitrión ausente",
   "watch.liveButton": "Directo",
   "watch.goLiveTip": "Saltar a la última jugada",
+  "watch.needsPassword": "Pide contraseña",
+  "watch.passwordButton": "Entrar",
   "watch.link.heading": "Partida en directo",
   "watch.link.loading": "Uniéndose a la partida en directo…",
   "watch.link.opening": "Abriendo la partida en directo…",
@@ -1127,6 +1129,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerNeedsPassword": "Escribe primero la contraseña del servidor.",
   "online.roomServerJoinLocked":
     "Este servidor necesita su contraseña. La tiene quien gestiona el servidor. Solo tienes que escribirla una vez en este dispositivo.",
+  "online.roomServerWatchLocked":
+    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego con Entrar en la barra de reproducción.",
   "online.roomServerGameLocked":
     "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego desde el menú de pausa.",
   "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",

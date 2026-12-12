@@ -166,6 +166,9 @@ the new one, also players who are in a room at the time; their rooms and seats w
 passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
 already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
 
+On a server that can be reached from the internet, leave `SERVER_PASSWORD` out and use the password the server makes, or
+choose a long one, such as four or five words.
+
 **When all players count as one address.** Some Docker setups hide where a connection came from: Docker Desktop on
 Windows and macOS, rootless Docker, and Docker's own port proxy (which it uses for `localhost`, for example). The server
 then sees Docker's address for everyone, so ten wrong passwords make everybody wait who still has to enter it, and the

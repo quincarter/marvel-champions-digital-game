@@ -61,8 +61,6 @@ vi.mock("../../../../scenes/online/online-page-model.js", () => ({ buildOnlineMo
 vi.mock("../online-route-focus.js", () => ({ onlineFocusHandlers: () => ({}), onlineStopsOf: () => null }));
 vi.mock("../../../../ui/campaign-chrome.js", () => ({ campaignFrameOf: vi.fn() }));
 
-vi.mock("../../../../platform/room-server.js", () => ({ roomServerSetting: () => "" }));
-
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",

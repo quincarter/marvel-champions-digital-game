@@ -205,7 +205,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { setPasswordWait } from "../platform/room-password.js";
+import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/room-password.js";
 import {
   SoleTargetAnswerer,
   soleMandatoryTargetOf,
@@ -980,15 +980,22 @@ export class BoardScene extends Phaser.Scene {
     }
     // A watcher's pill (#876): drawn again only when its words change (the host leaving, the feed failing, the end).
     if (this.#replay) {
-      let pillShown = livePillKey(livePillOf(this.#replay.live));
-      const pillOff = this.#replay.onLiveState((state) => {
-        setPasswordWait("watch", state?.locked ?? null);
-        const key = livePillKey(livePillOf(state));
+      const pill = () => livePillOf(this.#replay?.live ?? null, watchPasswordWait() !== null);
+      let pillShown = livePillKey(pill());
+      const drawPill = (): void => {
+        const key = livePillKey(pill());
         if (key === pillShown) return;
         pillShown = key;
         if (this.#model) this.#draw();
+      };
+      // A guest without a seat watches over the room's own connection, so the room's wait counts too.
+      const lockOff = onPasswordWait(drawPill);
+      const pillOff = this.#replay.onLiveState((state) => {
+        setPasswordWait("watch", state?.locked ?? null);
+        drawPill();
       });
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        lockOff();
         pillOff();
         setPasswordWait("watch", null);
       });
@@ -2486,7 +2493,7 @@ export class BoardScene extends Phaser.Scene {
             }
           : {}),
         ...(this.#replay
-          ? { live: livePillOf(this.#replay.live) }
+          ? { live: livePillOf(this.#replay.live, watchPasswordWait() !== null) }
           : {
               watchers: watchBadgeOf(liveStatus()),
               onWatch: () => this.#shareWatchLink(),

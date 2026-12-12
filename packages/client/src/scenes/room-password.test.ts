@@ -29,23 +29,37 @@ const OTHER = "https://other.example";
 /** The scenes that are up, and what the dialog was opened with over which of them. */
 function fakeGame(...up: string[]) {
   const asked: { over: string; data: RoomServerData }[] = [];
+  let dialog = false;
   const events = new EventEmitter();
   const game = {
     events,
     scene: {
+      isActive: (key: string) => key === SCENES.roomServer && dialog,
       getScenes: () =>
         up.map((key) => ({
           scene: {
             key,
             launch: (scene: string, data: RoomServerData) => {
               expect(scene).toBe(SCENES.roomServer);
+              dialog = true;
               asked.push({ over: key, data });
             },
           },
         })),
     },
   };
-  return { game: game as unknown as Phaser.Game, up, asked, frame: () => events.emit("poststep"), events };
+  return {
+    game: game as unknown as Phaser.Game,
+    up,
+    asked,
+    events,
+    frame: () => events.emit("poststep"),
+    /** The dialog closes, by itself or (`cancel`) because the player backed out. */
+    close: (cancel = false) => {
+      dialog = false;
+      if (cancel) asked.at(-1)!.data.onCancel?.();
+    },
+  };
 }
 
 let stop: (() => void) | null = null;
@@ -64,33 +78,70 @@ afterEach(() => {
 
 describe("asking for a room server's password", () => {
   it("asks once for the server a room waits for, and again when it wants another one later", () => {
-    const { asked, frame } = start(SCENES.roomLobby, SCENES.music);
+    const { asked, frame, close } = start(SCENES.roomLobby, SCENES.music);
     heard.room!({ locked: true, server: MINE });
     frame();
     heard.room!({ locked: true, server: MINE });
     frame();
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatchObject({ over: SCENES.roomLobby, data: { join: { address: MINE, locked: "room" } } });
+    // Let in and turned away again before the next frame: the dialog for the first time closed itself.
     heard.room!({ locked: false, server: MINE });
-    frame();
+    close();
     heard.room!({ locked: true, server: MINE });
     frame();
     expect(asked).toHaveLength(2);
   });
 
   it("is one question for the room and the watchers of one server, and another for another server", () => {
-    const { asked, frame } = start(SCENES.board);
+    const { asked, frame, close } = start(SCENES.board);
     heard.room!({ locked: true, server: MINE });
     heard.stream!({ locked: MINE });
     frame();
     expect(asked.map(({ data }) => data.join)).toEqual([{ address: MINE, locked: "game" }]);
     // Entered: the room hears it a moment before the watchers' side does.
+    close();
     heard.room!({ locked: false, server: MINE });
     frame();
     expect(asked).toHaveLength(1);
     heard.stream!({ locked: OTHER });
     frame();
     expect(asked.at(-1)!.data.join).toEqual({ address: OTHER, locked: "game" });
+  });
+
+  it("asks for a room although a game's watchers on the same server were asked about and cancelled", () => {
+    const { asked, frame, close, up } = start(SCENES.board);
+    heard.stream!({ locked: MINE });
+    frame();
+    close(true);
+    frame();
+    expect(asked, "Cancel is an answer").toHaveLength(1);
+    up.splice(0, 1, SCENES.online);
+    heard.room!({ locked: true, server: MINE });
+    frame();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toMatchObject({ over: SCENES.online, data: { join: { address: MINE, locked: "room" } } });
+  });
+
+  it("leaves an open question alone: one for the same server stands for both, another server's comes after it", () => {
+    const { asked, frame, close } = start(SCENES.board);
+    heard.stream!({ locked: MINE });
+    frame();
+    heard.room!({ locked: true, server: MINE });
+    setPasswordWait("watch", OTHER);
+    frame();
+    frame();
+    expect(asked).toHaveLength(1);
+    close(true);
+    frame();
+    expect(asked.map(({ data }) => data.join!.address)).toEqual([MINE, OTHER]);
+  });
+
+  it("says where a watcher finds it after Cancel: they have no pause menu", () => {
+    const { asked, frame } = start(SCENES.board, SCENES.replayTransport);
+    setPasswordWait("watch", MINE);
+    frame();
+    expect(asked[0]!.data.join).toEqual({ address: MINE, locked: "watch" });
   });
 
   it("waits for a screen to ask over", () => {
@@ -118,12 +169,12 @@ describe("asking for a room server's password", () => {
   it("offers it again after Cancel for as long as something waits, and says who was waiting", () => {
     const declined = vi.fn();
     const off = onPasswordDeclined(declined);
-    expect(roomPasswordDialog(false)).toBeNull();
+    expect(roomPasswordDialog("room")).toBeNull();
     setPasswordWait("stream", OTHER);
     setPasswordWait("room", MINE);
-    roomPasswordDialog(true)!.onCancel!();
+    roomPasswordDialog("game")!.onCancel!();
     expect(declined).toHaveBeenCalledExactlyOnceWith({ who: "room", server: MINE });
-    expect(roomPasswordDialog(true)!.join, "still waiting").toEqual({ address: MINE, locked: "game" });
+    expect(roomPasswordDialog("game")!.join, "still waiting").toEqual({ address: MINE, locked: "game" });
     off();
   });
 });

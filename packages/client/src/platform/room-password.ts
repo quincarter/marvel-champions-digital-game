@@ -26,14 +26,18 @@ export function setPasswordWait(who: PasswordWaiter, server: string | null): voi
   for (const listener of [...changed]) listener();
 }
 
-/** What to ask for now, the room first; null when nothing waits. */
-export function passwordWait(): PasswordWait | null {
-  for (const who of ["room", "stream", "watch"] as const) {
+/** Everything that waits, the room first. */
+export const passwordWaits = (): PasswordWait[] =>
+  (["room", "stream", "watch"] as const).flatMap((who) => {
     const server = waits.get(who);
-    if (server !== undefined) return { who, server };
-  }
-  return null;
-}
+    return server === undefined ? [] : [{ who, server }];
+  });
+
+/** What holds up a game being watched: its own connection, or the room's for a guest without a seat. Not a stream. */
+export const watchPasswordWait = (): PasswordWait | null => passwordWaits().find(({ who }) => who !== "stream") ?? null;
+
+/** What to ask for now; null when nothing waits. */
+export const passwordWait = (): PasswordWait | null => passwordWaits()[0] ?? null;
 
 export const waitsForPassword = (server: string): boolean => [...waits.values()].includes(server);
 

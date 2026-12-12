@@ -30,18 +30,23 @@ export function liveRoomsFromBody(body: unknown): LiveRoomEntry[] {
 export async function fetchLiveRooms(
   baseUrl: string | null = roomServiceUrl(),
   fetchFn: FetchLike = (url, init) => fetch(url, init),
-  /** Told after each answer whether the server wants a password this device does not have. */
-  onLocked?: (locked: boolean) => void,
+  /** Told when the server wants its password, with the token it turned away (null: none was sent). */
+  onRefused?: (refused: string | null) => void,
 ): Promise<LiveRoomEntry[]> {
   if (!baseUrl) return [];
   if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const { response } = await roomServerFetch({ fetch: fetchFn, access: deviceRoomAccess }, baseUrl, "/rooms/live", {
-      signal: controller.signal,
-    });
-    onLocked?.(response.status === 401);
+    const { response, token } = await roomServerFetch(
+      { fetch: fetchFn, access: deviceRoomAccess },
+      baseUrl,
+      "/rooms/live",
+      {
+        signal: controller.signal,
+      },
+    );
+    if (response.status === 401) onRefused?.(token);
     if (!response.ok) return [];
     return liveRoomsFromBody(await response.json());
   } catch {

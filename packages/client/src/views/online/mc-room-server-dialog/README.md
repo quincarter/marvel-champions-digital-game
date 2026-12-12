@@ -7,7 +7,8 @@ Play online > Change server and Settings > More > Room server (issue #1395): whi
 for Custom an address field and a Check button, the notes the check left (what was found, a version warning, or a plain
 error), a password field when the server found wants its password, and Cancel / Save. Mounted as an overlay by `scenes/room-server.ts`, which keeps the choice, the text and the
 check, and lets Save through only after the typed text passed its check. On the way into a room (#1456) Save reads "Join",
-and `model.fixed` leaves out the Official / Custom choice when a join link named the server.
+and `model.fixed` leaves out the Official / Custom choice when a join link named the server. `model.locked` asks for a room's own server's password
+and nothing else: the address is words, and Check shows only until the server answered.
 
 | Property | Type                  | Notes                                                                                         |
 | -------- | --------------------- | --------------------------------------------------------------------------------------------- |

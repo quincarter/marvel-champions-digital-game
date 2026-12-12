@@ -536,6 +536,31 @@ describe("the server's password", () => {
     expect(server.health().sockets).toBe(0);
   });
 
+  it("cuts off a socket it turned away that starts a big message, or never closes its side", async () => {
+    const { server, base } = await start();
+    const port = Number(new URL(base).port);
+    const cutOff = (bytes: Buffer): Promise<void> =>
+      new Promise((resolve, reject) => {
+        const socket = tcpConnect(port, "127.0.0.1", () => {
+          socket.write(
+            "GET /rooms/live/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+              "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+          );
+          socket.write(bytes);
+        });
+        socket.resume();
+        socket.on("error", reject);
+        socket.on("close", () => resolve());
+      });
+    // A masked text frame that says 1 MiB follows; only its header is ever sent.
+    const header = Buffer.from([0x81, 0xff, 0, 0, 0, 0, 0, 0x10, 0, 0, 1, 2, 3, 4]);
+    const began = Date.now();
+    await cutOff(header);
+    expect(Date.now() - began, "at once").toBeLessThan(1_500);
+    await cutOff(Buffer.alloc(0));
+    expect(server.health().sockets).toBe(0);
+  });
+
   it("gives a token for the password, which a browser may send, and never echoes it on a socket", async () => {
     const { base, ws } = await start();
     const res = await signIn(base, " open sesame ");

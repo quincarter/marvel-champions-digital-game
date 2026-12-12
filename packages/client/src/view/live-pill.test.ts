@@ -19,6 +19,11 @@ describe("livePillOf", () => {
       word: "FEED LOST",
     });
     expect(livePillOf({ ...INITIAL_LIVE_STATE, over: true })).toBeNull();
+    expect(livePillOf({ ...INITIAL_LIVE_STATE, over: true }, true)).toBeNull();
+  });
+
+  it("says why nothing moves while the server waits for its password, instead of blaming the host", () => {
+    expect(livePillOf(INITIAL_LIVE_STATE, true)).toMatchObject({ word: "NEEDS PASSWORD" });
     expect(livePillOf(null)).toBeNull();
   });
 
