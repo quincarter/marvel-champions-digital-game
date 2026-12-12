@@ -75,28 +75,44 @@ export async function stagedFile(id: string, factory: IDBFactory = indexedDB): P
   return (await inStore(factory, "readonly", (store) => store.get(id) as IDBRequest<StagedFile | undefined>)) ?? null;
 }
 
-/** Notes that the import of `id` begins: how many pages have begun it, or null where its file is gone (imported by now). */
+/**
+ * Notes that the import of `id` begins: how many pages have begun it, or null where its file is gone (imported by now).
+ * Rejects, with nothing noted, where the device does not keep the note: other pages go by it (`session-gate.ts`).
+ */
 export async function beginRestore(
   id: string,
   local: MarkStorage | null = deviceStorage(),
   factory: IDBFactory = indexedDB,
 ): Promise<number | null> {
-  let begun = null as number | null;
-  await inStore(factory, "readwrite", (store) => {
-    const row = store.get(id) as IDBRequest<StagedFile | undefined>;
-    row.onsuccess = () => {
-      if (!row.result) return;
-      begun = (row.result.begun ?? 0) + 1;
-      store.put({ ...row.result, begun } satisfies StagedFile);
-    };
-    return row;
-  });
+  const count = async (by: 1 | -1): Promise<number | null> => {
+    let begun = null as number | null;
+    await inStore(factory, "readwrite", (store) => {
+      const row = store.get(id) as IDBRequest<StagedFile | undefined>;
+      row.onsuccess = () => {
+        if (!row.result) return;
+        const { begun: before = 0, ...rest } = row.result;
+        begun = before + by;
+        store.put((begun > 0 ? { ...rest, begun } : rest) satisfies StagedFile);
+      };
+      return row;
+    });
+    return begun;
+  };
+  const begun = await count(1);
+  if (begun === null) return null;
+  noteBegunRestore(id, local);
+  if (begunRestore(local) === id) return begun;
+  await count(-1);
+  throw new Error("the restore could not be noted");
+}
+
+/** Notes that the import of `id` has begun, as far as the device lets it. */
+export function noteBegunRestore(id: string, local: MarkStorage | null = deviceStorage()): void {
   try {
-    if (begun !== null) local?.setItem(BEGUN, id);
+    local?.setItem(BEGUN, id);
   } catch {
-    // The row has it, for this tab's next page at least.
+    // `beginRestore` looks.
   }
-  return begun;
 }
 
 /** The import that has begun on this device and not ended, or null. */
@@ -123,8 +139,6 @@ export async function dropStagedFile(id: string, factory: IDBFactory = indexedDB
 /** What the reloading page leaves for the new one. */
 export interface StagedMark {
   readonly id: string;
-  /** Another session has no lock to wait on, so its answers are waited for too (`SessionGate.askOthers`). */
-  readonly loose: boolean;
 }
 
 export type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
