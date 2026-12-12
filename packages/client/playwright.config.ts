@@ -138,6 +138,8 @@ export default defineConfig({
         "decks-lit-panel.spec.ts",
         "mod-store-play.spec.ts",
         "mod-store-pack-links.spec.ts",
+        "combat-badges.spec.ts",
+        "combat-reminders.spec.ts",
         "past-games.spec.ts",
         "past-games-lit-panel.spec.ts",
         "past-games-removal.spec.ts",
