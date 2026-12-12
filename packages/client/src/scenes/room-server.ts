@@ -26,6 +26,7 @@ import {
   refuseRoomServerSave,
   roomServerDialogViewOf,
   roomServerSaveOf,
+  roomServerSaveSwitches,
   roomServerWantsPassword,
   startRoomServerCheck,
   startRoomServerEntry,
@@ -38,12 +39,12 @@ import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export interface RoomServerData {
-  /** Called once the setting is saved. */
+  /** Called once the setting is saved, or the password it asked for was right. */
   readonly onDone: () => void;
   readonly onCancel?: () => void;
   /**
    * Asked on the way into a room. `address`: the server the join link named; without one, the code was not found and the
-   * player may know another server. `locked`: it is the server in use, and it wants its password.
+   * player may know another server. `locked`: it is the room's own server, and it wants its password.
    */
   readonly join?: { readonly address?: string; readonly locked?: boolean };
 }
@@ -176,7 +177,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   }
 
   #save(address: string): void {
-    if (!setRoomServer(address)) {
+    if (roomServerSaveSwitches(address, this.#data?.join) && !setRoomServer(address)) {
       this.#set(refuseRoomServerSave(this.#state));
       return;
     }

@@ -9,6 +9,7 @@ import {
   refuseRoomServerSave,
   roomServerDialogViewOf,
   roomServerSaveOf,
+  roomServerSaveSwitches,
   startRoomServerCheck,
   startRoomServerEntry,
   typeRoomServerPassword,
@@ -34,6 +35,14 @@ describe("room server dialog state", () => {
     expect(started.text).toBe("a.b");
     expect(started.state.checked).toEqual({ text: "a.b", result: null });
     expect(startRoomServerCheck(started.state)).toBeNull();
+  });
+
+  it("leaves the server in use alone when only a room's own server wanted its password", () => {
+    const locked = { address: "https://a.b", locked: true };
+    expect(roomServerSaveSwitches("https://a.b", locked)).toBe(false);
+    expect(roomServerSaveSwitches("https://c.d", locked), "another one typed").toBe(true);
+    expect(roomServerSaveSwitches("https://a.b", { address: "https://a.b" }), "a join link").toBe(true);
+    expect(roomServerSaveSwitches("https://a.b", undefined)).toBe(true);
   });
 
   it("keeps Save off until the exact current text has passed", () => {

@@ -140,6 +140,17 @@ export function roomServerSaveOf(state: RoomServerDialogState): string | null {
   return roomServerCheckPassed(state) && !roomServerWantsPassword(state) ? state.value.trim() : null;
 }
 
+/**
+ * Whether saving `address` changes which server is in use. Not when the dialog only asked for the password of a room's
+ * own server: that server may not be the one in use (a reload after another tab changed it), and stays the room's alone.
+ */
+export function roomServerSaveSwitches(
+  address: string,
+  join: { readonly address?: string; readonly locked?: boolean } | undefined,
+): boolean {
+  return !(join?.locked && address === join.address);
+}
+
 /** Choosing Official is one tap back to the official server: it saves at once. */
 export const OFFICIAL_ADDRESS = "";
 
