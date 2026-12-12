@@ -489,6 +489,14 @@ describe("a game whose room was joined from the other server's rows (#1456)", ()
     }
   });
 
+  it("an official room joined while one self-hosted server was in use is not gone back to from another", async () => {
+    const store = new MemoryRoomStore();
+    const another = "https://another.example";
+    await scoped(store, MINE).at(OFFICIAL).save(record);
+    expect(await scoped(store, another).find("gk")).toEqual({ server: another, record: null });
+    expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: OFFICIAL, record: { roomId: record.roomId } });
+  });
+
   it("a record left behind by a change of server stays hidden, and the one in use wins", async () => {
     const store = new MemoryRoomStore();
     await scoped(store, OFFICIAL).save(record);

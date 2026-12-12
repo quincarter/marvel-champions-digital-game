@@ -16,10 +16,11 @@ import type { SeatTokenRecord, SeatTokenStore } from "./room-seat-store.js";
 export type ServerStamped = { readonly server?: string };
 
 /**
- * A room record also says when its room was not on the server in use: the player joined it from the other server's rows on
- * Live now (#1456) and became its host. Only such a record is looked for away from the server in use.
+ * A room record also says when its room was not on the server in use, and which one that was (`away`): the player joined it
+ * from the other server's rows on Live now, or by its link (#1456), and became its host. Only such a record is looked for
+ * away from the server in use, and only while that is still the same one.
  */
-type RoomRecordMarks = ServerStamped & { readonly away?: true };
+type RoomRecordMarks = ServerStamped & { readonly away?: string };
 
 /** Whether something made on `recordServer` (absent: official) belongs to the current server `current`. */
 export function onCurrentServer(
@@ -70,8 +71,8 @@ export class ServerScopedRoomStore implements LiveRoomStore {
 
   /**
    * A game's record and the server it is on, for a game that comes with no room of its own (Continue): the server in use,
-   * or the official one when the game's room was there while a self-hosted server was in use. A record from before a
-   * change of server is not such a room and stays hidden. `server`: the one in use when the game opened, for a retry.
+   * or the official one when the game's room was there while this same self-hosted server was in use. A record from
+   * before a change of server is not such a room and stays hidden. `server`: the one in use when the game opened, for a retry.
    */
   async find(
     gameKey: string,
@@ -80,7 +81,7 @@ export class ServerScopedRoomStore implements LiveRoomStore {
     const record = await this.at(server).load(gameKey);
     if (record || server === this.#official) return { server, record };
     const other = await this.at(this.#official).load(gameKey);
-    return other && (other as LiveRoomRecord & RoomRecordMarks).away
+    return other && (other as LiveRoomRecord & RoomRecordMarks).away === server
       ? { server: this.#official, record: other }
       : { server, record: null };
   }
@@ -96,12 +97,13 @@ export class ServerScopedRoomStore implements LiveRoomStore {
 
   async save(record: LiveRoomRecord): Promise<void> {
     const server = this.#current();
+    const inUse = this.#inUse();
     const { server: _old, away: _away, ...rest } = record as LiveRoomRecord & RoomRecordMarks;
     await this.#inner.save({
       ...rest,
       gameKey: scopedKey(record.gameKey, server, this.#official),
       ...serverStampFor(server, this.#official),
-      ...(server === this.#inUse() ? {} : { away: true }),
+      ...(inUse === null || server === inUse ? {} : { away: inUse }),
     } as LiveRoomRecord);
   }
 
