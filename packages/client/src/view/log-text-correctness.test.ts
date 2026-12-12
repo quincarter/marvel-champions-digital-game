@@ -4,7 +4,8 @@ import type { GameState, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
-import { beatTextWithStatus, logLine, lowerMidSentenceYou } from "./log-lines.js";
+import { gameCardsById } from "../content/game-deps.js";
+import { appendEvents, beatTextWithStatus, emptyLog, logLine } from "./log-lines.js";
 import { cardName } from "./names.js";
 
 let state: GameState;
@@ -43,10 +44,38 @@ describe("main scheme names", () => {
 });
 
 describe("a capital You", () => {
-  test("is lowercased mid-sentence and kept at a sentence start", () => {
-    expect(lowerMidSentenceYou("Wrecker schemes against You.")).toBe("Wrecker schemes against you.");
-    expect(lowerMidSentenceYou("You draw a card. Then You discard.")).toBe("You draw a card. Then you discard.");
-    expect(lowerMidSentenceYou("Boost: You take 2.")).toBe("Boost: You take 2.");
+  test("the viewer's seat keeps its capital at the start of a sentence", () => {
+    const line = logLine({ type: "turnStarted", playerId: me } as never, state, me, POOL_DEPS);
+    expect(line?.text).toBe("You take a turn.");
+  });
+
+  /** A card of the pool revealed by the viewer: it stands in for a card of this game's encounter deck. */
+  const revealed = (cardId: string) => {
+    const card = gameCardsById().get(cardId)!;
+    const deckId = state.encounterDeckOrder[0]!;
+    const { deck, discard, ...piles } = state.encounterDecks[deckId]!;
+    const id = deck[0]!;
+    const game: GameState = {
+      ...state,
+      cardPool: { ...state.cardPool, [card.id]: card },
+      // Resolved by the time its line is worded: a treachery is in the discard pile.
+      encounterDecks: {
+        ...state.encounterDecks,
+        [deckId]: { ...piles, deck: deck.slice(1), discard: [...discard, id] },
+      },
+      instances: { ...state.instances, [id]: { ...state.instances[id]!, cardId: card.id } },
+    };
+    const event = { type: "encounterCardRevealed", instanceId: id, cardId: card.id, playerId: me } as never;
+    const line = appendEvents(emptyLog(), [event], game, me, POOL_DEPS).lines.at(-1)!;
+    return { card, line };
+  };
+
+  // Reported by GarethMagis: "You revealed "I Have you Now!"." was drawn with no link, because the line changed the
+  // name's own "You" and the name was then not found in it.
+  test.each(["16086", "02030"])("a card's name keeps its own You, and is linked (%s)", (cardId) => {
+    const { card, line } = revealed(cardId);
+    expect(line.text).toContain(card.name);
+    expect((line.cards ?? []).map((m) => line.text.slice(m.start, m.end))).toContain(card.name);
   });
 
   test("an enemy activation against the viewer reads lowercase", () => {

@@ -825,6 +825,8 @@ export {
   zoneContents,
 } from "./query.js";
 export { getsBoostCard, legalDefenders } from "./resolve/enemy-activation.js";
+export { basicPowerStatOf, type BasicPowerStat } from "./basic-power-uses.js";
+export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
 export { mainSchemeCompletionLoses } from "./resolve/defeat.js";
 export { removalBlockOf, thwartBlockedOn, thwartBlockOf, type RemovalBlock } from "./resolve/event.js";

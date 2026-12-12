@@ -13,7 +13,9 @@ import {
   basicPowerCost,
   type BasicPowerBy,
   basicThwart,
+  consequentialAmount,
   defaultHandDiscardPicks,
+  dividedBasicPowerValue,
   isPriceFault,
   planCost,
   resourceVars,
@@ -39,6 +41,39 @@ export interface BasicPowerUse {
   readonly targetInstanceId: InstanceId;
   /** A thwart made with ATK by the player's choice (`RuleSpec thwartWithAtk`); assault needs no flag. */
   readonly useAtk: boolean;
+}
+
+/** What a basic power does with one stat against one target (`basicPowerStatOf`). */
+export interface BasicPowerStat {
+  readonly stat: "thw" | "atk";
+  /** The stat as it reads during that use: the threat a thwart removes, the damage an attack deals. */
+  readonly value: number;
+  /** The consequential damage an ally takes for it; 0 for an identity. */
+  readonly consequential: number;
+}
+
+/**
+ * The stat `characterId`'s undivided basic `power` against `targetId` uses, and what that comes to. For a client that
+ * shows the player what each way of making a power does; the command resolves the power itself.
+ *
+ * `useAtk` is the player's choice on a scheme that allows it (`RuleSpec thwartWithAtk`); assault uses ATK whatever it
+ * says (RRG 1.8 "Assault", p. 8). The value counts a bonus waiting on this power and one that reads the power in
+ * progress, as the power itself will (`dividedBasicPowerValue`, of which one target is the plain case).
+ */
+export function basicPowerStatOf(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  { characterInstanceId, power, targetInstanceId, useAtk }: BasicPowerUse,
+): BasicPowerStat {
+  const atk = power === "attack" || useAtk || hasKeyword(state, targetInstanceId, "assault", deps);
+  const stat = atk ? "atk" : "thw";
+  return {
+    stat,
+    value: dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]),
+    consequential:
+      consequentialAmount(createCtx(state, deps), characterInstanceId, power, atk ? "attack" : "thwart") ?? 0,
+  };
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;

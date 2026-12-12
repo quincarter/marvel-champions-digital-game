@@ -9,7 +9,15 @@
  * the engine never lists it.
  */
 import type { EngineDeps, GameState, InstanceId, LegalAction } from "@mc/engine";
-import { cardOf, characterProfile, hasKeyword, mayThwartWithAtk, statBonus } from "@mc/engine";
+import {
+  basicPowerStatOf,
+  basicPowerTargetStats,
+  characterProfile,
+  hasKeyword,
+  mayThwartWithAtk,
+  type PendingChoice,
+} from "@mc/engine";
+import { t } from "../i18n/translate.js";
 
 export interface ThwartStatOption {
   /** True for the ATK option: the command carries `useAtk: true`. */
@@ -36,17 +44,31 @@ export function thwartStatOptions(
   if (!mayThwartWithAtk(state, deps, schemeId) || hasKeyword(state, schemeId, "assault", deps)) return [];
   const profile = characterProfile(state, ref.instanceId, deps);
   if (!profile || profile.missing.includes("atk") || profile.missing.includes("thw")) return [];
-  const card = cardOf(state, ref.instanceId);
-  const consequential = (atk: boolean): number =>
-    card?.type === "ally"
-      ? Math.max(
-          0,
-          (atk ? card.consequentialDamage.attack : card.consequentialDamage.thwart) +
-            statBonus(state, deps, ref.instanceId, atk ? "consequentialAttack" : "consequentialThwart"),
-        )
-      : 0;
-  return [
-    { useAtk: false, label: `THW ${profile.thw}`, consequential: consequential(false) },
-    { useAtk: true, label: `ATK ${profile.atk}`, consequential: consequential(true) },
-  ];
+  return [false, true].map((useAtk) => {
+    const use = { characterInstanceId: ref.instanceId, power: "thwart", targetInstanceId: schemeId, useAtk } as const;
+    const { value, consequential } = basicPowerStatOf(state, deps, entry.example.playerId, use);
+    return { useAtk, label: `${useAtk ? "ATK" : "THW"} ${value}`, consequential };
+  });
+}
+
+/**
+ * What a choice sheet writes on each scheme when a card has a character thwart (Grapnel Launcher, Cell Phone) and one of
+ * the schemes may be thwarted with either stat: the engine offers that scheme twice, and the two tiles are the same
+ * card. "With THW 3" and "With ATK 2" tell them apart, and every other scheme says its stat too, so the numbers can be
+ * compared. By option id; empty when no scheme is offered twice.
+ */
+export function thwartStatCaptionsOf(
+  state: GameState,
+  choice: PendingChoice,
+  deps: EngineDeps,
+): ReadonlyMap<string, string> {
+  const captions = new Map<string, string>();
+  if (choice.prompt.kind !== "chooseBasicPowerTarget" || choice.prompt.power !== "thwart") return captions;
+  const schemes = choice.options.flatMap((option) => (option.ref.kind === "card" ? [option.ref.instanceId] : []));
+  if (new Set(schemes).size === schemes.length) return captions;
+  for (const [optionId, { stat, value, consequential }] of basicPowerTargetStats(state, deps)) {
+    const words = t("choice.thwartWith", { stat: t(`trait.stat.${stat}`), value });
+    captions.set(optionId, consequential > 0 ? `${words} · ${t("choice.thwartTakes", { n: consequential })}` : words);
+  }
+  return captions;
 }

@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The game log keeps a card name that has "You" in it as printed ("I Have You Now!"), so it turns blue and opens the card like every other name. Thanks to GarethMagis.'
+time: 2026-12-12T11:40:01.0000000-05:00

@@ -18,6 +18,7 @@ import type { Command } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
+import { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 import { characterProfile, mustInstance, mustPlayer } from "./query.js";
 import type { PlayerRef, Predicate } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -138,8 +139,24 @@ const SPLIT = stubAbility(
   }),
 );
 
+/** "When a character thwarts this scheme, they may use their ATK instead of their THW." (The Red House, 04139.) */
+const EITHER = stubAbility(
+  "either.constant",
+  def({ trigger: { kind: "constant", rules: [{ kind: "thwartWithAtk", scheme: { self: true } }] }, effects: [] }),
+);
+
 const PHONE = stubSupport({ id: "phone", cost: 0, abilities: [CALL.ref] });
 const SPLITTER = stubAlly({ id: "splitter", cost: 0, atk: 2, thw: 1, hp: 3, abilities: [SPLIT.ref] });
+/** An ally whose two consequential damage columns differ. */
+const BRAWLER = stubAlly({
+  id: "brawler",
+  cost: 0,
+  atk: 2,
+  thw: 1,
+  hp: 4,
+  consequentialAttack: 2,
+  consequentialThwart: 1,
+});
 const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 10 });
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
@@ -149,9 +166,10 @@ const BOTH = stubAlly({ id: "both", cost: 0, atk: 2, thw: null, hp: 3, abilities
 const BODYGUARD = stubMinion({ id: "bodyguard", atk: 1, sch: 1, hp: 10, keywords: [{ name: "guard" }] });
 const CRISIS = stubSideScheme({ id: "crisis", startingThreat: 3, icons: ["crisis"] });
 const TOLLED = stubSideScheme({ id: "tolled", startingThreat: 6, abilities: [TOLL.ref] });
+const RED_HOUSE = stubSideScheme({ id: "redhouse", startingThreat: 6, abilities: [EITHER.ref] });
 const SPARK = stubResource({ id: "spark", icons: 0, produces: { energy: 1 } });
 
-const deps: EngineDeps = depsOf(CALL, ORDER, HEAR, TAX, TOLL, SPLIT, DROP, DROP_AND_TAX);
+const deps: EngineDeps = depsOf(CALL, ORDER, HEAR, TAX, TOLL, SPLIT, DROP, DROP_AND_TAX, EITHER);
 
 interface Setup {
   readonly state: GameState;
@@ -179,10 +197,25 @@ const identityOf = (state: GameState, player: PlayerId) => mustPlayer(state, pla
 function setup(): Setup {
   const base = gameAtFirstTurn({
     players: 2,
-    cards: [PHONE, ORDERS, LISTENER, TAXED, DROPPER, BOTH, BODYGUARD, CRISIS, TOLLED, SPARK, SPLITTER, THUG],
+    cards: [
+      PHONE,
+      ORDERS,
+      LISTENER,
+      TAXED,
+      DROPPER,
+      BOTH,
+      BODYGUARD,
+      CRISIS,
+      TOLLED,
+      SPARK,
+      SPLITTER,
+      THUG,
+      RED_HOUSE,
+      BRAWLER,
+    ],
     deps,
-    deck: [PHONE.id, ORDERS.id, LISTENER.id, TAXED.id, SPARK.id, SPLITTER.id, DROPPER.id, BOTH.id],
-    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, ...copiesOf(TREACHERY.id, 26)],
+    deck: [PHONE.id, ORDERS.id, LISTENER.id, TAXED.id, SPARK.id, SPLITTER.id, DROPPER.id, BOTH.id, BRAWLER.id],
+    encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 26)],
   });
   const phone = playerCardIntoPlay(base, PHONE.id);
   const order = playerCardIntoPlay(phone.state, ORDERS.id);
@@ -665,5 +698,48 @@ describe("basicPowerBy: a character who may divide the basic power may divide it
     const replayed = replay(session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(session.state);
+  });
+});
+
+/** A scheme that may be thwarted with either stat is two options on one card, so a client asks what each comes to. */
+describe("basicPowerTargetStats: what each option of the target choice does", () => {
+  /** Cell Phone stopped on "choose a scheme" for player 2's Brawler. */
+  function atTheSchemes() {
+    const s = setup();
+    const brawler = playerCardIntoPlay(s.state, BRAWLER.id, P2);
+    const house = encounterCardInVillainArea(brawler.state, RED_HOUSE.id, 6);
+    let state: GameState = house.state;
+    const step = (command: Command): void => {
+      const result = applyCommand(state, command, deps);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    };
+    const answer = (optionId: string): void => {
+      const choice = state.pendingChoice!;
+      const { playerId, choiceId } = choice;
+      step({ type: "resolveChoice", playerId, choiceId, selectedOptionIds: [optionId] });
+    };
+    step(use(s.phone, CALL));
+    // Player 2 is the only one with a character to use, so the first question is which character.
+    expect(basicPowerTargetStats(state, deps).size).toBe(0);
+    answer(`thwart:${brawler.id}`);
+    return { ...s, brawler: brawler.id, house: house.id, choice: () => state, answer };
+  }
+
+  it("the same scheme reads THW 1 + 1 one way and ATK 2 + 1 the other, with each column's consequential damage", () => {
+    const t = atTheSchemes();
+    expect(Object.fromEntries(basicPowerTargetStats(t.choice(), deps))).toEqual({
+      [t.main]: { stat: "thw", value: 2, consequential: 1 },
+      [t.house]: { stat: "thw", value: 2, consequential: 1 },
+      [`${t.house}#atk`]: { stat: "atk", value: 3, consequential: 2 },
+    });
+  });
+
+  it.each(["", "#atk"])("the option '%s' then does what it read", (suffix) => {
+    const t = atTheSchemes();
+    const read = basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!;
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.house).threat).toBe(6 - read.value);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(read.consequential);
   });
 });
