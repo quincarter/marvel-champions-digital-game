@@ -335,12 +335,14 @@ export function retaliateWarningOf(
 ): RetaliateWarning | null {
   if (cardOf(state, attackerId)?.type !== "ally") return null;
   const retaliate = keywordTotal(state, targetId, "retaliate", deps);
-  if (retaliate <= 0 || defeatedIn(result.events, targetId)) return null;
+  if (retaliate <= 0) return null;
   const hits = result.events.filter(
     (event) => event.type === "damageDealt" && event.retaliate === true && event.targetInstanceId === attackerId,
   );
   const name = cardName(state, attackerId);
   if (hits.length === 0) {
+    // Taken out before it could retaliate. (One that did, and fell to a later effect, is warned of below.)
+    if (defeatedIn(result.events, targetId)) return null;
     // The whole attack ran and the enemy did not retaliate (ranged, or it ignores Retaliate): nothing to warn of.
     if (result.stop.kind === "complete" || result.stop.kind === "rejected") return null;
     if (rangedKnown(state, deps, attackerId, targetId, result.events)) return null;
