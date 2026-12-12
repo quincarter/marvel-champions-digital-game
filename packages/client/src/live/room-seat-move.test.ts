@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LiveRoomController } from "./live-room-controller.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState } from "./room-state.js";
@@ -1072,8 +1072,10 @@ describe("a device that was off the air when its seat went", () => {
     expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
   });
 
-  it("is at the same Epic table all along, so the game's record takes in nobody from another one", async () => {
+  it("stays at its Epic table, with the game it follows, through a reconnect and when the seat moves away", async () => {
     const t = setup();
+    const feed = { postMessage: vi.fn(), close: vi.fn(), onmessage: null };
+    const gone = () => feed.postMessage.mock.calls.some(([message]) => (message as { kind: string }).kind === "gone");
     const say = (socket: FakeSocket, holder: string) =>
       socket.say({
         kind: "lobby",
@@ -1081,14 +1083,15 @@ describe("a device that was off the air when its seat went", () => {
         settings: { playMode: "host", mode: "epic", tableRules: {}, mods: [], multiSeat: false, chat: true, ...BUILD },
         tables: ["t1", "t2"].map((id) => ({ id, name: id, pod: "a" })),
         seats: [
-          { id: "s1", label: "", table: "t1", holder },
-          { id: "s2", label: "", table: "t2", holder: "zed" },
+          { id: "s1", label: "", table: "t2", holder },
+          { id: "s2", label: "", table: "t1", holder: "zed" },
         ],
       });
     const first = await t.join({}, "ABC234", null);
     first.welcome();
     say(first, "me");
-    expect(t.states.at(-1)!.epic).toMatchObject({ myTable: "t1" });
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t2", epic: { myTable: "t2" } });
+    t.controller.onRoomCommand({ kind: "room-follow", port: feed as never, feedId: 1 });
     first.drop();
     const second = await t.reconnect();
     const before = t.states.length;
@@ -1098,10 +1101,18 @@ describe("a device that was off the air when its seat went", () => {
     say(second, "me2");
     const since = t.states.slice(before);
     expect(since.some((state) => state.mySeats.length === 0)).toBe(true);
-    expect(since.map((state) => state.epic?.myTable)).toEqual(since.map(() => "t1"));
-    // Somebody else's now: this device is at no table.
+    expect(since.map((state) => [state.tableId, state.epic?.myTable])).toEqual(since.map(() => ["t2", "t2"]));
+    // Its own table is asked for by name until the room has it back in the seat, and comes unasked after that.
+    expect(second.of("follow").map((message) => message["tables"])).toEqual([["t2"], []]);
+    // On the player's other device now: this one has no table of its own, and goes on watching the same game.
     say(second, "pc");
-    expect(t.states.at(-1)!.epic).toMatchObject({ myTable: null });
+    second.say({ kind: "seat-moved", seats: ["s1"] });
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t2", epic: { myTable: null } });
+    expect(gone()).toBe(false);
+    // Until its player picks another table.
+    t.controller.onRoomCommand({ kind: "room-watch-table", table: "t1" });
+    expect(t.states.at(-1)).toMatchObject({ tableId: "t1" });
+    expect(gone()).toBe(true);
   });
 
   it("learns it from the lobby", async () => {

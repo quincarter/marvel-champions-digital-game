@@ -226,6 +226,8 @@ export class RoomSession {
   readonly #epochs = new Map<string, number>();
   /** A watcher's explicit choice of table (`watchTable`), for a device with no seat and no table of its own. */
   #watchOverride: string | null = null;
+  /** Epic: the table of the last seat this device had. It goes on watching there when the seat moves to another device. */
+  #seatTable: string | null = null;
   /** After a (re)connect and until the lobby arrives, the lobby we hold is of the old connection: keep the view. */
   #awaitingLobby = false;
   /** Epic Multiplayer: the organizer's pod coordinator (made when the first table speaks) and its start. */
@@ -657,6 +659,8 @@ export class RoomSession {
   /** Chooses which tables' logs this device receives. A table it hosts or holds a seat at always comes. */
   followTables(tables: "all" | readonly string[]): void {
     this.#followChosen = tables;
+    // A watcher's own choice: no longer the table it once had a seat at.
+    if (this.#ownSeats().length === 0) this.#seatTable = null;
     this.#syncFollow();
     this.#publish();
   }
@@ -870,7 +874,7 @@ export class RoomSession {
   watchTable(table: string): boolean {
     const lobby = this.#model.lobby;
     if (!this.canWatch || !lobby?.tables?.some((t) => t.id === table)) return false;
-    if (this.#model.state().mySeats.length > 0 || this.#model.hostedTable !== null) return false;
+    if (this.#ownSeats().length > 0 || this.#model.hostedTable !== null) return false;
     this.#watchOverride = table;
     this.followTables([table]);
     this.#syncView();
@@ -880,8 +884,12 @@ export class RoomSession {
   /** Tells the room which tables this device follows: its choice, else only its own table once it has one. */
   #syncFollow(): void {
     if (!this.#epic()) return;
-    const own = this.hostedTable !== null || this.#model.state().mySeats.length > 0;
-    const follow = this.#followChosen ?? (own ? [] : "all");
+    const own = this.hostedTable !== null || this.#ownSeats().length > 0;
+    // The room sends a seat's own table unasked only once it has this device back in the seat: until then it is asked for.
+    const back = this.#moveFacts().mySeats.length > 0;
+    const keptTables = back ? [] : this.#tablesOf(this.#mover.kept);
+    const chosen = this.#followChosen ?? (own ? [] : "all");
+    const follow = chosen === "all" ? chosen : [...new Set([...chosen, ...keptTables])];
     this.#model.setFollow(follow);
     const key = JSON.stringify(follow);
     if (key === this.#followSent) return;
@@ -890,19 +898,31 @@ export class RoomSession {
     }
   }
 
-  /** The table whose game this device shows: its own, else the first it follows, else the first table. */
+  /** This device's seats: the ones the lobby shows here, else the ones it keeps through a reconnect (`SeatMover.kept`). */
+  #ownSeats(): readonly string[] {
+    const { mySeats } = this.#moveFacts();
+    return mySeats.length > 0 ? mySeats : this.#mover.kept;
+  }
+
+  #tablesOf(seats: readonly string[]): readonly string[] {
+    return (this.#model.lobby?.seats ?? []).filter((s) => seats.includes(s.id)).map((s) => s.table ?? FIRST_TABLE);
+  }
+
+  /** The table whose game this device shows: its own (or its last seat's), else the first it follows, else the first. */
   #syncView(): void {
     const lobby = this.#model.lobby;
-    const me = this.#model.meId;
     let view = FIRST_TABLE;
     if (lobby?.settings.mode === "epic") {
-      const seat = lobby.seats.find((s) => s.holder === me);
+      const [own] = this.#tablesOf(this.#ownSeats());
+      if (own !== undefined) {
+        this.#seatTable = own;
+        this.#watchOverride = null;
+      }
       const follow = this.#model.follow;
       view =
         this.#model.hostedTable ??
-        seat?.table ??
-        (seat ? FIRST_TABLE : undefined) ??
         this.#watchOverride ??
+        lobby.tables?.find((t) => t.id === this.#seatTable)?.id ??
         (Array.isArray(follow) ? follow[0] : undefined) ??
         lobby.tables?.[0]?.id ??
         FIRST_TABLE;
