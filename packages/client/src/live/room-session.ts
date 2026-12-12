@@ -661,6 +661,7 @@ export class RoomSession {
     this.#followChosen = tables;
     // A watcher's own choice: no longer the table it once had a seat at.
     if (this.#ownSeats().length === 0) this.#seatTable = null;
+    this.#syncView();
     this.#syncFollow();
     this.#publish();
   }
@@ -877,19 +878,21 @@ export class RoomSession {
     if (this.#ownSeats().length > 0 || this.#model.hostedTable !== null) return false;
     this.#watchOverride = table;
     this.followTables([table]);
-    this.#syncView();
     return true;
   }
 
-  /** Tells the room which tables this device follows: its choice, else only its own table once it has one. */
+  /**
+   * Tells the room which tables this device follows: its choice, else only its own table once it has one. The table it
+   * shows is always among them by name (the host of one has its game already). The room sends a seat's table unasked only
+   * while it has this device in that seat, which is not so after a drop or once the seat has moved away; and one claimed
+   * after watching another table is new to the list, which is what makes the room send its log so far.
+   */
   #syncFollow(): void {
     if (!this.#epic()) return;
     const own = this.hostedTable !== null || this.#ownSeats().length > 0;
-    // The room sends a seat's own table unasked only once it has this device back in the seat: until then it is asked for.
-    const back = this.#moveFacts().mySeats.length > 0;
-    const keptTables = back ? [] : this.#tablesOf(this.#mover.kept);
     const chosen = this.#followChosen ?? (own ? [] : "all");
-    const follow = chosen === "all" ? chosen : [...new Set([...chosen, ...keptTables])];
+    const shown = this.hostedTable === null ? [this.#model.view] : [];
+    const follow = chosen === "all" ? chosen : [...new Set([...chosen, ...shown])];
     this.#model.setFollow(follow);
     const key = JSON.stringify(follow);
     if (key === this.#followSent) return;
@@ -918,7 +921,7 @@ export class RoomSession {
         this.#seatTable = own;
         this.#watchOverride = null;
       }
-      const follow = this.#model.follow;
+      const follow = this.#followChosen;
       view =
         this.#model.hostedTable ??
         this.#watchOverride ??

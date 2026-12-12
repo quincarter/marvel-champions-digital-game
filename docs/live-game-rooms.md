@@ -421,6 +421,8 @@ lobby advertises the `tables` capability in every lobby room.
 - A `follow` naming an unknown table is refused `no-such-table` and changes nothing. A seat holder always receives the
   tables where it holds a seat, whatever it follows. Switching back to `standard` is refused (`out-of-order`) once any
   table has a log, or while a table host is assigned; leaving Epic clears the kept pod state. Pod size caps are in bytes.
+  The client always names the table it shows (unless it hosts it), so the game goes on coming through a reconnect the room
+  has not put back in its seat yet, and when the seat moves to the player's other device.
 - **Proposals and requests** go to the host of the table named in the message, and only a holder of a seat at that
   table (not mismatched, not taken over) may send them. A cross-table `remote` proposal (the Mangog, Door Between Worlds)
   is not built: it will be a `remote` marker on `propose`, judged by the owning table's engine (see the open owner

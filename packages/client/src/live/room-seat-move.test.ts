@@ -1102,8 +1102,8 @@ describe("a device that was off the air when its seat went", () => {
     const since = t.states.slice(before);
     expect(since.some((state) => state.mySeats.length === 0)).toBe(true);
     expect(since.map((state) => [state.tableId, state.epic?.myTable])).toEqual(since.map(() => ["t2", "t2"]));
-    // Its own table is asked for by name until the room has it back in the seat, and comes unasked after that.
-    expect(second.of("follow").map((message) => message["tables"])).toEqual([["t2"], []]);
+    // Asked for by name: the room does not have it in its seat yet.
+    expect(second.of("follow").map((message) => message["tables"])).toEqual([["t2"]]);
     // On the player's other device now: this one has no table of its own, and goes on watching the same game.
     say(second, "pc");
     second.say({ kind: "seat-moved", seats: ["s1"] });
