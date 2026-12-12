@@ -96,6 +96,18 @@ function sameSeats(given: GameSummary, replayed: GameSummary): boolean {
 const withoutFields = <T extends object>(value: T, fields: readonly (keyof T)[]): T =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key as keyof T))) as T;
 
+/**
+ * The replay's seat without the splits that do not belong to the live seat's totals: a rule fixed since can deal other
+ * damage on the way to the same ending. A split left out reads as not recorded (`recordedIn`).
+ */
+function matchingSplits(live: SeatSummary, replayed: SeatSummary): SeatSummary {
+  const drifted: (keyof SeatSummary)[] = [];
+  if (live.damage !== replayed.damage) drifted.push("damageBy");
+  if (live.thwart !== replayed.thwart) drifted.push("thwartBy");
+  if (!sameCounts(live.plays, replayed.plays)) drifted.push("costSaved", "playedFree");
+  return withoutFields(replayed, drifted);
+}
+
 /** The fields that hold a value: a key stored as undefined (IndexedDB keeps those) is a missing field, not a value. */
 const definedFieldsOf = (value: object): Record<string, unknown> =>
   Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
@@ -103,7 +115,8 @@ const definedFieldsOf = (value: object): Record<string, unknown> =>
 /**
  * The summary to write: the one the game recorded live, with the fields it lacks taken from the replay (the villains,
  * the side schemes, everything a later summary version added), so nothing an achievement already read changes. Each
- * seat is merged the same way: the replay's seat, with the live seat's numbers over it. A version 2 or 3 summary also takes
+ * seat is merged the same way: the replay's seat, with the live seat's numbers over it, and a split of a live total only
+ * where the replay came to that total (`matchingSplits`). A version 2 or 3 summary also takes
  * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`), and one from before version 8 the
  * card the hero's final blow was dealt with (`FINAL_BLOW_SINCE`). A save with no summary at all takes the replay's whole.
  */
@@ -132,13 +145,14 @@ export function filledSummary(given: GameSummary | null | undefined, replayed: G
         const liveSeat = live.seats?.[index];
         // The same seat (seat order is the game's); a live seat for another hero is not this one's.
         return liveSeat && liveSeat.identityCardId === seat.identityCardId
-          ? ({ ...seat, ...definedFieldsOf(liveSeat) } as SeatSummary)
+          ? ({ ...matchingSplits(liveSeat, seat), ...definedFieldsOf(liveSeat) } as SeatSummary)
           : seat;
       })
     : live.seats;
   const kept = definedFieldsOf(live);
   return {
-    ...replayed,
+    // Who dealt the blow belongs to the card it names: with the live game's card, the replay's dealer says nothing.
+    ...(kept.finalBlowCardId !== undefined ? withoutFields(replayed, ["finalBlowDealerCardId"]) : replayed),
     ...kept,
     ...(seats ? { seats } : {}),
     ...(replayed.version !== undefined ? { version: replayed.version } : {}),

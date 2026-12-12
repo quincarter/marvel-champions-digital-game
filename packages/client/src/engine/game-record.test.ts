@@ -14,6 +14,8 @@ import {
   type InstanceId,
   type ResourcePool,
 } from "@mc/engine";
+import { FEATS_ACHIEVEMENTS } from "../progression/achievements-feats.js";
+import { NO_MULTIPLAYER_FACTS, type GameRow } from "../progression/room-seats.js";
 import { LocalEngineHost } from "./local-host.js";
 import type { SessionConfig } from "./host.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
@@ -1045,6 +1047,26 @@ describe("game record: damage and thwart by card, and what plays saved (#1424)",
     const summary = summarizeGame(won, record)!;
     expect(summary.finalBlowCardId).toBe(t.event.cardId);
     expect(summary.finalBlowBy).toBe(t.heroCardId);
+  });
+
+  test("an event that makes an ally land the last hit: the event is credited, and the ally dealt it (PR #1448 review)", async () => {
+    const t = await table();
+    const won: GameState = { ...t.state, outcome: { result: "win", reason: "villainDefeated" } };
+    const giantSlayer = FEATS_ACHIEVEMENTS.find((one) => one.id === "feat-ally-final-blow")!;
+    const finishedBy = (source: InstanceId) => {
+      const last = { ...hit(t.villain, 3, source), viaInstanceId: t.event.instanceId } as GameEvent;
+      // The ally has fought before, so that it is not the damage alone that tells who finished the villain.
+      const summary = summarizeGame(
+        won,
+        recordEvents(emptyRecord(), [hit(t.villain, 1, t.ally.instanceId), last], won),
+      )!;
+      const row = { won: true, summary, mySeats: [t.me], mySeatIndexes: [0] } as unknown as GameRow;
+      return { summary, slain: giantSlayer.measure({ ...NO_MULTIPLAYER_FACTS, rows: [row] })!.current };
+    };
+    const byAlly = finishedBy(t.ally.instanceId);
+    expect(byAlly.summary.finalBlowCardId).toBe(t.event.cardId);
+    expect(byAlly.slain).toBe(1);
+    expect(finishedBy(t.hero).slain).toBe(0);
   });
 
   describe("an identity's damage is kept by the face that dealt it", () => {

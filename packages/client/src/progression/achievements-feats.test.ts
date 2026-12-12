@@ -29,6 +29,7 @@ interface Opts {
   endPhase?: "player" | "villain";
   finalBlowBy?: string | null;
   finalBlowCardId?: string | null;
+  finalBlowDealerCardId?: string;
   allyDamage?: Record<string, number>[];
   mySeats?: string[];
   room?: boolean;
@@ -73,6 +74,7 @@ function row(o: Opts = {}): GameRow {
           endState,
           finalBlowBy: o.finalBlowBy ?? null,
           finalBlowCardId: o.finalBlowCardId ?? null,
+          finalBlowDealerCardId: o.finalBlowDealerCardId,
           seats: Array.from({ length: players }, (_, i) => ({
             identityCardId: `hero${i + 1}`,
             allyDamage: o.allyDamage?.[i],
@@ -183,6 +185,10 @@ describe("the feats", () => {
     expect(earned("feat-ally-final-blow", row({ ...blow, won: false }))).toBe(false);
     // A hero's own card: no ally damage under that id.
     expect(earned("feat-ally-final-blow", row({ ...blow, allyDamage: [{}] }))).toBe(false);
+    // Through an event: whoever it made attack dealt it, the ally or the hero.
+    const through = { ...blow, finalBlowCardId: "event-x" };
+    expect(earned("feat-ally-final-blow", row({ ...through, finalBlowDealerCardId: "ally-x" }))).toBe(true);
+    expect(earned("feat-ally-final-blow", row({ ...through, finalBlowDealerCardId: "hero1" }))).toBe(false);
     // Another seat's ally in a room.
     expect(earned("feat-ally-final-blow", row({ ...blow, room: true, mySeats: ["p2"] }))).toBe(false);
     expect(earned("feat-ally-final-blow", row({ ...blow, room: true, mySeats: ["p1"] }))).toBe(true);

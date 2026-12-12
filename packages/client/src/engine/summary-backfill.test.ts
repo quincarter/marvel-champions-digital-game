@@ -278,24 +278,89 @@ describe("summary version 2", () => {
       version: SUMMARY_VERSION,
       seats: [
         seat({
-          damage: 9,
-          damageBy: { "01001a": 5, "01007": 4 },
+          drawn: 9,
+          damageBy: { "01001a": 1, "01007": 3 },
           thwartBy: { "01010": 2 },
           costSaved: { "01010": 1 },
           playedFree: {},
         }),
       ],
     };
-    const filled = filledSummary(v7, replayed);
+    const filled = filledSummary({ ...v7, seats: [seat({ drawn: 7 })] }, replayed);
     expect(filled.version).toBe(SUMMARY_VERSION);
     expect(filled.seats![0]).toMatchObject({
       // The live game's own count stands...
-      damage: 4,
+      drawn: 7,
       // ...and the new numbers come from the replay.
-      damageBy: { "01001a": 5, "01007": 4 },
+      damageBy: { "01001a": 1, "01007": 3 },
       thwartBy: { "01010": 2 },
       costSaved: { "01010": 1 },
     });
+  });
+});
+
+describe("filledSummary: a replay that drifted on its way to the same ending (PR #1448 review)", () => {
+  const seat = (extra: Partial<SeatSummary> = {}): SeatSummary => ({
+    identityCardId: "01001a",
+    aspects: [],
+    deck: [],
+    plays: { "01010": 1 },
+    activations: {},
+    entered: {},
+    damage: 4,
+    thwart: 2,
+    defeated: false,
+    ...extra,
+  });
+  const game = (version: number, only: SeatSummary, extra: Partial<GameSummary> = {}): GameSummary => ({
+    lossReason: null,
+    heroesDefeated: 0,
+    winners: [],
+    alliesPlayed: 0,
+    version,
+    seats: [only],
+    ...extra,
+  });
+  const splits = {
+    damageBy: { "01001a": 4 },
+    thwartBy: { "01010": 2 },
+    costSaved: { "01010": 1 },
+    playedFree: { "01010": 1 },
+  };
+  const filledSeat = (live: SeatSummary, replayed: Partial<SeatSummary>): SeatSummary =>
+    filledSummary(game(7, live), game(8, seat({ ...splits, ...replayed }))).seats![0]!;
+
+  test("a split is taken only beside the live total it adds up to", () => {
+    expect(filledSeat(seat(), {})).toEqual(seat(splits));
+    const { damageBy, thwartBy, ...savings } = splits;
+    expect(filledSeat(seat(), { damage: 9, damageBy: { "01001a": 5, "01007": 4 } })).toEqual(
+      seat({ thwartBy, ...savings }),
+    );
+    expect(filledSeat(seat(), { thwart: 3, thwartBy: { "01010": 3 } })).toEqual(seat({ damageBy, ...savings }));
+    // What was saved goes with what was played.
+    expect(filledSeat(seat(), { plays: { "01010": 2 } })).toEqual(seat({ damageBy, thwartBy }));
+  });
+
+  test("one the live game recorded itself stays, whatever the replay says", () => {
+    const live = seat({ ...splits, damageBy: { "01007": 4 } });
+    expect(filledSeat(live, { damage: 9, thwart: 9, plays: {} })).toEqual(live);
+  });
+
+  test("the final blow's dealer is taken with the card it belongs to, never beside the live game's", () => {
+    const replayed = game(8, seat(), {
+      finalBlowBy: "01001a",
+      finalBlowCardId: "01005",
+      finalBlowDealerCardId: "01001a",
+    });
+    const blowOf = (finalBlowCardId?: string) => {
+      const live = game(7, seat(), { finalBlowBy: "01001a", ...(finalBlowCardId ? { finalBlowCardId } : {}) });
+      const filled = filledSummary(live, replayed);
+      return [filled.finalBlowCardId, filled.finalBlowDealerCardId];
+    };
+    // The ally that recorded it keeps its blow; the hero's is renamed to the event, dealt by the hero.
+    expect(blowOf("01011")).toEqual(["01011", undefined]);
+    expect(blowOf("01001a")).toEqual(["01005", "01001a"]);
+    expect(blowOf()).toEqual(["01005", "01001a"]);
   });
 });
 

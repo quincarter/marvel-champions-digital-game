@@ -189,6 +189,8 @@ export interface DamageMark {
    * a card id: an identity's blow names its card whichever face was up.
    */
   readonly sourceCardId?: string;
+  /** The source's own card, only where that is another than the credited one: the hero or ally an event attacked with. */
+  readonly dealtByCardId?: string;
   readonly round: number;
 }
 
@@ -751,11 +753,13 @@ export function recordEvents(
         enemyDamage(event.sourceInstanceId, credit?.key, event.amount);
         if (villain) {
           damageToVillain += event.amount;
+          const dealer = creditOf(event.sourceInstanceId)?.cardId;
           lastVillainDamage = {
             targetInstanceId: event.targetInstanceId,
             amount: event.amount,
             sourceInstanceId: event.sourceInstanceId,
             ...(credit ? { sourceCardId: credit.cardId } : {}),
+            ...(dealer && dealer !== credit?.cardId ? { dealtByCardId: dealer } : {}),
             round,
           };
           onRound((entry) => ({ ...entry, damageToVillain: entry.damageToVillain + event.amount }));

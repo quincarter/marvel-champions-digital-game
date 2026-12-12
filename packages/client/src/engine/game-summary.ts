@@ -223,6 +223,11 @@ export interface GameSummary {
    * other result. Absent before version 2.
    */
   readonly finalBlowCardId?: string | null;
+  /**
+   * The card that attacked with `finalBlowCardId`, where that is another card: the hero or ally an event made attack.
+   * Absent where the card dealt the blow itself, and before version 8.
+   */
+  readonly finalBlowDealerCardId?: string;
   /** A competitive game's own result (`CompetitiveSummary`); absent for every cooperative game. */
   readonly competitive?: CompetitiveSummary;
   /** What seats did for or to each other (`record-together.ts`). Absent before version 7. */
@@ -367,6 +372,7 @@ export function summarizeGame(
   const competitive = competitiveSummaryOf(state);
   const lossReason = lossReasonOf(outcome);
   const wiped = lossReason === "playersDefeated";
+  const finalBlowDealer = won ? record.lastVillainDamage?.dealtByCardId : undefined;
   return {
     lossReason,
     defeatedBy: wiped ? defeatCauseOf(record) : null,
@@ -391,6 +397,7 @@ export function summarizeGame(
     encounterRevealed: record.encounterRevealed ?? {},
     hurtBy: record.hurtBy ?? {},
     finalBlowCardId: won ? finalBlowCardOf(state, record) : null,
+    ...(finalBlowDealer ? { finalBlowDealerCardId: finalBlowDealer } : {}),
     ...(competitive ? { competitive } : {}),
     // A record folded before the counters existed has none: each fold's fresh state finishes as no counts.
     together: togetherFold.finish(record.together ?? togetherFold.init()),
