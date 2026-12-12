@@ -15,6 +15,8 @@ export const ROOM_ACCESS_CLOSE_CODE = 4401;
 
 export const MIN_SERVER_PASSWORD_LENGTH = 8;
 export const MAX_SERVER_PASSWORD_LENGTH = 128;
+/** The same in UTF-16 units, which fields and `length` count: a character such as an emoji takes two. */
+export const MAX_SERVER_PASSWORD_UNITS = MAX_SERVER_PASSWORD_LENGTH * 2;
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const isRoomAccessToken = (value: unknown): value is string =>

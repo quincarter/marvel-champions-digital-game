@@ -23,7 +23,7 @@ import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-wor
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
 import {
-  MAX_SERVER_PASSWORD_LENGTH,
+  MAX_SERVER_PASSWORD_UNITS,
   ROOM_ACCESS_CLOSE_CODE,
   ROOM_ACCESS_PATH,
   ROOM_SUBPROTOCOL,
@@ -385,8 +385,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     } catch {
       password = undefined;
     }
-    // Twice the length in UTF-16 units covers a password made of characters that take two.
-    if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_LENGTH * 2) {
+    if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_UNITS) {
       return Response.json({ reason: "bad-request" }, { status: 400 });
     }
     const answer = access.signIn(password, address, now());

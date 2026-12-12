@@ -13,7 +13,7 @@ import "@mc/ui";
 import "../views/online/mc-room-server-dialog/mc-room-server-dialog.js";
 import { t } from "../i18n/translate.js";
 import { MAX_ROOM_SERVER_LENGTH } from "../live/room-server.js";
-import { MAX_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
+import { MAX_SERVER_PASSWORD_UNITS } from "@mc/sync-worker/room-access-protocol";
 import { checkRoomServerAddress, enterRoomServer, roomServerSetting, setRoomServer } from "../platform/room-server.js";
 import { CLIENT_VERSION } from "../version.js";
 import {
@@ -233,7 +233,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
               password: {
                 label: t("online.roomServerPassword"),
                 value: state.password,
-                maxLength: MAX_SERVER_PASSWORD_LENGTH,
+                maxLength: MAX_SERVER_PASSWORD_UNITS,
                 invalid: state.entry === "wrong",
                 disabled: state.entry === "asking",
               },
