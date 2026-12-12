@@ -658,7 +658,8 @@ export function drawDenseOption(
         y += keywords.height + 2;
       }
     }
-    if (option.reminders.length > 0) drawDefendWindowsShort(scene, text.x, y, text.width, option.reminderNames, 10);
+    if (option.reminders.length > 0)
+      drawDefendWindowsShort(scene, text.x, y, text.width, option.reminderNames, 10, bottom);
   };
   const hpAndThreshold = (): void => {
     if (!threshold || !full) {
