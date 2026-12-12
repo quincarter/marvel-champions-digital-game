@@ -42,7 +42,6 @@ const positive = (value: string | undefined): number | undefined => {
 
 const env = process.env;
 const dataDir = resolve(env.DATA_DIR ?? "data");
-mkdirSync(dataDir, { recursive: true });
 const adminDatabase = join(dataDir, "admin.sqlite");
 
 const ADMIN_NEEDS_NODE = `The admin port needs Node 24.7 or later; this is ${process.version}.`;
@@ -52,6 +51,16 @@ if (process.argv[2] === "reset-admin") {
     console.error(ADMIN_NEEDS_NODE);
     process.exit(1);
   }
+  // Opening it would make an empty one in whatever folder this was run from.
+  if (!existsSync(adminDatabase)) {
+    console.error(
+      `There is no admin.sqlite in ${dataDir}. Run this in the folder the server is started from, with the`,
+    );
+    console.error(
+      'same DATA_DIR: the server\'s log names its folder ("data in ..."). Its first start with ADMIN_PORT makes it.',
+    );
+    process.exit(1);
+  }
   const store = new AdminStore(adminDatabase);
   const reset = await resetAdmin(store, Date.now(), process.argv[3]);
   store.close();
@@ -59,9 +68,12 @@ if (process.argv[2] === "reset-admin") {
   else console.error("There is no such owner. Start the server with ADMIN_PORT set to make the first one.");
   process.exit(reset ? 0 : 1);
 }
+mkdirSync(dataDir, { recursive: true });
 
 const port = positive(env.PORT) ?? 8787;
 const host = env.HOST ?? "0.0.0.0";
+/** Inside a container the machine's addresses and the port it is published on can't be seen, and its own lead nowhere. */
+const inContainer = existsSync("/.dockerenv") || existsSync("/run/.containerenv");
 
 const maxRoomParticipants = positive(env.MAX_ROOM_PARTICIPANTS);
 const maxRoomMessageBytes = positive(env.MAX_ROOM_MESSAGE_BYTES);
@@ -72,7 +84,7 @@ const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 
 let settings: ServerSettings;
 try {
-  settings = new ServerSettings(dataDir, env, port);
+  settings = new ServerSettings(dataDir, env, inContainer ? null : port);
 } catch (error) {
   console.error("The server did not start:", error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -99,8 +111,6 @@ if (settings.access.made) {
   );
 }
 
-/** Inside a container the machine's own addresses can't be seen, and its own lead nowhere. */
-const inContainer = existsSync("/.dockerenv") || existsSync("/run/.containerenv");
 const everyInterface = host === "0.0.0.0" || host === "::";
 
 let admin: AdminServer | undefined;

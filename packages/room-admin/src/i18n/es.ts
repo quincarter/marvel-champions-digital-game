@@ -30,9 +30,10 @@ export const es: Text = {
     button: "Iniciar sesión",
     lost: "¿Has perdido la contraseña?",
     lostHelp:
-      "Ejecuta esto en la carpeta del servidor, en la máquina donde funciona. Muestra una nueva contraseña de un solo uso.",
+      "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
     inDocker: "Con Docker Compose",
     inNode: "Con Node",
+    nodeHelp: "Usa la misma ruta a room-server.mjs y el mismo DATA_DIR que al iniciar el servidor.",
   },
   choose: {
     title: "Elige una contraseña",
@@ -116,6 +117,7 @@ export const es: Text = {
     address:
       "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
     ownAddress: "Esa dirección solo funciona en esta máquina. Los jugadores necesitan la que tiene en tu red.",
+    noPort: "Añade el puerto que publicaste en Docker, como en 192.168.1.20:8787.",
     joinShort: "Usa 8 caracteres como mínimo.",
     differ: "Las dos contraseñas no son iguales.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",

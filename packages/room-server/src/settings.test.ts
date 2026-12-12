@@ -81,6 +81,15 @@ describe("the server's settings", () => {
     expect(settings.view().address).toBe(taken);
   });
 
+  it("ask for the port of a home address when the server can't know it, as in a container", () => {
+    const settings = new ServerSettings(folder.dir, {}, null);
+    expect(() => settings.change({ reach: "home", address: "192.168.1.20" })).toThrow("no-port");
+    settings.change({ reach: "home", address: "192.168.1.20:9000" });
+    expect(settings.view().address).toBe("http://192.168.1.20:9000");
+    settings.change({ address: "http://basement.lan" });
+    expect(settings.view().address, "a whole address says enough").toBe("http://basement.lan");
+  });
+
   it("take a web address whose name starts like a home number", () => {
     const settings = open();
     settings.change({ reach: "internet", address: "10.example.com" });

@@ -43,10 +43,10 @@ export class SettingRefused extends Error {
 
 /**
  * The address as the game takes it. Over the internet only HTTPS works, on a host that is there. At home a bare
- * machine's name or number means this server on it, so it gets the server's port; with a path it is a proxy's, which
- * has its own.
+ * machine's name or number means this server on it, so it gets the port players use, or is refused when that is not
+ * known; with a path it is a proxy's, which has its own.
  */
-function addressFor(typed: string, reach: AdminReach, port: number): string {
+function addressFor(typed: string, reach: AdminReach, port: number | null): string {
   const bare = reach === "home" && !typed.includes("://");
   const address = normalizeRoomServer(bare ? `http://${typed}` : typed);
   if (address === null) throw new SettingRefused("bad-address");
@@ -59,7 +59,9 @@ function addressFor(typed: string, reach: AdminReach, port: number): string {
   }
   // A URL leaves out `:80`, its scheme's own port, so what was typed says whether there was one.
   const named = url.port !== "" || /^[^/]*:80(\/|$)/.test(typed);
-  return bare && !named && url.pathname === "/" ? `${address}:${port}` : address;
+  if (!bare || named || url.pathname !== "/") return address;
+  if (port === null) throw new SettingRefused("no-port");
+  return `${address}:${port}`;
 }
 
 export class ServerSettings {
@@ -70,11 +72,14 @@ export class ServerSettings {
   #kept: Kept;
   #access: ServerPassword;
 
-  /** Throws when `SERVER_PASSWORD` can't be used, or the kept password can't be read. `port`: the players'. */
+  /**
+   * Throws when `SERVER_PASSWORD` can't be used, or the kept password can't be read. `port`: the one players use, null
+   * when the server can't know it.
+   */
   constructor(
     dataDir: string,
     env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string } = {},
-    private readonly port = 8787,
+    private readonly port: number | null = 8787,
   ) {
     this.#file = join(dataDir, "settings.json");
     this.#accessFile = join(dataDir, "access.json");

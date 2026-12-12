@@ -86,7 +86,8 @@ room or removing someone comes next. The page is [`@mc/room-admin`](../room-admi
 - What the environment sets wins and shows as locked. The address is only for the invitation; the server never uses it.
 - Owners can do everything. Moderators see the rooms and who is in them, but not the users, the log or the settings.
 - `node room-server.mjs reset-admin [user]` (in Docker: `docker compose exec room-server node room-server.mjs
-  reset-admin`) gives an owner a new one-time password, with the server running or not.
+  reset-admin`) gives an owner a new one-time password, with the server running or not. Run it in the folder the server is
+  started from, with the same `DATA_DIR`.
 - Passwords are stored as Argon2id hashes and sessions as SHA-256 hashes, in `admin.sqlite` beside `rooms.sqlite`.
 - The rooms list shows names, devices and network addresses, and never chat, decks or hands.
 

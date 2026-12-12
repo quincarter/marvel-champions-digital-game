@@ -85,7 +85,8 @@ change it when you update.
 
 Publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
 admin panel's line as it is), then run `docker compose up -d`. If the machine has a firewall, let port 8787 in. In the
-setup, choose **Only people on my home network** and enter the machine's address, for example `192.168.1.20`.
+setup, choose **Only people on my home network** and enter the machine's address with the port you published, for example
+`192.168.1.20:8787`.
 
 Players need the desktop app for this: the game's website and phone apps only open secure connections.
 

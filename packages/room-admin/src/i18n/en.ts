@@ -23,9 +23,10 @@ export const en = {
     help: "The first time, use the one-time password in the server's log.",
     button: "Sign in",
     lost: "Lost your password?",
-    lostHelp: "Run this in the server's folder, on the machine that runs it. It prints a new one-time password.",
+    lostHelp: "Run this on the server's machine, in the folder you start it from. It prints a new one-time password.",
     inDocker: "With Docker Compose",
     inNode: "With Node",
+    nodeHelp: "Use the same path to room-server.mjs, and the same DATA_DIR, as when you start the server.",
   },
   choose: {
     title: "Choose a password",
@@ -114,6 +115,7 @@ export const en = {
     address:
       "Players can't use that address. Over the internet it has to start with https:// and work outside your home.",
     ownAddress: "That address only works on this machine. Players need the one it has on your network.",
+    noPort: "Add the port you published in Docker, as in 192.168.1.20:8787.",
     joinShort: "Use at least 8 characters.",
     differ: "The two passwords aren't the same.",
     offline: "The server isn't answering. Check that it's running and try again.",

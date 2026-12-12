@@ -1,5 +1,5 @@
 import { BaseStyles, InkTextStyles } from "@mc/ui/panel";
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { AdminFormField, AdminSubmitDetail } from "../../components/mc-admin-form/mc-admin-form.types.js";
 import { type FormState, NO_FORM } from "../../protocol/admin-protocol.js";
 import { send, text } from "../../store/admin.store.js";
@@ -12,8 +12,8 @@ const FIELDS: readonly AdminFormField[] = [
 ];
 const RESET = "node room-server.mjs reset-admin";
 const RESETS = [
-  { where: t.inDocker, command: `docker compose exec room-server ${RESET}` },
-  { where: t.inNode, command: RESET },
+  { where: t.inDocker, help: "", command: `docker compose exec room-server ${RESET}` },
+  { where: t.inNode, help: t.nodeHelp, command: RESET },
 ];
 
 /**
@@ -56,8 +56,9 @@ export class McAdminSignInView extends LitElement {
           <h2>${t.lost}</h2>
           <p>${t.lostHelp}</p>
           ${RESETS.map(
-            ({ where, command }) =>
+            ({ where, help, command }) =>
               html`<h3>${where}</h3>
+                ${help ? html`<p>${help}</p>` : nothing}
                 <code>${command}</code>`,
           )}
         </section>
