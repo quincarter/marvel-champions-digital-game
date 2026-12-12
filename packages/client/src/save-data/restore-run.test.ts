@@ -186,7 +186,7 @@ describe("what a restore leaves for the app after it", () => {
 
 describe("the file over the reload", () => {
   const request = (over: Partial<Parameters<typeof requestRestore>[1]> = {}) => ({
-    askOthers: async () => ({ loose: false }),
+    askOthers: async () => undefined,
     stage: (id: string, file: SaveFile) => stageFile(id, file, indexedDB),
     mark: (mark: Parameters<typeof setStagedMark>[0]) => setStagedMark(mark, session),
     unmark: () => undefined,
@@ -222,7 +222,7 @@ describe("the file over the reload", () => {
   });
 
   test("a mark whose file is gone starts the game, and says that nothing was replaced", async () => {
-    setStagedMark({ id: "gone", loose: false }, session);
+    setStagedMark({ id: "gone" }, session);
     const failures: string[] = [];
     let job: unknown = "unset";
     await startSession({

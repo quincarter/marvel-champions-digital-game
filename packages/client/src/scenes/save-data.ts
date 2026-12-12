@@ -45,7 +45,7 @@ import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData } from "../save-data/save-data.js";
 import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
 import { requestRestore, RestoreRefused } from "../save-data/restore-request.js";
-import { OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
+import { NoTabLocks, OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
 import { clearStagedMark, dropStagedFile, setStagedMark, stageFile } from "../save-data/staged-restore.js";
 import type { SaveFile } from "../save-data/save-file.js";
 import { receiveSaveFile, sendSaveFile } from "../save-data/transfer-client.js";
@@ -420,7 +420,13 @@ export class SaveDataOverlay extends Phaser.Scene {
     } catch (error) {
       if (!this.sys.isActive()) return;
       const reason =
-        error instanceof OtherSessionsOpen ? "other-tabs" : error instanceof RestoreRefused ? error.reason : null;
+        error instanceof OtherSessionsOpen
+          ? "other-tabs"
+          : error instanceof NoTabLocks
+            ? "no-locks"
+            : error instanceof RestoreRefused
+              ? error.reason
+              : null;
       this.#set({ kind: "menu" }, reason ? restoreFailedStatusOf(reason) : importFailedStatusOf(error));
     }
   }

@@ -123,8 +123,6 @@ export async function dropStagedFile(id: string, factory: IDBFactory = indexedDB
 /** What the reloading page leaves for the new one. */
 export interface StagedMark {
   readonly id: string;
-  /** Another session has no lock to wait on, so its answers are waited for too (`SessionGate.askOthers`). */
-  readonly loose: boolean;
 }
 
 export type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

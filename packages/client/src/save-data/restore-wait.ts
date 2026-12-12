@@ -58,9 +58,9 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
   };
   return {
     show(where, reload) {
-      if (where === "elsewhere") draw("saveData.restoringElsewhere");
-      else if (reload) draw("saveData.restoringHere", ["title.savesStuckReload", reload]);
-      else draw("saveData.restoringHere");
+      const text = where === "elsewhere" ? "saveData.restoringElsewhere" : "saveData.restoringHere";
+      if (reload) draw(text, ["title.savesStuckReload", reload]);
+      else draw(text);
     },
     ask: () =>
       new Promise((resolve) => {
