@@ -33,11 +33,15 @@ export type PackFileInput = Blob | Uint8Array;
 export interface PackStorage {
   list(): Promise<InstalledPack[]>;
   get(id: string): Promise<InstalledPack | undefined>;
-  /** Replaces any installed version of the pack. Rejects, leaving the old state, if anything fails. */
+  /**
+   * Replaces any installed version of the pack. Rejects, leaving the old state, if anything fails, or once `signal` aborts:
+   * from then on it writes nothing, however far it was.
+   */
   install(
     manifest: PackManifest,
     files: ReadonlyMap<string, PackFileInput>,
     source?: PackSource,
+    signal?: AbortSignal,
   ): Promise<InstalledPack>;
   remove(id: string): Promise<void>;
   fileBlob(id: string, path: string): Promise<Blob | undefined>;
@@ -144,6 +148,7 @@ export class IdbPackStore implements PackStorage {
     manifest: PackManifest,
     files: ReadonlyMap<string, PackFileInput>,
     source?: PackSource,
+    signal?: AbortSignal,
   ): Promise<InstalledPack> {
     // Everything that can fail without the database fails first.
     const blobs = new Map<string, Blob>();
@@ -158,9 +163,18 @@ export class IdbPackStore implements PackStorage {
       withdrawn: false,
       ...(source ? { source } : {}),
     };
+    signal?.throwIfAborted();
     const tx = db.transaction([MANIFESTS, FILES], "readwrite");
     const done = transactionDone(tx);
     done.catch(() => {});
+    const abort = (): void => {
+      try {
+        tx.abort();
+      } catch {
+        // already finished
+      }
+    };
+    signal?.addEventListener("abort", abort, { once: true });
     try {
       const fileStore = tx.objectStore(FILES);
       fileStore.delete(packRange(manifest.id));
@@ -168,13 +182,11 @@ export class IdbPackStore implements PackStorage {
       this.options.beforeManifest?.();
       tx.objectStore(MANIFESTS).put(record);
     } catch (error) {
-      try {
-        tx.abort();
-      } catch {
-        // already finished
-      }
+      abort();
       await done.catch(() => {});
       throw error;
+    } finally {
+      void done.catch(() => {}).then(() => signal?.removeEventListener("abort", abort));
     }
     await done;
     this.revoke(manifest.id);

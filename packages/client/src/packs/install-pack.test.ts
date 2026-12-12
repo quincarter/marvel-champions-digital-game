@@ -164,6 +164,21 @@ describe("installPack", () => {
     expect(await store.totalBytes()).toBe(0);
   });
 
+  it("an install given up on once its write has begun stores nothing, and a newer one stands (PR #1447 review)", async () => {
+    const [v1, v2] = [buildPack(), buildPack({ version: "1.1.0" })];
+    const given = new AbortController();
+    const factory = new IDBFactory();
+    const store = new IdbPackStore({ factory, beforeManifest: () => queueMicrotask(() => given.abort()) });
+    const files = new Map(Object.entries(v1.contents));
+    await expect(store.install(v1.manifest, files, undefined, given.signal)).rejects.toThrow();
+    expect(await store.list()).toEqual([]);
+    expect(await store.totalBytes()).toBe(0);
+    const later = new IdbPackStore({ factory });
+    await later.install(v2.manifest, new Map(Object.entries(v2.contents)));
+    await expect(store.install(v1.manifest, files, undefined, given.signal)).rejects.toThrow();
+    expect((await later.get("fan-test"))?.version).toBe("1.1.0");
+  });
+
   it("falls back to zipFallback when the first address fails", async () => {
     const built = buildPack({ zipFallback: "https://mirror.test/pack.zip" });
     const asked: string[] = [];
