@@ -25,6 +25,14 @@ export function openRoomServerDialog(saved: string): RoomServerDialogState {
   return { mode: saved === "" ? "official" : "custom", value: saved, checked: null, checkId: 0, leaveFirst: false };
 }
 
+/**
+ * The dialog as it opens on the way into a room (#1456): on Custom, with the address the link named (`address`) or, when
+ * the code was not found, the saved one to correct.
+ */
+export function openRoomServerJoin(saved: string, address?: string): RoomServerDialogState {
+  return { ...openRoomServerDialog(saved), mode: "custom", value: address ?? saved };
+}
+
 /** Custom is picked: show its field. Official is not a state to rest in, see `officialSaveOf`. */
 export function chooseRoomServerMode(state: RoomServerDialogState, mode: RoomServerMode): RoomServerDialogState {
   if (mode === state.mode) return state;

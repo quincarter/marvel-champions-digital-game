@@ -112,9 +112,13 @@ is the only path to the server.
 
 ## 3. Use it in the game
 
-In the game, open **Settings > More > Room server**, choose **Custom**, and enter your address (`https://rooms.example.com`).
+In the game, open **Play online** and press **Change server** (or open **Settings > More > Room server**), choose **Custom**, and enter your address (`https://rooms.example.com`).
 The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
+
+On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
+yours in one list, newest first; each room has a badge, **Official** or **Self-hosted**. Joining an official room uses the official server
+for that room only, and the rooms you host stay on yours.
 
 ## Settings
 
@@ -144,6 +148,32 @@ Then run `docker compose up -d` again to apply it.
 
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
+
+## See who is on it
+
+Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,
+and how long the server has been running. Players never need it, so publish it only on the server's own machine:
+
+```yaml
+services:
+  room-server:
+    environment:
+      ADMIN_PORT: 8788
+    ports:
+      - "8787:8787"
+      - "127.0.0.1:8788:8788"
+```
+
+Then open `http://localhost:8788` there. The user name is `admin`, and the first start prints a one-time password in
+the log (`docker compose logs room-server`); the panel asks you to replace it. If you lose it, this prints a new one:
+
+```sh
+docker compose exec room-server node room-server.mjs reset-admin
+```
+
+To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
+than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
+`true`, so that wrong passwords are counted for each visitor rather than for the proxy.
 
 ## Not on a self-hosted server yet
 

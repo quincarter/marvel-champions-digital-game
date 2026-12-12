@@ -15,15 +15,18 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
   bar: { title: "Play online", backLabel: "TITLE", backGlyph: null },
   seat: null,
   name: { label: "Playing as Gareth", changeLabel: "Change name" },
+  server: { label: "Room server: Official", changeLabel: "Change server" },
   host: { detail: "Set up a table.", label: "Host a room" },
   join: { detail: "Type the code.", code: "", placeholder: "Room code", goLabel: "Join" },
   busy: false,
   message: null,
+  elsewhere: null,
   live: {
     heading: "Live now",
     emptyTitle: "No rooms yet.",
     emptyBody: "Rooms you host appear here.",
     ping: null,
+    both: null,
     rows: [
       {
         key: "live:ABC123:rejoin",
@@ -84,10 +87,28 @@ describe("mc-online-page", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     const keys = collectStops(el).map((stop) => stop.key);
-    expect(keys).toEqual(expect.arrayContaining(["back", "name", "host", "code", "join", "live:ABC123:rejoin"]));
+    expect(keys).toEqual(
+      expect.arrayContaining(["back", "name", "server", "host", "code", "join", "live:ABC123:rejoin"]),
+    );
     expect(keys.indexOf("name")).toBeLessThan(keys.indexOf("host"));
     expect(keys.indexOf("host")).toBeLessThan(keys.indexOf("code"));
     expect(keys.indexOf("code")).toBeLessThan(keys.indexOf("join"));
+  });
+
+  it("says what the room server row and the try-another-server button ask for", async () => {
+    const el = await mount(model({ message: "No open room has that code.", elsewhere: "Try another server" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const heard: string[] = [];
+    el.addEventListener("mc-online", (event) => heard.push(event.detail.type));
+    const stops = collectStops(el);
+    for (const key of ["name", "server", "elsewhere"]) {
+      const part = stops.find((stop) => stop.key === key)!.element;
+      (part.shadowRoot?.querySelector<HTMLElement>("button") ?? part).click();
+    }
+    expect(heard).toEqual(["name", "server", "elsewhere"]);
+    el.model = model();
+    await el.updateComplete;
+    expect(collectStops(el).some((stop) => stop.key === "elsewhere")).toBe(false);
   });
 
   it("says the message under the controls, and hands the backdrop to its stylesheet", async () => {

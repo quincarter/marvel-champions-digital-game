@@ -91,7 +91,7 @@ const gameMessage = (gameKey: string, room?: string): Extract<LiveGameMessage, {
 });
 
 const flush = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
+  for (let i = 0; i < 16; i++) await Promise.resolve();
 };
 
 function setup(

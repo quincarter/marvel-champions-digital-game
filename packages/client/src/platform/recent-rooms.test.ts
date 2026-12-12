@@ -5,6 +5,7 @@ import {
   forgetRoom,
   recentRoomsFrom,
   recentRooms,
+  recentRoomsOfBoth,
   rememberRoom,
   roomIsOver,
   withRecentRoom,
@@ -122,5 +123,28 @@ describe("recent rooms belong to their room server (#1395)", () => {
     const scope = { current: "https://mine.example", official: "https://official.example" };
     expect(recentRoomsFrom(raw, 6, scope)).toEqual([]);
     expect(recentRoomsFrom(raw, 6, { ...scope, current: scope.official }).map((r) => r.code)).toEqual(["OLD123"]);
+  });
+});
+
+describe("rooms of both servers (#1456)", () => {
+  it("lists the official server's and the one in use, not a third", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    try {
+      rememberRoom("THEIRS", "guest", 10, "https://official.example");
+      rememberRoom("MINE12", "guest", 11, "https://rooms.example");
+      rememberRoom("OTHER2", "guest", 12, "https://elsewhere.example");
+      server.current = "https://rooms.example";
+      expect(recentRoomsOfBoth(13)).toEqual([
+        { code: "MINE12", role: "guest", at: 11, server: "custom" },
+        { code: "THEIRS", role: "guest", at: 10, server: "official" },
+      ]);
+    } finally {
+      server.current = "https://official.example";
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -33,14 +33,14 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   // The keyboard walks the stops in order (Tab); the ring is drawn in the DOM, over the page.
   const seen: string[] = [];
   let focus: string | null = null;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     await pressKey(page, "Tab");
     const state = await focusOf(page, "Online");
     focus = state.focus;
     if (focus && !seen.includes(focus)) seen.push(focus);
     if (focus === "name" && seen.includes("join")) break;
   }
-  expect(seen).toEqual(expect.arrayContaining(["name", "host", "code", "join"]));
+  expect(seen).toEqual(expect.arrayContaining(["name", "server", "host", "code", "join"]));
   expect((await focusOf(page, "Online")).ringShown).toBe(true);
   await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
 

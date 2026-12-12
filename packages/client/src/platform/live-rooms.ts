@@ -59,12 +59,13 @@ export interface LiveRoomsPollDeps {
   readonly clearTimer: (handle: unknown) => void;
 }
 
-const realDeps: LiveRoomsPollDeps = {
-  fetchRooms: () => fetchLiveRooms(),
+/** The browser's own parts, with what each tick fetches. */
+export const liveRoomsPollDeps = (fetchRooms: () => Promise<LiveRoomEntry[]>): LiveRoomsPollDeps => ({
+  fetchRooms,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   hidden: () => typeof document !== "undefined" && document.hidden,
-};
+});
 
 /**
  * Fetches now and then every `LIVE_ROOMS_REFRESH_MS` after each answer (so a slow answer never piles requests up),
@@ -73,7 +74,7 @@ const realDeps: LiveRoomsPollDeps = {
  */
 export function pollLiveRooms(
   onRooms: (rooms: LiveRoomEntry[]) => void,
-  deps: LiveRoomsPollDeps = realDeps,
+  deps: LiveRoomsPollDeps = liveRoomsPollDeps(() => fetchLiveRooms()),
   everyMs = LIVE_ROOMS_REFRESH_MS,
 ): LiveRoomsPoll {
   let stopped = false;

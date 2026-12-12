@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomState } from "../live/room-state.js";
-import { seatMovePageOf, type SeatMovePageInput } from "./seat-move-page-model.js";
+import { qrRowsOf, seatMoveLinkOf, seatMovePageOf, type SeatMovePageInput } from "./seat-move-page-model.js";
 
 const NOW = 1_000_000;
 const holder = (seatMove: Partial<RoomState["seatMove"]> = {}): RoomState => ({
@@ -16,6 +16,7 @@ const input = (room: RoomState, rest: Partial<SeatMovePageInput> = {}): SeatMove
   room,
   now: NOW,
   synced: false,
+  official: "https://sync.test",
   copy: "idle",
   hadCode: false,
   ...rest,
@@ -38,6 +39,19 @@ describe("seat move sheet model", () => {
     expect(page.model.code?.text).toBe("ABC234-XK7Q2M");
     expect(page.model.code?.qr?.length).toBeGreaterThan(0);
     expect(keys(page)).toEqual(["copy", "again", "close"]);
+  });
+
+  it("names the room's server in the link and its QR code (#1456)", () => {
+    const at = (server: string) => ({ ...holder({ code: code(NOW + 60_000) }), server });
+    expect(seatMoveLinkOf(at("https://sync.test"), "https://sync.test")).toBe(
+      "https://x.test/#join=ABC234&server=official",
+    );
+    const there = at("https://rooms.example");
+    const link = "https://x.test/#join=ABC234&server=rooms.example";
+    expect(seatMoveLinkOf(there, "https://sync.test")).toBe(link);
+    const page = seatMovePageOf(input(there));
+    expect(page.kind === "page" && page.model.code?.qr).toEqual(qrRowsOf(link));
+    expect(seatMoveLinkOf(holder(), "https://sync.test")).toBeNull();
   });
 
   it("offers New code first once the code has run out, and asks for nothing by itself", () => {
