@@ -108,7 +108,9 @@ export const en = {
     tooLong: "Use at most 128 characters.",
     same: "That is the password you were given. Choose another.",
     nameLong: "Use at most 40 characters.",
-    address: "Players can't use that address. Over the internet it has to start with https://.",
+    reach: "Choose who will connect first. It decides what the address has to look like.",
+    address:
+      "Players can't use that address. Over the internet it has to start with https:// and work outside your home.",
     joinShort: "Use at least 8 characters.",
     differ: "The two passwords aren't the same.",
     offline: "The server isn't answering. Check that it's running and try again.",

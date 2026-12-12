@@ -48,8 +48,11 @@ describe("the server's settings", () => {
     [{ name: "x".repeat(41) }, "name-long"],
     [{ password: "short" }, "password-short"],
     [{ password: "x".repeat(129) }, "password-long"],
-    [{ address: "not an address" }, "bad-address"],
+    [{ reach: "home", address: "not an address" }, "bad-address"],
     [{ reach: "internet", address: "http://rooms.example.com" }, "bad-address"],
+    [{ reach: "internet", address: "192.168.1.20" }, "bad-address"],
+    [{ reach: "internet", address: "https://basement.local" }, "bad-address"],
+    [{ address: "192.168.1.20" }, "no-reach"],
   ])("refuse %j", (change, reason) => {
     const settings = open();
     const before = settings.view();
@@ -61,7 +64,11 @@ describe("the server's settings", () => {
     ["192.168.1.20", "http://192.168.1.20:9000"],
     [" basement.local/ ", "http://basement.local:9000"],
     ["192.168.1.20:8080", "http://192.168.1.20:8080"],
+    ["192.168.1.20:80", "http://192.168.1.20"],
     ["http://192.168.1.20", "http://192.168.1.20"],
+    ["basement.local/mc", "http://basement.local/mc"],
+    ["192.168.1.20:8787/mc", "http://192.168.1.20:8787/mc"],
+    ["[fd00::20]", "http://[fd00::20]:9000"],
   ])("take %j at home as %j, on a server that listens on port 9000", (address, taken) => {
     const settings = new ServerSettings(folder.dir, {}, 9000);
     settings.change({ reach: "home", address });

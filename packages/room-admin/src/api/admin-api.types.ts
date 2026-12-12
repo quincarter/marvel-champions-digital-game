@@ -64,6 +64,7 @@ export type AdminSettingsProblem =
   | "locked"
   | "name-empty"
   | "name-long"
+  | "no-reach"
   | "bad-address"
   | "password-short"
   | "password-long";

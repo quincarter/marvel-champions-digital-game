@@ -364,6 +364,8 @@ export class AdminHost {
         return this.#refuse("name", t.empty);
       case "name-long":
         return this.#refuse("name", t.nameLong);
+      case "no-reach":
+        return this.#refuse(null, t.reach);
       case "bad-address":
         return this.#refuse("address", t.address);
       case "password-short":

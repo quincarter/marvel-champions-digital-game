@@ -111,7 +111,9 @@ export const es: Text = {
     tooLong: "Usa 128 caracteres como máximo.",
     same: "Esa es la contraseña que te dieron. Elige otra.",
     nameLong: "Usa 40 caracteres como máximo.",
-    address: "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https://.",
+    reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
+    address:
+      "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
     joinShort: "Usa 8 caracteres como mínimo.",
     differ: "Las dos contraseñas no son iguales.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",

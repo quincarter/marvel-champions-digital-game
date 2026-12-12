@@ -33,17 +33,24 @@ function keptFrom(value: unknown): Kept {
   };
 }
 
+/** A host that only means something on the server's own network: this machine, a private number or a `.local` name. */
+const HOME_HOST =
+  /^(localhost|.+\.local|127\..+|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+|169\.254\..+|\[(::1|f[cd].+|fe[89ab].+)\])$/;
+
 /**
- * The address as the game takes it, or null. Away from home only HTTPS works, so nothing else is taken. At home a bare
- * machine's name or number means this server on it, so it gets the server's port.
+ * The address as the game takes it, or null. Over the internet only HTTPS works, on a host that is there. At home a bare
+ * machine's name or number means this server on it, so it gets the server's port; with a path it is a proxy's, which
+ * has its own.
  */
-function addressFor(typed: string, reach: AdminReach | undefined, port: number): string | null {
-  if (typed.trim() === "") return "";
+function addressFor(typed: string, reach: AdminReach, port: number): string | null {
   const bare = reach === "home" && !typed.includes("://");
-  const portless = bare && !/:\d+\/*$/.test(typed.trim());
-  const given = portless ? `${typed.trim().replace(/\/+$/, "")}:${port}` : typed.trim();
-  const address = normalizeRoomServer(bare ? `http://${given}` : given);
-  return address !== null && (reach === "home" || address.startsWith("https://")) ? address : null;
+  const address = normalizeRoomServer(bare ? `http://${typed}` : typed);
+  if (address === null) return null;
+  const url = new URL(address);
+  if (reach === "internet") return url.protocol === "https:" && !HOME_HOST.test(url.hostname) ? address : null;
+  // A URL leaves out `:80`, its scheme's own port, so what was typed says whether there was one.
+  const named = url.port !== "" || /^[^/]*:80(\/|$)/.test(typed);
+  return bare && !named && url.pathname === "/" ? `${address}:${port}` : address;
 }
 
 /** A change that was refused; nothing of it was kept. */
@@ -111,9 +118,16 @@ export class ServerSettings {
     if (name === "") throw new SettingRefused("name-empty");
     if (name && [...name].length > MAX_SERVER_NAME_LENGTH) throw new SettingRefused("name-long");
     const reach = change.reach ?? this.#kept.reach;
+    let address = before.address;
     // Checked with a new answer to who connects too: an address that was fine at home may not be for the internet.
-    const address = addressFor(change.address ?? before.address, reach, this.port);
-    if (address === null) throw new SettingRefused("bad-address");
+    if (change.address !== undefined || change.reach !== undefined) {
+      const given = (change.address ?? before.address).trim();
+      // The same words mean another address at home than over the internet, so nothing is guessed.
+      if (given !== "" && !reach) throw new SettingRefused("no-reach");
+      const taken = given !== "" && reach ? addressFor(given, reach, this.port) : "";
+      if (taken === null) throw new SettingRefused("bad-address");
+      address = taken;
+    }
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
 
