@@ -11,8 +11,10 @@ import { onlineName } from "../../platform/room.js";
 import { recentRooms } from "../../platform/recent-rooms.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
+import { seatOfferRoom } from "./online-seat-offer.js";
 import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
 import { livePingText } from "../../view/connection-ping.js";
+import type { OnlineSeatModel } from "../../components/online/mc-online-seat/mc-online-seat.types.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
 
@@ -60,12 +62,25 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
   };
 }
 
+function seatModel(code: string | null): OnlineSeatModel | null {
+  return code
+    ? {
+        heading: t("seatMove.online.title", { code }),
+        detail: t("seatMove.online.detail"),
+        label: t("seatMove.continue"),
+        target: code,
+      }
+    : null;
+}
+
 export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const { size, glyphs, busy: busyKind, code, live } = input;
   const frame = campaignFrameOf(size);
   const { width, height, phone, formFactor } = frame;
   const busy = busyKind !== null;
   const name = onlineName();
+  const recent = recentRooms();
+  const seat = seatOfferRoom(recent);
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
@@ -74,6 +89,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     phone,
     backdrop: backdropUrl(width, height),
     bar: { title, backLabel: back, backGlyph },
+    seat: seatModel(seat),
     name: {
       label: name ? t("online.playingAs", { name }) : t("online.nameTitle"),
       changeLabel: name ? t("online.change") : t("online.nameSettingNone"),
@@ -89,7 +105,10 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     message: busy ? t("online.connecting") : input.message,
     live: {
       heading: t("online.live").toUpperCase(),
-      rows: liveRowsOf(recentRooms(), live).map((row) => liveRowModel(row, busy)),
+      rows: liveRowsOf(
+        recent.filter((room) => room.code !== seat),
+        live.filter((room) => room.code !== seat),
+      ).map((row) => liveRowModel(row, busy)),
       emptyTitle: t("online.liveEmpty"),
       emptyBody: t("online.liveEmptyBody"),
       ping: input.ping == null ? null : livePingText(input.ping),

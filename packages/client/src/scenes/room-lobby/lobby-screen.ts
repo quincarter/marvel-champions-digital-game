@@ -282,6 +282,7 @@ export class LobbyScreen {
     // Only the picker this visit opened (`LobbyNav.openModePicker`, through the same host): never the next visit's.
     this.#d.host.stopOwn(SCENES.roomModePicker);
     this.#d.host.stopOwn(SCENES.roomRunPicker);
+    this.#d.host.stopOwn(SCENES.seatMove);
     this.leases.dispose();
   }
 

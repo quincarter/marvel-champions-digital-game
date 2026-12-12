@@ -69,6 +69,12 @@ import { resumeLocalSave } from "./resume-save.js";
 import { localPlayersOf } from "../live/competitive-start.js";
 import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
+import {
+  boardMustFollowSeat,
+  seatMoveNoticeKey,
+  seatNoticeOpens,
+  type SeatMoveSheetData,
+} from "../view/seat-move-model.js";
 import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
 import { heldElsewhere } from "../view/seat-gate.js";
@@ -347,6 +353,8 @@ const POD_LINE = 18;
 
 /** The games (and sides) the Choosing Sides reward sheet already opened for: once each, kept across a scene's reuse (#883). */
 const choosingSidesOpened = new Set<string>();
+/** The seat-move notice last shown over a board (#886): it outlives the board, which starts over when the seat moves. */
+let seatNoticeShown: string | null = null;
 
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
@@ -734,6 +742,8 @@ export class BoardScene extends Phaser.Scene {
   create(): void {
     holdGameArt(this);
     this.#replay = activeReplay();
+    this.#visit = new AbortController();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#visit.abort());
     this.#leaving = false;
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
@@ -935,13 +945,7 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, liveOff);
     // A host the room demotes (#884): the game this board runs is a fork now, so it follows the room from its own seat.
     if (inRoomGame(this.#room) && this.#room.role === "host" && !this.#replay && !activeSeat()) {
-      let followed = false;
-      const followOff = onRoomState((room) => {
-        if (followed || !mustFollowAsGuest(room, true)) return;
-        followed = true;
-        void this.#followAsGuest();
-      });
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, followOff);
+      this.#followWhen((room) => mustFollowAsGuest(room, true));
     }
     // A guest the room makes its host (#884): the swap saved the claimed game and named it, so this board lets go of the
     // guest's view and opens on that save, as a reloading host's does (`host-takeover.ts`).
@@ -952,6 +956,26 @@ export class BoardScene extends Phaser.Scene {
     ) {
       const takeoverOff = onRejoinGame((gameId) => void this.#takeOverAsHost(gameId));
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, takeoverOff);
+    }
+    // The player's seat moved between their devices (#886), or the host gave a watcher one: this board shows the right view.
+    if (
+      inRoomGame(this.#room) &&
+      this.#room.role === "guest" &&
+      (activeSeat() !== null || this.#replay?.live != null)
+    ) {
+      this.#followWhen((room) => boardMustFollowSeat(room, activeSeat() ? "seat" : "watch"));
+    }
+    if (inRoomGame(this.#room)) {
+      const notice = (room: RoomState): void => {
+        const key = seatMoveNoticeKey(room);
+        if (key === seatNoticeShown || boardMustFollowSeat(room, activeSeat() ? "seat" : "watch")) return;
+        const opens = seatNoticeOpens(seatNoticeShown, key);
+        seatNoticeShown = key;
+        if (opens && !this.scene.isActive(SCENES.seatMove))
+          this.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
+      };
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, onRoomState(notice));
+      notice(this.#room);
     }
     // A watcher's pill (#876): drawn again only when its words change (the host leaving, the feed failing, the end).
     if (this.#replay) {
@@ -982,6 +1006,7 @@ export class BoardScene extends Phaser.Scene {
         this.scene.isActive(SCENES.roomChat) ||
         this.scene.isActive(SCENES.roomAsk) ||
         this.scene.isActive(SCENES.roomGive) ||
+        this.scene.isActive(SCENES.seatMove) ||
         this.scene.isActive(SCENES.epicSheet) ||
         // The campaign beat splash closes on A, B, Start, View, Y and Enter: the same press must not also act on the table.
         this.scene.isActive(SCENES.campaignBeat) ||
@@ -1107,6 +1132,7 @@ export class BoardScene extends Phaser.Scene {
         SCENES.schemeFan,
         SCENES.villainPhase,
         SCENES.pause,
+        SCENES.seatMove,
         SCENES.manualAdjust,
         SCENES.rules,
         SCENES.settings,
@@ -3629,17 +3655,61 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
-  /** The room demoted this device while the board ran its own host game: open the room's game as a seat (or a watch). */
-  async #followAsGuest(): Promise<void> {
-    await followAsGuest({
-      alive: () => this.sys.isActive() && !this.sys.isSleeping(),
+  /**
+   * Aborts when this visit to the table ends, or when it starts to become the host's: an opening still under way then puts
+   * away what it opened and touches nothing else. (`sys.isActive()` cannot tell: a restarted board is this same object.)
+   */
+  #visit = new AbortController();
+
+  #visiting(visit: AbortSignal): boolean {
+    return !visit.aborted && this.sys.isActive() && !this.sys.isSleeping();
+  }
+
+  /**
+   * Follows the room as a guest once it calls for it. It listens from the moment the scene runs: during `create()` it does
+   * not count as active, and a change that came before this board did (a seat that moved during the mulligan, or while the
+   * last view was opening) has no later room message to bring it up again.
+   */
+  #followWhen(must: (room: RoomState) => boolean): void {
+    let following = false;
+    this.events.once(Phaser.Scenes.Events.CREATE, () => {
+      const off = onRoomState((room) => {
+        // (A board already on its way out, a Concede's, opens its own next view.)
+        if (following || this.#leaving || !must(room)) return;
+        following = true;
+        void this.#followAsGuest().then((result) => {
+          if (result === "skipped") following = false;
+        });
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+    });
+  }
+
+  /** The room demoted this device while the board ran its own host game, or the player's seat moved to or from it: open the room's game as a seat (or a watch). */
+  async #followAsGuest(): Promise<"seat" | "watch" | "failed" | "skipped"> {
+    const visit = this.#visit.signal;
+    return followAsGuest({
+      alive: () => this.#visiting(visit),
       hold: () => this.holdForLeave(),
       openRoomGame: async () => {
         const result = await playRoomGame();
         if (!result.ok) return null;
+        if (!this.#visiting(visit)) {
+          result.host.dispose();
+          return null;
+        }
+        // The view the board had goes only now that the next one is ready (a demoted host's board had neither).
+        if (activeSeat()) leaveSeatGame();
+        if (this.#replay) {
+          this.#replay = null;
+          leaveReplay();
+        }
         if (result.kind === "seat") {
           try {
-            await enterSeatGame(result.host, undefined, undefined, { isCurrent: () => this.sys.isActive() });
+            await enterSeatGame(result.host, undefined, undefined, {
+              signal: visit,
+              isCurrent: () => this.#visiting(visit),
+            });
           } catch {
             return null;
           }
@@ -3659,12 +3729,16 @@ export class BoardScene extends Phaser.Scene {
 
   /** The room made this device its host while the board showed the guest's view: resume the claimed game as the host. */
   async #takeOverAsHost(gameId: string): Promise<void> {
+    // A guest's view still opening (the seat came here, and hosting with it) is given up: the host's own game replaces it.
+    this.#visit.abort();
+    this.#visit = new AbortController();
+    const visit = this.#visit.signal;
     await resumeAsHost(gameId, {
-      alive: () => this.sys.isActive() && !this.sys.isSleeping(),
+      alive: () => this.#visiting(visit),
       hold: () => this.holdForLeave(),
       leaveGuestView: () => {
         if (activeSeat()) leaveSeatGame();
-        else if (this.#replay) {
+        if (activeReplay()) {
           this.#replay = null;
           leaveReplay();
         }
@@ -3681,13 +3755,16 @@ export class BoardScene extends Phaser.Scene {
   /** A guest's seat is being put away (#881): the table takes no more input, so nothing reaches the device's own store. */
   #leaving = false;
 
-  holdForLeave(): void {
+  /** The signal aborts when this visit to the table is over, or another view has taken the board. */
+  holdForLeave(): AbortSignal {
     this.#leaving = true;
     this.#controller.setReadOnly(true);
-    for (const key of [SCENES.choice, SCENES.villainPhase]) {
+    // (Pause and the seat sheet: the seat moves while the code that moved it is still on screen, #886.)
+    for (const key of [SCENES.choice, SCENES.villainPhase, SCENES.pause, SCENES.seatMove]) {
       if (this.scene.isActive(key)) this.scene.stop(key);
     }
     this.#choiceOpen = false;
+    return this.#visit.signal;
   }
 
   /**

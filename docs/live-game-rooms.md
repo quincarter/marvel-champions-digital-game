@@ -317,6 +317,7 @@ per-seat hiding.
 
 Not in this step: hidden-information enforcement between seats (co-op lets players talk about their hands; each seat
 sees the table the host's sealed view gives, as replays do), host migration (#884), cross-device seat moves (#886).
+Both of the last two are built since: docs/host-migration.md and docs/seat-moves.md.
 
 Room and protocol (built, `packages/sync-worker`, capability `play`; the lobby room advertises it):
 

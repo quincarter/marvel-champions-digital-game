@@ -24,6 +24,7 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   guidedRunActive: false,
   watchLinkLabel: null,
   showHandLabel: null,
+  seatMoveLabel: null,
   roomHost: null,
   roomOpen: false,
   quickRows: [
@@ -64,6 +65,18 @@ const context = (over: Partial<PauseContext> = {}): PauseContext => ({
   undoable: new Map([["b", 1]]),
   cancelGlyph: undefined,
   ...over,
+});
+
+describe("composePause with Move to another device (#886)", () => {
+  it("adds the menu item and its focus stop only when this device holds a seat that can move", () => {
+    const off = composePause(context());
+    expect(off.model.menu.map((item) => item.id)).not.toContain("seat-move");
+    expect(off.order).not.toContain("seat-move");
+    const on = composePause(context({ seatMoveLabel: "Move to another device" }));
+    const item = on.model.menu.find((entry) => entry.id === "seat-move");
+    expect(item?.label).toBe("Move to another device");
+    expect(on.order).toContain("seat-move");
+  });
 });
 
 describe("composePause", () => {

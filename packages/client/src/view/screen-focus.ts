@@ -387,6 +387,8 @@ export type PauseFocusInput =
       /** A live room is open (#876): "Copy watch link" follows the menu rows. */
       readonly watchLink?: boolean;
       readonly showHand?: boolean;
+      /** "Move to another device" (#886) follows Show my hand. */
+      readonly seatMove?: boolean;
       /** The host's Room button (#884) follows Full game log. */
       readonly roomButton?: boolean;
       /** The Room section's stops (co-hosts, hand over), in draw order, in place of the cards and the log while it is open. */
@@ -434,6 +436,7 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
       ...(input.guidedRunActive ? GUIDE_RUN_IDS : []),
       ...(input.watchLink ? ["watch-link"] : []),
       ...(input.showHand ? ["show-hand"] : []),
+      ...(input.seatMove ? ["seat-move"] : []),
       ...(input.confirmingConcede ? ["concede-confirm-yes", "concede-confirm-cancel"] : ["manual-adjust", "concede"]),
       "search",
       ...(input.searchResultIds ??
