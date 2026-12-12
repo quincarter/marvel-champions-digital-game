@@ -4610,8 +4610,18 @@ export const en = {
   "combat.attackedDamage": "Being attacked: {damage} damage",
   "combat.attackedDefeat": "Being attacked: {damage} damage, defeated",
   "combat.attackedPrevented": "Being attacked: {damage} damage, prevented",
+  // Shorter forms for a tile too narrow for the words above: each keeps its number with its unit.
+  "combat.attackedPlainShort": "Attacked",
+  "combat.attackedDamageShort": "Attacked: {damage} dmg",
+  "combat.attackedDefeatShort": "Attacked: {damage} dmg, defeat",
+  "combat.attackedPreventedShort": "Attacked: {damage} dmg, prevented",
   "combat.inHand": "{cards} in hand",
   "combat.windows": "Your defense windows",
+  "combat.windowsShort": "{count} cards answer this: {names}",
+  "combat.windowsCount": "{count} cards answer this",
+  "combat.windowsCountOne": "1 card answers this",
+  "combat.windowsShortOne": "1 card answers this: {names}",
+  "combat.saverNote": "{tag} (an interrupt, played as the damage is dealt)",
   "tucked.pile": "Cards under",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "only {left} threat left, {wasted} wasted",

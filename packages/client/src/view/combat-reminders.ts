@@ -378,7 +378,11 @@ export function attackedEnemyNotesOf(
   const mine = cardOptions.find((option) => option.ref.kind === "card" && option.ref.instanceId === attacked);
   if (!mine) return notes;
   const plain = (): ReadonlyMap<string, OptionPrevention> => {
-    notes.set(mine.optionId, { level: "warn", note: t("combat.attackedPlain") });
+    notes.set(mine.optionId, {
+      level: "warn",
+      note: t("combat.attackedPlain"),
+      shorter: [t("combat.attackedPlainShort")],
+    });
     return notes;
   };
   const others = cardOptions.filter((option) => option.ref.kind === "card" && option.ref.instanceId !== attacked);
@@ -416,6 +420,14 @@ export function attackedEnemyNotesOf(
       : "combat.attackedDamage";
   // A hit that was all prevented names the damage it would have been ("2 damage, prevented"), not the 0 taken.
   const shown = shared.allPrevented ? shared.prevented : shared.damage;
-  notes.set(mine.optionId, { level: "warn", note: t(key, { damage: shown }) });
+  notes.set(mine.optionId, {
+    level: "warn",
+    note: t(key, { damage: shown }),
+    shorter: [
+      t(`${key}Short` as "combat.attackedDamageShort", { damage: shown }),
+      // Never the number alone: on a target it would read as what the pick itself does.
+      t("combat.attackedPlainShort"),
+    ],
+  });
   return notes;
 }

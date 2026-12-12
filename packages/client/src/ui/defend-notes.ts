@@ -10,6 +10,7 @@
  */
 import type Phaser from "phaser";
 import { t } from "../i18n/translate.js";
+import { defendWindowsShortLine } from "../view/defend-windows-short.js";
 import { ink, signal, surface, typeRole } from "../tokens.js";
 import { textStyle } from "./theme.js";
 import { fitText } from "./widgets.js";
@@ -30,9 +31,31 @@ export function drawDefendTag(
   return [marker, text];
 }
 
+/** Draws the short form on one line, shrunk to the width when needed; returns the y below it. */
+export function drawDefendWindowsShort(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  reminders: readonly string[],
+  size = 10,
+): number {
+  // Body type, not the spaced capitals of a label: it is a sentence, and it has to fit the card.
+  const style = textStyle({ ...typeRole.body, size }, surface.ink.hex, ink.secondary);
+  const probe = scene.add.text(x, y, "", style);
+  const line = defendWindowsShortLine(reminders, (words) => {
+    probe.setText(words);
+    return probe.width <= width;
+  });
+  probe.setText(line);
+  fitText(probe, width, size);
+  return y + probe.height + 2;
+}
+
 /**
- * The reminders as a heading and wrapped lines down to `bottom`: each line keeps the first words of its card, a
- * line that does not fit the room left is dropped whole rather than cut mid-sentence. Returns the y below the last.
+ * The reminders as a heading and wrapped lines down to `bottom`: each line keeps the first words of its card. When
+ * they do not all fit the room, none is drawn in full and the short form ("2 cards answer this: ...") takes their
+ * place, so the player is never shown part of the list as if it were the whole. Returns the y below the last.
  */
 export function drawDefendReminders(
   scene: Phaser.Scene,
@@ -43,22 +66,38 @@ export function drawDefendReminders(
   reminders: readonly string[],
   size = 11,
 ): number {
+  const made: Phaser.GameObjects.Text[] = [];
   const heading = scene.add.text(
     x,
     y,
     t("combat.windows").toUpperCase(),
     textStyle({ ...typeRole.label, size: size - 1 }, surface.ink.hex, ink.label),
   );
+  made.push(heading);
   let at = y + heading.height + 2;
   const lineHeight = size + 4;
+  let all = true;
   for (const reminder of reminders) {
     const room = Math.floor((bottom - at) / lineHeight);
-    if (room < 1) break;
+    if (room < 1) {
+      all = false;
+      break;
+    }
     const line = scene.add
       .text(x, at, `• ${reminder}`, textStyle({ ...typeRole.body, size }, surface.ink.hex, ink.secondary))
-      .setWordWrapWidth(width)
-      .setMaxLines(Math.min(room, 3));
+      .setWordWrapWidth(width);
+    made.push(line);
+    // Up to three lines of a long reminder (it keeps the first words of its card); but one that needs more lines than
+    // the room holds is not shown cut: the short form takes over for all of them.
+    const wanted = Math.min(3, Math.max(1, line.getWrappedText().length));
+    if (wanted > room) {
+      all = false;
+      break;
+    }
+    line.setMaxLines(wanted);
     at += line.height + 2;
   }
-  return at;
+  if (all) return at;
+  for (const object of made) object.destroy();
+  return drawDefendWindowsShort(scene, x, y, width, reminders, size);
 }

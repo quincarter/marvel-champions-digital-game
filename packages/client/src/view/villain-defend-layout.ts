@@ -35,6 +35,12 @@ export interface VillainDefendInput {
   readonly footer?: Rect | null;
   /** The attack comes from a card's effect, whose card the panel shows in a strip under the header (#1342). */
   readonly source?: boolean;
+  /**
+   * Lines of notes an option card carries under its figures (#1424): "Backflip in hand" on No defense, the short
+   * defense-windows line on You defend. Every card reserves that many, so a note is never the thing that goes (the most
+   * any one option carries, 0 to 2).
+   */
+  readonly noteLines?: number;
 }
 
 export interface VillainDefendLayout {
@@ -88,9 +94,17 @@ const MATCHUP_CARD_MIN = 56;
 /** Narrowest a "picture over text" card gets before the options wrap to another row. */
 const TOP_CELL_MIN = 170;
 const LEFT_CELL_MIN = 300;
-const TOP_OPTION = { pref: 262, min: 196 } as const;
-const LEFT_OPTION = { pref: 116, min: 84 } as const;
-const DENSE_OPTION = { pref: 84, min: 64 } as const;
+/** `max` is how far a card grows into room the matchup has no use for, so its notes have lines to sit on (#1424). */
+const TOP_OPTION = { pref: 262, min: 196, max: 460 } as const;
+const LEFT_OPTION = { pref: 116, min: 84, max: 260 } as const;
+const DENSE_OPTION = { pref: 84, min: 64, max: 84 } as const;
+/** One note line on an option card (a 10px caption and its gap). */
+export const DEFEND_NOTE_LINE = 14;
+
+/** The note lines the most-noted option card needs: its tag and its short windows line (#1424). */
+export const defendNoteLinesOf = (
+  options: readonly { readonly tag: string | null; readonly reminders: readonly unknown[] }[],
+): number => Math.max(0, ...options.map((o) => (o.tag ? 1 : 0) + (o.reminders.length > 0 ? 1 : 0)));
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 
@@ -139,7 +153,9 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
         ? clamp(Math.floor((width + GAP) / (TOP_CELL_MIN + GAP)), 1, count)
         : clamp(Math.floor((width + GAP) / (LEFT_CELL_MIN + GAP)), 1, count);
     const rows = Math.ceil(count / across);
-    const spec = dense ? DENSE_OPTION : orientation === "top" ? TOP_OPTION : LEFT_OPTION;
+    const base = dense ? DENSE_OPTION : orientation === "top" ? TOP_OPTION : LEFT_OPTION;
+    const extra = Math.max(0, Math.min(2, input.noteLines ?? 0)) * DEFEND_NOTE_LINE;
+    const spec = { pref: base.pref + extra, min: base.min + extra, max: base.max + extra };
     const rowsHeight = (rowHeight: number): number => rows * rowHeight + (rows - 1) * GAP;
     const lower = bottom - bottomRowFor(withStack) - (bottomRowFor(withStack) > 0 ? 12 : 0);
     const room = lower - optionsTop0;
@@ -147,7 +163,7 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     const matchupPref = noMatchup ? 0 : MATCHUP_CARD_PREF[kind] + MATCHUP_CHROME;
     const matchupMin = noMatchup ? 0 : MATCHUP_CARD_MIN + MATCHUP_CHROME;
     const matchupHeight = clamp(room - fixed - rowsHeight(spec.pref), matchupMin, matchupPref);
-    const optionHeight = clamp((room - fixed - matchupHeight - (rows - 1) * GAP) / rows, spec.min, spec.pref);
+    const optionHeight = clamp((room - fixed - matchupHeight - (rows - 1) * GAP) / rows, spec.min, spec.max);
     const used = matchupHeight + fixed + rowsHeight(optionHeight);
     return {
       orientation,

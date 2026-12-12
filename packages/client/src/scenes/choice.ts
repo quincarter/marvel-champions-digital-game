@@ -146,7 +146,7 @@ import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { boostLabelOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
-import { drawDefendReminders, drawDefendTag } from "../ui/defend-notes.js";
+import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort } from "../ui/defend-notes.js";
 import {
   defendChoiceLayout,
   defendMatchupLayout,
@@ -2787,8 +2787,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       y += consequences.height + 4;
     }
     // The player's own windows to this hero defending, one line each (#1424).
-    if (option.reminders.length > 0 && y < slot.y + slot.height - 28)
-      drawDefendReminders(this, textX, y, textWidth, slot.y + slot.height - 6, option.reminders);
+    if (option.reminders.length > 0) {
+      if (y < slot.y + slot.height - 28)
+        drawDefendReminders(this, textX, y, textWidth, slot.y + slot.height - 6, option.reminders);
+      // A short card (a phone held sideways) says it in one line, never leaves the windows out.
+      else drawDefendWindowsShort(this, textX, Math.min(y, slot.y + slot.height - 19), textWidth, option.reminders, 11);
+    }
 
     const zone = this.add
       .zone(slot.x, slot.y, slot.width, slot.height)
@@ -3701,6 +3705,11 @@ export class ChoiceOverlay extends Phaser.Scene {
           fontSize: "11px",
         })
         .setOrigin(0.5);
+      // A note too wide for the tile says it in its shorter wordings before any letter is cut (#1424).
+      for (const form of prevents.shorter ?? []) {
+        if (words.width <= inner.width - 24) break;
+        words.setText(form);
+      }
       fitText(words, inner.width - 24, 11);
     }
 
