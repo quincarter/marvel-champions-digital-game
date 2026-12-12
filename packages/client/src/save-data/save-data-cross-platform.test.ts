@@ -254,3 +254,18 @@ describe("a save moved between platforms", () => {
     });
   });
 });
+
+test("an export whose mod list cannot be read leaves it out, rather than say there are none (PR #1447 review)", async () => {
+  const pc = device("windows");
+  expect(await exportSaveData(pc)).toMatchObject({ packs: [] });
+  const unreadable = new Proxy(pc.indexedDB, {
+    get: (factory, key) =>
+      key === "open"
+        ? (name: string, version?: number) => {
+            if (name === "mc-packs") throw new Error("unreadable");
+            return factory.open(name, version);
+          }
+        : (Reflect.get(factory, key) as () => unknown).bind(factory),
+  });
+  expect(await exportSaveData({ ...pc, indexedDB: unreadable })).not.toHaveProperty("packs");
+});

@@ -3378,6 +3378,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.status.newerElsewhereText": "Otro dispositivo tiene una versión más nueva del juego",
   "sync.checkingText": "Comprobando tus otros dispositivos…",
   "saveData.exported": "Exportado.",
+  "saveData.noModList":
+    "Tus partidas están todas incluidas, pero no se pudo leer tu lista de mods, así que al importar no se ofrecerá reinstalarlos. Inténtalo de nuevo para incluir la lista.",
   "saveData.exportFailed": "No se pudo exportar: {detail}",
   "saveData.importFailed": "No se pudo importar: {detail}",
   "saveData.importNotKept":
