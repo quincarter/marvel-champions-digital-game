@@ -26,8 +26,8 @@ export type SeatClaimBy = { readonly code: string } | "continue";
 
 export interface SeatMoverDeps {
   readonly say: (message: ClientMessage) => boolean;
-  /** The secret the claimed seats will open by, kept on this device before the claim goes out (`seat-claim.token`). */
-  readonly claimToken: () => Promise<string>;
+  /** The secret the claimed seats will open by, kept on this device before the claim goes out (`seat-claim.token`). Null: not saved. */
+  readonly claimToken: () => Promise<string | null>;
   /** The room as it is now, for what goes on after a wait. */
   readonly room: () => RoomFacts;
   readonly publish: () => void;
@@ -366,7 +366,11 @@ export class SeatMover {
     void this.#d.claimToken().then((token) => {
       this.#keeping = false;
       // (Another claim asked for meanwhile starts over: the seats this secret was for may have come.)
-      if (this.#wanted === wanted) this.#token = token;
+      if (this.#wanted === wanted) {
+        // Nothing has been asked yet, so the seat is where it was.
+        if (token === null) return this.#fail({ what: "claim", reason: "not-kept" });
+        this.#token = token;
+      }
       this.#advance(this.#d.room());
     });
   }

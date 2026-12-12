@@ -183,7 +183,7 @@ const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
 const CLAIM_KEY = "claim:";
-/** A claim waits this long for its secret to be saved: storage that never answers must not hold it up for good. */
+/** A claim waits this long for its secret to be saved, and is not made without it. */
 const CLAIM_SAVE_MS = 3_000;
 
 /** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
@@ -1440,16 +1440,18 @@ export class RoomSession {
     }
   }
 
-  /** Never rejects: what could not be kept is still in memory. */
-  async #saveTokens(): Promise<void> {
+  /** Whether they are saved. Never rejects: what could not be is still in memory. */
+  async #saveTokens(): Promise<boolean> {
     const roomId = this.#model.roomId;
-    if (!roomId) return;
+    if (!roomId) return false;
     const store = this.#deps.seatStore;
     try {
       if (Object.keys(this.#tokens).length === 0) await store.clear(roomId);
       else await store.save({ roomId, tokens: { ...this.#tokens }, savedAt: (this.#deps.now ?? Date.now)() });
+      return true;
     } catch {
       // Storage full or blocked.
+      return false;
     }
   }
 
@@ -1988,18 +1990,17 @@ export class RoomSession {
   }
 
   /**
-   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Given once
-   * the save is done. Where the browser keeps nothing at all (private mode), or never answers, it lives in memory, as every seat token does
-   * there: a dropped connection still finds the seat, a reload does not.
+   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Null when
+   * this device could not save it: a claim sent then could leave the seat with a secret that nobody has after a reload.
    */
-  async #claimToken(): Promise<string> {
+  async #claimToken(): Promise<string | null> {
     const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
     const { setTimer, clearTimer } = this.#timers;
     let timer: unknown;
-    const late = new Promise<void>((resolve) => (timer = setTimer(resolve, CLAIM_SAVE_MS)));
-    await Promise.race([this.#saveTokens(), late]);
+    const late = new Promise<boolean>((resolve) => (timer = setTimer(() => resolve(false), CLAIM_SAVE_MS)));
+    const saved = await Promise.race([this.#saveTokens(), late]);
     clearTimer(timer);
-    return token;
+    return saved ? token : null;
   }
 
   async #loadSeatKey(key: Promise<string | null>): Promise<void> {

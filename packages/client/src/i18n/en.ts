@@ -1601,6 +1601,8 @@ export const en = {
   "seatMove.problem.handing": "Your other device is about to become the host. Try again in a moment.",
   "seatMove.problem.rate": "Too many tries. Wait a few seconds and try again.",
   "seatMove.problem.notSaved": "The room could not save the move, so nothing changed. Try again.",
+  "seatMove.problem.notKept":
+    "This device could not save your seat, so it stayed on your other device. Free some storage or leave private browsing, then try again.",
   "seatMove.problem.failed": "Your seat could not be moved. It is still on your other device.",
   "seatMove.problem.noCode": "Could not get a code. Try again.",
   "room.host.banner.left": "The host left.",

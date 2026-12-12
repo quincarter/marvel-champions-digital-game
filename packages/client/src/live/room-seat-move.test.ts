@@ -204,6 +204,7 @@ describe("Continue here", () => {
     first.welcome();
     first.lobby("phone");
     first.say({ kind: "seat-elsewhere", seats: REFS });
+    await settle();
     first.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();
@@ -409,7 +410,7 @@ describe("a claim that does not go to plan", () => {
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
   });
 
-  it("does not go out until its secret is safely kept, and goes on where nothing can be kept", async () => {
+  it("does not go out until its secret is saved, and not at all where it cannot be", async () => {
     const t = setup();
     const save = t.seatStore.save.bind(t.seatStore);
     let kept: () => void = () => undefined;
@@ -433,15 +434,24 @@ describe("a claim that does not go to plan", () => {
     expect(slow.of("seat-claim")).toHaveLength(0);
     hung.fire(3_000);
     await settle();
-    expect(slow.of("seat-claim")).toHaveLength(1);
+    expect(slow.of("seat-claim")).toHaveLength(0);
+    expect(hung.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "not-kept" } });
 
     const full = setup();
+    const works = full.seatStore.save;
     full.seatStore.save = () => Promise.reject(new Error("full"));
     const other = await full.join({}, "ABC234-7K4PQ2", null);
     other.welcome();
     other.lobby("phone");
     await settle();
+    expect(other.of("seat-claim")).toHaveLength(0);
+    expect(full.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "not-kept" } });
+    // Room was made: the code is unspent, and the next press goes through.
+    full.seatStore.save = works;
+    full.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+    await settle();
     expect(other.of("seat-claim")).toHaveLength(1);
+    expect(full.last().problem).toBeNull();
   });
 
   it("sends only the newest claim, on the newest connection, once a slow save is done", async () => {
@@ -541,6 +551,7 @@ describe("a claim that does not go to plan", () => {
     first.welcome();
     first.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
     first.say(seats("me", "tablet"));
+    await settle();
     first.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
     await settle();

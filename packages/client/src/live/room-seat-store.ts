@@ -58,7 +58,11 @@ export class IdbSeatTokenStore implements SeatTokenStore {
       const request = indexedDB.open(DB_NAME, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "roomId" });
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("could not open the seat token store"));
+      request.onerror = () => {
+        // The next try opens it afresh.
+        this.#db = null;
+        reject(request.error ?? new Error("could not open the seat token store"));
+      };
     });
     return this.#db;
   }

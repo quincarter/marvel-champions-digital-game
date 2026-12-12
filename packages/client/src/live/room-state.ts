@@ -452,8 +452,9 @@ export interface HostOfferView {
 export interface SeatMoveProblem {
   readonly what: "claim" | "code";
   /** `mods`: the room uses mods this device lacks. `none`: no other device holds a seat. `unsupported`: an older room server.
-   * `no-key`: this device could show the room no sync identity, so it cannot say. `no-answer`: the room never replied. */
-  readonly reason: RefusalReason | "mods" | "none" | "unsupported" | "no-key" | "no-answer";
+   * `no-key`: this device could show the room no sync identity, so it cannot say. `no-answer`: the room never replied.
+   * `not-kept`: this device could not save the seat's secret, so it did not ask for the seat. */
+  readonly reason: RefusalReason | "mods" | "none" | "unsupported" | "no-key" | "no-answer" | "not-kept";
   /** Rises with each problem, so the same one twice is told twice. */
   readonly seq: number;
 }

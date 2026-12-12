@@ -1631,6 +1631,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seatMove.problem.handing": "Tu otro dispositivo está a punto de ser el anfitrión. Inténtalo de nuevo en un momento.",
   "seatMove.problem.rate": "Demasiados intentos. Espera unos segundos e inténtalo de nuevo.",
   "seatMove.problem.notSaved": "La sala no pudo guardar el cambio, así que nada ha cambiado. Inténtalo de nuevo.",
+  "seatMove.problem.notKept":
+    "Este dispositivo no pudo guardar tu asiento, así que sigue en tu otro dispositivo. Libera espacio o sal de la navegación privada e inténtalo de nuevo.",
   "seatMove.problem.failed": "No se pudo pasar tu asiento. Sigue en tu otro dispositivo.",
   "seatMove.problem.noCode": "No se pudo obtener un código. Inténtalo de nuevo.",
   "room.host.banner.left": "El anfitrión se fue.",

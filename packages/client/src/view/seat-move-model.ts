@@ -27,6 +27,7 @@ const CLAIM_PROBLEMS: Partial<Record<SeatMoveProblem["reason"], MessageKey>> = {
   "handing-over": "seatMove.problem.handing",
   "rate-limited": "seatMove.problem.rate",
   "not-saved": "seatMove.problem.notSaved",
+  "not-kept": "seatMove.problem.notKept",
 };
 
 /** Why the seat did not move, or no code came, in the player's words. */
