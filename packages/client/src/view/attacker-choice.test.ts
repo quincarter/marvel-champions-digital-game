@@ -331,8 +331,8 @@ describe("powerSources reads what the engine will use against the scheme", () =>
     const { main, source, thwart } = await table("47011");
     expect(source(side).stat).toBe("THW 3");
     expect(source(main).stat).toBe("THW 2");
-    expect(source().stat).toBe("THW 2 to 3");
-    expect(powerStatSuffix(source())).toBe("2 to 3");
+    expect(source().stat).toBe("THW 2–3");
+    expect(powerStatSuffix(source())).toBe("2–3");
     expect(thwart(side).instances[side]!.threat).toBe(4 - 3);
     expect(thwart(main).instances[main]!.threat).toBe(4 - 2);
   });
@@ -341,8 +341,8 @@ describe("powerSources reads what the engine will use against the scheme", () =>
     const { ally, main, source, thwart } = await table("41012");
     expect(source(side).consequential).toBe(1);
     expect(source(main).consequential).toBe(2);
-    expect(source().note).toBe("Takes 1 to 2 consequential damage");
-    expect(source().shortNote).toBe("Takes 1 to 2 damage");
+    expect(source().note).toBe("Takes 1–2 consequential damage");
+    expect(source().shortNote).toBe("Takes 1–2 damage");
     expect(thwart(side).instances[ally]!.damage).toBe(1);
     expect(thwart(main).instances[ally]!.damage).toBe(2);
   });

@@ -19,7 +19,7 @@ export type PowerKind = "attack" | "thwart";
 export interface PowerSource {
   readonly instanceId: InstanceId;
   readonly name: string;
-  /** "ATK 2" / "THW 1", "THW 2 to 3" when it depends on the target; "THW 1 · ATK 2" when the legal schemes include an assault one and a normal one. */
+  /** "ATK 2" / "THW 1", "THW 2–3" when it depends on the target; "THW 1 · ATK 2" when the legal schemes include an assault one and a normal one. */
   readonly stat: string;
   /** Set when a status cancels this power: the character exhausts and the status is discarded, nothing else. */
   readonly cancelledBy: "stunned" | "confused" | null;
@@ -55,11 +55,11 @@ export function powerStatSuffix(source: PowerSource): string {
   return source.why === "ATK vs assault" ? `${rest} vs assault` : `${rest} · assault`;
 }
 
-/** "2", or "2 to 3" when it depends on the target. */
+/** "2", or "2–3" when it depends on the target. */
 const span = (values: readonly number[]): string => {
   const low = Math.min(...values);
   const high = Math.max(...values);
-  return low === high ? `${low}` : `${low} to ${high}`;
+  return low === high ? `${low}` : `${low}–${high}`;
 };
 
 /** Every legal basic attack (or thwart) entry, in `legalActions`' order: the hero, then each ally. */
