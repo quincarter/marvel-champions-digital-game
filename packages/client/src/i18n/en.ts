@@ -4721,6 +4721,8 @@ export const en = {
   "combat.inHand": "{cards} in hand",
   "combat.windows": "Your defense windows",
   "combat.windowsShort": "{count} cards answer this: {names}",
+  "combat.defenseEvents": "Play a defense event: {note}",
+  "combat.nothingPlayable": "Nothing playable in hand right now.",
   "combat.windowsCount": "{count} cards answer this",
   "combat.windowsCountOne": "1 card answers this",
   "combat.windowsShortOne": "1 card answers this: {names}",

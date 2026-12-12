@@ -79,6 +79,8 @@ export interface VillainDefendLayout {
    * Used when the options would not otherwise fit, so a phone holds a defend with three or four defenders docked.
    */
   readonly dense: boolean;
+  /** The note lines each card reserves (`VillainDefendInput.noteLines`), for `villainDefendOptionParts`. */
+  readonly noteLines: number;
 }
 
 const CARD_RATIO = 63 / 88;
@@ -263,6 +265,7 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     confirmInFooter,
     fits: chosen.fits,
     dense: chosen.dense,
+    noteLines: Math.max(0, Math.min(2, input.noteLines ?? 0)),
   };
 }
 
@@ -291,9 +294,14 @@ export function shrunkDamageSize(size: number, height: number, overflow: number)
   return Math.min(size, Math.max(DEFEND_DAMAGE_FLOOR, Math.floor((size * (height - overflow)) / height)));
 }
 
-export function villainDefendOptionParts(slot: Rect, orientation: "top" | "left"): DefendOptionParts {
+export function villainDefendOptionParts(
+  slot: Rect,
+  orientation: "top" | "left",
+  /** The note lines the layout reserved: the text stack has them to hold, so the picture gives them room (#1424). */
+  noteLines = 0,
+): DefendOptionParts {
   if (orientation === "top") {
-    const room = slot.height - OPTION_PAD - TEXT_STACK_MIN - 8;
+    const room = slot.height - OPTION_PAD - (TEXT_STACK_MIN + noteLines * DEFEND_NOTE_LINE) - 8;
     const height = Math.min(room, 170, Math.round((slot.width - OPTION_PAD * 2) / CARD_RATIO));
     if (height < 56) {
       return {

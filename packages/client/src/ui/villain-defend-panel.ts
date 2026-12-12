@@ -8,6 +8,7 @@ import Phaser from "phaser";
 import { cardOf, type GameState, type InstanceId } from "@mc/engine";
 import { CARD_BACKS, artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
+import { t } from "../i18n/translate.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { SCENES } from "../scenes/keys.js";
@@ -153,10 +154,11 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     surface.paper.hex,
     ink.label,
   );
+  const shape: OptionMode = anyOptionDense(scene, layout, view, game) ? "dense" : "auto";
   view.options.forEach((option, index) => {
     const slot = layout.options[index];
     if (!slot) return;
-    drawOption(scene, layout, slot, option, option.optionId === args.selected, game, args.pickHint);
+    drawOption(scene, layout, slot, option, option.optionId === args.selected, game, args.pickHint, shape);
     const zone = scene.add
       .zone(slot.x, slot.y, slot.width, slot.height)
       .setOrigin(0, 0)
@@ -164,7 +166,7 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     // A tap, not any release (#227): a swipe that lifts over an option must not pick it.
     onTap(zone, () => args.onSelect(option.optionId), `villain-defend:${option.optionId}`);
     // Over the option's own zone: the picture hovers on desktop, and a tap on it still picks the option.
-    const picture = villainDefendOptionParts(slot, layout.orientation).picture;
+    const picture = villainDefendOptionParts(slot, layout.orientation, layout.noteLines).picture;
     // Its popover previews the health this option leaves the character, as the villain's plate previews an attack.
     const hp = option.hpNow && option.hpAfterRange ? { ...option.hpNow, ...option.hpAfterRange } : undefined;
     if (picture) readableScan(scene, option.pictureInstanceId, picture, () => args.onSelect(option.optionId), hp);
@@ -337,7 +339,7 @@ function drawMatchup(scene: Phaser.Scene, layout: VillainDefendLayout, view: Def
   const lines: { readonly text: string; readonly role: "body" | "label" }[] = [
     ...summary.forcedNotes.map((text) => ({ text, role: "body" as const })),
     ...(summary.boostAbilityNote ? [{ text: summary.boostAbilityNote, role: "body" as const }] : []),
-    { text: `Play a defense event: ${view.defenseEventsNote}`, role: "body" },
+    { text: t("combat.defenseEvents", { note: view.defenseEventsNote }), role: "body" },
     ...(view.rangeCaveat ? [{ text: view.rangeCaveat, role: "body" as const }] : []),
   ];
   let y = notes.y;
@@ -369,6 +371,34 @@ function hpLineFitting(scene: Phaser.Scene, option: DefendOptionView, width: num
   return fitsAt(scene, full, width, role) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase();
 }
 
+/**
+ * How an option card is drawn: "auto" picks the full shape and falls to the dense one where the card cannot hold its
+ * lines; "dense" is the dense one outright; "probe" draws nothing that stays, and only says whether "auto" would have
+ * fallen to dense.
+ */
+type OptionMode = "auto" | "dense" | "probe";
+
+/**
+ * Whether any option of this prompt would fall to the dense shape, so that all of them can take it: a prompt's cards
+ * are one shape, never a 34px damage figure beside a 20px one (#1424).
+ */
+function anyOptionDense(
+  scene: Phaser.Scene,
+  layout: VillainDefendLayout,
+  view: DefendChoiceView,
+  game: GameState,
+): boolean {
+  if (layout.dense) return true;
+  return view.options.some((option, index) => {
+    const slot = layout.options[index];
+    if (!slot) return false;
+    const from = scene.children.list.length;
+    const dense = drawOption(scene, layout, slot, option, false, game, undefined, "probe");
+    for (const object of scene.children.list.slice(from)) object.destroy();
+    return dense;
+  });
+}
+
 /** One defender card: picture, title, what it exhausts, the damage range and what is left. Selected rings red with a check. */
 function drawOption(
   scene: Phaser.Scene,
@@ -377,20 +407,21 @@ function drawOption(
   option: DefendOptionView,
   selected: boolean,
   game: GameState,
-  pickHint?: DefendPanelArgs["pickHint"],
-): void {
+  pickHint: DefendPanelArgs["pickHint"] | undefined,
+  mode: OptionMode,
+): boolean {
   const g = scene.add.graphics();
   paintPanel(g, slot, "card", selected ? "selected" : "rest");
   if (selected)
     g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(slot.x - 2, slot.y - 2, slot.width + 4, slot.height + 4);
-  const parts = villainDefendOptionParts(slot, layout.orientation);
+  const parts = villainDefendOptionParts(slot, layout.orientation, layout.noteLines);
   if (parts.picture) drawScan(scene, game, option.pictureInstanceId, parts.picture);
 
   const text = parts.text;
   const small = slot.height < 150;
-  if (layout.dense) {
+  if (layout.dense || mode === "dense") {
     drawDenseOption(scene, text, option, selected, pickHint);
-    return;
+    return true;
   }
   let y = text.y;
   const title = scene.add.text(
@@ -456,7 +487,7 @@ function drawOption(
   if (y - 2 > text.y + text.height + 0.5) {
     for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
     drawDenseOption(scene, text, option, selected, pickHint);
-    return;
+    return true;
   }
   const bottom = text.y + text.height;
   const roomAt = (from: number): number => Math.floor((bottom - from) / 14);
@@ -467,17 +498,18 @@ function drawOption(
   if (noteLines > 0 && roomAt(y) < noteLines) {
     for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
     drawDenseOption(scene, text, option, selected, pickHint);
-    return;
+    return true;
   }
+  if (mode === "probe") return false;
   pickHint?.(option.optionId, titleHint);
   if (option.tag) {
     const [marker] = drawDefendTag(scene, text.x, y + 2, text.width, option.tag, 10);
     y += (marker?.height ?? 12) + 4;
   }
-  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above. The
-  // windows below come first when the card is short: they are the line the player is likeliest to need.
+  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above. They
+  // come before the windows (Overkill changes the decision more), which keep one line for their short form.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
-  const windowsLines = option.reminders.length > 0 ? 2 : 0;
+  const windowsLines = option.reminders.length > 0 ? 1 : 0;
   const consequenceRoom = roomAt(y) - windowsLines;
   if (rest.length > 0 && consequenceRoom >= 1) {
     const consequences = scene.add
@@ -489,9 +521,11 @@ function drawOption(
   // The player's own windows to this hero defending (#1424): a heading and a line each where they fit, else the short
   // form, which is never left out.
   if (option.reminders.length > 0) {
-    if (roomAt(y) >= 2) drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, 10);
-    else drawDefendWindowsShort(scene, text.x, y + 2, text.width, option.reminders, 10);
+    if (roomAt(y) >= 2)
+      drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, option.reminderNames, 10);
+    else drawDefendWindowsShort(scene, text.x, y + 2, text.width, option.reminderNames, 10);
   }
+  return false;
 }
 
 /**
@@ -522,7 +556,7 @@ function shrinkToFit(
 }
 
 /** The dense shape: the title and the damage on one line, what it exhausts and the HP left under it. */
-function drawDenseOption(
+export function drawDenseOption(
   scene: Phaser.Scene,
   text: Rect,
   option: DefendOptionView,
@@ -594,7 +628,7 @@ function drawDenseOption(
       const [marker] = drawDefendTag(scene, text.x, y, text.width, option.tag, 10);
       y += (marker?.height ?? 12) + 2;
     }
-    if (option.reminders.length > 0) drawDefendWindowsShort(scene, text.x, y, text.width, option.reminders, 10);
+    if (option.reminders.length > 0) drawDefendWindowsShort(scene, text.x, y, text.width, option.reminderNames, 10);
   };
   const hpAndThreshold = (): void => {
     if (!threshold || !full) {

@@ -31,25 +31,40 @@ export function drawDefendTag(
   return [marker, text];
 }
 
-/** Draws the short form on one line, shrunk to the width when needed; returns the y below it. */
-export function drawDefendWindowsShort(
+/**
+ * The short form on one line, shrunk to the width when needed. `names` is one name per card (a card with two windows
+ * once), so the count says cards.
+ */
+export function makeDefendWindowsShort(
   scene: Phaser.Scene,
   x: number,
   y: number,
   width: number,
-  reminders: readonly string[],
+  names: readonly string[],
   size = 10,
-): number {
+): Phaser.GameObjects.Text {
   // Body type, not the spaced capitals of a label: it is a sentence, and it has to fit the card.
   const style = textStyle({ ...typeRole.body, size }, surface.ink.hex, ink.secondary);
   const probe = scene.add.text(x, y, "", style);
-  const line = defendWindowsShortLine(reminders, (words) => {
+  const line = defendWindowsShortLine(names, (words) => {
     probe.setText(words);
     return probe.width <= width;
   });
   probe.setText(line);
   fitText(probe, width, size);
-  return y + probe.height + 2;
+  return probe;
+}
+
+/** `makeDefendWindowsShort`, for a caller that only needs the y below it. */
+export function drawDefendWindowsShort(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  names: readonly string[],
+  size = 10,
+): number {
+  return y + makeDefendWindowsShort(scene, x, y, width, names, size).height + 2;
 }
 
 /**
@@ -64,6 +79,7 @@ export function drawDefendReminders(
   width: number,
   bottom: number,
   reminders: readonly string[],
+  names: readonly string[],
   size = 11,
 ): number {
   const made: Phaser.GameObjects.Text[] = [];
@@ -99,5 +115,5 @@ export function drawDefendReminders(
   }
   if (all) return at;
   for (const object of made) object.destroy();
-  return drawDefendWindowsShort(scene, x, y, width, reminders, size);
+  return drawDefendWindowsShort(scene, x, y, width, names, size);
 }

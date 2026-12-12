@@ -3,6 +3,7 @@
  * says, so each line proves the number comes from the engine's own preview or the abilities' own trigger patterns.
  */
 import { describe, expect, test } from "vitest";
+import { cardId } from "@mc/content";
 import {
   legalActions,
   maxHitPoints,
@@ -102,6 +103,7 @@ describe("defense reminders on the You defend option (#1424 item 1)", () => {
     expect(own.reminders).toHaveLength(1);
     expect(own.reminders[0]).toContain("Counter-Punch");
     expect(own.reminders[0]).toMatch(/defends/);
+    expect(own.reminderNames).toEqual(["Counter-Punch"]);
     // Only the player's own character carries them, and "No defense" never does.
     expect(view.options.filter((option) => option.reminders.length > 0)).toHaveLength(1);
 
@@ -134,6 +136,23 @@ describe("the Backflip tag on No defense (#1424 item 2)", () => {
     expect(
       defendChoiceViewOf(gone, choice, POOL_DEPS, viewer, [])!.options.every((option) => option.tag === null),
     ).toBe(true);
+  }, 120_000);
+  test("a card that waits on 'when an enemy attacks' is not promised: that window closed before the defender was declared", async () => {
+    // Magic Barrier (45040) interrupts the enemy attack itself, which the engine opens as the attack begins, before this
+    // prompt; Shadow and Steel, Arm Block and the like are the same. At the defend prompt it can no longer be played, so
+    // neither the tag nor the note may say it can (#1449 review B3).
+    const { state, choice, viewer } = await playToDeclareDefender("core-spider-man-justice", 2026);
+    const base = outOfHand(state, viewer, BACKFLIP);
+    const slot = base.players.find((seat) => seat.playerId === viewer)!.hand[0]!;
+    const barrier: GameState = {
+      ...base,
+      instances: { ...base.instances, [slot]: { ...base.instances[slot]!, cardId: cardId("45040"), faceup: true } },
+    };
+    expect(barrier.players.find((seat) => seat.playerId === viewer)!.hand).toContain(slot);
+    expect(attackSaverTagOf(barrier, POOL_DEPS, viewer)).toBeNull();
+    const view = defendChoiceViewOf(barrier, choice, POOL_DEPS, viewer, [])!;
+    expect(view.options.every((option) => option.tag === null)).toBe(true);
+    expect(view.defenseEventsNote).toBe("Nothing playable in hand right now.");
   }, 120_000);
 });
 

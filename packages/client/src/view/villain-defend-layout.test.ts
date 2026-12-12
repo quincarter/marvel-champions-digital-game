@@ -3,6 +3,7 @@ import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 import {
   DEFEND_DAMAGE_FLOOR,
+  DEFEND_NOTE_LINE,
   defendNoteLinesOf,
   shrunkDamageSize,
   villainDefendLayout,
@@ -130,40 +131,60 @@ describe("villainDefendLayout", () => {
   });
 
   describe("note lines (#1424): the tag and the windows line always have room", () => {
-    for (const { name, kind, panel, footer } of CASES) {
-      for (const count of [2, 3]) {
-        it(`${name}, ${count} options: the cards still fit with two note lines reserved, and text holds them`, () => {
-          const base = villainDefendLayout({ panel, kind, optionCount: count, footer: footer ?? null });
-          const noted = villainDefendLayout({ panel, kind, optionCount: count, footer: footer ?? null, noteLines: 2 });
-          expect(noted.fits).toBe(true);
-          for (const slot of noted.options) {
-            const text = villainDefendOptionParts(slot, noted.orientation).text;
-            const baseText = villainDefendOptionParts(base.options[0]!, base.orientation).text;
-            // Never less room than without notes, and a card in a different shape has its own line count to hold.
-            expect(text.height).toBeGreaterThanOrEqual(Math.min(baseText.height, 60));
-            expect(inside(slot, panel)).toBe(true);
-          }
-        });
-      }
-    }
+    const tab = {
+      panel: { x: 0, y: 64, width: 366, height: 420 },
+      footer: { x: 0, y: 770, width: 390, height: 66 },
+    };
+    const textOf = (layout: ReturnType<typeof villainDefendLayout>, index = 0): Rect =>
+      villainDefendOptionParts(layout.options[index]!, layout.orientation, layout.noteLines).text;
 
-    it("a dense card (the phone's) grows by the lines reserved", () => {
-      const panel = { x: 0, y: 110, width: 366, height: 500 };
-      const footer = { x: 0, y: 770, width: 390, height: 66 };
-      const plain = villainDefendLayout({ panel, kind: "tab", optionCount: 3, footer });
-      const noted = villainDefendLayout({ panel, kind: "tab", optionCount: 3, footer, noteLines: 1 });
-      if (plain.dense && noted.dense) expect(noted.options[0]!.height).toBeGreaterThanOrEqual(plain.options[0]!.height);
+    it("a picture-over-text card gives the text two more lines: its text area is the plain one plus 2 x DEFEND_NOTE_LINE", () => {
+      const panel = { x: 680, y: 64, width: 600, height: 540 };
+      for (const count of [2, 3]) {
+        const plain = villainDefendLayout({ panel, kind: "rail", optionCount: count });
+        const noted = villainDefendLayout({ panel, kind: "rail", optionCount: count, noteLines: 2 });
+        expect(plain.orientation).toBe("top");
+        expect(noted.orientation).toBe("top");
+        expect(noted.noteLines).toBe(2);
+        expect(textOf(noted).height).toBe(textOf(plain).height + 2 * DEFEND_NOTE_LINE);
+      }
+    });
+
+    it("the parts reserve the lines out of the picture, not out of the text", () => {
+      const slot = { x: 0, y: 0, width: 300, height: 250 };
+      const plain = villainDefendOptionParts(slot, "top", 0);
+      const noted = villainDefendOptionParts(slot, "top", 2);
+      expect(noted.picture!.height).toBe(plain.picture!.height - 2 * DEFEND_NOTE_LINE);
+      expect(noted.text.height).toBe(plain.text.height + 2 * DEFEND_NOTE_LINE);
+    });
+
+    it("a dense card (the phone's) holds its three lines plus the two note lines", () => {
+      const layout = villainDefendLayout({ ...tab, kind: "tab", optionCount: 3, noteLines: 2 });
+      expect(layout.fits).toBe(true);
+      expect(layout.dense).toBe(true);
+      // Title and damage, what it exhausts, the HP line: 44px; each note line is DEFEND_NOTE_LINE more.
+      for (const index of [0, 1, 2])
+        expect(textOf(layout, index).height).toBeGreaterThanOrEqual(44 + 2 * DEFEND_NOTE_LINE);
+    });
+
+    it("a left-orientation card grows by the lines reserved (a short rail)", () => {
+      const panel = { x: 680, y: 64, width: 600, height: 400 };
+      const plain = villainDefendLayout({ panel, kind: "rail", optionCount: 2 });
+      const noted = villainDefendLayout({ panel, kind: "rail", optionCount: 2, noteLines: 2 });
       expect(noted.fits).toBe(true);
+      expect(textOf(noted).height).toBeGreaterThanOrEqual(44 + 2 * DEFEND_NOTE_LINE);
+      expect(textOf(noted).height).toBeGreaterThan(textOf(plain).height);
     });
 
     it("spare room under the cards goes to them, so the notes have lines on a roomy rail", () => {
       const panel = { x: 1460, y: 64, width: 1100, height: 1376 };
+      const plain = villainDefendLayout({ panel, kind: "rail", optionCount: 2 });
       const layout = villainDefendLayout({ panel, kind: "rail", optionCount: 2, noteLines: 2 });
-      const text = villainDefendOptionParts(layout.options[0]!, layout.orientation).text;
       // A heading, the tag and three windows lines (about 14px each) under the figures: the text area is tall enough.
-      expect(text.height).toBeGreaterThanOrEqual(150);
-      // The cards took more than their preferred 262 (plus the notes' two lines): it was spare room the matchup had no use for.
-      expect(layout.options[0]!.height).toBeGreaterThan(262 + 28);
+      expect(textOf(layout).height).toBeGreaterThanOrEqual(150);
+      // The cards took more than their preferred 262 (plus the notes' two lines): spare room the matchup had no use for.
+      expect(layout.options[0]!.height).toBeGreaterThan(262 + 2 * DEFEND_NOTE_LINE);
+      expect(layout.options[0]!.height).toBeGreaterThan(plain.options[0]!.height - 1);
     });
 
     it("counts the most any one option carries", () => {
