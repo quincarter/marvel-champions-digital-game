@@ -7,6 +7,7 @@ import {
   DEFEND_PICK_BESIDE,
   OPTION_PAD,
   defendNoteLinesOf,
+  defendSheetNoteLines,
   shrunkDamageSize,
   villainDefendLayout,
   villainDefendOptionParts,
@@ -161,6 +162,12 @@ describe("villainDefendLayout", () => {
           { ...base, reminders: [1], consequencesShort: "" },
         ]),
       ).toBe(2);
+    });
+    test("the full sheet's card takes a line for its defeat threshold, alone or with Overkill", () => {
+      const plain = { ...base, defeatAt: null, consequencesShort: "" };
+      expect(defendSheetNoteLines(plain)).toBe(0);
+      expect(defendSheetNoteLines({ ...plain, defeatAt: 3 })).toBe(1);
+      expect(defendSheetNoteLines({ ...plain, defeatAt: 3, consequencesShort: "Overkill 2" })).toBe(2);
     });
     test("no keywords: unchanged", () => {
       expect(defendNoteLinesOf([{ ...base, tag: "x" }, base])).toBe(1);

@@ -18,7 +18,13 @@ import { accent, border, ink, signal, surface, typeRole, type TypeSpec } from ".
 import { faceOf } from "../view/board-model.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
-import { boostLabelOf, namedOutcomeLine, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
+import {
+  boostLabelOf,
+  defeatLineOf,
+  namedOutcomeLine,
+  type DefendChoiceView,
+  type DefendOptionView,
+} from "../view/defend-choice.js";
 import { compactNotesShareLine, compactNotesStackSmall, defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
 import {
@@ -458,9 +464,10 @@ function drawOption(
   );
   fitText(damage, text.width, small ? 24 : 34);
   y += damage.height + 2;
+  const defeatLine = defeatLineOf(option);
   const hpLines = [
     ...(option.hpLine ? [hpLineFitting(scene, option, text.width, { ...typeRole.label, size: small ? 9 : 10 })] : []),
-    ...(option.defeatAt !== null ? [`DEFEATED AT ${option.defeatAt}+`] : []),
+    ...(defeatLine ? [defeatLine] : []),
   ];
   const hpTexts: Phaser.GameObjects.Text[] = [];
   for (const line of hpLines) {
@@ -622,7 +629,7 @@ export function drawDenseOption(
         : null;
     return named ?? (outcome || full);
   };
-  const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
+  const threshold = defeatLineOf(option);
   // The notes (#1424) go under the last line drawn: "Backflip in hand" with its marker, the short windows line. The
   // layout reserved their lines (`noteLines`), so they stay on the card.
   let lastY = hpY;

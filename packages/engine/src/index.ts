@@ -661,6 +661,9 @@ export { preview } from "./preview.js";
 /** The defend prompt's options as damage ranges over the facedown boost cards, plus the attack arithmetic they share. */
 export type { BoostBound, BoostScope, DefendBand, DefendOptionPreview, PlannedAttack } from "./defend-preview.js";
 export { defendPreview, plannedAttackDamage } from "./defend-preview.js";
+/** The player's own abilities the windows of a defense, and of its damage, may offer: what the defend prompt reminds of. */
+export type { DefenseWindowAhead, PlannedDefense } from "./defense-windows.js";
+export { damagePreventionAhead, defenseWindowsAhead } from "./defense-windows.js";
 /** The facedown boost cards a friendly character holds for its next basic power (ruling Sep 10, 2026 R3 (A)). */
 export { heldBoostCardsOf } from "./resolve/villainous.js";
 

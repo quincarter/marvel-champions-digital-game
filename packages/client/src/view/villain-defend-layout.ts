@@ -128,6 +128,13 @@ export const defendOptionNoteLines = (option: DefendNoted): number =>
   (option.consequencesShort ? 1 : 0) +
   (option.damageTo ? 1 : 0);
 
+/**
+ * The note lines one card of the full sheet carries: `defendOptionNoteLines`, and the line its defeat threshold takes,
+ * which the dock's cards count with the health instead (#1449).
+ */
+export const defendSheetNoteLines = (option: DefendNoted & { readonly defeatAt: number | null }): number =>
+  defendOptionNoteLines(option) + (option.defeatAt !== null ? 1 : 0);
+
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 
 export function villainDefendLayout(input: VillainDefendInput): VillainDefendLayout {

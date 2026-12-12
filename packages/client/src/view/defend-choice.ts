@@ -13,7 +13,6 @@
 import { t } from "../i18n/translate.js";
 import {
   cardOf,
-  getPlayer,
   cardsInPlay,
   DEFENSE_BAR_MESSAGE,
   legalActions,
@@ -80,9 +79,9 @@ export interface DefendOptionView {
   /** Defeat threshold, Tough, Overkill, Retaliate — only the ones that actually apply to this option. */
   readonly consequences: readonly string[];
   /**
-   * The same facts as one short line, "Tough · Overkill 2 · Retaliate 1" (the defeat threshold is on its own line), for
-   * the dense and compact cards that have no room for the sentences. Empty when none applies. These change what the
-   * player picks, so a card never drops them (#1449 review N2).
+   * The same facts as one short line, "Tough · Overkill 2 · Retaliate 1", for a card that has no room for the sentences.
+   * Empty when none applies. The defeat threshold is not in it: a card that shows this line shows `defeatLineOf` too.
+   * Both change what the player picks, so a card never drops them (#1449 review N2).
    */
   readonly consequencesShort: string;
   /**
@@ -299,6 +298,10 @@ export function consequenceLinesFrom(
   return lines;
 }
 
+/** "DEFEATED AT 3+", the threshold on a line of its own; null when nothing this attack can deal defeats the target. */
+export const defeatLineOf = (option: Pick<DefendOptionView, "defeatAt">): string | null =>
+  option.defeatAt === null ? null : `DEFEATED AT ${option.defeatAt}+`;
+
 /** `BandFacts` as the short line "Tough · Overkill 2 · Retaliate 1": the keywords alone, in that order. */
 export function consequencesShortFrom(facts: BandFacts, overkillHasRecipient = true): string {
   const parts: string[] = [];
@@ -419,14 +422,13 @@ export function combatNotesOf(
     return {
       tag:
         preview.targetPlayerId === viewerId
-          ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview.damagedInstanceId)
+          ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview)
           : null,
       reminders: [],
       reminderNames: [],
     };
-  // The viewer's own hero defending, for a teammate's attack too: the windows are the defender's.
-  const own = preview.defenderInstanceId === getPlayer(state, viewerId)?.identity.instanceId;
-  const found = own ? defenseRemindersOf(state, deps, viewerId, viewerId, attackerInstanceId) : [];
+  // For a teammate's attack too: the windows are the defender's.
+  const found = defenseRemindersOf(state, deps, viewerId, attackerInstanceId, preview);
   return {
     tag: null,
     reminders: found.map(defenseReminderLine),

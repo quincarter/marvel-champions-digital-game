@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { settle, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts } from "./wave6-helpers-a.js";
-import { openApp } from "./wave6-helpers-b.js";
+import { openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT, boardUp } from "./x-men-helpers.js";
 
 /**
@@ -75,17 +75,27 @@ test("the defend sheet after Psychic Misdirection names the enemy taking the dam
     15000,
   );
 
-  // A 390px phone has the full cards: the line that names the Mercenary ends inside them (10px off the sheet's margin).
+  // A 390px phone has the full cards: the line that names the Mercenary ends inside its own card's 10px padding.
   await page.setViewportSize({ width: 390, height: 844 });
   await settle(page, { quietMs: 800, maxMs: 4000 });
-  await waitFor(
+  const lines = await waitFor(
     async () => {
-      const lines = (await visibleTexts(page)).filter((t) => /^To Hydra Mercenary: .*left$/.test(t.text));
-      return lines.length === 2 && lines.every((t) => t.x + t.w / 2 <= 371) ? lines : null;
+      const named = (await visibleTexts(page)).filter((t) => /^To Hydra Mercenary: .*left$/.test(t.text));
+      return named.length === 2 ? named : null;
     },
-    "both health lines end inside their cards",
+    "both full cards name who loses the health",
     15000,
   );
+  const cards = await page.evaluate(() =>
+    (window as unknown as { __mcChoiceDebug: { allRects: () => [string, Rect | null][] } }).__mcChoiceDebug
+      .allRects()
+      .flatMap(([key, rect]) => (key.startsWith("option:") && rect ? [rect] : [])),
+  );
+  for (const line of lines) {
+    const card = cards.find((rect) => line.y >= rect.y && line.y <= rect.y + rect.height);
+    expect(card, `"${line.text}" is on a card`).toBeDefined();
+    expect(line.x + line.w / 2, `"${line.text}" right edge`).toBeLessThanOrEqual(card!.x + card!.width - 10 + 0.5);
+  }
 
   if (SHOT) {
     for (const [name, width, height] of SIZES) {

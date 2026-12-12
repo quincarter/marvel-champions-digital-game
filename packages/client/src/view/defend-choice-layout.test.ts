@@ -83,13 +83,15 @@ describe("defendOptionSlots", () => {
   const area: Rect = { x: 10, y: 10, width: 600, height: 300 };
 
   test("empty for zero options", () => {
-    expect(defendOptionSlots(area, 0, "desktop")).toEqual([]);
+    expect(defendOptionSlots({ options: area, formFactor: "desktop", columns: 1 }, 0)).toEqual([]);
+    expect(defendOptionSlots({ options: area, formFactor: "phone", columns: 1 }, 0)).toEqual([]);
   });
 
-  for (const formFactor of ["phone", "tabletPortrait", "tabletLandscape", "desktop"] as const) {
+  for (const { name, width, height } of VIEWPORTS) {
     for (const count of [1, 2, 3, 4, 5, 6]) {
-      test(`${formFactor} × ${count} options: no overlap, all inside area`, () => {
-        const slots = defendOptionSlots(area, count, formFactor);
+      test(`${name} × ${count} options: no overlap, all inside area`, () => {
+        const layout = { ...defendChoiceLayout({ x: 0, y: 0, width, height }, count), options: area };
+        const slots = defendOptionSlots(layout, count);
         expect(slots).toHaveLength(count);
         for (const slot of slots) {
           expect(slot.width).toBeGreaterThan(0);
@@ -109,11 +111,13 @@ describe("defendOptionSlots", () => {
   }
 
   test("phone stacks rows full-width; desktop/tablet-landscape place cards side by side when they fit", () => {
-    const twoPhone = defendOptionSlots(area, 2, "phone");
+    const two = (viewport: { readonly width: number; readonly height: number }) =>
+      defendOptionSlots({ ...defendChoiceLayout({ x: 0, y: 0, ...viewport }, 2), options: area }, 2);
+    const twoPhone = two(REFERENCE_VIEWPORTS.phone);
     expect(twoPhone[0]!.width).toBeCloseTo(area.width, 0);
     expect(twoPhone[1]!.y).toBeGreaterThan(twoPhone[0]!.y);
 
-    const twoDesktop = defendOptionSlots(area, 2, "desktop");
+    const twoDesktop = two(REFERENCE_VIEWPORTS.desktop);
     expect(twoDesktop[0]!.y).toBeCloseTo(twoDesktop[1]!.y, 0);
     expect(twoDesktop[1]!.x).toBeGreaterThan(twoDesktop[0]!.x);
   });
@@ -139,7 +143,7 @@ describe("defend sheet at phone width (390×844): option rows never overlap or s
       for (const count of [1, 2, 3, 4]) {
         test(`${count} option${count === 1 ? "" : "s"}: rows stay non-overlapping and readably tall`, () => {
           const layout = defendChoiceLayout({ x: 0, y: 0, width: WIDTH, height }, count);
-          const slots = defendOptionSlots(layout.options, count, layout.formFactor, undefined, layout.grid);
+          const slots = defendOptionSlots(layout, count);
           expect(slots).toHaveLength(count);
 
           for (const slot of slots) {
@@ -147,7 +151,7 @@ describe("defend sheet at phone width (390×844): option rows never overlap or s
             // about this much before the next row's panel starts painting over it — the same floor
             // `defendChoiceLayout`'s own `OPTION_MIN_HEIGHT_NARROW` reserves. Rows that would be shorter than that
             // go two by two as compact cards, which hold their own (shorter) stack.
-            expect(slot.height).toBeGreaterThanOrEqual(layout.grid ? compactRowHeight(0) : 88);
+            expect(slot.height).toBeGreaterThanOrEqual(layout.columns > 1 ? compactRowHeight(0) : 88);
             expect(slot.y).toBeGreaterThanOrEqual(layout.options.y - 0.001);
             expect(slot.y + slot.height).toBeLessThanOrEqual(layout.options.y + layout.options.height + 0.001);
           }
@@ -254,7 +258,7 @@ describe("defendOptionPicture", () => {
 describe("defendOptionSlots weights", () => {
   test("a stacked row with weight 2 gets twice a plain row's height, and the rows still fill the area", () => {
     const area = { x: 0, y: 0, width: 300, height: 308 };
-    const slots = defendOptionSlots(area, 3, "phone", [1, 1, 2]);
+    const slots = defendOptionSlots({ options: area, formFactor: "phone", columns: 1 }, 3, [1, 1, 2]);
     expect(slots[2]!.height).toBeCloseTo(slots[0]!.height * 2);
     const last = slots[2]!;
     expect(last.y + last.height).toBeCloseTo(area.y + area.height);
@@ -321,7 +325,7 @@ describe("defendChoiceLayout: a phone held sideways (860x360, #1449)", () => {
       );
       expect(layout.options.height).toBeGreaterThanOrEqual(110);
       expect(layout.summary.height).toBeGreaterThanOrEqual(90);
-      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      const slots = defendOptionSlots(layout, count);
       expect(slots).toHaveLength(count);
       for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(110);
     }
@@ -337,7 +341,7 @@ describe("defendChoiceLayout: four or five options on a phone held sideways (#14
       const layout = defendChoiceLayout(viewport, count);
       expect(layout.formFactor).toBe("phoneLandscape");
       expect(layout.summary.height).toBe(84);
-      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      const slots = defendOptionSlots(layout, count);
       expect(slots).toHaveLength(count);
       expect(new Set(slots.map((slot) => slot.y)).size).toBe(2);
       for (const slot of slots) {
@@ -354,7 +358,7 @@ describe("defendChoiceLayout: four or five options on a phone held sideways (#14
 
   test("four options go two by two, not three and a lone card across", () => {
     const layout = defendChoiceLayout(viewport, 4);
-    const slots = defendOptionSlots(layout.options, 4, layout.formFactor);
+    const slots = defendOptionSlots(layout, 4);
     expect(slots.filter((slot) => slot.y === slots[0]!.y)).toHaveLength(2);
   });
 
@@ -362,7 +366,7 @@ describe("defendChoiceLayout: four or five options on a phone held sideways (#14
     for (const count of [2, 3]) {
       const layout = defendChoiceLayout(viewport, count);
       expect(layout.summary.height).toBeGreaterThan(84);
-      for (const slot of defendOptionSlots(layout.options, count, layout.formFactor)) {
+      for (const slot of defendOptionSlots(layout, count)) {
         expect(slot.height).toBeGreaterThanOrEqual(DEFEND_COMPACT_BELOW);
       }
     }
@@ -376,7 +380,7 @@ describe("defendChoiceLayout: four or five options on a 375x667 phone (#1449 rev
     "%i options go two by two as compact cards, none overlapping, each readable at its own size",
     (count) => {
       const layout = defendChoiceLayout(viewport, count);
-      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      const slots = defendOptionSlots(layout, count);
       expect(slots).toHaveLength(count);
       expect(new Set(slots.map((slot) => slot.x)).size).toBe(2);
       for (const slot of slots) {
@@ -396,16 +400,16 @@ describe("defendChoiceLayout: four or five options on a 375x667 phone (#1449 rev
 
   test("two options stay one full row each (single column)", () => {
     const layout = defendChoiceLayout(viewport, 2);
-    expect(layout.grid).toBe(false);
-    const slots = defendOptionSlots(layout.options, 2, "phone", undefined, layout.grid);
+    expect(layout.columns).toBe(1);
+    const slots = defendOptionSlots(layout, 2);
     expect(new Set(slots.map((slot) => slot.x)).size).toBe(1);
   });
 
   test("three options go two by two as compact cards: three full rows here are 80px each, a stack scaled to half", () => {
     const layout = defendChoiceLayout(viewport, 3);
-    expect(layout.grid).toBe(true);
+    expect(layout.columns).toBe(2);
     expect(layout.compact).toBe(true);
-    const slots = defendOptionSlots(layout.options, 3, "phone", undefined, layout.grid);
+    const slots = defendOptionSlots(layout, 3);
     expect(new Set(slots.map((slot) => slot.x)).size).toBe(2);
     for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(compactRowHeight(0));
   });
@@ -423,7 +427,7 @@ describe("defendChoiceLayout: compact cards hold their note lines, tablets keep 
     "%i options sideways: the cards hold two note lines, apart or sharing one (#1449 review)",
     (count) => {
       const layout = defendChoiceLayout({ x: 0, y: 30, width: 860, height: 330 }, count, false, 2);
-      for (const slot of defendOptionSlots(layout.options, count, layout.formFactor)) {
+      for (const slot of defendOptionSlots(layout, count)) {
         const bottom = slot.height - 6;
         // The keyword line's top as drawn, from the card's: a narrow card's smaller damage figure leaves it higher.
         const y = slot.width < 220 ? 54 : 57;
@@ -437,7 +441,7 @@ describe("defendChoiceLayout: compact cards hold their note lines, tablets keep 
 
   test.each([4, 5])("%i options at 375x667 with two note lines: each compact card is tall enough for them", (count) => {
     const layout = defendChoiceLayout({ x: 0, y: 30, width: 375, height: 637 }, count, false, 2);
-    const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+    const slots = defendOptionSlots(layout, count);
     for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(compactRowHeight(2));
   });
 
@@ -446,7 +450,7 @@ describe("defendChoiceLayout: compact cards hold their note lines, tablets keep 
     (count) => {
       const layout = defendChoiceLayout({ x: 0, y: 0, width: 768, height: 1024 }, count);
       expect(layout.formFactor).toBe("tabletPortrait");
-      const slots = defendOptionSlots(layout.options, count, layout.formFactor);
+      const slots = defendOptionSlots(layout, count);
       expect(new Set(slots.map((slot) => slot.x)).size).toBe(2);
       for (const slot of slots) {
         expect(slot.height).toBeGreaterThanOrEqual(DEFEND_COMPACT_BELOW);
@@ -459,12 +463,13 @@ describe("defendChoiceLayout: compact cards hold their note lines, tablets keep 
   test("two and three options at 768x1024 stay single-column rows", () => {
     for (const count of [2, 3]) {
       const layout = defendChoiceLayout({ x: 0, y: 0, width: 768, height: 1024 }, count);
-      expect(new Set(defendOptionSlots(layout.options, count, layout.formFactor).map((slot) => slot.x)).size).toBe(1);
+      expect(new Set(defendOptionSlots(layout, count).map((slot) => slot.x)).size).toBe(1);
     }
   });
 });
 
-describe("no text on a defend card draws under the phone minimum (#1449)", () => {
+describe("the shape the layout picks holds the lines it was told of, at the phone's minimum text size (#1449)", () => {
+  // What is drawn is measured in e2e/defend-text-size.spec.ts; this is the choice of shape, from the layout's estimate.
   // The viewport the sheet gets under the top bar (about 30px of chrome), at the phones the issue names and a phone held
   // sideways. Six defenders on the shortest phone do not fit even as compact cards with their notes (the sheet's own
   // limit, `defendChoiceLayout`), so that case is not asked of it.
@@ -472,7 +477,12 @@ describe("no text on a defend card draws under the phone minimum (#1449)", () =>
     ["375x667", 375, 667, [2, 3, 4]],
     ["390x844", 390, 844, [2, 3, 4, 5, 6]],
     ["412x924", 412, 924, [2, 3, 4, 5, 6]],
-    ["860x360 sideways", 860, 360, [2, 3, 4, 5, 6]],
+    // 844px is the narrowest that holds three full cards across; below it three take one row of compact ones.
+    ["780x360 sideways", 780, 360, [1, 2, 3, 4, 5, 6]],
+    ["800x360 sideways", 800, 360, [1, 2, 3, 4, 5, 6]],
+    ["812x375 sideways", 812, 375, [1, 2, 3, 4, 5, 6]],
+    ["844x390 sideways", 844, 390, [1, 2, 3, 4, 5, 6]],
+    ["860x360 sideways", 860, 360, [1, 2, 3, 4, 5, 6]],
   ];
 
   for (const [name, width, height, counts] of SIZES) {
@@ -482,7 +492,7 @@ describe("no text on a defend card draws under the phone minimum (#1449)", () =>
         test(`${name}, ${count} options, ${notes} note lines`, () => {
           const layout = defendChoiceLayout({ x: 0, y: 30, width, height: height - 30 }, count, false, notes);
           const weights = Array.from({ length: count }, () => defendFullCardNeed(notes));
-          const slots = defendOptionSlots(layout.options, count, layout.formFactor, weights, layout.grid);
+          const slots = defendOptionSlots(layout, count, weights);
           expect(slots).toHaveLength(count);
           for (const slot of slots) {
             if (layout.compact) {
@@ -491,6 +501,7 @@ describe("no text on a defend card draws under the phone minimum (#1449)", () =>
               expect(slot.height).toBeGreaterThanOrEqual(
                 layout.formFactor === "phoneLandscape" ? 70 : compactRowHeight(notes),
               );
+              expect(slot.width).toBeGreaterThanOrEqual(160);
             } else {
               // The full card's text stack is scaled by what `defendOptionFit` gives its cell: the smallest text on it is
               // the 9px label, which must stay at 8px or more.
@@ -507,8 +518,8 @@ describe("no text on a defend card draws under the phone minimum (#1449)", () =>
   test("three options with every note on a 375x667 phone are a compact grid, not three rows scaled to about half", () => {
     const layout = defendChoiceLayout({ x: 0, y: 30, width: 375, height: 637 }, 3, false, 3);
     expect(layout.compact).toBe(true);
-    expect(layout.grid).toBe(true);
-    const rows = defendOptionSlots(layout.options, 3, "phone", undefined, false);
+    expect(layout.columns).toBe(2);
+    const rows = defendOptionSlots({ ...layout, columns: 1 }, 3);
     // Drawn as rows these would be this scale: the failure the grid replaces.
     expect(defendOptionFit(rows[0]!.height, defendFullCardNeed(3)).scale * typeRole.label.size).toBeLessThan(
       minType.phoneLabel,
@@ -519,8 +530,24 @@ describe("no text on a defend card draws under the phone minimum (#1449)", () =>
     for (const notes of [0, 1]) {
       const layout = defendChoiceLayout({ x: 0, y: 30, width: 412, height: 894 }, 3, false, notes);
       expect(layout.compact).toBe(false);
-      expect(layout.grid).toBe(false);
+      expect(layout.columns).toBe(1);
     }
+  });
+
+  test.each([
+    [768, 360],
+    [780, 360],
+    [800, 360],
+    [812, 375],
+  ])("three options at %ix%i, too narrow for three full cards, are one row of compact cards", (width, height) => {
+    const layout = defendChoiceLayout({ x: 0, y: 30, width, height: height - 30 }, 3);
+    expect(layout.compact).toBe(true);
+    const slots = defendOptionSlots(layout, 3);
+    expect(new Set(slots.map((slot) => slot.y)).size).toBe(1);
+    // One row has the height for every note line a card can carry, a line each.
+    for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(compactRowHeight(4));
+    // Two are wide enough for full cards.
+    expect(defendChoiceLayout({ x: 0, y: 30, width, height: height - 30 }, 2).compact).toBe(false);
   });
 
   test("a phone held sideways keeps full cards for three options until the notes need more height than it has", () => {

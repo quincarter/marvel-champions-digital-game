@@ -61,19 +61,22 @@ export interface DefendChoiceLayout {
    * phone, held either way.
    */
   readonly compact: boolean;
-  /** The options are a two-column grid (a compact grid on a phone, full cards two by two on a tablet in portrait). */
-  readonly grid: boolean;
+  /**
+   * How many option cards go across; `defendOptionSlots` cuts `options` up by it. Decided here only, because the height
+   * of a row decides `compact` and the summary's share.
+   */
+  readonly columns: number;
 }
 
 const HEADER_HEIGHT = 64;
 const HEADER_HEIGHT_SHORT = 44;
-/** The matchup's height on a phone held sideways with four or more options: scans of about 40px (84px with its caption row), as the options need. */
+/** The matchup's height on a phone held sideways with two rows of options: scans of about 40px (84px with its caption row), as the options need. */
 const PHONE_LANDSCAPE_CROWDED_SUMMARY = 84;
 /** An option card shorter than this on a phone held sideways is drawn compact (`#drawDefendOption`). */
 export const DEFEND_COMPACT_BELOW = 120;
 const WAITING_HEIGHT = 36;
 const SECTION_GAP = 10;
-/** On a phone held sideways with four or more options, whose cards need the height for two note lines. */
+/** On a phone held sideways with two rows of options, whose cards need the height for two note lines. */
 const SECTION_GAP_CROWDED = 6;
 const SHEET_MARGIN_WIDE = 40;
 const SHEET_MARGIN_NARROW = 8;
@@ -111,14 +114,24 @@ function isWide(formFactor: FormFactor): boolean {
   return formFactor === "desktop" || formFactor === "tabletLandscape" || formFactor === "phoneLandscape";
 }
 
-/** `optionCount` defaults to 2 (the usual "No defense" plus one defender) for any caller that doesn't know the
- * real count yet — `defendOptionSlots` is the one place that actually needs it right, so a stale default here
- * only ever makes a first, throwaway layout call slightly too generous, never wrong once the real count is known. */
+/**
+ * How many option cards go side by side on a wide sheet: as many as keep a readable width, the rest wrapping to more rows.
+ * A phone held sideways has no height for two rows of full cards, so up to three stay in one row down to a compact card's
+ * width, and more go two by two, or three and two or three: two rows, never a lone card across.
+ */
+function wideColumns(width: number, count: number, formFactor: FormFactor): number {
+  const sideways = formFactor === "phoneLandscape";
+  const least = sideways ? COMPACT_MIN_WIDTH : OPTION_MIN_MAIN_AXIS;
+  const most = sideways && count > 3 ? Math.ceil(count / 2) : count;
+  return Math.max(1, Math.min(most, Math.floor((width + OPTION_GAP) / (least + OPTION_GAP))));
+}
+
+/** `optionCount` defaults to 2, the usual "No defense" plus one defender. */
 export function defendChoiceLayout(
   viewport: Rect,
   optionCount = 2,
   withSource = false,
-  /** The most note lines (tag, windows, Tough / Overkill / Retaliate) any option carries: a compact card holds them (#1449). */
+  /** The most note lines any option carries (`defendSheetNoteLines`): a compact card holds them (#1449). */
   noteLines = 0,
 ): DefendChoiceLayout {
   const formFactor = formFactorFor(viewport.width, viewport.height);
@@ -134,24 +147,26 @@ export function defendChoiceLayout(
 
   const headerHeight = formFactor === "phoneLandscape" ? HEADER_HEIGHT_SHORT : HEADER_HEIGHT;
   const header: Rect = { x: sheet.x, y: sheet.y, width: sheet.width, height: headerHeight };
-  // A phone held sideways with four or more options gives the matchup back what the options need to stay readable:
-  // two rows of cards at 57px are text at a third of its size (#1449).
-  const crowdedSideways = formFactor === "phoneLandscape" && optionCount > 3;
+  const count = Math.max(1, optionCount);
+  const railWidth = Math.round(sheet.width * 0.28);
+  const mainWidth = sheet.width - railWidth - SECTION_GAP;
+  const acrossWide = wideColumns(mainWidth, count, formFactor);
+  // A phone held sideways whose options take two rows gives them back what the matchup can spare: two rows of cards at
+  // 57px are text at a third of its size (#1449).
+  const crowdedSideways = formFactor === "phoneLandscape" && acrossWide < count;
   const gap = crowdedSideways ? SECTION_GAP_CROWDED : SECTION_GAP;
   const bodyTop = header.y + header.height + gap;
-  // Two or three options sideways keep full cards where the room under the matchup holds the stack of the most-noted one
-  // at a readable scale; with more notes than that they are compact cards too (#1449).
+  // One row of options sideways keeps full cards where each is wide enough for one and the room under the matchup holds
+  // the stack of the most-noted one at a readable scale; else they are compact cards too (#1449).
   const sidewaysPlainSummary = Math.min(250, Math.round((sheet.y + sheet.height - bodyTop) * 0.45));
   const sidewaysPlainOptions = sheet.y + sheet.height - gap - (bodyTop + sidewaysPlainSummary + gap);
   const compactSideways =
     crowdedSideways ||
     (formFactor === "phoneLandscape" &&
-      optionCount >= 2 &&
-      sidewaysPlainOptions < defendFullCardFloor(noteLines) - 0.5);
+      ((mainWidth - OPTION_GAP * (count - 1)) / count < OPTION_MIN_MAIN_AXIS_SHORT ||
+        sidewaysPlainOptions < defendFullCardFloor(noteLines) - 0.5));
 
   if (wide) {
-    const railWidth = Math.round(sheet.width * 0.28);
-    const mainWidth = sheet.width - railWidth - SECTION_GAP;
     const railX = sheet.x + mainWidth + SECTION_GAP;
 
     const commit: Rect = {
@@ -199,7 +214,7 @@ export function defendChoiceLayout(
       waitingOn,
       commit,
       compact: compactSideways,
-      grid: false,
+      columns: acrossWide,
     };
   }
 
@@ -217,7 +232,6 @@ export function defendChoiceLayout(
     height: WAITING_HEIGHT,
   };
   const bodyBottomForStack = waitingOn.y - SECTION_GAP;
-  const count = Math.max(1, optionCount);
   // A full row holds the stack of the most-noted option at a scale that keeps its smallest text at the phone minimum.
   const rowFloor = Math.max(OPTION_MIN_HEIGHT_NARROW, defendFullCardFloor(noteLines));
   const fullRowsHeight = count * rowFloor + OPTION_GAP * (count - 1);
@@ -276,11 +290,11 @@ export function defendChoiceLayout(
       waitingOn,
       commit,
       compact: false,
-      grid: false,
+      columns: 1,
     };
   };
   // A tablet in portrait is wide enough for two full cards across: four or more go two by two, never as rows.
-  if (count >= 4 && formFactor === "tabletPortrait") return { ...build(compactGridHeight), grid: true };
+  if (count >= 4 && formFactor === "tabletPortrait") return { ...build(compactGridHeight), columns: 2 };
   const rowsLayout = build(fullRowsHeight);
   // On a phone, two or more defenders where full rows would leave each under the height its stack needs at a readable
   // scale (the floor above) go two by two as compact cards, readable at their own size: a card scaled below the phone's
@@ -290,7 +304,7 @@ export function defendChoiceLayout(
     return {
       ...build(compactGridHeight, count >= 4 ? STACK_MIN_CROWDED : STACK_MIN_NARROW),
       compact: true,
-      grid: true,
+      columns: 2,
     };
   // Rows of four or more that are readable only as the compact card (under its own height, `DEFEND_COMPACT_BELOW`) are
   // drawn compact, as the dock's are.
@@ -313,44 +327,25 @@ export const compactNotesStackSmall = (y: number, bottom: number): boolean => y 
 const TABLET_GRID_ROW = 170;
 /** Below this an option card stops holding its defender's scan beside a title, an exhaust line and a damage line. */
 const OPTION_MIN_MAIN_AXIS = 220;
-/** A phone held sideways has the width for three cards across only at this narrower floor (three defenders, 860x360). */
+/** A full card on a phone held sideways is drawn down to this narrower width (three options across at 844px). */
 const OPTION_MIN_MAIN_AXIS_SHORT = 190;
+/** A compact card's least width, about what the two-column grid gives it on a 360px phone. */
+const COMPACT_MIN_WIDTH = 160;
 
 /**
- * One rect per option: a row on phone/tablet-portrait (there's no width to spare for a second column), a side-by-side
- * card on tablet-landscape/desktop (D10's own "Your options" row) — until there isn't room for one at a readable
- * width, at which point it wraps into more rows rather than squeezing every option into an unreadable sliver, the
- * same floor `cardRow`/`wrapChipsToRows` hold for their own content.
+ * One rect per option, cut from the layout's `options` by its `columns`. One column on a narrow sheet is rows sharing the
+ * height; more are a grid (`defendChoiceLayout` says when). On a wide sheet (D10's "Your options" row) a last row with
+ * fewer cards shares the full width.
  */
 export function defendOptionSlots(
-  area: Rect,
+  layout: Pick<DefendChoiceLayout, "options" | "formFactor" | "columns">,
   count: number,
-  formFactor: FormFactor,
   /** Relative height each stacked row needs (1 = a plain option), so a row with a longer consequence line gets more. */
-  weights?: readonly number[],
-  /** Whether the layout chose the two-column grid (`DefendChoiceLayout.grid`); left out, four or more squeezed rows go to it. */
-  grid?: boolean,
+  weights: readonly number[] = Array.from({ length: count }, () => 1),
 ): readonly Rect[] {
-  if (count <= 0) return [];
-  const asGrid =
-    grid ??
-    (count >= 4 &&
-      (formFactor === "tabletPortrait" || (area.height - OPTION_GAP * (count - 1)) / count < OPTION_MIN_HEIGHT_NARROW));
-  if (!isWide(formFactor) && asGrid) {
-    // The crowded sheet's compact grid (`defendChoiceLayout`): two columns of compact cards.
-    const rows = Math.ceil(count / 2);
-    const width = (area.width - OPTION_GAP) / 2;
-    // A phone's compact cards are never stretched past their own shape when the area has more room than they need.
-    const room = (area.height - OPTION_GAP * (rows - 1)) / rows;
-    const height = formFactor === "phone" ? Math.min(room, DEFEND_COMPACT_BELOW - 1) : room;
-    return Array.from({ length: count }, (_unused, index) => ({
-      x: area.x + (index % 2) * (width + OPTION_GAP),
-      y: area.y + Math.floor(index / 2) * (height + OPTION_GAP),
-      width,
-      height,
-    }));
-  }
-  if (!isWide(formFactor) && weights && weights.length === count) {
+  const { options: area, formFactor, columns } = layout;
+  const wide = isWide(formFactor);
+  if (!wide && columns === 1) {
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     const room = area.height - OPTION_GAP * (count - 1);
     let y = area.y;
@@ -361,52 +356,22 @@ export function defendOptionSlots(
       return slot;
     });
   }
-  if (!isWide(formFactor)) {
-    // Divides evenly rather than holding a minimum row height: unlike a fanned hand of cards, a text row has
-    // nothing left to show once it's a sliver, so there is no "collapse to a spine" fallback here — a caller with
-    // more options than read well at the current height shows the first few plus "+N more", the same overflow
-    // `scenes/choice.ts`'s own generic option list already uses.
-    const height = (area.height - OPTION_GAP * (count - 1)) / count;
-    return Array.from({ length: count }, (_unused, index) => ({
-      x: area.x,
-      y: area.y + index * (height + OPTION_GAP),
-      width: area.width,
-      height,
-    }));
-  }
-
-  const fitsAcross = Math.max(
-    1,
-    Math.min(
-      count,
-      Math.floor(
-        (area.width + OPTION_GAP) /
-          ((formFactor === "phoneLandscape" ? OPTION_MIN_MAIN_AXIS_SHORT : OPTION_MIN_MAIN_AXIS) + OPTION_GAP),
-      ),
-    ),
-  );
-  // Four options sideways go two by two, five or six three and two or three: two rows, never a lone card across.
-  const perRow = formFactor === "phoneLandscape" && count > 3 ? Math.min(fitsAcross, Math.ceil(count / 2)) : fitsAcross;
-  const rows = Math.ceil(count / perRow);
-  const rowHeight = (area.height - OPTION_GAP * (rows - 1)) / rows;
-
-  const slots: Rect[] = [];
-  for (let row = 0; row < rows; row++) {
-    const start = row * perRow;
-    const inRow = Math.min(perRow, count - start);
+  const rows = Math.ceil(count / columns);
+  const room = (area.height - OPTION_GAP * (rows - 1)) / rows;
+  // A phone's compact cards are never stretched past their own shape when the area has more room than they need.
+  const height = formFactor === "phone" ? Math.min(room, DEFEND_COMPACT_BELOW - 1) : room;
+  return Array.from({ length: count }, (_unused, index) => {
+    const row = Math.floor(index / columns);
+    const inRow = wide ? Math.min(columns, count - row * columns) : columns;
     const width = (area.width - OPTION_GAP * (inRow - 1)) / inRow;
-    for (let col = 0; col < inRow; col++) {
-      slots.push({
-        x: area.x + col * (width + OPTION_GAP),
-        y: area.y + row * (rowHeight + OPTION_GAP),
-        width,
-        height: rowHeight,
-      });
-    }
-  }
-  return slots;
+    return {
+      x: area.x + (index % columns) * (width + OPTION_GAP),
+      y: area.y + row * (height + OPTION_GAP),
+      width,
+      height,
+    };
+  });
 }
-
 /** A card scan's width over its height (63mm × 88mm). */
 const CARD_ASPECT = 63 / 88;
 const MATCHUP_PAD = 12;
