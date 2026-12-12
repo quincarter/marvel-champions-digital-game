@@ -23,6 +23,8 @@
  *   --steps <n>              Scroll/hover/tap steps in the active phase (default 40; the work is fixed, the time is not)
  *   --loopsleep on|off|none  Adds `loopsleep=on|off` to every URL (the e2e build keeps the Phaser loop awake unless it is
  *                            `on`); `none` adds nothing. Default on. The report records the request and what was observed.
+ *   --gl d3d11|swiftshader   What draws WebGL: the PC's GPU (default), or the CPU, which makes the cost of filling pixels
+ *                            and of each draw call visible where a desktop GPU hides it
  *   --repeat <n>             Fresh-browser runs per screen (default 1)
  *   --out <path>             JSON report (default artifacts/bench/<profile>-<date>.json)
  *   --port <n>               Preview port (default 5196)
@@ -44,18 +46,25 @@ const SCREENS = {
   seats: { query: "screen=seats&unlock=all", scene: "Seats", toggle: "hero-chip:aspect:aggression" },
   pause: { query: "screen=pause&unlock=all", scene: "PauseOverlay", toggle: "keyword:exhausted" },
 };
-/** The table, drawn by Phaser itself: what a Phaser upgrade or a change to how the table draws can slow down. */
+/**
+ * The table, drawn by Phaser itself: what a Phaser upgrade or a change to how the table draws can slow down. The Board
+ * publishes no control list, so these are ready once the scene is active, and a step hovers a fixed grid of points
+ * (desktop) or swipes the hand row (phone), the same on every build.
+ */
 const TABLE_SCREENS = {
-  board: { query: "screen=board&fixture=tips&unlock=all", scene: "Board", toggle: null },
-  "board-crowded": { query: "screen=board&fixture=crowded&unlock=all", scene: "Board", toggle: null },
-  "board-drones": { query: "screen=board&fixture=drones&unlock=all", scene: "Board", toggle: null },
+  board: { query: "screen=board&fixture=abilities&unlock=all", scene: "Board", toggle: null, table: true },
+  "board-crowded": { query: "screen=board&fixture=crowded&unlock=all", scene: "Board", toggle: null, table: true },
+  "board-drones": { query: "screen=board&fixture=drones&unlock=all", scene: "Board", toggle: null, table: true },
 };
 const ALL_SCREENS = { ...SCREENS, ...TABLE_SCREENS };
 const PROFILES = {
   desktop: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, touch: false, cpuThrottle: 1 },
   phone: { viewport: { width: 412, height: 924 }, deviceScaleFactor: 2.625, touch: true, cpuThrottle: 4 },
 };
-const LAUNCH_ARGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"];
+const GL_ARGS = {
+  d3d11: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
+  swiftshader: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+};
 const BUILD_ARGS = ["build", "--mode", "e2e", "--outDir", "dist-bench", "--emptyOutDir"];
 
 function parse(argv) {
@@ -66,6 +75,7 @@ function parse(argv) {
     steps: 40,
     loopsleep: "on",
     redraw: "changed",
+    gl: "d3d11",
     repeat: 1,
     port: 5196,
     build: true,
@@ -87,6 +97,7 @@ function parse(argv) {
       else if (a === "--steps") o.steps = Number(v);
       else if (a === "--loopsleep") o.loopsleep = v;
       else if (a === "--redraw") o.redraw = v;
+      else if (a === "--gl") o.gl = v;
       else if (a === "--repeat") o.repeat = Number(v);
       else if (a === "--out") o.out = v;
       else if (a === "--port") o.port = Number(v);
@@ -95,6 +106,7 @@ function parse(argv) {
   }
   if (!PROFILES[o.profile]) throw new Error("--profile must be desktop or phone");
   if (!["on", "off", "none"].includes(o.loopsleep)) throw new Error("--loopsleep must be on, off or none");
+  if (!GL_ARGS[o.gl]) throw new Error("--gl must be d3d11 or swiftshader");
   if (!["changed", "always"].includes(o.redraw)) throw new Error("--redraw must be changed or always");
   for (const s of o.screens) {
     if (!ALL_SCREENS[s]) throw new Error(`Unknown screen ${s} (${Object.keys(ALL_SCREENS).join(", ")})`);
@@ -156,7 +168,7 @@ async function provenance(o) {
     buildMode: "e2e",
     buildArgs: BUILD_ARGS,
     buildId: buildId && JSON.parse(buildId),
-    launchArgs: LAUNCH_ARGS,
+    launchArgs: GL_ARGS[o.gl],
     node: process.version,
     machine: `${os.cpus()[0]?.model ?? "?"}, ${os.cpus().length} threads`,
   };
@@ -406,6 +418,11 @@ async function sample(page, cdp, browserCdp, work) {
 }
 
 const centre = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+/** The table's hover points: an 8 by 5 grid over the screen, walked out of order so each move crosses cards. */
+const tablePoint = (i, { width, height }) => ({
+  x: Math.round(((((i * 3) % 8) + 0.5) / 8) * width),
+  y: Math.round((((i % 5) + 0.5) / 5) * height),
+});
 const inView = (r, v) =>
   r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0 && r.x + r.width <= v.width && r.y + r.height <= v.height;
 const quantile = (xs, q) =>
@@ -425,18 +442,22 @@ async function drive(page, cdp, profile, screen, steps) {
     const t0 = Date.now();
     const { stops } = await page.evaluate((s) => window.__benchStops(s), screen.scene);
     const visible = stops.filter((s) => !s.disabled && inView(s.rect, profile.viewport));
-    if (!profile.touch && visible.length) {
+    if (screen.table && !profile.touch) {
+      const p = tablePoint(i, profile.viewport);
+      await page.mouse.move(p.x, p.y, { steps: 6 });
+      done.hovers += 1;
+    } else if (!profile.touch && visible.length) {
       const c = centre(visible[(i * 3) % visible.length].rect);
       await page.mouse.move(c.x, c.y, { steps: 6 });
       done.hovers += 1;
     }
-    const at = { x: width / 2, y: height / 2 };
+    const at = { x: width / 2, y: height * (screen.table ? 0.8 : 0.5) };
     const before = await page.evaluate(({ x, y }) => window.__benchScroller(x, y), at);
     const dy = i % 8 < 4 ? 400 : -400;
     if (profile.touch) {
       await cdp.send("Input.synthesizeScrollGesture", {
         ...at,
-        yDistance: -dy,
+        ...(screen.table ? { xDistance: dy > 0 ? -250 : 250 } : { yDistance: -dy }),
         speed: 1200,
         gestureSourceType: "touch",
       });
@@ -498,7 +519,7 @@ const urlOf = (o, query) => {
 
 /** Opens a page with the counters installed, throttling applied, and CDP sessions ready. */
 async function openSession(o, profile) {
-  const browser = await chromium.launch({ headless: !o.headed, args: LAUNCH_ARGS });
+  const browser = await chromium.launch({ headless: !o.headed, args: GL_ARGS[o.gl] });
   const context = await browser.newContext(contextOptions(profile));
   const page = await context.newPage();
   await page.addInitScript(quietGuide);
@@ -539,7 +560,7 @@ async function benchScreen(name, o, profile) {
     await page.goto(urlOf(o, screen.query), { waitUntil: "load" });
     await page.waitForFunction((s) => window.__benchScene?.().includes(s), screen.scene, { timeout: 60000 });
     const sceneActiveMs = Date.now() - t0;
-    const stopCount = await waitReady(page, screen.scene);
+    const stopCount = screen.table ? null : await waitReady(page, screen.scene);
     const readyMs = Date.now() - t0;
     const renderer = await page.evaluate(() => window.__benchRenderer());
     // Let the entrance (fades, art loads) finish before the idle window starts.

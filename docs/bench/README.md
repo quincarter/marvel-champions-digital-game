@@ -26,6 +26,10 @@ node scripts/bench-panels.mjs --screens board,board-crowded,board-drones --idle 
 node scripts/bench-panels.mjs --screens board,board-crowded,board-drones --idle 20 --repeat 3 --redraw always --no-build
 ```
 
+A desktop GPU hides the cost of extra draw calls and of filling more pixels. `--gl swiftshader` draws on the CPU instead,
+so a change in either shows in the GPU process's CPU time and the frame rate. It ranks two builds; it is not a phone's
+speed.
+
 What the script does for you:
 
 - **Its own build.** `vite build --mode e2e --outDir dist-bench`: the production bundle with the `?screen=` jumps and
@@ -88,6 +92,22 @@ per-step latency, and `sceneUnchanged` shows the run never navigated away.
   screens (`?screen=` jumps need the e2e build) and record idle frame rate and battery drain; for Tauri, attach through
   the WebView2 debug port and run the same sequences.
 - The Pause screen's game board sits behind the overlay, so its numbers include the live board's loop.
+
+## Phaser 4.2.1 and 4.3 (2026-12-12)
+
+Three builds of the same code, two runs each, in the order old, new, off, off, new, old. Every frame drawn
+(`--redraw always`), idle, `--gl swiftshader`, so the drawing is the limit:
+
+| Table                                 | 4.2.1       | 4.3         | 4.3, `sdfShapes: false` |
+| ------------------------------------- | ----------- | ----------- | ----------------------- |
+| `board`, frames per second            | 28.9 / 31.0 | 21.2 / 22.8 | 35.9 / 36.5             |
+| `board-crowded`, frames per second    | 25.3 / 27.8 | 13.4 / 19.9 | 33.4 / 32.0             |
+| `board-drones`, frames per second     | 30.2 / 29.7 | 14.4 / 23.4 | 36.5 / 36.8             |
+| `board-crowded`, draw calls per frame | 185         | 255         | 185                     |
+
+On the PC's GPU every build held 60 frames per second on the desktop profile, and on the phone profile too. JavaScript
+time per frame there moved more between two runs of one build than between builds, so it ranks nothing. The game sets
+`sdfShapes: false` (`packages/client/src/main.ts`). No real phone was measured.
 
 ## Baselines
 
