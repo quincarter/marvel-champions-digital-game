@@ -3338,6 +3338,8 @@ export const en = {
     "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Update the browser, or import in another one. Nothing was replaced",
   "saveData.restoringElsewhere":
     "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
+  "saveData.restoreUnknown":
+    "A save data import did not finish, and this browser can't tell whether another tab is still running it. Close every other tab of the game, then reload. If this message stays, restart the browser.",
   "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",

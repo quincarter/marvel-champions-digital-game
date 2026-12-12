@@ -3397,6 +3397,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Actualiza el navegador o importa en otro. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
+  "saveData.restoreUnknown":
+    "Una importación de datos guardados no terminó, y este navegador no puede saber si otra pestaña sigue con ella. Cierra las demás pestañas del juego y recarga. Si este mensaje no desaparece, reinicia el navegador.",
   "saveData.restoringHere": "Restaurando tus datos guardados…",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",
