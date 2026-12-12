@@ -311,6 +311,12 @@ export function trophySearchRowsOf(
   return hits.sort((a, b) => b.score - a.score || a.index - b.index).map((hit) => hit.row);
 }
 
+/** What a search that lists nothing says: that nothing matches, or that "Hide earned" hides all that does. */
+export function trophySearchNoteOf(statuses: readonly AchievementStatus[], query: string, hideEarned: boolean): string {
+  const hidden = hideEarned && trophySearchRowsOf(statuses, query).length > 0;
+  return t(hidden ? "trophies.onlyEarned" : "trophies.emptySearch");
+}
+
 /** Row heights: a family heading is slim; an achievement takes a line more on a phone, where its text wraps. */
 export function trophyRowHeightsOf(phone: boolean): {
   readonly section: number;
