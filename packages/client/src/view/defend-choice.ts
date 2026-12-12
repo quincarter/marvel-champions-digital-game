@@ -66,6 +66,11 @@ export interface DefendOptionView {
   readonly hpLine: string | null;
   /** `hpLine` for a narrow card: "3/4 HP → 0–1 left". */
   readonly hpLineShort: string | null;
+  /**
+   * The enemy an interrupt sent this attack's damage to ("Hydra Mercenary"), whose health `hpLine` is; null when the
+   * attacked character takes it. A card too narrow for `hpLine` still says whose health it shows (`namedOutcomeLine`).
+   */
+  readonly damageTo: string | null;
   /** The target's hit points now, as numbers, for the hover popover's health plate (#298); null when not modeled. */
   readonly hpNow: { readonly current: number; readonly max: number } | null;
   /** The same range as numbers, `low` to `high` hit points left, for the compact identity panel (TB1's "10 → 8–10"). */
@@ -216,6 +221,20 @@ function hpLineOf(state: GameState, preview: DefendOptionPreview, deps: EngineDe
   if (max === undefined || current === undefined) return null;
   const line = hpLineFrom(current, max, preview.bands, short);
   return redirected(preview) ? `To ${shortFaceUpName(state, damaged)}: ${line}` : line;
+}
+
+/**
+ * "Hydra Mercenary: 3 left": the outcome on a card too narrow for the whole health line, when the damage goes to another
+ * enemy than the one attacked (#665). The outcome alone would read as the hero's own, so the name gives up letters first
+ * ("Hydra Merc…: 3 left"). Null when not even three of them fit.
+ */
+export function namedOutcomeLine(name: string, outcome: string, fits: (line: string) => boolean): string | null {
+  if (fits(`${name}: ${outcome}`)) return `${name}: ${outcome}`;
+  for (let letters = name.length - 1; letters >= 3; letters--) {
+    const line = `${name.slice(0, letters).trimEnd()}…: ${outcome}`;
+    if (fits(line)) return line;
+  }
+  return null;
 }
 
 function hpAfterRange(
@@ -370,6 +389,10 @@ function optionViewOf(
     damageHeadline: damageHeadline(preview.bands),
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),
+    damageTo:
+      redirected(preview) && cardsInPlay(state).includes(preview.damagedInstanceId)
+        ? shortFaceUpName(state, preview.damagedInstanceId)
+        : null,
     hpNow: hpNowOf(state, preview, deps),
     hpAfterRange: hpAfterRange(state, preview, deps),
     defeatAt: bandFactsOf(preview.bands).defeatAt,
@@ -381,8 +404,10 @@ function optionViewOf(
 
 /**
  * The `tag` and `reminders` of an option: only for the viewer's own character, whose hand and cards are theirs to read.
+ * The tag is about the character that takes the damage (`damagedInstanceId`): an ally's, or an enemy's once an interrupt
+ * has sent the damage there, is not the hero's, so a card that protects only "you" is not promised.
  */
-function combatNotesOf(
+export function combatNotesOf(
   state: GameState,
   deps: EngineDeps,
   preview: DefendOptionPreview,
@@ -392,7 +417,10 @@ function combatNotesOf(
   if (viewerId === null) return { tag: null, reminders: [], reminderNames: [] };
   if (preview.defenderInstanceId === null)
     return {
-      tag: preview.targetPlayerId === viewerId ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId) : null,
+      tag:
+        preview.targetPlayerId === viewerId
+          ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview.damagedInstanceId)
+          : null,
       reminders: [],
       reminderNames: [],
     };

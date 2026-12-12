@@ -18,7 +18,7 @@ import { accent, border, ink, signal, surface, typeRole, type TypeSpec } from ".
 import { faceOf } from "../view/board-model.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
-import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
+import { boostLabelOf, namedOutcomeLine, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
 import { compactNotesShareLine, compactNotesStackSmall, defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
 import {
@@ -612,8 +612,16 @@ export function drawDenseOption(
   const short = (option.hpLineShort ?? "").toUpperCase();
   // The last resort before any letter is cut: the outcome alone ("0–1 LEFT"), what the player decides on.
   const outcome = short.includes("→ ") ? short.slice(short.lastIndexOf("→ ") + 2) : short;
-  const hpFor = (width: number) =>
-    [full, short, outcome].find((line) => line && fits(line, width)) ?? (outcome || full);
+  const hpFor = (width: number): string => {
+    const whole = [full, short].find((line) => line && fits(line, width));
+    if (whole !== undefined) return whole;
+    // Damage sent to another enemy: its outcome keeps its name, never read as the hero's own (#665).
+    const named =
+      option.damageTo && outcome
+        ? namedOutcomeLine(option.damageTo.toUpperCase(), outcome, (line) => fits(line, width))
+        : null;
+    return named ?? (outcome || full);
+  };
   const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
   // The notes (#1424) go under the last line drawn: "Backflip in hand" with its marker, the short windows line. The
   // layout reserved their lines (`noteLines`), so they stay on the card.
