@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { PACK_LINK_LABEL_MAX } from "@mc/content";
 import "@mc/ui";
 import "../mc-pack-web-links.js";
 import { hear, mount, press, stop } from "../../shared/__tests__/test-mount.js";
@@ -50,6 +51,8 @@ describe("mc-pack-web-links", () => {
       host: "www.hallofheroes-fan-archive.example.com",
     };
     expect(webLinkLabel(long)).toBe(`${long.label} (${long.host}) ↗`);
+    const longest = { label: `${"x".repeat(PACK_LINK_LABEL_MAX)} (ES)`, host: "discord.com" };
+    expect(webLinkLabel(longest)).toContain(longest.label);
     const huge = webLinkLabel({ label: "x".repeat(200), host: "discord.com" });
     expect(huge.endsWith("… (discord.com) ↗")).toBe(true);
     const el = await mount<McPackWebLinks>("mc-pack-web-links", { links });
