@@ -23,7 +23,7 @@ import {
 import type { Command } from "./commands.js";
 import { createCtx } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { hasKeyword } from "./keywords.js";
+import { hasKeyword, statusActive } from "./keywords.js";
 import { canPaySpend } from "./payable.js";
 import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
 import { combineRequirements, type ResolvedRequirement, type ResourcePool, satisfies } from "./resources.js";
@@ -46,7 +46,7 @@ export interface BasicPowerUse {
 /** What a basic power does with one stat against one target (`basicPowerStatOf`). */
 export interface BasicPowerStat {
   readonly stat: "thw" | "atk";
-  /** The stat as it reads during that use: the threat a thwart removes, the damage an attack deals. */
+  /** The stat as it reads during that use, not capped by the threat or hit points the target has left. */
   readonly value: number;
   /** The consequential damage an ally takes for it; 0 for an identity. */
   readonly consequential: number;
@@ -68,11 +68,15 @@ export function basicPowerStatOf(
 ): BasicPowerStat {
   const atk = power === "attack" || useAtk || hasKeyword(state, targetInstanceId, "assault", deps);
   const stat = atk ? "atk" : "thw";
+  // A stunned (confused) status card replaces the attack (thwart), so the ally has not attacked (thwarted) and takes no
+  // consequential damage (RRG 1.8 "Confuse, Confused", p. 13; "Ally", p. 7).
+  const replaced = statusActive(state, characterInstanceId, power === "attack" ? "stunned" : "confused", deps);
   return {
     stat,
     value: dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]),
-    consequential:
-      consequentialAmount(createCtx(state, deps), characterInstanceId, power, atk ? "attack" : "thwart") ?? 0,
+    consequential: replaced
+      ? 0
+      : (consequentialAmount(createCtx(state, deps), characterInstanceId, power, atk ? "attack" : "thwart") ?? 0),
   };
 }
 

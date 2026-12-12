@@ -704,11 +704,18 @@ describe("basicPowerBy: a character who may divide the basic power may divide it
 /** A scheme that may be thwarted with either stat is two options on one card, so a client asks what each comes to. */
 describe("basicPowerTargetStats: what each option of the target choice does", () => {
   /** Cell Phone stopped on "choose a scheme" for player 2's Brawler. */
-  function atTheSchemes() {
+  function atTheSchemes(statuses: Partial<GameState["instances"][string]["statuses"]> = {}) {
     const s = setup();
     const brawler = playerCardIntoPlay(s.state, BRAWLER.id, P2);
     const house = encounterCardInVillainArea(brawler.state, RED_HOUSE.id, 6);
-    let state: GameState = house.state;
+    const held = mustInstance(house.state, brawler.id);
+    let state: GameState = {
+      ...house.state,
+      instances: {
+        ...house.state.instances,
+        [brawler.id]: { ...held, statuses: { ...held.statuses, ...statuses } },
+      },
+    };
     const step = (command: Command): void => {
       const result = applyCommand(state, command, deps);
       if (!result.ok) throw new Error(result.error.message);
@@ -733,6 +740,15 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
       [t.house]: { stat: "thw", value: 2, consequential: 1 },
       [`${t.house}#atk`]: { stat: "atk", value: 3, consequential: 2 },
     });
+  });
+
+  it.each(["", "#atk"])("a confused ally's option '%s' reads no consequential damage, and it takes none", (suffix) => {
+    const t = atTheSchemes({ confused: 1 });
+    const read = basicPowerTargetStats(t.choice(), deps).get(`${t.house}${suffix}`)!;
+    expect(read.consequential).toBe(0);
+    t.answer(`${t.house}${suffix}`);
+    expect(mustInstance(t.choice(), t.house).threat).toBe(6);
+    expect(mustInstance(t.choice(), t.brawler).damage).toBe(0);
   });
 
   it.each(["", "#atk"])("the option '%s' then does what it read", (suffix) => {

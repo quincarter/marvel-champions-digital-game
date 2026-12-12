@@ -248,6 +248,7 @@ export function logLine(
 
 /** Marks the viewer's "You" while `describe` words a line, so it is never taken for a "You" in a card's name. */
 const SEAT_MARK = "\u{E000}";
+const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z,;] )${SEAT_MARK}You`, "gu");
 
 /**
  * "Wrecker schemes against You." becomes "...against you.": the viewer's seat is named "You", which stays capital
@@ -256,7 +257,7 @@ const SEAT_MARK = "\u{E000}";
  * (`log-card-mentions.ts`).
  */
 function settleSeatYou(text: string): string {
-  return text.replaceAll(new RegExp(`(?<=[a-z,;] )${SEAT_MARK}You`, "gu"), "you").replaceAll(SEAT_MARK, "");
+  return text.replaceAll(MID_SENTENCE_SEAT_YOU, "you").replaceAll(SEAT_MARK, "");
 }
 
 /** A beat's text with its status tags written as words, for a surface that draws no chips (the rail, the recap). */
