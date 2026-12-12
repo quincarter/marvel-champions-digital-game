@@ -3393,6 +3393,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importUnfinished.start": "Empezar de todos modos",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.importNoLocks":
+    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Actualiza el navegador o importa en otro. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
   "saveData.restoringHere": "Restaurando tus datos guardados…",

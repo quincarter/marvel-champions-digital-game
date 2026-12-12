@@ -3334,6 +3334,8 @@ export const en = {
   "saveData.importUnfinished.start": "Start anyway",
   "saveData.importOtherTabs":
     "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.importNoLocks":
+    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Update the browser, or import in another one. Nothing was replaced",
   "saveData.restoringElsewhere":
     "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
   "saveData.restoringHere": "Restoring your save data…",
