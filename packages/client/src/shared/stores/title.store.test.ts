@@ -10,7 +10,9 @@ const store = vi.hoisted(() => ({
 
 vi.mock("../../session.js", () => ({ appSession: () => ({ store }) }));
 vi.mock("../../platform/platform.js", () => ({ detectPlatform: () => platform.kind }));
-vi.mock("../../platform/live-servers.js", () => ({ fetchListedRooms: async () => [{}, {}] }));
+vi.mock("../../platform/live-servers.js", () => ({
+  fetchListedRooms: (onRooms: (rooms: unknown[]) => void) => void Promise.resolve().then(() => onRooms([{}, {}])),
+}));
 vi.mock("../../platform/old-save-notice.js", () => ({ oldSaveNoticeWanted: () => true }));
 vi.mock("../../platform/self-update.js", () => ({
   lastUpdateFailed: async () => false,

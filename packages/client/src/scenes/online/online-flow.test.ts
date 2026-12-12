@@ -43,10 +43,12 @@ vi.mock("../../platform/recent-rooms.js", () => ({
   rememberRoom: vi.fn(),
   forgetRoom: vi.fn(),
   roomIsOver: (problem: string | null) => problem === "gone",
-  recentRoomServer: () => mix.recent,
 }));
 vi.mock("../../platform/game-address.js", () => ({ clearGameAddress: vi.fn(), suppressGameAddress: vi.fn() }));
-vi.mock("../../platform/room-address.js", () => ({ clearRoomAddress: vi.fn() }));
+vi.mock("../../platform/room-address.js", () => ({
+  clearRoomAddress: vi.fn(),
+  roomAddressServer: () => mix.kept,
+}));
 vi.mock("../../platform/seat-play.js", () => ({ leaveSeatGame: vi.fn() }));
 vi.mock("../../guide/guide-store.js", () => ({ setGuideRunLevelOverride: vi.fn() }));
 vi.mock("../../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://sync.example" }));
@@ -55,9 +57,10 @@ vi.mock("../../platform/room-server.js", () => ({
   roomServiceUrl: () => server.saved || "https://sync.example",
   roomServerSetting: () => server.saved,
 }));
-const mix = vi.hoisted(() => ({ set: vi.fn(), recent: undefined as "official" | "custom" | undefined }));
+const mix = vi.hoisted(() => ({ set: vi.fn(), kept: undefined as string | undefined }));
 vi.mock("../../platform/live-servers.js", () => ({
   liveServerUrl: (of: string) => (of === "official" ? "https://sync.example" : server.saved),
+  knownServerUrl: (url: string | undefined) => url,
   setMixLiveServers: mix.set,
 }));
 vi.mock("../../session.js", () => ({ appSession: () => session }));
@@ -116,12 +119,21 @@ describe("OnlineFlow with both servers' rooms listed (#1456)", () => {
     expect(forgetRoom).toHaveBeenLastCalledWith("ABC234", expect.any(Number), "https://sync.example");
   });
 
-  it("goes back after a reload to the server the room was on, or the one in use when it is not remembered", () => {
+  it("offers no other server for a row's room that is gone: the row said where it was", () => {
     server.saved = MINE;
-    mix.recent = "official";
+    const { flow, store } = setup();
+    flow.heard({ type: "live", target: "ABC234", server: "official" });
+    room.listener!({ connection: "ended", problem: "not-found", role: "guest" });
+    expect(store.message).not.toBeNull();
+    expect(store.elsewhere).toBeNull();
+  });
+
+  it("goes back after a reload to the server the room was on, or the one in use when the tab does not know", () => {
+    server.saved = MINE;
+    mix.kept = "https://sync.example";
     setup().flow.begin({ rejoin: "ABC234" });
     expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, "https://sync.example");
-    mix.recent = undefined;
+    mix.kept = undefined;
     setup().flow.begin({ rejoin: "ABC234" });
     expect(rejoinRoom).toHaveBeenLastCalledWith("ABC234", undefined, undefined);
   });

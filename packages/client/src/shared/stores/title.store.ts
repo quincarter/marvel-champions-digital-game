@@ -255,7 +255,7 @@ export class TitleStore {
   askLive(): void {
     if (this.#liveAsked) return;
     this.#liveAsked = true;
-    void fetchListedRooms().then((rooms) => {
+    fetchListedRooms((rooms) => {
       if (rooms.length === 0 || !this.#live()) return;
       this.liveCount = rooms.length;
     });

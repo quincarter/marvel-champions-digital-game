@@ -5,7 +5,6 @@ import {
   forgetRoom,
   recentRoomsFrom,
   recentRooms,
-  recentRoomServer,
   recentRoomsOfBoth,
   rememberRoom,
   roomIsOver,
@@ -128,7 +127,7 @@ describe("recent rooms belong to their room server (#1395)", () => {
 });
 
 describe("rooms of both servers (#1456)", () => {
-  it("lists the official server's and the one in use, not a third, and finds where a code was", () => {
+  it("lists the official server's and the one in use, not a third", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("localStorage", {
       getItem: (k: string) => store.get(k) ?? null,
@@ -143,9 +142,6 @@ describe("rooms of both servers (#1456)", () => {
         { code: "MINE12", role: "guest", at: 11, server: "custom" },
         { code: "THEIRS", role: "guest", at: 10, server: "official" },
       ]);
-      expect(recentRoomServer("THEIRS", 13)).toBe("official");
-      expect(recentRoomServer("MINE12", 13)).toBe("custom");
-      expect(recentRoomServer("OTHER2", 13)).toBeUndefined();
     } finally {
       server.current = "https://official.example";
       vi.unstubAllGlobals();

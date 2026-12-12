@@ -6,9 +6,9 @@
  * connection, until Host or Join is pressed.
  */
 import { t } from "../../i18n/translate.js";
-import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
-import { forgetRoom, recentRoomServer, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
-import { clearRoomAddress } from "../../platform/room-address.js";
+import { knownServerUrl, liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
+import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
+import { clearRoomAddress, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
@@ -48,6 +48,8 @@ export class OnlineFlow {
   #off: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
+  /** The room being joined came from a Live now row that names its server: no other server has it. */
+  #fromRow = false;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -289,8 +291,8 @@ export class OnlineFlow {
     this.#withName(() => {
       store.joining = code;
       // A room joined from the other server's rows is not on the one in use: back to where it was.
-      const known = recentRoomServer(code);
-      store.joiningServer = known && liveServerUrl(known);
+      store.joiningServer = knownServerUrl(roomAddressServer(code));
+      this.#fromRow = false;
       store.busy = "join";
       this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
@@ -331,6 +333,7 @@ export class OnlineFlow {
     this.#withName(() => {
       store.joining = target;
       store.joiningServer = on;
+      this.#fromRow = on !== undefined;
       store.busy = "join";
       this.#say(null);
       void joinRoom(target, undefined, on);
@@ -364,8 +367,9 @@ export class OnlineFlow {
           forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
         this.#say(
           wordsText(problemWords(state.problem ?? "unavailable")),
-          // A self-hosted server that is down may not be where this room is either.
-          state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== "")
+          // A self-hosted server that is down may not be where this room is either. A row said where its room is.
+          !this.#fromRow &&
+            (state.problem === "not-found" || (state.problem === "unavailable" && roomServerSetting() !== ""))
             ? store.joining
             : null,
         );

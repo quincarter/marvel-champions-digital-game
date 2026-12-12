@@ -34,6 +34,7 @@ vi.mock("./live-rooms-socket.js", () => ({
 import {
   canMixLiveServers,
   fetchListedRooms,
+  knownServerUrl,
   liveServerUrl,
   mixesLiveServers,
   setMixLiveServers,
@@ -78,6 +79,16 @@ describe("which servers Live now lists (#1456)", () => {
     expect(
       ["official", "custom", undefined].map((of) => liveServerUrl(of as "official" | "custom" | undefined)),
     ).toEqual([OFFICIAL, MINE, MINE]);
+  });
+
+  it("takes a kept address only when it is one of the two", () => {
+    mocks.session.settings = { roomServer: MINE, liveBothServers: false };
+    expect([OFFICIAL, MINE, "https://elsewhere.example", undefined].map(knownServerUrl)).toEqual([
+      OFFICIAL,
+      MINE,
+      undefined,
+      undefined,
+    ]);
   });
 
   it("watches one server without naming it when they are not mixed", () => {
@@ -128,8 +139,13 @@ describe("which servers Live now lists (#1456)", () => {
 
   it("counts both servers' rooms for the title screen", async () => {
     mocks.fetched = { [OFFICIAL]: [entry("OFF111", 10)], [MINE]: [entry("MINE22", 20)] };
-    expect((await fetchListedRooms()).map((r) => r.code)).toEqual(["OFF111"]);
+    const counts = vi.fn();
+    fetchListedRooms((rooms) => counts(rooms.length));
+    await vi.waitFor(() => expect(counts.mock.calls).toEqual([[1]]));
+    counts.mockClear();
     mocks.session.settings = { roomServer: MINE, liveBothServers: true };
-    expect((await fetchListedRooms()).map((r) => r.code)).toEqual(["MINE22", "OFF111"]);
+    fetchListedRooms((rooms) => counts(rooms.length));
+    // Each answer counts as it comes: a slow server holds nothing up.
+    await vi.waitFor(() => expect(counts.mock.calls).toEqual([[1], [2]]));
   });
 });
