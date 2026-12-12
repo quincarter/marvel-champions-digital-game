@@ -53,6 +53,7 @@ export class McPackWebLinks extends ModStoreElement implements McPackWebLinksPro
             html`<mc-button
               kind="quiet"
               wrap
+              grow
               data-stop=${link.key}
               data-key=${link.key}
               accessible-label=${`${link.label}, ${link.host}`}

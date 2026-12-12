@@ -307,7 +307,9 @@ export function modStoreFocusOrder(
   if (view === "settings") return keys.filter((key) => key === "settings-close" || key.startsWith("mod:"));
   if (view === "notice") return ["close", "report"].filter((key) => keys.includes(key));
   if (view === "browse") return keys;
-  const rank = (key: string): number => (key === "back" || key === "about" ? 0 : key.startsWith("action:") ? 1 : 2);
+  // The settings gear sits in the buttons' row, so it ranks with them.
+  const rank = (key: string): number =>
+    key === "back" || key === "about" ? 0 : key.startsWith("action:") || key === "gear" ? 1 : 2;
   return keys
     .map((key, index) => ({ key, index }))
     .sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index)

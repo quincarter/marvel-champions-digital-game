@@ -3,7 +3,7 @@ import { SCENES } from "../keys.js";
 import { ModStoreFlow } from "./flow.js";
 import { buildModStorePage } from "./page-model.js";
 import { settingsSheetOf } from "./settings-sheet.js";
-import type { ModStoreHooks } from "./store-controller.js";
+import { ModStoreController, type ModStoreHooks } from "./store-controller.js";
 
 // The page model, the pictures, the reference sheet's face and the saved flag draw and read through the UI kit and the
 // browser; nothing here draws.
@@ -13,6 +13,9 @@ vi.mock("./detail.js", () => ({
   hoverKeyOf: (cardId: string, face: unknown) => `${cardId}:${(face as { kind?: string } | undefined)?.kind ?? ""}`,
 }));
 vi.mock("../../art/art-source.js", () => ({ defaultFaceFor: () => ({ kind: "front" }) }));
+// The real controller (one test) reaches IndexedDB, the packs in the game and the unlocks through these.
+vi.mock("../../packs/active-packs.js", () => ({ sharedPackStore: () => ({}) }));
+vi.mock("../../progression/progression.js", () => ({ refreshUnlocks: vi.fn() }));
 vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map([["pool-card", {}]]) }));
 vi.mock("../../ui/generated-card-face.js", () => ({
   faceModelOf: (record: { name: string }) => ({ name: record.name, typeLine: "Hero", stats: [], rulesText: "Rules." }),
@@ -47,7 +50,7 @@ vi.mock("../extras/mod-setting.js", () => ({ applyModSetting: saved.apply }));
 const report = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../report-button.js", () => ({ openReportIssue: report.open }));
 
-function setup(data: Record<string, string> = {}, padded = false) {
+function setup(data: Record<string, string> = {}, padded = false, realCtl?: ModStoreController) {
   let hooks: ModStoreHooks | null = null;
   const detach = vi.fn();
   const ctl = {
@@ -73,7 +76,7 @@ function setup(data: Record<string, string> = {}, padded = false) {
     selectNone: vi.fn(),
     showFailedInstalls: vi.fn(),
     refuseLink: vi.fn(),
-    pageVisit: 1,
+    pressLink: vi.fn(() => 1),
   };
   const st = {
     ctl,
@@ -82,7 +85,7 @@ function setup(data: Record<string, string> = {}, padded = false) {
     leaving: false,
     settings: null as string | null,
   };
-  const store = { st, changed: vi.fn() };
+  const store = { st: realCtl ? { ...st, ctl: realCtl } : st, changed: vi.fn() };
   const leave = vi.fn();
   const launch = vi.fn();
   let active = false;
@@ -381,10 +384,33 @@ describe("ModStoreFlow", () => {
     links.checked.mockResolvedValueOnce(false);
     const s = setup();
     s.flow.heard({ type: "open-url", url: "https://example.org/x" });
-    s.ctl.pageVisit = 2; // the player moved on before the refusal: the page the press was on is what is passed
+    s.ctl.pressLink.mockReturnValue(2); // a later press: the refusal still names the press it answers
     await Promise.resolve();
     await Promise.resolve();
     expect(s.ctl.refuseLink).toHaveBeenCalledExactlyOnceWith("https://example.org/x", 1);
+  });
+
+  it("a newer link press takes the place of what an earlier one said, even when its refusal comes late", async () => {
+    const ctl = new ModStoreController();
+    ctl.openPack("p1");
+    const s = setup({}, false, ctl);
+    const open = (url: string): void => s.flow.heard({ type: "open-url", url });
+
+    links.checked.mockResolvedValueOnce(false);
+    open("https://example.org/refused");
+    await flush();
+    expect(ctl.refusedLink).toBe("https://example.org/refused");
+    open("https://example.org/opens");
+    await flush();
+    expect(ctl.refusedLink).toBeNull();
+
+    let answer!: (opened: boolean) => void;
+    links.checked.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    open("https://example.org/slow");
+    open("https://example.org/opens");
+    answer(false);
+    await flush();
+    expect(ctl.refusedLink).toBeNull();
   });
 
   it("the gear opens that pack's settings sheet and puts the focus in it once drawn; a pack with none opens nothing", async () => {

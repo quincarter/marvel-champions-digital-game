@@ -290,6 +290,21 @@ describe("modStoreFocusOrder", () => {
     ]);
   });
 
+  it("puts the settings gear with the buttons it sits beside, before the links and cards", () => {
+    const page = ["back", "about", "link:a", "link:b", "web:site", "card:x", "card:y", "action:remove", "gear"];
+    expect(modStoreFocusOrder(page, "pack")).toEqual([
+      "back",
+      "about",
+      "action:remove",
+      "gear",
+      "link:a",
+      "link:b",
+      "web:site",
+      "card:x",
+      "card:y",
+    ]);
+  });
+
   it("offers the settings sheet's Close, then its mod rows, and nothing else", () => {
     expect(modStoreFocusOrder([...keys, "mod:a", "settings-close", "mod:b"], "settings")).toEqual([
       "mod:a",

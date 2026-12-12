@@ -22,7 +22,6 @@ export class McPackGallery extends ModStoreElement implements McPackGalleryProps
 
   static override properties: PropertyDeclarations = {
     size: { type: String, reflect: true },
-    flow: { type: Boolean, reflect: true },
     heading: { type: String },
     listId: { type: String, attribute: "list-id" },
     sections: { attribute: false },
@@ -30,8 +29,6 @@ export class McPackGallery extends ModStoreElement implements McPackGalleryProps
   };
 
   declare size: ModStoreSize;
-  /** Runs at its natural height, not scrolling on its own (the page around it scrolls). */
-  declare flow: boolean;
   declare heading: string;
   declare listId: string;
   declare sections: readonly GallerySectionModel[];
@@ -40,7 +37,6 @@ export class McPackGallery extends ModStoreElement implements McPackGalleryProps
   constructor() {
     super();
     this.size = "wide";
-    this.flow = false;
     this.heading = "";
     this.listId = "";
     this.sections = [];

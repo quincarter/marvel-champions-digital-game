@@ -2,7 +2,8 @@ import { css } from "lit";
 
 /**
  * A flex column: the head (pictures, then the title block, with the text under the title on a wide screen), then the text
- * (a phone, or a pack with no pictures) and the gallery sharing what is left 34:66, then the status line and the buttons.
+ * (a phone, or a pack with no pictures) and the gallery, all at their natural height in the one scroller, then the status
+ * line and the buttons.
  * The gutters are the screen's: 24px, 16 on a phone. The pictures are as tall as 45% of what is left of the page, 200px at
  * most; the host is a size container so that share is a unit (cqh), not arithmetic.
  */
@@ -58,39 +59,10 @@ export const McPackDetailStyles = css`
   mc-pack-title {
     flex: none;
   }
-  /* Beside the pictures: what is left of their height under the title block, at least 40px. */
-  .side mc-pack-text {
-    flex: 1;
-    min-height: 40px;
-    contain: size;
-  }
-  /* Under the head (a phone, or a pack with no pictures): the text and the gallery share the rest 34:66. */
-  .scroll > mc-pack-text {
-    flex: 1 1 0;
-    min-height: 84px;
-    contain: size;
-  }
-  :host([gallery]) .scroll > mc-pack-text {
-    flex: 34 1 0;
-  }
-  mc-pack-gallery {
-    flex: 66 1 0;
-    min-height: 142px;
-  }
-  :host([size="wide"]:not([square])) mc-pack-gallery {
-    flex: 1 1 0;
-  }
-  /* The page overflows: the description and the gallery take their natural height, and the page is the one scroller. */
-  :host([flow]) .scroll > mc-pack-text,
-  :host([flow]) .side mc-pack-text {
-    flex: none;
-    min-height: 0;
-    contain: none;
-  }
-  :host([flow]) .scroll > mc-pack-gallery {
-    flex: none;
-    min-height: 0;
-  }
+  /* The text and the gallery take their natural height: the page is the one scroller, so a swipe never lands in a nested list. */
+  .scroll > mc-pack-text,
+  .side mc-pack-text,
+  mc-pack-gallery,
   mc-pack-links,
   mc-pack-web-links,
   mc-pack-status,

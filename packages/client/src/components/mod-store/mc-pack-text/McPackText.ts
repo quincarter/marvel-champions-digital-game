@@ -20,21 +20,17 @@ export class McPackText extends ModStoreElement implements McPackTextProps {
   static override properties: PropertyDeclarations = {
     body: { type: String },
     listId: { type: String, attribute: "list-id" },
-    flow: { type: Boolean, reflect: true },
     scrollMemory: { attribute: false },
   };
 
   declare body: string;
   declare listId: string;
-  /** Runs at its natural height, not scrolling on its own (the page around it scrolls). */
-  declare flow: boolean;
   declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
     this.body = "";
     this.listId = "";
-    this.flow = false;
     this.scrollMemory = new ScrollMemory();
     new ScrollRegionController(this, {
       scroller: () => this.scroller,

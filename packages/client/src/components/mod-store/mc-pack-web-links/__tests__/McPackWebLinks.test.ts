@@ -56,7 +56,10 @@ describe("mc-pack-web-links", () => {
     const huge = webLinkLabel({ label: "x".repeat(200), host: "discord.com" });
     expect(huge.endsWith("… (discord.com) ↗")).toBe(true);
     const el = await mount<McPackWebLinks>("mc-pack-web-links", { links });
-    expect(el.shadowRoot!.querySelector("mc-button")!.hasAttribute("wrap")).toBe(true);
+    const button = el.shadowRoot!.querySelector("mc-button")!;
+    expect(button.hasAttribute("wrap")).toBe(true);
+    // The button grows with its lines: a long label is never shrunk to fit a height.
+    expect(button.hasAttribute("grow")).toBe(true);
     el.remove();
   });
 
