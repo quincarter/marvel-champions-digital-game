@@ -1,0 +1,3 @@
+kind: Fixed
+body: Stay Awhile (Collector) only puts a card into The Collection when your own identity takes damage from its attack, not when an ally does (#1424)
+time: 2026-12-11T14:57:12.601977-05:00

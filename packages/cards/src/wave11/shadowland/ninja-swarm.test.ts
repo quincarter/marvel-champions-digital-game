@@ -267,7 +267,7 @@ describe("Dancing Shadows 65035", () => {
     expect(threatOn(removed, alone.id)).toBeLessThan(3);
   });
 
-  it("boost: reveal this card (after the activation it is in play as a side scheme)", () => {
+  it("boost: reveal this card (it is in play as a side scheme once the attack is over)", () => {
     const start = heroGame();
     const run = driveEventsPicking(DEPS, stackEncounterDeck(start, SHADOWS, ADVANCE), firstLegal, endTurn(P1));
     expect(cardsInPlay(run.state)).toContain(idsOf(run.state, SHADOWS)[0]!);

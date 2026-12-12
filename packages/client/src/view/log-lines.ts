@@ -2239,11 +2239,20 @@ const OPEN_ZONES: ReadonlySet<string> = new Set([
 const ENTERS_PLAY: ReadonlySet<string> = new Set(["playArea", "villainArea"]);
 const HIDDEN_SOURCES: ReadonlySet<string> = new Set(["deck", "encounterDeck", "discard"]);
 
-/** Whether a defeat or leave-play event for `id` sits within the 3 events before index `at`. */
+/**
+ * Whether `id` was defeated or left play faceup earlier in this command, with nothing else moving it in between: the
+ * defeat's own When Defeated can take a dozen bookkeeping events (frames, triggers, `abilityResolved`) before the move
+ * it causes (Dreadpool, 44038: defeated, then dealt facedown to the player). A defeat that took it out of play
+ * facedown (`facedownAs`, an Ultron Drone) is not one: that card stays hidden.
+ */
 function leftPlayJustBefore(burst: Burst, at: number, id: InstanceId): boolean {
-  for (let i = at - 1; i >= Math.max(0, at - 3); i--) {
+  for (let i = at - 1; i >= 0; i--) {
     const e = burst.events[i]!;
-    if ((e.type === "characterDefeated" || e.type === "cardDiscardedFromPlay") && e.instanceId === id) return true;
+    if ((e.type === "characterDefeated" || e.type === "cardDiscardedFromPlay") && e.instanceId === id) {
+      return e.facedownAs === undefined || e.facedownAs === null;
+    }
+    // Another move or turn of the card in between: whatever it was before is that event's to say.
+    if ((e.type === "cardMoved" || e.type === "cardTurnedFacedown") && e.instanceId === id) return false;
   }
   return false;
 }

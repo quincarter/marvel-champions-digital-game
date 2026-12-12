@@ -1,6 +1,7 @@
 import type { TargetQuery } from "@mc/engine";
 import {
   andThen,
+  atEndOfActivation,
   bindTargets,
   boost,
   cards,
@@ -59,8 +60,8 @@ import {
   theVillain,
   topOfDeck,
   valueAtLeast,
+  varFor,
   valueAtMost,
-  varAtLeast,
   when,
   whenRevealed,
   whenRevealedAlterEgo,
@@ -210,7 +211,7 @@ export const MUSEUM = defineAbilities({
     andThen(placeThreat(eventAmount, theMainScheme)),
   ),
   // Biogram Image — [star] Boost: After this activation ends, reveal this card.
-  "16074.boost": boost(revealCard(self, firstPlayer)),
+  "16074.boost": boost(atEndOfActivation(revealCard(self))),
 
   // Inconspicuous Box — When Revealed: Put the lowest cost card you control faceup into The Collection. If you
   // cannot, this card gains surge. A permanent card is neither moved nor counted (RRG 1.8 "Permanent", p. 32).
@@ -277,7 +278,13 @@ export const MUSEUM = defineAbilities({
   // that attack, put the top card of your deck faceup into The Collection.
   "16078.when-revealed-hero": whenRevealedHero(
     enemyAttack(theVillain, { against: you, atkBonus: 1, bind: "attack" }),
-    ifThen(varAtLeast("attack.damaged", 1), moveCards(topOfDeck(1, you), { scenarioArea: COLLECTION })),
+    // "you take damage" = your identity's hit point dial (RRG 1.8 "You, Your", p. 49); an ally's damage does not count.
+    // Read per character, not off `attack.damaged` (the attacked character only): overkill spilling from a defending ally
+    // onto your identity is damage from the attack (RRG 1.8 "Overkill", p. 31).
+    ifThen(
+      valueAtLeast(varFor("attack.damageTaken", yourIdentity), 1),
+      moveCards(topOfDeck(1, you), { scenarioArea: COLLECTION }),
+    ),
   ),
 
   // Caught Off Guard (16079) is a verbatim reprint of Core's own 01188 ("When Revealed: Discard an upgrade or

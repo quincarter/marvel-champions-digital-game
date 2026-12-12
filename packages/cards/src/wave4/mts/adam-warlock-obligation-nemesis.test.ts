@@ -115,13 +115,6 @@ describe("Universal Church of Truth (21068)", () => {
       { kind: "giveStatus", target: { kind: "identityOf", player: { kind: "eventPlayer" } }, status: "stunned" },
     ]);
   });
-
-  it("21068.boost: reveals this card", () => {
-    valid("21068.boost");
-    expect(ADAM_WARLOCK_OBLIGATION_NEMESIS["21068.boost"]!.effects).toEqual([
-      { kind: "revealCard", cards: { kind: "self" }, player: { kind: "firstPlayer" } },
-    ]);
-  });
 });
 
 describe("Zealot of Truth (21069)", () => {

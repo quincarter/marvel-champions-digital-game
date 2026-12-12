@@ -10,6 +10,7 @@ import {
   stackEncounterDeck,
   toHero,
   P1,
+  P2,
 } from "../../testing/harness.js";
 import { driveEvents } from "../../testing/staging.js";
 import { expectResolved, traceAbilities } from "../../testing/trace.js";
@@ -259,6 +260,29 @@ describe("Absorbing Man scenario", () => {
   it("Ball and Chain: a Hero Action and a Boost ability are both scripted", () => {
     expect(WAVE2_DEPS.abilities["04084.ball-and-chain-action"]).toBeDefined();
     expect(WAVE2_DEPS.abilities["04084.boost"]).toBeDefined();
+  });
+
+  it("Ball and Chain / Super Absorbing Power: [star] Boost 'Reveal this card' is revealed by the defending player, not the first player (04084, 04092; RRG 1.8 p. 16, FFG ruling 2026-01-26 Ruling 4)", () => {
+    for (const code of ["04084", "04092"]) {
+      const start = startWave2Game(
+        wave2Scenario("absorbing-man", {
+          players: [{ starterDeckId: "hawkeye-leadership" }, { starterDeckId: "spider-woman-aggression-justice" }],
+          seed: 2026,
+        }),
+      );
+      const heroes = {
+        ...start,
+        players: start.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
+      };
+      // The villain attacks P1 first (boost: the filler), then P2 (boost: the card under test).
+      const staged = stackEncounterDeck(heroes, ADVANCE, code);
+      const { events } = driveEvents(WAVE2_DEPS, staged, endTurn(P1), endTurn(P2));
+      const card = instancesOf(staged, code)[0]!;
+      const revealedBy = events.flatMap((e) =>
+        e.type === "encounterCardRevealed" && e.instanceId === card ? [e.playerId] : [],
+      );
+      expect(revealedBy, code).toEqual([P2]);
+    }
   });
 
   it("Super Absorbing Power: grants Absorbing Man all four traits at once", () => {
