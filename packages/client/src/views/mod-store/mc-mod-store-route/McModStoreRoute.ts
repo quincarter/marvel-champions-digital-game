@@ -230,7 +230,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
   }
 
   #scrollList(pixels: number): void {
-    this.#page()?.scrollList(this.#focus.focused ?? null, pixels);
+    this.#page()?.scrollList(pixels);
   }
 
   protected override render(): TemplateResult | typeof nothing {

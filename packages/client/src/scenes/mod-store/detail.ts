@@ -208,7 +208,7 @@ export function buildDetail(ctl: ModStoreController, tile: ModStoreTile, picture
     }),
     webLinks: packWebLinksOf(webLinks, ctl.refusedLink),
     body: packBodyOf(loadStatus, page.body),
-    status: packStatusOf({ running, removeError: ctl.error, requirement: page.requirement }),
+    status: packStatusOf({ running, removeError: ctl.removeErrorFor(tile.id), requirement: page.requirement }),
     actions: actionsOf({ tile, busy, confirmingRemove: ctl.confirmingRemove }),
     gear: installed ? gearOf(tile.id) : null,
     gallery:

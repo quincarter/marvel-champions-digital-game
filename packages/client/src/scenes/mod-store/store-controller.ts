@@ -144,7 +144,8 @@ export class ModStoreController {
   installed = new Map<string, InstalledPack>();
   install: InstallState | null = null;
   confirmingRemove = false;
-  error: string | null = null;
+  /** The last removal's failure, kept with its pack as `install` is (`removeErrorFor`): the player may be on another page by then. */
+  #removeFailure: { readonly id: string; readonly text: string } | null = null;
   /** A removal is running: the buttons stay disabled until it ends. */
   removing = false;
   /** Update all (issue #957): the run going now, and how the last one ended. A run carries on across visits. */
@@ -197,6 +198,7 @@ export class ModStoreController {
     this.trail = [];
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
+    this.#removeFailure = null;
     // How the last Update all ended is news for the visit it ran in; a run still going carries on.
     if (!this.updateRun) this.updateResult = null;
     if (!this.installRun) this.installResult = null;
@@ -359,8 +361,9 @@ export class ModStoreController {
   }
 
   /**
-   * Another page shows (null: the list), and nothing that was said or asked on the last one stays. `place` is the earlier
-   * opening's (`pagePlace`) when the player goes back to it; a page opened anew gets its own.
+   * Another page shows (null: the list), and nothing that was said or asked on the last one stays; why a pack could not be
+   * installed or removed is the pack's, and shows on its page again. `place` is the earlier opening's (`pagePlace`) when the
+   * player goes back to it; a page opened anew gets its own.
    */
   #showPage(id: string | null, place?: string): void {
     this.packId = id;
@@ -368,7 +371,6 @@ export class ModStoreController {
     this.pageVisit += 1;
     this.pagePlace = place ?? `page:${id}:${this.pageVisit}`;
     this.confirmingRemove = false;
-    this.error = null;
   }
 
   /**
@@ -513,6 +515,7 @@ export class ModStoreController {
     if (plan.items.length === 0) return false;
     // A new run starts clean: an earlier run's failure on this pack does not outlive it.
     if (this.install?.id === rootId) this.install = null;
+    this.#removeFailure = null;
     const fail = (error: string): false => {
       this.install = { id: rootId, progress: null, error };
       this.#hooks.drawSoon();
@@ -710,15 +713,15 @@ export class ModStoreController {
     if (this.busy()) return;
     this.confirmingRemove = false;
     this.removing = true;
+    this.#removeFailure = null;
     this.#hooks.draw();
     try {
       await this.store.remove(tile.id);
-      this.error = null;
       await this.#refreshInstalled();
       // A pack the store no longer lists has nothing left to show once it is gone.
       if (!this.index?.packs.some((entry) => entry.id === tile.id)) this.#forgetPage(tile.id);
     } catch (error) {
-      this.error = errorTextOf(error);
+      this.#removeFailure = { id: tile.id, text: errorTextOf(error) };
     }
     this.removing = false;
     this.#hooks.drawSoon();
@@ -901,6 +904,11 @@ export class ModStoreController {
       failureOf(this.updateResult, this.#stillFailing(this.updateResult), id) ??
       failureOf(this.installResult, this.#stillFailingInstalls(), id);
     return error ? { id, progress: null, error } : null;
+  }
+
+  /** Why a pack could not be removed, for its own page, until the next install or removal. */
+  removeErrorFor(id: string): string | null {
+    return this.#removeFailure?.id === id ? this.#removeFailure.text : null;
   }
 
   /**

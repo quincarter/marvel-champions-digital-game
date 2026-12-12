@@ -322,3 +322,44 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
     expect(ctl.packId).toBeNull();
   });
 });
+
+describe("ModStoreController: a removal that fails", () => {
+  const confirm = { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true } as const;
+  const failing = async (ctl: ModStoreController, meanwhile: () => void): Promise<void> => {
+    let fail!: (cause: Error) => void;
+    mocks.remove.mockReturnValueOnce(new Promise<void>((_resolve, reject) => (fail = reject)));
+    ctl.act({ id: "a" } as never, confirm);
+    meanwhile();
+    fail(new Error("the disk said no"));
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+  };
+  const opened = (): ModStoreController => {
+    const ctl = new ModStoreController();
+    ctl.index = { schema: 2, generated: "now", packs: [] };
+    ctl.openPack("a");
+    return ctl;
+  };
+
+  it("says so on the pack's own page, also after a linked pack was opened meanwhile, and not on that one (PR #1446 review)", async () => {
+    const ctl = opened();
+    await failing(ctl, () => ctl.openPack("b"));
+    expect(ctl.packId).toBe("b");
+    expect(ctl.removeErrorFor("b")).toBeNull();
+    ctl.back();
+    expect(ctl.packId).toBe("a");
+    expect(ctl.removeErrorFor("a")).not.toBeNull();
+  });
+
+  it("is over once it is tried again, and by the next visit", async () => {
+    const ctl = opened();
+    await failing(ctl, () => undefined);
+    ctl.act({ id: "a" } as never, confirm);
+    expect(ctl.removeErrorFor("a")).toBeNull();
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+
+    await failing(ctl, () => undefined);
+    expect(ctl.removeErrorFor("a")).not.toBeNull();
+    ctl.begin({ packId: "a" });
+    expect(ctl.removeErrorFor("a")).toBeNull();
+  });
+});

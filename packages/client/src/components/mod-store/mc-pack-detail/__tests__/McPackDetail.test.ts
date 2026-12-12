@@ -69,14 +69,14 @@ describe("mc-pack-detail", () => {
   it("puts the text beside the pictures, under the title, on a wide screen", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack(), size: "wide" });
     expect(el.shadowRoot!.querySelector(".side mc-pack-text")).not.toBeNull();
-    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroller > mc-pack-text")).toBeNull();
     el.remove();
   });
 
   it("puts the text under the header on a phone", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack(), size: "phone" });
     expect(el.shadowRoot!.querySelector(".side mc-pack-text")).toBeNull();
-    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroller > mc-pack-text")).not.toBeNull();
     el.remove();
   });
 
@@ -91,7 +91,7 @@ describe("mc-pack-detail", () => {
     expect(el.hasAttribute("gallery")).toBe(false);
     expect(el.shadowRoot!.querySelector("mc-pack-gallery")).toBeNull();
     // A square pack's text goes under its header on any width.
-    expect(el.shadowRoot!.querySelector(".scroll > mc-pack-text")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".scroller > mc-pack-text")).not.toBeNull();
     el.remove();
   });
 
@@ -104,7 +104,7 @@ describe("mc-pack-detail", () => {
 
   it("opens a pack at its top however it was left before, and only the same opening again (Back) where it was left", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "b", placeId: "page:b:1" }) });
-    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroller")!;
     const show = async (id: string, placeId: string): Promise<void> => {
       el.pack = pack({ id, placeId });
       await settleElements(el);
@@ -123,7 +123,7 @@ describe("mc-pack-detail", () => {
 
   it("keeps a place for each pack's page: a linked pack opens at its top and Back finds the first where it was left", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "first", placeId: "page:first" }) });
-    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroller")!;
     page().scrollTop = 150;
     page().dispatchEvent(new Event("scroll"));
     expect(el.scrollMemory.get("page:first")).toBe(150);
@@ -146,7 +146,7 @@ describe("mc-pack-detail", () => {
     const offsets = new WeakMap<Element, number>();
     const host = (el: Element): HTMLElement | null => ((el.getRootNode() as ShadowRoot).host as HTMLElement) ?? null;
     const isPage = (el: Element): boolean =>
-      el.classList.contains("scroll") && host(el)?.localName === "mc-pack-detail";
+      el.classList.contains("scroller") && host(el)?.localName === "mc-pack-detail";
     const tall = (el: Element): boolean => (host(el) as McPackDetail | null)?.pack?.id === "tall";
     const galleryDrawn = (el: Element): boolean =>
       host(el)
@@ -187,7 +187,7 @@ describe("mc-pack-detail", () => {
       await settleElements(el);
       await new Promise((resolve) => setTimeout(resolve, 0));
     };
-    const page = (el: McPackDetail): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    const page = (el: McPackDetail): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroller")!;
 
     it("puts the place back after opening a short linked pack and coming Back to the tall one", async () => {
       const el = await mount<McPackDetail>("mc-pack-detail", { pack: packWith("tall", "Tall"), size: "phone" });

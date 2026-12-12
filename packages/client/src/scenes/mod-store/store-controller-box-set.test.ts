@@ -67,6 +67,9 @@ vi.mock("../../packs/active-packs.js", () => ({
       }));
   }),
   sharedPackStore: () => ({
+    remove: async () => {
+      throw new Error("the disk said no");
+    },
     list: async () => mocks.installed.map((one) => ({ ...one, manifest: {}, installedAt: "", withdrawn: false })),
   }),
 }));
@@ -154,6 +157,18 @@ describe("ModStoreController: box set installs", () => {
     await press(ctl, "box");
     expect(mocks.order).toEqual(["scen"]);
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
+  });
+
+  it("an install of a pack whose removal failed shows its progress, not the removal's failure", async () => {
+    const ctl = controller();
+    const tile = ctl.tilesOf("all").find((one) => one.id === "hero-a")!;
+    ctl.act(tile, { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true });
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+    expect(ctl.removeErrorFor("hero-a")).not.toBeNull();
+    let during: string | null = "not installed";
+    mocks.afterInstall = () => (during = ctl.removeErrorFor("hero-a"));
+    await press(ctl, "hero-a");
+    expect(during).toBeNull();
   });
 
   it("clears the failure once a retry's check passes", async () => {

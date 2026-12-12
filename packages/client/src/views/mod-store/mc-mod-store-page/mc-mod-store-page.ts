@@ -12,7 +12,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
-import { scrollerHolding } from "../../../dom/scroll-target.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import { ModStoreElement } from "../../../components/mod-store/shared/ModStoreElement.js";
@@ -36,19 +35,6 @@ import type { McPackDetail } from "../../../components/mod-store/mc-pack-detail/
 import type { McModSettingsSheet } from "../../../components/mod-store/mc-mod-settings-sheet/McModSettingsSheet.js";
 import type { McPackGrid } from "../../../components/mod-store/mc-pack-grid/McPackGrid.js";
 import type { McCreatorList } from "../../../components/mod-store/mc-creator-list/McCreatorList.js";
-
-/** The element with `data-key` = `key` anywhere under `root`, through shadow roots. */
-function deepFind(root: ParentNode, key: string): Element | null {
-  const own = [...root.querySelectorAll("[data-key]")].find((one) => one.getAttribute("data-key") === key);
-  if (own) return own;
-  for (const host of root.querySelectorAll("*")) {
-    if (host.shadowRoot) {
-      const found = deepFind(host.shadowRoot, key);
-      if (found) return found;
-    }
-  }
-  return null;
-}
 
 export class McModStorePage extends ModStoreElement {
   static override styles = [ThemeStyles, McModStorePageStyles, ModStoreResponsiveStyles];
@@ -77,8 +63,8 @@ export class McModStorePage extends ModStoreElement {
   }
 
   /**
-   * The native scrollers on screen, the one the pad's stick moves first: a pack's page, the grid, the credits. While
-   * the settings sheet is open only its own, and under a notice none, as nothing under a modal may move.
+   * The native scroller on screen, the one the pad's stick moves: a pack's page, the grid or the credits. While the
+   * settings sheet is open only its own, and under a notice none, as nothing under a modal may move.
    */
   get scrollers(): readonly HTMLElement[] {
     if (this.model?.notice) return [];
@@ -92,27 +78,15 @@ export class McModStorePage extends ModStoreElement {
   }
 
   /**
-   * The scroller the stick and the page keys move: the one that holds the control at focus key `key` (the innermost, as
-   * `dom/scroll-target.ts` says), else the first of `scrollers`.
+   * Scrolls the region on screen by `pixels` (positive down), for the pad's stick and the page keys. Does nothing when there
+   * is none or it cannot move further that way.
    */
-  scrollerFor(key: string | null): HTMLElement | null {
-    const scrollers = this.scrollers;
-    return scrollerHolding(key === null ? null : deepFind(this.renderRoot, key), scrollers);
-  }
-
-  /**
-   * Scrolls by `pixels` (positive down) what the focus route says: the region holding the focused control (`scrollerFor`);
-   * where that region cannot move further that way, any other that can. Does nothing when none can; with the settings sheet
-   * open, nothing outside it moves.
-   */
-  scrollList(key: string | null, pixels: number): void {
-    if (pixels === 0) return;
-    const canMove = (one: HTMLElement): boolean =>
-      pixels > 0 ? one.scrollTop + one.clientHeight < one.scrollHeight - 1 : one.scrollTop > 0;
-    const next = [this.scrollerFor(key), ...this.scrollers].find(
-      (one): one is HTMLElement => one !== null && canMove(one),
-    );
-    if (next) scrollRegionBy(next, { top: pixels });
+  scrollList(pixels: number): void {
+    const [region] = this.scrollers;
+    if (!region) return;
+    const canMove =
+      pixels > 0 ? region.scrollTop + region.clientHeight < region.scrollHeight - 1 : region.scrollTop > 0;
+    if (canMove) scrollRegionBy(region, { top: pixels });
   }
 
   protected override updated(): void {

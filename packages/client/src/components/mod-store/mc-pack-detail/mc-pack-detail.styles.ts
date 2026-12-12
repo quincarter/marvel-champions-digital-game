@@ -32,15 +32,12 @@ export const McPackDetailStyles = css`
     --mc-face-h: 72px;
   }
   /* Everything above the status line: one native scroller, so what does not fit scrolls and the buttons stay in view. */
-  .scroll {
+  .scroller {
     flex: 1 1 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
   .head {
@@ -60,7 +57,7 @@ export const McPackDetailStyles = css`
     flex: none;
   }
   /* The text and the gallery take their natural height: the page is the one scroller, so a swipe never lands in a nested list. */
-  .scroll > mc-pack-text,
+  .scroller > mc-pack-text,
   .side mc-pack-text,
   mc-pack-gallery,
   mc-pack-links,

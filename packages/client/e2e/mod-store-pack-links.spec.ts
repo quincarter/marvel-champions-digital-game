@@ -183,7 +183,7 @@ test("Back walks back through every linked page, then returns to the grid", asyn
   }
 });
 
-/** The page scroller's and the gallery's offsets, read through the shadow roots (the page is `.scroll`, the gallery `.list`). */
+/** The page scroller's and the gallery's offsets, read through the shadow roots (the page is `.scroller`, the gallery `.list`). */
 const offsets = (page: Page): Promise<{ page: number; gallery: number }> =>
   page.evaluate(() => {
     const find = (root: ParentNode, selector: string): Element | null => {
@@ -197,7 +197,7 @@ const offsets = (page: Page): Promise<{ page: number; gallery: number }> =>
     };
     const detail = find(document, "mc-pack-detail")?.shadowRoot;
     const gallery = detail?.querySelector("mc-pack-gallery")?.shadowRoot?.querySelector(".list");
-    return { page: detail?.querySelector(".scroll")?.scrollTop ?? 0, gallery: gallery?.scrollTop ?? 0 };
+    return { page: detail?.querySelector(".scroller")?.scrollTop ?? 0, gallery: gallery?.scrollTop ?? 0 };
   });
 
 /** A real finger: down at `at`, up by `pixels` in steps, then lifted (CDP touch events). */

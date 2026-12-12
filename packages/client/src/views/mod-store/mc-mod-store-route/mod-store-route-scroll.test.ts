@@ -61,18 +61,16 @@ async function setup() {
   const detail = page.shadowRoot!.querySelector("mc-pack-detail")!;
   await detail.updateComplete;
   const outer = detail.pageScroller!;
-  let focused: string | null = null;
   const hooks = {
     host: { runningKeys: () => [], getScene: () => null },
     flow: {} as ModStoreFlow,
-    scroll: (pixels: number) => page.scrollList(focused, pixels),
+    scroll: (pixels: number) => page.scrollList(pixels),
     height: () => 360,
   } as unknown as ModStoreFocusHooks;
   const handlers = modStoreFocusHandlers(["back"], hooks);
   return {
     page,
     outer,
-    focus: (key: string | null) => (focused = key),
     pageDown: () => handlers.onPage?.(1),
     pageUp: () => handlers.onPage?.(-1),
     stick: (dy: number) => handlers.onScroll?.(0, dy, 16),
@@ -82,10 +80,9 @@ async function setup() {
 afterEach(() => document.body.replaceChildren());
 
 describe("the pad and keyboard on a pack's page", () => {
-  it("move the page while it overflows, with nothing focused", async () => {
+  it("move the page while it overflows", async () => {
     const s = await setup();
     size(s.outer, 200, 900);
-    s.focus(null);
     s.pageDown();
     expect(s.outer.scrollTop).toBe(180);
     s.stick(40);
@@ -94,20 +91,9 @@ describe("the pad and keyboard on a pack's page", () => {
     expect(s.outer.scrollTop).toBe(40);
   });
 
-  it("move the page, the one scroller, when the focus is on a card in the gallery", async () => {
-    const s = await setup();
-    size(s.outer, 300, 4000);
-    s.focus("card:a");
-    s.pageDown();
-    expect(s.outer.scrollTop).toBe(180);
-    s.stick(-60);
-    expect(s.outer.scrollTop).toBe(120);
-  });
-
   it("stop at the ends of the page", async () => {
     const s = await setup();
     size(s.outer, 200, 900);
-    s.focus("card:a");
     s.outer.scrollTop = 700;
     s.pageDown();
     expect(s.outer.scrollTop).toBe(700);
@@ -125,7 +111,7 @@ describe("the pad and keyboard on a pack's page", () => {
     expect(s.outer.scrollTop).toBe(0);
   });
 
-  it("stay inside the settings sheet while it is open, whatever is focused and wherever its list stands", async () => {
+  it("stay inside the settings sheet while it is open, wherever its list stands", async () => {
     const s = await setup();
     s.page.model = {
       ...model(),
@@ -142,18 +128,14 @@ describe("the pad and keyboard on a pack's page", () => {
 
     // A list that fits: nothing moves, the page under it least of all.
     size(sheet, 300, 300);
-    for (const key of [null, "settings-close", "card:a"]) {
-      s.focus(key);
-      s.pageDown();
-      s.pageUp();
-      s.stick(40);
-      s.stick(-40);
-      expect([sheet.scrollTop, s.outer.scrollTop]).toEqual([0, 300]);
-    }
+    s.pageDown();
+    s.pageUp();
+    s.stick(40);
+    s.stick(-40);
+    expect([sheet.scrollTop, s.outer.scrollTop]).toEqual([0, 300]);
 
     // A long one: it moves, and stops at both ends.
     size(sheet, 300, 480);
-    s.focus(null);
     s.pageDown();
     expect(sheet.scrollTop).toBe(180);
     s.pageDown();
