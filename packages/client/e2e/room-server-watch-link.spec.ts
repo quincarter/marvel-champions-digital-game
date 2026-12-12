@@ -41,7 +41,8 @@ test("a watch link asks about its server and the password on the spot, then open
     await expect(dialog(watcher)).toHaveCount(0);
     expect(new URL(watcher.url()).search).not.toContain("watching");
 
-    await watcher.goto("about:blank");
+    // The link again, as a fresh visit.
+    await watcher.goto("/");
     await watcher.goto(link);
     await typePassword(watcher, "friday night");
     await reachWatchedBoard(watcher);
