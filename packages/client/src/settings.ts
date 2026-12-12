@@ -194,6 +194,8 @@ export interface Settings {
    * (`normalizeRoomServer`); `platform/room-server.ts` reads it.
    */
   readonly roomServer: string;
+  /** On a self-hosted room server, Live now also lists the official server's rooms (#1456, `platform/live-servers.ts`). Defaults off. */
+  readonly liveBothServers: boolean;
   /** Stop on each encounter card dealt facedown and show its back until the player presses Flip Encounter Card (#287). Defaults on. */
   readonly flipEncounterCards: boolean;
   /** How long Flip Encounter Card takes to turn the card over: 1 s, 0.5 s, or instantly (`flipDurationMs`). Defaults normal. */
@@ -631,6 +633,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     liveWatch: false,
     onlineName: "",
     roomServer: "",
+    liveBothServers: false,
     flipEncounterCards: true,
     flipEncounterSpeed: "normal",
     villainBeatSpeed: "normal",

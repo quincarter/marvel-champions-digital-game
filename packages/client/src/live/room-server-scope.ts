@@ -15,6 +15,15 @@ import type { SeatTokenRecord, SeatTokens, SeatTokenStore } from "./room-seat-st
 /** A stored record with the server it was made on; absent means the official server. */
 export type ServerStamped = { readonly server?: string };
 
+/**
+ * A room record also says when its room was not on the server in use, and which one that was (`away`): the player joined it
+ * from the other server's rows on Live now, or by its link (#1456), and became its host. Only such a record is looked for
+ * away from the server in use, and only while that is still the same one.
+ */
+type RoomRecordMarks = ServerStamped & { readonly away?: string };
+
+const lastHosted = (record: LiveRoomRecord): number => Math.max(record.createdAt, record.lastActiveAt ?? 0);
+
 /** Whether something made on `recordServer` (absent: official) belongs to the current server `current`. */
 export function onCurrentServer(
   recordServer: string | undefined,
@@ -42,16 +51,43 @@ export class ServerScopedRoomStore implements LiveRoomStore {
   readonly #inner: LiveRoomStore;
   readonly #current: () => string | null;
   readonly #official: string | null;
+  /** The server in use, whichever one this store is pinned to. */
+  readonly #inUse: () => string | null;
 
-  constructor(inner: LiveRoomStore, current: () => string | null, official: string | null) {
+  constructor(
+    inner: LiveRoomStore,
+    current: () => string | null,
+    official: string | null,
+    inUse: () => string | null = current,
+  ) {
     this.#inner = inner;
     this.#current = current;
     this.#official = official;
+    this.#inUse = inUse;
   }
 
   /** This store pinned to `server`. */
   at(server: string | null): ServerScopedRoomStore {
-    return new ServerScopedRoomStore(this.#inner, () => server, this.#official);
+    return new ServerScopedRoomStore(this.#inner, () => server, this.#official, this.#inUse);
+  }
+
+  /**
+   * A game's record and the server it is on, for a game that comes with no room of its own (Continue): the server in use,
+   * or the official one when the game's room was there while this same self-hosted server was in use. With a room on
+   * both, the one its host was in last. A record from
+   * before a change of server is not such a room and stays hidden. `server`: the one in use when the game opened, for a retry.
+   */
+  async find(
+    gameKey: string,
+    server: string | null = this.#inUse(),
+  ): Promise<{ readonly server: string | null; readonly record: LiveRoomRecord | null }> {
+    const record = await this.at(server).load(gameKey);
+    if (server === this.#official) return { server, record };
+    const other = await this.at(this.#official).load(gameKey);
+    const isAway = other !== null && (other as LiveRoomRecord & RoomRecordMarks).away === server;
+    return isAway && (!record || lastHosted(other) > lastHosted(record))
+      ? { server: this.#official, record: other }
+      : { server, record };
   }
 
   async load(gameKey: string): Promise<LiveRoomRecord | null> {
@@ -65,11 +101,13 @@ export class ServerScopedRoomStore implements LiveRoomStore {
 
   async save(record: LiveRoomRecord): Promise<void> {
     const server = this.#current();
-    const { server: _old, ...rest } = record as LiveRoomRecord & ServerStamped;
+    const inUse = this.#inUse();
+    const { server: _old, away: _away, ...rest } = record as LiveRoomRecord & RoomRecordMarks;
     await this.#inner.save({
       ...rest,
       gameKey: scopedKey(record.gameKey, server, this.#official),
       ...serverStampFor(server, this.#official),
+      ...(inUse === null || server === inUse ? {} : { away: inUse }),
     } as LiveRoomRecord);
   }
 

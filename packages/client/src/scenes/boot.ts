@@ -82,14 +82,16 @@ export class BootScene extends Phaser.Scene {
     // first (the same screen, with "Open in the desktop app" and "Continue in the browser") instead of joining at once.
     const joinAppLink = joinAppLinkOf(joinLink, offersDesktopApp());
     // The link stays on the address while the prompt is up, so a reload there offers it again; Continue clears it.
-    if (joinAppLink && joinLink) holdJoinLink(joinLink);
+    if (joinAppLink && joinLink && joinLink !== "invalid") holdJoinLink(joinLink);
     const goJoin = (): void => {
       if (!joinLink) return;
       releaseJoinLink();
       goToScreen(
         this,
         SCENES.online,
-        (joinLink === "invalid" ? { invalidLink: true } : { join: joinLink }) satisfies OnlineData,
+        (joinLink === "invalid"
+          ? { invalidLink: true }
+          : { join: joinLink.target, joinServer: joinLink.server ?? undefined }) satisfies OnlineData,
       );
     };
     const replayScreen = sharedLink

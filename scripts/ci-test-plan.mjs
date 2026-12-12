@@ -109,12 +109,21 @@ const include = [
         {
           name: "sync-worker",
           title: "Sync Worker and room server tests",
-          args: "--project @mc/sync-worker --project @mc/room-server",
+          args: "--project @mc/sync-worker --project @mc/room-server --project @mc/room-admin",
         },
       ]
     : []),
-  // The Lit components' tests take seconds in a DOM stand-in (happy-dom) and need nothing from the other packages.
-  ...(has("ui") ? [{ name: "ui", title: "UI component tests", args: "--project @mc/ui" }] : []),
+  // The Lit components' tests take seconds in a DOM stand-in (happy-dom) and need nothing from the other packages. The
+  // room server's admin panel is built from them, so its tests come along when the job above isn't running them.
+  ...(has("ui")
+    ? [
+        {
+          name: "ui",
+          title: "UI component tests",
+          args: has("sync-worker") ? "--project @mc/ui" : "--project @mc/ui --project @mc/room-admin",
+        },
+      ]
+    : []),
   // The mod SDK's tests build and validate the sample packs; they import the cards package but nothing imports them.
   ...(has("mod-sdk")
     ? [

@@ -9,7 +9,7 @@
  * so the Title can rest and the loop can sleep on it (`router/loop-rest.ts`).
  */
 import type { SaveMeta } from "../../engine/game-storage.js";
-import { fetchLiveRooms } from "../../platform/live-rooms.js";
+import { fetchListedRooms } from "../../platform/live-servers.js";
 import { oldSaveNoticeWanted } from "../../platform/old-save-notice.js";
 import { detectPlatform } from "../../platform/platform.js";
 import { lastUpdateFailed, readyUpdateVersion, selfUpdateInfo, type SelfUpdate } from "../../platform/self-update.js";
@@ -255,7 +255,7 @@ export class TitleStore {
   askLive(): void {
     if (this.#liveAsked) return;
     this.#liveAsked = true;
-    void fetchLiveRooms().then((rooms) => {
+    fetchListedRooms((rooms) => {
       if (rooms.length === 0 || !this.#live()) return;
       this.liveCount = rooms.length;
     });

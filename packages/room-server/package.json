@@ -9,13 +9,14 @@
   },
   "type": "module",
   "scripts": {
-    "start": "node scripts/build.mjs && node dist/room-server.mjs",
+    "start": "pnpm --filter @mc/room-server... build && node dist/room-server.mjs",
     "build": "node scripts/build.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@mc/room-admin": "workspace:*",
     "@mc/sync-worker": "workspace:*",
     "ws": "^8.21.0"
   },

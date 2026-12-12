@@ -1,6 +1,8 @@
 import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { onlineEvent } from "../../../components/online/shared/online-events.types.js";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { ONLINE_FEATURE } from "../../../components/online/shared/online-events.feature.js";
+import { onlineEvent, type OnlineEventDetail } from "../../../components/online/shared/online-events.types.js";
 import "../../../components/online/mc-online-seat/mc-online-seat.js";
 import "../../../components/online/mc-online-name-row/mc-online-name-row.js";
 import "../../../components/online/mc-online-host/mc-online-host.js";
@@ -13,7 +15,8 @@ import type { OnlinePageModel } from "./mc-online-page.types.js";
 /**
  * # Play online (page)
  * The whole screen as one element that only composes: the ink top bar (Back and the title), a faded picture behind, and
- * two panels, the controls (the seat card when a seat is waiting, name, Host, Join and a message line) and "Live now". A wide screen sets "Live now" at the left
+ * two panels, the controls (the seat card when a seat is waiting, name, room server, Host, Join and a message line) and
+ * "Live now". A wide screen sets "Live now" at the left
  * and the controls at the right; a phone or a portrait tablet stacks the controls over "Live now". The page scrolls
  * natively. The scene mounts it, sets `model` and listens for `mc-online` (and the code field's `mc-field-focus`, which
  * passes through).
@@ -44,6 +47,7 @@ export class McOnlinePage extends LitElement {
     this.model = null;
     this.layout = "stacked";
     this.phone = false;
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
   /** The room-code field, for the scene's `restoreValue`, its caret and the pad's way out of it. */
@@ -99,6 +103,12 @@ export class McOnlinePage extends LitElement {
               .changeLabel=${m.name.changeLabel}
               ?disabled=${m.busy}
             ></mc-online-name-row>
+            <mc-online-name-row
+              kind="server"
+              .label=${m.server.label}
+              .changeLabel=${m.server.changeLabel}
+              ?disabled=${m.busy}
+            ></mc-online-name-row>
             <mc-online-host .detail=${m.host.detail} .label=${m.host.label} ?disabled=${m.busy}></mc-online-host>
             <mc-online-join
               .detail=${m.join.detail}
@@ -108,6 +118,16 @@ export class McOnlinePage extends LitElement {
               ?disabled=${m.busy}
             ></mc-online-join>
             ${m.message ? html`<p class="message" role="status">${m.message}</p>` : nothing}
+            ${
+              m.elsewhere
+                ? html`<mc-chip
+                    class="elsewhere"
+                    .stop=${"elsewhere"}
+                    .label=${m.elsewhere}
+                    .action=${{ type: "elsewhere" } satisfies OnlineEventDetail}
+                  ></mc-chip>`
+                : nothing
+            }
           </section>
           <section class="panel live">
             <mc-online-live .model=${m.live}></mc-online-live>

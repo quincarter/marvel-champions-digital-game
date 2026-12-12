@@ -860,17 +860,20 @@ export async function hostRoom(name?: string): Promise<void> {
 
 /**
  * Joins a room by its 6-character code (any case, dashes and spaces ignored) or by room id (from a `#join=` link).
- * `name` (when given) is saved as the online name; empty: `problem: "no-name"`. A code that carries a claim code
- * (`ABC123-7K4PQ2`), or `continueSeat`, takes the player's seats over from their other device once in the room (#886).
+ * `name` (when given) is saved as the online name; empty: `problem: "no-name"`. `server`: the room server this room is
+ * on, when it is not the one in use (a Live now row of the other server, #1456); the session stays on it. A code that
+ * carries a claim code (`ABC123-7K4PQ2`), or `continueSeat`, takes the player's seats over from their other device once
+ * in the room (#886).
  */
 export async function joinRoom(
   codeOrId: string,
   name?: string,
+  server: string | null = roomServiceUrl(),
   options: { readonly continueSeat?: boolean } = {},
 ): Promise<void> {
   const target = parseJoinTarget(codeOrId);
   const moves = options.continueSeat === true || (target !== null && "code" in target && target.seatCode !== undefined);
-  const message = { kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: roomServiceUrl() } as const;
+  const message = { kind: "room-join", target: codeOrId, name: nameFor(name), syncUrl: server } as const;
   if (!moves) return enterRoom("guest", message);
   const asked = ++entry;
   continuing = options.continueSeat && target !== null && "code" in target ? target.code : null;
@@ -899,10 +902,10 @@ export function dismissSeatMove(): void {
 
 /**
  * Back into the room the address names (`?room=<CODE>`, see `room-address.ts`) after a reload: the host with its saved
- * host token, otherwise a guest with its seat tokens. `name` as for `joinRoom`; empty: `problem: "no-name"`.
+ * host token, otherwise a guest with its seat tokens. `name` and `server` as for `joinRoom`.
  */
-export async function rejoinRoom(code: string, name?: string): Promise<void> {
-  await enterRoom("guest", { kind: "room-rejoin", code, name: nameFor(name), syncUrl: roomServiceUrl() });
+export async function rejoinRoom(code: string, name?: string, server: string | null = roomServiceUrl()): Promise<void> {
+  await enterRoom("guest", { kind: "room-rejoin", code, name: nameFor(name), syncUrl: server });
 }
 
 /**
@@ -1328,9 +1331,9 @@ export async function startGame(
 }
 
 const followDeps: WatchOpenDeps = {
-  // Read at each use: the room server can change in Settings (#1395).
+  // Read at each use: the room's own server, which need not be the one in use (#1395, #1456).
   get syncUrl() {
-    return roomServiceUrl();
+    return state.server ?? roomServiceUrl();
   },
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
