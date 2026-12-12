@@ -261,6 +261,16 @@ describe("who is signed in, when something else changes it", () => {
     expect(shown()).toMatchObject({ offline: false, user: { role: "Moderator" }, view: { activity: null } });
   });
 
+  it("takes the activity off the page at once for someone who is no longer an owner", async () => {
+    const { start, shown, state } = setUp();
+    await start({ page: "overview" });
+    expect(shown().view).toMatchObject({ activity: { rows: [{}] } });
+    state.user = { ...OWNER, role: "moderator" };
+    state.answers["GET /api/rooms"] = () => new Promise(() => {});
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown()).toMatchObject({ user: { role: "Moderator" }, view: { page: "overview", activity: null } });
+  });
+
   it("calls a server that keeps refusing a failure, not a question to ask for ever", async () => {
     const { start, shown, state } = setUp();
     state.answers["GET /api/rooms"] = () => json({ reason: "not-allowed" }, 403);

@@ -154,7 +154,7 @@ describe("the object host", () => {
     expect(probes.sweep()).toBe(1);
     // One made only to be looked at goes at once; one that was used meanwhile stays.
     await probes.look("b", "look", () => "seen");
-    expect(probes.sweep()).toBe(1);
+    await vi.waitFor(() => expect(probes.liveCount).toBe(0));
     const looking = probes.look("c", "look", () => "seen");
     await call(probes, "c", "/fast");
     await looking;

@@ -163,6 +163,8 @@ export class SendBudget {
 /** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
+/** How many rooms are looked at together for the admin panel. */
+const ROOMS_ASKED_AT_ONCE = 8;
 
 export interface RoomServerOptions {
   /** The SQLite file, or ":memory:" (tests). */
@@ -293,11 +295,19 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       };
     });
   const adminRooms = async (): Promise<AdminRoom[]> => {
-    const found = await Promise.all(
-      // A room that fails to answer is logged by the host and left out, rather than hiding every other room.
-      store.objectNames("GAME_ROOM").map((id) => adminRoom(id).catch(() => null)),
-    );
-    return found.filter((room) => room !== null).sort((a, b) => a.createdAt - b.createdAt);
+    const names = store.objectNames("GAME_ROOM");
+    const found: AdminRoom[] = [];
+    // A few at a time, so a server full of rooms keeps answering its players in between.
+    const ask = async (): Promise<void> => {
+      for (let id = names.pop(); id !== undefined; id = names.pop()) {
+        // A room that fails to answer is logged by the host and left out, rather than hiding every other room.
+        const room = await adminRoom(id).catch(() => null);
+        if (room) found.push(room);
+        await new Promise((next) => setImmediate(next));
+      }
+    };
+    await Promise.all(Array.from({ length: ROOMS_ASKED_AT_ONCE }, ask));
+    return found.sort((a, b) => a.createdAt - b.createdAt);
   };
 
   /**

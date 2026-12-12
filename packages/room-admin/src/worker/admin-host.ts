@@ -224,13 +224,16 @@ export class AdminHost {
 
   #admit(user: AdminUser): void {
     if (this.#user && this.#user.name !== user.name) this.#forget();
-    // The log is an owner's alone.
-    if (user.role !== "owner") this.#log = null;
     this.#user = user;
     this.#show({
       ...this.#gate(user.mustChange ? "choose-password" : "open"),
       user: { name: user.name, role: this.#format.text.role[user.role] },
     });
+    // The log is an owner's alone, so it leaves the page now and not with the next answer, which may never come.
+    if (user.role !== "owner" && this.#log) {
+      this.#log = null;
+      this.#draw();
+    }
   }
 
   /** Signed out, whatever was still being asked. */
