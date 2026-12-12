@@ -97,6 +97,7 @@ const SPANISH_HEADERS: Readonly<Record<string, string>> = {
   boost: "aumento",
   setup: "preparación",
   special: "especial",
+  preparation: "planificación",
 };
 
 /** Whether `paragraph` is headed by the ability `triggerName` names, in the English or the Spanish card text. */
