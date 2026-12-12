@@ -57,20 +57,17 @@ export function bootRestoreWait(doc: Document = document): RestoreWait {
     return true;
   };
   return {
-    show(where, press) {
-      const [text, label] =
-        where === "here"
-          ? (["saveData.restoringHere", "title.savesStuckReload"] as const)
-          : (["saveData.restoringElsewhere", "saveData.restoringElsewhere.start"] as const);
-      if (press) draw(text, [label, press]);
-      else draw(text);
+    show(where, reload) {
+      if (where === "elsewhere") draw("saveData.restoringElsewhere");
+      else if (reload) draw("saveData.restoringHere", ["title.savesStuckReload", reload]);
+      else draw("saveData.restoringHere");
     },
     ask: () =>
       new Promise((resolve) => {
         const drawn = draw(
           "saveData.importUnfinished",
           ["saveData.mods.retry", () => resolve(true)],
-          ["saveData.restoringElsewhere.start", () => resolve(false)],
+          ["saveData.importUnfinished.start", () => resolve(false)],
         );
         // Nowhere to ask: the game starts, and says it there.
         if (!drawn) resolve(false);
