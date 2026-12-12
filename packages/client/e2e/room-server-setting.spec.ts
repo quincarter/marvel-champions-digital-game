@@ -178,15 +178,17 @@ test("on a self-hosted server, Live now can list the official server's rooms too
   await openApp(page, "screen=online", { landing: "Online" });
   const online = onlinePage(page);
   const details = () => online.locator("mc-list-row .detail").allInnerTexts();
+  const badges = () => online.locator("mc-list-row mc-stamp .word").allTextContents();
   await expect.poll(details).toEqual(["Theo · 1/2 seats · Looking for 1 more"]);
   await online.locator('[data-stop="live-both"]').click();
   await expect
     .poll(details)
     .toEqual([
-      "Mara · 1/2 seats · Looking for 1 more · Official",
-      "Theo · 1/2 seats · Looking for 1 more · Self-hosted",
-      "Priya · 1/2 seats · Looking for 1 more · Official",
+      "Mara · 1/2 seats · Looking for 1 more",
+      "Theo · 1/2 seats · Looking for 1 more",
+      "Priya · 1/2 seats · Looking for 1 more",
     ]);
+  expect(await badges()).toEqual(["Official", "Self-hosted", "Official"]);
   expect(await storedServer(page), "the server in use stays").toBe(SERVER);
   await online.locator('[data-stop="live-both"]').click();
   await expect.poll(details).toHaveLength(1);

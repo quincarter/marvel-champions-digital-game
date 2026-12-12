@@ -5,6 +5,7 @@ import type { PictureSource } from "../../shared/picture.types.js";
 import { tapped } from "../../shared/tapped.js";
 import { lineOf } from "../../shared/text-line.js";
 import type { TextLine } from "../../shared/text-line.types.js";
+import "../layout/mc-stamp/mc-stamp.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import type { McListRowModel } from "./mc-list-row.types.js";
 import { McListRowStyles } from "./mc-list-row.styles.js";
@@ -18,7 +19,8 @@ import { McListRowStyles } from "./mc-list-row.styles.js";
  *   to ink. Decorative: the screen puts a tap area over it, or fills the `trailing` slot with a control at the right
  *   end (a Rejoin button), which takes its own presses. `--mc-badge-fill` and `--mc-badge-radius` change the badge's
  *   ground and shape (an ink square for a room's letter). `--mc-row-detail-wrap: normal` lets a long detail take a
- *   second line, in a row tall enough for it.
+ *   second line, in a row tall enough for it. A `stamp` sits beside the title, or under it where both do not fit: give
+ *   such a row a `min-height` in place of a height, and `--mc-badge-size` for its badge.
  * - **Picture row** (`picture` and/or `lines`): 76px high, a square `mc-picture-tile`, up to three `TextLine`s and, at
  *   the right, a control in the `trailing` slot (a Pick button, 92 by 44px). A `heavy` frame marks the selected row or
  *   the one in use. With an `activate-key` a tap on the row (not on the control) raises `mc-activate`; a swipe lift
@@ -99,7 +101,13 @@ export class McListRow extends LitElement {
     return html`
       <span class=${m.open ? "badge" : "badge closed"}>${m.leading}</span>
       <span class="title-words">
-        <span class="title">${m.title}</span>
+        ${
+          m.stamp
+            ? html`<span class="head"
+                ><span class="title">${m.title}</span><mc-stamp .label=${m.stamp.label} .tone=${m.stamp.tone}></mc-stamp
+              ></span>`
+            : html`<span class="title">${m.title}</span>`
+        }
         <span class=${m.open ? "detail" : "detail alert"}>${m.detail}</span>
       </span>
       <slot name="trailing"></slot>

@@ -44,17 +44,12 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
       ? ([...(row.host ?? "")][0] ?? "?").toUpperCase()
       : t(row.kind === "hosted" ? "online.liveBadgeHosted" : "online.liveBadgeJoined"),
     title: isLive ? (row.scenario ?? t("online.livePublic", { host: row.host ?? "" })) : row.title,
-    detail: isLive
-      ? liveDetailOf(row)
-      : [
-          t(row.kind === "hosted" ? "online.liveHosted" : "online.liveJoined"),
-          ...(row.server ? [liveServerWord(row.server)] : []),
-        ].join(" · "),
+    detail: isLive ? liveDetailOf(row) : t(row.kind === "hosted" ? "online.liveHosted" : "online.liveJoined"),
     actionLabel: t(
       row.action === "watch" ? "online.liveWatch" : row.action === "join" ? "online.liveJoin" : "online.liveRejoin",
     ),
     target: row.target,
-    server: row.server,
+    server: row.server && { id: row.server, label: liveServerWord(row.server) },
     disabled: busy,
   };
 }

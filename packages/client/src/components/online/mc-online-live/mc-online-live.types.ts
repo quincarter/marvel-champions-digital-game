@@ -12,8 +12,8 @@ export interface OnlineLiveRowModel {
   readonly actionLabel: string;
   /** The room code or id the button opens. */
   readonly target: string;
-  /** Which server the room is on, when both are listed. */
-  readonly server?: LiveServer | undefined;
+  /** Which server the room is on and its badge ("Official", "Self-hosted"), when both are listed. */
+  readonly server?: { readonly id: LiveServer; readonly label: string } | undefined;
   /** A room is opening: the button does nothing. */
   readonly disabled: boolean;
 }

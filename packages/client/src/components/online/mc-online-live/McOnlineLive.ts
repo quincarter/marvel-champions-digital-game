@@ -1,4 +1,4 @@
-import { ThemeStyles } from "@mc/ui";
+import { ThemeStyles, type McListRowModel } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
@@ -12,7 +12,8 @@ import type { OnlineLiveModel } from "./mc-online-live.types.js";
  * The "Live now" panel: a heading, then one `mc-list-row` per room (this device's recent rooms, then the public ones),
  * each with its own Rejoin / Join / Watch button in the row's `trailing` slot, or two lines saying there are none. A
  * row's button is the focus stop `live:<code>:<action>` and says `{ type: "live", target }`. With a self-hosted server in
- * use, the switch `live-both` above them lists the official server's rooms too. The list scrolls natively.
+ * use, the switch `live-both` above them lists the official server's rooms too, and each row
+ * wears a badge saying which server it is on. The list scrolls natively.
  *
  * Needs `@mc/ui` defined (`mc-section-header`, `mc-list-row`, `mc-chip`, `mc-empty-state`).
  *
@@ -59,7 +60,23 @@ export class McOnlineLive extends LitElement {
                 (row) => row.key,
                 (row) =>
                   html`<mc-list-row
-                    .model=${{ leading: row.badge, title: row.title, detail: row.detail, open: true, active: false }}
+                    .model=${
+                      {
+                        leading: row.badge,
+                        title: row.title,
+                        detail: row.detail,
+                        open: true,
+                        active: false,
+                        ...(row.server
+                          ? {
+                              stamp: {
+                                label: row.server.label,
+                                tone: row.server.id === "official" ? "ink" : "parchment",
+                              },
+                            }
+                          : {}),
+                      } satisfies McListRowModel
+                    }
                   >
                     <mc-chip
                       slot="trailing"
@@ -69,7 +86,7 @@ export class McOnlineLive extends LitElement {
                         {
                           type: "live",
                           target: row.target,
-                          ...(row.server ? { server: row.server } : {}),
+                          ...(row.server ? { server: row.server.id } : {}),
                         } satisfies OnlineEventDetail
                       }
                       ?disabled=${row.disabled}

@@ -72,7 +72,12 @@ describe("mc-online-live", () => {
 
   it("says which server the room is on when both are listed", async () => {
     const m = model();
-    const el = await mount({ ...m, rows: [{ ...m.rows[1]!, key: "live:XYZ789:join:official", server: "official" }] });
+    const el = await mount({
+      ...m,
+      rows: [{ ...m.rows[1]!, key: "live:XYZ789:join:official", server: { id: "official", label: "Official" } }],
+    });
+    const row = el.shadowRoot!.querySelector("mc-list-row")!;
+    expect(row.model!.stamp).toEqual({ label: "Official", tone: "ink" });
     const heard = vi.fn();
     el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
     chips(el)[0]!.click();

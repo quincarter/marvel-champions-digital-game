@@ -2,11 +2,11 @@ import { t } from "../../i18n/translate.js";
 import { livePingText, pingShort } from "../../view/connection-ping.js";
 import type { LivePing, LiveRow, LiveServer } from "../../view/online-model.js";
 
-/** "Official" or "Self-hosted": a room's server, said when both are listed. */
+/** "Official" or "Self-hosted": a room's server, on its badge when both are listed. */
 export const liveServerWord = (server: LiveServer): string =>
   t(server === "official" ? "online.roomServerOfficial" : "online.liveSelfHosted");
 
-/** A public row's second line: the host, how many seats are taken, and whether it plays or still needs people, then its server. */
+/** A public row's second line: the host, how many seats are taken, and whether it plays or still needs people. */
 export function liveDetailOf(row: LiveRow): string {
   const open = (row.seatsTotal ?? 0) - (row.players ?? 0);
   return [
@@ -19,7 +19,6 @@ export function liveDetailOf(row: LiveRow): string {
         : row.seatsTotal
           ? t("online.liveFull")
           : "",
-    row.server ? liveServerWord(row.server) : "",
   ]
     .filter((part) => part !== "")
     .join(" · ");

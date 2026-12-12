@@ -23,7 +23,8 @@ export const McOnlineLiveStyles = [
     }
     mc-list-row {
       flex: none;
-      height: 64px;
+      min-height: 64px;
+      --mc-badge-size: 48px;
       --mc-badge-fill: var(--mc-fill-ink);
       --mc-badge-radius: 0;
       --mc-row-detail-wrap: normal;

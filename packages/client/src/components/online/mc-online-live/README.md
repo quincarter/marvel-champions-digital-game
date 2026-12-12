@@ -5,7 +5,8 @@
 Play online's "Live now" panel: this device's recent rooms and the public ones, one `mc-list-row` each with a Rejoin /
 Join / Watch button in the row's `trailing` slot; or two lines saying there are no rooms yet. Each button is the focus
 stop `live:<code>:<action>`, with the server on the end when both servers are listed. On a self-hosted server a switch
-above the rows (`live-both`) lists the official server's rooms too.
+above the rows (`live-both`) lists the official server's rooms too, and each row then
+wears a badge: Official or Self-hosted.
 
 | Property | Type            | Notes                                                                                                                   |
 | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
