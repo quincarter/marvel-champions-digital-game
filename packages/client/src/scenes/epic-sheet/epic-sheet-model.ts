@@ -113,13 +113,14 @@ function tablesOf(state: RoomState): EpicTableModel[] {
   return epic.tables.map((table) => {
     const buttons: EpicButtonModel[] = [];
     if (activeReplay() && epic.myTable === null) {
-      const following = Array.isArray(epic.following) && epic.following.includes(table.id);
+      // The one on screen: a device can receive others too.
+      const watching = state.tableId === table.id;
       buttons.push(
         secondary(
           epicRowKey("watch", table.id),
-          following ? t("epic.sheet.watching") : t("epic.sheet.watch"),
+          watching ? t("epic.sheet.watching") : t("epic.sheet.watch"),
           { type: "watch", table: table.id },
-          following,
+          watching,
         ),
       );
     }

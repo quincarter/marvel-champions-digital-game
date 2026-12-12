@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
+import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "../live/room-state.js";
 import {
   handVisibleTo,
   hostSeesHandsOf,
@@ -160,5 +160,15 @@ describe("handVisibleTo", () => {
     expect(hostSeesHandsOf({ settings: null })).toBe(false);
     expect(hostSeesHandsOf(room("host", [], false))).toBe(false);
     expect(hostSeesHandsOf(room("host", [], true))).toBe(true);
+  });
+});
+
+describe("a hand through a reconnect (#886)", () => {
+  it("stays face up for the seat's own device, and for no other", () => {
+    const seats = [seat({ id: "s2", player: "p2", away: true }), seat({ id: "s3", player: "p3" })];
+    const gap = { ...room("guest", seats), seatMove: { ...NO_SEAT_MOVE, settling: ["s2"] } };
+    expect(handVisibleTo(privacy(gap), "p2")).toBe(true);
+    expect(handVisibleTo(privacy(gap), "p3")).toBe(false);
+    expect(handVisibleTo(privacy(room("guest", seats)), "p2")).toBe(false);
   });
 });

@@ -246,6 +246,7 @@ exactly as watching did):
   become spaces, and they are cut by code points; a name needs at least one visible character; an over-long chat line is
   cut to 280, not refused.
 - An assignment sends that participant alone `seat-token { seat, token }` (192 random bits; only its SHA-256 is stored).
+  A hello whose token opens a seat is answered with that same token, before the lobby.
   A reconnect is a new participant id: `hello { seatTokens: [...] }` puts the sender back in the seats those tokens open
   (the token is the credential, so it also takes the seat from the id the same player held before), and the same token
   keeps working. A disconnected holder keeps the seat (shown with `holderName` and no roster entry) until released or taken
@@ -420,6 +421,8 @@ lobby advertises the `tables` capability in every lobby room.
 - A `follow` naming an unknown table is refused `no-such-table` and changes nothing. A seat holder always receives the
   tables where it holds a seat, whatever it follows. Switching back to `standard` is refused (`out-of-order`) once any
   table has a log, or while a table host is assigned; leaving Epic clears the kept pod state. Pod size caps are in bytes.
+  The client always names the table it shows (unless it hosts it), so the game goes on coming through a reconnect the room
+  has not put back in its seat yet, and when the seat moves to the player's other device.
 - **Proposals and requests** go to the host of the table named in the message, and only a holder of a seat at that
   table (not mismatched, not taken over) may send them. A cross-table `remote` proposal (the Mangog, Door Between Worlds)
   is not built: it will be a `remote` marker on `propose`, judged by the owning table's engine (see the open owner
