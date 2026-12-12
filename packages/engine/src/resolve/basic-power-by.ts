@@ -159,7 +159,7 @@ export function basicPowerTargetStats(state: GameState, deps: EngineDeps): Reado
     const targetInstanceId = option.ref.instanceId;
     const useAtk = option.optionId.endsWith(ATK_SUFFIX);
     const use: BasicPowerUse = { characterInstanceId, power, targetInstanceId, useAtk };
-    const stat = basicPowerStatOf(scratch.state, deps, choice.playerId, use);
+    const stat = basicPowerStatOf(scratch.state, deps, choice.playerId, use, { instructed: true });
     stats.set(option.optionId, effect.terms?.noConsequentialDamage === true ? { ...stat, consequential: 0 } : stat);
   }
   return stats;

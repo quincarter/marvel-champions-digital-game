@@ -72,12 +72,15 @@ export interface BasicPowerStat {
  * `useAtk` is the player's choice on a scheme that allows it (`RuleSpec thwartWithAtk`); assault uses ATK whatever it
  * says (RRG 1.8 "Assault", p. 8). The value counts a bonus waiting on this power and one that reads the power in
  * progress, as the power itself will (`dividedBasicPowerValue`, of which one target is the plain case).
+ *
+ * `instructed`: the power is made on a card's instruction (`BasicPowerBy.instructed`), so no even split is forced on it.
  */
 export function basicPowerStatOf(
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
   { characterInstanceId, power, targetInstanceId, useAtk }: BasicPowerUse,
+  { instructed = false }: { readonly instructed?: boolean } = {},
 ): BasicPowerStat {
   const atk = power === "attack" || useAtk || hasKeyword(state, targetInstanceId, "assault", deps);
   const stat = atk ? "atk" : "thw";
@@ -98,6 +101,7 @@ export function basicPowerStatOf(
           power,
           atk ? "attack" : "thwart",
           targetInstanceId,
+          instructed,
         ),
     replacedBy,
   };
@@ -123,6 +127,7 @@ function expectedConsequentialDamage(
   power: BasicPowerKind,
   column: BasicPowerKind,
   targetId: InstanceId,
+  instructed: boolean,
 ): number {
   const ctx = createCtx(state, deps);
   const amount = consequentialAmount(ctx, characterId, power, column) ?? 0;
@@ -141,7 +146,7 @@ function expectedConsequentialDamage(
   // "Consequential Damage", p. 13). A mandatory even split (Bombshell, `ironheart` 29033) attacks the other enemies too.
   const tough = getInstance(state, characterId)?.statuses.tough ?? 0;
   if (tough <= 0) return capped;
-  const split = power === "attack" ? evenSplitOf(ctx, playerId, characterId, targetId) : [];
+  const split = power === "attack" && !instructed ? evenSplitOf(ctx, playerId, characterId, targetId) : [];
   const attacked = split.length > 0 ? split.map((share) => share.targetInstanceId) : [targetId];
   const retaliates = attacked.filter(
     (id) => power === "attack" && expectedRetaliate(state, deps, characterId, id) > 0,

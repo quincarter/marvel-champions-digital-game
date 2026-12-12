@@ -962,6 +962,32 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
     expect(mustInstance(result.state, ally.id).damage).toBe(2);
   });
 
+  it("an attack made on a card's instruction is not split, so only its own target's retaliate counts", () => {
+    const s = setup();
+    const ally = playerCardIntoPlay(s.state, BURSTER.id, P2);
+    const stinger = minionEngagedWith(ally.state, STINGER.id, P2);
+    const thug = minionEngagedWith(stinger.state, THUG.id, P2);
+    const statuses = { ...mustInstance(thug.state, ally.id).statuses, tough: 1 };
+    let state = patch(thug.state, ally.id, { statuses });
+    const step = (command: Command): void => {
+      const result = applyCommand(state, command, deps);
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    };
+    const answer = (optionId: string): void => {
+      const { playerId, choiceId } = state.pendingChoice!;
+      step({ type: "resolveChoice", playerId, choiceId, selectedOptionIds: [optionId] });
+    };
+    step(use(s.phone, CALL));
+    answer(`attack:${ally.id}`);
+    const reads = basicPowerTargetStats(state, deps);
+    expect(reads.get(stinger.id)!.consequential).toBe(2);
+    expect(reads.get(thug.id)!.consequential).toBe(0);
+    answer(thug.id);
+    expect(mustInstance(state, stinger.id).damage).toBe(0);
+    expect(mustInstance(state, ally.id).damage).toBe(0);
+  });
+
   // The ally thwarted, whichever stat it used, so only the thwart's standing modifier counts (RRG 1.8 "Ally", p. 7).
   it.each([
     ["", 1 + 2],
