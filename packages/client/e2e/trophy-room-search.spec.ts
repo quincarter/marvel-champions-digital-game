@@ -84,6 +84,11 @@ test("the families keep their own place through a search, and a search's is not 
   await searched();
   expect(await top(), "a search starts at the top").toBe(0);
   expect(await wheelTo(500), "the results scroll further").toBeGreaterThan(families);
+  // Changed without clearing it: still a search, so nothing but the new text takes the list to its best matches.
+  await type(page, "wi");
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+  expect(await top(), "a changed search starts at the top").toBe(0);
+  expect(await wheelTo(500), "its results scroll too").toBeGreaterThan(families);
   await type(page, "");
   await waitFor(async () => ((await keys(page)).includes("sec:wins") ? true : null), "the families are back", 10_000);
   expect(await top(), "the families are where they were left").toBe(families);
