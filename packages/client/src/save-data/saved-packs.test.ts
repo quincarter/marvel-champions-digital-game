@@ -23,6 +23,21 @@ describe("readSavedPacks", () => {
   test("a device with no mods lists none", async () => {
     expect(await readSavedPacks(new IDBFactory())).toEqual([]);
   });
+
+  test("a mod database whose open never ends lists none in time, and is closed if it opens after all (#871)", async () => {
+    const request = {} as { onsuccess?: () => void; result: unknown };
+    let closed = false;
+    request.result = {
+      close: () => (closed = true),
+      transaction: () => ({ objectStore: () => ({ getAll: () => ({}) }) }),
+    };
+    const factory = { open: () => request } as unknown as IDBFactory;
+    expect(await readSavedPacks(factory, 10)).toEqual([]);
+    expect(closed).toBe(false);
+    request.onsuccess!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(closed).toBe(true);
+  });
 });
 
 test("missingPacksOf: any installed version counts as there", () => {

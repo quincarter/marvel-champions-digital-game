@@ -125,6 +125,7 @@ export function importFailedStatusOf(error: unknown): SaveDataStatus {
 const REFUSALS: Readonly<Record<RestoreRefusal, MessageKey>> = {
   "other-tabs": "saveData.importOtherTabs",
   "no-locks": "saveData.importNoLocks",
+  offline: "saveData.importOffline",
   "not-kept": "saveData.importNotKept",
   "no-reload": "saveData.importNoReload",
   expired: "saveData.importExpired",

@@ -214,6 +214,19 @@ describe("the Retaliate line when the preview stopped first (#1449 review)", () 
     expect(retaliateWarningOf(state, POOL_DEPS, ally, "whiplash" as InstanceId, halted)!.text).not.toMatch(/defeated/);
   }, 120_000);
 
+  test("an enemy that retaliates and then falls to a later effect is still warned of; one that falls first is not", async () => {
+    const { state, ally } = await allyOnWhiplash();
+    const falls = { type: "characterDefeated", instanceId: "whiplash" } as never;
+    const warningOf = (events: GameEvent[]) =>
+      retaliateWarningOf(state, POOL_DEPS, ally, "whiplash" as InstanceId, {
+        ...halted,
+        stop: { kind: "complete" } as never,
+        events,
+      });
+    expect(warningOf([retaliateHit(ally), falls])!.text).toBe("Retaliate 1: Spider-Woman takes 1 damage");
+    expect(warningOf([falls])).toBeNull();
+  }, 120_000);
+
   test("a stopped preview that holds the Retaliate damage event stays definite", async () => {
     const { state, ally } = await allyOnWhiplash();
     const warning = retaliateWarningOf(state, POOL_DEPS, ally, "whiplash" as InstanceId, {
