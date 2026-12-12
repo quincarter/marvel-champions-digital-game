@@ -30,8 +30,6 @@ export interface SeatMoverDeps {
   readonly claimToken: () => Promise<string | null>;
   /** The room as it is now, for what goes on after a wait. */
   readonly room: () => RoomFacts;
-  /** A claim for `seats` is out, which others hold: an older token kept for one is not what will have opened it. */
-  readonly claimSent: (seats: readonly string[]) => void;
   readonly publish: () => void;
   readonly now: () => number;
   readonly linkBase: string;
@@ -95,8 +93,8 @@ export class SeatMover {
 
   state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
-    const settling = !held && this.#had !== null;
-    const code = this.#code && this.#code.until > this.#d.now() && (held || settling) ? this.#code : null;
+    const settling = held ? [] : (this.#had?.seats ?? []);
+    const code = this.#code && this.#code.until > this.#d.now() && (held || settling.length > 0) ? this.#code : null;
     return {
       available: this.#available,
       byKey: this.#available && this.#keyed,
@@ -367,9 +365,6 @@ export class SeatMover {
     )
       return;
     this.#claimRid = rid;
-    const theirs = [...room.holders].filter(([, holder]) => holder !== room.me && !this.#had?.as.has(holder));
-    const asked = wanted.by === "continue" ? this.#refs.map((ref) => ref.seat) : theirs.map(([seat]) => seat);
-    this.#d.claimSent(asked);
   }
 
   #keepToken(wanted: WantedClaim): void {

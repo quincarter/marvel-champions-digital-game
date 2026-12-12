@@ -45,7 +45,7 @@ only; a self-hosted or LAN room gets claim codes.
 | `seat-code`         | room to the holder  | The code and how long it lasts. The room stores its hash and end time on the seats.                               |
 | `seat-elsewhere`    | room to a device    | The seats the same player holds on another device, each with its generation. Empty when none.                     |
 | `seat-claim`        | device to room      | Takes the seats over, by `code` or by the `seats` it was told of. All or none. Carries their new secret, `token`. |
-| `seat-token`        | room to the device  | The claim is stored: that secret, for each seat.                                                                  |
+| `seat-token`        | room to the device  | The claim is stored: that secret, for each seat. On a reconnect, which of the secrets shown opened each seat.     |
 | `seat-moved`        | room to the old one | Its seats are gone and its tokens spent.                                                                          |
 
 A room that can do this advertises `seat-move`. Every lobby room does, self-hosted ones included.

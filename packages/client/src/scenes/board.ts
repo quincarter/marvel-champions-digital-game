@@ -69,12 +69,8 @@ import { resumeLocalSave } from "./resume-save.js";
 import { localPlayersOf } from "../live/competitive-start.js";
 import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
-import {
-  boardMustFollowSeat,
-  seatMoveNoticeKey,
-  seatNoticeOpens,
-  type SeatMoveSheetData,
-} from "../view/seat-move-model.js";
+import { boardMustFollowSeat } from "../view/seat-move-model.js";
+import { showSeatNotices } from "./seat-notice.js";
 import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
 import { heldElsewhere } from "../view/seat-gate.js";
@@ -353,8 +349,6 @@ const POD_LINE = 18;
 
 /** The games (and sides) the Choosing Sides reward sheet already opened for: once each, kept across a scene's reuse (#883). */
 const choosingSidesOpened = new Set<string>();
-/** The seat-move notice last shown over a board (#886): it outlives the board, which starts over when the seat moves. */
-let seatNoticeShown: string | null = null;
 
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
@@ -966,16 +960,7 @@ export class BoardScene extends Phaser.Scene {
       this.#followWhen((room) => boardMustFollowSeat(room, activeSeat() ? "seat" : "watch"));
     }
     if (inRoomGame(this.#room)) {
-      const notice = (room: RoomState): void => {
-        const key = seatMoveNoticeKey(room);
-        if (key === seatNoticeShown || boardMustFollowSeat(room, activeSeat() ? "seat" : "watch")) return;
-        const opens = seatNoticeOpens(seatNoticeShown, key);
-        seatNoticeShown = key;
-        if (opens && !this.scene.isActive(SCENES.seatMove))
-          this.scene.launch(SCENES.seatMove, { sheet: "notice" } satisfies SeatMoveSheetData);
-      };
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, onRoomState(notice));
-      notice(this.#room);
+      showSeatNotices(this, (room) => boardMustFollowSeat(room, activeSeat() ? "seat" : "watch"));
     }
     // A watcher's pill (#876): drawn again only when its words change (the host leaving, the feed failing, the end).
     if (this.#replay) {

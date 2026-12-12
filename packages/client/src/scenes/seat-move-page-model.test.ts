@@ -102,7 +102,7 @@ describe("seat move sheet model", () => {
   });
 
   it("keeps a code sheet up while a reconnect has not shown the seat yet", () => {
-    const back = { ...holder({ code: code(NOW + 60_000), settling: true }), mySeats: [] };
+    const back = { ...holder({ code: code(NOW + 60_000), settling: ["s1"] }), mySeats: [] };
     const page = seatMovePageOf(input(back, { hadCode: true }));
     expect(page).toMatchObject({ kind: "page", sheet: "code", needsCode: false });
     expect(keys(page)).toEqual(["copy", "again", "close"]);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@mc/engine";
-import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { narrationViewer, offTurnSeatsHere } from "./seat-gate.js";
+import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "../live/room-state.js";
+import { heldElsewhere, narrationViewer, offTurnSeatsHere } from "./seat-gate.js";
 
 const seat = (over: Partial<RoomSeat> = {}): RoomSeat => ({
   id: "s1",
@@ -33,6 +33,27 @@ const guestRoom: RoomState = {
     seat({ id: "s3", player: "p3", holder: "g2", holderName: "Bea" }),
   ],
 };
+
+describe("heldElsewhere through a reconnect (#886)", () => {
+  // The welcome has come and the lobby not yet: the seat is still under the last connection's id, which is gone.
+  const gap = (settling: readonly string[]): RoomState => ({
+    ...guestRoom,
+    seats: guestRoom.seats.map((s) => (s.id === "s2" ? { ...s, mine: false, away: true } : s)),
+    seatMove: { ...NO_SEAT_MOVE, settling },
+  });
+
+  it("keeps the decision here until the room has shown what became of the seat", () => {
+    expect(heldElsewhere(gap(["s2"]), "p2", true)).toBe(false);
+    expect(heldElsewhere(gap([]), "p2", true)).toBe(true);
+  });
+
+  it("gives this device nobody else's, nor its own once the host plays it", () => {
+    expect(heldElsewhere(gap(["s2"]), "p3", true)).toBe(true);
+    const room = gap(["s2"]);
+    const taken = { ...room, seats: room.seats.map((s) => (s.id === "s2" ? { ...s, takenOver: true } : s)) };
+    expect(heldElsewhere(taken, "p2", true)).toBe(true);
+  });
+});
 
 describe("narrationViewer (#1017)", () => {
   it("reads another seat's decision through this device's own hero, not as 'you'", () => {

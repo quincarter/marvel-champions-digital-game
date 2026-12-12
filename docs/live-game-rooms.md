@@ -246,6 +246,7 @@ exactly as watching did):
   become spaces, and they are cut by code points; a name needs at least one visible character; an over-long chat line is
   cut to 280, not refused.
 - An assignment sends that participant alone `seat-token { seat, token }` (192 random bits; only its SHA-256 is stored).
+  A hello whose token opens a seat is answered with that same token, before the lobby.
   A reconnect is a new participant id: `hello { seatTokens: [...] }` puts the sender back in the seats those tokens open
   (the token is the credential, so it also takes the seat from the id the same player held before), and the same token
   keeps working. A disconnected holder keeps the seat (shown with `holderName` and no roster entry) until released or taken

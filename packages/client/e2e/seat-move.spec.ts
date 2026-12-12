@@ -64,9 +64,9 @@ const sheet = (page: Page) => page.locator("mc-seat-move-dialog");
 const endTurnShown = async (page: Page): Promise<boolean> =>
   (await visibleTexts(page)).some((t) => t.scene === "Board" && /^end turn/i.test(t.text.trim()));
 
-/** The hands are dealt: Mara (s1) hosts, and Ava (s2) has the seat on her first device. */
-async function dealt(browser: Browser, baseURL: string, synced: boolean) {
-  const host = await device(browser, baseURL, "Mara");
+/** The hands are dealt: Mara (s1) hosts, and Ava (s2) has the seat on her first device. One of them syncs, or neither. */
+async function dealt(browser: Browser, baseURL: string, synced: boolean, hostSynced = false) {
+  const host = await device(browser, baseURL, "Mara", hostSynced);
   await host.page.goto("/?screen=room-play-host&name=Mara&setup=1&undo=ask");
   const code = await waitFor(
     async () => (await host.page.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
@@ -211,6 +211,39 @@ test("a seat that moves during the mulligan takes the mulligan with it", async (
     await waitForScene(phone.page, "ChoiceOverlay", 60000);
     await expect(sheet(pc.page)).toContainText("Take it back", { timeout: 30000 });
     expect(await activeScenes(pc.page)).not.toContain("ChoiceOverlay");
+  } finally {
+    for (const player of [pc, phone, host]) await player.context.close();
+  }
+});
+
+test("a host whose own hero moves during the mulligan is told, and takes it back", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "three desktop contexts");
+  test.setTimeout(300_000);
+  const { host, phone, code } = await dealt(browser, baseURL!, false, true);
+  const pc = await device(browser, baseURL!, "Mara", true);
+  const keepShown = async (): Promise<boolean> =>
+    (await visibleTexts(host.page)).some((t) => t.scene === "SetupDeal" && /^keep all/i.test(t.text.trim()));
+  try {
+    await openJoinLink(pc.page, code);
+    await expect(sheet(pc.page)).toContainText("Continue here", { timeout: 60000 });
+    expect(await keepShown(), "the host's own mulligan").toBe(true);
+    await clickStop(pc.page, "claim", "SeatMoveOverlay");
+
+    // It goes on hosting from the opening hand, without the mulligan.
+    await expect(sheet(host.page)).toContainText("Take it back", { timeout: 30000 });
+    await waitForScene(pc.page, "ChoiceOverlay", 60000);
+    expect(await activeScenes(host.page)).toContain("SetupDeal");
+    expect(await keepShown()).toBe(false);
+    if (process.env["MC_SHOT"]) await host.page.screenshot({ path: process.env["MC_SHOT"] });
+
+    await clickStop(host.page, "claim", "SeatMoveOverlay");
+    await expect(sheet(host.page)).toHaveCount(0, { timeout: 30000 });
+    await clickText(host.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
+    await clickText(phone.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
+    await waitForScene(host.page, "Board", 60000);
   } finally {
     for (const player of [pc, phone, host]) await player.context.close();
   }

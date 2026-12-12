@@ -308,10 +308,6 @@ export class RoomSession {
       say: (message) => this.#socket?.send(message) ?? false,
       claimToken: () => this.#claimToken(),
       room: () => this.#moveFacts(),
-      claimSent: (seats) => {
-        // Not shown to the room again either, so a seat of these that is here next came by the claim (`#takeClaimed`).
-        for (const seat of seats) this.#leaveToken(seat);
-      },
       publish: () => this.#publish(),
       now: deps.now ?? Date.now,
       linkBase: deps.linkBase,
@@ -1827,7 +1823,9 @@ export class RoomSession {
       return;
     }
     if (message.ch === "room" && message.kind === "seat-token") {
-      // Private to this device: kept and presented on the next hello, never shown.
+      // Private to this device: kept and presented on the next hello, never shown. (A seat opened again says which of the
+      // secrets shown did it, most often the one already kept here.)
+      if (this.#tokens[message.seat] === message.token && this.#savedTokens[message.seat] === message.token) return;
       this.#tokens[message.seat] = message.token;
       void this.#saveTokens();
       return;
@@ -2021,8 +2019,9 @@ export class RoomSession {
   }
 
   /**
-   * A claim's secret goes to the seats it opened. The lobby says which, not the answer, which may have been lost: a seat
-   * of mine that no other token accounts for came by it (a seat given any other way has its token before the lobby).
+   * A claim's secret goes to the seats it opened. Its answer may have been lost, but the room names the secret that opened
+   * each seat before the lobby that shows it here. A room server from before it did leaves it to the lobby: a seat of mine
+   * that no other token accounts for came by the claim.
    */
   #takeClaimed(): void {
     const claim = this.#tokens[CLAIM_KEY];

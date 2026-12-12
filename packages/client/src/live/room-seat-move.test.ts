@@ -388,28 +388,62 @@ describe("a claim that does not go to plan", () => {
     expect(await kept()).toEqual([["s1", token]]);
   });
 
-  it("knows the seat came by the claim though an older token for it was still kept here", async () => {
+  /** A device that had s1 once, and still keeps its token from then. */
+  const withOldToken = async () => {
     const seatStore = new MemorySeatTokenStore();
     const old = "o".repeat(43);
     await seatStore.save({ roomId: "room00000002", tokens: { s1: old }, savedAt: 1_000 });
+    const kept = async () => (await seatStore.load("room00000002"))?.tokens;
+    return { seatStore, old, kept };
+  };
+
+  it.each(["a drop", "a reload"])(
+    "knows the seat came by the claim after %s, though an older token for it was still kept here",
+    async (how) => {
+      const { seatStore, old, kept } = await withOldToken();
+      let t = setup({ seatStore });
+      const first = await t.join({}, "ABC234-7K4PQ2", null);
+      first.welcome();
+      first.lobby("phone");
+      await settle();
+      const claim = first.of("seat-claim")[0]!["token"] as string;
+      first.drop();
+      let second: FakeSocket;
+      if (how === "a drop") second = await t.reconnect();
+      else {
+        t = setup({ seatStore });
+        second = await t.join({}, "ABC234-7K4PQ2", null);
+      }
+      second.welcome();
+      expect(second.sent[0]).toMatchObject({ seatTokens: expect.arrayContaining([old, claim]) });
+      // The room had stored the claim: it says which of the two opened the seat.
+      second.say({ kind: "seat-token", seat: "s1", token: claim });
+      second.lobby("me");
+      await settle();
+      expect(second.of("seat-claim")).toHaveLength(0);
+      expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
+      expect(await kept()).toEqual({ s1: claim });
+    },
+  );
+
+  it("keeps the token that opened the seat when a claim for it was out too, and is refused", async () => {
+    const { seatStore, old, kept } = await withOldToken();
     const t = setup({ seatStore });
-    const first = await t.join({}, "ABC234-7K4PQ2", null);
-    first.welcome();
-    expect(first.sent[0]).toMatchObject({ seatTokens: [old] });
-    // The seat has moved on: the phone holds it, and is off the air, so the old token is not known to be spent.
-    first.lobby("phone");
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    // Someone else's lobby change comes first: the seat is still under another tab's id, and the claim goes out.
+    socket.lobby("tab");
     await settle();
-    const token = first.of("seat-claim")[0]!["token"];
-    first.drop();
+    const [claim] = socket.of("seat-claim");
+    socket.say({ kind: "seat-token", seat: "s1", token: old });
+    socket.lobby("me");
+    socket.say({ kind: "refused", reason: "bad-code", rid: claim!["rid"] });
+    await settle();
+    expect(await kept()).toMatchObject({ s1: old });
+    socket.drop();
     const second = await t.reconnect();
-    expect(second.sent).toEqual([]);
     second.welcome();
-    expect(second.sent[0]).toMatchObject({ seatTokens: [token] });
-    second.lobby("me");
-    await settle();
-    expect(second.of("seat-claim")).toHaveLength(0);
-    expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
-    expect((await seatStore.load("room00000002"))?.tokens).toEqual({ s1: token });
+    expect(second.sent[0]).toMatchObject({ seatTokens: expect.arrayContaining([old]) });
   });
 
   it("says nothing false when the seat comes by a claim given up on, pressed again or not", async () => {
@@ -755,11 +789,11 @@ describe("a claim code", () => {
 
   it("stays on its sheet through a reconnect, the same code, until the seat is here again", async () => {
     const { t, second, before } = await droppedWithCode();
-    expect(t.states.at(-1)).toMatchObject({ mySeats: [], seatMove: { settling: true } });
+    expect(t.states.at(-1)).toMatchObject({ mySeats: [], seatMove: { settling: ["s1"] } });
     // Someone else's change comes first: the seat is still under this device's old id.
     second.lobby("me");
     second.lobby("me2");
-    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: false } });
+    expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { settling: [] } });
     const pages = t.states.slice(before).map(codeSheet);
     expect(pages.length).toBeGreaterThan(2);
     for (const page of pages) expect(page).toMatchObject({ sheet: "code", needsCode: false });
@@ -779,7 +813,7 @@ describe("a claim code", () => {
   it("is spent once someone else has the seat, also when the seat comes back before it would have run out", async () => {
     const { t, second } = await droppedWithCode();
     second.lobby("pc");
-    expect(t.last()).toMatchObject({ code: null, settling: false, lost: ["s1"] });
+    expect(t.last()).toMatchObject({ code: null, settling: [], lost: ["s1"] });
     expect(codeSheet(t.states.at(-1)!)).toMatchObject({ sheet: "notice" });
     second.lobby("me2");
     expect(t.states.at(-1)).toMatchObject({ mySeats: ["s1"], seatMove: { code: null } });

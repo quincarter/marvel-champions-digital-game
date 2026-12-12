@@ -137,6 +137,7 @@ function noticePage(input: SeatMovePageInput): SeatMovePage {
  * with nothing left to say closes. A reconnect is no move: the code stays up until the room has shown where the seat is.
  */
 export function seatMovePageOf(input: SeatMovePageInput): SeatMovePage {
-  if (input.sheet === "code" && (canMoveSeat(input.room) || input.room.seatMove.settling)) return codePage(input);
+  if (input.sheet === "code" && (canMoveSeat(input.room) || input.room.seatMove.settling.length > 0))
+    return codePage(input);
   return noticePage(input);
 }
