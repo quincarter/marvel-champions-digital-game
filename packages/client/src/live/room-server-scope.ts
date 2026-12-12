@@ -22,6 +22,8 @@ export type ServerStamped = { readonly server?: string };
  */
 type RoomRecordMarks = ServerStamped & { readonly away?: string };
 
+const lastHosted = (record: LiveRoomRecord): number => Math.max(record.createdAt, record.lastActiveAt ?? 0);
+
 /** Whether something made on `recordServer` (absent: official) belongs to the current server `current`. */
 export function onCurrentServer(
   recordServer: string | undefined,
@@ -71,7 +73,8 @@ export class ServerScopedRoomStore implements LiveRoomStore {
 
   /**
    * A game's record and the server it is on, for a game that comes with no room of its own (Continue): the server in use,
-   * or the official one when the game's room was there while this same self-hosted server was in use. A record from
+   * or the official one when the game's room was there while this same self-hosted server was in use. With a room on
+   * both, the one its host was in last. A record from
    * before a change of server is not such a room and stays hidden. `server`: the one in use when the game opened, for a retry.
    */
   async find(
@@ -79,11 +82,12 @@ export class ServerScopedRoomStore implements LiveRoomStore {
     server: string | null = this.#inUse(),
   ): Promise<{ readonly server: string | null; readonly record: LiveRoomRecord | null }> {
     const record = await this.at(server).load(gameKey);
-    if (record || server === this.#official) return { server, record };
+    if (server === this.#official) return { server, record };
     const other = await this.at(this.#official).load(gameKey);
-    return other && (other as LiveRoomRecord & RoomRecordMarks).away === server
+    const isAway = other !== null && (other as LiveRoomRecord & RoomRecordMarks).away === server;
+    return isAway && (!record || lastHosted(other) > lastHosted(record))
       ? { server: this.#official, record: other }
-      : { server, record: null };
+      : { server, record };
   }
 
   async load(gameKey: string): Promise<LiveRoomRecord | null> {
