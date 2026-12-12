@@ -3393,8 +3393,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importUnfinished.start": "Empezar de todos modos",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.importOffline":
+    "el juego se recarga desde su web para importar y no se puede acceder a ella. Comprueba la conexión e inténtalo de nuevo. No se ha reemplazado nada",
   "saveData.importNoLocks":
-    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Comprueba la conexión e inténtalo de nuevo, usa una ventana que no sea privada o actualiza el navegador. No se ha reemplazado nada",
+    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Inténtalo de nuevo, usa una ventana que no sea privada o actualiza el navegador. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
   "saveData.restoreUnknown":

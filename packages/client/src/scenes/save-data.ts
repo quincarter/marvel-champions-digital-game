@@ -44,7 +44,7 @@ import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData } from "../save-data/save-data.js";
 import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
-import { requestRestore, RestoreRefused } from "../save-data/restore-request.js";
+import { canReloadPage, requestRestore, RestoreRefused } from "../save-data/restore-request.js";
 import { openGamePages } from "../save-data/open-tabs.js";
 import { NoTabLocks, OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
 import { clearStagedMark, dropStagedFile, setStagedMark, stageFile } from "../save-data/staged-restore.js";
@@ -76,7 +76,7 @@ import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { finishedIdsOf, readConsent, turnOffGlobalStats, turnOnGlobalStats } from "../global-stats/global-consent.js";
 import { globalRowFailed } from "../view/global-stats-ui.js";
 import { appSession } from "../session.js";
-import { openExternal } from "../platform/platform.js";
+import { isNativeShell, openExternal } from "../platform/platform.js";
 import { PRIVACY_URL } from "../site/site-urls.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
@@ -408,6 +408,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     try {
       // Reloads and never comes back here: the new page does the rest, and Title opens this again with what came of it.
       await requestRestore(file, {
+        canReload: () => canReloadPage(isNativeShell(), location.href),
         askOthers: () => sessionGate.askOthers(),
         stage: stageFile,
         mark: setStagedMark,

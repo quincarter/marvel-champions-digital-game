@@ -199,3 +199,20 @@ test("a tab still on a version from before the import looked for others: refused
   await waitForScene(one, "Title", 40_000);
   expect(await markOf(one)).toBe("file");
 });
+
+test("with no connection: refused, as the page has to come from the site again; nothing reloads or is replaced", async ({
+  page: one,
+  context,
+}, info) => {
+  const { two, id, path } = await twoTabs(context, one, info);
+  await pickFile(one, path);
+  const before = await storedMoves(one, id);
+  await context.setOffline(true);
+  await sheet(one).locator('[data-stop="replace"]').click();
+  await expect(sheet(one)).toContainText("the website can't be reached", { timeout: 15_000 });
+  await context.setOffline(false);
+  expect(await isOldDocument(one)).toBe(true);
+  expect(await isOldDocument(two)).toBe(true);
+  expect(await markOf(one)).toBe("mine");
+  expect(await storedMoves(one, id)).toEqual(before);
+});
