@@ -16,7 +16,8 @@ menu.
   1.3 GB, so use Wi-Fi, and keep about 4 GB free on the device while it installs.
 - **An Apple ID.** Your normal one works. Some players make a second, free Apple ID just for sideloading; either is
   fine. Your password goes only to Apple, through the tool you pick below.
-- **iOS 16 or later** needs Developer Mode turned on once (step-by-step below). iOS 15 doesn't have it.
+- **iOS 16 or later**, with Developer Mode turned on once (step-by-step below). On iOS 15 the game still plays in the
+  browser.
 
 ### What a free Apple ID allows
 
