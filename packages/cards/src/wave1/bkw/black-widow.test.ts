@@ -64,14 +64,22 @@ describe("Black Widow / Natasha Romanoff kit", () => {
       BKW_DEPS,
     );
     const stacked = stackEncounterDeck(withHook, ADVANCE, "01188"); // Advance soaks Rhino's own boost; Caught Off Guard is the real reveal, cancelled below
-    const exhausted = patchInstance(stacked, identityOf(stacked), { exhausted: true }); // so Synth-Suit's "ready" is observable
-    const villain = activeVillain(exhausted).instanceId;
-    const hpBefore = remainingHitPoints(exhausted, villain);
+    const villain = activeVillain(stacked).instanceId;
+    const hpBefore = remainingHitPoints(stacked, villain);
     // Stop right after the reveal step (before the round ends): the *next* round's own "turn" step readies every
     // card automatically (RRG "start of turn"), which would make Synth-Suit's own exhaust-cost unobservable.
+    // The player phase's own ready step has readied her by the villain phase, so she is exhausted as the attack asks
+    // for a defender: Synth-Suit's response is offered only while there is a hero to ready (RRG "Target", p. 43).
+    const pick = preferring("grappling-hook-interrupt", "widowmaker", "synth-suit-response");
+    const asked = settle(
+      runBkw(stacked, endTurn()),
+      pick,
+      (s) => s.pendingChoice?.prompt.kind === "declareDefender",
+      BKW_DEPS,
+    );
     const after = settle(
-      runBkw(exhausted, endTurn()),
-      preferring("grappling-hook-interrupt", "widowmaker", "synth-suit-response"),
+      patchInstance(asked, identityOf(asked), { exhausted: true }),
+      (s) => (s.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : pick(s)),
       (s) => s.step.kind === "passFirstPlayer",
       BKW_DEPS,
     );

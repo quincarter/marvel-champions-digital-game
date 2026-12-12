@@ -445,7 +445,15 @@ describe("Mutant Protectors (32017)", () => {
       }
       return usual(s);
     };
-    villainPhase(state, pick);
+    // Colossus (X-MEN) is exhausted as Mutant Protectors is offered: the ready step has readied him by then, and Utopia
+    // is offered only while there is an X-MEN character to ready.
+    const asked = settle(
+      applyOk(state, endTurn(P1), WAVE6_DEPS).state,
+      firstLegal,
+      (s) => s.pendingChoice?.options.some((o) => o.optionId.includes(ABILITY)) ?? false,
+      WAVE6_DEPS,
+    );
+    settle(patchInstance(asked, identityOf(asked), { exhausted: true }), pick, undefined, WAVE6_DEPS);
     expect(offeredWhileReady[0]).toBe(true);
   });
 

@@ -59,12 +59,23 @@
  * is one of the listed effects on a target (p. 42), and moving damage off a character heals it (ruling, Dec 8, 2023,
  * Ruling 125: "you cannot target him with Tic-Tac-Toe while Protect the Senator is in play").
  *
- * A card that cannot ready is no target for a ready (`canBeReadied`; #568): RRG 1.8 "Target" (p. 43), "a character with
- * an attachment that says 'attached character cannot ready' is not a valid target for a card that readies a character".
- * "Hero Action: Exhaust Cloak of Levitation → ready Doctor Strange" is therefore not offered and pays nothing under
- * Unnatural Storm ("Cost", p. 14; the cost is not considered, "Target", p. 43). FFG's ruling on Unnatural Storm and What
- * Doesn't Kill Me reads it the same way (docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md). A card that
- * is simply ready already is not judged yet, and a ready beside a part of its own stays initiable.
+ * **A card that is already ready, or cannot ready, is no target for a ready** (`canBeReadied`; #1461, #568). "Readying
+ * the target" is one of the listed effects on a target (p. 42), and only an exhausted card is readied (RRG 1.8 "Ready",
+ * p. 36); ruling Mar 19, 2026 (5): an ability known to have no effect cannot be triggered. So "Response: After X-23
+ * takes any amount of damage, ready X-23" is not offered while she is ready, and its limit is not used. "Target"
+ * (p. 43) says the same of "a character with an attachment that says 'attached character cannot ready'": "Hero Action:
+ * Exhaust Cloak of Levitation → ready Doctor Strange" pays nothing under Unnatural Storm (FFG's ruling on it and What
+ * Doesn't Kill Me, docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md).
+ *
+ * - The target must exist before costs are paid ("Initiating Abilities", p. 24, step 2; "Cost", p. 14; ruling Dec 8,
+ *   2023, #128): a Tech upgrade exhausted to pay for "Ready each Tech upgrade you control" does not make it playable.
+ *   An option is chosen after the payment (ruling May 10, 2024, #175), so it does count for All Systems Go!'s.
+ * - A ready beside a part of its own stays initiable, and "Ready an ally. That ally gets +2 THW" may name a ready ally:
+ *   the "multiple effects" bullet (p. 43) and ruling Apr 30, 2026 (1), which withdrew the older reading of "that
+ *   [target]", supersede the earlier answers on Psychic Kicker (docs/rulings/rrg-1-0-to-1-4/
+ *   10-expansion-card-questions-part-6.md; June 15, 2023, #29).
+ * - Forced abilities are not judged here, for a ready as for every other effect: one that only readies a ready card
+ *   resolves to nothing (`readyOrAnnounce`), where RRG 1.8 "Forced" (p. 20) says it does not initiate.
  *
  * An effect that names the chosen slot and is not one of the judged kinds (`thwart`, `removeThreat`, `dealDamage`,
  * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it,
@@ -105,10 +116,10 @@ import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
 import { landingCounterType } from "../counter-types.js";
 import {
+  canBeReadied,
   cannotBeHealed,
   cannotFlip,
   cannotLeavePlay,
-  cannotReady,
   cannotBeDealtDamage,
   cannotTakeDamage,
   type DamageAttackInfo,
@@ -196,14 +207,6 @@ export const canRemoveThreatFrom = (
     false,
     abilityId,
   ) === null;
-
-/**
- * Whether a ready by `source` is allowed on this card: no `cannotReady` rule stops it (the check `readyOrAnnounce` makes
- * as it applies). An additional cost to ready and a "would ready" replacement leave it a target: the player may decline
- * the cost, and the ready is what the replacement answers (RRG 1.8 "Ready", p. 36).
- */
-export const canBeReadied = (state: GameState, deps: EngineDeps, id: InstanceId, source: InstanceId | null): boolean =>
-  !cannotReady(state, deps, id, source);
 
 /**
  * Whether threat can be moved off this scheme by an effect of `source`: it holds threat, and that threat can be
@@ -799,7 +802,7 @@ function partCanAffect(
 /**
  * Whether anything in play could make a judged effect unable to affect its target right now: a patrol minion engaged
  * with `playerId`, a crisis icon in their game area, a `threatCannotBeRemoved`, `cannotThwart`, `cannotTakeDamage`,
- * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed`, `cannotReady` or `counterLimit` rule, a Permanent card in play,
+ * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed` or `counterLimit` rule, a Permanent card in play,
  * or a defeated card still in play for its When Defeated abilities. The common case (none of them) skips judging each
  * candidate, which the offer paths (`legalActions`, every trigger window) ask about constantly.
  */
@@ -814,7 +817,6 @@ function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: Playe
     activeRules(state, deps, "cannotLeavePlay").length > 0 ||
     activeRules(state, deps, "cannotFlip").length > 0 ||
     activeRules(state, deps, "cannotBeHealed").length > 0 ||
-    activeRules(state, deps, "cannotReady").length > 0 ||
     activeRules(state, deps, "counterLimit").length > 0 ||
     anyAlreadyDefeated(state) ||
     cardsInPlay(state).some((id) => isPermanent(state, id, deps))
@@ -1566,6 +1568,8 @@ function inlinedTargetFault(
     flat.some(isReplaceStatus) ||
     // An "(to a maximum of X)" placement on a chosen card is judged whatever is in play: a card at X takes none.
     flat.some(isCappedSlotPlacement) ||
+    // So is a ready: a card that is already ready is no target for it (`canBeReadied`).
+    flat.some((effect) => effect.kind === "ready") ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that

@@ -321,7 +321,9 @@ describe("War Machine leadership cards, from Captain Marvel (Leadership)'s own d
     );
     expect(inst(inPlay, event).attachedTo).toBe(opened.id);
     const code = inPlay.instances[event]!.cardId as string;
-    const pay = filler(inPlay, costOf(code), [event]);
+    // The event may be Get Ready, which needs an exhausted ally: Black Panther himself.
+    const tired = patchInstance(inPlay, opened.id, { exhausted: true });
+    const pay = filler(tired, costOf(code), [event]);
     const result = applyCommand(pay.state, play(P1, event, pay.ids), PLAYABLE_DEPS);
     expect(result.ok).toBe(true);
   });

@@ -380,11 +380,24 @@ class Observer {
           break;
         case "damageDealt": {
           if (e.amount <= 0) break;
-          if (e.targetInstanceId === xId && heroForm && !this.lwOwed && (this.lw.get(`${round}:${phase}`) ?? 0) === 0)
+          // Living Weapon is offered only while she is exhausted (a ready X-23 has nothing to ready; #1016).
+          if (
+            e.targetInstanceId === xId &&
+            heroForm &&
+            exhausted &&
+            !this.lwOwed &&
+            (this.lw.get(`${round}:${phase}`) ?? 0) === 0
+          )
             this.lwOwed = `${round}:${phase}`;
           else if (e.targetInstanceId === xId && heroForm && (this.lw.get(`${round}:${phase}`) ?? 0) >= 1)
             seen.livingWeaponOncePerPhase.push(here);
-          if (heroForm && codeOf(after, e.targetInstanceId) === BADGER && e.targetInstanceId in after.instances)
+          // Honey Badger's response readies X-23 too, so it is owed only while X-23 is exhausted.
+          if (
+            heroForm &&
+            exhausted &&
+            codeOf(after, e.targetInstanceId) === BADGER &&
+            e.targetInstanceId in after.instances
+          )
             this.hbOwed++;
           break;
         }
@@ -743,7 +756,7 @@ describe("X-23 precon, Morlock Siege and Mister Sinister, one player", () => {
     ["morlock-siege", 3],
     ["morlock-siege", 6],
     ["mister-sinister", 4],
-    ["mister-sinister", 5],
+    ["mister-sinister", 8],
   ] as const)("%s seed %i plays three full rounds", (scenario, seed) => {
     const result = play(newGame(scenario, [X23], seed), new Observer(`${scenario}#${seed}`), { stopAtRound: 4 });
     expect(completedRounds(result)).toBeGreaterThanOrEqual(3);

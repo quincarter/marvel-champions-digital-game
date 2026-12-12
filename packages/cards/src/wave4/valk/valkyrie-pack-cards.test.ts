@@ -11,6 +11,7 @@ import {
   playerOf,
   runWith,
   settle,
+  settleUntil,
   stackEncounterDeck,
   toHero,
   type Picker,
@@ -410,23 +411,25 @@ describe("Anticipation (upgrade, 25035, Protection)", () => {
     // The card is attached to the hero, not sitting in the discard pile.
     expect(inst(withCard, id).attachedTo).toBe(identity);
     expect(playerOf(withCard, P1).discard).not.toContain(id);
-    const tired = patchInstance(withCard, identity, { exhausted: true });
+    // The player phase's ready step has readied the hero by then, so it is exhausted again as the attack asks for a
+    // defender: the interrupt is offered only while there is a hero to ready (RRG "Target", p. 43).
+    const asked = settleUntil(
+      runWith(WAVE4_DEPS, stackEncounterDeck(withCard, "01186", "01101"), endTurn()),
+      "declareDefender",
+      firstLegal,
+      WAVE4_DEPS,
+    );
     let offered = false;
     const pick: Picker = (state) => {
       offered ||= offersAnticipation(state);
+      if (state.pendingChoice?.prompt.kind === "declareDefender") return ["decline"];
       return accepting("25035.anticipation-interrupt")(state);
     };
-    const state = settle(
-      runWith(WAVE4_DEPS, stackEncounterDeck(tired, "01186", "01101"), endTurn()),
-      pick,
-      undefined,
-      WAVE4_DEPS,
-    );
+    const state = settle(patchInstance(asked, identity, { exhausted: true }), pick, undefined, WAVE4_DEPS);
     expect(offered).toBe(true);
     expect(playerOf(state, P1).discard).toContain(id);
     expect(inst(state, id).attachedTo).toBeNull();
-    // The hero exhausted by the setup patch is ready again. The hero phase's own ready step is later than this
-    // villain phase, and nothing else in the villain phase readies a character.
+    // The hero exhausted at the attack is ready again: nothing else in the villain phase readies a character.
     expect(inst(state, identity).exhausted).toBe(false);
   });
 
@@ -450,21 +453,20 @@ describe("Anticipation (upgrade, 25035, Protection)", () => {
   });
 
   it("25035.anticipation-interrupt: not offered in alter-ego form (Hero Interrupt)", () => {
-    const hero = runWith(WAVE4_DEPS, valkyrieVsRhinoWithExtras(16, "25035"), toHero());
+    const hero = runWith(WAVE4_DEPS, valkyrieVsRhinoWithExtras(17, "25035", "25015"), toHero());
     const { state: withCard, id } = attachAnticipation(hero);
     const identity = identityOf(withCard, P1);
     const egoTired = patchInstance(withForm(withCard, "alterEgo"), identity, { exhausted: true });
     let offered = false;
     const pick: Picker = (state) => {
+      const choice = state.pendingChoice;
       offered ||= offersAnticipation(state);
+      if (choice?.prompt.kind === "chooseCards") return choice.options.slice(0, 1).map((o) => o.optionId);
       return firstLegal(state);
     };
-    const state = settle(
-      runWith(WAVE4_DEPS, stackEncounterDeck(egoTired, "01186", "01101"), endTurn()),
-      pick,
-      undefined,
-      WAVE4_DEPS,
-    );
+    // Angela's Forced Response engages the minion, as above, so only the form stops the interrupt.
+    const { state } = playFromHand(stackEncounterDeck(egoTired, "01103"), "25015", 0, pick);
+    expect(inst(state, identity).exhausted).toBe(true);
     expect(offered).toBe(false);
     expect(playerOf(state, P1).discard).not.toContain(id);
     expect(inst(state, id).attachedTo).not.toBeNull();

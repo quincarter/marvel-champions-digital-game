@@ -1,0 +1,168 @@
+/**
+ * Issue #1461: a card that is already ready is no valid target for a ready, judged once for every player ability
+ * (`canBeReadied`). RRG 1.8 "Target" (pp. 42-43), "Initiating Abilities" (p. 24, step 2), "Cost" (p. 14), "Ready"
+ * (p. 36); FFG ruling Mar 19, 2026 (5). Synthetic cards only; `ready-cost.test.ts` has the "cannot ready" side.
+ */
+
+import type { CardId } from "@mc/content";
+import { describe, expect, it } from "vitest";
+import type { Command, Payment } from "./commands.js";
+import { applyCommand } from "./engine.js";
+import type { InstanceId } from "./ids.js";
+import { legalActions } from "./legal.js";
+import { mustInstance, mustPlayer } from "./query.js";
+import type { EffectSpec, TargetRef } from "./spec.js";
+import type { GameState } from "./state.js";
+import { depsOf, stubAbility } from "./testing/abilities.js";
+import { runCommandsPicking } from "./testing/drive.js";
+import { stubAlly, stubSupport } from "./testing/fixtures.js";
+import { defaultPick } from "./testing/scenario.js";
+import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+import { choiceExclusions } from "./why-not.js";
+
+const you = { kind: "controller" } as const;
+const one = { kind: "const", value: 1 } as const;
+const slot = (name: string): TargetRef => ({ kind: "slot", slot: name });
+const ready = (target: TargetRef): EffectSpec => ({ kind: "ready", target });
+const draw: EffectSpec = { kind: "draw", player: you, amount: one };
+const anAlly: EffectSpec = { kind: "chooseTarget", slot: "ally", query: { categories: ["ally"] }, chooser: you };
+const yourIdentity: TargetRef = { kind: "identityOf", player: you };
+
+const abilities: ReturnType<typeof stubAbility>[] = [];
+/** A support with "Action: Exhaust this card → [effects]." */
+const support = (id: string, ...effects: readonly EffectSpec[]) => {
+  const ability = stubAbility(`${id}.action`, { trigger: { kind: "action" }, cost: { exhaustSelf: true }, effects });
+  abilities.push(ability);
+  return { card: stubSupport({ id, cost: 1, abilities: [ability.ref] }), ability };
+};
+const HERO_ONLY = support("hero-only", ready(yourIdentity));
+const HERO_AND_DRAW = support("hero-and-draw", ready(yourIdentity), draw);
+const AN_ALLY = support("an-ally", anAlly, ready(slot("ally")));
+const AN_ALLY_BOOSTED = support("an-ally-boosted", anAlly, ready(slot("ally")), {
+  kind: "modifyStatUntil",
+  stat: "atk",
+  amount: one,
+  target: slot("ally"),
+  until: "endOfPhase",
+});
+const EACH_ALLY = support("each-ally", ready({ kind: "each", query: { categories: ["ally"] } }));
+/** "Ready each support you control": using it exhausts one, after its targets are judged. */
+const EACH_SUPPORT = support("each-support", ready({ kind: "each", query: { categories: ["support"] } }));
+const OPTIONS = support("options", {
+  kind: "chooseOne",
+  chooser: you,
+  options: [
+    { label: "Ready your identity", effects: [ready(yourIdentity)] },
+    { label: "Draw 1 card", effects: [draw] },
+  ],
+});
+const SUPPORTS = [HERO_ONLY, HERO_AND_DRAW, AN_ALLY, AN_ALLY_BOOSTED, EACH_ALLY, EACH_SUPPORT, OPTIONS];
+const FIRST = stubAlly({ id: "first", cost: 0, atk: 1, thw: 1, hp: 3 });
+const SECOND = stubAlly({ id: "second", cost: 0, atk: 1, thw: 1, hp: 3 });
+const deps = depsOf(...abilities);
+type Support = (typeof SUPPORTS)[number];
+
+const exhaust = (state: GameState, id: InstanceId): GameState => ({
+  ...state,
+  instances: { ...state.instances, [id]: { ...mustInstance(state, id), exhausted: true } },
+});
+const identityOf = (state: GameState): InstanceId => mustPlayer(state, P1).identity.instanceId;
+
+/** `used` in play beside two ready allies, with the command that uses it. */
+function table(used: Support) {
+  const cards = [...SUPPORTS.map((s) => s.card), FIRST, SECOND];
+  const start = gameAtFirstTurn({ cards, deps, deck: cards.map((card): CardId => card.id) });
+  const first = playerCardIntoPlay(start, FIRST.id);
+  const second = playerCardIntoPlay(first.state, SECOND.id);
+  const placed = playerCardIntoPlay(second.state, used.card.id);
+  const payment: readonly Payment[] = [];
+  const use: Command = {
+    type: "useAbility",
+    playerId: P1,
+    cardInstanceId: placed.id,
+    abilityId: used.ability.ref.id,
+    payment,
+  };
+  return { state: placed.state, id: placed.id, use, first: first.id, second: second.id };
+}
+/** Whether `legalActions` offers the support, checked against what using it answers. */
+function usable(state: GameState, id: InstanceId, use: Command): boolean {
+  const actions = legalActions(state, P1, deps);
+  if (actions.kind !== "turn") throw new Error(`expected the player's turn, got ${actions.kind}`);
+  const offered = actions.legal.some((a) => a.action.kind === "useAbility" && a.action.instanceId === id);
+  const result = applyCommand(state, use, deps);
+  expect(result.ok ? null : result.error.code).toBe(offered ? null : "no_valid_target");
+  return offered;
+}
+const run = (state: GameState, use: Command) => {
+  const options: string[][] = [];
+  const result = runCommandsPicking(
+    state,
+    deps,
+    (current) => {
+      if (current.pendingChoice?.prompt.kind === "chooseOption")
+        options.push(current.pendingChoice.options.map((o) => o.label));
+      return defaultPick(current);
+    },
+    use,
+  );
+  return { ...result, options };
+};
+
+describe("a card that is already ready is no target for a ready (#1461)", () => {
+  it("'Exhaust → ready your identity' needs an exhausted identity", () => {
+    const { state, id, use } = table(HERO_ONLY);
+    expect(usable(state, id, use)).toBe(false);
+    const tired = exhaust(state, identityOf(state));
+    expect(usable(tired, id, use)).toBe(true);
+    expect(mustInstance(run(tired, use).state, identityOf(state)).exhausted).toBe(false);
+  });
+
+  it("a card drawn beside the ready keeps it usable", () => {
+    const { state, id, use } = table(HERO_AND_DRAW);
+    expect(usable(state, id, use)).toBe(true);
+    expect(mustPlayer(run(state, use).state, P1).hand).toHaveLength(mustPlayer(state, P1).hand.length + 1);
+  });
+
+  it("a chosen ally: only an exhausted one is offered, and the other is explained as ready", () => {
+    const { state, id, use, first, second } = table(AN_ALLY);
+    expect(usable(state, id, use)).toBe(false);
+    const tired = exhaust(state, second);
+    expect(usable(tired, id, use)).toBe(true);
+    const asked = applyCommand(tired, use, deps);
+    if (!asked.ok) throw new Error(asked.error.message);
+    expect(asked.state.pendingChoice!.options.map((o) => o.optionId)).toEqual([second]);
+    expect(choiceExclusions(asked.state, deps)).toContainEqual({ instanceId: first, reason: "ready" });
+  });
+
+  it("'Ready an ally. That ally gets +1 ATK' may name a ready one (RRG 1.8 p. 43, multiple effects)", () => {
+    const { state, id, use, first, second } = table(AN_ALLY_BOOSTED);
+    expect(usable(state, id, use)).toBe(true);
+    const asked = applyCommand(state, use, deps);
+    if (!asked.ok) throw new Error(asked.error.message);
+    expect(asked.state.pendingChoice!.options.map((o) => o.optionId)).toEqual([first, second]);
+  });
+
+  it("'ready each ally': one exhausted ally is enough", () => {
+    const { state, id, use, second } = table(EACH_ALLY);
+    expect(usable(state, id, use)).toBe(false);
+    expect(usable(exhaust(state, second), id, use)).toBe(true);
+  });
+
+  it("the card its own cost exhausts is no target yet (RRG 1.8 p. 24, step 2; ruling Dec 8, 2023, #128)", () => {
+    const { state, id, use } = table(EACH_SUPPORT);
+    expect(usable(state, id, use)).toBe(false);
+    const other = playerCardIntoPlay(state, HERO_ONLY.card.id);
+    expect(usable(other.state, id, use)).toBe(false);
+    expect(usable(exhaust(other.state, other.id), id, use)).toBe(true);
+  });
+
+  it("an option that only readies a ready card is not offered (RRG 1.8 'Choose (Option)', p. 12)", () => {
+    const { state, use } = table(OPTIONS);
+    // One option left: it resolves without asking.
+    const drawn = run(state, use);
+    expect(drawn.options).toEqual([]);
+    expect(mustPlayer(drawn.state, P1).hand).toHaveLength(mustPlayer(state, P1).hand.length + 1);
+    expect(run(exhaust(state, identityOf(state)), use).options).toEqual([["Ready your identity", "Draw 1 card"]]);
+  });
+});

@@ -400,8 +400,12 @@ describe("54012.captain-america-response: after he enters play, ready a S.H.I.E.
     expect(inst(out.state, widow.id).exhausted).toBe(false);
     expect(inst(out.state, identityOf(out.state)).exhausted).toBe(true);
   });
-  it("he is a S.H.I.E.L.D. character himself: he is among the targets of his own response", () => {
-    const given = inHand(hero(), CAP);
+  it("he is a S.H.I.E.L.D. character himself, but enters play ready: not among the targets of his own response", () => {
+    const widow = placed(hero(), WIDOW);
+    const tired = patchInstance(patchInstance(widow.state, widow.id, { exhausted: true }), identityOf(widow.state), {
+      exhausted: true,
+    });
+    const given = inHand(tired, CAP);
     const seen: string[][] = [];
     drive(
       given.state,
@@ -414,13 +418,24 @@ describe("54012.captain-america-response: after he enters play, ready a S.H.I.E.
           .slice(0, 4),
       ),
     );
-    expect(seen.some((o) => o.includes(given.id) && o.includes(identityOf(given.state)))).toBe(true);
+    const targets = seen.find((o) => o.includes(widow.id))!;
+    expect(targets).toContain(identityOf(given.state));
+    expect(targets).not.toContain(given.id);
+  });
+  it("with every S.H.I.E.L.D. character ready, the response is not offered", () => {
+    const seen: string[][] = [];
+    played(hero(), CAP, { take: [ID], seen });
+    expect(seen.flat().some((o) => o.includes(ID))).toBe(false);
   });
   it("only a S.H.I.E.L.D. character is a target: not the villain, not a Core minion, not a hero without the trait", () => {
     const withMinion = engaged(hero({ second: true }), SHOCKER, "m-shocker");
     const widow = placed(withMinion, WIDOW);
+    const tired = [widow.id, identityOf(widow.state), identityOf(widow.state, P2), "m-shocker" as InstanceId].reduce(
+      (s, id) => patchInstance(s, id, { exhausted: true }),
+      widow.state,
+    );
     const seen: string[][] = [];
-    played(widow.state, CAP, { take: [ID], seen });
+    played(tired, CAP, { take: [ID], seen });
     const targets = seen.find((o) => o.includes(widow.id))!;
     expect(targets).toContain(identityOf(widow.state));
     expect(targets).toContain(widow.id);

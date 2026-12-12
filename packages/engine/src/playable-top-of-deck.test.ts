@@ -524,9 +524,14 @@ function expectReplays(run: Run): void {
   if (!replayed.ok) throw new Error(replayed.error.message);
   expect(replayed.state).toEqual(run.state);
 }
+/** Magik exhausted, so that Stepping Disc ("Ready your hero") has something to ready (RRG 1.8 "Target", p. 42). */
+function tired(state: GameState): GameState {
+  const id = mustPlayer(state, P1).identity.instanceId;
+  return { ...state, instances: { ...state.instances, [id]: { ...mustInstance(state, id), exhausted: true } } };
+}
 /** Magik in hero form with `deck` (top first), `hand` and `discard`. */
-function inHeroForm(zones: Parameters<typeof arrange>[1]): Run {
-  return step(begin(arrange(table(), zones)), toHero());
+function inHeroForm(zones: Parameters<typeof arrange>[1], staged: (state: GameState) => GameState = (s) => s): Run {
+  return step(begin(staged(arrange(table(), zones))), toHero());
 }
 
 const played = (events: readonly GameEvent[]) =>
@@ -690,10 +695,13 @@ describe("§3.49 playing the top card of your deck as if it was in your hand", (
   });
 
   it("3. the limit is shared by every route: with it used, Team-Building Exercise offers hand cards only, and says why", () => {
-    const start = inHeroForm({
-      hand: [TEAM_BUILDING, TRIAGE, RESOURCE, RESOURCE, RESOURCE],
-      deck: [STEPPING_DISC, COLOSSUS, STRENGTH],
-    });
+    const start = inHeroForm(
+      {
+        hand: [TEAM_BUILDING, TRIAGE, RESOURCE, RESOURCE, RESOURCE],
+        deck: [STEPPING_DISC, COLOSSUS, STRENGTH],
+      },
+      tired,
+    );
     const used = step(start, playTop(0));
     expect(played(used.events)).toMatchObject([{ paid: 0, from: "deckTop" }]);
     const colossus = topOf(used.state);
@@ -858,7 +866,7 @@ describe("§3.49 playing the top card of your deck as if it was in your hand", (
     // The new top card is not in her hand: Strength on top after the play could not have paid either.
     expect(deckTopPermission(empty.state, deps, P1)?.limitUsed).toBe(false);
 
-    const disc = inHeroForm({ hand: [], deck: [STEPPING_DISC, STRENGTH] });
+    const disc = inHeroForm({ hand: [], deck: [STEPPING_DISC, STRENGTH] }, tired);
     expect(listed(disc.state, topOf(disc.state)).legal?.needsPayment).toBe(false);
     expect(playCostOf(disc.state, P1, topOf(disc.state), deps)).toMatchObject({ printed: 1, current: 0 });
     const free = step(disc, playTop(0));
@@ -888,7 +896,7 @@ describe("§3.49 playing the top card of your deck as if it was in your hand", (
 
   it("7. alter-ego form: not playable, not listed; Team-Building Exercise's shape offers hand cards only", () => {
     const start = begin(
-      arrange(table(), { hand: [CHAOS_MAGIC, TRIAGE, RESOURCE, FLIP], deck: [STEPPING_DISC, COLOSSUS] }),
+      tired(arrange(table(), { hand: [CHAOS_MAGIC, TRIAGE, RESOURCE, FLIP], deck: [STEPPING_DISC, COLOSSUS] })),
     );
     const disc = topOf(start.state);
     expect(mustPlayer(start.state, P1).identity.form).toBe("alterEgo");
@@ -1003,7 +1011,7 @@ describe("§3.49 playing the top card of your deck as if it was in your hand", (
       { hand: [RESOURCE, RESOURCE], deck: [EXORCISM, STRENGTH] },
       P2,
     );
-    const first = step(step(begin(two), toHero()), playTop(0));
+    const first = step(step(begin(tired(two)), toHero()), playTop(0));
     expect(deckTopPermission(first.state, deps, P1)?.limitUsed).toBe(true);
     // P1 may not play P2's top card.
     const cross = applyCommand(first.state, playId(topOf(first.state, P2)), deps);

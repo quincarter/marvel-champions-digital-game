@@ -1157,6 +1157,20 @@ export const cannotReady = (
   );
 
 /**
+ * Whether a ready by `sourceInstanceId` could change this card: it is in play exhausted and no `cannotReady` rule stops
+ * it, the checks `readyOrAnnounce` makes as a ready applies. Read for a ready's targets (`resolve/target-validity.ts`)
+ * and for what can pay a ready cost (`ready-cards-cost.ts`). An additional cost to ready and a "would ready" replacement
+ * do not stop it: the player may decline the cost, and the ready is what the replacement answers (RRG 1.8 "Ready",
+ * p. 36).
+ */
+export const canBeReadied = (
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  sourceInstanceId: InstanceId | null,
+): boolean => getInstance(state, id)?.exhausted === true && !cannotReady(state, deps, id, sourceInstanceId);
+
+/**
  * Whether a "cannot be healed" rule (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12) stops this heal.
  * `sourceInstanceId` is the card whose ability (or cost, or basic power) heals it, null when no card does: a
  * `bySource: "playerCard"` rule stops only a heal a player card causes.

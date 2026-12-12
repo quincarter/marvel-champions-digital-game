@@ -1078,8 +1078,9 @@ describe("53012 Talon Line", () => {
       tired,
       scripted(
         {
-          options: ["Ready", "Stun", "Stun"],
-          targets: [identityOf(tired.state), villainOf(tired.state), "m1" as InstanceId],
+          // Ready comes last: once Falcon is ready, "Stun an enemy" is the only option left and nothing is asked.
+          options: ["Stun", "Stun", "Ready"],
+          targets: [villainOf(tired.state), "m1" as InstanceId, identityOf(tired.state)],
         },
         seen,
       ),
@@ -1092,7 +1093,8 @@ describe("53012 Talon Line", () => {
   it("a star counts as an icon: a Serpent Soldier-like card of one star gives one choice", () => {
     const t = talon([STAR]);
     const seen: Seen[] = [];
-    playRedwing(t, scripted({}, seen));
+    // Falcon is exhausted, so both options are there to choose from.
+    playRedwing({ ...t, state: patchInstance(t.state, identityOf(t.state), { exhausted: true }) }, scripted({}, seen));
     expect(seen.filter((x) => x.kind === "chooseOption")).toHaveLength(1);
   });
   it("0 icons: Talon Line is not offered (the Redwing FAQ's reason, flagged in the spec) and stays attached", () => {
@@ -1134,7 +1136,8 @@ describe("53012 Talon Line", () => {
     const base = encounterCardInVillainArea(stackSetAside(falconHeroGame(), "53031"), "53031", 6).state;
     const t = talon([ZERO], base);
     const soldier = deckOf(t.state)[0]!;
-    const asSoldier = { ...t, state: patchInstance(t.state, soldier, { cardId: cardId("53032") }) };
+    const tired = patchInstance(t.state, identityOf(t.state), { exhausted: true });
+    const asSoldier = { ...t, state: patchInstance(tired, soldier, { cardId: cardId("53032") }) };
     const seen: Seen[] = [];
     const { state } = playRedwing(asSoldier, scripted({ options: ["Stun"] }, seen));
     expect(playerOf(state, P1).dealtEncounter).toContain(soldier);
