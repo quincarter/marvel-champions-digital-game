@@ -3,7 +3,6 @@ import type { AbilityRegistry, EffectSpec, Predicate, TargetQuery } from "@mc/en
 import {
   addCounters,
   andThen,
-  atEndOfActivation,
   atEndOfPhase,
   boost,
   chooseCards,
@@ -88,7 +87,7 @@ import {
  *   and discard pile for a minion and reveals it, then the deck is shuffled.
  * **65006 Ghost Maker**, **65007 Sealed Entrances**, **65009 Surround the Fortress**: the "if it has not changed this
  *   phase" position change; Ghost Maker discards 1 card you control (an ally, support or upgrade) when Atop the
- *   Tenshu, otherwise takes 2 indirect damage; his Boost reveals him after the activation when an ally defends (the
+ *   Tenshu, otherwise takes 2 indirect damage; his Boost reveals him at once when an ally defends (the
  *   wording and script of 65028 Ninja Swarm).
  *
  * Cards (11):
@@ -281,7 +280,7 @@ export const SHADOWLAND_SHADOWS_IN_THE_NIGHT: AbilityRegistry = defineAbilities(
   "65002b.fortress-lockdown-forced-interrupt": barricadeForcedInterrupt,
   "65002b.fortress-lockdown-constant-2": barricadeWin,
 
-  // Ghost Maker. Boost: after the activation (as every "reveal this card" boost, 65028 Ninja Swarm).
+  // Ghost Maker.
   "65006.when-defeated": whenDefeated(
     ...changeVillainPositionOnce,
     ifThen(
@@ -293,7 +292,9 @@ export const SHADOWLAND_SHADOWS_IN_THE_NIGHT: AbilityRegistry = defineAbilities(
       dealIndirectDamage(you, 2),
     ),
   ),
-  "65006.boost": boost(ifThen(refMatches(defendingCharacter, query("ally")), atEndOfActivation(revealCard(self)))),
+  // Revealed as the boost ability resolves (RRG 1.8 "Attack (Enemy Activation)" step 3b, p. 9; "Boost", p. 11), before
+  // the damage: the card prints no "after this activation", so it is not a delayed effect (p. 16).
+  "65006.boost": boost(ifThen(refMatches(defendingCharacter, query("ally")), revealCard(self))),
   "65007.when-defeated": whenDefeated(...changeVillainPositionOnce),
   "65009.when-revealed": whenRevealed(
     ...changeVillainPositionOnce,

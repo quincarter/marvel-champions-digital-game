@@ -27,6 +27,7 @@ import {
   placeThreat,
   query,
   removeCountersFrom,
+  revealAfterActivation,
   revealCard,
   self,
   setup,
@@ -167,7 +168,7 @@ export const EN_SABAH_NUR: AbilityRegistry = defineAbilities({
     atEndOfActivation(discard(self)),
   ),
   // [star] Boost: After this activation, reveal this card.
-  "45149.boost": boost(atEndOfActivation(revealCard(self))),
+  "45149.boost": boost(revealAfterActivation()),
 
   "45150.when-revealed": formTreachery(BIOMORPH),
   "45150.boost": formBoost(BIOMORPH),

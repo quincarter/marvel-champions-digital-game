@@ -5,7 +5,6 @@ import {
   addCounters,
   andThen,
   anyOfCards,
-  atEndOfActivation,
   atEndOfAttack,
   atMost,
   attachCard,
@@ -54,7 +53,7 @@ import {
   refMatches,
   removeCountersFrom,
   retargetAttack,
-  revealCard,
+  revealAfterActivation,
   selectCards,
   self,
   shuffleEncounterDeck,
@@ -202,7 +201,7 @@ export const FNE_VILLAINS_BULLSEYE: AbilityRegistry = defineAbilities({
   ),
 
   "60073.when-revealed": whenRevealed(placeThreat(villainStageNumberOf(), self)),
-  "60073.boost": boost(atEndOfActivation(revealCard(self))),
+  "60073.boost": boost(revealAfterActivation()),
 
   "60074.when-revealed-alter-ego": whenRevealedAlterEgo(dealIndirectDamage(you, 2)),
   "60074.when-revealed-hero": whenRevealedHero(

@@ -1,7 +1,6 @@
 import type { TargetQuery } from "@mc/engine";
 import {
   andThen,
-  atEndOfActivation,
   bindTargets,
   boost,
   cards,
@@ -41,7 +40,7 @@ import {
   printedCostOf,
   putIntoPlay,
   query,
-  revealCard,
+  revealAfterActivation,
   rule,
   scenarioArea,
   scenarioAreaCount,
@@ -211,7 +210,7 @@ export const MUSEUM = defineAbilities({
     andThen(placeThreat(eventAmount, theMainScheme)),
   ),
   // Biogram Image — [star] Boost: After this activation ends, reveal this card.
-  "16074.boost": boost(atEndOfActivation(revealCard(self))),
+  "16074.boost": boost(revealAfterActivation()),
 
   // Inconspicuous Box — When Revealed: Put the lowest cost card you control faceup into The Collection. If you
   // cannot, this card gains surge. A permanent card is neither moved nor counted (RRG 1.8 "Permanent", p. 32).
