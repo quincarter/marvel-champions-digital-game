@@ -132,15 +132,11 @@ export async function missingModsStepOf(
   const installed = (await installedIn(deps.store)) ?? new Map<string, InstalledPack>();
   const listed = parseSavedPacks(left) ?? [];
   const anyStored = listed.some((pack) => installed.has(pack.id));
-  const loaded = anyStored
-    ? await reloadWithin(deps.reloadMs ?? LIST_RELOAD_TIMEOUT_MS, deps.reload)(deps.store)
-    : null;
-  const statuses = loaded ?? deps.statuses();
-  const isBack = (pack: SavedPack): boolean => {
-    if (!installed.has(pack.id)) return false;
-    // A load that answered without naming it has nothing against it.
-    return statuses.find((one) => one.id === pack.id)?.loaded ?? loaded !== null;
-  };
+  const reload = reloadWithin(deps.reloadMs ?? LIST_RELOAD_TIMEOUT_MS, deps.reload);
+  const statuses = (anyStored ? await reload(deps.store) : null) ?? deps.statuses();
+  // Only on the loader's word: one it does not name (its own read of the store failed, say) is not known to load.
+  const isBack = (pack: SavedPack): boolean =>
+    installed.has(pack.id) && statuses.some((one) => one.id === pack.id && one.loaded);
   const missing = listed.filter((pack) => !isBack(pack));
   if (missing.length === 0) return null;
   // The catalog (or its cached copy) says which of them the Mod Store can install; with neither, none can.

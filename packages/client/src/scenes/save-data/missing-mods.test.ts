@@ -187,10 +187,12 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     expect(await missingModsStepOf([saved("a")], d.deps)).toBeNull();
   });
 
-  test("one whose load is not known in time stays on the list, and needs no second download if it loads", async () => {
+  test.each([
+    ["is not known in time", () => new Promise<null>(() => undefined)],
+    ["the loader says nothing of", async () => []],
+  ])("one whose load %s stays on the list, and needs no second download if it loads", async (_case, reload) => {
     const d = device(indexOf(entryOf("a")), { a: [] });
-    const silent = { ...d.deps, reload: () => new Promise<null>(() => undefined), reloadMs: 10 };
-    const step = (await missingModsStepOf([saved("a")], silent))!;
+    const step = (await missingModsStepOf([saved("a")], { ...d.deps, reload, reloadMs: 10 }))!;
     expect(step.available.map((item) => item.pack.id)).toEqual(["a"]);
     const done = await run(step, d);
     expect(d.fetched).toEqual([]);
