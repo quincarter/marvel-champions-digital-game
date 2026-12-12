@@ -1,3 +1,3 @@
 kind: Fixed
-body: 'When you pick who thwarts or attacks, the damage shown for an ally is now what it will take: "1–2" for Captain Britain while a side scheme and the main scheme are both open to him, none for a tough ally, and no extra for Enraged on a thwart made with ATK.'
+body: 'When you pick who thwarts or attacks, the damage shown for an ally is now what it will take: "1–2" for Captain Britain while a side scheme and the main scheme are both open to him, none for a tough ally unless the enemy retaliates, and no extra for Enraged on a thwart made with ATK.'
 time: 2026-12-12T15:25:01.0000000-05:00

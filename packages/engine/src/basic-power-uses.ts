@@ -108,7 +108,9 @@ export function basicPowerStatOf(
  * read the power's target as it will report it ("after he thwarts a side scheme": Captain Britain, `psylocke` 41012).
  *
  * What only the result decides is not counted ("after he attacks and defeats a minion": Cannonball, `mut_gen` 32091):
- * no result is reported here, so the damage reads as it is if the power does not defeat. Nor are interrupts and
+ * no result is reported here, so the damage reads as it is if the power does not defeat. That holds for retaliate taking
+ * a tough ally's card as well: an attack that defeats its target leaves the card, so the read may be too high, never too
+ * low. Whether it will defeat is not guessed, since interrupts can change the damage. Nor are interrupts and
  * responses, which the player may yet choose.
  */
 function expectedConsequentialDamage(

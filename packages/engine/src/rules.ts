@@ -2786,26 +2786,9 @@ export function attachmentReachOf(
 }
 
 /**
- * Whether an attack by `attackerId` on `targetId` ignores retaliate for being ranged (RRG 1.8 "Ranged", p. 36): ranged on
- * the attacker, or `granted` to this attack alone ("each of your [Arrow] attacks gain ranged"), unless attacks lose ranged
- * against the attacked character (`attacksLoseKeywords`, docs/phase7-wave10.md §3.18).
- */
-export function rangedIgnoresRetaliate(
-  state: GameState,
-  deps: EngineDeps,
-  attackerId: InstanceId,
-  targetId: InstanceId,
-  granted = false,
-): boolean {
-  return (
-    (granted || hasKeyword(state, attackerId, "ranged", deps)) &&
-    !lostAttackKeywords(state, deps, targetId, attackerId).includes("ranged")
-  );
-}
-
-/**
  * The retaliate damage `attackerId` would be dealt for a basic attack on `targetId`, if the target is still in play after
- * it; 0 when it has none or the attacker ignores it. The read before the attack of what `applyRetaliate` does.
+ * it; 0 when it has none, the attack has ranged from any source (RRG 1.8 "Ranged", p. 36; `attackKeywordsOf`), or the
+ * attacker ignores it. The read before the attack of what `applyRetaliate` does.
  */
 export function expectedRetaliate(
   state: GameState,
@@ -2813,7 +2796,8 @@ export function expectedRetaliate(
   attackerId: InstanceId,
   targetId: InstanceId,
 ): number {
-  if (rangedIgnoresRetaliate(state, deps, attackerId, targetId)) return 0;
+  const attack = { attackerInstanceId: attackerId, basic: true, targetInstanceId: targetId };
+  if (attackKeywordsOf(state, deps, attack).includes("ranged")) return 0;
   if (characterIgnores(state, deps, attackerId, "retaliate", false, targetId)) return 0;
   return keywordTotal(state, targetId, "retaliate", deps);
 }

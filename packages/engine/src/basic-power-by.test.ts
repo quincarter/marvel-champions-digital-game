@@ -225,6 +225,15 @@ const ARCHER = stubAlly({
   consequentialAttack: 2,
   keywords: [{ name: "ranged" }],
 });
+/** "Each of your allies' attacks gain ranged" (Sidearm's shape, 23035): on the attack, not the character. */
+const SCOPING = stubAbility(
+  "scoping.constant",
+  def({
+    trigger: { kind: "constant", rules: [{ kind: "attackKeywords", keywords: ["ranged"], attacker: yourAllies }] },
+    effects: [],
+  }),
+);
+const SCOPE = stubSupport({ id: "scope", cost: 0, abilities: [SCOPING.ref] });
 const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
 const TAXED = stubAlly({ id: "taxed", cost: 0, atk: 2, thw: null, hp: 3, abilities: [TAX.ref] });
@@ -249,6 +258,7 @@ const deps: EngineDeps = depsOf(
   WEARING,
   EASING,
   GUARDING,
+  SCOPING,
 );
 
 interface Setup {
@@ -297,6 +307,7 @@ function setup(): Setup {
       GUARDER,
       STINGER,
       ARCHER,
+      SCOPE,
     ],
     deps,
     deck: [
@@ -313,6 +324,7 @@ function setup(): Setup {
       EASER.id,
       GUARDER.id,
       ARCHER.id,
+      SCOPE.id,
     ],
     encounter: [BODYGUARD.id, CRISIS.id, TOLLED.id, THUG.id, STINGER.id, RED_HOUSE.id, ...copiesOf(TREACHERY.id, 25)],
   });
@@ -880,12 +892,14 @@ describe("basicPowerTargetStats: what each option of the target choice does", ()
   // Retaliate's damage comes first and takes the tough card, so the consequential damage lands (RRG 1.8 "Consequential
   // Damage", p. 13). A ranged attacker ignores retaliate (p. 36) and keeps the card for it.
   it.each([
-    ["a retaliating minion", BRAWLER.id, STINGER.id, 2],
-    ["a minion without retaliate", BRAWLER.id, THUG.id, 0],
-    ["a retaliating minion, with ranged", ARCHER.id, STINGER.id, 0],
-  ])("a tough ally attacking %s", (_what, card, enemy, damage) => {
+    ["a retaliating minion", BRAWLER.id, STINGER.id, 2, undefined],
+    ["a minion without retaliate", BRAWLER.id, THUG.id, 0, undefined],
+    ["a retaliating minion, with ranged", ARCHER.id, STINGER.id, 0, undefined],
+    ["a retaliating minion, its attacks given ranged", BRAWLER.id, STINGER.id, 0, SCOPE.id],
+  ])("a tough ally attacking %s", (_what, card, enemy, damage, support) => {
     const s = setup();
-    const ally = playerCardIntoPlay(s.state, card, P2);
+    const before = support ? playerCardIntoPlay(s.state, support, P2).state : s.state;
+    const ally = playerCardIntoPlay(before, card, P2);
     const minion = minionEngagedWith(ally.state, enemy, P2);
     const statuses = { ...mustInstance(minion.state, ally.id).statuses, tough: 1 };
     const state = patch(minion.state, ally.id, { statuses });
