@@ -39,6 +39,9 @@ describe("the setting", () => {
     expect(a).toMatchObject({ id: "house-rule-default:a", title: "On by default", on: false });
     expect(a?.detail).toContain("Adds A.");
     expect(b).toMatchObject({ id: "house-rule-default:b", on: true });
+    // The text says what the switch is at, not what it would do.
+    expect(a?.detail).toContain("New games start with it off");
+    expect(b?.detail).toContain("Every new game starts with it on");
   });
 
   test("a press switches one rule on or off, keeps a rule that is not installed right now, and refuses one that never was", () => {
