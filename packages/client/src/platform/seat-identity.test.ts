@@ -54,6 +54,27 @@ describe("this device's sync identity", () => {
     expect(hasSyncIdentity()).toBe(true);
     expect(await seatMaster()).toHaveLength(32);
   });
+
+  it("gives the master of the identity the device has at the end, when it changed while one was made", async () => {
+    const [first, second] = [newRecoveryCode(), newRecoveryCode()];
+    saveSyncCode(storage, second);
+    const ofSecond = await seatMaster();
+    // Changed while the first one's key is being derived.
+    const subtle = globalThis.crypto.subtle;
+    const derive = subtle.deriveBits.bind(subtle);
+    const during = (change: () => void) =>
+      vi.spyOn(subtle, "deriveBits").mockImplementationOnce((...args) => {
+        change();
+        return derive(...args);
+      });
+    saveSyncCode(storage, first);
+    const switching = during(() => saveSyncCode(storage, second));
+    expect(await seatMaster()).toEqual(ofSecond);
+    saveSyncCode(storage, first);
+    during(() => clearSyncCode(storage));
+    expect(await seatMaster()).toBeNull();
+    switching.mockRestore();
+  });
 });
 
 describe("the beacon the player's other devices read", () => {

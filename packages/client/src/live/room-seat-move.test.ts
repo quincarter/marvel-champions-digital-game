@@ -456,6 +456,28 @@ describe("a claim that does not go to plan", () => {
     expect(full.last().problem).toBeNull();
   });
 
+  it("saves a seat's token though the claim's own save never ends", async () => {
+    const t = setup();
+    const keep = t.seatStore.keep.bind(t.seatStore);
+    t.seatStore.keep = () => new Promise(() => undefined);
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    socket.lobby("phone");
+    await settle();
+    socket.say({ kind: "seat-token", seat: "s1", token: "t".repeat(43) });
+    socket.lobby("me");
+    await settle();
+    t.fire(3_000);
+    await settle();
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    expect((await t.seatStore.load("room00000002"))?.tokens).toEqual({ s1: "t".repeat(43) });
+    t.seatStore.keep = keep;
+    socket.lobby("phone");
+    t.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+    await settle();
+    expect(socket.of("seat-claim")).toHaveLength(1);
+  });
+
   it("sends only the newest claim, on the newest connection, once a slow save is done", async () => {
     const t = setup();
     const saves: (() => void)[] = [];

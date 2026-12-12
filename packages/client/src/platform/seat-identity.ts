@@ -65,8 +65,9 @@ export function seatMaster(): null | Promise<Uint8Array | null> {
     .then(({ readSeatMaster }) => readSeatMaster(from))
     .catch(() => null)
     .then((master) => {
-      // Null where the link changed while it was read: which of the two it is made from is not known.
-      roomIdentity = master && identity === identityNow() ? identity : null;
+      // The link changed while it was read: a seat must not be tied to the one that is gone, so it is made again.
+      if (identity !== identityNow()) return seatMaster();
+      roomIdentity = master ? identity : null;
       return master;
     });
 }

@@ -183,8 +183,8 @@ const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
 const CLAIM_KEY = "claim:";
-/** A claim waits this long for its secret to be saved, and is not made without it. */
-const CLAIM_SAVE_MS = 3_000;
+/** A seat secret's save gets this long: a claim is not made without it, and the saves after it wait no longer. */
+const SEAT_SAVE_MS = 3_000;
 
 /** How long the host's Start waits for the other holders' facts (`decksWithFacts`), and how often it looks. */
 export const FACTS_WAIT_MS = 3000;
@@ -1452,18 +1452,28 @@ export class RoomSession {
     if (!roomId) return Promise.resolve(false);
     const tokens = { ...this.#tokens };
     const saved = this.#saving.then(async () => {
-      try {
-        const savedAt = (this.#deps.now ?? Date.now)();
-        await this.#deps.seatStore.save({ roomId, tokens, savedAt }, this.#savedTokens);
-        this.#savedTokens = tokens;
-        return true;
-      } catch {
-        // Storage full or blocked.
-        return false;
-      }
+      const savedAt = (this.#deps.now ?? Date.now)();
+      const save = this.#deps.seatStore.save({ roomId, tokens, savedAt }, this.#savedTokens);
+      if (!(await this.#inTime(save.then(() => true)))) return false;
+      this.#savedTokens = tokens;
+      return true;
     });
     this.#saving = saved;
     return saved;
+  }
+
+  /**
+   * What the seat store answers, or null when it fails (full, blocked) or takes too long: a write that never ends must
+   * not hold up the next. One that ends late after all still comes before the next in the store, which then makes its
+   * changes again, as none of these counted as saved.
+   */
+  async #inTime<T>(stored: Promise<T>): Promise<T | null> {
+    const { setTimer, clearTimer } = this.#timers;
+    let timer: unknown;
+    const late = new Promise<null>((resolve) => (timer = setTimer(() => resolve(null), SEAT_SAVE_MS)));
+    const answer = await Promise.race([stored.catch(() => null), late]);
+    clearTimer(timer);
+    return answer;
   }
 
   #connect(roomId: string): void {
@@ -2019,30 +2029,20 @@ export class RoomSession {
    * Null when this device could not save it: a claim sent then could leave the seat with a secret that nobody has after a
    * reload.
    */
-  async #claimToken(): Promise<string | null> {
-    const { setTimer, clearTimer } = this.#timers;
-    let timer: unknown;
-    const late = new Promise<null>((resolve) => (timer = setTimer(() => resolve(null), CLAIM_SAVE_MS)));
-    const token = await Promise.race([this.#keptClaimToken(), late]);
-    clearTimer(timer);
-    return token;
+  #claimToken(): Promise<string | null> {
+    return this.#inTime(this.#keptClaimToken());
   }
 
   #keptClaimToken(): Promise<string | null> {
     const roomId = this.#model.roomId;
     if (!roomId) return Promise.resolve(null);
     const kept = this.#saving.then(async () => {
-      try {
-        const now = (this.#deps.now ?? Date.now)();
-        const token = await this.#deps.seatStore.keep(roomId, CLAIM_KEY, newClaimToken(), now);
-        if (this.#model.roomId !== roomId) return null;
-        this.#tokens[CLAIM_KEY] = token;
-        this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: token };
-        return token;
-      } catch {
-        // Storage full or blocked.
-        return null;
-      }
+      const now = (this.#deps.now ?? Date.now)();
+      const token = await this.#inTime(this.#deps.seatStore.keep(roomId, CLAIM_KEY, newClaimToken(), now));
+      if (token === null || this.#model.roomId !== roomId) return null;
+      this.#tokens[CLAIM_KEY] = token;
+      this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: token };
+      return token;
     });
     this.#saving = kept;
     return kept;
