@@ -55,6 +55,25 @@ const model = (over: Partial<ModStorePageModel> = {}): ModStorePageModel => ({
   ...over,
 });
 
+const detail: NonNullable<ModStorePageModel["detail"]> = {
+  id: "a",
+  pictures: { cover: null, faces: [], square: { src: null, missing: "A", fit: "contain" } },
+  title: { name: "A", byline: "", meta: "", chip: "+ Install", solid: true },
+  textId: "text:a",
+  body: "",
+  links: null,
+  status: { kind: "none" },
+  actions: [],
+  gear: null,
+  gallery: null,
+};
+
+const notice: NonNullable<ModStorePageModel["notice"]> = {
+  lines: [{ speaker: "Deadpool", text: "Hi", portrait: { src: null } }],
+  buttons: [],
+  closeGlyph: undefined,
+};
+
 async function mountPage(m: ModStorePageModel): Promise<McModStorePage> {
   const page = document.createElement("mc-mod-store-page");
   page.model = m;
@@ -116,23 +135,8 @@ describe("mc-mod-store-page", () => {
     const page = await mountPage(
       model({
         browse: null,
-        detail: {
-          id: "a",
-          pictures: { cover: null, faces: [], square: { src: null, missing: "A", fit: "contain" } },
-          title: { name: "A", byline: "", meta: "", chip: "+ Install", solid: true },
-          textId: "text:a",
-          body: "",
-          links: null,
-          status: { kind: "none" },
-          actions: [],
-          gear: null,
-          gallery: null,
-        },
-        notice: {
-          lines: [{ speaker: "Deadpool", text: "Hi", portrait: { src: null } }],
-          buttons: [],
-          closeGlyph: undefined,
-        },
+        detail,
+        notice,
       }),
     );
     expect(page.shadowRoot!.querySelector("mc-pack-detail")).not.toBeNull();
@@ -168,6 +172,30 @@ describe("mc-mod-store-page", () => {
     const none = await mountPage(model());
     expect(none.shadowRoot!.querySelector("mc-mod-settings-sheet")).toBeNull();
     none.remove();
+  });
+
+  it("makes what lies behind the settings sheet or the heads-up inert, and only then (PR #1446 review)", async () => {
+    const settings = { heading: "Pack", kicker: "Mod settings", closeLabel: "Close", rows: [] };
+    const onPack = { browse: null, detail };
+    const page = await mountPage(model(onPack));
+    const inert = async (over: Partial<ModStorePageModel>): Promise<string[]> => {
+      page.model = model(over);
+      await page.updateComplete;
+      return [...page.shadowRoot!.children].filter((part) => part.hasAttribute("inert")).map((part) => part.localName);
+    };
+    expect(await inert(onPack)).toEqual([]);
+    expect(await inert({ ...onPack, settings })).toEqual(["mc-top-bar", "mc-pack-detail"]);
+    expect(await inert({ ...onPack, settings, notice })).toEqual([
+      "mc-top-bar",
+      "mc-pack-detail",
+      "mc-mod-settings-sheet",
+    ]);
+    expect(await inert(onPack)).toEqual([]);
+    expect(await inert({ notice })).toEqual(["mc-top-bar", "div"]);
+    // Nor does the pad's stick move anything there.
+    expect(page.scrollers).toEqual([]);
+    expect(await inert({})).toEqual([]);
+    page.remove();
   });
 
   it("draws nothing without a model", async () => {
