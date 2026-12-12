@@ -16,6 +16,7 @@ import {
   hasKeyword,
   mayThwartWithAtk,
   type PendingChoice,
+  statusActive,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 
@@ -30,7 +31,9 @@ export interface ThwartStatOption {
 
 /**
  * The two ways `entry`'s character may thwart `schemeId`, THW first, or an empty list when there is nothing to ask:
- * not a basic thwart, the scheme gives no choice, the scheme has assault, or the character has no ATK to use.
+ * not a basic thwart, the scheme gives no choice, the scheme has assault, or the character has no ATK to use. Nor for a
+ * confused character: its thwart only discards the status card, whichever stat it would use (RRG 1.8 "Confuse,
+ * Confused", p. 13).
  */
 export function thwartStatOptions(
   state: GameState,
@@ -42,6 +45,7 @@ export function thwartStatOptions(
   if (ref.kind !== "basicThwart" || entry.example.type !== "basicThwart") return [];
   if (entry.example.divide) return [];
   if (!mayThwartWithAtk(state, deps, schemeId) || hasKeyword(state, schemeId, "assault", deps)) return [];
+  if (statusActive(state, ref.instanceId, "confused", deps)) return [];
   const profile = characterProfile(state, ref.instanceId, deps);
   if (!profile || profile.missing.includes("atk") || profile.missing.includes("thw")) return [];
   return [false, true].map((useAtk) => {

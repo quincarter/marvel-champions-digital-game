@@ -85,7 +85,8 @@ export function powerSources(
     const useAtk = power === "attack" || assault;
     /**
      * What the engine will use against `ids`. A bonus may apply against only some of them ("+1 THW while thwarting this
-     * scheme"), and none is chosen yet, so the value is the one the character has against every one of them.
+     * scheme"), and none is chosen yet, so the value is the least it has against any of them, and the damage the most
+     * it takes ("takes -1 consequential damage after he thwarts a side scheme": Captain Britain, 41012).
      */
     const against = (ids: readonly InstanceId[], atk: boolean): { value: number | string; consequential: number } => {
       const reads = ids.map((targetInstanceId) =>
@@ -96,9 +97,11 @@ export function powerSources(
           useAtk: false,
         }),
       );
-      const [first] = reads;
-      return first
-        ? { value: Math.min(...reads.map((read) => read.value)), consequential: first.consequential }
+      return reads.length > 0
+        ? {
+            value: Math.min(...reads.map((read) => read.value)),
+            consequential: Math.max(...reads.map((read) => read.consequential)),
+          }
         : { value: (atk ? profile?.atk : profile?.thw) ?? "—", consequential: 0 };
     };
     const main = against(mixed ? targets.filter((target) => !withAssault.includes(target)) : targets, useAtk);

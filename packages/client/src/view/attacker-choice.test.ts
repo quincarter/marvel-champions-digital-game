@@ -3,6 +3,7 @@ import { CORE_DEPS } from "@mc/cards";
 import { cardId } from "@mc/content";
 import {
   activeVillain,
+  applyCommand,
   cardOf,
   characterProfile,
   hasKeyword,
@@ -291,5 +292,56 @@ describe("powerSources before a scheme is chosen, assault side scheme (Keep Them
     expect(suffixOf(entry.targets)).toBe(`${profile.thw} · ATK ${profile.atk} vs assault`);
     expect(suffixOf([scheme])).toBe(`ATK ${profile.atk} · assault`);
     expect(suffixOf([state.mainScheme.instanceId])).toBeNull();
+  });
+});
+
+describe("powerSources reads what the engine will use against the scheme", () => {
+  const side = instanceId("generation-x-test");
+
+  /** An ally (`code`) in play with Generation X (47016) at 4 threat beside a main scheme at 4. */
+  async function table(code: string) {
+    const { state: withA, ally } = withAlly(await intoTurn(), false);
+    const main = withA.mainScheme.instanceId;
+    const state: GameState = {
+      ...withA,
+      villainArea: [...withA.villainArea, side],
+      instances: {
+        ...withA.instances,
+        [ally]: { ...withA.instances[ally]!, cardId: cardId(code) },
+        [main]: { ...withA.instances[main]!, threat: 4 },
+        [side]: { ...withA.instances[main]!, instanceId: side, cardId: cardId("47016"), threat: 4 },
+      },
+    };
+    const entry = powerEntries(legalActions(state, state.players[0]!.playerId, POOL_DEPS), "thwart").find(
+      (e) => e.action.kind === "basicThwart" && e.action.instanceId === ally,
+    )!;
+    expect(entry.targets).toEqual(expect.arrayContaining([main, side]));
+    const source = (target?: InstanceId) => powerSources(state, [entry], "thwart", POOL_DEPS, target)[0]!;
+    const thwart = (schemeInstanceId: InstanceId): GameState => {
+      if (entry.example.type !== "basicThwart") throw new Error("expected a basic thwart");
+      const result = applyCommand(state, { ...entry.example, schemeInstanceId }, POOL_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.state;
+    };
+    return { ally, main, source, thwart };
+  }
+
+  test("Generation X's +1 THW counts only once its scheme is the one chosen", async () => {
+    // Chamber (47011): an X-Men ally with THW 2.
+    const { main, source, thwart } = await table("47011");
+    expect(source(side).stat).toBe("THW 3");
+    expect(source(main).stat).toBe("THW 2");
+    expect(source().stat).toBe("THW 2");
+    expect(thwart(side).instances[side]!.threat).toBe(4 - 3);
+    expect(thwart(main).instances[main]!.threat).toBe(4 - 2);
+  });
+
+  test("Captain Britain (41012) takes 1 less from a side scheme, and the most he may take while none is chosen", async () => {
+    const { ally, main, source, thwart } = await table("41012");
+    expect(source(side).consequential).toBe(1);
+    expect(source(main).consequential).toBe(2);
+    expect(source().consequential).toBe(2);
+    expect(thwart(side).instances[ally]!.damage).toBe(1);
+    expect(thwart(main).instances[ally]!.damage).toBe(2);
   });
 });

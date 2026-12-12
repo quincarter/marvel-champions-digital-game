@@ -14,6 +14,7 @@ import {
   type BasicPowerBy,
   basicThwart,
   consequentialAmount,
+  consequentialDamageEvent,
   defaultHandDiscardPicks,
   dividedBasicPowerValue,
   isPriceFault,
@@ -27,7 +28,15 @@ import { hasKeyword, statusActive } from "./keywords.js";
 import { canPaySpend } from "./payable.js";
 import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
 import { combineRequirements, type ResolvedRequirement, type ResourcePool, satisfies } from "./resources.js";
-import { additionalPowerCostFor, mayThwartWithAtk } from "./rules.js";
+import {
+  additionalPowerCostFor,
+  cannotTakeDamage,
+  type ConsequentialDamage,
+  damagePreventerOf,
+  damageTakenAllowance,
+  damageTakenBreakdown,
+  mayThwartWithAtk,
+} from "./rules.js";
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
 import type { BasicPowerTerms } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -48,7 +57,7 @@ export interface BasicPowerStat {
   readonly stat: "thw" | "atk";
   /** The stat as it reads during that use, not capped by the threat or hit points the target has left. */
   readonly value: number;
-  /** The consequential damage an ally takes for it; 0 for an identity, and when `replacedBy` is set. */
+  /** The consequential damage an ally takes for it (`expectedConsequentialDamage`); 0 for an identity, or if replaced. */
   readonly consequential: number;
   /** The status card that will be discarded in place of the attack (stunned) or thwart (confused), or null. */
   readonly replacedBy: "stunned" | "confused" | null;
@@ -79,9 +88,49 @@ export function basicPowerStatOf(
     value: dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]),
     consequential: replacedBy
       ? 0
-      : (consequentialAmount(createCtx(state, deps), characterInstanceId, power, atk ? "attack" : "thwart") ?? 0),
+      : expectedConsequentialDamage(
+          state,
+          deps,
+          characterInstanceId,
+          power,
+          atk ? "attack" : "thwart",
+          targetInstanceId,
+        ),
     replacedBy,
   };
+}
+
+/**
+ * The consequential damage `characterId` will take from a basic `power` against `targetId`, as the game stands: its
+ * amount (`consequentialAmount`) put through what stops or changes damage taken, in `applyDamage`'s order ("cannot take
+ * damage", "prevent all", the constants and caps, then a tough status card). The rules scoped to consequential damage
+ * read the power's target as it will report it ("after he thwarts a side scheme": Captain Britain, `psylocke` 41012).
+ *
+ * What only the result decides is not counted ("after he attacks and defeats a minion": Cannonball, `mut_gen` 32091):
+ * no result is reported here, so the damage reads as it is if the power does not defeat. Nor are interrupts and
+ * responses, which the player may yet choose.
+ */
+function expectedConsequentialDamage(
+  state: GameState,
+  deps: EngineDeps,
+  characterId: InstanceId,
+  power: BasicPowerKind,
+  column: BasicPowerKind,
+  targetId: InstanceId,
+): number {
+  const amount = consequentialAmount(createCtx(state, deps), characterId, power, column) ?? 0;
+  if (amount <= 0 || cannotTakeDamage(state, deps, characterId, [characterId])) return 0;
+  const damage: ConsequentialDamage = {
+    from: power,
+    event: consequentialDamageEvent(characterId, amount, power),
+    vars: { [`${power}.made`]: 1 },
+    slots: { [`${power}.target`]: [targetId] },
+  };
+  if (damagePreventerOf(state, deps, characterId, damage) !== null) return 0;
+  const source = { card: characterId, sources: [characterId] };
+  const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
+  const capped = Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
+  return (getInstance(state, characterId)?.statuses.tough ?? 0) > 0 ? 0 : capped;
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;

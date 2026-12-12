@@ -68,6 +68,18 @@ describe("thwartStatOptions (The Red House, issue #365)", () => {
     expect(result.state.instances[redHouse]?.threat ?? 0).toBe(Math.max(0, before - atk));
   });
 
+  test("a confused character is not asked: either stat only discards the status card", async () => {
+    const { game, thwart } = await firstTurn();
+    if (thwart.action.kind !== "basicThwart") throw new Error("expected a basic thwart");
+    const hero = thwart.action.instanceId;
+    const held = game.instances[hero]!;
+    const confused: GameState = {
+      ...game,
+      instances: { ...game.instances, [hero]: { ...held, statuses: { ...held.statuses, confused: 1 } } },
+    };
+    expect(thwartStatOptions(confused, POOL_DEPS, thwart, redHouseIn(game))).toEqual([]);
+  });
+
   test("the main scheme gives no choice", async () => {
     const { game, thwart } = await firstTurn();
     expect(thwartStatOptions(game, POOL_DEPS, thwart, game.mainScheme.instanceId)).toEqual([]);
