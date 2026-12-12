@@ -122,7 +122,12 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
       words: words ? wordsText(words) : "",
       bold: true,
       buttons: [
-        button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" }),
+        room.problem === "password" && room.code
+          ? button(LOBBY_STOP.enterPassword, t("room.enterPassword"), "primary", {
+              type: "footer",
+              action: "enter-password",
+            })
+          : button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" }),
       ],
     };
   }

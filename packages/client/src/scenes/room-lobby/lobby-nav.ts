@@ -84,6 +84,15 @@ export class LobbyNav implements LobbyOps {
     );
   }
 
+  /** The server wants its password: Play online goes back to this room, asks for it, and goes on from there. */
+  enterPassword(): void {
+    const { code } = this.#d.st.room;
+    if (!code) return this.goTitle();
+    this.#d.die();
+    leaveRoom();
+    this.#d.host.leave(SCENES.online, { rejoin: code } satisfies OnlineData);
+  }
+
   goTitle(): void {
     // A host who got here confirmed "close room": the room closes for everyone, not just this socket.
     leaveRoom({ closeRoom: this.#d.st.isHost() });

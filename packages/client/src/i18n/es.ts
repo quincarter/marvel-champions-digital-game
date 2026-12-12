@@ -1065,6 +1065,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "watch.link.loading": "Uniéndose a la partida en directo…",
   "watch.link.opening": "Abriendo la partida en directo…",
   "watch.link.gone": "Esa partida en directo ya no está abierta, o el enlace no es correcto.",
+  "watch.link.password":
+    "Esta partida está en un servidor que necesita su contraseña. Pulsa Cambiar servidor en Jugar en línea y escríbela.",
   "watch.link.full":
     "Esa partida en directo ya tiene todos los espectadores que admite. Inténtalo de nuevo en un momento.",
   "watch.failed": "Conexión perdida",
@@ -1243,8 +1245,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.disabled": "Las salas están desactivadas ahora mismo.",
   "room.problem.notFound": "Ninguna sala abierta tiene ese código. Revísalo o pide uno nuevo al anfitrión.",
   "room.problem.full": "Esa sala está llena.",
-  "room.problem.password":
-    "Este servidor necesita su contraseña. Pulsa Cambiar servidor en Jugar en línea y escríbela.",
+  "room.problem.password": "Este servidor necesita su contraseña.",
   "room.problem.gone": "La sala ya no existe.",
   "room.problem.replaced": "Otro de tus dispositivos ha tomado el control como anfitrión.",
   "room.problem.closedEnded": "La partida terminó y la sala se cerró.",
@@ -1350,6 +1351,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.watch.yourHero": "Tu héroe: {names}",
   "room.watch.yourHeroes": "Tus héroes: {names}",
   "room.opening": "El anfitrión empezó la partida. Abriéndola…",
+  "room.enterPassword": "Escribir la contraseña",
   "room.backToTitle": "Volver al título",
   "online.back": "TÍTULO",
   "online.playingAs": "Jugando como {name}",
@@ -1369,7 +1371,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.liveNeeds": "Faltan {count} personas",
   "online.liveFull": "Completa",
   "online.liveEmpty": "Aún no hay salas.",
-  "online.liveLocked": "Este servidor necesita su contraseña.",
   "online.liveLockedBody": "Pulsa Cambiar servidor y escríbela para ver sus salas.",
   "online.liveEmptyBody":
     "Las salas se comparten con un código o un enlace. Crea una y envía el código, o únete a la de un amigo. Las salas que uses aparecen aquí.",

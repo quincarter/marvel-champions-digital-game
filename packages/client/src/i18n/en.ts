@@ -1046,6 +1046,8 @@ export const en = {
   "watch.link.loading": "Joining the live game…",
   "watch.link.opening": "Opening the live game…",
   "watch.link.gone": "That live game isn't open any more, or the link is wrong.",
+  "watch.link.password":
+    "This game is on a server that needs its password. Press Change server on Play online and enter it.",
   "watch.link.full": "That live game already has as many watchers as it allows. Try again in a moment.",
   "watch.failed": "Feed lost",
   "title.playOnline": "Play online",
@@ -1218,7 +1220,7 @@ export const en = {
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",
   "room.problem.full": "That room is full.",
-  "room.problem.password": "This server needs its password. Press Change server on Play online and enter it.",
+  "room.problem.password": "This server needs its password.",
   "room.problem.gone": "The room is gone.",
   "room.problem.replaced": "Another device of yours took over as host.",
   "room.problem.closedEnded": "The game is over and the room has closed.",
@@ -1324,6 +1326,7 @@ export const en = {
   "room.watch.yourHero": "Your hero: {names}",
   "room.watch.yourHeroes": "Your heroes: {names}",
   "room.opening": "The host started the game. Opening it…",
+  "room.enterPassword": "Enter the password",
   "room.backToTitle": "Back to the title",
   "online.back": "TITLE",
   "online.playingAs": "Playing as {name}",
@@ -1343,7 +1346,6 @@ export const en = {
   "online.liveNeeds": "Looking for {count} more",
   "online.liveFull": "Full",
   "online.liveEmpty": "No rooms yet.",
-  "online.liveLocked": "This server needs its password.",
   "online.liveLockedBody": "Press Change server and enter it to see its rooms.",
   "online.liveEmptyBody":
     "Rooms are shared by code or link. Host one and send the code, or join a friend's. Rooms you use show up here.",

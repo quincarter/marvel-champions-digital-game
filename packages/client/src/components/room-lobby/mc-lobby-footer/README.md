@@ -11,4 +11,4 @@ a Stay / Close room pair, or Back to title. A container query puts the words bes
 | --------------- | ----------------------------------------------------- |
 | `mc-room-lobby` | `{ type: "footer", action }` or `{ type: "blocked" }` |
 
-Stops: `start`, `stay`, `close`, `back-title`.
+Stops: `start`, `stay`, `close`, `back-title`, `enter-password`.

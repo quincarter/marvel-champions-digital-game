@@ -28,9 +28,17 @@ function setup() {
   const redraw = vi.fn();
   const leave = vi.fn();
   const st = { preview: false, isHost: () => false, room: { settings: { campaign: { runId: "run-1" } } } };
-  const deps = { st, say, redraw, alive: () => true, host: { leave }, flows: () => ({}) } as unknown as LobbyNavDeps;
+  const deps = {
+    st,
+    say,
+    redraw,
+    alive: () => true,
+    die: () => undefined,
+    host: { leave },
+    flows: () => ({}),
+  } as unknown as LobbyNavDeps;
   const nav = new LobbyNav(deps);
-  return { nav, say, redraw, leave };
+  return { nav, say, redraw, leave, st };
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -64,6 +72,17 @@ describe("the conflict prompt's Keep mine", () => {
     expect(binding.replaceCopyWithTable).not.toHaveBeenCalled();
     expect(room.leaveRoom).toHaveBeenCalledWith({ closeRoom: false });
     expect(leave).toHaveBeenCalledWith(SCENES.title);
+  });
+});
+
+describe("a server that wants its (new) password", () => {
+  it("goes back to the same room by way of Play online, and closes it for nobody", () => {
+    const { nav, leave, st } = setup();
+    Object.assign(st.room, { code: "ABC234", problem: "password" });
+    nav.enterPassword();
+    expect(room.leaveRoom).toHaveBeenCalledExactlyOnceWith();
+    expect(room.clearRoomTable).not.toHaveBeenCalled();
+    expect(leave).toHaveBeenCalledExactlyOnceWith(SCENES.online, { rejoin: "ABC234" });
   });
 });
 
