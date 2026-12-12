@@ -103,6 +103,10 @@ export class ServerScopedSeatStore implements SeatTokenStore {
     await this.#inner.save({ ...record, roomId: scopedKey(record.roomId, this.#server, this.#official) }, had);
   }
 
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    return this.#inner.keep(scopedKey(roomId, this.#server, this.#official), key, token, now);
+  }
+
   async clear(roomId: string): Promise<void> {
     await this.#inner.clear(scopedKey(roomId, this.#server, this.#official));
   }

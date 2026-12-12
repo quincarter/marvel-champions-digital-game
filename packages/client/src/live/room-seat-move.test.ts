@@ -735,6 +735,51 @@ describe("a tab that opened a seat with the secret another tab has too", () => {
     expect(back.sent[0]!["seatTokens"] ?? []).not.toContain(token);
   });
 
+  it("shares one claim secret with a tab that asks at the same moment, and has it after an answer that never came", async () => {
+    const a = setup();
+    const { seatStore } = a;
+    const b = setup({ seatStore });
+    const one = await a.join({}, "ABC234", null);
+    const two = await b.join({}, "ABC234", null);
+    for (const socket of [one, two]) {
+      socket.welcome();
+      socket.lobby("phone");
+    }
+    await settle();
+    for (const tab of [a, b]) tab.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+    await settle();
+    const token = one.of("seat-claim")[0]!["token"];
+    expect(two.of("seat-claim")).toMatchObject([{ token }]);
+    // The first tab's claim went through and it was told so; the second then took the seat over, unanswered.
+    one.grant("s1");
+    one.lobby("me");
+    await settle();
+    one.say({ kind: "seat-moved", seats: ["s1"] });
+    one.lobby("tab2");
+    await settle();
+    const again = await setup({ seatStore }).join({}, "ABC234", null);
+    again.welcome();
+    expect(again.sent[0]!["seatTokens"]).toContain(token);
+  });
+
+  it("makes a new claim secret once another tab has spent the one it knew", async () => {
+    const t = setup();
+    const socket = await t.join({}, "ABC234", null);
+    socket.welcome();
+    socket.lobby("phone");
+    const claim = async () => {
+      t.controller.onRoomCommand({ kind: "room-seat-claim", code: "7K4PQ2", mods: [] });
+      await settle();
+    };
+    await claim();
+    const first = socket.of("seat-claim")[0]!["token"] as string;
+    socket.say({ kind: "refused", reason: "bad-code", rid: socket.of("seat-claim")[0]!["rid"] });
+    await t.seatStore.save({ roomId: "room00000002", tokens: { s1: first }, savedAt: 1_000 }, { "claim:": first });
+    await claim();
+    expect(socket.of("seat-claim")).toHaveLength(2);
+    expect(socket.of("seat-claim")[1]!["token"]).not.toBe(first);
+  });
+
   it("claims with the secret another tab's claim left behind", async () => {
     const t = setup();
     const token = "k".repeat(43);
@@ -749,7 +794,7 @@ describe("a tab that opened a seat with the secret another tab has too", () => {
 });
 
 describe("the device the seat left", () => {
-  it("forgets its token, is told where the seat went, and can take it back", async () => {
+  it("stops using its token, is told where the seat went, and can take it back", async () => {
     const t = setup();
     const socket = await t.join();
     socket.welcome();
@@ -761,7 +806,8 @@ describe("the device the seat left", () => {
     socket.lobby("pc");
     socket.say({ kind: "seat-elsewhere", seats: REFS, device: { platform: "windows", form: "desktop" } });
     await settle();
-    expect(Object.keys((await t.seatStore.load("room00000002"))?.tokens ?? {})).toEqual([]);
+    // Left in the store, spent: were it another tab's too, that tab would need it there.
+    expect(Object.keys((await t.seatStore.load("room00000002"))?.tokens ?? {})).toEqual(["s1"]);
     expect(t.states.at(-1)!.mySeats).toEqual([]);
     expect(t.last()).toMatchObject({ moved: { seats: ["s1"], device: { platform: "windows" } } });
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });

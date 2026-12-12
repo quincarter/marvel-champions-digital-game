@@ -27,6 +27,11 @@ export interface SeatTokenStore {
    * A record left with no token is dropped.
    */
   save(record: SeatTokenRecord, had?: SeatTokens): Promise<void>;
+  /**
+   * The room's token under `key`, or `token` saved there when it has none, in one step: the one returned is the one kept,
+   * so tabs of one browser asking at the same moment all get the same.
+   */
+  keep(roomId: string, key: string, token: string, now: number): Promise<string>;
   clear(roomId: string): Promise<void>;
   /** Drops every record that outlived the local cap (a room the player never came back to). */
   sweep?(now: number): Promise<void>;
@@ -54,6 +59,12 @@ export class MemorySeatTokenStore implements SeatTokenStore {
     const tokens = mergedSeatTokens(this.records.get(record.roomId)?.tokens ?? {}, record.tokens, had);
     if (Object.keys(tokens).length === 0) this.records.delete(record.roomId);
     else this.records.set(record.roomId, { ...record, tokens });
+  }
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    const kept = this.records.get(roomId)?.tokens[key];
+    if (kept !== undefined) return kept;
+    await this.save({ roomId, tokens: { [key]: token }, savedAt: now });
+    return token;
   }
   async clear(roomId: string): Promise<void> {
     this.records.delete(roomId);
@@ -124,6 +135,19 @@ export class IdbSeatTokenStore implements SeatTokenStore {
       };
       return read;
     });
+  }
+  async keep(roomId: string, key: string, token: string, now: number): Promise<string> {
+    let kept = token;
+    await this.#run("readwrite", (s) => {
+      const read = s.get(roomId) as IDBRequest<SeatTokenRecord | undefined>;
+      read.onsuccess = () => {
+        const tokens = read.result?.tokens ?? {};
+        if (tokens[key] !== undefined) kept = tokens[key];
+        else s.put({ roomId, tokens: { ...tokens, [key]: token }, savedAt: now });
+      };
+      return read;
+    });
+    return kept;
   }
   async clear(roomId: string): Promise<void> {
     await this.#run("readwrite", (s) => s.delete(roomId));

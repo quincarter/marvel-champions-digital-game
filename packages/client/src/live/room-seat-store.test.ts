@@ -92,6 +92,16 @@ describe("IdbSeatTokenStore durability", () => {
 describe("two tabs of one browser saving the same room's seats", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("keeps one claim secret, whichever tab asks first, and the other tokens", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const one = new IdbSeatTokenStore();
+    const two = new IdbSeatTokenStore();
+    await one.save({ roomId: "r", tokens: { s2: "mine" }, savedAt: 1 });
+    const kept = await Promise.all([one.keep("r", "claim:", "a", 2), two.keep("r", "claim:", "b", 2)]);
+    expect(kept[0]).toBe(kept[1]);
+    expect((await one.load("r"))!.tokens).toEqual({ s2: "mine", "claim:": kept[0] });
+  });
+
   it("changes only what each tab changed, even at the same moment", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const one = new IdbSeatTokenStore();

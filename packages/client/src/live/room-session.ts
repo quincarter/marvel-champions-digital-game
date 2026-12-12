@@ -1828,9 +1828,8 @@ export class RoomSession {
     }
     if (this.#mover.takeRefusal(message)) return;
     if (message.ch === "room" && message.kind === "seat-moved") {
-      // Spent: the room made new ones for the device that has the seats now.
-      for (const seat of message.seats) delete this.#tokens[seat];
-      void this.#saveTokens();
+      // Spent, unless another tab of this browser took the seats with the claim secret this one had.
+      for (const seat of message.seats) this.#leaveToken(seat);
     }
     if (message.ch === "room" && message.kind === "refused" && this.role === "guest")
       this.#deps.onRefused?.(message.reason);
@@ -2015,8 +2014,9 @@ export class RoomSession {
 
   /**
    * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it, also after
-   * a reload or from another tab. Null when this device could not save it: a claim sent then could leave the seat with a
-   * secret that nobody has after a reload.
+   * a reload or from another tab. The store decides, not this tab's memory: what it no longer has, another tab has spent.
+   * Null when this device could not save it: a claim sent then could leave the seat with a secret that nobody has after a
+   * reload.
    */
   async #claimToken(): Promise<string | null> {
     const { setTimer, clearTimer } = this.#timers;
@@ -2027,21 +2027,24 @@ export class RoomSession {
     return token;
   }
 
-  async #keptClaimToken(): Promise<string | null> {
+  #keptClaimToken(): Promise<string | null> {
     const roomId = this.#model.roomId;
-    if (!roomId) return null;
-    const read = this.#saving.then(async () => {
-      const kept = (await this.#deps.seatStore.load(roomId).catch(() => null))?.tokens[CLAIM_KEY];
-      if (kept === undefined) return null;
-      this.#tokens[CLAIM_KEY] = kept;
-      this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: kept };
-      return kept;
+    if (!roomId) return Promise.resolve(null);
+    const kept = this.#saving.then(async () => {
+      try {
+        const now = (this.#deps.now ?? Date.now)();
+        const token = await this.#deps.seatStore.keep(roomId, CLAIM_KEY, newClaimToken(), now);
+        if (this.#model.roomId !== roomId) return null;
+        this.#tokens[CLAIM_KEY] = token;
+        this.#savedTokens = { ...this.#savedTokens, [CLAIM_KEY]: token };
+        return token;
+      } catch {
+        // Storage full or blocked.
+        return null;
+      }
     });
-    this.#saving = read;
-    const kept = await read;
-    if (kept !== null) return kept;
-    const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
-    return (await this.#saveTokens()) ? token : null;
+    this.#saving = kept;
+    return kept;
   }
 
   async #loadSeatKey(key: Promise<string | null>): Promise<void> {
