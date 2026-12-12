@@ -31,7 +31,7 @@ export class McAdminSetupView extends LitElement {
   /** Each step starts at its heading, unless its form puts the caret in a field. */
   protected override async updated(changed: PropertyValues): Promise<void> {
     const before = changed.get("view") as SetupView | undefined;
-    if (before?.step === this.view.step) return;
+    if (!changed.has("view") || before?.step === this.view.step) return;
     const gate = this.renderRoot.querySelector("mc-admin-gate")!;
     await gate.updateComplete;
     if (!this.shadowRoot?.activeElement) gate.focus();

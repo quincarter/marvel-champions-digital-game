@@ -360,6 +360,8 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - slot - The card's content.
   - cssprop --press-card-inner-height - The content's height (auto; 100% for content that fills a card of a set height).
   - cssprop --press-card-pad - The padding round the content (8px 10px; 0 for art that runs to the frame).
+  - cssprop --press-card-on-border - The border when chosen (4px red), where red beside it means something is wrong.
+  - cssprop --press-card-on-fill - The fill when chosen (the card's own).
 - `<mc-segment-cell>`: One cell of a segmented control on an ink ground: ink with a paper frame, or caution yellow with a tick when chosen (the tick and the fill say it, never the colour alone).
   - attr label - The cell's words, already translated.
   - attr detail - A tile's second line.
@@ -412,6 +414,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr autocomplete - The browser's autofill hint.
   - attr help - A line under the field.
   - attr error - Why it was refused, in place of the help; the field is then marked invalid and outlined in red.
+  - attr locked - Shown, but set somewhere else: `help` says where.
 - `<mc-search-bar>`: The row above a list: a search field with controls before and after it and room under it (the room deck picker, the Decks list, Take your seats).
   - slot start - Controls before the field.
   - slot - Controls after the field.

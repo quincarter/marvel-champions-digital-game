@@ -1,5 +1,5 @@
 import type { AdminSettings } from "../../../api/admin-api.types.js";
-import type { AdminCommand, AdminSnapshot } from "../../../protocol/admin-protocol.js";
+import { type AdminCommand, type AdminSnapshot, NO_FORM } from "../../../protocol/admin-protocol.js";
 import { type AdminWorkerLike, text } from "../../../store/admin.store.js";
 import "../../../elements.js";
 
@@ -27,6 +27,15 @@ const OPEN: Partial<AdminSnapshot> = {
   user: { name: "admin", role: "Owner", owner: true, toSetUp: false },
   offline: false,
   view: null,
+};
+const SETTINGS: AdminSettings = {
+  name: "Room server",
+  reach: null,
+  address: "",
+  password: "AAAAA-BBBBB",
+  locked: {},
+  homeAddresses: [],
+  inContainer: false,
 };
 const rooms = {
   page: "rooms",
@@ -85,16 +94,7 @@ describe("mc-admin-app", () => {
     const inside = (view: string, tag: string) => shown(view)!.shadowRoot!.querySelector<HTMLElement>(tag);
     await say({ gate: "choose-password", user: { ...OPEN.user!, toSetUp: true } });
     expect(inside("mc-admin-choose-password-view", "mc-admin-steps")).toMatchObject({ current: 0 });
-    const settings: AdminSettings = {
-      name: "Room server",
-      reach: null,
-      address: "",
-      password: "AAAAA-BBBBB",
-      locked: {},
-      homeAddresses: [],
-      inContainer: false,
-    };
-    const setup = { step: "name", settings, invitation: { message: "Join me", note: "" } } as const;
+    const setup = { step: "name", settings: SETTINGS, invitation: { message: "Join me", note: "" } } as const;
     await say({ gate: "setup", setup });
     expect(inside("mc-admin-setup-view", "mc-admin-steps")).toMatchObject({ current: 1 });
     const change = { name: "Basement" };
@@ -106,6 +106,23 @@ describe("mc-admin-app", () => {
     expect(inside("mc-admin-setup-view", "mc-admin-invitation")).toMatchObject({ invitation: setup.invitation });
     inside("mc-admin-setup-view", "mc-admin-form")!.dispatchEvent(new CustomEvent("mc-admin-submit", { detail: {} }));
     expect(worker.sent.at(-1)).toEqual({ type: "finish-setup" });
+  });
+
+  it("starts each step of the setup at its heading, and stays in the form when a step is refused", async () => {
+    const { say, shown } = await app("/");
+    const settings = { ...SETTINGS, locked: { name: "SERVER_NAME" } };
+    const setup = { step: "name", settings, invitation: { message: "Join me", note: "" } } as const;
+    const heading = () =>
+      shown("mc-admin-setup-view")!.shadowRoot!.querySelector("mc-admin-gate")!.shadowRoot!.activeElement;
+    await say({ gate: "setup", setup });
+    await vi.waitFor(() => expect(heading()?.tagName).toBe("H1"));
+    (heading() as HTMLElement).blur();
+    // Enter in a field leaves it, then the form is sent and refused for no field in particular.
+    await say({ form: { ...NO_FORM, busy: true } });
+    await say({ form: { ...NO_FORM, attempt: 1, error: text.error.offline } });
+    expect(heading()).toBeNull();
+    await say({ form: NO_FORM, setup: { ...setup, step: "invite" } });
+    await vi.waitFor(() => expect(heading()?.tagName).toBe("H1"));
   });
 
   it("has the settings for an owner only", async () => {
