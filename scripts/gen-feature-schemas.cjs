@@ -5,7 +5,7 @@
  *   pnpm features:gen     rewrite them
  *   pnpm features:check   fail when a file differs from what the types produce (run by `pnpm check`, and by CI's unit test)
  *
- * Needs the TypeScript JS API, which TypeScript 7 does not ship: the `ts-api` devDependency is TypeScript 5.9 for this only.
+ * Needs the TypeScript JS API, which TypeScript 7 does not ship: the `ts-api` devDependency is TypeScript 6 for this only.
  */
 const path = require("path");
 const fs = require("fs");

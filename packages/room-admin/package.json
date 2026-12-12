@@ -18,9 +18,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fontsource/bangers": "^5.3.0",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/public-sans": "^5.3.0",
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/public-sans": "^5.3.1",
     "@lit-labs/signals": "^0.3.0",
     "@mc/sync-worker": "workspace:*",
     "@mc/ui": "workspace:*",
@@ -28,9 +28,9 @@
     "lit": "^3.3.3"
   },
   "devDependencies": {
-    "fake-indexeddb": "^6.2.8",
+    "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

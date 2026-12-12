@@ -2,7 +2,7 @@
 #
 # Tauri bundles with the host's own toolchain (Xcode, webkit2gtk, MSVC +
 # WebView2), so one machine cannot produce all three: each OS builds its own.
-# `bundle.targets: "all"` in src-tauri/tauri.conf.json then yields
+# `bundle.targets` in src-tauri/tauri.conf.json lists every kind we publish ("all" would add a pacman package), so:
 #   macOS    .app + .dmg, one per architecture (Apple silicon, Intel)
 #   Linux    .deb, .rpm and .AppImage (x86_64)
 #   Windows  .msi and an NSIS -setup.exe (x64). Windows 11 ships WebView2, and
@@ -220,7 +220,7 @@ jobs:
 
       # Runs `pnpm build` (tauri.conf.json's beforeBuildCommand: the Vite build,
       # which copies the pool's card scans into dist/) and then bundles.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Discord Rich Presence's public application id, compiled in (src-tauri/src/discord_presence.rs); empty keeps the default.

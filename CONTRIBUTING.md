@@ -21,7 +21,7 @@ To talk about the game, ask a question or plan a change before you start on it, 
 
 ## Setting up
 
-You need [Node.js](https://nodejs.org/) (>= 22) and [pnpm](https://pnpm.io/) (>= 11.24). [mise](https://mise.jdx.dev/)
+You need [Node.js](https://nodejs.org/) (>= 24) and [pnpm](https://pnpm.io/) (>= 12.29). [mise](https://mise.jdx.dev/)
 is optional: `mise.toml` pins the toolchain and wraps the `pnpm` scripts.
 
 ```bash
