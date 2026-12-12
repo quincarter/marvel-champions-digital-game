@@ -1,0 +1,123 @@
+import type Phaser from "phaser";
+import { describe, expect, test, vi } from "vitest";
+import { McStatBadge, type McStatBadgeOptions } from "./widgets.js";
+
+vi.mock("phaser", () => {
+  class Vector2 {
+    constructor(
+      readonly x: number,
+      readonly y: number,
+    ) {}
+  }
+  return { default: { Math: { Vector2 }, Scene: class {}, Scenes: { Events: {} } }, Scene: class {} };
+});
+vi.mock("./rex.js", () => ({}));
+
+/** A Phaser object as far as a badge uses one: what it was told, and the rectangles it filled since its last clear. */
+class Drawn {
+  name = "";
+  text = "";
+  x = 0;
+  y = 0;
+  width = 10;
+  height = 10;
+  visible = true;
+  readonly style = { fontSize: "8px" };
+  destroyed = false;
+  rects: number[][] = [];
+  list: Drawn[] = [];
+  constructor(readonly scene: unknown) {}
+  setText(text: string): this {
+    this.text = text;
+    this.width = text.length * 8;
+    return this;
+  }
+  setName(name: string): this {
+    this.name = name;
+    return this;
+  }
+  setPosition(x: number, y: number): this {
+    this.x = x;
+    this.y = y;
+    return this;
+  }
+  setVisible(visible: boolean): this {
+    this.visible = visible;
+    return this;
+  }
+  clear(): this {
+    this.rects = [];
+    return this;
+  }
+  fillRect(...rect: number[]): this {
+    this.rects.push(rect);
+    return this;
+  }
+  add(objects: Drawn[]): this {
+    this.list.push(...objects);
+    return this;
+  }
+  destroy(): void {
+    this.destroyed = true;
+  }
+  #same = (): this => this;
+  setOrigin = this.#same;
+  setFontSize = this.#same;
+  setColor = this.#same;
+  setStroke = this.#same;
+  setScale = this.#same;
+  fillStyle = this.#same;
+  lineStyle = this.#same;
+  strokeRect = this.#same;
+  fillPoints = this.#same;
+  strokePoints = this.#same;
+}
+
+function badgeOf(options: Partial<McStatBadgeOptions>): { badge: McStatBadge; parts: () => Drawn[] } {
+  const scene = {
+    add: {
+      graphics: () => new Drawn(scene),
+      text: () => new Drawn(scene),
+      container: (_x: number, _y: number, list: Drawn[]) => new Drawn(scene).add(list),
+    },
+  };
+  const badge = new McStatBadge(scene as unknown as Phaser.Scene, {
+    cx: 50,
+    cy: 60,
+    size: 40,
+    stat: "atk",
+    value: "2",
+    ...options,
+  });
+  const container = badge.container as unknown as Drawn;
+  return { badge, parts: () => container.list.filter((part) => !part.destroyed) };
+}
+
+const plates = (parts: readonly Drawn[]): Drawn[] => parts.filter((part) => part.name.startsWith("combat-"));
+
+describe("McStatBadge's consequential damage plate", () => {
+  test("is part of the badge, under the name the board is read by", () => {
+    for (const [stat, name] of [
+      ["atk", "combat-consequential-ATK"],
+      ["thw", "combat-consequential-THW"],
+    ] as const) {
+      const { parts } = badgeOf({ stat, bonus: 1, consequential: 1 });
+      expect(plates(parts()).map(({ name: at, text }) => [at, text])).toEqual([[name, "1"]]);
+      // The "+1" is still there, and the plate's number is not on it.
+      const bonus = parts().find((part) => part.text === "+1")!;
+      expect(bonus.visible).toBe(true);
+      expect(plates(parts())[0]!.y).toBeGreaterThan(bonus.y);
+    }
+  });
+
+  test("is not drawn for 0, and follows an update", () => {
+    const { badge, parts } = badgeOf({ consequential: 0 });
+    expect(plates(parts())).toEqual([]);
+    badge.update({ consequential: 2 });
+    expect(plates(parts()).map((part) => part.text)).toEqual(["2"]);
+    badge.update({ consequential: 1 });
+    expect(plates(parts()).map((part) => part.text)).toEqual(["1"]);
+    badge.update({ consequential: 0 });
+    expect(plates(parts())).toEqual([]);
+  });
+});

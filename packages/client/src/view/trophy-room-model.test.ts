@@ -217,6 +217,19 @@ describe("the Mods family", () => {
     ]);
   });
 
+  it("counts the whole pack in its heading with the earned ones left out of the list", () => {
+    const statuses = achievementStatuses(modHistory).map((s) => (s.def.name === "Five" ? { ...s, earned: true } : s));
+    const fanXOf = (hideEarned: boolean) => {
+      const listed = trophyRowsOf(statuses, { ...ALL_OPEN, hideEarned });
+      return {
+        count: listed.find((r) => r.kind === "group" && r.title === "Fan X"),
+        cards: listed.filter((r) => r.kind === "achievement" && r.packName === "Fan X").length,
+      };
+    };
+    expect(fanXOf(false)).toMatchObject({ count: { count: "1 of 2" }, cards: 2 });
+    expect(fanXOf(true)).toMatchObject({ count: { count: "1 of 2" }, cards: 1 });
+  });
+
   it("keeps a pack's achievements together whichever way the list is sorted, and folds with the family", () => {
     const sorted = trophyRowsOf(achievementStatuses(modHistory), { ...ALL_OPEN, sort: "name", descending: true });
     const start = sorted.findIndex((r) => r.kind === "section" && r.id === "mods") + 1;

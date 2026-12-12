@@ -33,6 +33,11 @@ const NEVER_BACK_DOWN = "14014"; // "When you defend against an attack, you get 
 const THE_BEST_DEFENSE = "25020"; // "When your hero defends against an attack, use its ATK instead of its DEF"
 const COUNTER_PUNCH = "01077"; // "After your hero defends against an enemy attack"
 const WARNING = "09021"; // "When a hero would take any amount of damage, reduce that amount by 1"
+const JUDOKA_SKILL = "38014"; // "When you defend against an enemy attack, ... that enemy gets -2 ATK for that attack"
+const RAPID_GROWTH = "13005"; // "When you use a basic power, change to your Giant hero form and get +2 to that power"
+const MASS_FORM = "26002"; // Vision's: Intangible, or Dense flipped
+const MASS_INCREASE = "26012"; // Dense only: "When Vision defends, prevent all damage from that attack"
+const SHADOWCAT_FORM = "32031"; // Solid, or Phased flipped: "While Shadowcat is defending, she cannot take damage"
 const MAGIC_BARRIER = "45040"; // (defense) "When an enemy attacks, prevent 3 of the damage"
 const CROWD_CONTROL = "01108"; // 2 boost icons and no "Boost" ability
 const RESOURCE = "01088"; // Energy, to pay with
@@ -94,17 +99,19 @@ describe("the responses a defense may open", () => {
   });
 });
 
-/** The codes of the cards the engine itself offers P1 from here until the attack is over, each declined. */
-function offeredByTheEngine(state: GameState, optionId: string): readonly string[] {
+/** The codes of the cards the engine itself offers P1 from here until the attack is over, all declined but `used`. */
+function offeredByTheEngine(state: GameState, optionId: string, used: readonly string[] = []): readonly string[] {
   const seen = new Set<string>();
   settle(
     answer(state, [optionId], DEPS),
     (current) => {
       const choice = current.pendingChoice!;
-      if (choice.prompt.kind === "chooseTriggers")
-        for (const { ref } of choice.options)
-          if (ref.kind === "ability") seen.add(current.instances[ref.instanceId]!.cardId as string);
-      return firstLegal(current);
+      const codeOf = ({ ref }: (typeof choice.options)[number]): string =>
+        ref.kind === "ability" ? (current.instances[ref.instanceId]!.cardId as string) : "";
+      if (choice.prompt.kind === "chooseTriggers") {
+        for (const one of choice.options) if (codeOf(one)) seen.add(codeOf(one));
+      }
+      return accepting(used)(current);
     },
     (current) => !current.stack.some((frame) => frame.kind === "event" && frame.event.kind === "enemyAttack"),
     DEPS,
@@ -165,6 +172,84 @@ describe("a card that prevents only some of the damage", () => {
     expect(answers(state).includes(UNFLAPPABLE)).toBe(possible);
     // It is still a card that stops some of the damage.
     expect(savers(state)).toEqual([WARNING]);
+  });
+});
+
+describe("an interrupt to the defense that changes the attack another way", () => {
+  /** `state` at each of a range of attacks, from one the hero shrugs off to one far past any card here. */
+  const attacks = (start: () => GameState, stage: (state: GameState) => GameState) =>
+    Array.from({ length: 14 }, (_, index) => promptOf(start(), index - 4, stage));
+  /** Whatever the engine offers once `used` is used was ahead at the prompt, and `code` is offered for some attack. */
+  const aheadWheneverOffered = (states: readonly GameState[], code: string, used: readonly string[]): void => {
+    const offers = states.filter((state) => offeredByTheEngine(state, identityOf(state), used).includes(code));
+    expect(offers.length).toBeGreaterThan(0);
+    for (const state of offers) expect(answers(state)).toContain(code);
+  };
+
+  describe.each([UNFLAPPABLE, REDIRECTION_MASTERY])("Judoka Skill's -2 ATK, with %s in play", (code) => {
+    const held = (state: GameState): GameState => {
+      const skill = intoPlay(intoPlay(state, code).state, JUDOKA_SKILL);
+      return patchInstance(skill.state, skill.id, { counters: { judo: 3 } });
+    };
+    it.each([
+      [3, true],
+      [4, false],
+    ])("against +%i ATK: %s", (atkBonus, possible) => {
+      const state = atDefendPrompt(atkBonus, held);
+      expect(answers(state)).toContain(JUDOKA_SKILL);
+      expect(answers(state).includes(code)).toBe(possible);
+    });
+    it("as the engine offers it", () =>
+      aheadWheneverOffered(
+        attacks(() => rhino(), held),
+        code,
+        [JUDOKA_SKILL],
+      ));
+  });
+
+  it("Rapid Growth's Giant form has 1 more DEF than Tiny, on top of its +2, as the engine offers", () => {
+    const held = (state: GameState): GameState =>
+      [RAPID_GROWTH, RESOURCE, RESOURCE].reduce(
+        (at, code) => conjure(at, code).state,
+        intoPlay(state, UNFLAPPABLE).state,
+      );
+    const states = attacks(() => rhino(1, "wsp-aggression"), held);
+    aheadWheneverOffered(states, UNFLAPPABLE, [RAPID_GROWTH]);
+    // Rhino's 2 ATK and Tiny Wasp's 2 DEF: the bonus gets through for at least itself, and the card stops 3.
+    const possible = (atkBonus: number) => answers(states[atkBonus + 4]!).includes(UNFLAPPABLE);
+    expect([2, 3, 4].map(possible)).toEqual([true, true, false]);
+  });
+
+  it("Mass Increase prevents all of it, so Unflappable is ahead of any attack, as the engine offers", () => {
+    const held = (state: GameState): GameState =>
+      [MASS_INCREASE, RESOURCE, RESOURCE, RESOURCE].reduce(
+        (at, code) => conjure(at, code).state,
+        intoPlay(state, UNFLAPPABLE).state,
+      );
+    const vision = rhino(1, "vision-protection");
+    const form = Object.values(vision.instances).find((one) => (one.cardId as string) === MASS_FORM)!;
+    const state = promptOf(patchInstance(vision, form.instanceId, { flipped: true }), HUGE, held);
+    expect(answers(state)).toEqual(expect.arrayContaining([MASS_INCREASE, UNFLAPPABLE]));
+    expect(offeredByTheEngine(state, identityOf(state), [MASS_INCREASE])).toContain(UNFLAPPABLE);
+  });
+});
+
+describe("a hero who cannot take damage while defending", () => {
+  const prompt = (phased: boolean): GameState =>
+    promptOf(rhino(1, "shadowcat-aggression"), HUGE, (state) => {
+      const form = Object.values(state.instances).find((one) => (one.cardId as string).startsWith(SHADOWCAT_FORM))!;
+      return patchInstance(intoPlay(state, UNFLAPPABLE).state, form.instanceId, { flipped: phased });
+    });
+
+  it.each([true, false])("Phased %s: the damage, and 'take no damage', as the engine has them", (phased) => {
+    const state = prompt(phased);
+    const hero = identityOf(state);
+    expect(option(state, hero).bands.every((band) => band.damageDealt > 0)).toBe(true);
+    expect(option(state, hero).bands.every((band) => band.damageTaken === 0 && !band.defeated)).toBe(phased);
+    // Undefended, she is hit in either form.
+    expect(option(state, null).bands.every((band) => band.damageTaken > 0)).toBe(true);
+    expect(answers(state).includes(UNFLAPPABLE)).toBe(phased);
+    if (phased) expect(offeredByTheEngine(state, hero)).toContain(UNFLAPPABLE);
   });
 });
 

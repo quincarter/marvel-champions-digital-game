@@ -2,7 +2,7 @@
  * Reminders the combat prompts add before a player commits (issue #1424), all presentation:
  *
  * 1. Defense windows on the "You defend" option: the player's own interrupts and responses to their hero defending,
- *    each with the first paragraph of the card's text, so a window is not forgotten.
+ *    each with the ability's own paragraph of the card's text, so a window is not forgotten.
  * 2. "Backflip in hand" on the "No defense" option: an event in hand whose interrupt prevents the damage of an attack.
  * 3. A Retaliate warning on an ally's attack target (`retaliateWarningOf`): what the enemy's Retaliate does to the
  *    ally.
@@ -13,6 +13,7 @@
  * answer (`defenseWindowsAhead`, `damagePreventionAhead`); the Retaliate and attacked-enemy numbers are read off the engine's own `preview()` of the command, so tough,
  * prevention, overkill and keyword rules all count as they will.
  */
+import type { AbilityId } from "@mc/content";
 import {
   attackKeywordsOf,
   cardOf,
@@ -35,14 +36,19 @@ import {
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import type { OptionPrevention } from "./choice-prevention.js";
-import { sourceCardPanelFor } from "./choice-source-panel.js";
+import { abilityParagraphOf, sourceCardPanelFor } from "./choice-source-panel.js";
 import { cardName } from "./names.js";
 
-/** The first paragraph of the card's text, the ability's own when the card has several, without its reminder text. */
-function oneLineOf(state: GameState, deps: EngineDeps, viewerId: PlayerId, id: InstanceId, abilityId: string): string {
-  const panel = sourceCardPanelFor(state, id, viewerId, deps, null, abilityId as never);
-  const first = panel.rulesText.split(/\n+/)[0] ?? "";
-  const plain = first
+/** The ability's own paragraph of the card's text, without its reminder text; nothing when the text does not single it out. */
+function oneLineOf(
+  state: GameState,
+  deps: EngineDeps,
+  viewerId: PlayerId,
+  id: InstanceId,
+  abilityId: AbilityId,
+): string {
+  const panel = sourceCardPanelFor(state, id, viewerId, deps, null, abilityId);
+  const plain = (abilityParagraphOf(panel.rulesText, deps.abilities[abilityId]?.trigger) ?? "")
     .replace(/\s*\([^)]*\)/g, "")
     .replace(/\s+/g, " ")
     .trim();

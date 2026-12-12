@@ -12,14 +12,20 @@
  * The attack is then defended whichever option is taken: "No defense" only leaves out the basic defense.
  */
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
-import { plannedAttackDamage, type DefendBand, type DefendOptionPreview } from "./defend-preview.js";
+import {
+  afterDeclaring,
+  attackFramesOf,
+  plannedAttackDamage,
+  type DefendBand,
+  type DefendOptionPreview,
+} from "./defend-preview.js";
 import type { AbilityId } from "@mc/content";
-import type { FrameId, InstanceId, PlayerId } from "./ids.js";
-import { characterProfile, getInstance } from "./query.js";
+import { changeFormTarget, type FormChangeAim } from "./form-change-target.js";
+import type { InstanceId, PlayerId } from "./ids.js";
+import { activationStat, characterProfile, getInstance } from "./query.js";
 import { basicDefenseEvents } from "./resolve/enemy-activation.js";
-import { FRIENDLY_DEFENDER_SLOT } from "./resolve/friendly-attack.js";
 import { candidatesFor } from "./resolve/triggers.js";
-import { DEFENDER_SLOT, resolveValue } from "./select.js";
+import { resolveValue } from "./select.js";
 import type { EffectSpec, ValueSpec } from "./spec.js";
 import type { StackFrame, TriggerCandidate, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
@@ -47,19 +53,6 @@ export type PlannedDefense = Pick<
 >;
 
 /**
- * The attack the defend prompt of frame `promptFrameId` asks about, read from the frame that asks as `defendPreview` reads
- * it: an enemy's procedure, or the event of a friendly character's attack.
- */
-function attackFramesOf(state: GameState, promptFrameId: FrameId | null | undefined) {
-  const asked = state.stack.find((frame) => frame.frameId === promptFrameId);
-  if (asked?.kind === "enemyAttack") {
-    const event = state.stack.find((frame) => frame.frameId === asked.eventFrameId);
-    return { procedure: asked, event: event?.kind === "event" ? event : null };
-  }
-  return { procedure: null, event: asked?.kind === "event" && asked.event.kind === "attack" ? asked : null };
-}
-
-/**
  * Who defends the attack of the open defend prompt once the option is taken: the one it declares, or the character a
  * "(defense)" ability already made the defender. Null for an attack nobody defends.
  */
@@ -70,51 +63,6 @@ export const plannedDefender = (
   option.defenderInstanceId ??
   attackFramesOf(state, state.pendingChoice?.frameId).procedure?.defenderInstanceId ??
   null;
-
-/**
- * The table once the option is taken, as `setDefender` and the declare step leave it: the defender recorded on the attack
- * and exhausted, or the attack recorded as undefended.
- */
-function afterDeclaring(state: GameState, option: PlannedDefense): GameState {
-  const { procedure, event } = attackFramesOf(state, state.pendingChoice?.frameId);
-  const defender = option.defenderInstanceId;
-  const exhausted = Object.fromEntries(
-    option.exhausts.flatMap((id) => {
-      const instance = getInstance(state, id);
-      return instance ? [[id, { ...instance, exhausted: true }]] : [];
-    }),
-  );
-  return {
-    ...state,
-    // The prompt has been answered.
-    pendingChoice: null,
-    instances: { ...state.instances, ...exhausted },
-    stack: state.stack.map((frame): StackFrame => {
-      if (frame === procedure)
-        return defender === null
-          ? frame
-          : {
-              ...procedure,
-              defenderInstanceId: defender,
-              targetInstanceId: defender,
-              targetPlayerId: option.targetPlayerId,
-              basicDefense: option.basicDefense,
-            };
-      if (frame !== event) return frame;
-      const slot = procedure ? DEFENDER_SLOT : FRIENDLY_DEFENDER_SLOT;
-      if (defender === null)
-        return plannedDefender(state, option) === null ? { ...event, vars: { ...event.vars, undefended: 1 } } : event;
-      return {
-        ...event,
-        ...(event.event.kind === "enemyAttack"
-          ? { event: { ...event.event, targetInstanceId: defender, targetPlayerId: option.targetPlayerId } }
-          : {}),
-        vars: { ...event.vars, undefended: 0 },
-        slots: { ...event.slots, [slot]: [defender] },
-      };
-    }),
-  };
-}
 
 /** The abilities `playerId` is offered in the window `event` opens on `state`. A forced one resolves by itself. */
 const offered = (
@@ -247,13 +195,21 @@ export function defenseWindowsAhead(
   const interrupts = [...(announced ? [] : [defended]), ...(power ? [power.using] : [])].flatMap((event) =>
     offered(declared, deps, playerId, event, "interrupt").map((candidate) => ({ candidate, event })),
   );
-  const changes = defenseChangesAhead(declared, deps, defender, interrupts);
+  const changes = attackChangesAhead(declared, deps, defender, attackerId, interrupts);
   // A response reads the finished attack, which may end with less damage taken than the outcome says: as much less as the
   // cards on offer could prevent together.
   const preventions = preventionsAhead(state, deps, playerId, attackerId, option);
   const attack = attackFramesOf(declared, state.pendingChoice?.frameId);
   const endings = option.bands.flatMap((band, index) =>
-    attackEndings(declared, deps, attack, option, band, changes, preventableOf(preventions[index]!)),
+    attackEndings(
+      declared,
+      deps,
+      attack,
+      option,
+      band,
+      changes,
+      preventableOf([...changes.preventions, ...preventions[index]!]),
+    ),
   );
   return collected([
     { timing: "interrupt", candidates: interrupts.map(({ candidate }) => candidate) },
@@ -266,39 +222,100 @@ export function defenseWindowsAhead(
   ]);
 }
 
+/** What the interrupts offered as the defense is declared could do to the attack's numbers, one card at a time or together. */
+interface AttackChanges {
+  /** Added to the stat taken off the attack. Always holds 0: none of them used. */
+  readonly defense: readonly number[];
+  /** Added to the attacker's ATK. Always holds 0. */
+  readonly atk: readonly number[];
+  /** One of them changes either by an amount only known once it is used, so the two may come out equal. */
+  readonly byAnyAmount: boolean;
+  readonly preventions: readonly Prevention[];
+}
+
 /**
- * Every change the offered interrupts could make to the stat taken off the attack: "you get +2 DEF for this attack" (Never
- * Back Down) and "+N to that power", alone and together, and "use its ATK instead of its DEF" (The Best Defense…). An
- * amount that depends on how the card is paid for reads as it stands now.
+ * Reads each offered interrupt for everything it can do to the attack: "you get +2 DEF for this attack" (Never Back Down)
+ * and "+N to that power", "use its ATK instead of its DEF" (The Best Defense…), "that enemy gets -2 ATK for that attack"
+ * (Judoka Skill) and "prevent all damage from that attack" (Mass Increase). A card effect that does it another way has to
+ * be added here: `defense-windows-pool.test.ts` (@mc/cards) lists what every defense interrupt of the pool does.
  */
-function defenseChangesAhead(
+function attackChangesAhead(
   declared: GameState,
   deps: EngineDeps,
   defender: InstanceId,
+  attackerId: InstanceId,
   interrupts: readonly { readonly candidate: TriggerCandidate; readonly event: TriggerEvent }[],
-): readonly number[] {
-  const raised = new Set([0]);
-  let useAtk = 0;
+): AttackChanges {
+  const defense = new Set([0]);
+  const atk = new Set([0]);
+  const preventions: Prevention[] = [];
+  let byAnyAmount = false;
+  const printsAtk = characterProfile(declared, attackerId, deps)?.missing.includes("atk") === false;
+  const attackerAtk = activationStat(declared, attackerId, "atk", deps) ?? 0;
+  const profile = characterProfile(declared, defender, deps);
+  const useAtk = profile?.kind === "identity" ? profile.atk - profile.def : 0;
+  /** What the DEF of the hero form a "change to your [trait] hero form" goes to adds (Wasp's Rapid Growth). */
+  const otherFormAdds = (aim: FormChangeAim): number => {
+    const playerId = declared.players.find((player) => player.identity.instanceId === defender)?.playerId;
+    const target = playerId ? changeFormTarget(declared, deps, playerId, aim) : null;
+    if (target === null || target === "choose" || target.to !== "hero" || profile?.kind !== "identity") return 0;
+    const changed = characterProfile(
+      {
+        ...declared,
+        players: declared.players.map((player) =>
+          player.playerId === playerId
+            ? { ...player, identity: { ...player.identity, heroFormIndex: target.heroForm } }
+            : player,
+        ),
+      },
+      defender,
+      deps,
+    );
+    return changed?.kind === "identity" ? changed.def - profile.def : 0;
+  };
   for (const { candidate, event } of interrupts) {
-    const { instanceId: selfInstanceId, controllerId } = candidate;
-    const raise = (amount: ValueSpec): void => {
-      const by = resolveValue(declared, amount, { selfInstanceId, controllerId, event, bindings: {} }, deps);
-      for (const change of [...raised]) raised.add(change + by);
+    const definition = deps.abilities[candidate.abilityId];
+    const change = (to: Set<number>, amount: ValueSpec | number): void => {
+      const by = typeof amount === "number" ? amount : amountAhead(declared, deps, candidate, event, amount);
+      if (by === Infinity) byAnyAmount = true;
+      else for (const other of [...to]) to.add(other + by);
     };
-    someNode(deps.abilities[candidate.abilityId]?.effects, (node) => {
+    someNode(definition?.effects, (node) => {
       const effect = node as unknown as EffectSpec;
-      if (effect.kind === "modifyStatUntil" && effect.stat === "def") raise(effect.amount);
-      else if (effect.kind === "modifyBasicPower" && effect.amount && (effect.stat ?? "def") === "def")
-        raise(effect.amount);
-      else if (effect.kind === "modifyAttack" && effect.defenseUsesAtk === true) {
-        const profile = characterProfile(declared, defender, deps);
-        if (profile?.kind === "identity") useAtk = profile.atk - profile.def;
-      }
+      if (effect.kind === "modifyStatUntil" && effect.stat === "def") change(defense, effect.amount);
+      else if (effect.kind === "modifyStatUntil" && effect.stat === "atk" && effect.target?.kind === "eventSource") {
+        // A dashed ATK is an unmodifiable 0 (RRG 1.8 "Dash (Value)", p. 15).
+        if (printsAtk) change(atk, effect.amount);
+      } else if (effect.kind === "modifyBasicPower" && effect.amount && (effect.stat ?? "def") === "def")
+        change(defense, effect.amount);
+      else if (effect.kind === "changeForm") change(defense, otherFormAdds(effect));
+      else if (effect.kind === "modifyAttack" && effect.defenseUsesAtk === true) defense.add(useAtk);
       return false;
     });
+    const most = preventsAtMost(declared, deps, candidate, definition, event);
+    if (most !== null) preventions.push({ candidate, most });
   }
-  return [...raised, useAtk].filter((change) => change !== 0);
+  return {
+    defense: [...defense],
+    // A stat does not go below 0.
+    atk: [...new Set([...atk].map((by) => Math.max(by, -attackerAtk)))],
+    byAnyAmount,
+    preventions,
+  };
 }
+
+/** `declared` with the attacker's ATK changed by `by` for this attack. */
+const withAtkChanged = (declared: GameState, eventFrame: StackFrame | null, by: number): GameState =>
+  by === 0
+    ? declared
+    : {
+        ...declared,
+        stack: declared.stack.map((frame) =>
+          frame === eventFrame && frame.kind === "event"
+            ? { ...frame, vars: { ...frame.vars, atkBonus: (frame.vars.atkBonus ?? 0) + by } }
+            : frame,
+        ),
+      };
 
 /** The table and the attack's results at the end of the attack, for one outcome of the boost cards. */
 function attackEndings(
@@ -307,8 +324,7 @@ function attackEndings(
   { procedure, event }: ReturnType<typeof attackFramesOf>,
   option: PlannedDefense,
   band: DefendBand,
-  /** What the interrupts on offer could add to the stat taken off the attack (`defenseChangesAhead`). */
-  changes: readonly number[],
+  changes: AttackChanges,
   /** The most of this outcome's damage the cards on offer could prevent. */
   preventable: number,
 ): { readonly state: GameState; readonly results: Vars }[] {
@@ -355,18 +371,30 @@ function attackEndings(
       },
     });
   };
+  const tables = changes.atk.map((by) => withAtkChanged(declared, event, by));
   for (let boostIcons = band.boostFrom; boostIcons <= band.boostTo; boostIcons++) {
-    const planned = plannedAttackDamage(declared, deps, procedure, {
-      boostIcons,
-      defenderInstanceId: option.defenderInstanceId,
-      basicDefense: true,
-    });
-    if (!planned) continue;
-    const { totalAtk, defenseReduction } = planned;
+    const planned = tables.map((table) =>
+      plannedAttackDamage(table, deps, procedure, {
+        boostIcons,
+        defenderInstanceId: option.defenderInstanceId,
+        basicDefense: true,
+      }),
+    );
+    // The attack as it stands, with none of those interrupts used.
+    const asItStands = planned[changes.atk.indexOf(0)];
+    if (!asItStands) continue;
+    const { totalAtk, defenseReduction } = asItStands;
     end(state, { damage: taken, damaged: taken > 0 ? 1 : 0 }, totalAtk, defenseReduction);
-    for (const change of [0, ...changes])
-      if (totalAtk <= defenseReduction + change || (taken > 0 && taken - change <= preventable))
-        end(declared, unhurt, totalAtk, defenseReduction + change);
+    for (const changed of planned) {
+      if (!changed) continue;
+      for (const by of changes.defense) {
+        const defense = changed.defenseReduction + by;
+        const less = totalAtk - changed.totalAtk + by;
+        if (changed.totalAtk <= defense || (taken > 0 && taken - less <= preventable))
+          end(declared, unhurt, changed.totalAtk, defense);
+      }
+    }
+    if (changes.byAnyAmount && totalAtk > defenseReduction) end(declared, unhurt, totalAtk, totalAtk);
   }
   return endings.size > 0 ? [...endings.values()] : plain;
 }
@@ -375,23 +403,35 @@ const answersWouldBeDealt = (definition: AbilityDefinition | undefined): boolean
   definition?.trigger.kind === "interrupt" && definition.trigger.wouldBeDealt === true;
 
 /**
- * The most an ability's effects, in whatever branch, could prevent of the damage `event` is about, or null when they prevent
- * none. An amount read off something the ability itself does first ("prevent X damage, X the resources you spent") is not
- * known before it is used, so it counts as all of it.
+ * An amount of an ability that has not been used yet. One read off something the ability itself does first ("X the resources
+ * you spent", the cards it discards) is not known before that, so it is `Infinity`: however much is needed.
+ */
+function amountAhead(
+  state: GameState,
+  deps: EngineDeps,
+  { instanceId: selfInstanceId, controllerId }: TriggerCandidate,
+  event: TriggerEvent,
+  amount: ValueSpec,
+): number {
+  return someNode(amount, (node) => node.kind === "var" || node.kind === "slot")
+    ? Infinity
+    : resolveValue(state, amount, { selfInstanceId, controllerId, event, bindings: {} }, deps);
+}
+
+/**
+ * The most an ability's effects, in whatever branch, could prevent of the damage of the attack `event` is about, or null
+ * when they prevent none.
  */
 function preventsAtMost(
   state: GameState,
   deps: EngineDeps,
-  { instanceId: selfInstanceId, controllerId }: TriggerCandidate,
+  candidate: TriggerCandidate,
   definition: AbilityDefinition | undefined,
   event: TriggerEvent,
 ): number | null {
   let most: number | null = null;
   const add = (amount: ValueSpec | undefined): void => {
-    const known = amount !== undefined && !someNode(amount, (node) => node.kind === "var");
-    const by = known
-      ? resolveValue(state, amount, { selfInstanceId, controllerId, event, bindings: {} }, deps)
-      : Infinity;
+    const by = amount === undefined ? Infinity : amountAhead(state, deps, candidate, event, amount);
     most = (most ?? 0) + Math.max(0, by);
   };
   someNode(definition?.effects, (node) => {
