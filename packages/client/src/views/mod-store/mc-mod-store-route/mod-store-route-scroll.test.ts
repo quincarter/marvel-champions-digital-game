@@ -122,7 +122,11 @@ describe("the pad and keyboard on a pack's page", () => {
       "mc-mod-settings-sheet",
     )!;
     await sheetHost.updateComplete;
-    const sheet = sheetHost.shadowRoot!.querySelector<HTMLElement>(".scroller")!;
+    const dialog = sheetHost.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(
+      "mc-dialog",
+    )!;
+    await dialog.updateComplete;
+    const sheet = dialog.shadowRoot!.querySelector<HTMLElement>(".body")!;
     size(s.outer, 200, 900);
     s.outer.scrollTop = 300;
 

@@ -24,6 +24,7 @@ const SETTING = "hard-mode";
 const LINK = (id: string): string => `#mc-outlet [data-scene="ModStore"] mc-pack-link[data-key="link:includes:${id}"]`;
 const WEB_LINK = `#mc-outlet [data-scene="ModStore"] mc-pack-web-links mc-button`;
 const DISCORD = "https://discord.com/channels/1/2/3";
+const GEAR = `#mc-outlet [data-scene="ModStore"] mc-pack-actions mc-icon-button[data-key="gear"]`;
 const SHEET = `#mc-outlet [data-scene="ModStore"] mc-mod-settings-sheet`;
 
 /** The sample scenario pack as a one-hero box set that also declares a toggle. */
@@ -112,14 +113,14 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
     await expect(link).toBeVisible({ timeout: 10_000 });
 
     // Not installed yet: no gear. Install the box (it brings the hero), and the gear appears.
-    expect(await page.locator("mc-pack-gear").count()).toBe(0);
+    expect(await page.locator(GEAR).count()).toBe(0);
     await clickText(page, "INSTALL BOX SET", { sceneKey: "ModStore", timeoutMs: 30_000 });
     await waitFor(
       async () => (!(await has(page, "INSTALL BOX SET")) && (await has(page, "REMOVE")) ? true : null),
       "the box set installs",
       120_000,
     );
-    const gear = page.locator(`#mc-outlet [data-scene="ModStore"] mc-pack-gear`);
+    const gear = page.locator(GEAR);
     await expect(gear).toBeVisible({ timeout: 30_000 });
     await expect(gear).toHaveAttribute("aria-label", "Mod settings");
 
@@ -136,6 +137,13 @@ test("a linked pack opens its page and Back returns to the box; the gear opens a
 
     // Escape closes the sheet, not the page behind it.
     await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(gear).toBeVisible();
+
+    // So does a tap on the dimmed store around it.
+    await gear.click();
+    await row.waitFor({ state: "visible", timeout: 10_000 });
+    await page.mouse.click(6, 300);
     await expect(sheet).toHaveCount(0);
     await expect(gear).toBeVisible();
     expect(errors).toEqual([]);

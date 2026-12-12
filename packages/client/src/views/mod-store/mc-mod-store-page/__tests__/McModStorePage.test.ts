@@ -169,7 +169,9 @@ describe("mc-mod-store-page", () => {
     );
     expect(sheet).not.toBeNull();
     await sheet!.updateComplete;
-    expect(page.scrollers[0]).toBe(sheet!.shadowRoot!.querySelector(".scroller"));
+    const dialog = sheet!.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>("mc-dialog")!;
+    await dialog.updateComplete;
+    expect(page.scrollers[0]).toBe(dialog.shadowRoot!.querySelector(".body"));
     page.remove();
     const none = await mountPage(model());
     expect(none.shadowRoot!.querySelector("mc-mod-settings-sheet")).toBeNull();

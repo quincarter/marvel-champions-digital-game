@@ -26,11 +26,13 @@ describe("mc-pack-actions", () => {
 
   it("draws the gear only when one is given, and relays its press as mod-settings", async () => {
     const el = await mount<McPackActions>("mc-pack-actions", { actions: [] });
-    expect(el.shadowRoot!.querySelector("mc-pack-gear")).toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-icon-button")).toBeNull();
     el.gear = { pack: "p1", label: "Mod settings" };
     await el.updateComplete;
-    const gear = el.shadowRoot!.querySelector<HTMLElement>("mc-pack-gear")!;
-    expect(gear).not.toBeNull();
+    const gear = stop<HTMLElement & { icon: string }>(el, "gear");
+    expect(gear.localName).toBe("mc-icon-button");
+    expect(gear.icon).toBe("gear");
+    expect(gear.getAttribute("data-key")).toBe("gear");
     const heard = hear(el);
     gear.click();
     expect(heard).toEqual([{ type: "mod-settings", pack: "p1" }]);

@@ -1,7 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
-import "../mc-pack-gear/mc-pack-gear.js";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { McPackActionsStyles } from "./mc-pack-actions.styles.js";
 import type { McPackActionsProps } from "./mc-pack-actions.types.js";
@@ -16,7 +15,7 @@ import type { ModStoreSize } from "../shared/mod-store-size.types.js";
  * id (Remove and its confirmation are different actions, so one never lends its element to the other), and a press is
  * resolved against the current list.
  *
- * A pack that has settings also gets the gear (`mc-pack-gear`) after the buttons, at the end of the row.
+ * A pack that has settings also gets the gear (an `mc-icon-button`, `gear` picture) after the buttons, at the end of the row.
  *
  * @element mc-pack-actions
  * @fires mc-mod-store - `{ type: "pack-action", action }`, and `{ type: "mod-settings", pack }` from the gear.
@@ -64,6 +63,23 @@ export class McPackActions extends ModStoreElement implements McPackActionsProps
           .reason=${action.reason ?? ""}
           @mc-press=${() => this.#pressed(action.id)}
         ></mc-button>`,
-    )}${this.gear ? html`<mc-pack-gear .pack=${this.gear.pack} .label=${this.gear.label}></mc-pack-gear>` : nothing}`;
+    )}${this.#gear()}`;
+  }
+
+  /** The gear: an icon button on the focus route's `gear` stop; a press opens that pack's settings. */
+  #gear() {
+    const gear = this.gear;
+    if (!gear) return nothing;
+    return html`<mc-icon-button
+      icon="gear"
+      data-stop="gear"
+      data-key="gear"
+      .name=${gear.label}
+      .action=${gear.pack}
+      @mc-pressed=${(event: Event) => {
+        event.stopPropagation();
+        if (this.gear) this.emit({ type: "mod-settings", pack: this.gear.pack });
+      }}
+    ></mc-icon-button>`;
   }
 }
