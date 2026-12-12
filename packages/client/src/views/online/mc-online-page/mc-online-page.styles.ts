@@ -66,6 +66,10 @@ export const McOnlinePageStyles = css`
     font-size: 15px;
     font-weight: 700;
   }
+  .elsewhere {
+    align-self: flex-start;
+    min-width: 200px;
+  }
   :host([layout="split"]) .content {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(380px, 42%, 480px);

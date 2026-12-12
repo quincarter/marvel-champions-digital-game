@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NO_ROOM, type RoomState } from "../live/room-state.js";
 import { fakePage } from "./address-page.js";
-import { clearRoomAddress, roomLinkOf, syncRoomAddress, writeRoomAddress } from "./room-address.js";
+import { clearRoomAddress, roomAddressServer, roomLinkOf, syncRoomAddress, writeRoomAddress } from "./room-address.js";
 
 const inRoom = (over: Partial<RoomState>): RoomState => ({
   ...NO_ROOM,
@@ -57,6 +57,22 @@ describe("the room in the address", () => {
     syncRoomAddress(NO_ROOM, other.location, other.history);
     clearRoomAddress(other.location, other.history);
     expect(other.log).toEqual([]);
+  });
+
+  it("keeps the room's server for a reload, for that room only, and survives blocked storage (#1456)", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+    const p = fakePage("/");
+    syncRoomAddress(inRoom({ code: "ABC234", server: "https://official.example" }), p.location, p.history);
+    expect(roomAddressServer("ABC234")).toBe("https://official.example");
+    expect(roomAddressServer("XYZ789")).toBeUndefined();
+    vi.stubGlobal("sessionStorage", undefined);
+    syncRoomAddress(inRoom({ code: "ABC234", server: "https://official.example" }), p.location, p.history);
+    expect(roomAddressServer("ABC234")).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it("takes the other place params out when a room is entered, and survives no location", () => {

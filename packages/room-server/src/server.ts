@@ -21,7 +21,9 @@ import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
 import { LIVE_PING, LIVE_PONG } from "@mc/sync-worker/room-directory-protocol";
+import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import { clientAddressOf } from "./client-address.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -162,6 +164,8 @@ export class SendBudget {
 /** Protocol-level pings find sockets a proxy or a sleeping phone dropped without a close. */
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
+/** How many rooms are looked at together for the admin panel. */
+const ROOMS_ASKED_AT_ONCE = 8;
 
 export interface RoomServerOptions {
   /** The SQLite file, or ":memory:" (tests). */
@@ -202,6 +206,8 @@ export interface RoomServer {
   readonly http: Server;
   readonly env: Env;
   health(): Health;
+  /** Every room there is, oldest first, with who is in it: for the admin port only, never for players. */
+  adminRooms(): Promise<AdminRoom[]>;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -271,18 +277,42 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     sockets: rooms.socketCount + directory.socketCount,
   });
 
-  /**
-   * The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. Behind
-   * a proxy, the last `X-Forwarded-For` entry is the one the proxy added; earlier entries are whatever the client sent.
-   */
-  const clientIp = (req: IncomingMessage): string => {
-    if (options.trustProxy) {
-      const forwarded = req.headers["x-forwarded-for"];
-      const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
-      if (last) return last;
-    }
-    return req.socket.remoteAddress ?? "unknown";
+  const adminRoom = (id: string): Promise<AdminRoom | null> =>
+    rooms.look(id, "admin view", async (room, { sockets }) => {
+      const view = await room.adminView();
+      if (!view) return null;
+      const addresses = new Map<string, string>();
+      for (const ws of sockets) {
+        const participant = ws.deserializeAttachment() as { id?: string } | null;
+        if (participant?.id && ws.address) addresses.set(participant.id, ws.address);
+      }
+      return {
+        ...view,
+        id,
+        people: view.people.map((person) => {
+          const address = addresses.get(person.id);
+          return address ? { ...person, address } : person;
+        }),
+      };
+    });
+  const adminRooms = async (): Promise<AdminRoom[]> => {
+    const names = store.objectNames("GAME_ROOM");
+    const found: AdminRoom[] = [];
+    // A few at a time, so a server full of rooms keeps answering its players in between.
+    const ask = async (): Promise<void> => {
+      for (let id = names.pop(); id !== undefined; id = names.pop()) {
+        // A room that fails to answer is logged by the host and left out, rather than hiding every other room.
+        const room = await adminRoom(id).catch(() => null);
+        if (room) found.push(room);
+        await new Promise((next) => setImmediate(next));
+      }
+    };
+    await Promise.all(Array.from({ length: ROOMS_ASKED_AT_ONCE }, ask));
+    return found.sort((a, b) => a.createdAt - b.createdAt);
   };
+
+  /** The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. */
+  const clientIp = (req: IncomingMessage): string => clientAddressOf(req, options.trustProxy);
 
   const headersOf = (req: IncomingMessage): Headers => {
     const headers = new Headers();
@@ -430,11 +460,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
-  const hostedOf = (ws: WebSocket): HostedSocket =>
-    new HostedSocket({
-      send: (message) => void sendBudget.send(ws, message),
-      close: (code, reason) => ws.close(code, reason),
-    });
+  const hostedOf = (ws: WebSocket, address: string): HostedSocket =>
+    new HostedSocket(
+      {
+        send: (message) => void sendBudget.send(ws, message),
+        close: (code, reason) => ws.close(code, reason),
+      },
+      address,
+    );
 
   /**
    * Upgrades a socket for an object inside ONE event on it, as the Worker's `fetch` admits and accepts in one call, so
@@ -463,7 +496,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         }
         socket.once("close", () => done());
         wss.handleUpgrade(req, socket, head, (ws) => {
-          const hosted = hostedOf(ws);
+          const hosted = hostedOf(ws, clientIp(req));
           wire(ns, objectName, ws, hosted, autoPong);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
@@ -550,6 +583,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     http,
     env,
     health,
+    adminRooms,
     listen: (port, host) =>
       new Promise((resolve, reject) => {
         http.once("error", reject);

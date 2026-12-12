@@ -144,8 +144,11 @@ describe("mc-text-field input hints", () => {
 
   it("treats any other type as text", async () => {
     const el = await field();
-    (el as unknown as { type: string }).type = "password";
+    (el as unknown as { type: string }).type = "number";
     await el.updateComplete;
     expect(inner(el).getAttribute("type")).toBe("text");
+    el.type = "password";
+    await el.updateComplete;
+    expect(inner(el).getAttribute("type")).toBe("password");
   });
 });

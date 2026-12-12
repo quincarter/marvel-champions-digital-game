@@ -29,6 +29,8 @@ export interface RoomServerDialogModel {
   readonly title: string;
   readonly body: string;
   readonly mode: "official" | "custom";
+  /** Leaves out the Official / Custom choice: a join link named the server. */
+  readonly fixed?: boolean;
   readonly officialLabel: string;
   readonly customLabel: string;
   readonly placeholder: string;

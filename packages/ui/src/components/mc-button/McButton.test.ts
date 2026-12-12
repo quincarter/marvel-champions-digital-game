@@ -204,4 +204,19 @@ describe("mc-button tap height", () => {
     style.mockRestore();
     element.remove();
   });
+
+  it("is a toggle in the game, and a plain button on an ordinary page unless it is selected", async () => {
+    const { element } = await button();
+    const pressed = async () => {
+      await element.updateComplete;
+      return element.shadowRoot!.querySelector("button")!.getAttribute("aria-pressed");
+    };
+    element.selected = false;
+    expect(await pressed()).toBe("false");
+    element.tabbable = true;
+    expect(await pressed()).toBeNull();
+    element.selected = true;
+    expect(await pressed()).toBe("true");
+    element.remove();
+  });
 });

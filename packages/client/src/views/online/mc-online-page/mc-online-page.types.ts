@@ -19,6 +19,8 @@ export interface OnlinePageModel {
   /** The player's seat from another device (#886): the card drawn first in the controls, or null for none. */
   readonly seat: OnlineSeatModel | null;
   readonly name: { readonly label: string; readonly changeLabel: string };
+  /** Which server the rooms are on. */
+  readonly server: { readonly label: string; readonly changeLabel: string };
   readonly host: { readonly detail: string; readonly label: string };
   readonly join: {
     readonly detail: string;
@@ -30,5 +32,7 @@ export interface OnlinePageModel {
   readonly busy: boolean;
   /** The line under the controls: why the last try did not open a room, or "Connecting...". */
   readonly message: string | null;
+  /** The button under that line after a code that was not found ("Try another server"), or null. */
+  readonly elsewhere: string | null;
   readonly live: OnlineLiveModel;
 }

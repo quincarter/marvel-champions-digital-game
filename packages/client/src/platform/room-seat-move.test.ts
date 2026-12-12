@@ -58,7 +58,7 @@ describe("entering a room with a sync identity (#886)", () => {
   it("does not enter a room the player left while it waited", async () => {
     const { joinRoom, leaveRoom } = await import("./room.js");
     saveSyncCode(storage, newRecoveryCode());
-    const joining = joinRoom("ABC234", undefined, { continueSeat: true });
+    const joining = joinRoom("ABC234", undefined, undefined, { continueSeat: true });
     leaveRoom();
     await joining;
     expect(kinds()).not.toContain("room-join");
@@ -75,14 +75,14 @@ describe("entering a room with a sync identity (#886)", () => {
       problem,
     });
     offer();
-    await joinRoom("ABC234", undefined, { continueSeat: true });
+    await joinRoom("ABC234", undefined, undefined, { continueSeat: true });
     expect(posted.at(-1)).toMatchObject({ kind: "room-join", continueSeat: true, mods: [] });
     toRoom(ended("unavailable"));
     expect(beaconCode()).toBe("ABC234");
     await joinRoom("XYZ789");
     toRoom(ended("not-found"));
     expect(beaconCode()).toBe("ABC234");
-    await joinRoom("ABC234", undefined, { continueSeat: true });
+    await joinRoom("ABC234", undefined, undefined, { continueSeat: true });
     toRoom(ended("not-found"));
     expect(beaconCode()).toBeNull();
   });

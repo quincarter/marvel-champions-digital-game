@@ -91,6 +91,7 @@ const BOOLEAN_FIELDS = [
   "inputGlyphs",
   "discordPresence",
   "liveWatch",
+  "liveBothServers",
 ] as const;
 
 export function parseSettingsOverrides(raw: string | null): SettingsOverrides {

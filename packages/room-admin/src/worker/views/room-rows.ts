@@ -1,0 +1,160 @@
+/** What a room and the people in it say in a table, shared by every page that lists them. Pure. */
+import type { DataCell, DataColumn, DataRow } from "@mc/ui/panel";
+import { pingQuality } from "@mc/sync-worker/room-protocol";
+import type { AdminPerson, AdminRoom } from "../../api/admin-api.types.js";
+import { SCENARIO_NAMES } from "../../i18n/scenario-names.js";
+import type { TableView } from "../../protocol/admin-protocol.js";
+import { roomPath } from "../../shared/route.js";
+import type { Format } from "../format.js";
+
+export const isOpen = (room: AdminRoom): boolean => room.state !== "ended";
+
+export const roomName = (room: AdminRoom, { text }: Format): string => room.code ?? text.rooms.watchRoom;
+
+/**
+ * The scenario in the panel's language. One from a community pack has only the name the host's game gave it, or its id
+ * once the server has restarted.
+ */
+export function scenarioOf({ scenarioId = "", scenario, state }: AdminRoom, { text, language }: Format): string {
+  const known = Object.hasOwn(SCENARIO_NAMES, scenarioId) ? SCENARIO_NAMES[scenarioId] : undefined;
+  return (
+    known?.[language] ??
+    known?.en ??
+    scenario ??
+    (scenarioId || (state === "lobby" ? text.rooms.noScenario : text.rooms.scenarioUnknown))
+  );
+}
+
+/** How many of its seats are filled, and while it waits to start, whether it still needs people. Null without seats. */
+export function seatsOf(
+  { seats, state }: AdminRoom,
+  { text }: Format,
+): { filled: string; wanted: string | null } | null {
+  if (seats.length === 0) return null;
+  const taken = seats.filter((seat) => seat.holder !== undefined).length;
+  const open = seats.length - taken;
+  const t = text.rooms;
+  return {
+    filled: t.seated(taken, seats.length),
+    wanted: state !== "lobby" ? null : open > 0 ? t.lookingFor(open) : t.full,
+  };
+}
+
+/** The host, who keeps their seat's name while they are away. */
+function hostOf(room: AdminRoom, { text }: Format): string {
+  const host = room.people.find((person) => person.role === "host");
+  return host ? host.name || text.people.noName : text.rooms.noHost;
+}
+
+const STAMP = { playing: "heal", lobby: "caution", ended: "parchment" } as const;
+
+/** `short` leaves out what the Overview has no room for. */
+export function roomsTable(
+  rooms: readonly AdminRoom[],
+  format: Format,
+  now: number,
+  options: { readonly short?: boolean } = {},
+): TableView {
+  const t = format.text.rooms;
+  const columns: DataColumn[] = [
+    { key: "room", label: t.room, narrow: "title" },
+    { key: "scenario", label: t.scenario, narrow: "line" },
+    { key: "host", label: t.host, narrow: "line" },
+    { key: "people", label: t.people, narrow: "line" },
+    { key: "state", label: t.state, narrow: "end" },
+  ];
+  if (!options.short) {
+    columns.push(
+      { key: "openFor", label: t.openFor, narrow: "hide" },
+      { key: "access", label: t.access, narrow: "hide" },
+    );
+  }
+  const rowOf = (room: AdminRoom): DataRow => {
+    const watching = peopleIn([room]).filter(isWatching).length;
+    const seats = seatsOf(room, format);
+    const cells: DataCell[] = [
+      { text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined },
+      { text: scenarioOf(room, format) },
+      { text: hostOf(room, format) },
+      seats
+        ? {
+            text: seats.filled,
+            // A waiting room's watchers are worth a word only when there are any.
+            detail: [seats.wanted, !seats.wanted || watching > 0 ? t.watching(watching) : null]
+              .filter(Boolean)
+              .join(", "),
+          }
+        : { text: t.watching(watching) },
+      { text: t.states[room.state], stamp: STAMP[room.state] },
+    ];
+    if (!options.short) {
+      cells.push({ text: format.duration(now - room.createdAt) }, { text: room.listed ? t.listed : t.codeOnly });
+    }
+    return { key: room.id, cells };
+  };
+  return { caption: t.title, empty: t.none, columns, rows: rooms.map(rowOf) };
+}
+
+export interface PersonIn {
+  readonly person: AdminPerson;
+  readonly room: AdminRoom;
+}
+
+export const peopleIn = (rooms: readonly AdminRoom[]): readonly PersonIn[] =>
+  rooms.flatMap((room) => room.people.map((person) => ({ person, room })));
+
+const seatOf = ({ person, room }: PersonIn): number => room.seats.findIndex((seat) => seat.holder === person.id) + 1;
+
+/** Everyone but the host who holds no seat. A room calls its seated guests watchers too, so the role can't say. */
+export const isWatching = (one: PersonIn): boolean => one.person.role !== "host" && seatOf(one) === 0;
+
+/** Stable while they are connected; a person's id is only unique within their room. */
+export const personKey = ({ person, room }: PersonIn): string => `${room.id}:${person.id}`;
+
+function placeOf(one: PersonIn, { text }: Format): string {
+  const t = text.people;
+  const seat = seatOf(one);
+  if (one.person.role === "host") return seat > 0 ? t.seatHost(seat) : t.hostOnly;
+  return seat > 0 ? t.seat(seat) : t.watching;
+}
+
+/** `inRoom`: the one room's page, where the room needs no column of its own. */
+export function peopleTable(
+  people: readonly PersonIn[],
+  format: Format,
+  options: { readonly empty: string; readonly inRoom?: boolean },
+): TableView {
+  const { text } = format;
+  const t = text.people;
+  const columns: DataColumn[] = [
+    { key: "name", label: t.name, narrow: "title" },
+    ...(options.inRoom ? [] : [{ key: "room", label: t.room, narrow: "line" } as const]),
+    { key: "device", label: t.device, narrow: "line" },
+    { key: "game", label: t.game, narrow: "line" },
+    { key: "ping", label: t.ping, narrow: "line" },
+    { key: "address", label: t.address, narrow: "line" },
+  ];
+  const rowOf = (one: PersonIn): DataRow => {
+    const { person, room } = one;
+    const name = person.name || t.noName;
+    const place = placeOf(one, format);
+    const cells: DataCell[] = [
+      options.inRoom ? { text: name, detail: place } : { text: name },
+      ...(options.inRoom
+        ? []
+        : [{ text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined, detail: place }]),
+      {
+        text: person.device ? `${text.platform[person.device.platform]}, ${text.form[person.device.form]}` : t.unknown,
+      },
+      { text: person.build?.appVersion ?? t.unknown },
+      person.ping === undefined
+        ? { text: t.unknown }
+        : pingQuality(person.ping) === "poor"
+          ? { text: t.slow(Math.round(person.ping)), alert: true }
+          : { text: t.ms(Math.round(person.ping)) },
+      { text: person.address ?? t.unknown, mono: person.address !== undefined },
+    ];
+    return { key: personKey(one), cells };
+  };
+  return { caption: t.title, empty: options.empty, columns, rows: people.map(rowOf) };
+}

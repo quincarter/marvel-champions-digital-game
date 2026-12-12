@@ -46,7 +46,11 @@ export class HostedSocket implements WebSocketLike {
   /** Cut off by the server (a flood): what it sent and is still waiting in the queue is dropped. */
   cutOff = false;
 
-  constructor(private readonly raw: RawSocket) {}
+  constructor(
+    private readonly raw: RawSocket,
+    /** The network address it came from, for the server's admins; kept only as long as the socket. */
+    readonly address?: string,
+  ) {}
 
   send(message: string): void {
     if (!this.open) throw new Error("socket closed");
@@ -170,12 +174,33 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
    * never becomes an unhandled rejection that stops the whole server.
    */
   run<R>(name: string, where: string, event: (object: T, entry: Instance<T>) => Promise<R> | R): Promise<R> {
+    return this.enqueue(this.instance(name), where, event, true);
+  }
+
+  /**
+   * As `run`, for a question about an instance that is not a use of it: it doesn't keep the instance in memory any
+   * longer, and one made only to answer goes again right after.
+   */
+  look<R>(name: string, where: string, event: (object: T, entry: Instance<T>) => Promise<R> | R): Promise<R> {
+    const known = this.instances.has(name);
     const entry = this.instance(name);
+    if (!known) entry.lastUsed = Number.NEGATIVE_INFINITY;
+    const answer = this.enqueue(entry, where, event, false);
+    if (!known) void entry.queue.then(() => this.dropIfIdle(name, entry, this.now()));
+    return answer;
+  }
+
+  private enqueue<R>(
+    entry: Instance<T>,
+    where: string,
+    event: (object: T, entry: Instance<T>) => Promise<R> | R,
+    isUse: boolean,
+  ): Promise<R> {
     entry.pending += 1;
     const result = entry.queue.then(() => event(entry.object, entry));
     const settle = () => {
       entry.pending -= 1;
-      entry.lastUsed = this.now();
+      if (isUse) entry.lastUsed = this.now();
     };
     entry.queue = result.then(settle, (error: unknown) => {
       settle();
@@ -301,12 +326,13 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
    */
   sweep(now: number = this.now()): number {
     let dropped = 0;
-    for (const [name, entry] of this.instances) {
-      if (entry.pending > 0 || entry.sockets.size > 0 || entry.alarmAt !== null) continue;
-      if (now - entry.lastUsed < IDLE_EVICT_MS) continue;
-      this.instances.delete(name);
-      dropped += 1;
-    }
+    for (const [name, entry] of this.instances) if (this.dropIfIdle(name, entry, now)) dropped += 1;
     return dropped;
+  }
+
+  private dropIfIdle(name: string, entry: Instance<T>, now: number): boolean {
+    if (entry.pending > 0 || entry.sockets.size > 0 || entry.alarmAt !== null) return false;
+    if (now - entry.lastUsed < IDLE_EVICT_MS || this.instances.get(name) !== entry) return false;
+    return this.instances.delete(name);
   }
 }

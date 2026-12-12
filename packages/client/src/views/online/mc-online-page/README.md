@@ -3,7 +3,7 @@
 `<mc-online-page>`
 
 The Play online screen as one element: the ink top bar (Back, the title), a faded picture behind, the controls panel (name
-row, Host, Join, a message line) and the "Live now" panel. It composes `mc-online-name-row`, `mc-online-host`,
+row, room server row, Host, Join, a message line and, after a code that was not found, "Try another server") and the "Live now" panel. It composes `mc-online-name-row`, `mc-online-host`,
 `mc-online-join` and `mc-online-live` and holds no state. Wide, "Live now" sits at the left and the controls at the right;
 a phone or a portrait tablet stacks them. The body scrolls natively.
 
@@ -13,11 +13,11 @@ a phone or a portrait tablet stacks them. The body scrolls natively.
 | `layout` | split, stacked  | reflected from the model                              |
 | `phone`  | boolean         | reflected from the model: the phone's bar and gutters |
 
-| Event       | Detail                                                                               |
-| ----------- | ------------------------------------------------------------------------------------ |
-| `mc-online` | `back`, `name`, `host`, `join`, `code` (the field's text) or `live` (a row's target) |
+| Event       | Detail                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `mc-online` | `back`, `name`, `server`, `elsewhere`, `host`, `join`, `code` (the field's text) or `live` (a row's target) |
 
-Focus stops: `back`, `name`, `host`, `code`, `join`, `live:<code>:<action>`. `codeField` is the code field (the scene's
+Focus stops: `back`, `name`, `server`, `host`, `code`, `join`, `elsewhere`, `live:<code>:<action>`. `codeField` is the code field (the scene's
 `restoreValue`), `scroller` the body.
 
 Needs `@mc/ui` defined. The scene imports `mc-online-page/mc-online-page` once.
