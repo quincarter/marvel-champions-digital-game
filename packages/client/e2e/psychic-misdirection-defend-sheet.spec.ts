@@ -63,6 +63,30 @@ test("the defend sheet after Psychic Misdirection names the enemy taking the dam
   const texts = await waitFor(shown, "the defend sheet's redirect note", 30000);
   expect(texts).toContain("DEF 6 comes off the damage Hydra Mercenary takes.");
 
+  // An iPhone SE draws the options as small cards: each still says the health left is the Mercenary's, not Cable's.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await settle(page, { quietMs: 800, maxMs: 4000 });
+  await waitFor(
+    async () => {
+      const named = (await visibleTexts(page)).filter((t) => /HYDRA M\S*: .*LEFT/.test(t.text));
+      return named.length === 2 ? named : null;
+    },
+    "both option cards name who loses the health",
+    15000,
+  );
+
+  // A 390px phone has the full cards: the line that names the Mercenary ends inside them (10px off the sheet's margin).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle(page, { quietMs: 800, maxMs: 4000 });
+  await waitFor(
+    async () => {
+      const lines = (await visibleTexts(page)).filter((t) => /^To Hydra Mercenary: .*left$/.test(t.text));
+      return lines.length === 2 && lines.every((t) => t.x + t.w / 2 <= 371) ? lines : null;
+    },
+    "both health lines end inside their cards",
+    15000,
+  );
+
   if (SHOT) {
     for (const [name, width, height] of SIZES) {
       await page.setViewportSize({ width, height });

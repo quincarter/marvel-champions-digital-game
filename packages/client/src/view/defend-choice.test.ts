@@ -17,6 +17,7 @@ import {
   bandFactsOf,
   boostLabelOf,
   consequenceLinesFrom,
+  consequencesShortFrom,
   damageHeadline,
   defendCauseFrom,
   defendChoiceViewOf,
@@ -111,8 +112,11 @@ describe("defendChoiceViewOf: a real declareDefender choice", () => {
     expect(open).toHaveLength(1);
     expect(open[0]!.frameId).toBe(choice.frameId);
 
-    // A choice is open, so nothing else is independently playable right now (see the module's own doc comment).
-    expect(v.defenseEventsNote).toBe("Nothing playable in hand right now.");
+    // A choice is open, so nothing else is independently playable right now (see the module's own doc comment); the
+    // hand holds Backflip, which the "No defense" tag names, so the note agrees with it instead of saying "nothing" (#1424).
+    const tagged = v.options.find((option) => option.tag !== null);
+    expect(tagged?.tag).toBe("Backflip in hand");
+    expect(v.defenseEventsNote).toBe("Backflip in hand (an interrupt you may play as the damage is dealt)");
 
     expect(v.waitingOn).toContain("Declare your defender");
     expect(v.waitingOn).toContain("other players may still respond");
@@ -531,5 +535,30 @@ describe("a friendly character's attack (Old Rivals)", () => {
     // No boost card, so no "+0 boost facedown" under the arrow.
     expect(boostLabelOf(view.summary, false)).toBeNull();
     expect(boostLabelOf(view.summary, true)).toBeNull();
+  });
+});
+
+describe("consequencesShortFrom (#1449 review N2): the keywords a dense card must never drop", () => {
+  const none = { defeatAt: null, toughAbsorbsUpTo: null, overkill: null, retaliate: null };
+  test("empty when nothing applies", () => {
+    expect(consequencesShortFrom(none)).toBe("");
+  });
+  test("Tough, Overkill and Retaliate in that order, with their numbers", () => {
+    expect(
+      consequencesShortFrom({
+        defeatAt: 3,
+        toughAbsorbsUpTo: 2,
+        overkill: { amount: 2, recipientInstanceId: "i1" as InstanceId },
+        retaliate: 1,
+      }),
+    ).toBe("Tough · Overkill 2 · Retaliate 1");
+  });
+  test("the defeat threshold is not repeated here (it has its own line)", () => {
+    expect(consequencesShortFrom({ ...none, defeatAt: 4 })).toBe("");
+  });
+  test("an Overkill with nobody to spill to is not claimed", () => {
+    expect(
+      consequencesShortFrom({ ...none, overkill: { amount: 2, recipientInstanceId: "i1" as InstanceId } }, false),
+    ).toBe("");
   });
 });

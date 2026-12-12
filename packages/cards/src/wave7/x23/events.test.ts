@@ -789,12 +789,12 @@ describe("Anticipated Attack (43040): play only with a side scheme in the victor
     expect(lw.offered).toBe(0);
     expect(damageOn(r.state, identityOf(r.state))).toBe(0);
   });
-  it("is optional: declined, the attack damages her and Living Weapon is offered", () => {
+  it("is optional: declined, the attack damages her, and a ready X-23 is not offered Living Weapon (#1016)", () => {
     const g = given(withSideSchemeInVictory(heroGame()), "43040");
     const lw = { offered: 0 };
     const r = villainPhase(g.state, acceptingLivingWeapon(lw));
     expect(damageOn(r.state, identityOf(r.state))).toBeGreaterThan(0);
-    expect(lw.offered).toBe(1);
+    expect(lw.offered).toBe(0);
     expect(playerOf(r.state, P1).hand).toContain(g.id);
   });
   it("is a hero interrupt: in alter-ego form it is not offered", () => {

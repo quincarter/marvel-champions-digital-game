@@ -1258,6 +1258,28 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=retaliate-ally`: the attackers game with a Whiplash (Retaliate 1) engaged, so an ally's basic attack on him is
+  // warned of his Retaliate on the target tile (`store/dev-combat-reminders-game.ts`, issue #1424).
+  if (screen === "board" && params.get("fixture") === "retaliate-ally") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startRetaliateAllyGame } = await import("../store/dev-combat-reminders-game.js");
+      await startRetaliateAllyGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=sidearm-attack`: Winter Soldier attacking Shocker with S.H.I.E.L.D. Sidearm taken, on its choose-an-enemy question
+  // with the attacked Shocker marked (`store/dev-combat-reminders-game.ts`, issue #1424).
+  if (screen === "board" && params.get("fixture") === "sidearm-attack") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startSidearmAttackGame } = await import("../store/dev-combat-reminders-game.js");
+      await startSidearmAttackGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=slingshot`: Maria Hill's first turn with Slingshot and Energy in hand, so a tap on Slingshot asks "Play it" or
   // her Action (issue #634, `store/dev-slingshot-game.ts`).
   if (screen === "board" && params.get("fixture") === "slingshot") {

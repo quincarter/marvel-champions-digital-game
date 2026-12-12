@@ -66,6 +66,8 @@ const heroGame = (): GameState => withForm(newGame(), { heroForm: 0 });
 const codeOf = (s: GameState, id: InstanceId): string => inst(s, id).cardId as string;
 const codes = (s: GameState, ids: readonly InstanceId[]): string[] => ids.map((i) => codeOf(s, i));
 const discardCodes = (s: GameState): string[] => codes(s, playerOf(s, P1).discard);
+/** Army of One is offered only while the hero is exhausted (#1016), so the tests that play it start tired. */
+const tired = (s: GameState, p = P1): GameState => patchInstance(s, identityOf(s, p), { exhausted: true });
 const tuckedCodes = (s: GameState): string[] => codes(s, inst(s, identityOf(s)).tucked);
 
 /** Exactly `list` (each a retagged deck card) in P1's hand. */
@@ -149,7 +151,7 @@ describe("wave 11 fne/echo/identity", () => {
     });
 
     it("tucks an aspect event too (Protection), and the response is optional (declined: it stays discarded)", () => {
-      const staged = handOf(heroGame(), ARMY_OF_ONE, ENERGY);
+      const staged = handOf(tired(heroGame()), ARMY_OF_ONE, ENERGY);
       const taken = drive(staged.state, play(P1, staged.ids[0]!, [staged.ids[1]!]));
       expect(tuckedCodes(taken.state)).toEqual([ARMY_OF_ONE]);
       const declined = drive(staged.state, play(P1, staged.ids[0]!, [staged.ids[1]!]), null);
@@ -233,7 +235,7 @@ describe("wave 11 fne/echo/identity", () => {
       );
       const turn = applyCommand(base.state, endTurn(P1), WAVE11_DEPS);
       if (!turn.ok) throw new Error(turn.error.message);
-      const run = drive(turn.state, play(P2, base.ids[0]!, [base.ids[1]!]));
+      const run = drive(tired(turn.state, P2), play(P2, base.ids[0]!, [base.ids[1]!]));
       expect(run.offered).toBe(true);
       expect(tuckedCodes(run.state)).toEqual([ARMY_OF_ONE]);
       expect(inst(run.state, base.ids[0]!).ownerId).toBe(P2);

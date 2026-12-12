@@ -8,6 +8,7 @@ import Phaser from "phaser";
 import { cardOf, type GameState, type InstanceId } from "@mc/engine";
 import { CARD_BACKS, artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
+import { t } from "../i18n/translate.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { SCENES } from "../scenes/keys.js";
@@ -17,17 +18,19 @@ import { accent, border, ink, signal, surface, typeRole, type TypeSpec } from ".
 import { faceOf } from "../view/board-model.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { sourceStripPlacement } from "../view/choice-source-panel-layout.js";
-import { boostLabelOf, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
-import { defendMiddleLayout } from "../view/defend-choice-layout.js";
+import { boostLabelOf, namedOutcomeLine, type DefendChoiceView, type DefendOptionView } from "../view/defend-choice.js";
+import { compactNotesShareLine, compactNotesStackSmall, defendMiddleLayout } from "../view/defend-choice-layout.js";
 import type { Rect } from "../view/layout.js";
 import {
   DEFEND_DAMAGE_FLOOR,
+  DEFEND_PICK_BESIDE,
   OPTION_PAD,
   shrunkDamageSize,
   villainDefendOptionParts,
   type VillainDefendLayout,
 } from "../view/villain-defend-layout.js";
 import { drawSourceCardPanel } from "./source-card-panel.js";
+import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort, makeDefendWindowsShort } from "./defend-notes.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { McButton, fitText, label, paintPanel } from "./widgets.js";
@@ -75,8 +78,6 @@ export interface DefendPanelArgs {
 
 /** Width an option's title leaves clear for its pick glyph. */
 export const DEFEND_PICK_RESERVE = 72;
-/** The least room beside an option's picture that holds a trigger + button glyph pair. */
-const DEFEND_PICK_BESIDE = 50;
 
 /** Below this a caption is not read at a glance across a phone; the tag then says less, larger. */
 const TAG_READABLE_SIZE = 12;
@@ -152,10 +153,11 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     surface.paper.hex,
     ink.label,
   );
+  const shape: OptionMode = anyOptionDense(scene, layout, view, game) ? "dense" : "auto";
   view.options.forEach((option, index) => {
     const slot = layout.options[index];
     if (!slot) return;
-    drawOption(scene, layout, slot, option, option.optionId === args.selected, game, args.pickHint);
+    drawOption(scene, layout, slot, option, option.optionId === args.selected, game, args.pickHint, shape);
     const zone = scene.add
       .zone(slot.x, slot.y, slot.width, slot.height)
       .setOrigin(0, 0)
@@ -163,7 +165,7 @@ export function drawVillainDefendPanel(scene: Phaser.Scene, args: DefendPanelArg
     // A tap, not any release (#227): a swipe that lifts over an option must not pick it.
     onTap(zone, () => args.onSelect(option.optionId), `villain-defend:${option.optionId}`);
     // Over the option's own zone: the picture hovers on desktop, and a tap on it still picks the option.
-    const picture = villainDefendOptionParts(slot, layout.orientation).picture;
+    const picture = villainDefendOptionParts(slot, layout.orientation, layout.noteLines).picture;
     // Its popover previews the health this option leaves the character, as the villain's plate previews an attack.
     const hp = option.hpNow && option.hpAfterRange ? { ...option.hpNow, ...option.hpAfterRange } : undefined;
     if (picture) readableScan(scene, option.pictureInstanceId, picture, () => args.onSelect(option.optionId), hp);
@@ -336,7 +338,7 @@ function drawMatchup(scene: Phaser.Scene, layout: VillainDefendLayout, view: Def
   const lines: { readonly text: string; readonly role: "body" | "label" }[] = [
     ...summary.forcedNotes.map((text) => ({ text, role: "body" as const })),
     ...(summary.boostAbilityNote ? [{ text: summary.boostAbilityNote, role: "body" as const }] : []),
-    { text: `Play a defense event: ${view.defenseEventsNote}`, role: "body" },
+    { text: t("combat.defenseEvents", { note: view.defenseEventsNote }), role: "body" },
     ...(view.rangeCaveat ? [{ text: view.rangeCaveat, role: "body" as const }] : []),
   ];
   let y = notes.y;
@@ -368,6 +370,34 @@ function hpLineFitting(scene: Phaser.Scene, option: DefendOptionView, width: num
   return fitsAt(scene, full, width, role) || !option.hpLineShort ? full : option.hpLineShort.toUpperCase();
 }
 
+/**
+ * How an option card is drawn: "auto" picks the full shape and falls to the dense one where the card cannot hold its
+ * lines; "dense" is the dense one outright; "probe" draws nothing that stays, and only says whether "auto" would have
+ * fallen to dense.
+ */
+type OptionMode = "auto" | "dense" | "probe";
+
+/**
+ * Whether any option of this prompt would fall to the dense shape, so that all of them can take it: a prompt's cards
+ * are one shape, never a 34px damage figure beside a 20px one (#1424).
+ */
+function anyOptionDense(
+  scene: Phaser.Scene,
+  layout: VillainDefendLayout,
+  view: DefendChoiceView,
+  game: GameState,
+): boolean {
+  if (layout.dense) return true;
+  return view.options.some((option, index) => {
+    const slot = layout.options[index];
+    if (!slot) return false;
+    const from = scene.children.list.length;
+    const dense = drawOption(scene, layout, slot, option, false, game, undefined, "probe");
+    for (const object of scene.children.list.slice(from)) object.destroy();
+    return dense;
+  });
+}
+
 /** One defender card: picture, title, what it exhausts, the damage range and what is left. Selected rings red with a check. */
 function drawOption(
   scene: Phaser.Scene,
@@ -376,20 +406,21 @@ function drawOption(
   option: DefendOptionView,
   selected: boolean,
   game: GameState,
-  pickHint?: DefendPanelArgs["pickHint"],
-): void {
+  pickHint: DefendPanelArgs["pickHint"] | undefined,
+  mode: OptionMode,
+): boolean {
   const g = scene.add.graphics();
   paintPanel(g, slot, "card", selected ? "selected" : "rest");
   if (selected)
     g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(slot.x - 2, slot.y - 2, slot.width + 4, slot.height + 4);
-  const parts = villainDefendOptionParts(slot, layout.orientation);
+  const parts = villainDefendOptionParts(slot, layout.orientation, layout.noteLines);
   if (parts.picture) drawScan(scene, game, option.pictureInstanceId, parts.picture);
 
   const text = parts.text;
   const small = slot.height < 150;
-  if (layout.dense) {
+  if (layout.dense || mode === "dense") {
     drawDenseOption(scene, text, option, selected, pickHint);
-    return;
+    return true;
   }
   let y = text.y;
   const title = scene.add.text(
@@ -455,18 +486,49 @@ function drawOption(
   if (y - 2 > text.y + text.height + 0.5) {
     for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
     drawDenseOption(scene, text, option, selected, pickHint);
-    return;
+    return true;
   }
+  const bottom = text.y + text.height;
+  const roomAt = (from: number): number => Math.floor((bottom - from) / 14);
+  // "Backflip in hand" on No defense (an event in hand that stops the damage instead) and the short windows line on You
+  // defend (#1424). Never dropped, never drawn over the lines above: a card too short for its note lines takes the dense
+  // shape, which reserves them.
+  // Tough, Overkill and Retaliate count as one of them: "You defend" once lost "Retaliate 1" to its windows line on a
+  // 412 px phone and read as if defending had none.
+  const noteLines = (option.tag ? 1 : 0) + (option.consequencesShort ? 1 : 0) + (option.reminders.length > 0 ? 1 : 0);
+  if (noteLines > 0 && roomAt(y) < noteLines) {
+    for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
+    drawDenseOption(scene, text, option, selected, pickHint);
+    return true;
+  }
+  if (mode === "probe") return false;
   pickHint?.(option.optionId, titleHint);
-  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above.
-  const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
-  const room = Math.floor((text.y + text.height - y) / 14);
-  if (rest.length > 0 && room >= 1) {
-    scene.add
-      .text(text.x, y + 2, rest.join(" "), textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary))
-      .setWordWrapWidth(text.width)
-      .setMaxLines(room);
+  if (option.tag) {
+    const [marker] = drawDefendTag(scene, text.x, y + 2, text.width, option.tag, 10);
+    y += (marker?.height ?? 12) + 4;
   }
+  // Tough, Overkill and Retaliate: the sentences where they fit, else the short form. The defeat threshold is said above.
+  // They come before the windows (Overkill changes the decision more), which keep one line for their short form.
+  const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
+  const windowsLines = option.reminders.length > 0 ? 1 : 0;
+  const consequenceRoom = roomAt(y) - windowsLines;
+  if (rest.length > 0 && consequenceRoom >= 1) {
+    const consequences = scene.add
+      .text(text.x, y + 2, rest.join(" "), textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary))
+      .setWordWrapWidth(text.width);
+    if (option.consequencesShort && consequences.getWrappedText().length > consequenceRoom)
+      consequences.setText(option.consequencesShort);
+    consequences.setMaxLines(consequenceRoom);
+    y += consequences.height + 4;
+  }
+  // The player's own windows to this hero defending (#1424): a heading and a line each where they fit, else the short
+  // form, which is never left out.
+  if (option.reminders.length > 0) {
+    if (roomAt(y) >= 2)
+      drawDefendReminders(scene, text.x, y + 2, text.width, bottom, option.reminders, option.reminderNames, 10);
+    else drawDefendWindowsShort(scene, text.x, y + 2, text.width, option.reminderNames, 10);
+  }
+  return false;
 }
 
 /**
@@ -497,7 +559,7 @@ function shrinkToFit(
 }
 
 /** The dense shape: the title and the damage on one line, what it exhausts and the HP left under it. */
-function drawDenseOption(
+export function drawDenseOption(
   scene: Phaser.Scene,
   text: Rect,
   option: DefendOptionView,
@@ -523,11 +585,12 @@ function drawDenseOption(
   // The DEF value is drawn on its own after the names, so a long name is what gets cut, never the defense the player
   // compares options by ("Exhausts Spider-Man 2… · DEF 3.", not "Exhausts Spider-Man 2099 · D…").
   const defPart = option.defenseReduction > 0 ? ` · DEF ${option.defenseReduction}.` : "";
-  const costLine =
+  const plainCost =
     defPart && option.costLine.endsWith(defPart) ? option.costLine.slice(0, -defPart.length) : option.costLine;
+  const costLine = plainCost;
   const costY = text.y + Math.max(title.height, damage.height) + 2;
   const costStyle = textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary);
-  const def = defPart && costLine !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
+  const def = defPart && plainCost !== option.costLine ? scene.add.text(text.x, costY, defPart, costStyle) : null;
   const cost = scene.add.text(text.x, costY, costLine, costStyle);
   const costRoom = (pickHint ? text.width - DEFEND_PICK_RESERVE : text.width) - (def?.width ?? 0);
   // Shrunk to fit rather than wrapped to one line, which dropped the words past the edge ("Exhausts Hawkeye · DEF"
@@ -549,33 +612,99 @@ function drawDenseOption(
   const short = (option.hpLineShort ?? "").toUpperCase();
   // The last resort before any letter is cut: the outcome alone ("0–1 LEFT"), what the player decides on.
   const outcome = short.includes("→ ") ? short.slice(short.lastIndexOf("→ ") + 2) : short;
-  const hpFor = (width: number) =>
-    [full, short, outcome].find((line) => line && fits(line, width)) ?? (outcome || full);
+  const hpFor = (width: number): string => {
+    const whole = [full, short].find((line) => line && fits(line, width));
+    if (whole !== undefined) return whole;
+    // Damage sent to another enemy: its outcome keeps its name, never read as the hero's own (#665).
+    const named =
+      option.damageTo && outcome
+        ? namedOutcomeLine(option.damageTo.toUpperCase(), outcome, (line) => fits(line, width))
+        : null;
+    return named ?? (outcome || full);
+  };
   const threshold = option.defeatAt !== null ? `DEFEATED AT ${option.defeatAt}+` : "";
+  // The notes (#1424) go under the last line drawn: "Backflip in hand" with its marker, the short windows line. The
+  // layout reserved their lines (`noteLines`), so they stay on the card.
+  let lastY = hpY;
   const hpLabel = (y: number, line: string, width: number) => {
     const made = label(scene, text.x, y, line, hpRole, surface.ink.hex, ink.secondary);
     fitText(made, Math.max(1, width), 9);
+    lastY = Math.max(lastY, made.y + made.height);
     return made;
   };
-  if (!threshold || !full) {
-    if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
-    return;
-  }
-  const oneLine = `${hpFor(text.width)} · ${threshold}`;
-  if (fits(oneLine, text.width)) {
-    hpLabel(hpY, oneLine, text.width);
-    return;
-  }
-  const hp = hpLabel(hpY, hpFor(text.width), text.width);
-  if (hp.y + hp.height * 2 + 2 <= text.y + text.height + 0.5) {
-    hpLabel(hp.y + hp.height + 2, threshold, text.width);
-    return;
-  }
-  hp.destroy();
-  const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
-  const room = text.width - defeat.width;
-  const shared = hpLabel(hpY, hpFor(room), room);
-  defeat.setX(shared.x + shared.width);
+  const noteHeight =
+    (option.tag ? 12 : 0) + (option.consequencesShort ? 12 : 0) + (option.reminders.length > 0 ? 12 : 0);
+  const notes = (): void => {
+    const bottom = text.y + text.height;
+    let y = lastY + 2;
+    // Tough, Overkill and Retaliate in their short form: a dense card has no room for the sentences, and these change
+    // the decision, so the line is never dropped (#1449). It shares the tag's line when both fit, else takes the next
+    // line, else (a card with no line left) shrinks onto the tag's line: never off the card, never left out.
+    let tagEnd: { readonly x: number; readonly y: number } | null = null;
+    let keywords: Phaser.GameObjects.Text | null = null;
+    if (option.tag) {
+      const objects = drawDefendTag(scene, text.x, y, text.width, option.tag, 10);
+      tagEnd = { x: Math.max(...objects.map((o) => o.x + o.width)), y };
+      y += (objects[0]?.height ?? 12) + 2;
+    }
+    if (option.consequencesShort) {
+      keywords = scene.add.text(
+        text.x,
+        y,
+        option.consequencesShort,
+        textStyle({ ...typeRole.body, size: 10 }, surface.ink.hex, ink.secondary),
+      );
+      const beside = tagEnd ? text.x + text.width - (tagEnd.x + 10) : 0;
+      if (tagEnd && keywords.width <= beside) {
+        keywords.setPosition(tagEnd.x + 10, tagEnd.y);
+      } else if (tagEnd && y + keywords.height > bottom + 0.5) {
+        keywords.setPosition(tagEnd.x + 10, tagEnd.y);
+        fitText(keywords, Math.max(1, beside), 8);
+      } else if (option.reminders.length > 0 && compactNotesShareLine(y, bottom)) {
+        // One line for both, the windows as their count when the names do not fit beside the keywords. Where that would cut
+        // either of them, a line each at a smaller size.
+        fitText(keywords, text.width * 0.6, 8);
+        const x = keywords.x + keywords.width + 10;
+        const windows = makeDefendWindowsShort(scene, x, y, text.x + text.width - x, option.reminderNames, 10);
+        const cut = keywords.text !== option.consequencesShort || windows.text.endsWith("…");
+        if (cut && compactNotesStackSmall(y, bottom)) {
+          windows.destroy();
+          keywords.setText(option.consequencesShort).setFontSize(9);
+          fitText(keywords, text.width, 9);
+          makeDefendWindowsShort(scene, text.x, y + 11, text.width, option.reminderNames, 9);
+        }
+        return;
+      } else {
+        fitText(keywords, text.width, 10);
+        y += keywords.height + 2;
+      }
+    }
+    if (option.reminders.length > 0)
+      drawDefendWindowsShort(scene, text.x, y, text.width, option.reminderNames, 10, bottom);
+  };
+  const hpAndThreshold = (): void => {
+    if (!threshold || !full) {
+      if (threshold || full) hpLabel(hpY, threshold || hpFor(text.width), text.width);
+      return;
+    }
+    const oneLine = `${hpFor(text.width)} · ${threshold}`;
+    if (fits(oneLine, text.width)) {
+      hpLabel(hpY, oneLine, text.width);
+      return;
+    }
+    const hp = hpLabel(hpY, hpFor(text.width), text.width);
+    if (hp.y + hp.height * 2 + 2 + noteHeight <= text.y + text.height + 0.5) {
+      hpLabel(hp.y + hp.height + 2, threshold, text.width);
+      return;
+    }
+    hp.destroy();
+    const defeat = hpLabel(hpY, ` · ${threshold}`, text.width);
+    const room = text.width - defeat.width;
+    const shared = hpLabel(hpY, hpFor(room), room);
+    defeat.setX(shared.x + shared.width);
+  };
+  hpAndThreshold();
+  notes();
 }
 
 /** "THE STACK · 2", the open window in yellow with "← here". */

@@ -10,8 +10,10 @@
  * dedicated defend sheet exactly where the generic `ChoiceOverlay` used to fall through to its bare option list.
  */
 
+import { t } from "../i18n/translate.js";
 import {
   cardOf,
+  getPlayer,
   cardsInPlay,
   DEFENSE_BAR_MESSAGE,
   legalActions,
@@ -30,6 +32,7 @@ import {
   type StackEntry,
   type Vars,
 } from "@mc/engine";
+import { attackSaverTagOf, defenseReminderLine, defenseRemindersOf } from "./combat-reminders.js";
 import { defenseLockoutOf } from "./defense-lockout.js";
 import { hpFraction, hpNumber } from "./hp-format.js";
 import { cardName, faceUpName, shortFaceUpName, shortSeatName } from "./names.js";
@@ -63,6 +66,11 @@ export interface DefendOptionView {
   readonly hpLine: string | null;
   /** `hpLine` for a narrow card: "3/4 HP → 0–1 left". */
   readonly hpLineShort: string | null;
+  /**
+   * The enemy an interrupt sent this attack's damage to ("Hydra Mercenary"), whose health `hpLine` is; null when the
+   * attacked character takes it. A card too narrow for `hpLine` still says whose health it shows (`namedOutcomeLine`).
+   */
+  readonly damageTo: string | null;
   /** The target's hit points now, as numbers, for the hover popover's health plate (#298); null when not modeled. */
   readonly hpNow: { readonly current: number; readonly max: number } | null;
   /** The same range as numbers, `low` to `high` hit points left, for the compact identity panel (TB1's "10 → 8–10"). */
@@ -71,6 +79,24 @@ export interface DefendOptionView {
   readonly defeatAt: number | null;
   /** Defeat threshold, Tough, Overkill, Retaliate — only the ones that actually apply to this option. */
   readonly consequences: readonly string[];
+  /**
+   * The same facts as one short line, "Tough · Overkill 2 · Retaliate 1" (the defeat threshold is on its own line), for
+   * the dense and compact cards that have no room for the sentences. Empty when none applies. These change what the
+   * player picks, so a card never drops them (#1449 review N2).
+   */
+  readonly consequencesShort: string;
+  /**
+   * On "No defense" for the viewer's own character: the events in their hand that stop the attack's damage instead of
+   * defending ("Backflip in hand", #1424), drawn like a "prevents" note. Null otherwise.
+   */
+  readonly tag: string | null;
+  /**
+   * On "You defend": the viewer's own interrupts and responses to their hero defending, one line each, "Card: what it
+   * does" (#1424), so a window is not forgotten. Empty on every other option.
+   */
+  readonly reminders: readonly string[];
+  /** The cards behind `reminders`, one name per card (a card with two windows counts once), for the short form. */
+  readonly reminderNames: readonly string[];
 }
 
 /**
@@ -197,6 +223,20 @@ function hpLineOf(state: GameState, preview: DefendOptionPreview, deps: EngineDe
   return redirected(preview) ? `To ${shortFaceUpName(state, damaged)}: ${line}` : line;
 }
 
+/**
+ * "Hydra Mercenary: 3 left": the outcome on a card too narrow for the whole health line, when the damage goes to another
+ * enemy than the one attacked (#665). The outcome alone would read as the hero's own, so the name gives up letters first
+ * ("Hydra Merc…: 3 left"). Null when not even three of them fit.
+ */
+export function namedOutcomeLine(name: string, outcome: string, fits: (line: string) => boolean): string | null {
+  if (fits(`${name}: ${outcome}`)) return `${name}: ${outcome}`;
+  for (let letters = name.length - 1; letters >= 3; letters--) {
+    const line = `${name.slice(0, letters).trimEnd()}…: ${outcome}`;
+    if (fits(line)) return line;
+  }
+  return null;
+}
+
 function hpAfterRange(
   state: GameState,
   preview: DefendOptionPreview,
@@ -257,6 +297,15 @@ export function consequenceLinesFrom(
     lines.push(`Overkill could spill up to ${facts.overkill.amount} to ${overkillRecipientName}.`);
   if (facts.retaliate !== null) lines.push(`Retaliate ${facts.retaliate} back to ${attackerName}.`);
   return lines;
+}
+
+/** `BandFacts` as the short line "Tough · Overkill 2 · Retaliate 1": the keywords alone, in that order. */
+export function consequencesShortFrom(facts: BandFacts, overkillHasRecipient = true): string {
+  const parts: string[] = [];
+  if (facts.toughAbsorbsUpTo !== null) parts.push(t("combat.toughShort"));
+  if (facts.overkill && overkillHasRecipient) parts.push(t("combat.overkillShort", { n: facts.overkill.amount }));
+  if (facts.retaliate !== null) parts.push(t("combat.retaliate", { n: facts.retaliate }));
+  return parts.join(" · ");
 }
 
 function consequenceLines(
@@ -340,10 +389,50 @@ function optionViewOf(
     damageHeadline: damageHeadline(preview.bands),
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),
+    damageTo:
+      redirected(preview) && cardsInPlay(state).includes(preview.damagedInstanceId)
+        ? shortFaceUpName(state, preview.damagedInstanceId)
+        : null,
     hpNow: hpNowOf(state, preview, deps),
     hpAfterRange: hpAfterRange(state, preview, deps),
     defeatAt: bandFactsOf(preview.bands).defeatAt,
     consequences: consequenceLines(state, attackerInstanceId, preview),
+    consequencesShort: consequencesShortFrom(bandFactsOf(preview.bands)),
+    ...combatNotesOf(state, deps, preview, viewerId, attackerInstanceId),
+  };
+}
+
+/**
+ * The `tag` and `reminders` of an option: only for the viewer's own character, whose hand and cards are theirs to read.
+ * The tag is about the character that takes the damage (`damagedInstanceId`): an ally's, or an enemy's once an interrupt
+ * has sent the damage there, is not the hero's, so a card that protects only "you" is not promised.
+ */
+export function combatNotesOf(
+  state: GameState,
+  deps: EngineDeps,
+  preview: DefendOptionPreview,
+  viewerId: PlayerId | null,
+  attackerInstanceId: InstanceId,
+): Pick<DefendOptionView, "tag" | "reminders" | "reminderNames"> {
+  if (viewerId === null) return { tag: null, reminders: [], reminderNames: [] };
+  if (preview.defenderInstanceId === null)
+    return {
+      tag:
+        preview.targetPlayerId === viewerId
+          ? attackSaverTagOf(state, deps, viewerId, attackerInstanceId, preview.damagedInstanceId)
+          : null,
+      reminders: [],
+      reminderNames: [],
+    };
+  // The viewer's own hero defending, for a teammate's attack too: the windows are the defender's.
+  const own = preview.defenderInstanceId === getPlayer(state, viewerId)?.identity.instanceId;
+  const found = own ? defenseRemindersOf(state, deps, viewerId, viewerId, attackerInstanceId) : [];
+  return {
+    tag: null,
+    reminders: found.map(defenseReminderLine),
+    reminderNames: found
+      .filter((reminder, index) => found.findIndex((other) => other.instanceId === reminder.instanceId) === index)
+      .map((reminder) => reminder.name),
   };
 }
 
@@ -455,11 +544,11 @@ function defenseEventsNoteOf(state: GameState, choice: PendingChoice, deps: Engi
     return `${names} locked out: ${DEFENSE_BAR_MESSAGE[locked.bar]}.`;
   }
   const actions = legalActions(state, choice.playerId, deps);
-  if (actions.kind !== "turn") return "Nothing playable in hand right now.";
+  if (actions.kind !== "turn") return t("combat.nothingPlayable");
   const events = actions.legal.filter(
     (entry) => entry.action.kind === "playCard" && cardOf(state, entry.action.instanceId)?.type === "event",
   );
-  if (events.length === 0) return "Nothing playable in hand right now.";
+  if (events.length === 0) return t("combat.nothingPlayable");
   return events
     .map((entry) => (entry.action.kind === "playCard" ? cardName(state, entry.action.instanceId) : null))
     .filter((name): name is string => name !== null)
@@ -607,13 +696,19 @@ export function defendChoiceViewOf(
     boostAbilityNote: first.boost.mayTriggerBoostAbility ? "One of these may also carry a Boost ability." : null,
   };
 
+  const options = previews.map((preview) => optionViewOf(state, deps, attackerInstanceId, preview, viewerId, selected));
+  // "Nothing playable" would contradict the "Backflip in hand" tag on No defense (#1424): the card is not a command now,
+  // it is an interrupt offered as the damage is dealt, and the note says so.
+  const saver = options.find((option) => option.tag !== null)?.tag ?? null;
+  const eventsNote = defenseEventsNoteOf(state, choice, deps);
   return {
     choiceId: choice.choiceId,
     summary,
-    options: previews.map((preview) => optionViewOf(state, deps, attackerInstanceId, preview, viewerId, selected)),
+    options,
     stack: stackRowsOf(state),
     waitingOn: waitingOnLine(choice, state, viewerId),
-    defenseEventsNote: defenseEventsNoteOf(state, choice, deps),
+    defenseEventsNote:
+      saver && eventsNote === t("combat.nothingPlayable") ? t("combat.saverNote", { tag: saver }) : eventsNote,
     // A friendly character's attack gets no boost card: there is nothing facedown to range over.
     rangeCaveat: friendly
       ? null

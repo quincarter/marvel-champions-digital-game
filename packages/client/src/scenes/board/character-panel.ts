@@ -12,6 +12,7 @@ import { t } from "../../i18n/translate.js";
 import { keptOptionalRows, largestFit } from "../../view/column-budget.js";
 import { cardRectInRow } from "../../view/card-hover.js";
 import { footStripLayout, FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
+import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js";
 import { activeKeywordTag, inactiveKeywordNote, stripKeepsStats, tagCapacity } from "../../view/keyword-tags.js";
 import { countTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
@@ -530,7 +531,7 @@ export function drawCharacter(
     cg.lineStyle(
       2,
       usable ? signal.heal.hex : surface.ink.hex,
-      dim * (attachment.exhausted ? ink.disabled : 1),
+      dim * (attachment.exhausted || attachment.dormant ? ink.disabled : 1),
     ).strokeRect(chip.x, chip.y, chip.width, chip.height);
     // The chip's ground goes under its own text.
     scene.children.bringToTop(name);
@@ -776,7 +777,7 @@ function measureAttachmentChip(
     shown,
     typeRole.label,
     usable ? signal.heal.hex : surface.ink.hex,
-    (usable ? ink.body : ink.label) * dim,
+    (attachment.dormant ? ink.secondary : usable ? ink.body : ink.label) * dim,
   );
   fitText(name, nameWidth - iconRoom, typeRole.label.size);
   let height = 16;
@@ -858,6 +859,8 @@ function drawCardShapedPanel(
     /** The pile's title when the strip stands for attachments, and the card a desktop hover over it reads. */
     readonly inspectTitle?: string;
     readonly hoverId?: InstanceId;
+    /** A conditional constant that is off now (Ronin with an ally in play): drawn dimmed. */
+    readonly dormant?: boolean;
   }[] = [];
   if (panel.ownerName && rect.height >= 40) strips.push({ text: `from ${panel.ownerName}`, tone: "note" });
   // A Labor card: an encounter card a player owns, so the table says whose deck it came from.
@@ -921,6 +924,7 @@ function drawCardShapedPanel(
         tone: "note",
         tag: attachmentChipDamageTag(attachment),
         instanceId: attachment.instanceId,
+        ...(attachment.dormant ? { dormant: true } : {}),
       });
       shownIds.add(attachment.instanceId);
     }
@@ -1004,7 +1008,16 @@ function drawCardShapedPanel(
     const y = stripY;
     const stripRect = { x: inner.x, y, width: inner.width, height: strip.height ?? stripHeight };
     stripY += stripRect.height;
-    drawFootStrip(scene, stripRect, strip.text, strip.tone, dim, strip.tag ?? null);
+    drawFootStrip(
+      scene,
+      stripRect,
+      strip.text,
+      strip.tone,
+      // An inactive card's strip reads at the secondary level (its own words say "inactive"): at the disabled level the
+      // line was too pale to read (#1424).
+      dim * (strip.dormant ? ink.secondary : 1),
+      strip.tag ?? null,
+    );
     if (strip.instanceId) stripTargets.push({ rect: stripRect, instanceId: strip.instanceId });
     if (strip.hoverId && !ctx.frame.hitRects.has(strip.hoverId)) ctx.frame.hitRects.set(strip.hoverId, stripRect);
     if (strip.inspectIds) tuckTargets.push({ rect: stripRect, ids: strip.inspectIds, title: strip.inspectTitle });
@@ -1066,6 +1079,8 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
         ...(tile.star ? { star: true } : {}),
         alpha: dim,
       });
+      const mark = consequentialMarks(panel).find((candidate) => candidate.stat === tile.label);
+      if (mark) drawConsequentialMarker(scene, slot, mark.value, dim, mark.stat);
     });
   if (block.hp && panel.hp) {
     const plate = new McHpPlate(scene, {
@@ -1089,6 +1104,35 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
       });
     }
   }
+}
+
+/**
+ * An ally's consequential damage for the stat beside it (#1424): a small hero-red plate at the badge's upper right, the
+ * number in the stat face. The upper right is the one corner that carries nothing: the stat's letters sit under the
+ * burst (centered, so a plate at the lower left covered the "H" of "HW") and the digit is in its middle. The number says
+ * it without the colour; the printed scan shows the same icon in the card's own art, and a 0 is never drawn.
+ */
+function drawConsequentialMarker(
+  scene: Phaser.Scene,
+  slot: { readonly cx: number; readonly cy: number; readonly size: number },
+  value: number,
+  dim: number,
+  stat: "ATK" | "THW",
+): void {
+  const small = slot.size < 32;
+  const side = Math.max(small ? 12 : 14, Math.round(slot.size * 0.42));
+  const x = slot.cx + slot.size / 2 - side * (small ? 0.2 : 0.35);
+  const y = slot.cy - slot.size / 2 - side * 0.15;
+  const g = scene.add.graphics();
+  g.fillStyle(accent.heroRed.hex, dim).fillRect(x, y, side, side);
+  g.lineStyle(2, surface.paper.hex, dim).strokeRect(x, y, side, side);
+  scene.add
+    .text(x + side / 2, y + side / 2, String(value), {
+      ...textStyle(typeRole.statSmall, surface.paper.hex, dim),
+      fontSize: `${Math.round(side * 0.72)}px`,
+    })
+    .setOrigin(0.5)
+    .setName(`combat-consequential-${stat}`);
 }
 
 /**
@@ -1311,20 +1355,42 @@ function statusEntries(
  */
 function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel, dim: number): void {
   const { scene } = ctx;
-  const size = Math.max(16, Math.min(26, Math.round(rect.width * 0.2)));
+  // A small card (a phone's minion, about 50px wide) has the stat badges down its left side: its marks are 13px squares in
+  // the right half, in rows from the top, Retaliate first (the keyword the table must see before it attacks), then the
+  // statuses in their order. Nothing leaves the card: a row that is full starts the next one under it.
+  const small = rect.width < 84;
+  const size = small ? 13 : Math.max(16, Math.min(26, Math.round(rect.width * 0.2)));
+  const gap = small ? 2 : 4;
+  const right = rect.x + rect.width - (small ? 5 : 6);
+  const leftLimit = small ? rect.x + rect.width * 0.3 : rect.x;
   // Pips lay out right to left; a longer label ("E12") widens its pip instead of overflowing it.
-  let cursor = rect.x + rect.width - 6;
+  let cursor = right;
+  let rowY = rect.y + (small ? 5 : 6);
+  const place = (width: number): Rect => {
+    if (small && cursor < right && cursor - width < leftLimit) {
+      cursor = right;
+      rowY += size + gap;
+    }
+    cursor -= width;
+    const at: Rect = { x: cursor, y: rowY, width, height: size };
+    cursor -= gap;
+    return at;
+  };
+  const retaliate = retaliateBadge(panel, true);
+  const retaliateFont = Math.max(8, Math.round(size * 0.5));
+  const retaliateWidth = retaliate
+    ? Math.max(size, Math.ceil(retaliate.length * retaliateFont * 0.62) + (small ? 4 : 6))
+    : 0;
+  const smallChip = small && retaliate ? place(retaliateWidth) : null;
   statusEntries(ctx, panel).forEach(({ status, count, ghost }) => {
     const label = pipLabel({ status, count });
-    const fontPx = Math.max(9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
+    const fontPx = Math.max(small ? 8 : 9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
     const width = label.length > 1 ? Math.max(size, Math.ceil(label.length * fontPx * 0.62) + 6) : size;
-    cursor -= width;
-    const pip: Rect = { x: cursor, y: rect.y + 6, width, height: size };
-    cursor -= 4;
+    const pip = place(width);
     const firstDrawn = scene.children.list.length;
     const pg = scene.add.graphics();
     pg.fillStyle(statusTokens[status].hex, dim).fillRect(pip.x, pip.y, pip.width, pip.height);
-    pg.lineStyle(2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
+    pg.lineStyle(small ? 2 : 2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
     scene.add
       .text(pip.x + pip.width / 2, pip.y + pip.height / 2, label, {
         ...textStyle(typeRole.statSmall, STATUS_TEXT[status], dim),
@@ -1339,6 +1405,35 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
       if (stamp) stampFade(scene, firstDrawn, pip, stamp, "in");
     }
   });
+  // Retaliate right now ("R1"), printed or gained: a keyword the table must see before it attacks this character.
+  if (retaliate) {
+    // A card with room draws the chip beside the pips; where there is not, under them, right-aligned.
+    const chip: Rect =
+      smallChip ??
+      (cursor - retaliateWidth >= rect.x + rect.width * 0.4
+        ? { x: cursor - retaliateWidth, y: rect.y + 6, width: retaliateWidth, height: size }
+        : {
+            x: rect.x + rect.width - 6 - retaliateWidth,
+            y: rect.y + 6 + size + 4,
+            width: retaliateWidth,
+            height: size,
+          });
+    drawRetaliateChip(scene, chip, retaliate, retaliateFont, dim);
+  }
+}
+
+/** The Retaliate badge: a hero-red plate with an ink edge and the word's initial and number in the stat face. */
+function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontPx: number, dim: number): void {
+  const g = scene.add.graphics();
+  g.fillStyle(accent.heroRed.hex, dim).fillRect(chip.x, chip.y, chip.width, chip.height);
+  g.lineStyle(2.5, surface.paper.hex, dim).strokeRect(chip.x, chip.y, chip.width, chip.height);
+  scene.add
+    .text(chip.x + chip.width / 2, chip.y + chip.height / 2, words, {
+      ...textStyle(typeRole.statSmall, surface.paper.hex, dim),
+      fontSize: `${fontPx}px`,
+    })
+    .setOrigin(0.5)
+    .setName("combat-retaliate-chip");
 }
 
 /**
@@ -1362,7 +1457,8 @@ function drawStatusTags(
   const entries = statusEntries(ctx, panel);
   // Compact: "EXHAUSTED" is one more tag on the row (in the design's "spent" ink) instead of a chip of its own.
   const exhaustedTag = compact && panel.exhausted;
-  if (entries.length === 0 && !exhaustedTag) return y;
+  const retaliate = retaliateBadge(panel, false);
+  if (entries.length === 0 && !exhaustedTag && !retaliate) return y;
   const height = compact ? 16 : 18;
   const fontSize = compact ? "11px" : "13px";
   const pad = compact ? 5 : 6;
@@ -1399,6 +1495,21 @@ function drawStatusTags(
       if (stamp) stampFade(scene, firstDrawn, tagRect, stamp, "in");
     }
 
+    cursor += width + 5;
+  }
+  if (retaliate) {
+    const caption = scene.add
+      .text(0, 0, retaliate.toUpperCase(), { ...textStyle(typeRole.barTitle, surface.paper.hex, dim), fontSize })
+      .setOrigin(0, 0.5)
+      .setLetterSpacing(compact ? 0.3 : 0.6)
+      .setName("combat-retaliate-tag");
+    const width = Math.ceil(caption.width) + pad * 2;
+    place(width);
+    const tag = scene.add.graphics();
+    tag.fillStyle(accent.heroRed.hex, dim).fillRect(cursor, row, width, height);
+    tag.lineStyle(2, surface.ink.hex, dim).strokeRect(cursor, row, width, height);
+    caption.setPosition(cursor + pad, row + height / 2 + 1);
+    scene.children.bringToTop(caption);
     cursor += width + 5;
   }
   if (exhaustedTag) {

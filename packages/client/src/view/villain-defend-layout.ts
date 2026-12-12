@@ -35,6 +35,12 @@ export interface VillainDefendInput {
   readonly footer?: Rect | null;
   /** The attack comes from a card's effect, whose card the panel shows in a strip under the header (#1342). */
   readonly source?: boolean;
+  /**
+   * Lines of notes an option card carries under its figures (#1424): "Backflip in hand" on No defense, the short
+   * defense-windows line on You defend. Every card reserves that many, so a note is never the thing that goes (the most
+   * any one option carries, 0 to 2).
+   */
+  readonly noteLines?: number;
 }
 
 export interface VillainDefendLayout {
@@ -73,6 +79,8 @@ export interface VillainDefendLayout {
    * Used when the options would not otherwise fit, so a phone holds a defend with three or four defenders docked.
    */
   readonly dense: boolean;
+  /** The note lines each card reserves (`VillainDefendInput.noteLines`), for `villainDefendOptionParts`. */
+  readonly noteLines: number;
 }
 
 const CARD_RATIO = 63 / 88;
@@ -88,9 +96,37 @@ const MATCHUP_CARD_MIN = 56;
 /** Narrowest a "picture over text" card gets before the options wrap to another row. */
 const TOP_CELL_MIN = 170;
 const LEFT_CELL_MIN = 300;
-const TOP_OPTION = { pref: 262, min: 196 } as const;
-const LEFT_OPTION = { pref: 116, min: 84 } as const;
-const DENSE_OPTION = { pref: 84, min: 64 } as const;
+/** `max` is how far a card grows into room the matchup has no use for, so its notes have lines to sit on (#1424). */
+const TOP_OPTION = { pref: 262, min: 196, max: 460 } as const;
+const LEFT_OPTION = { pref: 116, min: 84, max: 260 } as const;
+const DENSE_OPTION = { pref: 84, min: 64, max: 84 } as const;
+/** One note line on an option card (a 10px caption and its gap). */
+export const DEFEND_NOTE_LINE = 14;
+
+/**
+ * The note lines the most-noted option card needs: its tag, its short windows line (#1424) and its short Tough /
+ * Overkill / Retaliate line (#1449), which a dense card has no sentence room for.
+ */
+export const defendNoteLinesOf = (options: readonly DefendNoted[]): number =>
+  Math.max(0, ...options.map(defendOptionNoteLines));
+
+/** What an option's note lines are counted from. */
+interface DefendNoted {
+  readonly tag: string | null;
+  readonly reminders: readonly unknown[];
+  readonly consequencesShort?: string;
+  readonly damageTo?: string | null;
+}
+
+/**
+ * The note lines one option card carries: its tag, its windows line, its short Tough / Overkill / Retaliate line, and the
+ * second line its health takes when it names the enemy the damage was sent to.
+ */
+export const defendOptionNoteLines = (option: DefendNoted): number =>
+  (option.tag ? 1 : 0) +
+  (option.reminders.length > 0 ? 1 : 0) +
+  (option.consequencesShort ? 1 : 0) +
+  (option.damageTo ? 1 : 0);
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 
@@ -139,7 +175,9 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
         ? clamp(Math.floor((width + GAP) / (TOP_CELL_MIN + GAP)), 1, count)
         : clamp(Math.floor((width + GAP) / (LEFT_CELL_MIN + GAP)), 1, count);
     const rows = Math.ceil(count / across);
-    const spec = dense ? DENSE_OPTION : orientation === "top" ? TOP_OPTION : LEFT_OPTION;
+    const base = dense ? DENSE_OPTION : orientation === "top" ? TOP_OPTION : LEFT_OPTION;
+    const extra = Math.max(0, Math.min(2, input.noteLines ?? 0)) * DEFEND_NOTE_LINE;
+    const spec = { pref: base.pref + extra, min: base.min + extra, max: base.max + extra };
     const rowsHeight = (rowHeight: number): number => rows * rowHeight + (rows - 1) * GAP;
     const lower = bottom - bottomRowFor(withStack) - (bottomRowFor(withStack) > 0 ? 12 : 0);
     const room = lower - optionsTop0;
@@ -147,7 +185,7 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     const matchupPref = noMatchup ? 0 : MATCHUP_CARD_PREF[kind] + MATCHUP_CHROME;
     const matchupMin = noMatchup ? 0 : MATCHUP_CARD_MIN + MATCHUP_CHROME;
     const matchupHeight = clamp(room - fixed - rowsHeight(spec.pref), matchupMin, matchupPref);
-    const optionHeight = clamp((room - fixed - matchupHeight - (rows - 1) * GAP) / rows, spec.min, spec.pref);
+    const optionHeight = clamp((room - fixed - matchupHeight - (rows - 1) * GAP) / rows, spec.min, spec.max);
     const used = matchupHeight + fixed + rowsHeight(optionHeight);
     return {
       orientation,
@@ -247,6 +285,7 @@ export function villainDefendLayout(input: VillainDefendInput): VillainDefendLay
     confirmInFooter,
     fits: chosen.fits,
     dense: chosen.dense,
+    noteLines: Math.max(0, Math.min(2, input.noteLines ?? 0)),
   };
 }
 
@@ -258,6 +297,8 @@ export interface DefendOptionParts {
 }
 
 export const OPTION_PAD = 10;
+/** The room beside a card's picture that the pick glyph (a pad's button or a key) needs to sit there. */
+export const DEFEND_PICK_BESIDE = 50;
 /** What a card's text stack (title, cost, damage, HP line) needs at its least. */
 const TEXT_STACK_MIN = 112;
 
@@ -275,10 +316,18 @@ export function shrunkDamageSize(size: number, height: number, overflow: number)
   return Math.min(size, Math.max(DEFEND_DAMAGE_FLOOR, Math.floor((size * (height - overflow)) / height)));
 }
 
-export function villainDefendOptionParts(slot: Rect, orientation: "top" | "left"): DefendOptionParts {
+export function villainDefendOptionParts(
+  slot: Rect,
+  orientation: "top" | "left",
+  /** The note lines the layout reserved: the text stack has them to hold, so the picture gives them room (#1424). */
+  noteLines = 0,
+): DefendOptionParts {
   if (orientation === "top") {
-    const room = slot.height - OPTION_PAD - TEXT_STACK_MIN - 8;
-    const height = Math.min(room, 170, Math.round((slot.width - OPTION_PAD * 2) / CARD_RATIO));
+    const room = slot.height - OPTION_PAD - (TEXT_STACK_MIN + noteLines * DEFEND_NOTE_LINE) - 8;
+    // The pick glyph's room beside the picture is kept however tall the card grows: without it the glyph moves to the
+    // title's line and cuts the name ("War Machine…").
+    const widest = slot.width - OPTION_PAD * 2 - DEFEND_PICK_BESIDE;
+    const height = Math.min(room, 170, Math.floor(widest / CARD_RATIO));
     if (height < 56) {
       return {
         picture: null,
