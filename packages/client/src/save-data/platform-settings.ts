@@ -11,7 +11,7 @@
  *    own (Android never gets the Windows app's window mode, and a file from a phone never resets it on the PC). With no
  *    platform in the file (one written before it said), the file's value is taken when this device can use it.
  *  - `HARDWARE_SETTINGS`: fields every platform reads but each device tunes to its own screen and GPU (render
- *    resolution, frame rate, couch mode; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
+ *    resolution, sharper text, frame rate, couch mode; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
  *    otherwise, an older file of unknown origin included, the device keeps its own.
  *
  * Whole `mc-*` entries about this machine or install are in `device-keys.ts`.
@@ -40,7 +40,12 @@ export const PLATFORM_ONLY_SETTINGS: Readonly<Partial<Record<keyof Settings, rea
 };
 
 /** `mc-settings` fields tuned to a device's hardware: only a file from the same platform sets them. */
-export const HARDWARE_SETTINGS: readonly (keyof Settings)[] = ["renderScale", "frameRate", "couchMode"];
+export const HARDWARE_SETTINGS: readonly (keyof Settings)[] = [
+  "renderScale",
+  "textResolution",
+  "frameRate",
+  "couchMode",
+];
 
 /** Whether `field` means something on `platform`. Every field not listed means something everywhere. */
 export function settingMeansSomethingOn(field: string, platform: PlayPlatform | null): boolean {

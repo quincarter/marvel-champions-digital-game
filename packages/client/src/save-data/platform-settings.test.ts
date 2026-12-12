@@ -71,6 +71,7 @@ describe("hardware settings (owner call A, 2026-12-11)", () => {
   const tuned = JSON.stringify({
     version: 1,
     renderScale: "1x",
+    textResolution: 1,
     frameRate: "30",
     couchMode: "150%",
     cardSize: "large",
