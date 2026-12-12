@@ -12,8 +12,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8787:8787"
+      # The admin panel. Keep it off the internet.
+      - "127.0.0.1:8788:8788"
     environment:
-      SERVER_NAME: "My room server"
+      # The admin panel, where you set the server up.
+      ADMIN_PORT: 8788
+      # The name and password below can be set in the panel instead. What is set here can't be changed there.
+      # SERVER_NAME: "My room server"
       # What players type to use this server, 8 to 128 characters. Left out, the server makes one and prints it in its log.
       # Write a $ in it as $$: Compose reads a single one as the start of a variable's name.
       # SERVER_PASSWORD: ""

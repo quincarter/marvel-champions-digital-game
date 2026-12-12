@@ -25,8 +25,13 @@ services:
     ports:
       # This machine only, for the check below. Step 2 replaces this with HTTPS.
       - "127.0.0.1:8787:8787"
+      # The admin panel. Keep it off the internet.
+      - "127.0.0.1:8788:8788"
     environment:
-      SERVER_NAME: "My room server"
+      # The admin panel, where you set the server up.
+      ADMIN_PORT: 8788
+      # The name and password below can be set in the panel instead. What is set here can't be changed there.
+      # SERVER_NAME: "My room server"
       # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
       # SERVER_PASSWORD: ""
     volumes:
@@ -36,26 +41,32 @@ volumes:
   room-data:
 ```
 
-**Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. Choose it with
-`SERVER_PASSWORD` (8 to 128 characters) and give it to your players with the address. If you leave it out, the server
-makes one at its first start, keeps it, and prints it in the log (`docker compose logs room-server`). In a compose file,
-write a `$` in the password as `$$`: Compose reads a single one as the start of a variable's name.
-
-Then:
+Then start it and read its log:
 
 ```sh
 docker compose up -d
-curl http://localhost:8787/health
+docker compose logs room-server
 ```
 
-The health check answers with the server's name and version, for example
-`{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"password":true,"rooms":0,"sockets":0}`. This check is the one thing that needs no password.
+The log has a one-time password for the admin panel. Open `http://localhost:8788` on the same machine and sign in as
+`admin` with it. The first sign-in takes you through the setup: your own password, the server's name, how players reach
+it, the password they type, and a message with the address and password to send them. You can skip it, and change
+everything later under **Settings** in the panel. Until you have chosen your own password, every start prints a new
+one-time password.
 
-Without Compose, this is the same server (`docker logs mc-room-server` shows the password it made, or add
-`-e SERVER_PASSWORD=...` with your own):
+**Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. The server makes one at
+its first start, and you can choose your own (8 to 128 characters) in the panel or with `SERVER_PASSWORD`. In a compose
+file, write a `$` in the password as `$$`: Compose reads a single one as the start of a variable's name.
+
+To check that it runs: `curl http://localhost:8787/health`.
+
+The health check answers with the server's name and version, for example
+`{"ok":true,"server":"mc-room-server","name":"Room server","version":"1.7.0","protocol":1,"password":true,"rooms":0,"sockets":0}`. This check is the one thing that needs no password.
+
+Without Compose, this is the same server (`docker logs mc-room-server` shows its log):
 
 ```sh
-docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
+docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -p 127.0.0.1:8788:8788 -e ADMIN_PORT=8788 -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
 ```
 
 Compose is the better choice for a server you keep: the settings live in a file, and step 2 adds HTTPS to it.
@@ -79,11 +90,11 @@ services:
   room-server:
     image: ghcr.io/quincarter/mc-room-server:latest
     restart: unless-stopped
-    # No ports: only Caddy reaches it, over the compose network.
+    ports:
+      # The admin panel only. Caddy reaches the players' port over the compose network.
+      - "127.0.0.1:8788:8788"
     environment:
-      SERVER_NAME: "My room server"
-      # What players type to use this server, 8 to 128 characters. Left out, the server makes one.
-      # SERVER_PASSWORD: ""
+      ADMIN_PORT: 8788
       TRUST_PROXY: "true"
     volumes:
       - room-data:/data
@@ -113,7 +124,7 @@ rooms.example.com {
 
 `TRUST_PROXY` lets the server's rate limits see each player's own address (from the `X-Forwarded-For` header the
 proxy adds) rather than the proxy's. **Keep the proxy the only way in:** with `TRUST_PROXY` on, anyone who can reach
-port 8787 directly can claim any address and get around the limits. So the room server publishes no port here; with a
+port 8787 directly can claim any address and get around the limits. So that port is not published here; with a
 proxy that runs on the host rather than in compose, publish it as `127.0.0.1:8787:8787` so only that machine reaches
 it.
 
@@ -133,21 +144,18 @@ for that room only, and the rooms you host stay on yours.
 
 ## Settings
 
-Settings are environment variables. In Compose they go under `environment:`; with `docker run`, each one is an `-e`.
+The server's name, its address and the players' password are under **Settings** in the admin panel, and a change there
+works at once. Players see the name when they add your server, up to 40 characters of it.
 
-**Name your server** with `SERVER_NAME`. Players see the name when they add your server, up to 40 characters of it:
-
-```yaml
-environment:
-  SERVER_NAME: "Friday Game Night"
-```
-
-Then run `docker compose up -d` again to apply it.
+Everything else is an environment variable, and the name and password can be one too. In Compose they go under
+`environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to apply a change. A name or
+password set this way wins over the panel's, which then shows it as locked.
 
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
-| `SERVER_NAME`                  | `Room server`             | The name the game shows for your server.                                       |
-| `SERVER_PASSWORD`              | made by the server        | What players type to use your server, 8 to 128 characters (see step 1).        |
+| `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                       |
+| `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).        |
+| `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.        |
 | `PORT`                         | `8787`                    | The port inside the container.                                                 |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
 | `TRUST_PROXY`                  | off                       | `true` behind your own reverse proxy (see above).                              |
@@ -161,12 +169,11 @@ Then run `docker compose up -d` again to apply it.
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
 
-**Change the password** by changing `SERVER_PASSWORD` and running `docker compose up -d`. Everyone is then asked for
-the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
+**When you change the password**, in the panel or with `SERVER_PASSWORD`, everyone is asked for the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
 passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
 already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
 
-On a server that can be reached from the internet, leave `SERVER_PASSWORD` out and use the password the server makes, or
+On a server that can be reached from the internet, keep the password the server made, or
 choose a long one, such as four or five words.
 
 **When all players count as one address.** Some Docker setups hide where a connection came from: Docker Desktop on
@@ -175,23 +182,13 @@ then sees Docker's address for everyone, so ten wrong passwords make everybody w
 room limits are shared: raise them as for a game night. `TRUST_PROXY` alone does not help, as nothing in between passes
 the address on. Docker Engine on Linux shows the real addresses, and so does a reverse proxy that sees them itself.
 
-## See who is on it
+## The admin panel
 
-Set `ADMIN_PORT` to 8788 to open an admin panel: the open rooms, who is in them, their devices, pings and IP addresses,
-and how long the server has been running. Players never need it, so publish it only on the server's own machine. Add these
-lines to what you have, and leave the players' port as it is (behind a proxy it has none):
+Besides the settings, the panel shows the open rooms, who is in them, their devices, pings and IP addresses, and how
+long the server has been running. It is there when `ADMIN_PORT` is set. Players never need it, so publish it only on the
+server's own machine, as the files above do.
 
-```yaml
-services:
-  room-server:
-    environment:
-      ADMIN_PORT: 8788
-    ports:
-      - "127.0.0.1:8788:8788"
-```
-
-Then open `http://localhost:8788` there. The user name is `admin`, and the first start prints a one-time password in
-the log (`docker compose logs room-server`); the panel asks you to replace it. If you lose it, this prints a new one:
+If you lose your password, this prints a new one-time password for `admin`:
 
 ```sh
 docker compose exec room-server node room-server.mjs reset-admin
@@ -212,7 +209,7 @@ save.
 ## Back up and update
 
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name and address (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server

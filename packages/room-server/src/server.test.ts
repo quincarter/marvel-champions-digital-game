@@ -588,6 +588,26 @@ describe("the server's password", () => {
     expect((await signIn(base, "a guess")).status).toBe(401);
   });
 
+  it("takes a new name at once, and a new password by asking everyone who is in for it", async () => {
+    const { server, base, ws } = await start();
+    const room = await createRoom(base);
+    const inRoom = await connect(`${ws}/room/${room.roomId}/ws`);
+    const inList = await connect(`${ws}/rooms/live/ws`);
+    server.configure({ name: "Attic", access: ACCESS });
+    expect(server.health()).toMatchObject({ name: "Attic", sockets: 2 });
+
+    const codes = [inRoom, inList].map((client) => new Promise((done) => client.ws.once("close", done)));
+    server.configure({ name: "Attic", access: { password: "saturday night", key: "another key" } });
+    expect(await Promise.all(codes)).toEqual([ROOM_ACCESS_CLOSE_CODE, ROOM_ACCESS_CLOSE_CODE]);
+    expect((await call(`${base}/rooms/live`)).status, "the old token").toBe(401);
+    const { token } = (await (await signIn(base, "saturday night")).json()) as { token: string };
+    const back = new WebSocket(`${ws}/room/${room.roomId}/ws`, accessSubprotocols(token), {
+      headers: { Origin: ORIGIN },
+    });
+    await new Promise((opened, failed) => back.once("open", opened).once("error", failed));
+    expect(server.health(), "the room waited for them").toMatchObject({ rooms: 1, sockets: 1 });
+  });
+
   it("makes an address wait after ten wrong passwords, and does not count right ones", async () => {
     const { base } = await start();
     for (const body of [undefined, 5, "x".repeat(300)]) expect((await signIn(base, body)).status).toBe(400);

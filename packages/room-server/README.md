@@ -12,6 +12,7 @@ room logic behind them), so the wire protocol is the same and the game can't tel
 | `src/sqlite-store.ts` | One SQLite file for every object's rows and alarms; `SqliteStorage` is the `KeyValueStorage` the room logic runs over.                     |
 | `src/object-host.ts`  | Plays Cloudflare's runtime: one instance per name, one event at a time per instance, alarms as timers, the Hibernation API's socket calls. |
 | `src/server.ts`       | Plays the edge: Node HTTP requests and WebSocket upgrades into what the Worker's handlers expect, plus `GET /health`.                      |
+| `src/settings.ts`     | What an owner sets in the panel, kept in the data folder, and what the environment sets over it.                                           |
 | `src/main.ts`         | The command line and container entry, configured by environment variables.                                                                 |
 | `src/admin/`          | The admin port: the panel, users, sign-in, sessions, the log and the rooms list, kept in `admin.sqlite`.                                   |
 
@@ -32,8 +33,8 @@ node packages/room-server/dist/room-server.mjs
 | `PORT`                         | `8787`                    | Port to listen on.                                                                     |
 | `HOST`                         | `0.0.0.0`                 | Address to bind.                                                                       |
 | `DATA_DIR`                     | `./data`                  | Folder for all it keeps.                                                               |
-| `SERVER_NAME`                  | `Room server`             | The name the game shows for this server.                                               |
-| `SERVER_PASSWORD`              | made at the first start   | What players type to use the server, 8 to 128 characters (below).                      |
+| `SERVER_NAME`                  | set in the panel          | The name the game shows for this server; `Room server` while nobody named it.          |
+| `SERVER_PASSWORD`              | set in the panel          | What players type to use the server, 8 to 128 characters (below).                      |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
 | `TRUST_PROXY`                  | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run.   |
 | `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                                 |
@@ -54,14 +55,14 @@ game release the server was built from.
 A failed event (a room message, an alarm) is logged and fails alone, as on Cloudflare; a failed alarm is retried with
 backoff. An `unhandled rejection:` line in the log is a bug in the server: please report it.
 
-To play through it, run it on another port than 8787 (the dev build's official server), run `pnpm dev`,
-and enter `http://localhost:<port>` and the password (below) under Play online > Change server. The server's owner can
+To play through it, run `pnpm dev`, choose Custom under Play online > Change server, and enter
+`http://localhost:<port>` and the password (below). On port 8787 the dev build also takes it for its official server. The server's owner can
 read every room's log in the SQLite file.
 
 ## The password
 
-Every server has one (`src/access.ts`): `SERVER_PASSWORD`, or one made at the first start, kept in
-`DATA_DIR/access.json` and printed in the log. `POST /access` with `{ "password": "…" }` answers `{ token }`, 401 when it
+Every server has one (`src/access.ts`): `SERVER_PASSWORD`, else the one an owner chose in the panel, else one made at
+the first start and printed in the log. The last two are kept in `DATA_DIR/access.json`. `POST /access` with `{ "password": "…" }` answers `{ token }`, 401 when it
 is wrong, and 429 after ten wrong ones from one address in 15 minutes. Every call but `/health` and `/access` needs
 `Authorization: Bearer <token>`; a WebSocket offers the subprotocols `mc-room` and `mc-access.<token>`, and one without a
 good token is closed with code 4401. A new password ends every token. The wire format is in `@mc/sync-worker`'s
@@ -73,13 +74,17 @@ it holds the password, that is without `SERVER_PASSWORD`.
 
 Set `ADMIN_PORT` (8788, say) to open a second port for whoever runs the server
 ([#1454](https://github.com/quincarter/marvel-champions-digital-game/issues/1454)), and open it in a browser. The panel
-shows the server's state, its rooms and who is in them, in English or Spanish. It only looks for now: closing a room or
-removing someone comes next. The page is [`@mc/room-admin`](../room-admin), baked into the one-file build
+shows the server's state, its rooms and who is in them, and has the server's settings, in English or Spanish. Closing a
+room or removing someone comes next. The page is [`@mc/room-admin`](../room-admin), baked into the one-file build
 (`src/admin/panel.ts`); `src/admin/server.ts` lists the routes it calls.
 
 - The first start makes the user `admin` and prints a random one-time password in the log. Nothing opens until it is
-  replaced with one of 12 characters or more.
-- Owners can do everything. Moderators see the rooms and who is in them, but not the users or the log.
+  replaced with one of 12 characters or more, and every start prints a new one until then.
+- A new server's owner is then taken through its setup: name, network, players' password and an invitation to send. All
+  of it is on the settings page afterwards (`GET` and `PATCH /api/settings`). A change works at once
+  (`RoomServer.configure`): a new password closes every socket with 4401, and the game asks each player for it.
+- What the environment sets wins and shows as locked. The address is only for the invitation; the server never uses it.
+- Owners can do everything. Moderators see the rooms and who is in them, but not the users, the log or the settings.
 - `node room-server.mjs reset-admin [user]` (in Docker: `docker compose exec room-server node room-server.mjs
   reset-admin`) gives an owner a new one-time password, with the server running or not.
 - Passwords are stored as Argon2id hashes and sessions as SHA-256 hashes, in `admin.sqlite` beside `rooms.sqlite`.

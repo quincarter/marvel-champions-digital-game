@@ -7,10 +7,10 @@
  * cookie:
  *
  *   GET    /api/server                          200 {name}, as the game shows it
- *   POST   /api/sign-in {name, password}        200 {user}, and the cookie; 401; 429 with Retry-After
+ *   POST   /api/sign-in {name, password}        200 {user: AdminMe}, and the cookie; 401; 429 with Retry-After
  *   POST   /api/sign-out                        204
- *   GET    /api/me                              200 {user}
- *   POST   /api/password {next, current?}       200 {user}; `current` is needed unless the password is a one-time one
+ *   GET    /api/me                              200 {user: AdminMe}
+ *   POST   /api/password {next, current?}       200 {user: AdminMe}; `current` is needed unless the password is a one-time one
  *   GET    /api/overview                        200 AdminOverview
  *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
  *   GET    /api/users                           200 {users}             (owners only, as is everything below)
@@ -19,6 +19,8 @@
  *   DELETE /api/users/<name>                    204
  *   POST   /api/users/<name>/password           200 {user, password}, a new one-time password
  *   GET    /api/log?before=<id>                 200 {entries}, newest first
+ *   GET    /api/settings                        200 AdminSettings
+ *   PATCH  /api/settings AdminSettingsChange    200 AdminSettings; works at once, and a new password asks every player
  *
  * A session ends after a day without use. A question sent with `X-Admin-Unattended` is the panel's own, not a use.
  *
@@ -32,14 +34,19 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
 import {
+  type AdminAction,
+  type AdminMe,
   type AdminOverview,
   type AdminRoom,
   type AdminServerName,
+  type AdminSettings,
+  type AdminSettingsChange,
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
 import { clientKey } from "@mc/sync-worker/client-key";
 import { clientAddressOf } from "../client-address.js";
+import { isReach, type ServerSettings, SettingRefused } from "../settings.js";
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
@@ -62,8 +69,11 @@ const MAX_HASHES_AT_ONCE = 4;
 
 export interface AdminServerOptions {
   readonly store: AdminStore;
-  /** The running room server, asked for its rooms. */
-  readonly rooms: Pick<RoomServer, "health" | "adminRooms">;
+  /** The running room server, asked for its rooms and told its new settings. */
+  readonly rooms: Pick<RoomServer, "health" | "adminRooms" | "configure">;
+  readonly settings: ServerSettings;
+  /** Addresses to suggest for players at home. */
+  readonly homeAddresses?: () => readonly string[];
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -109,6 +119,20 @@ const text = (value: unknown, max: number): string => {
 /** A password is capped in characters; twice that covers every one of them being two UTF-16 units. */
 const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
 const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
+
+/** The change a request asks for. A setting it doesn't name stays as it is. */
+const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
+  const { reach, setUp } = body;
+  const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
+  if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
+  if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
+  if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
+  return {
+    ...Object.fromEntries(typed.map((key) => [key, body[key]])),
+    ...(reach ? { reach } : {}),
+    ...(setUp ? { setUp } : {}),
+  };
+};
 
 /** A `Set-Cookie` value; without `keptS` the browser drops it when it closes. */
 const cookieFor = (name: string, req: IncomingMessage, value: string | null, keptS?: number): string => {
@@ -157,7 +181,7 @@ const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> 
 };
 
 export function createAdminServer(options: AdminServerOptions): AdminServer {
-  const { store, rooms } = options;
+  const { store, rooms, settings } = options;
   const panel = options.panel ?? PANEL;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
@@ -237,6 +261,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       return change();
     });
 
+  const me = (user: AdminUser): AdminMe => ({ ...user, toSetUp: user.role === "owner" && !settings.setUp });
+
   const signIn = async ({ req, body, token }: Call): Promise<Answer> => {
     const name = nameIn(body.name);
     const stored = store.passwordHash(name);
@@ -246,7 +272,10 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (token) store.endSession(token);
       const started = store.startSession(name, now());
       store.noteSignIn(name, now());
-      return { body: { user: store.user(name) }, headers: signedInCookies(req, { name, stored: stored! }, started) };
+      return {
+        body: { user: me(store.user(name)!) },
+        headers: signedInCookies(req, { name, stored: stored! }, started),
+      };
     });
   };
 
@@ -269,7 +298,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       // Every session ended with the old password; this one carries on under a new token.
       const token = store.startSession(user.name, now());
       return {
-        body: { user: store.user(user.name) },
+        body: { user: me(store.user(user.name)!) },
         headers: signedInCookies(req, { name: user.name, stored: hash }, token),
       };
     });
@@ -302,6 +331,27 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     const all = await roomsFor(call);
     const people = all.reduce((sum, room) => sum + room.people.length, 0);
     return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
+  };
+
+  const settingsView = (): AdminSettings => ({
+    ...settings.view(),
+    homeAddresses: options.homeAddresses?.() ?? [],
+  });
+
+  const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {
+    const done = (action: AdminAction, target?: string) => store.log(actor.name, action, now(), target);
+    try {
+      const changed = settings.change(settingsIn(body));
+      if (changed.includes("name")) done("rename-server", settings.name);
+      if (changed.includes("reach") || changed.includes("address")) done("change-network");
+      if (changed.includes("password")) done("change-join-password");
+    } catch (error) {
+      throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
+    } finally {
+      // What was kept is what runs, whatever went wrong after it was.
+      rooms.configure({ name: settings.name, access: settings.access });
+    }
+    return { body: settingsView() };
   };
 
   const addUser = async (call: Call, actor: AdminUser): Promise<Answer> => {
@@ -366,17 +416,20 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       store.endSession(token!);
       return { status: 204, headers: sessionCookie(req, null) };
     }
-    if (at === "GET /api/me") return { body: { user } };
+    if (at === "GET /api/me") return { body: { user: me(user) } };
     if (at === "POST /api/password") return changePassword(call, user);
     if (user.mustChange) throw new Refused(403, "change-password");
     if (at === "GET /api/overview") return { body: await overview(call) };
     if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
-    if (!one && url.pathname !== "/api/users" && url.pathname !== "/api/log") throw new Refused(404, "not-found");
+    const owners = ["/api/users", "/api/log", "/api/settings"];
+    if (!one && !owners.includes(url.pathname)) throw new Refused(404, "not-found");
     if (user.role !== "owner") throw new Refused(403, "owners-only");
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
+    if (at === "GET /api/settings") return { body: settingsView() };
+    if (at === "PATCH /api/settings") return asOwner(call, user, () => changeSettings(call, user));
     if (at === "GET /api/log") {
       const before = Number(url.searchParams.get("before"));
       const entries = store.logPage(now(), Number.isSafeInteger(before) && before > 0 ? before : undefined);

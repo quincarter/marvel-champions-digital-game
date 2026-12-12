@@ -1,0 +1,76 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AdminSettingsChange } from "@mc/room-admin/api";
+import { ServerSettings } from "./settings.js";
+import { dataFolder } from "./test-access.js";
+
+let folder: ReturnType<typeof dataFolder>;
+beforeEach(() => void (folder = dataFolder()));
+afterEach(() => folder.remove());
+const open = (env?: ConstructorParameters<typeof ServerSettings>[1]) => new ServerSettings(folder.dir, env);
+
+describe("the server's settings", () => {
+  it("start as the server made them, and keep what an owner sets after a restart", () => {
+    const settings = open();
+    expect(settings.view()).toMatchObject({ name: "Room server", reach: null, address: "", locked: {} });
+    expect([settings.access.made, settings.setUp]).toEqual([true, false]);
+    const change = { name: " Basement ", reach: "internet", address: "rooms.example.com", setUp: true } as const;
+    expect(settings.change({ ...change, password: "friday night" })).toEqual(["name", "reach", "address", "password"]);
+    const after = open();
+    expect(after.view()).toEqual({
+      name: "Basement",
+      reach: "internet",
+      address: "https://rooms.example.com",
+      password: "friday night",
+      locked: {},
+    });
+    expect([after.access.made, after.setUp]).toEqual([false, true]);
+    expect(after.change({ name: "Basement", password: "friday night" }), "nothing new").toEqual([]);
+  });
+
+  it("show what the environment sets, which can't be changed, and come back once it is taken out", () => {
+    open().change({ name: "Basement", password: "friday night" });
+    const set = open({ SERVER_NAME: "From Docker", SERVER_PASSWORD: "saturday night" });
+    expect(set.view()).toMatchObject({
+      name: "From Docker",
+      password: "saturday night",
+      locked: { name: "SERVER_NAME", password: "SERVER_PASSWORD" },
+    });
+    for (const change of [{ name: "Attic" }, { password: "sunday night" }]) {
+      expect(() => set.change({ ...change, reach: "home" })).toThrow("locked");
+    }
+    expect(set.view().reach, "nothing of a refused change is kept").toBeNull();
+    expect(open().view()).toMatchObject({ name: "Basement", password: "friday night" });
+  });
+
+  it.each<[AdminSettingsChange, string]>([
+    [{ name: "  " }, "name-empty"],
+    [{ name: "x".repeat(41) }, "name-long"],
+    [{ password: "short" }, "password-short"],
+    [{ password: "x".repeat(129) }, "password-long"],
+    [{ address: "not an address" }, "bad-address"],
+    [{ reach: "internet", address: "http://rooms.example.com" }, "bad-address"],
+  ])("refuse %j", (change, reason) => {
+    const settings = open();
+    const before = settings.view();
+    expect(() => settings.change(change)).toThrow(reason);
+    expect(settings.view()).toEqual(before);
+  });
+
+  it("take a home address as it is typed, but not for players on the internet", () => {
+    const settings = open();
+    settings.change({ reach: "home", address: "192.168.1.20:8787" });
+    expect(settings.view().address).toBe("http://192.168.1.20:8787");
+    expect(() => settings.change({ reach: "internet" })).toThrow("bad-address");
+    expect(settings.change({ reach: "internet", address: "" })).toEqual(["reach", "address"]);
+  });
+
+  it("survive a damaged file, which costs only what was in it", () => {
+    open().change({ name: "Basement", password: "friday night" });
+    writeFileSync(join(folder.dir, "settings.json"), '{"name":"Base');
+    const settings = open();
+    expect(settings.view()).toMatchObject({ name: "Room server", password: "friday night" });
+    settings.change({ name: "Attic" });
+    expect(JSON.parse(readFileSync(join(folder.dir, "settings.json"), "utf8"))).toMatchObject({ name: "Attic" });
+  });
+});

@@ -5,9 +5,9 @@
  *   PORT                    port to listen on (default 8787)
  *   HOST                    address to bind (default 0.0.0.0, every interface)
  *   DATA_DIR                folder for the SQLite file rooms.sqlite (default ./data)
- *   SERVER_NAME             name the game shows for this server (default "Room server")
- *   SERVER_PASSWORD         password players type to use this server, 8 to 128 characters (default: one made at the first
- *                           start, kept in DATA_DIR/access.json and printed at every start)
+ *   SERVER_NAME             name the game shows for this server (default: the one set in the admin panel, or "Room server")
+ *   SERVER_PASSWORD         password players type to use this server, 8 to 128 characters (default: the one set in the admin
+ *                           panel, or one made at the first start and printed at every start)
  *   ALLOWED_ORIGINS         comma-separated origins allowed to use it (default: the game's sites and apps)
  *   TRUST_PROXY             "true" to read the client address from X-Forwarded-For (only behind your own proxy)
  *   MAX_ROOM_PARTICIPANTS   people one room holds (default 25)
@@ -23,14 +23,16 @@
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
 
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
 import { ensureFirstAdmin, FIRST_ADMIN, resetAdmin } from "./admin/first-admin.js";
 import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
-import { serverPassword, type ServerPassword } from "./access.js";
+import { homeAddresses } from "./home-addresses.js";
 import { createRoomServer } from "./server.js";
+import { ServerSettings } from "./settings.js";
 import { SERVER_VERSION } from "./version.js";
 
 const positive = (value: string | undefined): number | undefined => {
@@ -68,18 +70,18 @@ const sendBytes = positive(env.SEND_BUFFER_BYTES);
 const roomsPerIpPerDay = positive(env.ROOMS_PER_IP_PER_DAY);
 const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 
-let access: ServerPassword;
+let settings: ServerSettings;
 try {
-  access = serverPassword(join(dataDir, "access.json"), env.SERVER_PASSWORD);
+  settings = new ServerSettings(dataDir, env);
 } catch (error) {
   console.error("The server did not start:", error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
 const server = createRoomServer({
-  access,
+  access: settings.access,
+  name: settings.name,
   database: join(dataDir, "rooms.sqlite"),
   trustProxy: env.TRUST_PROXY === "true",
-  ...(env.SERVER_NAME ? { name: env.SERVER_NAME } : {}),
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
   ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),
@@ -91,7 +93,15 @@ const server = createRoomServer({
 
 const bound = await server.listen(port, host);
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
-if (access.made) console.log(`Password for players: ${access.password} (set SERVER_PASSWORD to choose your own)`);
+if (settings.access.made) {
+  console.log(
+    `Password for players: ${settings.access.password} (choose your own in the admin panel or SERVER_PASSWORD)`,
+  );
+}
+
+/** Inside a container the machine's own addresses can't be seen, and its own lead nowhere. */
+const inContainer = existsSync("/.dockerenv") || existsSync("/run/.containerenv");
+const everyInterface = host === "0.0.0.0" || host === "::";
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;
@@ -103,11 +113,15 @@ const startAdmin = async (): Promise<void> => {
   const adminHost = env.ADMIN_HOST ?? "127.0.0.1";
   adminStore = new AdminStore(adminDatabase);
   const password = await ensureFirstAdmin(adminStore, Date.now());
-  // Before listening: if the port is taken the user is already made, and this is the only time the password is known.
-  if (password) console.log(`First admin sign-in: user ${FIRST_ADMIN}, one-time password ${password}`);
+  if (password) {
+    console.log(`To set up this server, sign in to the admin panel as ${FIRST_ADMIN}, one-time password ${password}`);
+    console.log("(Each start makes a new one until you have chosen your own. Those printed before no longer work.)");
+  }
   admin = createAdminServer({
     store: adminStore,
     rooms: server,
+    settings,
+    homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
   console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
