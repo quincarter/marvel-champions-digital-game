@@ -43,6 +43,9 @@ export function followsNextGame(
  * A guest in the lobby opens the room's game only while it is running. A finished game (its table ended) is not opened
  * again: that is what a guest who left it, or reloaded on its result, waits out in the lobby for the host's next start.
  */
-export function lobbyOpensGame(state: Pick<RoomState, "role" | "started" | "gameOver">): boolean {
-  return state.role === "guest" && state.started && !state.gameOver;
+export function lobbyOpensGame(
+  state: Pick<RoomState, "role" | "started" | "gameOver"> & { readonly seatMove?: { readonly claiming: boolean } },
+): boolean {
+  // The player's seat is on its way here from their other device (#886): opened before it arrives, the game is a watch.
+  return state.role === "guest" && state.started && !state.gameOver && state.seatMove?.claiming !== true;
 }

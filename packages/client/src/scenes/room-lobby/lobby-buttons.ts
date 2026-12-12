@@ -23,6 +23,8 @@ export interface LobbyOps {
   pickHostSide(team: TeamId): void;
   /** Campaign mode: the host's run picker over the lobby. */
   openRunPicker(): void;
+  /** The player's own seat: the sheet that moves it to another device opens over the lobby (#886). */
+  openSeatMove(): void;
   /** The host stops the room's campaign (the room plays no run again). */
   stopCampaign(): Promise<boolean>;
 }

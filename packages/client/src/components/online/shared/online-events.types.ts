@@ -17,7 +17,9 @@ export type OnlineEventDetail =
   /** The code field's text, as typed: the scene tidies it and puts the field back to what it accepted. */
   | { readonly type: "code"; readonly text: string }
   /** A "Live now" row's button: Rejoin, Join or Watch that room. */
-  | { readonly type: "live"; readonly target: string };
+  | { readonly type: "live"; readonly target: string }
+  /** "Continue here": takes the player's seat in room `target` (its plain 6-character code) over from their other device (#886). */
+  | { readonly type: "continue"; readonly target: string };
 
 export function onlineEvent(detail: OnlineEventDetail): CustomEvent<OnlineEventDetail> {
   return new CustomEvent<OnlineEventDetail>(ONLINE_EVENT, { detail, bubbles: true, composed: true });

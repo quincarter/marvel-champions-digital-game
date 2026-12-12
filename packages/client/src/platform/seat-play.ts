@@ -32,6 +32,7 @@ import { SessionStore } from "../store/session-store.js";
 import type { LiveRoomIn } from "../live/live-room-protocol.js";
 import { gameKeyOf } from "../live/room-play-tracker.js";
 import { onRoomPlayFinished, onRoomState, roomState, watchRoomGame } from "./room.js";
+import { nextFeedId } from "./feed-id.js";
 import { postRoomCommand, setSeatLeaver } from "./live-watch.js";
 import { setSeatGameUp } from "../view/seat-context.js";
 
@@ -78,7 +79,8 @@ export async function playRoomGame(deps: SeatPlayDeps = defaultDeps): Promise<Pl
   if (deps.packsPending()) await deps.packsLoaded();
   const channel = new MessageChannel();
   // The room worker follows this end for the log and carries the seat's proposals; the seat worker holds the other.
-  if (!deps.post({ kind: "room-follow", port: channel.port1 }, [channel.port1]))
+  const feedId = nextFeedId();
+  if (!deps.post({ kind: "room-follow", port: channel.port1, feedId }, [channel.port1]))
     return { ok: false, message: "watch.link.gone" };
   const host = new SeatEngineHost(
     deps.makeBackend(channel.port2, deps.packs(), state.gid === null ? undefined : gameKeyOf(state, null)),
@@ -93,7 +95,8 @@ export async function playRoomGame(deps: SeatPlayDeps = defaultDeps): Promise<Pl
   );
   const dispose = host.dispose.bind(host);
   host.dispose = () => {
-    deps.post({ kind: "room-unfollow" });
+    // By its name: the view that takes this one's place is opened first, and its feed must stay.
+    deps.post({ kind: "room-unfollow", feedId });
     dispose();
   };
   try {

@@ -10,3 +10,4 @@ import "./mc-lobby-competitive/mc-lobby-competitive.js";
 import "./mc-lobby-epic/mc-lobby-epic.js";
 import "./mc-lobby-seats/mc-lobby-seats.js";
 import "./mc-lobby-settings/mc-lobby-settings.js";
+import "./mc-lobby-seat-banner/mc-lobby-seat-banner.js";

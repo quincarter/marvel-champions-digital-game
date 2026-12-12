@@ -5,9 +5,12 @@
  */
 import type { ReceiveLinkHistory, ReceiveLinkLocation } from "../save-data/receive-link.js";
 import { appJoinLinkOf } from "../platform/app-links.js";
-import { parseJoinTarget } from "./room-socket.js";
+import { joinTextOf, parseJoinTarget } from "./room-socket.js";
 
-/** The text a join call takes (a code in capitals, or a room id), or null when `text` names neither. */
+/**
+ * The text a join call takes (a code in capitals, with any claim code that moves a seat to this device, or a room id), or
+ * null when `text` names neither.
+ */
 export function joinTargetOf(text: string): string | null {
   let decoded: string;
   try {
@@ -17,7 +20,7 @@ export function joinTargetOf(text: string): string | null {
   }
   const target = parseJoinTarget(decoded);
   if (!target) return null;
-  return "code" in target ? target.code : target.roomId;
+  return "code" in target ? joinTextOf(target) : target.roomId;
 }
 
 /** What a `#join=` hash holds: a target for `joinRoom`, `"invalid"` for a link that names no room, or null when none. */
