@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
 import { IdbPackStore } from "../packs/pack-store.js";
 import { buildPack } from "../packs/test-zip.js";
-import { missingPacksOf, readSavedPacks, type SavedPack } from "./saved-packs.js";
+import { readSavedPacks } from "./saved-packs.js";
 
 describe("readSavedPacks", () => {
   test("lists each installed pack by id, without its bytes", async () => {
@@ -38,15 +38,4 @@ describe("readSavedPacks", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(closed).toBe(true);
   });
-});
-
-test("missingPacksOf: any installed version counts as there", () => {
-  const listed: SavedPack[] = ["a", "b", "c"].map((id) => ({
-    id,
-    version: "1.0.0",
-    name: id,
-    kind: "",
-    fromStore: true,
-  }));
-  expect(missingPacksOf(listed, new Set(["b"])).map((pack) => pack.id)).toEqual(["a", "c"]);
 });

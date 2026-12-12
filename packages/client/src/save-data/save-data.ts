@@ -30,7 +30,7 @@ import { CLIENT_VERSION } from "../version.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
 import { isDeviceLocalKey, mergeSettingsForPlatform } from "./platform-settings.js";
 import { SAVE_FILE_FORMAT, SAVE_FILE_VERSION, type SavedDatabase, type SaveFile } from "./save-file.js";
-import { missingPacksOf, readSavedPacks, type SavedPack } from "./saved-packs.js";
+import { readSavedPacks } from "./saved-packs.js";
 
 /** `settings-store.ts`'s `SETTINGS_KEY`, named here so the save-data code does not load the settings code. */
 const SETTINGS_KEY = "mc-settings";
@@ -122,11 +122,6 @@ export interface ImportOutcome {
   readonly copiesKept: number;
   /** File copies left out because the device already holds `MAX_ONLINE_COPIES` of them. */
   readonly copiesSkipped: number;
-}
-
-/** What an import did, and the file's mods this device lacks (none for a file that lists no mods). */
-export interface ImportResult extends ImportOutcome {
-  readonly missingPacks: readonly SavedPack[];
 }
 
 async function writeDatabase(
@@ -254,7 +249,7 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
 export async function importSaveData(
   file: SaveFile,
   deps: SaveDataDeps = browserSaveDataDeps(),
-): Promise<ImportResult> {
+): Promise<ImportOutcome> {
   await new IdbSyncStateStore(deps.indexedDB).clear();
   const total = { copiesKept: 0, copiesSkipped: 0 };
   for (const spec of SAVED_DATABASES) {
@@ -281,10 +276,5 @@ export async function importSaveData(
     if (settings !== null) storage.setItem(SETTINGS_KEY, settings);
     else storage.removeItem(SETTINGS_KEY);
   }
-  let missingPacks: readonly SavedPack[] = [];
-  if (file.packs && file.packs.length > 0) {
-    const installed = new Set(((await readSavedPacks(deps.indexedDB)) ?? []).map((pack) => pack.id));
-    missingPacks = missingPacksOf(file.packs, installed);
-  }
-  return { ...total, missingPacks };
+  return total;
 }
