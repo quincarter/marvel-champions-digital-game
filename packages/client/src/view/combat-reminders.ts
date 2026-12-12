@@ -20,12 +20,15 @@ import {
   cardOf,
   cardsInPlay,
   controllerOf,
+  defenseBarFor,
   getPlayer,
   keywordTotal,
   limitReached,
   matchesQuery,
+  playCostOf,
   playerAttackInProgress,
   preview,
+  showingResources,
   type AbilityDefinition,
   type EffectContext,
   type EngineDeps,
@@ -93,6 +96,53 @@ function answeringCardsOf(state: GameState, playerId: PlayerId): readonly { id: 
   return [...hand, ...play];
 }
 
+/**
+ * Whether the ability certainly cannot be used, from what the state tells for certain; false whenever unsure, because a
+ * card that might be played is never hidden (the wording says "may"). The engine exports no "can this be used in the
+ * window that is coming" check, so only two things are judged here:
+ * - a card in play whose cost is "Exhaust this" and which is already exhausted;
+ * - an event in hand costing more than twice the icons on the other cards in hand, in a one-player game with
+ *   nothing in play that generates resources (a teammate may pay a cost in some games, a generator adds resources).
+ * Conditions on the ability or its targets are not judged: the engine reads them when the window opens.
+ */
+function certainlyUnusable(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  id: InstanceId,
+  zone: "hand" | "play",
+  definition: AbilityDefinition | undefined,
+): boolean {
+  if (zone === "play") return definition?.cost?.exhaustSelf === true && state.instances[id]?.exhausted === true;
+  if (state.players.length !== 1) return false;
+  const cost = playCostOf(state, playerId, id, deps)?.current ?? 0;
+  if (cost <= 0) return false;
+  const player = getPlayer(state, playerId);
+  if (!player) return false;
+  const inPlay = [player.identity.instanceId, ...cardsInPlay(state)].filter(
+    (other) => controllerOf(state, other) === playerId,
+  );
+  const generates = inPlay.some((other) =>
+    activeAbilityRefs(state, other, deps).some((ref) => deps.abilities[ref.id]?.trigger?.kind === "resource"),
+  );
+  if (generates) return false;
+  const most = player.hand
+    .filter((other) => other !== id)
+    .reduce((sum, other) => {
+      const icons = showingResources(state, other);
+      // Twice its icons: some resource cards generate double for the right card ("The Power of Protection").
+      return sum + 2 * (icons.physical + icons.mental + icons.energy + icons.wild);
+    }, 0);
+  return costIsOutOfReach(cost, most, false);
+}
+
+/**
+ * Whether a play cost of `cost` resources is certainly out of reach: more than every other card in hand could give when
+ * discarded, with nothing else (`otherSources`: a resource generator in play, a teammate who could pay) to add to it.
+ */
+export const costIsOutOfReach = (cost: number, resourcesInHand: number, otherSources: boolean): boolean =>
+  !otherSources && cost > resourcesInHand;
+
 /** Form-limited abilities ("Hero Interrupt") answer only in that form of the identity. */
 const formAllows = (state: GameState, playerId: PlayerId, form: string | undefined): boolean =>
   form === undefined || getPlayer(state, playerId)?.identity.form === form;
@@ -142,6 +192,7 @@ export function defenseRemindersOf(
         if (limitReached(state, id, ref.id, definition, null, playerId)) continue;
       }
       if (!formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId)) continue;
+      if (certainlyUnusable(state, deps, playerId, id, zone, definition)) continue;
       found.push({
         instanceId: id,
         name: cardName(state, id),
@@ -181,6 +232,10 @@ function preventsAttackDamage(
     (kinds.includes("dealDamage") && trigger.on.fromAttack === true) || kinds.includes("enemyAttackDamageStep");
   if (!hears || !formAllows(state, playerId, trigger.form) || !namesIdentity(state, deps, trigger.on, id, playerId))
     return false;
+  // Another player's defense has closed this attack to defense cards (RRG 1.8 "Defend, Defense", pp. 14-15): the
+  // engine's own bar, the one the summary reads, so a "(defense)" card held now cannot be played against it.
+  if (definition?.label?.includes("defense") === true && defenseBarFor(state, playerId) !== null) return false;
+  if (certainlyUnusable(state, deps, playerId, id, "hand", definition)) return false;
   return someNode(
     definition?.effects,
     (node) =>

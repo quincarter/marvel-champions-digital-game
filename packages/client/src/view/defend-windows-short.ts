@@ -4,7 +4,7 @@ import { t } from "../i18n/translate.js";
 export const reminderNameOf = (reminder: string): string => reminder.split(": ")[0] ?? reminder;
 
 /**
- * The short form of the windows, for a card with no room for a line each: "2 cards answer this: Counter-Punch, Brazen
+ * The short form of the windows, for a card with no room for a line each: "2 cards may answer this: Counter-Punch, Brazen
  * Defense". Names that do not fit the width and lines given are replaced by "+N", so the count and the first names
  * always show and no name is cut in half; where not even one name fits it says the count alone.
  */
