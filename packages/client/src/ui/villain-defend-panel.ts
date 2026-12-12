@@ -494,7 +494,9 @@ function drawOption(
   // "Backflip in hand" on No defense (an event in hand that stops the damage instead) and the short windows line on You
   // defend (#1424). Never dropped, never drawn over the lines above: a card too short for its note lines takes the dense
   // shape, which reserves them.
-  const noteLines = (option.tag ? 1 : 0) + (option.reminders.length > 0 ? 1 : 0);
+  // Tough, Overkill and Retaliate count as one of them: "You defend" once lost "Retaliate 1" to its windows line on a
+  // 412 px phone and read as if defending had none.
+  const noteLines = (option.tag ? 1 : 0) + (option.consequencesShort ? 1 : 0) + (option.reminders.length > 0 ? 1 : 0);
   if (noteLines > 0 && roomAt(y) < noteLines) {
     for (const object of [title, cost, damage, ...hpTexts]) object.destroy();
     drawDenseOption(scene, text, option, selected, pickHint);
@@ -506,16 +508,18 @@ function drawOption(
     const [marker] = drawDefendTag(scene, text.x, y + 2, text.width, option.tag, 10);
     y += (marker?.height ?? 12) + 4;
   }
-  // Tough, Overkill and Retaliate, where the card still has a line to spare; the defeat threshold is said above. They
-  // come before the windows (Overkill changes the decision more), which keep one line for their short form.
+  // Tough, Overkill and Retaliate: the sentences where they fit, else the short form. The defeat threshold is said above.
+  // They come before the windows (Overkill changes the decision more), which keep one line for their short form.
   const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
   const windowsLines = option.reminders.length > 0 ? 1 : 0;
   const consequenceRoom = roomAt(y) - windowsLines;
   if (rest.length > 0 && consequenceRoom >= 1) {
     const consequences = scene.add
       .text(text.x, y + 2, rest.join(" "), textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary))
-      .setWordWrapWidth(text.width)
-      .setMaxLines(consequenceRoom);
+      .setWordWrapWidth(text.width);
+    if (option.consequencesShort && consequences.getWrappedText().length > consequenceRoom)
+      consequences.setText(option.consequencesShort);
+    consequences.setMaxLines(consequenceRoom);
     y += consequences.height + 4;
   }
   // The player's own windows to this hero defending (#1424): a heading and a line each where they fit, else the short
