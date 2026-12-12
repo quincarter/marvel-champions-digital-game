@@ -44,6 +44,7 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   disabled: "room.problem.disabled",
   "not-found": "room.problem.notFound",
   full: "room.problem.full",
+  password: "room.problem.password",
   gone: "room.problem.gone",
   replaced: "room.problem.replaced",
   "closed-ended": "room.problem.closedEnded",

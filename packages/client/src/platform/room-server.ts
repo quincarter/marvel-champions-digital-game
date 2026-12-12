@@ -4,6 +4,7 @@
  * live-room worker when it changes.
  */
 import { checkRoomServer, normalizeRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
+import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
@@ -48,5 +49,18 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
+    entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
+}
+
+/** Gives a self-hosted server its password and keeps the token it answers with; why it did not work, or null. */
+export async function enterRoomServer(url: string, password: string): Promise<RoomSignInFailure | "storage" | null> {
+  const answer = await signInToRoomServer(url, password, (to, init) => fetch(to, init));
+  if (!answer.ok) return answer.reason;
+  try {
+    await keepRoomAccess(url, answer.token);
+    return null;
+  } catch {
+    return "storage";
+  }
 }

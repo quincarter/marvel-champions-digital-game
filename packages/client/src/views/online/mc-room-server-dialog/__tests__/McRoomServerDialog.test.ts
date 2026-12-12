@@ -57,6 +57,27 @@ describe("mc-room-server-dialog", () => {
     expect(el.field).toBeNull();
   });
 
+  it("asks for the password in a hidden field, and Enter in it saves", async () => {
+    const password = { label: "Server password", value: "", maxLength: 128, invalid: true, disabled: false };
+    const { el, seen } = await mount(model({ password }));
+    expect(collectStops(el).map((s) => s.key)).toEqual([
+      "official",
+      "custom",
+      "field",
+      "check",
+      "password",
+      "cancel",
+      "save",
+    ]);
+    const input = stop(el, "password").shadowRoot!.querySelector("input")!;
+    expect(input.type).toBe("password");
+    expect(input.getAttribute("aria-label")).toBe("Server password");
+    input.value = "friday night";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(seen).toEqual([{ type: "password", text: "friday night" }, { type: "save" }]);
+  });
+
   it("says each press and what was typed, and checks on Enter", async () => {
     const { el, seen } = await mount(model());
     stop(el, "official").click();

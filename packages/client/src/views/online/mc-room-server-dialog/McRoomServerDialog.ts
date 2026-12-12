@@ -1,4 +1,4 @@
-import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui";
+import { ThemeStyles, type McInputDetail, type McTextField, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { dialogButton, ownedDialogDismiss, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McRoomServerDialogStyles } from "./mc-room-server-dialog.styles.js";
@@ -9,7 +9,7 @@ const KEYS = ["official", "custom", "check", "cancel", "save"];
 /**
  * # Room server (dialog)
  * Which server hosts online rooms, from Play online, Settings > More and on the way into a room. Official / Custom
- * choice (focus stops `official`, `custom`; left out when a join link named the server), and for Custom the address field (`field`), a Check button (`check`), the notes the check left, and
+ * choice (focus stops `official`, `custom`; left out when a join link named the server), and for Custom the address field (`field`), a Check button (`check`), the notes the check left, a password field (`password`) when the server wants one, and
  * Cancel / Save (`cancel`, `save`). A tap on the scrim cancels. The body scrolls natively on a short screen while the
  * buttons stay put.
  *
@@ -17,7 +17,7 @@ const KEYS = ["official", "custom", "check", "cancel", "save"];
  *
  * @element mc-room-server-dialog
  * @prop model - `RoomServerDialogModel`.
- * @fires mc-room-server - `choose`, `input`, `check`, `save` or `cancel`.
+ * @fires mc-room-server - `choose`, `input`, `password`, `check`, `save` or `cancel`.
  */
 export class McRoomServerDialog extends LitElement {
   static override styles = [ThemeStyles, McRoomServerDialogStyles];
@@ -31,9 +31,10 @@ export class McRoomServerDialog extends LitElement {
     this.model = null;
   }
 
-  /** The address field (Custom only), for the scene's caret and the pad's way out of it. */
-  get field(): (HTMLElement & { restoreValue(text: string): void; focusInput(): void; blurInput(): void }) | null {
-    return this.renderRoot.querySelector("mc-text-field");
+  /** The field with the caret, else the address field (Custom only), for the scene's caret and the pad's way out of it. */
+  get field(): McTextField | null {
+    const fields = [...this.renderRoot.querySelectorAll<McTextField>("mc-text-field")];
+    return fields.find((field) => field.focused) ?? fields[0] ?? null;
   }
 
   /** The dialog's native scroller, for the pad's stick. */
@@ -106,6 +107,32 @@ export class McRoomServerDialog extends LitElement {
             ${note.text}
           </p>`,
       )}
+      ${
+        custom && m.password
+          ? html`<div class="password">
+              <span aria-hidden="true">${m.password.label}</span>
+              <mc-text-field
+                data-stop="password"
+                type="password"
+                autocomplete="current-password"
+                submits
+                .label=${m.password.label}
+                .maxLength=${m.password.maxLength}
+                .value=${m.password.value}
+                ?invalid=${m.password.invalid}
+                ?disabled=${m.password.disabled}
+                @mc-input=${(event: CustomEvent<McInputDetail>) => {
+                  event.stopPropagation();
+                  this.dispatchEvent(roomServerEvent({ type: "password", text: event.detail.value }));
+                }}
+                @mc-submit=${(event: CustomEvent<McTextSubmitDetail>) => {
+                  event.stopPropagation();
+                  this.dispatchEvent(roomServerEvent({ type: "save" }));
+                }}
+              ></mc-text-field>
+            </div>`
+          : nothing
+      }
       <div slot="footer" class="buttons">
         ${dialogButton({ key: "cancel", label: m.cancelLabel, kind: "secondary" }, m.cancelGlyph ? { cancel: m.cancelGlyph } : {})}
         ${dialogButton(

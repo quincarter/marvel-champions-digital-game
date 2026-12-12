@@ -6,6 +6,7 @@ import {
   createRoom,
   parseServerMessage,
   reconnectDelay,
+  resolveRoomCode,
   roomSocketUrl,
   type RoomSocketDeps,
   type WebSocketLike,
@@ -19,7 +20,10 @@ class FakeSocket implements WebSocketLike {
   onclose: ((event: unknown) => void) | null = null;
   onerror: ((event: unknown) => void) | null = null;
   sent: string[] = [];
-  constructor(readonly url: string) {
+  constructor(
+    readonly url: string,
+    readonly protocols?: string[],
+  ) {
     FakeSocket.all.push(this);
   }
   send(data: string): void {
@@ -363,5 +367,67 @@ describe("host hand-over messages (#884)", () => {
       const message = { v: 1, ch: "room", kind, slot: "t1", gen: 1 };
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
     }
+  });
+});
+
+describe("a server with a password", () => {
+  const TOKEN = "T".repeat(43);
+  const lookup = (token: string | null) =>
+    vi.fn((server: string) => (server.includes("mine") ? Promise.resolve(token) : null));
+  const open = (baseUrl: string, token: string | null) => {
+    FakeSocket.all = [];
+    const heard: string[] = [];
+    const setTimer = vi.fn();
+    const socket = new RoomSocket({
+      baseUrl,
+      roomId: "r1",
+      deps: { WebSocket: FakeSocket, setTimer, clearTimer: () => undefined, random: () => 0.5, access: lookup(token) },
+      onConnection: () => undefined,
+      onMessage: () => undefined,
+      onGone: () => heard.push("gone"),
+      onLocked: () => heard.push("locked"),
+    });
+    socket.connect();
+    return { socket, heard, setTimer };
+  };
+
+  it("brings the token as a subprotocol, never in the address, and looks nothing up for the official server", async () => {
+    open("https://mine.example", TOKEN);
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(1));
+    expect(FakeSocket.all[0]!.protocols).toEqual(["mc-room", `mc-access.${TOKEN}`]);
+    expect(FakeSocket.all[0]!.url).not.toContain(TOKEN);
+    open("https://official.example", TOKEN);
+    expect(FakeSocket.all, "opened at once").toHaveLength(1);
+    expect(FakeSocket.all[0]!.protocols).toBeUndefined();
+  });
+
+  it("stops and says so when the server turns the token away, and opens nothing once closed", async () => {
+    const { heard, setTimer } = open("https://mine.example", null);
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(1));
+    FakeSocket.all[0]!.open();
+    FakeSocket.all[0]!.closeWithCode(4401);
+    expect(heard).toEqual(["locked"]);
+    expect(setTimer, "no reconnect").not.toHaveBeenCalled();
+    const late = open("https://mine.example", TOKEN);
+    late.socket.connect();
+    late.socket.close();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(FakeSocket.all).toHaveLength(0);
+  });
+
+  it("sends the token with a create and a code lookup, and names a refusal", async () => {
+    const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) =>
+      Response.json({ reason: "password" }, { status: 401 }),
+    );
+    const deps = { baseUrl: "https://mine.example", fetch, access: lookup(TOKEN) };
+    expect(await createRoom(deps)).toEqual({ ok: false, failure: "password" });
+    expect(await resolveRoomCode(deps, "ABC234")).toEqual({ ok: false, failure: "password" });
+    for (const [, init] of fetch.mock.calls) {
+      expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+    }
+    fetch.mockClear();
+    await createRoom({ ...deps, baseUrl: "https://official.example" });
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).has("authorization")).toBe(false);
   });
 });

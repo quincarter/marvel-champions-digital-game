@@ -375,12 +375,10 @@ export class RoomSession {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl) return this.#fail("no-service");
     const create = this.#deps.createRoom ?? defaultCreateRoom;
-    const result = await create({ baseUrl, fetch: this.#fetch(), lobby: true });
+    const result = await create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#timers.access });
     if (generation !== this.#generation) return;
     if (!result.ok) {
-      return this.#fail(
-        result.failure === "rate-limited" ? "rate-limited" : result.failure === "disabled" ? "disabled" : "unavailable",
-      );
+      return this.#fail(result.failure === "rejected" ? "unavailable" : result.failure);
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
@@ -411,7 +409,7 @@ export class RoomSession {
     if ("roomId" in parsed) roomId = parsed.roomId;
     else {
       const resolve = this.#deps.resolveRoomCode ?? defaultResolveRoomCode;
-      const result = await resolve({ baseUrl, fetch: this.#fetch() }, parsed.code);
+      const result = await resolve({ baseUrl, fetch: this.#fetch(), access: this.#timers.access }, parsed.code);
       if (generation !== this.#generation) return;
       if (!result.ok) return this.#fail(result.failure === "unavailable" ? "unavailable" : result.failure);
       roomId = result.roomId;
@@ -1427,6 +1425,7 @@ export class RoomSession {
       },
       onReplaced: () => this.#over("replaced"),
       onGone: () => this.#over(this.role === "host" ? "gone" : "not-found"),
+      onLocked: () => this.#over("password"),
     });
     this.#socket = socket;
     this.#publish();

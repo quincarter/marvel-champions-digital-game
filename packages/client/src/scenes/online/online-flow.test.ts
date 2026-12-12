@@ -432,3 +432,32 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(joinRoom).not.toHaveBeenCalled();
   });
 });
+
+describe("OnlineFlow on a server that wants its password", () => {
+  const MINE = "https://rooms.example";
+  const locked = { connection: "ended", problem: "password", role: "guest" };
+
+  it("asks for it on that server, then does again what was being done", () => {
+    server.saved = MINE;
+    const { flow, store, host, serverChanged } = setup();
+    flow.startJoin("ABC234");
+    room.listener!(locked);
+    expect(store.busy).toBeNull();
+    const [, asked] = host.launch.mock.calls.at(-1)!;
+    expect(asked.join).toEqual({ address: MINE, locked: true });
+    expect(joinRoom).toHaveBeenCalledTimes(1);
+    asked.onDone();
+    expect(joinRoom).toHaveBeenCalledTimes(2);
+    expect(joinRoom).toHaveBeenLastCalledWith("ABC234", undefined, undefined);
+    expect(serverChanged, "its rooms are listed again").toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps saying why when the player cancels", () => {
+    server.saved = MINE;
+    const { flow, store } = setup();
+    flow.host();
+    room.listener!({ ...locked, role: "host" });
+    expect(store.message).toContain("password");
+    expect(store.busy).toBeNull();
+  });
+});

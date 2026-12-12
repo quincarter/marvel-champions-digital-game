@@ -50,6 +50,8 @@ export class OnlineFlow {
   #resuming = false;
   /** The room being joined came from a Live now row that names its server: no other server has it. */
   #fromRow = false;
+  /** What opened the room being waited for, to do again once the server has its password. */
+  #again: (() => void) | null = null;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -157,8 +159,9 @@ export class OnlineFlow {
       ...(join ? { join } : {}),
       onDone: () => {
         if (!this.#alive()) return;
-        if (roomServerSetting() !== before) {
-          // What was said about the last code was the other server's answer.
+        if (roomServerSetting() !== before || store.locked || join?.locked) {
+          // What was said about the last code was the other server's answer, or that this one wants its password.
+          store.locked = false;
           this.#say(null);
           this.#d.serverChanged();
         }
@@ -263,6 +266,7 @@ export class OnlineFlow {
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
       store.busy = "host";
+      this.#again = () => this.host(runId);
       this.#say(null);
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = null;
@@ -293,6 +297,7 @@ export class OnlineFlow {
       // A room joined from the other server's rows is not on the one in use: back to where it was.
       store.joiningServer = knownServerUrl(roomAddressServer(code));
       this.#fromRow = false;
+      this.#again = () => this.#startRejoin(code);
       store.busy = "join";
       this.#say(null);
       // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
@@ -334,6 +339,7 @@ export class OnlineFlow {
       store.joining = target;
       store.joiningServer = on;
       this.#fromRow = on !== undefined;
+      this.#again = () => this.startJoin(target, server, on);
       store.busy = "join";
       this.#say(null);
       void joinRoom(target, undefined, on);
@@ -365,6 +371,7 @@ export class OnlineFlow {
         this.#stopWaiting();
         if (store.joining && roomIsOver(state.problem))
           forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
+        const locked = state.problem === "password";
         this.#say(
           wordsText(problemWords(state.problem ?? "unavailable")),
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
@@ -373,9 +380,13 @@ export class OnlineFlow {
             ? store.joining
             : null,
         );
+        const again = this.#again;
         store.busy = null;
         leaveRoom();
         store.changed();
+        // The server in use is the one that wants it: asked here, then what the player was doing goes on.
+        const address = roomServerSetting();
+        if (locked && address) this.#askServer({ address, locked }, again ?? undefined);
       }
     });
   }

@@ -34,6 +34,8 @@ export interface OnlineModelInput {
   readonly live: readonly LiveListEntry[];
   /** Each listed server's ping on its Live now socket (#1419). */
   readonly pings?: readonly LivePing[];
+  /** The self-hosted server wants its password: its rooms can't be listed. */
+  readonly locked?: boolean;
 }
 
 function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
@@ -64,6 +66,9 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
+  const rows = liveRowsOf(mixed ? recentRoomsOfBoth() : recentRooms(), live).map((row) => liveRowModel(row, busy));
+  // With nothing listed, Live now says it in its own place.
+  const locked = input.locked && rows.length > 0 ? t("room.problem.password") : null;
   return {
     layout: formFactor === "desktop" || formFactor === "tabletLandscape" ? "split" : "stacked",
     phone,
@@ -87,13 +92,13 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       goLabel: busyKind === "join" ? "…" : t("online.joinGo"),
     },
     busy,
-    message: busy ? t("online.connecting") : input.message,
+    message: busy ? t("online.connecting") : (input.message ?? locked),
     elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
     live: {
       heading: t("online.live").toUpperCase(),
-      rows: liveRowsOf(mixed ? recentRoomsOfBoth() : recentRooms(), live).map((row) => liveRowModel(row, busy)),
-      emptyTitle: t("online.liveEmpty"),
-      emptyBody: t("online.liveEmptyBody"),
+      rows,
+      emptyTitle: t(input.locked ? "online.liveLocked" : "online.liveEmpty"),
+      emptyBody: t(input.locked ? "online.liveLockedBody" : "online.liveEmptyBody"),
       ping: livePingsText(input.pings ?? []),
       both: canMixLiveServers()
         ? { label: `${mixed ? "✓ " : ""}${t("online.liveBoth")}`, on: mixed, disabled: busy }

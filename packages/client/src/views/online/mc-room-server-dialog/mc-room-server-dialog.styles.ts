@@ -41,6 +41,13 @@ export const McRoomServerDialogStyles = css`
     font-weight: 700;
     font-style: italic;
   }
+  .password {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+    font-size: 15px;
+    font-weight: 700;
+  }
   .buttons {
     display: grid;
     grid-template-columns: 1fr 1fr;

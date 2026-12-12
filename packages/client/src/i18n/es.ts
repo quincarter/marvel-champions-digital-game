@@ -1121,6 +1121,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerFound": "Se ha encontrado {name}, versión {version}.",
   "online.roomServerVersionDiffers":
     "Tienes la versión {game} del juego y ese servidor es la {version}. Todos los jugadores de una sala necesitan la misma versión del juego.",
+  "online.roomServerPassword": "Contraseña del servidor",
+  "online.roomServerNeedsPassword": "Escribe primero la contraseña del servidor.",
+  "online.roomServerJoinLocked":
+    "Este servidor necesita su contraseña. La tiene quien gestiona el servidor. Solo tienes que escribirla una vez en este dispositivo.",
+  "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",
+  "online.roomServerEntry.rate-limited":
+    "Demasiadas contraseñas incorrectas desde esta conexión. Espera 15 minutos y vuelve a intentarlo.",
+  "online.roomServerEntry.unreachable": "El servidor no ha respondido. Comprueba tu conexión y vuelve a intentarlo.",
+  "online.roomServerEntry.storage":
+    "Este navegador no guarda la contraseña. Desactiva la navegación privada y vuelve a intentarlo.",
   "online.roomServerLeaveFirst": "Sal primero de la sala y luego cambia el servidor.",
   "online.roomServerError.address": "Eso no es una dirección web. Prueba algo como salas.ejemplo.com.",
   "online.roomServerError.insecure":
@@ -1233,6 +1243,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.disabled": "Las salas están desactivadas ahora mismo.",
   "room.problem.notFound": "Ninguna sala abierta tiene ese código. Revísalo o pide uno nuevo al anfitrión.",
   "room.problem.full": "Esa sala está llena.",
+  "room.problem.password":
+    "Este servidor necesita su contraseña. Pulsa Cambiar servidor en Jugar en línea y escríbela.",
   "room.problem.gone": "La sala ya no existe.",
   "room.problem.replaced": "Otro de tus dispositivos ha tomado el control como anfitrión.",
   "room.problem.closedEnded": "La partida terminó y la sala se cerró.",
@@ -1357,6 +1369,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.liveNeeds": "Faltan {count} personas",
   "online.liveFull": "Completa",
   "online.liveEmpty": "Aún no hay salas.",
+  "online.liveLocked": "Este servidor necesita su contraseña.",
+  "online.liveLockedBody": "Pulsa Cambiar servidor y escríbela para ver sus salas.",
   "online.liveEmptyBody":
     "Las salas se comparten con un código o un enlace. Crea una y envía el código, o únete a la de un amigo. Las salas que uses aparecen aquí.",
   "room.setupDone": "Volver a la sala",

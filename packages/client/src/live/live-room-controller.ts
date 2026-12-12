@@ -755,7 +755,9 @@ export class LiveRoomController {
     // the room, are no use any more. A save that is still loading from a rejoin then finds nothing to reattach to
     // (`#resumeEarly`, `#begin`). Written after the leave above, which saves the lobby record once more.
     // (Not when the swap keeps this device's game streaming: the old organizer's table, a claimant's table.)
-    if (session.role === "host" && session.code && !this.#keepRecords) {
+    // Nor when the server only wants its password: with it, the host goes back to the room.
+    const locked = session.state().problem === "password";
+    if (session.role === "host" && session.code && !this.#keepRecords && !locked) {
       if (session.roomId) this.#leftRooms.add(leftRoomKey(session.server, session.roomId));
       void this.#forgetHostedRoom(session.code, session.server, liveKey);
     }
@@ -1837,8 +1839,9 @@ export class LiveRoomController {
         live.publisher.onMessage(message);
         live.pod?.onMessage(message);
       },
-      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay.
-      onEnded: (problem) => this.#end(live, problem === "replaced"),
+      // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay. They stay
+      // too when the server wants its password: with it, the host goes back to the same room.
+      onEnded: (problem) => this.#end(live, problem === "replaced" || problem === "password"),
       onProposal: (proposal) => this.#deps.onProposal?.({ kind: "proposal", gameKey: live.gameKey, ...proposal }),
     };
     room.attachGame(hooks);
@@ -1851,6 +1854,7 @@ export class LiveRoomController {
     const result = await create({
       baseUrl: live.server,
       fetch: this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)),
+      access: this.#timers.access,
     });
     if (this.#live !== live) return;
     if (!result.ok) {
@@ -1974,6 +1978,7 @@ export class LiveRoomController {
         this.#end(live);
       },
       onGone: () => this.#replaceRoom(live),
+      onLocked: () => this.#end(live, true),
     });
     live.socket = socket;
     socket.connect();

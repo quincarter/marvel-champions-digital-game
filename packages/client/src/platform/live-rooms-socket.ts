@@ -19,6 +19,8 @@ import {
   parseLiveRoomsMessage,
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { accessArgs, deviceRoomAccess, type RoomAccessLookup } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 import { fetchLiveRooms, liveRoomsPollDeps, pollLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
 
@@ -34,7 +36,7 @@ export const LIVE_SOCKET_SILENCE_MS = 2 * LIVE_SOCKET_PING_MS;
 export interface LiveSocketLike {
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { readonly code?: number }) => void) | null;
   onerror: (() => void) | null;
   send(data: string): void;
   close(): void;
@@ -44,7 +46,9 @@ export interface LiveRoomsSocketDeps {
   /** The service's base URL, or null with none configured. */
   readonly baseUrl: () => string | null;
   /** Opens a socket, or null when WebSocket is unavailable or throws. */
-  readonly openSocket: (url: string) => LiveSocketLike | null;
+  readonly openSocket: (url: string, access: string | null) => LiveSocketLike | null;
+  /** This device's token for a self-hosted server; absent: none is ever sent. */
+  readonly access?: RoomAccessLookup;
   readonly hidden: () => boolean;
   readonly online: () => boolean;
   readonly now: () => number;
@@ -57,12 +61,16 @@ export interface LiveRoomsSocketDeps {
 }
 
 /** The browser's own parts, for the service at `baseUrl` (its socket and its fallback poll). */
-export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSocketDeps => ({
+export const liveRoomsSocketDeps = (
+  baseUrl: () => string | null,
+  onLocked?: (locked: boolean) => void,
+): LiveRoomsSocketDeps => ({
   baseUrl,
-  openSocket: (url) => {
+  access: deviceRoomAccess,
+  openSocket: (url, access) => {
     if (typeof WebSocket === "undefined") return null;
     try {
-      return new WebSocket(url) as unknown as LiveSocketLike;
+      return new WebSocket(url, ...accessArgs(access)) as unknown as LiveSocketLike;
     } catch {
       return null;
     }
@@ -80,7 +88,7 @@ export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSock
   startPoll: (onRooms) =>
     pollLiveRooms(
       onRooms,
-      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl())),
+      liveRoomsPollDeps(() => fetchLiveRooms(baseUrl(), undefined, onLocked)),
     ),
 });
 
@@ -98,6 +106,8 @@ export function watchLiveRooms(
   let stopped = false;
   let socket: LiveSocketLike | null = null;
   let opened = false;
+  /** The server's token is being looked up for the next connect. */
+  let lookingUp = false;
   let backoff = LIVE_SOCKET_BACKOFF_MIN_MS;
   let retry: unknown = null;
   let ping: unknown = null;
@@ -180,11 +190,20 @@ export function watchLiveRooms(
     backoff = Math.min(backoff * 2, LIVE_SOCKET_BACKOFF_MAX_MS);
   };
   const connect = (): void => {
-    if (stopped || socket || deps.hidden()) return;
+    if (stopped || socket || lookingUp || deps.hidden()) return;
     const base = deps.baseUrl();
     if (!base) return;
     if (!deps.online()) return failed(false);
-    const next = deps.openSocket(liveRoomsSocketUrl(base));
+    const lookup = deps.access?.(base) ?? null;
+    if (!lookup) return open(base, null);
+    lookingUp = true;
+    void lookup.then((access) => {
+      lookingUp = false;
+      if (!stopped && !socket && !deps.hidden()) open(base, access);
+    });
+  };
+  const open = (base: string, access: string | null): void => {
+    const next = deps.openSocket(liveRoomsSocketUrl(base), access);
     if (!next) return failed(false);
     socket = next;
     opened = false;
@@ -218,8 +237,9 @@ export function watchLiveRooms(
       onRooms([...message.rooms]);
     };
     next.onerror = () => undefined;
-    next.onclose = () => {
-      if (socket === next) failed(opened);
+    next.onclose = (event) => {
+      // Without the server's password a retry is refused again: the poll says so, and a refresh tries once more.
+      if (socket === next) failed(opened && event?.code !== ROOM_ACCESS_CLOSE_CODE);
     };
   };
   const pause = (): void => {

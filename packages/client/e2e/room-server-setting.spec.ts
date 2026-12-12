@@ -194,3 +194,62 @@ test("on a self-hosted server, Live now can list the official server's rooms too
   await expect.poll(details).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test("a server with a password asks for it once, and then lists its rooms", async ({ page }) => {
+  const errors = trackPageErrors(page);
+  const token = "T".repeat(43);
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  const answer = (status: number, body: unknown) => ({
+    status,
+    contentType: "application/json",
+    headers: cors,
+    body: JSON.stringify(body),
+  });
+  const health = { ok: true, server: "mc-room-server", name: "Friday table", version: "dev", password: true };
+  await page.route(`${SERVER}/health`, (route) =>
+    route.fulfill(answer(200, { ...health, protocol: ROOM_PROTOCOL_VERSION })),
+  );
+  await page.route(`${SERVER}/access`, (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const right = (route.request().postDataJSON() as { password?: string }).password === "friday night";
+    return route.fulfill(right ? answer(200, { token }) : answer(401, { reason: "password" }));
+  });
+  const rows = [
+    { code: "MINE22", host: "Theo", mode: "strict", seatsTaken: 1, seatsTotal: 2, started: false, updatedAt: 1 },
+  ];
+  await page.route(`${SERVER}/rooms/live`, (route) =>
+    route.request().headers()["authorization"] === `Bearer ${token}`
+      ? route.fulfill(answer(200, { rooms: rows }))
+      : route.request().method() === "OPTIONS"
+        ? route.fulfill({ status: 204, headers: cors })
+        : route.fulfill(answer(401, { reason: "password" })),
+  );
+  // The list's socket is refused, so the list comes from the call above.
+  await page.routeWebSocket(/\/rooms\/live\/ws$/, (ws) => ws.close({ code: 4401, reason: "password" }));
+  await openApp(page, "screen=online", { landing: "Online" });
+  const online = onlinePage(page);
+  await online.locator('[data-stop="server"]').click();
+  const prompt = dialog(page);
+  await prompt.locator('[data-stop="custom"]').click();
+  await prompt.locator('[data-stop="field"] input').fill("rooms.example.test");
+  await prompt.locator('[data-stop="check"]').click();
+  const password = prompt.locator('[data-stop="password"] input');
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(prompt.locator('[data-stop="save"] button')).toBeDisabled();
+
+  await password.fill("a guess");
+  await prompt.locator('[data-stop="save"]').click();
+  await expect(prompt).toContainText("That is not the password");
+  expect((await storedServer(page)) ?? "", "nothing is saved without it").toBe("");
+
+  await password.fill("friday night");
+  await password.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await storedServer(page)).toBe(SERVER);
+  await expect(online.locator("mc-list-row .detail").first()).toContainText("Theo");
+
+  await online.locator('[data-stop="server"]').click();
+  await expect(dialog(page)).toContainText("Friday table");
+  await expect(dialog(page).locator('[data-stop="password"]'), "asked only once").toHaveCount(0);
+  expect(errors).toEqual([]);
+});

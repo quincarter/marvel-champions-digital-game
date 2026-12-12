@@ -27,12 +27,17 @@ services:
       - "127.0.0.1:8787:8787"
     environment:
       SERVER_NAME: "My room server"
+      SERVER_PASSWORD: "choose a password for your players"
     volumes:
       - room-data:/data
 
 volumes:
   room-data:
 ```
+
+**Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. Choose it with
+`SERVER_PASSWORD` (8 to 128 characters) and give it to your players with the address. If you leave it out, the server
+makes one at its first start, keeps it, and prints it in the log (`docker compose logs room-server`).
 
 Then:
 
@@ -42,12 +47,12 @@ curl http://localhost:8787/health
 ```
 
 The health check answers with the server's name and version, for example
-`{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"rooms":0,"sockets":0}`.
+`{"ok":true,"server":"mc-room-server","name":"My room server","version":"1.7.0","protocol":1,"password":true,"rooms":0,"sockets":0}`. This check is the one thing that needs no password.
 
 Without Compose, this is the same server:
 
 ```sh
-docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
+docker run -d --name mc-room-server --restart unless-stopped -p 127.0.0.1:8787:8787 -e SERVER_NAME="My room server" -e SERVER_PASSWORD="choose a password" -v mc-room-data:/data ghcr.io/quincarter/mc-room-server:latest
 ```
 
 Compose is the better choice for a server you keep: the settings live in a file, and step 2 adds HTTPS to it.
@@ -74,6 +79,7 @@ services:
     # No ports: only Caddy reaches it, over the compose network.
     environment:
       SERVER_NAME: "My room server"
+      SERVER_PASSWORD: "choose a password for your players"
       TRUST_PROXY: "true"
     volumes:
       - room-data:/data
@@ -113,7 +119,8 @@ is the only path to the server.
 ## 3. Use it in the game
 
 In the game, open **Play online** and press **Change server** (or open **Settings > More > Room server**), choose **Custom**, and enter your address (`https://rooms.example.com`).
-The game checks it and shows the server's name and version before saving. Everyone who wants to play together picks
+The game checks it, shows the server's name and version, and asks for the server's password before saving. A device is
+asked once: it keeps a key the server gave it, not the password. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 
 On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
@@ -136,6 +143,7 @@ Then run `docker compose up -d` again to apply it.
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
 | `SERVER_NAME`                  | `Room server`             | The name the game shows for your server.                                       |
+| `SERVER_PASSWORD`              | made by the server        | What players type to use your server, 8 to 128 characters (see step 1).        |
 | `PORT`                         | `8787`                    | The port inside the container.                                                 |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
 | `TRUST_PROXY`                  | off                       | `true` behind your own reverse proxy (see above).                              |
@@ -148,6 +156,10 @@ Then run `docker compose up -d` again to apply it.
 
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
+
+**Change the password** by changing `SERVER_PASSWORD` and running `docker compose up -d`. Everyone is then asked for
+the new one, also players who are in a room at the time; their rooms and seats wait for them. Ten wrong passwords in a
+row from one network address make that address wait 15 minutes.
 
 ## See who is on it
 

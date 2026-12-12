@@ -139,6 +139,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       // Another room server, or both, has other rooms: the old list goes at once, and the new one comes over its own socket.
       store.live = [];
       store.pings = [];
+      store.locked = false;
       const source = watchListedRooms(
         (rooms) => {
           if (!alive() || poll !== source || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
@@ -148,6 +149,11 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
         (pings) => {
           if (!alive() || poll !== source) return;
           store.pings = pings;
+          store.changed();
+        },
+        (locked) => {
+          if (!alive() || poll !== source || locked === store.locked) return;
+          store.locked = locked;
           store.changed();
         },
       );
@@ -189,6 +195,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       elsewhere: store.elsewhere !== null,
       live: store.live,
       pings: store.pings,
+      locked: store.locked,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

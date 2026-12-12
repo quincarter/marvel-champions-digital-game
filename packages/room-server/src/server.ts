@@ -17,7 +17,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import { corsHeaders, originAllowed } from "@mc/sync-worker/cors";
+import { corsHeaders, originAllowed, preflightHeaders } from "@mc/sync-worker/cors";
 import { GameRoom, RateLimiter, RoomCode, RoomDirectory } from "@mc/sync-worker/durable-objects";
 import type { DurableObjectNamespaceLike, Env, R2BucketLike } from "@mc/sync-worker/env";
 import { defaultDeps, handleRequest, type HandlerDeps } from "@mc/sync-worker/handler";
@@ -400,6 +400,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       const origin = req.headers.origin ?? null;
       if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
         await send(res, forPage(Response.json(health()), origin));
+        return;
+      }
+      // The handlers know every other address: this one is the server's own, so its preflight is answered here.
+      if (url.pathname === ROOM_ACCESS_PATH && req.method === "OPTIONS") {
+        const allowed = origin !== null && originAllowed(origin, allowedOrigins);
+        await send(
+          res,
+          new Response(null, allowed ? { status: 204, headers: preflightHeaders(origin) } : { status: 403 }),
+        );
         return;
       }
       const signingIn = url.pathname === ROOM_ACCESS_PATH && req.method === "POST";

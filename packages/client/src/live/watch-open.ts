@@ -52,6 +52,7 @@ const defaultDeps: WatchOpenDeps = {
 export function watchFailureKey(cause: unknown): MessageKey {
   if (cause instanceof ReplayOpenError && cause.code === "missing") return "watch.link.gone";
   if (cause instanceof ReplayOpenError && cause.code === "full") return "watch.link.full";
+  if (cause instanceof ReplayOpenError && cause.code === "password") return "room.problem.password";
   return replayErrorKey(cause);
 }
 

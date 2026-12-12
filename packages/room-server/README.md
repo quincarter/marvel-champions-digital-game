@@ -33,6 +33,7 @@ node packages/room-server/dist/room-server.mjs
 | `HOST`                         | `0.0.0.0`                 | Address to bind.                                                                       |
 | `DATA_DIR`                     | `./data`                  | Folder for `rooms.sqlite`.                                                             |
 | `SERVER_NAME`                  | `Room server`             | The name the game shows for this server.                                               |
+| `SERVER_PASSWORD`              | made at the first start   | What players type to use the server, 8 to 128 characters (below).                      |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
 | `TRUST_PROXY`                  | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run.   |
 | `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                                 |
@@ -46,14 +47,23 @@ node packages/room-server/dist/room-server.mjs
 
 One process runs many rooms at once, one object per room.
 
-`GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, rooms, sockets }`. The version is the
+`GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, password, rooms, sockets }`. The version is the
 game release the server was built from.
+
+## The password
+
+Every server has one (`src/access.ts`): `SERVER_PASSWORD`, or one made at the first start, kept in
+`DATA_DIR/access.json` and printed in the log. `POST /access` with `{ "password": "…" }` answers `{ token }`, 401 when it
+is wrong, and 429 after ten wrong ones from one address in 15 minutes. Every call but `/health` and `/access` needs
+`Authorization: Bearer <token>`; a WebSocket offers the subprotocols `mc-room` and `mc-access.<token>`, and one without a
+good token is closed with code 4401. A new password ends every token. The wire format is in `@mc/sync-worker`'s
+`room-access-protocol.ts`.
 
 A failed event (a room message, an alarm) is logged and fails alone, as on Cloudflare; a failed alarm is retried with
 backoff. An `unhandled rejection:` line in the log is a bug in the server: please report it.
 
-The game's dev build already talks to `http://localhost:8787` for rooms, so `pnpm dev` with this server running plays
-rooms through it. The server's owner can read every room's log in the SQLite file.
+To play through it, run it on another port than 8787 (the dev build's official server), run `pnpm dev`,
+and enter `http://localhost:<port>` and the password under Play online > Change server. The server's owner can read every room's log in the SQLite file.
 
 ## The admin port
 

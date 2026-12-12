@@ -8,6 +8,8 @@ export type RoomServerEventDetail =
   | { readonly type: "choose"; readonly mode: "official" | "custom" }
   /** The address field's text as typed. The scene keeps it and puts the field back to it otherwise. */
   | { readonly type: "input"; readonly text: string }
+  /** The password field's text as typed. */
+  | { readonly type: "password"; readonly text: string }
   /** Check (the button, or Enter in the field). */
   | { readonly type: "check" }
   | { readonly type: "save" }
@@ -39,6 +41,14 @@ export interface RoomServerDialogModel {
   readonly checkLabel: string;
   /** Why Check can't be pressed now (nothing typed, or a check is running), or undefined. */
   readonly checkDisabled?: string;
+  /** The password field, under the notes; absent when the server has none or already has it. */
+  readonly password?: {
+    readonly label: string;
+    readonly value: string;
+    readonly maxLength: number;
+    readonly invalid: boolean;
+    readonly disabled: boolean;
+  };
   readonly notes: readonly RoomServerNote[];
   readonly cancelLabel: string;
   readonly saveLabel: string;

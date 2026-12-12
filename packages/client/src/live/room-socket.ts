@@ -32,6 +32,8 @@ import {
   type RoomError,
   type ServerMessage,
 } from "@mc/sync-worker/room-protocol";
+import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { accessArgs, accessHeaders, deviceRoomAccess, type RoomAccessLookup } from "./room-access.js";
 
 export const ROOM_CALL_TIMEOUT_MS = 20_000;
 export const RECONNECT_BASE_MS = 1_000;
@@ -48,7 +50,7 @@ export interface WebSocketLike {
   close(code?: number, reason?: string): void;
 }
 
-export type WebSocketConstructor = new (url: string) => WebSocketLike;
+export type WebSocketConstructor = new (url: string, protocols?: string[]) => WebSocketLike;
 
 const OPEN = 1;
 /** The room closes a host's old socket with this code when the same host reconnects elsewhere. */
@@ -65,6 +67,8 @@ export interface RoomSocketDeps {
   readonly random: () => number;
   /** A monotonic clock in milliseconds for timing the keepalive; `performance.now` when absent. */
   readonly now?: () => number;
+  /** This device's token for a self-hosted server; absent: none is ever sent. */
+  readonly access?: RoomAccessLookup;
 }
 
 /** How many keepalive answers the reported ping is the median of. */
@@ -76,6 +80,7 @@ export const defaultSocketDeps = (): RoomSocketDeps => ({
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
   now: () => performance.now(),
+  access: deviceRoomAccess,
 });
 
 /** `https://host` becomes `wss://host/room/<id>/ws` (and `http` becomes `ws`, for `wrangler dev`). */
@@ -191,6 +196,8 @@ export interface RoomSocketOptions {
    * welcome): no reconnect follows, and the caller makes a new room.
    */
   readonly onGone?: () => void;
+  /** The server wants its password (none given on this device, or a new one since): no reconnect follows. */
+  readonly onLocked?: () => void;
   /** A new keepalive measurement (#1419): the round trip to the room server, whole milliseconds, smoothed. */
   readonly onLatency?: (ms: number) => void;
   readonly deps?: RoomSocketDeps;
@@ -202,6 +209,8 @@ export class RoomSocket {
   #socket: WebSocketLike | null = null;
   #timer: unknown = null;
   #attempt = 0;
+  /** The server's token is being looked up for the next connection. */
+  #lookingUp = false;
   #welcomed = false;
   #stopped = false;
   #pingTimer: unknown = null;
@@ -232,10 +241,24 @@ export class RoomSocket {
   }
 
   connect(): void {
-    if (this.#stopped || this.#socket) return;
+    if (this.#stopped || this.#socket || this.#lookingUp) return;
+    const lookup = this.#deps.access?.(this.#options.baseUrl) ?? null;
+    if (!lookup) {
+      this.#open(null);
+      return;
+    }
+    this.#lookingUp = true;
+    void lookup.then((token) => {
+      this.#lookingUp = false;
+      if (!this.#stopped) this.#open(token);
+    });
+  }
+
+  #open(access: string | null): void {
     let socket: WebSocketLike;
     try {
-      socket = new this.#deps.WebSocket(roomSocketUrl(this.#options.baseUrl, this.#options.roomId));
+      const url = roomSocketUrl(this.#options.baseUrl, this.#options.roomId);
+      socket = new this.#deps.WebSocket(url, ...accessArgs(access));
     } catch {
       this.#scheduleReconnect();
       return;
@@ -283,7 +306,8 @@ export class RoomSocket {
       const code = (event as { code?: number } | undefined)?.code;
       const replaced = code === REPLACED_CLOSE_CODE;
       const gone = code === NO_SUCH_ROOM_CLOSE_CODE && !this.#welcomed;
-      if (replaced || gone) this.#stopped = true;
+      const locked = code === ROOM_ACCESS_CLOSE_CODE;
+      if (replaced || gone || locked) this.#stopped = true;
       this.#socket = null;
       this.#stopPing();
       if (this.#welcomed) {
@@ -292,6 +316,7 @@ export class RoomSocket {
       }
       if (replaced) this.#options.onReplaced?.();
       else if (gone) this.#options.onGone?.();
+      else if (locked) this.#options.onLocked?.();
       else this.#scheduleReconnect();
     };
     socket.onclose = dropped;
@@ -428,7 +453,7 @@ export class RoomSocket {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** `rejected`: a 4xx the service will answer the same way again (no /room, origin or Turnstile refused): not retried. */
-export type CreateRoomFailure = "unavailable" | "rate-limited" | "disabled" | "rejected";
+export type CreateRoomFailure = "unavailable" | "rate-limited" | "disabled" | "password" | "rejected";
 
 export type CreateRoomResult =
   | { readonly ok: true; readonly room: RoomCreated }
@@ -439,6 +464,14 @@ export interface CreateRoomDeps {
   readonly fetch: typeof fetch;
   /** Makes a lobby room (`{ lobby: true }`): the answer then carries the 6-character `code`. */
   readonly lobby?: boolean;
+  /** This device's token for a self-hosted server (`room-access.ts`). */
+  readonly access?: RoomAccessLookup | undefined;
+}
+
+/** The headers that let a call in; none for a server without a password. */
+async function entryHeaders(deps: CreateRoomDeps): Promise<Record<string, string>> {
+  const lookup = deps.baseUrl ? (deps.access?.(deps.baseUrl) ?? null) : null;
+  return lookup ? accessHeaders(await lookup) : {};
 }
 
 /** `POST /room`: makes a room and answers its id, host token and first table. */
@@ -448,7 +481,7 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult
   try {
     response = await deps.fetch(`${deps.baseUrl}/room`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(deps.access ? await entryHeaders(deps) : {}) },
       body: JSON.stringify(deps.lobby ? { lobby: true } : {}),
       signal: AbortSignal.timeout(ROOM_CALL_TIMEOUT_MS),
     });
@@ -464,6 +497,7 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult
       reason = null;
     }
     if (response.status === 429 || reason === "rate-limited") return { ok: false, failure: "rate-limited" };
+    if (response.status === 401) return { ok: false, failure: "password" };
     if (reason === "disabled") return { ok: false, failure: "disabled" };
     // A 4xx other than a timeout or a rate limit is final; a 5xx (or no answer) is worth another try.
     if (response.status >= 400 && response.status < 500 && response.status !== 408) {
@@ -501,7 +535,7 @@ export function parseJoinTarget(text: string): { readonly code: string } | { rea
   return code ? { code } : null;
 }
 
-export type ResolveCodeFailure = "not-found" | "rate-limited" | "unavailable";
+export type ResolveCodeFailure = "not-found" | "password" | "rate-limited" | "unavailable";
 
 export type ResolveCodeResult =
   | { readonly ok: true; readonly roomId: string }
@@ -513,12 +547,14 @@ export async function resolveRoomCode(deps: CreateRoomDeps, code: string): Promi
   let response: Response;
   try {
     response = await deps.fetch(`${deps.baseUrl}/room/code/${encodeURIComponent(code)}`, {
+      ...(deps.access ? { headers: await entryHeaders(deps) } : {}),
       signal: AbortSignal.timeout(ROOM_CALL_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, failure: "unavailable" };
   }
   if (response.status === 404) return { ok: false, failure: "not-found" };
+  if (response.status === 401) return { ok: false, failure: "password" };
   if (response.status === 429) return { ok: false, failure: "rate-limited" };
   if (!response.ok) return { ok: false, failure: "unavailable" };
   try {

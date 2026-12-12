@@ -13,10 +13,12 @@ import "@mc/ui";
 import "../views/online/mc-room-server-dialog/mc-room-server-dialog.js";
 import { t } from "../i18n/translate.js";
 import { MAX_ROOM_SERVER_LENGTH } from "../live/room-server.js";
-import { checkRoomServerAddress, roomServerSetting, setRoomServer } from "../platform/room-server.js";
+import { MAX_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
+import { checkRoomServerAddress, enterRoomServer, roomServerSetting, setRoomServer } from "../platform/room-server.js";
 import { CLIENT_VERSION } from "../version.js";
 import {
   answerRoomServerCheck,
+  answerRoomServerEntry,
   chooseRoomServerMode,
   OFFICIAL_ADDRESS,
   openRoomServerDialog,
@@ -24,7 +26,10 @@ import {
   refuseRoomServerSave,
   roomServerDialogViewOf,
   roomServerSaveOf,
+  roomServerWantsPassword,
   startRoomServerCheck,
+  startRoomServerEntry,
+  typeRoomServerPassword,
   typeRoomServerText,
   type RoomServerDialogState,
 } from "../view/room-server-dialog-model.js";
@@ -38,13 +43,19 @@ export interface RoomServerData {
   readonly onCancel?: () => void;
   /**
    * Asked on the way into a room. `address`: the server the join link named; without one, the code was not found and the
-   * player may know another server.
+   * player may know another server. `locked`: it is the server in use, and it wants its password.
    */
-  readonly join?: { readonly address?: string };
+  readonly join?: { readonly address?: string; readonly locked?: boolean };
 }
 
 /** The height a pop-up button's glyph is drawn for. */
 const BUTTON_HEIGHT = 48;
+
+const SAVE_BLOCKED = {
+  check: "online.roomServerNeedsCheck",
+  password: "online.roomServerNeedsPassword",
+  asking: "online.roomServerChecking",
+} as const;
 
 export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   #data: RoomServerData | null = null;
@@ -76,12 +87,13 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     })!;
     element.addEventListener("mc-room-server", (event) => {
       // Typing is not a press: it never uses up the frame's one activation.
-      if (event.detail.type !== "input" && !this.takePress()) return;
+      if (event.detail.type !== "input" && event.detail.type !== "password" && !this.takePress()) return;
       this.#heard(event.detail);
     });
     this.#draw();
-    // The link named the server: its name shows without another press, and nothing joins until Join.
-    if (this.#data?.join?.address) this.#check();
+    // An address that is already there is checked at once: its name (and whether it wants a password) shows without
+    // another press, and nothing is saved or joined until Save or Join.
+    if (this.#state.mode === "custom") this.#check();
   }
 
   #heard(detail: RoomServerEventDetail): void {
@@ -95,10 +107,17 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       case "input":
         this.#set(typeRoomServerText(this.#state, detail.text));
         return;
+      case "password":
+        this.#set(typeRoomServerPassword(this.#state, detail.text));
+        return;
       case "check":
         this.#check();
         return;
       case "save": {
+        if (roomServerWantsPassword(this.#state)) {
+          this.#enter();
+          return;
+        }
         const address = roomServerSaveOf(this.#state);
         if (address !== null) this.#save(address);
         return;
@@ -121,6 +140,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       state.mode !== before.mode ||
       state.checked !== before.checked ||
       state.leaveFirst !== before.leaveFirst ||
+      state.entry !== before.entry ||
       was.checkBlocked !== now.checkBlocked ||
       was.saveBlocked !== now.saveBlocked
     ) {
@@ -135,6 +155,23 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     this.#draw();
     void checkRoomServerAddress(started.text).then((result) => {
       if (!this.#done) this.#set(answerRoomServerCheck(this.#state, started.id, result));
+    });
+  }
+
+  /** Gives the server the typed password; let in, the dialog goes on to what Save was pressed for. */
+  #enter(): void {
+    const started = startRoomServerEntry(this.#state);
+    if (!started) return;
+    const { password } = this.#state;
+    this.#state = started.state;
+    this.#draw();
+    void enterRoomServer(started.url, password).then((failure) => {
+      if (this.#done) return;
+      const before = this.#state;
+      this.#set(answerRoomServerEntry(before, started.id, failure));
+      if (failure || this.#state === before) return;
+      const address = roomServerSaveOf(this.#state);
+      if (address !== null) this.#save(address);
     });
   }
 
@@ -169,7 +206,13 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       element.model = {
         title: t("online.roomServerTitle"),
         body: t(
-          !join ? "online.roomServerBody" : join.address ? "online.roomServerJoinLink" : "online.roomServerJoinAsk",
+          !join
+            ? "online.roomServerBody"
+            : join.locked
+              ? "online.roomServerJoinLocked"
+              : join.address
+                ? "online.roomServerJoinLink"
+                : "online.roomServerJoinAsk",
         ),
         mode: state.mode,
         fixed: join?.address !== undefined,
@@ -184,10 +227,21 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
           : view.checkBlocked === "checking"
             ? { checkDisabled: t("online.roomServerChecking") }
             : {}),
+        ...(view.password
+          ? {
+              password: {
+                label: t("online.roomServerPassword"),
+                value: state.password,
+                maxLength: MAX_SERVER_PASSWORD_LENGTH,
+                invalid: state.entry === "wrong",
+                disabled: state.entry === "asking",
+              },
+            }
+          : {}),
         notes: view.notes,
         cancelLabel: t("online.roomServerCancel"),
-        saveLabel: t(join ? "online.joinGo" : "online.roomServerSave"),
-        ...(view.saveBlocked ? { saveDisabled: t("online.roomServerNeedsCheck") } : {}),
+        saveLabel: t(join && !join.locked ? "online.joinGo" : "online.roomServerSave"),
+        ...(view.saveBlocked ? { saveDisabled: t(SAVE_BLOCKED[view.saveBlocked]) } : {}),
         cancelGlyph: glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
       };
       glyphs.settled();

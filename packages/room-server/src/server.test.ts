@@ -496,6 +496,23 @@ describe("the server's password", () => {
     expect(server.health()).toMatchObject({ rooms: 1, password: true });
   });
 
+  it("answers a browser's preflight for the password and for the calls that carry the token", async () => {
+    const { base } = await start();
+    for (const path of ["/access", "/room", "/rooms/live"]) {
+      const asked = { "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" };
+      const res = await fetch(`${base}${path}`, { method: "OPTIONS", headers: { Origin: ORIGIN, ...asked } });
+      expect([path, res.status]).toEqual([path, 204]);
+      expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+      expect(res.headers.get("access-control-allow-headers")).toMatch(/Content-Type.*Authorization/);
+    }
+    const other = await fetch(`${base}/access`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://elsewhere.example" },
+    });
+    expect(other.status).toBe(403);
+    expect(other.headers.has("access-control-allow-origin")).toBe(false);
+  });
+
   it("closes a room's or the list's socket that brings no good token, before it counts as one", async () => {
     const { base, ws, server } = await start();
     const room = await createRoom(base);
