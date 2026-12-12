@@ -33,11 +33,12 @@ const CATALOG_TIMEOUT_MS = 8000;
 /** How long the list of installed packs may take: on iOS an IndexedDB open can stay pending for good (#871). */
 const INSTALLED_TIMEOUT_MS = 5000;
 
-/** How long a load of the installed packs may take, for the same reason; every one of them is read and checked. */
-const RELOAD_TIMEOUT_MS = 30_000;
-
-/** The same load before the list is first shown, where the player waits with nothing to see. */
-const LIST_RELOAD_TIMEOUT_MS = 8000;
+/**
+ * How long a load of the installed packs may take, for the same reason. Every one of them is read and checked, which takes
+ * a phone about 30 seconds for 33 (`packs/active-packs.ts`), so it grows with how many there are: one given up on too
+ * soon would call every working mod missing.
+ */
+const reloadMsFor = (installed: number): number => 30_000 + installed * 2000;
 
 /** `reload`, answering null (nothing is known to load) when it fails or takes too long: the step waits for it. */
 function reloadWithin(ms: number, reload: ReinstallDeps["reload"]): ReinstallDeps["reload"] {
@@ -132,7 +133,7 @@ export async function missingModsStepOf(
   const installed = (await installedIn(deps.store)) ?? new Map<string, InstalledPack>();
   const listed = parseSavedPacks(left) ?? [];
   const anyStored = listed.some((pack) => installed.has(pack.id));
-  const reload = reloadWithin(deps.reloadMs ?? LIST_RELOAD_TIMEOUT_MS, deps.reload);
+  const reload = reloadWithin(deps.reloadMs ?? reloadMsFor(installed.size), deps.reload);
   const statuses = (anyStored ? await reload(deps.store) : null) ?? deps.statuses();
   // Only on the loader's word: one it does not name (its own read of the store failed, say) is not known to load.
   const isBack = (pack: SavedPack): boolean =>
@@ -174,7 +175,7 @@ export async function reinstallMissing(
     const failed = modsToInstall(step).map((item) => [item.pack.id, "failed"] as const);
     return { ...step, running: false, progress: null, outcomes: new Map([...step.outcomes, ...failed]) };
   }
-  const reload = reloadWithin(deps.reloadMs ?? RELOAD_TIMEOUT_MS, deps.reload);
+  const reload = reloadWithin(deps.reloadMs ?? reloadMsFor(installed.size), deps.reload);
   const statuses = (await reload(deps.store)) ?? deps.statuses();
   // Not planned again themselves, and still not to be fetched for another.
   const own = new Set(step.unavailable.filter((pack) => !pack.fromStore).map((pack) => pack.id));
@@ -195,5 +196,9 @@ export async function reinstallMissing(
     ...(deps.install ? { install: deps.install } : {}),
   });
   const before = [...step.outcomes].filter(([id]) => !items.some((item) => item.pack.id === id));
-  return { ...next, outcomes: new Map([...before, ...result]) };
+  // One the player has to add again may have been here all along, its load not known yet when the list was made, or may
+  // have needed only a pack that is back now.
+  const loads = new Set([...statuses, ...deps.statuses()].filter((one) => one.loaded).map((one) => one.id));
+  const unavailable = next.unavailable.filter((pack) => !loads.has(pack.id));
+  return { ...next, unavailable, outcomes: new Map([...before, ...result]) };
 }
