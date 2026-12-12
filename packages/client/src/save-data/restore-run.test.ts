@@ -226,7 +226,7 @@ describe("the file over the reload", () => {
     const failures: string[] = [];
     let job: unknown = "unset";
     await startSession({
-      gate: { start: async (_wait, given) => ((job = given), false) },
+      gate: { start: async (_wait, given) => void (job = given) },
       wait: { show: () => undefined, hide: () => undefined, ask: async () => false },
       run: async () => undefined,
       fail: (reason) => void failures.push(reason),
