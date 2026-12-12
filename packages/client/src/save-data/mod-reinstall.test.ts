@@ -124,11 +124,11 @@ describe("reinstallPacks", () => {
     const reload = vi.fn(async () => [status("fan-base"), status("fan-a"), status("fan-b", false), status("fan-c")]);
     const progress = vi.fn();
     const result = await reinstallPacks(plan.available, { store, install, reload, onProgress: progress });
-    expect(install.mock.calls.map(([entry, deps, version]) => [entry.id, deps.store, version])).toEqual([
-      ["fan-base", store, "1.0.0"],
-      ["fan-a", store, "1.0.0"],
-      ["fan-b", store, "1.0.0"],
-      ["fan-c", store, "1.0.0"],
+    expect(install.mock.calls.map(([entry, , version]) => [entry.id, version])).toEqual([
+      ["fan-base", "1.0.0"],
+      ["fan-a", "1.0.0"],
+      ["fan-b", "1.0.0"],
+      ["fan-c", "1.0.0"],
     ]);
     expect(progress.mock.calls).toEqual([
       [1, 4],
@@ -163,6 +163,67 @@ describe("reinstallPacks", () => {
       ["fan-a", "installed"],
       ["fan-b", "installed"],
     ]);
+  });
+
+  test("a download that stalls is given up on, and with it the rest; one that keeps going is not (PR #1447 review)", async () => {
+    const items = reinstallPlanOf(["fan-a", "fan-b", "fan-c"].map(saved), index, new Map(), canInstall).available;
+    const tried: string[] = [];
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      signal = init.signal;
+      return new Promise(() => undefined);
+    });
+    const install = async (entry: PackIndexEntry, deps: InstallDeps): Promise<unknown> => {
+      tried.push(entry.id);
+      if (entry.id !== items[1]!.pack.id) {
+        // Slower in all than the limit, with word of itself on the way.
+        for (let i = 0; i < 4; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          deps.onProgress?.({ phase: "download", received: i, total: 4 });
+        }
+        return undefined;
+      }
+      return deps.fetch!("https://packs.example/b.zip");
+    };
+    try {
+      const outcomes = await reinstallPacks(items, {
+        store,
+        install,
+        stallMs: 150,
+        reload: async () => tried.map((id) => status(id)),
+      });
+      const [first, second, third] = items.map((item) => item.pack.id);
+      expect(tried).not.toContain(third);
+      // The one that was not tried has no outcome: it is still only missing.
+      expect([...outcomes]).toEqual([
+        [first, "installed"],
+        [second, "failed"],
+      ]);
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("one given up on stores nothing, however late its download ends", async () => {
+    const items = reinstallPlanOf([saved("fan-c")], index, new Map(), canInstall).available;
+    const put = vi.fn(async () => undefined);
+    let arrive!: () => void;
+    let late: Promise<unknown> | undefined;
+    const install = (_entry: PackIndexEntry, deps: InstallDeps): Promise<unknown> =>
+      (late = new Promise<void>((resolve) => (arrive = resolve)).then(() =>
+        deps.store.install({} as never, new Map()),
+      ));
+    const outcomes = await reinstallPacks(items, {
+      store: { install: put } as unknown as PackStorage,
+      install,
+      stallMs: 20,
+      reload: async () => [],
+    });
+    expect(outcomes.get("fan-c")).toBe("failed");
+    arrive();
+    await expect(late).rejects.toThrow();
+    expect(put).not.toHaveBeenCalled();
   });
 
   test("a load that fails vouches for nothing", async () => {

@@ -24,7 +24,7 @@ describe("readSavedPacks", () => {
     expect(await readSavedPacks(new IDBFactory())).toEqual([]);
   });
 
-  test("a mod database whose open never ends lists none in time, and is closed if it opens after all (#871)", async () => {
+  test("a mod database whose open never ends is given up on, not read as empty, and is closed if it opens after all (#871)", async () => {
     const request = {} as { onsuccess?: () => void; result: unknown };
     let closed = false;
     request.result = {
@@ -32,7 +32,7 @@ describe("readSavedPacks", () => {
       transaction: () => ({ objectStore: () => ({ getAll: () => ({}) }) }),
     };
     const factory = { open: () => request } as unknown as IDBFactory;
-    expect(await readSavedPacks(factory, 10)).toEqual([]);
+    expect(await readSavedPacks(factory, 10)).toBeNull();
     expect(closed).toBe(false);
     request.onsuccess!();
     await new Promise((resolve) => setTimeout(resolve, 0));

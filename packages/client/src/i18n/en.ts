@@ -3362,6 +3362,8 @@ export const en = {
   "sync.status.newerElsewhereText": "Another device has a newer version of the game",
   "sync.checkingText": "Checking your other devices…",
   "saveData.exported": "Exported.",
+  "saveData.noModList":
+    "Your saves are all included, but your list of mods couldn't be read, so importing won't offer to reinstall them. Try again to include the list.",
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
   "saveData.importNotKept":
