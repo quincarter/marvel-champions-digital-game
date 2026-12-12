@@ -11,16 +11,36 @@ import {
   type InstanceId,
   type PlannedDefense,
 } from "@mc/engine";
-import { endTurn, firstLegal, identityOf, P1, patchInstance, runWith, settleUntil } from "./testing/harness.js";
+import {
+  answer,
+  endTurn,
+  firstLegal,
+  identityOf,
+  P1,
+  patchInstance,
+  runWith,
+  settle,
+  settleUntil,
+  stackEncounterDeck,
+} from "./testing/harness.js";
+import { accepting } from "./wave7/cross-hero-testing.js";
 import { conjure, DEPS, intoPlay, rhino } from "./testing/qa-bench.js";
 
 const BACKFLIP = "01003";
 const UNFLAPPABLE = "09020"; // "After you defend against an attack and take no damage"
 const REDIRECTION_MASTERY = "64018"; // "After you exactly defend an attack"
+const NEVER_BACK_DOWN = "14014"; // "When you defend against an attack, you get +2 DEF"
+const THE_BEST_DEFENSE = "25020"; // "When your hero defends against an attack, use its ATK instead of its DEF"
+const COUNTER_PUNCH = "01077"; // "After your hero defends against an enemy attack"
+const MAGIC_BARRIER = "45040"; // (defense) "When an enemy attacks, prevent 3 of the damage"
+const CROWD_CONTROL = "01108"; // 2 boost icons and no "Boost" ability
+const RESOURCE = "01088"; // Energy, to pay with
 
 /** Spider-Man (DEF 3) at the defend prompt of Rhino's attack with `atkBonus`, only what `stage` gives him in hand. */
-function atDefendPrompt(atkBonus: number, stage: (state: GameState) => GameState): GameState {
-  const start = rhino();
+const atDefendPrompt = (atkBonus: number, stage: (state: GameState) => GameState): GameState =>
+  promptOf(rhino(), atkBonus, stage);
+
+function promptOf(start: GameState, atkBonus: number, stage: (state: GameState) => GameState): GameState {
   const safe = patchInstance(start, start.mainScheme.instanceId, { threat: 0 });
   const prompt = settleUntil(runWith(DEPS, safe, endTurn(P1)), "declareDefender", firstLegal, DEPS);
   return stage({
@@ -40,8 +60,9 @@ const option = (state: GameState, defender: InstanceId | null): PlannedDefense =
 const codes = (state: GameState, found: ReturnType<typeof defenseWindowsAhead>) =>
   found.map(({ instanceId }) => state.instances[instanceId]!.cardId as string);
 
-const answers = (state: GameState) =>
-  codes(state, defenseWindowsAhead(state, DEPS, P1, state.villains[0]!.instanceId, option(state, identityOf(state))));
+const answersTo = (state: GameState, defender: InstanceId | null) =>
+  codes(state, defenseWindowsAhead(state, DEPS, P1, state.villains[0]!.instanceId, option(state, defender)));
+const answers = (state: GameState) => answersTo(state, identityOf(state));
 const savers = (state: GameState) =>
   codes(state, damagePreventionAhead(state, DEPS, P1, state.villains[0]!.instanceId, option(state, null)));
 
@@ -72,6 +93,105 @@ describe("the responses a defense may open", () => {
   });
 });
 
+/** The codes of the cards the engine itself offers P1 from here until the attack is over, each declined. */
+function offeredByTheEngine(state: GameState, optionId: string): readonly string[] {
+  const seen = new Set<string>();
+  settle(
+    answer(state, [optionId], DEPS),
+    (current) => {
+      const choice = current.pendingChoice!;
+      if (choice.prompt.kind === "chooseTriggers")
+        for (const { ref } of choice.options)
+          if (ref.kind === "ability") seen.add(current.instances[ref.instanceId]!.cardId as string);
+      return firstLegal(current);
+    },
+    (current) => !current.stack.some((frame) => frame.kind === "event" && frame.event.kind === "enemyAttack"),
+    DEPS,
+  );
+  return [...seen].sort();
+}
+
+describe("the abilities that answer a hero's basic defense", () => {
+  const fund = (state: GameState) => conjure(conjure(state, RESOURCE).state, RESOURCE).state;
+
+  it("The Best Defense... is ahead as an interrupt to the basic defense", () => {
+    const held = (state: GameState) => conjure(fund(state), THE_BEST_DEFENSE).state;
+    const state = promptOf(rhino(1, "valkyrie-aggression"), 0, held);
+    expect(answers(state)).toContain(THE_BEST_DEFENSE);
+    expect(answersTo(state, null)).toEqual([]);
+  });
+
+  it("Super Speed is ahead as a response to it, and not for an ally defending, which uses no basic power", () => {
+    const state = promptOf(intoPlay(rhino(1, "qsv-protection"), "01083").state, 0, (at) => at);
+    const ally = Object.values(state.instances).find((one) => (one.cardId as string) === "01083")!.instanceId;
+    expect(answers(state)).toContain("14001a");
+    expect(offeredByTheEngine(state, identityOf(state))).toContain("14001a");
+    expect(answersTo(state, ally)).toEqual([]);
+  });
+});
+
+describe("a card that raises DEF", () => {
+  const held = (code: string) => (state: GameState) =>
+    conjure(conjure(conjure(intoPlay(state, code).state, RESOURCE).state, RESOURCE).state, NEVER_BACK_DOWN).state;
+  // Rhino's 2 ATK and Spider-Man's 3 DEF: with the bonus the attack is at least 1, 2 or 3 more than his DEF.
+  it.each([
+    [UNFLAPPABLE, 2, true],
+    [UNFLAPPABLE, 3, true],
+    [UNFLAPPABLE, 4, false],
+    [REDIRECTION_MASTERY, 3, true],
+    [REDIRECTION_MASTERY, 4, false],
+  ])("Never Back Down's +2 may make %s possible against +%i ATK: %s", (code, atkBonus, possible) => {
+    expect(answers(atDefendPrompt(atkBonus, held(code))).includes(code)).toBe(possible);
+    // Without the card in hand the attack always gets through.
+    expect(answers(atDefendPrompt(atkBonus, (state) => intoPlay(state, code).state))).not.toContain(code);
+  });
+});
+
+describe("a hero a '(defense)' ability already made the defender", () => {
+  /** Magic Barrier played as Rhino attacks, then the defend prompt with a hand of answers to a defense. */
+  const defending = (atkBonus: number): GameState => {
+    const stocked = [MAGIC_BARRIER, RESOURCE, RESOURCE, RESOURCE].reduce(
+      (at, code) => conjure(at, code).state,
+      rhino(),
+    );
+    const start = stackEncounterDeck(
+      patchInstance(stocked, stocked.mainScheme.instanceId, { threat: 0 }),
+      CROWD_CONTROL,
+    );
+    const prompt = settleUntil(runWith(DEPS, start, endTurn(P1)), "declareDefender", accepting([MAGIC_BARRIER]), DEPS);
+    const bare = {
+      ...prompt,
+      players: prompt.players.map((p) => ({ ...p, hand: [], deck: [...p.hand, ...p.deck] })),
+      stack: prompt.stack.map((frame) =>
+        frame.kind === "event" && frame.event.kind === "enemyAttack"
+          ? { ...frame, vars: { ...frame.vars, atkBonus } }
+          : frame,
+      ),
+    };
+    return [RESOURCE, RESOURCE, RESOURCE, NEVER_BACK_DOWN, COUNTER_PUNCH].reduce(
+      (at, code) => conjure(at, code).state,
+      intoPlay(bare, UNFLAPPABLE).state,
+    );
+  };
+
+  it.each([
+    ["that deals no damage", HARMLESS, [COUNTER_PUNCH, UNFLAPPABLE]],
+    ["that gets through", 5, [COUNTER_PUNCH]],
+  ])(
+    "against an attack %s, has its responses ahead whichever option is taken, and no 'when you defend' a second time, as the engine offers",
+    (_, atkBonus, responses) => {
+      const state = defending(atkBonus);
+      const hero = identityOf(state);
+      const procedure = state.stack.find((frame) => frame.kind === "enemyAttack");
+      expect(procedure).toMatchObject({ defenderInstanceId: hero, basicDefense: false });
+      for (const taken of [hero, null]) {
+        expect([...answersTo(state, taken)].sort()).toEqual(responses);
+        expect(offeredByTheEngine(state, taken ?? "decline")).toEqual(responses);
+      }
+    },
+  );
+});
+
 describe("the events that may prevent an undefended attack's damage", () => {
   const held = (state: GameState) => conjure(state, BACKFLIP).state;
 
@@ -86,6 +206,25 @@ describe("the events that may prevent an undefended attack's damage", () => {
       return patchInstance(held(state), hero, { statuses: { ...state.instances[hero]!.statuses, tough: 1 } });
     };
     expect(savers(atDefendPrompt(0, tough))).toEqual([]);
+  });
+
+  it("piercing discards the tough status card first (RRG 1.8 'Piercing', p. 32), so Backflip is offered after all", () => {
+    const tough = (state: GameState) => {
+      const hero = identityOf(state);
+      return patchInstance(held(state), hero, { statuses: { ...state.instances[hero]!.statuses, tough: 1 } });
+    };
+    const state = atDefendPrompt(0, tough);
+    const pierced = {
+      ...state,
+      stack: state.stack.map((frame) =>
+        frame.kind === "event" && frame.event.kind === "enemyAttack"
+          ? { ...frame, vars: { ...frame.vars, piercing: 1 } }
+          : frame,
+      ),
+    };
+    expect(option(pierced, null).bands.every((band) => !band.toughSpent && band.damageTaken > 0)).toBe(true);
+    expect(savers(pierced)).toEqual([BACKFLIP]);
+    expect(offeredByTheEngine(pierced, "decline")).toContain(BACKFLIP);
   });
 
   it("the prompt's state is left as it was", () => {

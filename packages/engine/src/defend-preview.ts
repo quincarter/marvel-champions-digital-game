@@ -52,6 +52,7 @@ import {
 import { attackExtraDamageAgainst, defendsWithoutExhausting, statUsedInPlaceOf } from "./rules.js";
 import { heldBoostCardsOf, villainousFriendlyCharacter } from "./resolve/villainous.js";
 import { cardsInPlay, categoriesOf, characterIgnores, controllerOf, gainedBoostAbilities } from "./select.js";
+import type { AttackKeyword } from "./spec.js";
 import type { StackFrame, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
 
@@ -356,7 +357,8 @@ function outcomeAt(
   },
   boostIcons: number,
   overkill: boolean,
-  ranged: boolean,
+  /** The attack's keywords against this option's attacked character. */
+  keywords: readonly AttackKeyword[],
 ): Outcome {
   const planned = plannedAttackDamage(state, deps, frame, {
     boostIcons,
@@ -379,13 +381,15 @@ function outcomeAt(
   // The attack's own prevention, in the order `applyDamage` (resolve/event.ts) applies it: "prevent all damage from
   // this attack" comes before tough, so the status card stays; "prevent N damage from this attack" (Magic Barrier,
   // Brazen Defense; `modifyAttack.preventDamage`) comes after it, so a tough card that took the damage leaves the
-  // budget unspent. Prevented damage is dealt but not taken (RRG 1.8 "Prevent", p. 35).
+  // budget unspent. Prevented damage is dealt but not taken (RRG 1.8 "Prevent", p. 35). Piercing discards the attacked
+  // character's tough cards before any damage is dealt (RRG 1.8 "Piercing", p. 32), so they absorb none of it.
   const vars = activationVarsOf(state, frame.eventFrameId);
   const preventsAll = (vars.preventAllDamage ?? 0) > 0;
   const preventBudget = redirected ? 0 : Math.max(0, (vars.preventDamage ?? 0) - (vars.preventDamageUsed ?? 0));
   // A chosen enemy that has left play takes nothing: the damage is replaced all the same (`resolve/enemy-activation.ts`).
   const gone = redirected && !cardsInPlay(state).includes(damagedId);
-  const hasTough = !preventsAll && (target?.statuses.tough ?? 0) > 0;
+  const pierces = !redirected && keywords.includes("piercing");
+  const hasTough = !preventsAll && !pierces && (target?.statuses.tough ?? 0) > 0;
   const damageTaken =
     gone || damageDealt <= 0 || hasTough || preventsAll ? 0 : Math.max(0, damageDealt - preventBudget);
   const toughSpent = !gone && damageDealt > 0 && hasTough;
@@ -401,7 +405,7 @@ function outcomeAt(
   // An attacker that ignores retaliate against this character takes none either (docs/phase7-wave7.md §3.30).
   const ignored = characterIgnores(state, deps, frame.enemyInstanceId, "retaliate", false, option.targetInstanceId);
   const retaliate =
-    ranged || (defeated && !redirected) || ignored
+    keywords.includes("ranged") || (defeated && !redirected) || ignored
       ? 0
       : keywordTotal(state, option.targetInstanceId, "retaliate", deps);
 
@@ -487,10 +491,8 @@ export function defendPreview(
   // while it was being initiated; the damage step deals it to nobody if that enemy has left play since.
   const eventFrame = frame.eventFrameId ? state.stack.find((f) => f.frameId === frame.eventFrameId) : undefined;
   const damageTo = (eventFrame?.kind === "event" ? eventFrame.slots.damageTo?.[0] : undefined) ?? null;
-  const rangedAgainst = (targetInstanceId: InstanceId): boolean =>
-    attackKeywordsOf(state, deps, { attackerInstanceId: frame.enemyInstanceId, vars, targetInstanceId }).includes(
-      "ranged",
-    );
+  const keywordsAgainst = (targetInstanceId: InstanceId): readonly AttackKeyword[] =>
+    attackKeywordsOf(state, deps, { attackerInstanceId: frame.enemyInstanceId, vars, targetInstanceId });
 
   return choice.options.map((option) => {
     const defenderInstanceId =
@@ -506,7 +508,7 @@ export function defendPreview(
     const defended = withTargetPlayer(state, frame, targetPlayerId);
     const planned = plannedAttackDamage(defended, deps, frame, { boostIcons: 0, defenderInstanceId, basicDefense });
 
-    const ranged = rangedAgainst(targetInstanceId);
+    const keywords = keywordsAgainst(targetInstanceId);
     // A defending hero's own boost cards, resolved in step 3 with the enemy's (`startDefenderBoost`): the one a
     // villainous hero is given, and those it holds for its basic powers. Their icons add to its DEF, so they come off
     // the enemy's icons here.
@@ -519,7 +521,7 @@ export function defendPreview(
       ownCount > 0 ? ownCardBound(state, deps, frame.enemyInstanceId, ownCount, scope, targetPlayerId) : null;
     const bands: DefendBand[] = [];
     for (let icons = boost.min - (ownBoost?.max ?? 0); icons <= boost.max - (ownBoost?.min ?? 0); icons++) {
-      const outcome = outcomeAt(defended, deps, frame, shape, icons, overkill, ranged);
+      const outcome = outcomeAt(defended, deps, frame, shape, icons, overkill, keywords);
       const last = bands[bands.length - 1];
       if (last && sameOutcome(last, outcome)) bands[bands.length - 1] = { ...last, boostTo: icons };
       else bands.push({ boostFrom: icons, boostTo: icons, ...outcome });
@@ -598,7 +600,18 @@ function friendlyDefendPreview(
     const extra = (frame.vars.extraDamage ?? 0) + attackExtraDamageAgainst(state, deps, attackerId, targetInstanceId);
     const damageDealt = Math.max(0, atk + extra - defenseReduction);
     const target = getInstance(state, targetInstanceId);
-    const hasTough = (target?.statuses.tough ?? 0) > 0;
+    // Piercing discards them before the attack deals its damage (RRG 1.8 "Piercing", p. 32).
+    const pierced =
+      damageDealt > 0 &&
+      attackKeywordsOf(state, deps, {
+        attackerInstanceId: attackerId,
+        targetInstanceId,
+        vars: frame.vars,
+        ...(frame.event.kind === "attack"
+          ? { basic: frame.event.basic === true, keywords: frame.event.keywords ?? [] }
+          : {}),
+      }).includes("piercing");
+    const hasTough = !pierced && (target?.statuses.tough ?? 0) > 0;
     const attackUsesTough = damageDealt > 0 && hasTough;
     // Her consequential damage, when she is the one damaged: a tough card the attack did not use stops it instead.
     const ownConsequential = targetInstanceId === attackerId ? consequential : 0;
