@@ -64,7 +64,7 @@ import {
 import { GameMirror, type RoomGameSalvage } from "./room-game-mirror.js";
 import { RoomModel } from "./room-model.js";
 import { seatFeedMessage } from "./seat-protocol.js";
-import { SeatMover, type SeatClaimBy } from "./seat-mover.js";
+import { type RoomFacts, SeatMover, type SeatClaimBy } from "./seat-mover.js";
 import { newClaimToken } from "./seat-key.js";
 import { seatTokensFresh, type SeatTokenStore } from "./room-seat-store.js";
 import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
@@ -300,6 +300,7 @@ export class RoomSession {
     this.#mover = new SeatMover({
       say: (message) => this.#socket?.send(message) ?? false,
       claimToken: () => this.#claimToken(),
+      room: () => this.#moveFacts(),
       publish: () => this.#publish(),
       now: deps.now ?? Date.now,
       linkBase: deps.linkBase,
@@ -320,12 +321,14 @@ export class RoomSession {
     this.#mover.claim(by, mods, this.#moveFacts());
   }
 
-  #moveFacts(): Pick<RoomState, "code" | "settings" | "mySeats"> {
+  #moveFacts(): RoomFacts {
     const { lobby, meId, code } = this.#model;
     return {
       code,
       settings: lobby?.settings ?? null,
       mySeats: (lobby?.seats ?? []).filter((s) => meId !== null && s.holder === meId).map((s) => s.id),
+      me: meId,
+      holders: new Map((lobby?.seats ?? []).map((s) => [s.id, s.holder ?? null])),
     };
   }
 
@@ -1029,7 +1032,7 @@ export class RoomSession {
    * `hello` presents it. The caller gives the table back with `hostDecline`.
    */
   forgetTableToken(slot: string): void {
-    if (delete this.#tokens[`${TABLE_KEY}${slot}`]) this.#saveTokens();
+    if (delete this.#tokens[`${TABLE_KEY}${slot}`]) void this.#saveTokens();
   }
 
   /** The offered seat will not host `slot` (`why`: a short lowercase code). The offer is closed here at once. */
@@ -1435,13 +1438,16 @@ export class RoomSession {
     }
   }
 
-  #saveTokens(): void {
+  /** Never rejects: what could not be kept is still in memory. */
+  async #saveTokens(): Promise<void> {
     const roomId = this.#model.roomId;
     if (!roomId) return;
     const store = this.#deps.seatStore;
-    if (Object.keys(this.#tokens).length === 0) void store.clear(roomId).catch(() => {});
-    else {
-      void store.save({ roomId, tokens: { ...this.#tokens }, savedAt: (this.#deps.now ?? Date.now)() }).catch(() => {});
+    try {
+      if (Object.keys(this.#tokens).length === 0) await store.clear(roomId);
+      else await store.save({ roomId, tokens: { ...this.#tokens }, savedAt: (this.#deps.now ?? Date.now)() });
+    } catch {
+      // Storage full or blocked.
     }
   }
 
@@ -1747,7 +1753,7 @@ export class RoomSession {
     ) {
       // Table host tokens the room no longer honours: this device hosts no table any more.
       for (const key of Object.keys(this.#tokens)) if (key.startsWith(TABLE_KEY)) delete this.#tokens[key];
-      this.#saveTokens();
+      void this.#saveTokens();
       const hooks = this.#hooks;
       this.#hooks = null;
       hooks?.onEnded("gone");
@@ -1766,7 +1772,7 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "table-host-token") {
       // Private to this device: kept and presented as `hello.tableTokens`, never shown. It makes this device a host.
       this.#tokens[`${TABLE_KEY}${message.table}`] = message.token;
-      this.#saveTokens();
+      void this.#saveTokens();
       return;
     }
     if (message.ch === "room" && message.kind === "host-token") {
@@ -1784,7 +1790,7 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "seat-token") {
       // Private to this device: kept and presented on the next hello, never shown.
       this.#tokens[message.seat] = message.token;
-      this.#saveTokens();
+      void this.#saveTokens();
       return;
     }
     if (message.ch === "room" && message.kind === "seat-decks") {
@@ -1810,7 +1816,7 @@ export class RoomSession {
     if (message.ch === "room" && message.kind === "seat-moved") {
       // Spent: the room made new ones for the device that has the seats now.
       for (const seat of message.seats) delete this.#tokens[seat];
-      this.#saveTokens();
+      void this.#saveTokens();
     }
     if (message.ch === "room" && message.kind === "refused" && this.role === "guest")
       this.#deps.onRefused?.(message.reason);
@@ -1961,7 +1967,7 @@ export class RoomSession {
         dropped = true;
       }
     }
-    if (dropped) this.#saveTokens();
+    if (dropped) void this.#saveTokens();
   }
 
   /**
@@ -1975,17 +1981,18 @@ export class RoomSession {
     if (came.length === 0) return;
     for (const seat of came) this.#tokens[seat] = claim;
     delete this.#tokens[CLAIM_KEY];
-    this.#saveTokens();
+    void this.#saveTokens();
     this.#mover.seatsCame(came);
   }
 
   /**
-   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Its save
-   * starts before the claim goes out and is not waited for; until it lands only a killed worker could lose it.
+   * One secret until it has opened a seat: an unanswered claim may have been stored, so the next one reuses it. Given once
+   * the save is done. Where the browser keeps nothing at all (private mode) it lives in memory, as every seat token does
+   * there: a dropped connection still finds the seat, a reload does not.
    */
-  #claimToken(): string {
+  async #claimToken(): Promise<string> {
     const token = (this.#tokens[CLAIM_KEY] ??= newClaimToken());
-    this.#saveTokens();
+    await this.#saveTokens();
     return token;
   }
 

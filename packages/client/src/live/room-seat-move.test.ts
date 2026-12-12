@@ -6,6 +6,8 @@ import type { RoomSocketDeps, WebSocketLike } from "./room-socket.js";
 import { seatKeyFor } from "./seat-key.js";
 import { SEAT_ANSWER_MS, SEAT_CLAIM_MS } from "./seat-mover.js";
 
+const CAPS = ["watch", "seats", "seat-move"];
+
 /** Moving a seat between a player's devices (#886), from the device's side: the room is this fake socket. */
 class FakeSocket implements WebSocketLike {
   static all: FakeSocket[] = [];
@@ -27,14 +29,14 @@ class FakeSocket implements WebSocketLike {
   say(message: object): void {
     this.onmessage?.({ data: JSON.stringify({ v: 1, ch: "room", ...message }) });
   }
-  welcome(caps: string[] = ["watch", "seats", "seat-move"]): void {
+  welcome(caps: string[] = CAPS, id = "me"): void {
     this.readyState = 1;
     this.onopen?.({});
     this.say({
       kind: "welcome",
-      you: { id: "me", role: "watcher", name: "Ann" },
+      you: { id, role: "watcher", name: "Ann" },
       caps,
-      participants: [{ id: "me", role: "watcher", name: "Ann", build: BUILD }],
+      participants: [{ id, role: "watcher", name: "Ann", build: BUILD }],
       tables: [],
     });
   }
@@ -168,12 +170,16 @@ describe("Continue here", () => {
     expect(t.last().claiming).toBe(true);
     socket.welcome();
     socket.lobby("phone");
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     socket.say({ kind: "seat-elsewhere", seats: REFS, device: { platform: "android", form: "phone" } });
+    await settle();
     expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
     expect(t.last()).toMatchObject({ claiming: true, elsewhere: { seats: ["s1"], device: { platform: "android" } } });
     socket.say({ kind: "seat-elsewhere", seats: REFS });
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(1);
+    await settle();
     socket.grant("s1");
     socket.lobby("me");
     expect(t.last()).toMatchObject({ claiming: false, elsewhere: null, moved: null, problem: null });
@@ -185,8 +191,10 @@ describe("Continue here", () => {
     socket.welcome();
     socket.lobby("phone");
     socket.say({ kind: "seat-elsewhere", seats: REFS });
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    await settle();
     expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
   });
 
@@ -205,6 +213,7 @@ describe("Continue here", () => {
     second.lobby("phone");
     const again = [{ seat: "s1", gen: 4 }];
     second.say({ kind: "seat-elsewhere", seats: again });
+    await settle();
     expect(second.of("seat-claim")).toMatchObject([{ seats: again }]);
   });
 
@@ -230,9 +239,11 @@ describe("Continue here", () => {
     socket.welcome();
     socket.lobby("phone", mods);
     socket.say({ kind: "seat-elsewhere", seats: REFS });
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     expect(t.last().problem).toMatchObject({ reason: "mods" });
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods });
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(1);
 
     const old = setup();
@@ -248,6 +259,7 @@ describe("Continue here", () => {
     socket.welcome();
     socket.lobby("phone");
     socket.say({ kind: "seat-elsewhere", seats: REFS });
+    await settle();
     socket.say({ kind: "refused", reason: "claimed", rid: socket.of("seat-claim")[0]!["rid"] });
     expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "claimed" } });
     expect(t.states.at(-1)!.refusal).toBeNull();
@@ -269,6 +281,7 @@ describe("a claim that does not go to plan", () => {
   it("is asked once however often it is pressed, and gives up when the room never answers", async () => {
     const { t, socket } = await claimed();
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(1);
     t.fire(SEAT_CLAIM_MS);
     expect(t.last()).toMatchObject({ claiming: false, problem: { what: "claim", reason: "no-answer" } });
@@ -279,12 +292,14 @@ describe("a claim that does not go to plan", () => {
     const socket = await t.join({ continueSeat: true });
     socket.welcome();
     socket.lobby("me");
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: [] });
   });
 
   it("is asked again when its token came and the seat had moved on by the next connection", async () => {
     const { t, socket } = await claimed();
+    await settle();
     socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
@@ -293,6 +308,7 @@ describe("a claim that does not go to plan", () => {
     second.welcome();
     second.lobby("phone");
     second.say({ kind: "seat-elsewhere", seats: [{ seat: "s1", gen: 5 }] });
+    await settle();
     expect(second.of("seat-claim")).toHaveLength(1);
     t.fire(SEAT_CLAIM_MS);
     expect(t.last().claiming).toBe(false);
@@ -300,6 +316,7 @@ describe("a claim that does not go to plan", () => {
 
   it("names the seats that came by it, so they count as the player's own", async () => {
     const { t, socket } = await claimed();
+    await settle();
     socket.grant("s1");
     socket.lobby("me");
     expect(t.last().arrived).toEqual(["s1"]);
@@ -312,6 +329,7 @@ describe("a claim that does not go to plan", () => {
 
   it("ends well when the socket drops between the token and the lobby", async () => {
     const { t, socket } = await claimed();
+    await settle();
     socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
@@ -319,6 +337,7 @@ describe("a claim that does not go to plan", () => {
     const second = FakeSocket.all.at(-1)!;
     second.welcome();
     second.lobby("me");
+    await settle();
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, arrived: ["s1"], problem: null });
     // The seat is here: a later reconnect, whose welcome empties `mySeats` for a moment, must not call it elsewhere.
@@ -337,6 +356,7 @@ describe("a claim that does not go to plan", () => {
     first.welcome();
     expect(first.sent[0]).toMatchObject({ kind: "hello", seatCode: "7K4PQ2" });
     first.lobby("phone");
+    await settle();
     const { token } = first.of("seat-claim")[0] as unknown as { token: string };
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const kept = async () => Object.entries((await t.seatStore.load("room00000002"))?.tokens ?? {});
@@ -349,6 +369,7 @@ describe("a claim that does not go to plan", () => {
     second.welcome();
     expect(second.sent[0]).toMatchObject({ kind: "hello", seatTokens: [token] });
     second.lobby("me");
+    await settle();
     expect(second.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
     expect(await kept()).toEqual([["s1", token]]);
@@ -369,6 +390,7 @@ describe("a claim that does not go to plan", () => {
       const second = FakeSocket.all.at(-1)!;
       second.welcome();
       second.lobby("me");
+      await settle();
       expect(second.of("seat-claim")).toHaveLength(0);
       expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
     }
@@ -382,20 +404,48 @@ describe("a claim that does not go to plan", () => {
     socket.welcome();
     expect(socket.sent[0]).toMatchObject({ seatTokens: [token] });
     socket.lobby("me");
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     expect(t.last()).toMatchObject({ claiming: false, problem: null, arrived: ["s1"] });
   });
 
+  it("does not go out until its secret is safely kept, and goes on where nothing can be kept", async () => {
+    const t = setup();
+    const save = t.seatStore.save.bind(t.seatStore);
+    let kept: () => void = () => undefined;
+    t.seatStore.save = (record) => new Promise((resolve) => (kept = () => resolve(save(record))));
+    const socket = await t.join({}, "ABC234-7K4PQ2", null);
+    socket.welcome();
+    socket.lobby("phone");
+    socket.lobby("phone");
+    await settle();
+    expect(socket.of("seat-claim")).toHaveLength(0);
+    kept();
+    await settle();
+    expect(socket.of("seat-claim")).toHaveLength(1);
+
+    const full = setup();
+    full.seatStore.save = () => Promise.reject(new Error("full"));
+    const other = await full.join({}, "ABC234-7K4PQ2", null);
+    other.welcome();
+    other.lobby("phone");
+    await settle();
+    expect(other.of("seat-claim")).toHaveLength(1);
+  });
+
   it("goes out again with the same secret, since the last one may have been stored", async () => {
     const { t, socket } = await claimed();
+    await settle();
     t.fire(SEAT_CLAIM_MS);
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    await settle();
     const [one, two] = socket.of("seat-claim");
     expect(two!["token"]).toBe(one!["token"]);
   });
 
   it("still names the seat when someone else's lobby change comes first on the new connection", async () => {
     const { t, socket } = await claimed();
+    await settle();
     socket.grant("s1");
     socket.drop();
     for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
@@ -442,10 +492,13 @@ describe("a claim that does not go to plan", () => {
     await settle();
     const second = FakeSocket.all.at(-1)!;
     second.welcome();
+    await settle();
     expect(second.of("seat-claim")).toHaveLength(0);
     second.say(seats("me", "tablet"));
+    await settle();
     expect(second.of("seat-claim")).toHaveLength(1);
     expect(t.last().claiming).toBe(true);
+    await settle();
     second.say({ kind: "refused", reason: "bad-code", rid: second.of("seat-claim")[0]!["rid"] });
     expect(t.last()).toMatchObject({ claiming: false, problem: { reason: "bad-code" } });
   });
@@ -466,6 +519,7 @@ describe("a claim that does not go to plan", () => {
       });
     socket.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
     both("tablet");
+    await settle();
     expect(socket.of("seat-claim")).toMatchObject([{ code: "7K4PQ2" }]);
     both("tablet");
     expect(t.last().claiming).toBe(true);
@@ -515,8 +569,10 @@ describe("a claim code", () => {
     const t = setup();
     const socket = await t.join({}, "ABC234-7K4PQ2", null);
     socket.welcome();
+    await settle();
     expect(socket.of("seat-claim")).toHaveLength(0);
     socket.lobby("phone");
+    await settle();
     expect(socket.of("seat-claim")).toMatchObject([{ code: "7K4PQ2" }]);
   });
 
@@ -557,8 +613,51 @@ describe("the device the seat left", () => {
     expect(t.states.at(-1)!.mySeats).toEqual([]);
     expect(t.last()).toMatchObject({ moved: { seats: ["s1"], device: { platform: "windows" } } });
     t.controller.onRoomCommand({ kind: "room-seat-claim", mods: [] });
+    await settle();
     expect(socket.of("seat-claim")).toMatchObject([{ seats: REFS }]);
     socket.lobby("me");
     expect(t.last()).toMatchObject({ moved: null, elsewhere: null, claiming: false });
+  });
+});
+
+describe("a device that was off the air when its seat went", () => {
+  const seated = async () => {
+    const t = setup();
+    const first = await t.join({}, "ABC234", null);
+    first.welcome();
+    first.say({ kind: "seat-token", seat: "s1", token: "o".repeat(43) });
+    first.lobby("me");
+    first.drop();
+    for (const timer of t.timers.filter((x) => x.live && x.ms < SEAT_ANSWER_MS)) timer.run();
+    await settle();
+    const second = FakeSocket.all.at(-1)!;
+    expect(second).not.toBe(first);
+    second.welcome(CAPS, "me2");
+    return { t, second };
+  };
+
+  it("learns it from the lobby", async () => {
+    const { t, second } = await seated();
+    expect(t.last().lost).toBeNull();
+    second.lobby("pc");
+    expect(t.last()).toMatchObject({ lost: ["s1"], moved: null, elsewhere: null });
+    second.lobby("me2");
+    expect(t.last().lost).toBeNull();
+  });
+
+  it("waits while the seat is still under its old id, and says nothing of one that nobody holds", async () => {
+    const one = await seated();
+    one.second.lobby("me");
+    expect(one.t.last().lost).toBeNull();
+    one.second.lobby("me2");
+    expect(one.t.last().lost).toBeNull();
+    const two = await seated();
+    two.second.lobby("me");
+    two.second.lobby("pc");
+    expect(two.t.last().lost).toEqual(["s1"]);
+    const three = await seated();
+    three.second.lobby(null);
+    three.second.lobby("pc");
+    expect(three.t.last().lost).toBeNull();
   });
 });

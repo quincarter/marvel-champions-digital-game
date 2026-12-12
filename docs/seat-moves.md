@@ -29,7 +29,8 @@ The room must learn "this is the same player" and nothing about who that is.
 
 The offer on Play online is one small synced value naming the room. A device writes it only while the room knows it by the
 identity it is synced to now. Link, sign in or switch accounts after taking the seat and nothing is offered (an offer
-already out is taken back, as long as the device is still in the room) until the room is entered again; a claim code still moves the seat.
+already out is taken back, as long as the device is still in the room) until the room is entered again; a claim code
+still moves the seat.
 
 No account id, session token or recovery code is ever sent to a room. The client sends `seatKey` to the official server
 only; a self-hosted or LAN room gets claim codes.
@@ -60,8 +61,11 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
   and a Competitive team's readiness all stay, so a Start judged just before is still good.
 - **The write comes first.** The lobby row with the new token's hash is stored before anyone is told. If the write fails,
   the seat is where it was and the same code still works.
-- **A lost answer loses nothing.** The new device makes the seat's new secret itself and keeps it before it asks. Should
-  its socket drop between the write and the answer, its next hello already opens the seat, by code and by key alike.
+- **A lost answer loses nothing.** The new device makes the seat's new secret itself, and asks only once that is saved.
+  Should its socket drop, or the page reload, between the write and the answer, its next hello already opens the seat, by
+  code and by key alike. (A browser that keeps nothing, in private mode, has it until a reload, like any seat's secret.)
+- **The old device always finds out.** Told at once when it is connected; else the first lobby on its return shows its seat
+  under someone else, and it goes over to watching and says so.
 
 ## What is refused
 
@@ -78,8 +82,9 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 | `not-saved`      | The room could not store the change. Nothing changed.                                                                        |
 
 A full room still lets in the device that is about to take a seat over: its hello carries the seat key, or the claim code
-(`hello.seatCode`), which is checked only when the room is full, counts as a guess and is not spent until the claim. Someone flooding the door
-with wrong codes can make real ones wait (`rate-limited`, or `full`) but not improve the odds below.
+(`hello.seatCode`), which is checked only when the room is full, counts as a guess and is not spent until the claim.
+Someone flooding the door with wrong codes can make real ones wait (`rate-limited`, or `full`) but not improve the odds
+below.
 
 A code has 31^6 (about 887 million) values. At the room's limit guessers get about 1,600 tries in a
 code's life, 1 chance in 550,000. A try spends the room's share only while a code is out and it is shaped like one.
@@ -91,7 +96,6 @@ nobody moves a seat in writes exactly what it did before.
 
 ## Not here
 
-- A device that was offline while its seat moved by code is not told why its seat is gone when it returns.
 - A host whose own hero plays on from another device has two finished rows for that game in a synced history: the host's and
   the seat's.
 - Finding the room from another device without sync needs the code's link. There is no list of "my rooms" on the server.

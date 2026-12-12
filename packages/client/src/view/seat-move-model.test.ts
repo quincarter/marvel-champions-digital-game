@@ -86,6 +86,13 @@ describe("which view of the game the board shows", () => {
     // Off the air when it moved: only the player's other device is known.
     const away = room({ elsewhere: { seats: ["s1"] } }, { ...playing, seats: [{ ...mine, mine: false }] });
     expect(boardMustFollowSeat(away, "seat")).toBe(true);
+    // Moved by a claim code meanwhile: only the lobby says that somebody else has it.
+    const lost = room({ lost: ["s1"] }, { ...playing, seats: [{ ...mine, mine: false }] });
+    expect(boardMustFollowSeat(lost, "seat")).toBe(true);
+    expect(seatMoveNotice(lost)).toMatchObject({ kind: "moved", claim: null });
+    expect(seatMoveNoticeKey(lost)).toMatch(/:lost:s1$/);
+    // Its own identity's other device has it: that one can be taken back.
+    expect(seatMoveNotice(room({ lost: ["s1"], elsewhere: { seats: ["s1"] } }, playing))?.claim).not.toBeNull();
   });
 
   it("leaves a seat alone that the host took over or that is only reconnecting, and a host's own board", () => {

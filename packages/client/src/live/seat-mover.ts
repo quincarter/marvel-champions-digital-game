@@ -27,7 +27,9 @@ export type SeatClaimBy = { readonly code: string } | "continue";
 export interface SeatMoverDeps {
   readonly say: (message: ClientMessage) => boolean;
   /** The secret the claimed seats will open by, kept on this device before the claim goes out (`seat-claim.token`). */
-  readonly claimToken: () => string;
+  readonly claimToken: () => Promise<string>;
+  /** The room as it is now, for what goes on after a wait. */
+  readonly room: () => RoomFacts;
   readonly publish: () => void;
   readonly now: () => number;
   readonly linkBase: string;
@@ -36,7 +38,16 @@ export interface SeatMoverDeps {
 }
 
 /** What the mover reads of the room as the session's model has it. */
-type RoomFacts = Pick<RoomState, "code" | "settings" | "mySeats">;
+export interface RoomFacts extends Pick<RoomState, "code" | "settings" | "mySeats"> {
+  /** This device's id in the room: a new one on each connection. */
+  readonly me: string | null;
+  readonly holders: ReadonlyMap<string, string | null>;
+}
+
+interface WantedClaim {
+  readonly by: SeatClaimBy;
+  readonly mods: readonly LobbyMod[];
+}
 
 export class SeatMover {
   readonly #d: SeatMoverDeps;
@@ -53,7 +64,7 @@ export class SeatMover {
   #problem: SeatMoveProblem | null = null;
   #problemSeq = 0;
   /** The claim the player asked for, until the seats are here or the room refuses it: a dropped socket asks again. */
-  #wanted: { readonly by: SeatClaimBy; readonly mods: readonly LobbyMod[] } | null = null;
+  #wanted: WantedClaim | null = null;
   /** The request number of the claim, or code request, in flight on this connection. */
   #claimRid: number | null = null;
   #codeRid: number | null = null;
@@ -61,6 +72,12 @@ export class SeatMover {
   #codeAskTimer: unknown = null;
   /** The seats the last lobby showed here. */
   #held: readonly string[] = [];
+  /** The last seats this device had and the id it held them as, until it is known what became of them. */
+  #had: { readonly seats: readonly string[]; readonly as: string | null } | null = null;
+  #lost: readonly string[] | null = null;
+  /** The wanted claim's secret, once it is safely kept; and whether it is being kept now. */
+  #token: string | null = null;
+  #keeping = false;
   /** The next lobby is the first of this connection: it says whether a token from the last one still held. */
   #fresh = false;
   #arrived: readonly string[] = [];
@@ -72,7 +89,7 @@ export class SeatMover {
     this.#d = deps;
   }
 
-  state(room: RoomFacts): SeatMoveState {
+  state(room: Pick<RoomFacts, "code" | "mySeats">): SeatMoveState {
     const held = room.mySeats.length > 0;
     const code = this.#code && this.#code.until > this.#d.now() && held ? this.#code : null;
     return {
@@ -84,6 +101,7 @@ export class SeatMover {
           ? { ...code, link: `${this.#d.linkBase}#join=${joinTextOf({ code: room.code, seatCode: code.code })}` }
           : null,
       moved: held ? null : this.#moved,
+      lost: held ? null : this.#lost,
       arrived: this.#arrived,
       claiming: this.#wanted !== null,
       problem: this.#problem,
@@ -100,6 +118,7 @@ export class SeatMover {
     // The same claim pressed twice is one claim.
     if (this.#wanted && this.#claimRid !== null && JSON.stringify(this.#wanted.by) === JSON.stringify(by)) return;
     this.#wanted = { by, mods };
+    this.#token = null;
     this.#endClaimWait();
     this.#problem = null;
     this.#claimTimer = this.#d.setTimer(() => {
@@ -145,6 +164,7 @@ export class SeatMover {
 
   #endClaim(): void {
     this.#wanted = null;
+    this.#token = null;
     this.#endClaimWait();
   }
 
@@ -210,12 +230,14 @@ export class SeatMover {
         return;
       case "seat-moved":
         this.#moved = { seats: message.seats, ...(message.device ? { device: message.device } : {}) };
+        this.#had = null;
         this.#code = null;
         this.#clearCodeTimer();
         this.#endCodeWait();
         this.#d.publish();
         return;
       case "lobby": {
+        this.#followHad(room);
         this.#arrived = this.#arrived.filter((seat) => room.mySeats.includes(seat));
         this.#fresh = false;
         // This device's own token brought the seat back, and the room tells a holder of no other: nothing to continue.
@@ -227,6 +249,7 @@ export class SeatMover {
         this.#held = room.mySeats;
         if (room.mySeats.length > 0) {
           this.#moved = null;
+          this.#lost = null;
           // The room tells a holder of no other seat, and a later reconnect empties `mySeats` for a moment.
           this.#elsewhere = null;
           this.#askCode();
@@ -237,6 +260,23 @@ export class SeatMover {
         return;
     }
     this.#advance(room);
+  }
+
+  /**
+   * What became of the seats this device had. A lobby right after a reconnect can come before the room has put it back in
+   * them: they are then still under its old id, and nothing is known yet. Nor is a seat nobody holds one that was taken.
+   */
+  #followHad(room: RoomFacts): void {
+    if (room.mySeats.length > 0) {
+      this.#had = { seats: room.mySeats, as: room.me };
+      return;
+    }
+    const had = this.#had;
+    if (!had) return;
+    const holders = had.seats.map((id) => room.holders.get(id) ?? null);
+    if (holders.includes(had.as)) return;
+    this.#had = null;
+    if (holders.some((holder) => holder !== null)) this.#lost = had.seats;
   }
 
   /** A refusal of this mover's own request: kept here, not in the lobby's refusal line. */
@@ -262,7 +302,7 @@ export class SeatMover {
 
   dispose(): void {
     this.#clearCodeTimer();
-    this.#endClaimWait();
+    this.#endClaim();
     this.#endCodeWait();
   }
 
@@ -296,6 +336,8 @@ export class SeatMover {
         return;
       }
     }
+    // Kept first: once the room has stored the claim, that secret is all that opens the seats, a reload included.
+    if (this.#token === null) return this.#keepToken(wanted);
     const rid = this.#nextRid++;
     const proof = wanted.by === "continue" ? { seats: this.#refs } : { code: wanted.by.code };
     if (
@@ -304,12 +346,23 @@ export class SeatMover {
         ch: "room",
         kind: "seat-claim",
         ...proof,
-        token: this.#d.claimToken(),
+        token: this.#token,
         rid,
       })
     )
       return;
     this.#claimRid = rid;
+  }
+
+  #keepToken(wanted: WantedClaim): void {
+    if (this.#keeping) return;
+    this.#keeping = true;
+    void this.#d.claimToken().then((token) => {
+      this.#keeping = false;
+      // (Another claim asked for meanwhile starts over: the seats this secret was for may have come.)
+      if (this.#wanted === wanted) this.#token = token;
+      this.#advance(this.#d.room());
+    });
   }
 
   #armCodeTimer(ms: number): void {

@@ -470,6 +470,11 @@ export interface SeatMoveState {
   readonly code: { readonly code: string; readonly until: number; readonly link: string } | null;
   /** This device's seats moved to another one; null again once it holds a seat. */
   readonly moved: { readonly seats: readonly string[]; readonly device?: RoomDevice } | null;
+  /**
+   * Seats this device had that somebody else holds, found out from a lobby alone: it was off the air when they went (by a
+   * claim code, or the host's word), and nobody told it. Null again once it holds a seat.
+   */
+  readonly lost: readonly string[] | null;
   /** Seats this device holds because the player moved them here: their own, not ones taken over from someone else. */
   readonly arrived: readonly string[];
   /** A claim the player asked for has not been answered yet. */
@@ -483,6 +488,7 @@ export const NO_SEAT_MOVE: SeatMoveState = {
   elsewhere: null,
   code: null,
   moved: null,
+  lost: null,
   arrived: [],
   claiming: false,
   problem: null,

@@ -1595,6 +1595,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seatMove.movedDetail": "Este dispositivo solo mira. No se ha perdido nada de la partida.",
   "seatMove.movedByCode":
     "Este dispositivo solo mira. Para volver a jugar aquí, pide un código en tu otro dispositivo.",
+  "seatMove.lost": "Tu asiento pasó a otras manos mientras este dispositivo estaba desconectado.",
+  "seatMove.lostDetail":
+    "Este dispositivo solo mira. Si no has movido tú el asiento, pide al anfitrión que te lo devuelva.",
   "seatMove.movedHost": "Este dispositivo sigue siendo el anfitrión de la partida, así que mantenlo abierto.",
   "seatMove.watch": "Solo mirar",
   "seatMove.heading": "Tu asiento",

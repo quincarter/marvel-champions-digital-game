@@ -79,6 +79,14 @@ export function seatMoveNotice(room: MoveRoom): SeatMoveNotice | null {
       claim: elsewhere ? t("seatMove.takeBack") : null,
     };
   }
+  if (seatMove.lost && !elsewhere) {
+    return {
+      kind: "moved",
+      heading: t("seatMove.lost"),
+      detail: t(room.role === "host" ? "seatMove.movedHost" : "seatMove.lostDetail"),
+      claim: null,
+    };
+  }
   if (elsewhere) {
     const device = deviceText(elsewhere.device);
     return {
@@ -101,6 +109,7 @@ export function seatMoveNoticeKey(room: MoveRoom): string | null {
   if (seatMove.problem?.what === "claim") return `${roomId}:problem:${seatMove.problem.seq}`;
   if (seatMove.moved) return `${roomId}:moved:${seatMove.moved.seats.join()}`;
   if (seatMove.elsewhere) return `${roomId}:elsewhere:${seatMove.elsewhere.seats.join()}`;
+  if (seatMove.lost) return `${roomId}:lost:${seatMove.lost.join()}`;
   return null;
 }
 
@@ -113,7 +122,7 @@ export const seatNoticeOpens = (shown: string | null, key: string | null): boole
 
 /**
  * Whether a guest's board shows the wrong view of the room's game: a watch while the device now has a hero to play (its
- * seat came here, or the host gave it one), or a seat's view after the player's other device took that seat.
+ * seat came here, or the host gave it one), or a seat's view after another device took that seat.
  */
 export function boardMustFollowSeat(
   room: Pick<RoomState, "role" | "started" | "gameOver" | "seats" | "mySeats" | "seatMove">,
@@ -124,8 +133,8 @@ export function boardMustFollowSeat(
     ? heroesOfSeats(room).length > 0
     : room.mySeats.length === 0 &&
         room.seats.length > 0 &&
-        // (`elsewhere` alone: this device was off the air when its seat moved, and never got the word itself.)
-        (room.seatMove.moved !== null || room.seatMove.elsewhere !== null);
+        // (`elsewhere` or `lost` alone: this device was off the air when its seat went, and never got the word itself.)
+        (room.seatMove.moved !== null || room.seatMove.elsewhere !== null || room.seatMove.lost !== null);
 }
 
 /** What `SCENES.seatMove` is launched with. */
