@@ -4,19 +4,18 @@ import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { McPackWebLinksStyles } from "./mc-pack-web-links.styles.js";
 import type { McPackWebLinksProps, PackWebLinksModel } from "./mc-pack-web-links.types.js";
 
-/** The most characters a link's own label keeps beside its host before it is cut (the host is never cut). */
-const LABEL_BUDGET = 40;
+/** A label longer than this is cut (a sanity cap): below it the button wraps, so nothing is cut for want of width. */
+const LABEL_MAX = 64;
 
-/** "Label (host) ↗": a long label is shortened with an ellipsis so the host always reads whole. */
+/** "Label (host) ↗": the host is never cut, and the label only past `LABEL_MAX`; the button wraps what does not fit a line. */
 export function webLinkLabel(link: { label: string; host: string }): string {
-  const room = Math.max(12, LABEL_BUDGET - link.host.length);
-  const label = link.label.length > room ? `${link.label.slice(0, room - 1).trimEnd()}…` : link.label;
+  const label = link.label.length > LABEL_MAX ? `${link.label.slice(0, LABEL_MAX - 1).trimEnd()}…` : link.label;
   return `${label} (${link.host}) ↗`;
 }
 
 /**
  * # Pack web links
- * The places a pack's creator posts it or talks about it (its `links`): a "Links" heading in its own column and a quiet button for each (a long label is cut, the host never; a button wraps rather than clip). A
+ * The places a pack's creator posts it or talks about it (its `links`): a "Links" heading in its own column and a quiet button for each (a button wraps a long label and its host onto more lines rather than clip either). A
  * press says which address; the scene opens it outside the game (`openExternal`). Renders nothing for a pack with none.
  *
  * @element mc-pack-web-links

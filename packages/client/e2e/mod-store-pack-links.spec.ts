@@ -183,12 +183,51 @@ test("Back walks back through every linked page, then returns to the grid", asyn
   }
 });
 
-test("on a phone the box's page scrolls by touch, Install stays in view, and a swipe over a linked pack opens nothing", async ({
+/** The page scroller's and the gallery's offsets, read through the shadow roots (the page is `.scroll`, the gallery `.scroller`). */
+const offsets = (page: Page): Promise<{ page: number; gallery: number }> =>
+  page.evaluate(() => {
+    const find = (root: ParentNode, selector: string): Element | null => {
+      const own = root.querySelector(selector);
+      if (own) return own;
+      for (const host of Array.from(root.querySelectorAll("*"))) {
+        const found = host.shadowRoot ? find(host.shadowRoot, selector) : null;
+        if (found) return found;
+      }
+      return null;
+    };
+    const detail = find(document, "mc-pack-detail")?.shadowRoot;
+    const gallery = detail?.querySelector("mc-pack-gallery")?.shadowRoot?.querySelector(".scroller");
+    return { page: detail?.querySelector(".scroll")?.scrollTop ?? 0, gallery: gallery?.scrollTop ?? 0 };
+  });
+
+/** A real finger: down at `at`, up by `pixels` in steps, then lifted (CDP touch events). */
+async function swipeUp(page: Page, at: { x: number; y: number }, pixels: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  let y = at.y;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y }] });
+  for (let step = 0; step < 12; step++) {
+    y -= pixels / 12;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await settle(page);
+}
+
+/** The middle of the part of `locator` that is on screen (a swipe must start where the finger can land). */
+async function visibleMiddle(page: Page, locator: ReturnType<Page["locator"]>): Promise<{ x: number; y: number }> {
+  const box = (await locator.boundingBox())!;
+  const top = Math.max(box.y, 70);
+  const bottom = Math.min(box.y + box.height, page.viewportSize()!.height - 70);
+  return { x: box.x + box.width / 2, y: (top + bottom) / 2 };
+}
+
+test("on a phone the page scrolls by a real swipe that starts on the description, on a linked pack and on the gallery, with Install in view", async ({
   page,
   baseURL,
 }, info) => {
   test.skip(info.project.name !== "phone", "the phone layout is checked on the phone run");
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const errors = trackPageErrors(page);
   const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: join(SAMPLES, HERO) });
   try {
@@ -204,7 +243,6 @@ test("on a phone the box's page scrolls by touch, Install stays in view, and a s
 
     // The buttons are never pushed off the screen by the rows above them.
     const install = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-actions mc-button`).first();
-    await expect(install).toBeVisible();
     const viewport = page.viewportSize()!;
     const inView = async (): Promise<boolean> => {
       const box = (await install.boundingBox())!;
@@ -212,20 +250,72 @@ test("on a phone the box's page scrolls by touch, Install stays in view, and a s
     };
     expect(await inView()).toBe(true);
 
-    // A real touch swipe that starts and lifts over the linked pack scrolls the page and presses nothing.
-    const at = (await link.boundingBox())!;
-    const cdp = await page.context().newCDPSession(page);
-    const x = at.x + at.width / 2;
-    let y = at.y + at.height - 4;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    for (let step = 0; step < 6; step++) {
-      y -= 3;
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle(page);
+    // A swipe that starts on the description moves the page.
+    const text = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-detail mc-pack-text`);
+    const before = await offsets(page);
+    await swipeUp(page, await visibleMiddle(page, text), 150);
+    const afterText = await offsets(page);
+    expect(afterText.page).toBeGreaterThan(before.page);
+
+    // One that starts on a linked pack moves it too (further down, or back up at the end) and opens nothing.
+    await link.scrollIntoViewIfNeeded();
+    const start = (await offsets(page)).page;
+    await swipeUp(page, await visibleMiddle(page, link), 100);
+    const afterLink = (await offsets(page)).page;
+    expect(afterLink).not.toBe(start);
     await expect(link).toBeVisible();
     expect(await inView()).toBe(true);
+
+    // Install the box (it brings the hero), open the hero's page and swipe from its gallery: it scrolls (the gallery, or the
+    // page when the page overflows), and never nothing.
+    await clickText(page, "INSTALL BOX SET", { sceneKey: "ModStore", timeoutMs: 30_000 });
+    await waitFor(
+      async () => (!(await has(page, "INSTALL BOX SET")) && (await has(page, "REMOVE")) ? true : null),
+      "the box set installs",
+      120_000,
+    );
+    await link.click();
+    const gallery = page.locator(`#mc-ui [data-scene="ModStore"] mc-pack-detail mc-pack-gallery`);
+    await expect(gallery).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    const first = await offsets(page);
+    await swipeUp(page, await visibleMiddle(page, gallery), 150);
+    const second = await offsets(page);
+    expect(second.page + second.gallery).toBeGreaterThan(first.page + first.gallery);
+    expect(errors).toEqual([]);
+  } finally {
+    staged.dispose();
+  }
+});
+
+test("on a short landscape screen PageDown and PageUp move the overflowing page (keyboard route)", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "the keyboard route is checked on the desktop run, at a phone-landscape size",
+  );
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  const staged = await stageCatalog(baseURL!, [BOX, HERO], { [BOX]: boxWithSettings(), [HERO]: join(SAMPLES, HERO) });
+  try {
+    await page.setViewportSize({ width: 860, height: 360 });
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?unlock=all&screen=mod-store&pack=${BOX}`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+    await expect(page.locator(LINK(HERO))).toBeVisible({ timeout: 30_000 });
+    // Nothing is focused yet; the page is the region that overflows, so it is the one the keys move.
+    const before = (await offsets(page)).page;
+    await page.keyboard.press("PageDown");
+    await waitFor(async () => ((await offsets(page)).page > before ? true : null), "PageDown scrolls the page", 10_000);
+    const down = (await offsets(page)).page;
+    await page.keyboard.press("PageUp");
+    await waitFor(async () => ((await offsets(page)).page < down ? true : null), "PageUp scrolls it back", 10_000);
     expect(errors).toEqual([]);
   } finally {
     staged.dispose();

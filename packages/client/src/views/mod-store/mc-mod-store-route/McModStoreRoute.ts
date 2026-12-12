@@ -11,7 +11,6 @@ import {
 } from "../../../components/mod-store/shared/mod-store-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
-import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { visitFrame } from "../../../dom/visit-frame.js";
 import { onArtChange } from "../../../language-change.js";
@@ -231,8 +230,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
   }
 
   #scrollList(pixels: number): void {
-    const scroller = this.#page()?.scrollers[0];
-    if (scroller) scrollRegionBy(scroller, { top: pixels });
+    this.#page()?.scrollList(this.#focus.focused ?? null, pixels);
   }
 
   protected override render(): TemplateResult | typeof nothing {

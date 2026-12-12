@@ -25,6 +25,14 @@ export const McPackGalleryStyles = css`
     min-height: 0;
     padding-right: 12px;
   }
+  /* A swipe that runs out of cards goes on to the page around it. */
+  .list {
+    overscroll-behavior: auto;
+  }
+  :host([flow]) .list {
+    flex: none;
+    overflow: visible;
+  }
   .head {
     height: 22px;
     display: flex;
