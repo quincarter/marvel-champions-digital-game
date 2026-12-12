@@ -17,10 +17,9 @@ export const McBriefingCardThumbStyles = [
     :host([shape="square"]) {
       aspect-ratio: 1 / 1;
     }
-    mc-picture-tile {
+    mc-card-art {
       width: 100%;
       height: 100%;
-      pointer-events: none;
     }
     .badge {
       position: absolute;

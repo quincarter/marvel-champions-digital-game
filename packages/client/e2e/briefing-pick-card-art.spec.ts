@@ -58,7 +58,11 @@ const stopKeys = async (page: Page): Promise<string[]> =>
 const stopRect = async (page: Page, key: string) =>
   (await routeStops(page, "CampaignBriefing"))?.stops.find((stop) => stop.key === key)?.rect ?? null;
 
-/** How many card scans the Briefing shows: loaded card-art images in the page (the Lit panel, shadow roots included). */
+/**
+ * How many card scans the Briefing shows: loaded card-art images in the page (the Lit panel, shadow roots included) whose frame
+ * takes up room on it. The frame clips its image, so a scan loaded into a frame with no height is a blank space to the player
+ * while the image itself still measures full size: the frame is what is measured. The smallest one here is a pool row's, 44 x 62.
+ */
 const cardScansDrawn = (page: Page): Promise<number> =>
   page.evaluate(() => {
     let count = 0;
@@ -68,6 +72,8 @@ const cardScansDrawn = (page: Page): Promise<number> =>
           element instanceof HTMLImageElement &&
           element.complete &&
           element.naturalWidth > 0 &&
+          (element.parentElement?.clientWidth ?? 0) >= 40 &&
+          (element.parentElement?.clientHeight ?? 0) >= 40 &&
           /\/card-art\/bundles\/cards\//.test(element.src)
         )
           count += 1;
@@ -78,6 +84,19 @@ const cardScansDrawn = (page: Page): Promise<number> =>
     if (layer) visit(layer);
     return count;
   });
+
+/** Answers the Briefing's role picks with the first role until role-building shows its card list. */
+async function reachRoleBuilding(page: Page): Promise<void> {
+  await expect(async () => {
+    const keys = await stopKeys(page);
+    if (!keys.some((key) => key.startsWith("rb-take:"))) {
+      const answer = keys.find((key) => key === "role-confirm") ?? keys.find((key) => key.startsWith("role:"));
+      if (answer) await clickStop(page, answer, "CampaignBriefing");
+      await settle(page);
+    }
+    expect((await stopKeys(page)).some((key) => key.startsWith("rb-take:"))).toBe(true);
+  }).toPass({ timeout: 60_000 });
+}
 
 async function inspectAndClose(page: Page, key: string, cardName: string): Promise<void> {
   await scrollStopIntoView(page, key, "CampaignBriefing");
@@ -166,3 +185,25 @@ test("Age of Apocalypse: a pick whose option is a card shows the card, which ope
   await expect.poll(async () => (await findText(page, "SEAT 2", "CampaignBriefing")).length).toBeGreaterThan(0);
   expect(await firstOf("call-inspect:"), "seat 2 is asked with the card shown").not.toBe("");
 });
+
+for (const [where, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["a phone", { width: 390, height: 844 }],
+] as const) {
+  test(`Mutant Genesis role-building on ${where}: every card in the list and the confirm step shows its picture`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize(viewport);
+    await openBriefing(page, "seedFreshRun", "mut_gen");
+    await reachRoleBuilding(page);
+    // The recommended cards and the first rows of the grid, once their scans have arrived.
+    await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
+
+    // Take swaps the list for the confirm step: the one chosen card, large.
+    const take = (await stopKeys(page)).find((key) => key.startsWith("rb-take:"))!;
+    await clickStop(page, take, "CampaignBriefing");
+    await expect.poll(() => stopKeys(page)).toContain("rb-confirm");
+    await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBe(1);
+  });
+}
