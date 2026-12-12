@@ -55,6 +55,8 @@ import {
   roomConnectionKey,
   roomConnectionOf,
   seatGame,
+  seatMoveKey,
+  seatMoveLabelOf,
   showHandKey,
   showHandLabelOf,
 } from "./pause/pause-room.js";
@@ -74,6 +76,8 @@ const COVERING_SCENES = [
   SCENES.unlocks,
   SCENES.saveData,
   SCENES.inspect,
+  // Move to another device (#886): the claim code sheet over Pause.
+  SCENES.seatMove,
 ];
 
 export class PauseOverlay extends Phaser.Scene {
@@ -123,10 +127,10 @@ export class PauseOverlay extends Phaser.Scene {
     });
     const hostKey = (): string => this.#actions.roomHost?.pauseRoomKey(roomState(), this.#actions, Date.now()) ?? "";
     this.#loadRoomHost();
-    let handKey = showHandKey() + roomConnectionKey() + hostKey();
+    let handKey = showHandKey() + roomConnectionKey() + hostKey() + seatMoveKey();
     const roomOff = onRoomState(() => {
       this.#loadRoomHost();
-      const key = showHandKey() + roomConnectionKey() + hostKey();
+      const key = showHandKey() + roomConnectionKey() + hostKey() + seatMoveKey();
       if (key === handKey) return;
       handKey = key;
       if (this.sys.isActive()) this.#draw();
@@ -295,6 +299,7 @@ export class PauseOverlay extends Phaser.Scene {
       guidedRunActive: actions.guidedRunActive(),
       watchLinkLabel: pauseWatchLinkOf(liveStatus()) !== null ? watchLinkLabelOf(actions.linkCopied, false) : null,
       showHandLabel: showHandLabelOf(true),
+      seatMoveLabel: seatMoveLabelOf(),
       roomHost,
       roomOpen: actions.roomOpen,
       quickRows: quickRowsOf(actions.quick),

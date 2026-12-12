@@ -84,6 +84,39 @@ export function withOrder(
   return { ...hosting, [slot]: next };
 }
 
+/**
+ * The map after the host's own seat moved to another of the player's devices (#886): the host holds none now, so the seat
+ * is an ordinary one its new device may host from. In a Competitive room `hostSeat` also says whose teammates are asked
+ * first, so the order takes that over: the host's explicit order, the moved seat, then its team. `fromHost`: the device it
+ * moved from runs the slot, which the row says itself only once the host set an order or left.
+ */
+export function withHostSeatMoved(
+  hosting: Hosting | undefined,
+  slot: string,
+  seat: string,
+  seats: readonly SeatFacts[],
+  fromHost = false,
+): Hosting | undefined {
+  const row = hosting?.[slot];
+  if (row?.hostSeat !== seat && !fromHost) return hosting;
+  const team = seats.find((s) => s.id === seat)?.team;
+  if (!row && team === undefined) return hosting;
+  const { hostSeat: kept, ...rest } = row ?? { gen: 0 };
+  if (team === undefined) return kept === seat ? { ...hosting, [slot]: rest } : hosting;
+  const mates = seats.filter((s) => s.team === team && s.id !== seat).map((s) => s.id);
+  const order = [...new Set([...(row?.order ?? []), seat, ...mates])];
+  return { ...hosting, [slot]: { ...rest, order } };
+}
+
+/** The map after a seat moved to the slot's own host: its own seat is never one of its successors. */
+export function withSeatAtHost(hosting: Hosting | undefined, slot: string, seat: string): Hosting | undefined {
+  const row = hosting?.[slot];
+  if (!row?.order?.includes(seat)) return hosting;
+  const { order, ...rest } = row;
+  const left = order.filter((id) => id !== seat);
+  return { ...hosting, [slot]: left.length > 0 ? { ...rest, order: left } : rest };
+}
+
 /** What `host-state` says about a slot, derived from its row. No row: the host is present at generation 0. */
 export function hostStateView(
   slot: string,

@@ -82,6 +82,7 @@ worker.addEventListener("message", (event) => {
               build,
               ...(device ? { device } : {}),
               onlineName: onlineName ?? "",
+              ...(message.seatMasterComing ? { seatMasterComing: true } : {}),
               seatStore: new IdbSeatTokenStore(),
               epicStore: new IdbEpicLogStore(),
               // Git Gud (wave 7 Q48): this device's own last finished game, read from its saves in this worker.

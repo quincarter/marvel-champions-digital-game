@@ -10,6 +10,7 @@ import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
 import { roomState } from "../../platform/room.js";
 import type { CoHostsSent } from "../../view/host-handover-model.js";
+import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
 import { appSession } from "../../session.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
@@ -27,7 +28,15 @@ import type { OverlayMotion } from "../../ui/transitions.js";
 import type { BoardScene } from "../board.js";
 import { openSearchEntry } from "./pause-open-entry.js";
 import { type QuickEntry, type QuickHost } from "./pause-quick-rows.js";
-import { flipShowHand, manualAdjustOn, roomChatShown, seatGame, showHandLabelOf } from "./pause-room.js";
+import {
+  flipShowHand,
+  manualAdjustOn,
+  roomChatShown,
+  seatGame,
+  seatMoveLabelOf,
+  seatMoveSheetOf,
+  showHandLabelOf,
+} from "./pause-room.js";
 import { activateGuideRow, applySetting, toggleTableRow, type SettingsActionHost } from "./pause-settings-actions.js";
 import { settingRowsOf } from "./pause-search-host.js";
 
@@ -116,6 +125,8 @@ export class PauseActions {
     copyWatchLink: () => this.#copyWatchLink(),
     showHandLabel: () => showHandLabelOf(false),
     flipShowHand: () => flipShowHand(),
+    seatMoveLabel: () => seatMoveLabelOf(),
+    openSeatMove: () => this.#openSeatMove(),
   };
 
   readonly #settingsHost: SettingsActionHost;
@@ -193,6 +204,8 @@ export class PauseActions {
         return this.#copyWatchLink();
       case "show-hand":
         return flipShowHand();
+      case "seat-move":
+        return this.#openSeatMove();
       case "guide-stop-tutorial":
         this.#boardScene()?.stopGuide();
         return this.#api.draw();
@@ -289,6 +302,12 @@ export class PauseActions {
     if (!manualAdjustOn() || this.#scenes.isActive(SCENES.manualAdjust)) return;
     if (seatGame()) return this.#openLauncher(SCENES.roomAsk);
     this.#scenes.launch(SCENES.manualAdjust, { from: SCENES.pause } satisfies ManualAdjustData);
+  }
+
+  /** "Move to another device" or "Continue here": the sheet over this one; it closes itself once the seat moves (#886). */
+  #openSeatMove(): void {
+    const sheet = seatMoveSheetOf();
+    if (sheet !== null) this.#launchOver(SCENES.seatMove, { sheet } satisfies SeatMoveSheetData);
   }
 
   #openChat(): void {

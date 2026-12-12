@@ -385,7 +385,7 @@ describe("joining a room", () => {
     expect(await t.seatStore.load("room00000002")).toBeNull();
   });
 
-  it("keeps a token while its seat is held by a participant who is not connected, drops it when the holder is here", async () => {
+  it("keeps a token while its seat is held by someone else, drops it when the seat is free or gone", async () => {
     const run = async (seats: object[]) => {
       const seatStore = new MemorySeatTokenStore();
       await seatStore.save({ roomId: "room00000002", tokens: { s1: "T".repeat(32) }, savedAt: Date.now() });
@@ -400,8 +400,9 @@ describe("joining a room", () => {
     };
     // The room could not save my rejoin: the seat still shows its old, disconnected holder, and my token may rule it.
     expect(await run([{ id: "s1", label: "A", holder: "ghost" }])).toEqual({ s1: "T".repeat(32) });
-    // A connected other holder, a free seat or a missing seat: the token is stale.
-    expect(await run([{ id: "s1", label: "A", holder: "host1" }])).toBeNull();
+    // A connected other holder may be another tab of this browser, which opened the seat with this same token (#886).
+    expect(await run([{ id: "s1", label: "A", holder: "host1" }])).toEqual({ s1: "T".repeat(32) });
+    // A free seat or a missing seat: the token is stale.
     expect(await run([{ id: "s1", label: "A" }])).toBeNull();
     expect(await run([{ id: "s9", label: "B" }])).toBeNull();
   });
