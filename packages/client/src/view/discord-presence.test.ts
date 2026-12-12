@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { shareableWatchLink } from "../live/live-publisher.js";
 import {
   PRESENCE_DOWNLOAD_URL,
   PRESENCE_SITE_URL,
@@ -165,6 +166,13 @@ describe("a live room (#876)", () => {
     expect(presenceOf({ screen: "game", startedAt: 1, game: GAME, live: { ...live, watchers: 2 } })?.state).toBe(
       "Round 3 · Hero form · Expert · 2 watching",
     );
+  });
+
+  test("a game on a self-hosted server keeps its address off the profile, and still says who watches", () => {
+    const watchUrl = shareableWatchLink(live.watchUrl, "https://rooms.example.com", "https://sync.example");
+    const activity = presenceOf({ screen: "game", startedAt: 1, game: GAME, live: { watchUrl, watchers: 2 } });
+    expect(JSON.stringify(activity)).not.toContain("rooms.example.com");
+    expect(activity?.state).toContain("2 watching");
   });
 
   test("the menus never carry the button, with or without a room", () => {

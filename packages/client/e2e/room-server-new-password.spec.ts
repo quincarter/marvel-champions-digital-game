@@ -1,8 +1,16 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickText, pressAt, waitFor } from "./helpers.js";
-import { hosted } from "./room-server-helpers.js";
-import { clickStop, installWave6Helpers, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
-import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
+import {
+  dialog,
+  hosted,
+  player,
+  reachWatchedBoard,
+  typePassword,
+  useServer,
+  watchableGame,
+  watchLink,
+} from "./room-server-helpers.js";
+import { clickStop, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 
 /**
  * A self-hosted server gets a new password in the middle of a game (#1457). The server is the real one
@@ -14,44 +22,6 @@ import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
 
 const FIRST = "friday night";
 const SECOND = "saturday night";
-
-async function player(browser: Browser, baseURL: string, name: string): Promise<Page> {
-  const context = await browser.newContext({
-    baseURL,
-    locale: "en-US",
-    reducedMotion: "reduce",
-    viewport: { width: 1280, height: 800 },
-  });
-  const page = await context.newPage();
-  await installWave6Helpers(page);
-  await quietGuide(page);
-  await page.addInitScript((onlineName) => {
-    const stored = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
-    const settings = { version: 1, villainAutoAdvance: "on", flipEncounterCards: false, holdEncounterCards: false };
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, ...stored, onlineName }));
-  }, name);
-  return page;
-}
-
-const dialog = (page: Page) => page.locator("mc-room-server-dialog");
-
-async function typePassword(page: Page, password: string): Promise<void> {
-  const field = dialog(page).locator('[data-stop="password"] input');
-  await expect(field).toBeVisible({ timeout: 30_000 });
-  await field.fill(password);
-  await field.press("Enter");
-  await expect(dialog(page)).toHaveCount(0);
-}
-
-async function useServer(page: Page, address: string): Promise<void> {
-  await page.goto("/?screen=online");
-  await waitForScene(page, "Online", 30_000);
-  await page.locator('[data-scene="Online"] [data-stop="server"]').click();
-  await dialog(page).locator('[data-stop="custom"]').click();
-  await dialog(page).locator('[data-stop="field"] input').fill(address);
-  await dialog(page).locator('[data-stop="check"]').click();
-  await typePassword(page, FIRST);
-}
 
 const waitForLine = (page: Page, line: RegExp, label: string): Promise<true> =>
   waitFor(
@@ -84,8 +54,8 @@ test("a new password in the middle of a game is asked for, and both players come
   const host = await player(browser, baseURL!, "Mara");
   const guest = await player(browser, baseURL!, "Ava");
   try {
-    await useServer(host, server.address);
-    await useServer(guest, server.address);
+    await useServer(host, server.address, FIRST);
+    await useServer(guest, server.address, FIRST);
     await host.goto("/?screen=room-play-host&name=Mara&setup=1");
     const code = await waitFor(
       async () => (await host.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
@@ -160,7 +130,7 @@ test("a host who reloads in the lobby and gives up for now is the host again aft
     );
   };
   try {
-    await useServer(host, server.address);
+    await useServer(host, server.address, FIRST);
     await clickStop(host, "host", "Online");
     const asHost = await controls();
     const code = await waitFor(() => roomParam(host), "the room in the address", 15_000);
@@ -226,27 +196,11 @@ test("someone watching is asked too, and after Cancel finds it on the playback b
       60_000,
     );
   try {
-    await useServer(host, server.address);
-    await useServer(watcher, server.address);
-    const room = host.waitForEvent("websocket", {
-      predicate: (socket) => /\/room\/[^/]+\/ws$/.test(socket.url()),
-      timeout: 60_000,
-    });
-    await host.goto("/?screen=board&scenario=rhino&deck=drs-protection&seed=3&watch=1");
-    await waitForScene(host, "Board", 60_000);
-    await declineMulligans(host);
-    const id = /\/room\/([^/]+)\/ws$/.exec((await room).url())![1]!;
-    await watcher.goto(`/?unlock=all#watch=${id}`);
-    await waitFor(
-      async () => {
-        const scenes = await activeScenes(watcher);
-        if (scenes.includes("Board") && scenes.includes("ReplayTransportOverlay")) return true;
-        if (scenes.includes("ReplayVersus")) await watcher.keyboard.press("Space");
-        return null;
-      },
-      "the watched board",
-      60_000,
-    );
+    await useServer(host, server.address, FIRST);
+    await useServer(watcher, server.address, FIRST);
+    await watchableGame(host);
+    await watcher.goto(await watchLink(host));
+    await reachWatchedBoard(watcher);
     await shows("LIVE");
 
     await server.restart(SECOND);

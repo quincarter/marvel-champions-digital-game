@@ -128,8 +128,13 @@ A `rewind` that cuts an ended table reopens it. `TableInfo` carries `hasHeader` 
    backend takes appended commands and rewinds, and the transport follows the newest position unless the viewer has
    stepped back ("Live" button jumps back). Ended games become ordinary replays. Hand cards stay hidden the way a
    replay shows them.
+   A game on a self-hosted server names it (#1456): `#watch=<roomId>&server=<address>`, and
+   `marvelchampions://watch/<roomId>?server=<address>`. A link without a server is the official server's, whichever
+   server the viewer's own rooms use. For a server the viewer does not use yet, the loading screen asks first; a server
+   that wants its password asks for it there too, and the game then opens by itself. Cancel goes to Title.
 5. **Discord:** while the room is open the presence card gets a second button, "Watch live", and the state line ends in
-   "· N watching" when N > 0. (Discord hides your own buttons from you; checking it needs a second account.)
+   "· N watching" when N > 0. A game on a self-hosted server gets no button: its address is for the people its owner
+   gives it to, not for everyone who sees the profile. (Discord hides your own buttons from you; checking it needs a second account.)
 
 ## 6. Not in this first step
 

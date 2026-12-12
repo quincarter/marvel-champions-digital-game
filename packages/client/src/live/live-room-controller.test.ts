@@ -140,6 +140,16 @@ describe("live room controller", () => {
     expect(statuses.at(-1)?.watchUrl).toContain("#watch=room");
   });
 
+  it("names the server of a game on a self-hosted one in its watch link (#1456)", async () => {
+    const { controller, statuses } = setup();
+    controller.setSyncUrl("http://192.168.1.5:8787");
+    controller.onGameMessage(gameMessage("g1"));
+    controller.onGameMessage(command("g1", 1));
+    await settle();
+    FakeSocket.all[0]!.welcome("host");
+    expect(statuses.at(-1)?.watchUrl).toMatch(/#watch=room\d+&server=http%3A%2F%2F192\.168\.1\.5%3A8787$/);
+  });
+
   it("a start refused for this game ends the stream and reports its gid; another game's or an untagged one does not", async () => {
     const onStartRefused = vi.fn();
     const { controller } = setup([], undefined, undefined, onStartRefused);

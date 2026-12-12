@@ -26,7 +26,7 @@ export type PasswordFor = PasswordOver | "stream";
 export function roomPasswordDialog(over: PasswordOver, wait = passwordWait()): RoomServerData | null {
   if (!wait) return null;
   return {
-    join: { address: wait.server, locked: wait.who === "stream" ? "stream" : over },
+    ask: { kind: "locked", address: wait.server, waiting: wait.who === "stream" ? "stream" : over },
     onDone: () => undefined,
     onCancel: () => declinePassword(wait.server),
   };

@@ -1,0 +1,3 @@
+kind: Added
+body: A watch link to a game on a self-hosted room server names that server. Opening it asks whether to use the server, and for its password if it has one, right there, and then shows the game (#1456).
+time: 2026-12-12T18:19:25.5481936-05:00

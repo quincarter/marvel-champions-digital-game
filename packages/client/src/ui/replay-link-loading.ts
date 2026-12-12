@@ -47,6 +47,8 @@ export class SharedReplayLoading {
   #ready = false;
   /** When `ready` showed the buttons (wall clock). */
   #readyAt: number | null = null;
+  #onReady: () => void = () => undefined;
+  readonly #whenReady = new Promise<void>((resolve) => (this.#onReady = resolve));
   /** Boot has shut down: nothing more to draw. (`sys.isActive()` is still false while `create` runs.) */
   #gone = false;
   /** One of the title screen's pictures, drawn faded behind the panel once it has loaded. */
@@ -68,7 +70,7 @@ export class SharedReplayLoading {
     this.#joinContinue = joinContinue;
     this.#toMenu = toMenu;
     this.#openInApp = openInApp;
-    this.#route = new FocusRoute(scene, { onCancel: () => this.#leave(), primary: () => ACTION_ID });
+    this.#route = new FocusRoute(scene, { onCancel: () => this.leave(), primary: () => ACTION_ID });
     const { width, height } = scene.scale.gameSize;
     this.#art = pickTitleArtFor(TITLE_ART, titleArtSizeOf, { width, height }, drawnDensity());
     // Through the shared loader, as Title does: Title may load the same picture next.
@@ -92,16 +94,19 @@ export class SharedReplayLoading {
     this.#ready = true;
     this.#readyAt = Date.now();
     this.draw();
+    this.#onReady();
   }
 
   /**
-   * Settles once "Open in the desktop app" has been up long enough to be pressed (`APP_OFFER_MS` after `ready`), at
-   * once when there is no such button: a replay that loads fast would otherwise move on before it was seen.
+   * Settles once the screen is `ready` and "Open in the desktop app" has been up long enough to be pressed
+   * (`APP_OFFER_MS`), at once then when there is no such button: a replay that loads fast, or a question over this
+   * screen, would otherwise come before it was seen.
    */
-  appOfferShown(): Promise<void> {
-    if (!this.#openInApp || this.#readyAt === null) return Promise.resolve();
-    const left = this.#readyAt + APP_OFFER_MS - Date.now();
-    return left > 0 ? new Promise((resolve) => setTimeout(resolve, left)) : Promise.resolve();
+  async appOfferShown(): Promise<void> {
+    await this.#whenReady;
+    if (!this.#openInApp) return;
+    const left = (this.#readyAt ?? 0) + APP_OFFER_MS - Date.now();
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
   }
 
   /** The file is in and the installed mod packs are still loading: the line says so (#858). */
@@ -124,7 +129,8 @@ export class SharedReplayLoading {
     this.draw();
   }
 
-  #leave(): void {
+  /** Off this screen, as its Cancel does. */
+  leave(): void {
     if (this.#left || this.#locked || !this.#ready) return;
     this.#left = true;
     // A join link's Escape / B and its second button both go on in the browser, never back to the menu.
@@ -256,7 +262,7 @@ export class SharedReplayLoading {
     const rect = appRect
       ? { ...layout.button, y: appRect.y + hit.primary + APP_BUTTON_GAP, height: hit.primary }
       : layout.button;
-    const activate = (): void => this.#leave();
+    const activate = (): void => this.leave();
     const stops = new Map<string, FocusStop>();
     if (appRect && this.#openInApp) {
       const openInApp = this.#openInApp;
