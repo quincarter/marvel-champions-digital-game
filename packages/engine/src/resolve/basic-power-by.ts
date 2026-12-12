@@ -35,6 +35,7 @@ import {
   basicAttack,
   basicThwart,
   dividedBasicPowerValue,
+  evenSplitOf,
   handDiscardCandidates,
   handCardOfOptionId,
   paymentOptions,
@@ -45,17 +46,20 @@ import {
   basicPowerCostNeeds,
   basicPowerUses,
   type BasicPowerKind,
+  type BasicPowerStat,
+  basicPowerStatOf,
   type BasicPowerUse,
 } from "../basic-power-uses.js";
 import type { ChoiceOption } from "../choices.js";
 import { type Ctx, createCtx, emit, requestChoice, setFrame } from "../ctx.js";
 import type { BasicPowerShare } from "../commands.js";
+import type { EngineDeps } from "../abilities.js";
 import { addLastingEffect, endLastingEffect, lastingEffectIdOf } from "../effects.js";
 import type { InstanceId } from "../ids.js";
 import { hasKeyword } from "../keywords.js";
 import type { LastingScope } from "../lasting.js";
 import { requirementTotal } from "../resources.js";
-import { canDivideBasicPower } from "../rules.js";
+import { canDivideBasicPower, evenlyDividesBasicPower } from "../rules.js";
 import { type EffectContext, resolvePlayers } from "../select.js";
 import type { EffectSpec } from "../spec.js";
 import type { GameState } from "../state.js";
@@ -95,17 +99,84 @@ export function skipsConsequentialDamage(state: GameState, characterId: Instance
   return false;
 }
 
+type BasicPowerByEffect = Extract<EffectSpec, { kind: "basicPowerBy" }>;
+
+/** The frame's own vars or bindings, without the ones this effect keeps its place with (`_power.*`). */
+const ownEntries = <T>(entries: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(Object.entries(entries).filter(([key]) => !key.startsWith("_power.")));
+
+/** The stats the effect's bonus raises ("+1 THW and +1 ATK for this use"). */
+const bonusStats = (effect: BasicPowerByEffect): readonly ("thw" | "atk")[] =>
+  (["thw", "atk"] as const).filter((stat) => (effect.bonus?.[stat] ?? 0) !== 0);
+
+/** The effect's bonus, waiting on the power it is for: added to `to` (the game, or a scratch copy of it). */
+function addUseBonuses(
+  to: Ctx,
+  frame: Frame<"effects">,
+  effect: BasicPowerByEffect,
+  character: InstanceId,
+  power: BasicPowerKind,
+): void {
+  const scope: LastingScope = {
+    selfInstanceId: frame.selfInstanceId,
+    controllerId: frame.controllerId,
+    vars: ownEntries(frame.vars),
+    bindings: ownEntries(frame.bindings),
+  };
+  for (const stat of bonusStats(effect)) {
+    addLastingEffect(
+      to,
+      {
+        kind: "statModifier",
+        stat,
+        amount: { kind: "const", value: effect.bonus?.[stat] ?? 0 },
+        scope,
+        targets: [character],
+        affects: null,
+      },
+      { kind: "nextBasicPower", characterIds: [character], powers: [power] },
+    );
+  }
+}
+
+/**
+ * What each option of an open `chooseBasicPowerTarget` choice comes to, by option id: the stat the power would use
+ * against that target, with this effect's own bonus counted, and the consequential damage it would cost. A scheme
+ * thwarted with THW or with ATK has two options on one card (`RuleSpec thwartWithAtk`), so a client needs this to say
+ * which is which. Empty for any other choice.
+ */
+export function basicPowerTargetStats(state: GameState, deps: EngineDeps): ReadonlyMap<string, BasicPowerStat> {
+  const stats = new Map<string, BasicPowerStat>();
+  const choice = state.pendingChoice;
+  if (choice?.prompt.kind !== "chooseBasicPowerTarget") return stats;
+  const frame = state.stack.find((candidate) => candidate.frameId === choice.frameId);
+  const effect = frame?.kind === "effects" ? frame.effects[frame.cursor] : undefined;
+  if (frame?.kind !== "effects" || effect?.kind !== "basicPowerBy") return stats;
+  const { characterInstanceId, power } = choice.prompt;
+  const scratch = createCtx(state, deps);
+  addUseBonuses(scratch, frame, effect, characterInstanceId, power);
+  for (const option of choice.options) {
+    if (option.ref.kind !== "card") continue;
+    const targetInstanceId = option.ref.instanceId;
+    const useAtk = option.optionId.endsWith(ATK_SUFFIX);
+    const use: BasicPowerUse = { characterInstanceId, power, targetInstanceId, useAtk };
+    const stat = basicPowerStatOf(scratch.state, deps, choice.playerId, use);
+    stats.set(option.optionId, effect.terms?.noConsequentialDamage === true ? { ...stat, consequential: 0 } : stat);
+  }
+  return stats;
+}
+
 export function executeBasicPowerBy(
   ctx: Ctx,
   frame: Frame<"effects">,
-  effect: Extract<EffectSpec, { kind: "basicPowerBy" }>,
+  effect: BasicPowerByEffect,
   context: EffectContext,
 ): void {
   const [playerId] = resolvePlayers(ctx.state, effect.player, context);
   const source = frame.selfInstanceId;
   const step = frame.vars[STEP] ?? 0;
-  const vars = Object.fromEntries(Object.entries(frame.vars).filter(([key]) => !key.startsWith("_power.")));
-  const bindings = Object.fromEntries(Object.entries(frame.bindings).filter(([key]) => !key.startsWith("_power.")));
+  const vars = ownEntries(frame.vars);
+  const bindings = ownEntries(frame.bindings);
   const done = (): void => setFrame(ctx, { ...frame, answer: null, vars, bindings, cursor: frame.cursor + 1 });
   const notMade = (reason: "noLegalUse" | "costNotPaid" | "refused", message?: string): void => {
     emit(ctx, {
@@ -175,7 +246,12 @@ export function executeBasicPowerBy(
   // The targets a division may name: each one this character could make the power against alone. Not a scheme
   // thwarted with ATK by the player's choice, which the command does not divide.
   const divisible = candidates.filter((use) => !use.useAtk);
-  const mayDivide = canDivideBasicPower(ctx.state, ctx.deps, character, power) && divisible.length > 1;
+  // A mandatory even split (Bombshell, `ironheart` 29033) is no choice: one enemy is picked, which gets the first point
+  // of a remainder, and the attack divides itself among every enemy as the player's own command does (`withEvenSplit`).
+  const mayDivide =
+    canDivideBasicPower(ctx.state, ctx.deps, character, power) &&
+    !evenlyDividesBasicPower(ctx.state, ctx.deps, character, power) &&
+    divisible.length > 1;
 
   if (step === 1) {
     const picks = (frame.answer ?? []).map((optionId) => candidates.find((use) => targetOptionId(use) === optionId));
@@ -230,30 +306,11 @@ export function executeBasicPowerBy(
     mayDivide && targets.every((id) => divisible.some((candidate) => candidate.targetInstanceId === id));
   if (!use || (divided && !stillDivisible)) return notMade("noLegalUse");
 
-  const scope: LastingScope = {
-    selfInstanceId: source,
-    controllerId: frame.controllerId,
-    vars,
-    bindings,
-  };
-  const bonuses = (["thw", "atk"] as const).filter((stat) => (effect.bonus?.[stat] ?? 0) !== 0);
-  const reach = { targets: [character] as readonly InstanceId[], affects: null };
-  /** "+1 THW and +1 ATK for this use", waiting on the power: added to `to` (the game, or a scratch copy of it). */
-  const addBonuses = (to: Ctx): void => {
-    for (const stat of bonuses) {
-      addLastingEffect(
-        to,
-        { kind: "statModifier", stat, amount: { kind: "const", value: effect.bonus?.[stat] ?? 0 }, scope, ...reach },
-        { kind: "nextBasicPower", characterIds: [character], powers: [power] },
-      );
-    }
-  };
-
   // Step 4: divide the power among the targets chosen. What there is to divide is the stat this use will have, read
   // on a scratch copy of the game with this effect's own bonus waiting on it, as it will be when the power is declared.
   if (step === 4) {
     const scratch = createCtx(ctx.state, ctx.deps);
-    addBonuses(scratch);
+    addUseBonuses(scratch, frame, effect, character, power);
     // RRG 1.8 "Assault" (p. 8): any scheme of the division with assault makes the whole thwart use ATK.
     const stat =
       power === "attack" || targets.some((id) => hasKeyword(ctx.state, id, "assault", ctx.deps)) ? "atk" : "thw";
@@ -362,9 +419,11 @@ export function executeBasicPowerBy(
   setFrame(ctx, {
     ...frame,
     answer: null,
-    vars: { ...frame.vars, [STEP]: 3, [FIRST_LASTING]: firstLasting, [LASTING_COUNT]: bonuses.length },
+    vars: { ...frame.vars, [STEP]: 3, [FIRST_LASTING]: firstLasting, [LASTING_COUNT]: bonusStats(effect).length },
   });
-  addBonuses(ctx);
+  addUseBonuses(ctx, frame, effect, character, power);
+  const forced = power === "attack" ? evenSplitOf(ctx, playerId, character, use.targetInstanceId) : [];
+  const shares = divide ?? (forced.length > 0 ? forced : undefined);
   emit(ctx, {
     type: "basicPowerInstructed",
     playerId,
@@ -373,7 +432,7 @@ export function executeBasicPowerBy(
     targetInstanceId: use.targetInstanceId,
     sourceInstanceId: source,
     ...(use.useAtk ? { useAtk: true as const } : {}),
-    ...(divide ? { divide } : {}),
+    ...(shares ? { divide: shares } : {}),
     ...(terms.withoutExhausting ? { withoutExhausting: true as const } : {}),
     ...(terms.ignores && terms.ignores.length > 0 ? { ignores: terms.ignores } : {}),
     ...(terms.noConsequentialDamage ? { noConsequentialDamage: true as const } : {}),

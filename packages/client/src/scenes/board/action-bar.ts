@@ -208,8 +208,8 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       power && model.me.disabledActions.includes(power) ? status[power === "attack" ? "stunned" : "confused"] : null;
     // How many characters could go. More than one opens the "Attack with" picker, so the count is on the button;
     // and the ✕ only stays while every one of them is cancelled — a stunned hero with a ready ally can still attack.
-    const sources = power ? controller.powerSourcesFor(power) : [];
-    const allCancelled = sources.every((source) => source.cancelledBy !== null);
+    const cancelled = power ? controller.powerCancelledFor(power) : [];
+    const allCancelled = cancelled.every(Boolean);
     const choosingSource = selection.kind === "choosingSource" && selection.power === action;
     const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
     const choosingStat = action === "thwart" && selection.kind === "choosingThwartStat";
@@ -245,7 +245,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     const basicButton = new McButton(scene, {
       kind: "onInk",
       label: cancelledBy && allCancelled ? `${labels[action]} ✕` : labels[action],
-      ...(sources.length > 1 ? { value: `×${sources.length}` } : {}),
+      ...(cancelled.length > 1 ? { value: `×${cancelled.length}` } : {}),
       ...(action === "changeForm" && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
       type: typeRole.label,
       rect: cell,

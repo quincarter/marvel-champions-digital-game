@@ -18,7 +18,7 @@ import { coreScenario } from "./core/setup.js";
 import { PLAYABLE_DEPS } from "./playable/index.js";
 import { firstLegal, identityOf, inst, P1, P2, patchInstance, playerOf, settle, use } from "./testing/harness.js";
 import { picker } from "./testing/qa-bench.js";
-import { driveEventsPicking, withForm } from "./testing/staging.js";
+import { driveEventsPicking, encounterCardInVillainArea, withForm } from "./testing/staging.js";
 import { WAVE9_CARDS } from "./wave9/cards.js";
 import { silkSeat } from "./wave9/silk/testing.js";
 
@@ -124,5 +124,43 @@ describe("Cell Phone: the character making the basic power, any player's, gets e
     expect(
       events.some((e) => e.type === "abilityResolved" && e.abilityId.includes("52011.spider-claws-interrupt")),
     ).toBe(true);
+  });
+});
+
+/**
+ * "Divide damage from Bombshell's attack among each enemy as evenly as possible" (29033) has no "may", so it holds for
+ * an attack Cell Phone has her make: RRG 1.8 "Star Icon" (pp. 40-41), a mandatory ability checked "whenever that ally
+ * uses that value to attack". Valid targets only: "Target" (p. 43); ruling January 11, 2026 - Ruling 4.
+ */
+describe("Cell Phone has Bombshell attack: her damage is still divided among each enemy", () => {
+  /** An encounter-deck `code` engaged with She-Hulk. */
+  const engaged = (state: GameState, code: string): { readonly state: GameState; readonly id: InstanceId } => {
+    const { state: placed, id } = encounterCardInVillainArea(state, code);
+    const players = placed.players.map((p) => (p.playerId === P2 ? { ...p, playArea: [...p.playArea, id] } : p));
+    const moved = { ...placed, villainArea: placed.villainArea.filter((i) => i !== id), players };
+    return { id, state: patchInstance(moved, id, { engagedWith: P2 }) };
+  };
+  const call = (state: GameState, phone: InstanceId, ally: InstanceId, target: InstanceId): GameState =>
+    driveEventsPicking(DEPS, state, picker({ use: [`attack:${ally}`, target] }), use(P1, phone, PHONE)).state;
+
+  it.each(["villain", "minion"] as const)("ATK 3 + 1 is 2 and 2 with the %s picked", (aimed) => {
+    const b = board("29033");
+    const shocker = engaged(b.state, "01103");
+    const villain = shocker.state.activeVillainId!;
+    const after = call(shocker.state, b.phone, b.ally, aimed === "villain" ? villain : shocker.id);
+    expect(villainDamage(after)).toBe(2);
+    expect(inst(after, shocker.id).damage).toBe(2);
+    // One attack, so her consequential damage is taken once.
+    expect(inst(after, b.ally).damage).toBe(1);
+  });
+
+  it("a villain behind a guard minion gets none of it", () => {
+    const b = board("29033");
+    const shocker = engaged(b.state, "01103");
+    const guard = engaged(shocker.state, "01101");
+    const after = call(guard.state, b.phone, b.ally, shocker.id);
+    expect(villainDamage(after)).toBe(0);
+    expect(inst(after, shocker.id).damage).toBe(2);
+    expect(inst(after, guard.id).damage).toBe(2);
   });
 });

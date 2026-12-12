@@ -11,8 +11,10 @@ export const McBriefingShieldPicturesStyles = css`
   :host([phone]) {
     --thumb-width: 78px;
   }
+  /* As wide as its picture, or as the longest word of its caption: a word never breaks (a phone's "OPPORTUNITY"). */
   .cell {
-    width: var(--thumb-width);
+    width: min-content;
+    min-width: var(--thumb-width);
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -23,6 +25,5 @@ export const McBriefingShieldPicturesStyles = css`
     letter-spacing: 1.2px;
     line-height: 1.2;
     opacity: 0.75;
-    overflow-wrap: anywhere;
   }
 `;

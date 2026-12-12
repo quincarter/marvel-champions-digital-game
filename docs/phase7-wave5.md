@@ -1079,6 +1079,12 @@ and Vivian blank text boxes. **Plan:** `RuleSpec textBoxCannotBeBlanked` read by
 
 ## 4. Open questions (for the user or FFG)
 
+### 4.0 Settled by the authority order
+
+| Question                                                                                                | Answer                                                                                                                                                                               | Source                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the even split of Bombshell (ally, 29033) still mandatory when a card makes her attack (Cell Phone)? | Yes. Cell Phone's 3 + 1 is split evenly among every enemy she may attack; the enemy picked gets the first point of a remainder. Wasp's division stays optional (wave 8 §4.1 row 82). | Her text is unqualified; RRG 1.8 "Star Icon" (pp. 40-41: a mandatory ability, checked "whenever that ally uses that value to attack") and "Target" (p. 43: valid targets only); in agreement, ruling January 11, 2026 – Ruling 4 |
+
 ### 4.1 Decided by the user (2026-09-26)
 
 Every question below was put to the user on 2026-09-26. **Bold = differs from the proposed default and needs engine

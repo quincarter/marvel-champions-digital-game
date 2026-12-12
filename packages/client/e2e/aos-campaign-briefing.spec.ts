@@ -20,17 +20,17 @@ import {
  * the next Setup reads. The sealed A.I.M. envelope's cards must appear nowhere on screen.
  */
 
-async function openBriefing(page: Page): Promise<{ runId: string }> {
+async function openBriefing(page: Page, stop = "afterIssue1"): Promise<{ runId: string }> {
   await installWave6Helpers(page);
   await page.goto("/?unlock=all");
   await waitForScene(page, "Title");
-  const runId = await page.evaluate(async () => {
+  const runId = await page.evaluate(async (at) => {
     const fixtures = (await import("/src/campaign/dev-fixtures.ts")) as {
       seedAosRun(service: unknown, stop: string): Promise<{ id: string }>;
     };
     const service = (window as unknown as { __mcCampaign: { service: unknown } }).__mcCampaign.service;
-    return (await fixtures.seedAosRun(service, "afterIssue1")).id;
-  });
+    return (await fixtures.seedAosRun(service, at)).id;
+  }, stop);
   await page.evaluate((id) => {
     const game = (window as unknown as { __mcGame: any }).__mcGame;
     for (const scene of game.scene.getScenes(true)) game.scene.stop(scene.sys.settings.key);
@@ -103,3 +103,44 @@ test("after scenario 1 the Briefing's case file shows the evidence, the board an
   ).toContain("open");
   expect(errors).toEqual([]);
 });
+
+/** The one-word captions under the case file's pictures, each with how many lines it is drawn on. */
+const oneWordCaptions = (page: Page): Promise<{ text: string; lines: number }[]> =>
+  page.evaluate(() => {
+    const found: { text: string; lines: number }[] = [];
+    const visit = (node: ParentNode): void => {
+      for (const element of Array.from(node.querySelectorAll("*"))) {
+        const root = element.shadowRoot;
+        if (!root) continue;
+        if (element.matches("mc-briefing-shield-pictures")) {
+          for (const caption of Array.from(root.querySelectorAll(".caption"))) {
+            const text = caption.textContent?.trim() ?? "";
+            if (text === "" || /\s/.test(text)) continue;
+            const range = document.createRange();
+            range.selectNodeContents(caption);
+            found.push({ text, lines: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size });
+          }
+        }
+        visit(root);
+      }
+    };
+    visit(document);
+    return found;
+  });
+
+for (const [language, locale, word] of [
+  ["English", "en-US", "OPPORTUNITY"],
+  ["Spanish", "es-ES", "OPORTUNIDAD"],
+] as const) {
+  test.describe(`case file captions in ${language}`, () => {
+    test.use({ locale, viewport: { width: 375, height: 667 } });
+
+    test("on a phone, a one-word caption under a picture stays on one line", async ({ page }) => {
+      test.setTimeout(180_000);
+      // After scenario 2 the log holds an Opportunity card, the longest of the captions.
+      await openBriefing(page, "afterIssue2");
+      await expect.poll(async () => (await oneWordCaptions(page)).map((caption) => caption.text)).toContain(word);
+      for (const caption of await oneWordCaptions(page)) expect(caption.lines, caption.text).toBe(1);
+    });
+  });
+}

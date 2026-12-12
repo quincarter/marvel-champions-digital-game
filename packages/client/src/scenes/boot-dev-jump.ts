@@ -1157,6 +1157,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=grapnel-red-house`: Cable against Red Skull on Grapnel Launcher's "Choose a scheme to thwart", where The
+  // Red House is offered once for THW and once for ATK (`store/dev-grapnel-red-house-game.ts`).
+  if (screen === "board" && params.get("fixture") === "grapnel-red-house") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startGrapnelRedHouseGame } = await import("../store/dev-grapnel-red-house-game.js");
+      await startGrapnelRedHouseGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=caught-off-guard`: She-Hulk and Spider-Man, on Caught Off Guard's pick after Spider-Man reveals it, so
   // the first player is asked which of Spider-Man's cards goes (`store/dev-caught-off-guard-game.ts`, issue #1357).
   if (screen === "board" && params.get("fixture") === "caught-off-guard") {

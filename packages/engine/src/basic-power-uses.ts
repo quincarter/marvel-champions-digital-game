@@ -13,7 +13,11 @@ import {
   basicPowerCost,
   type BasicPowerBy,
   basicThwart,
+  consequentialAmount,
+  consequentialDamageEvent,
   defaultHandDiscardPicks,
+  dividedBasicPowerValue,
+  evenSplitOf,
   isPriceFault,
   planCost,
   resourceVars,
@@ -21,11 +25,20 @@ import {
 import type { Command } from "./commands.js";
 import { createCtx } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
-import { hasKeyword } from "./keywords.js";
+import { hasKeyword, statusActive } from "./keywords.js";
 import { canPaySpend } from "./payable.js";
 import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
 import { combineRequirements, type ResolvedRequirement, type ResourcePool, satisfies } from "./resources.js";
-import { additionalPowerCostFor, mayThwartWithAtk } from "./rules.js";
+import {
+  additionalPowerCostFor,
+  cannotTakeDamage,
+  type ConsequentialDamage,
+  damagePreventerOf,
+  damageTakenAllowance,
+  damageTakenBreakdown,
+  expectedRetaliate,
+  mayThwartWithAtk,
+} from "./rules.js";
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
 import type { BasicPowerTerms } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -39,6 +52,104 @@ export interface BasicPowerUse {
   readonly targetInstanceId: InstanceId;
   /** A thwart made with ATK by the player's choice (`RuleSpec thwartWithAtk`); assault needs no flag. */
   readonly useAtk: boolean;
+}
+
+/** What a basic power does with one stat against one target (`basicPowerStatOf`). */
+export interface BasicPowerStat {
+  readonly stat: "thw" | "atk";
+  /** The stat as it reads during that use, not capped by the threat or hit points the target has left. */
+  readonly value: number;
+  /** The consequential damage an ally takes for it (`expectedConsequentialDamage`); 0 for an identity, or if replaced. */
+  readonly consequential: number;
+  /** The status card that will be discarded in place of the attack (stunned) or thwart (confused), or null. */
+  readonly replacedBy: "stunned" | "confused" | null;
+}
+
+/**
+ * The stat `characterId`'s undivided basic `power` against `targetId` uses, and what that comes to. For a client that
+ * shows the player what each way of making a power does; the command resolves the power itself.
+ *
+ * `useAtk` is the player's choice on a scheme that allows it (`RuleSpec thwartWithAtk`); assault uses ATK whatever it
+ * says (RRG 1.8 "Assault", p. 8). The value counts a bonus waiting on this power and one that reads the power in
+ * progress, as the power itself will (`dividedBasicPowerValue`, of which one target is the plain case).
+ *
+ * Each read is for `targetInstanceId` alone: a division the player chooses among several (Wasp) is not
+ * counted, and one that is mandatory (Bombshell) is.
+ */
+export function basicPowerStatOf(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  { characterInstanceId, power, targetInstanceId, useAtk }: BasicPowerUse,
+): BasicPowerStat {
+  const atk = power === "attack" || useAtk || hasKeyword(state, targetInstanceId, "assault", deps);
+  const stat = atk ? "atk" : "thw";
+  // A stunned (confused) status card replaces the attack (thwart), so the ally has not attacked (thwarted) and takes no
+  // consequential damage (RRG 1.8 "Confuse, Confused", p. 13; "Ally", p. 7).
+  const status = power === "attack" ? "stunned" : "confused";
+  const replacedBy = statusActive(state, characterInstanceId, status, deps) ? status : null;
+  return {
+    stat,
+    value: dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]),
+    consequential: replacedBy
+      ? 0
+      : expectedConsequentialDamage(
+          state,
+          deps,
+          playerId,
+          characterInstanceId,
+          power,
+          atk ? "attack" : "thwart",
+          targetInstanceId,
+        ),
+    replacedBy,
+  };
+}
+
+/**
+ * The consequential damage `characterId` will take from a basic `power` against `targetId`, as the game stands: its
+ * amount (`consequentialAmount`) put through what stops or changes damage taken, in `applyDamage`'s order ("cannot take
+ * damage", "prevent all", the constants and caps, then a tough status card). The rules scoped to consequential damage
+ * read the power's target as it will report it ("after he thwarts a side scheme": Captain Britain, `psylocke` 41012).
+ *
+ * What only the result decides is not counted ("after he attacks and defeats a minion": Cannonball, `mut_gen` 32091):
+ * no result is reported here, so the damage reads as it is if the power does not defeat. That holds for retaliate taking
+ * a tough ally's card as well: an attack that defeats its target leaves the card, so the read may be too high, never too
+ * low. Whether it will defeat is not guessed, since interrupts can change the damage. Nor are interrupts and
+ * responses, which the player may yet choose.
+ */
+function expectedConsequentialDamage(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  characterId: InstanceId,
+  power: BasicPowerKind,
+  column: BasicPowerKind,
+  targetId: InstanceId,
+): number {
+  const ctx = createCtx(state, deps);
+  const amount = consequentialAmount(ctx, characterId, power, column) ?? 0;
+  if (amount <= 0 || cannotTakeDamage(state, deps, characterId, [characterId])) return 0;
+  const damage: ConsequentialDamage = {
+    from: power,
+    event: consequentialDamageEvent(characterId, amount, power),
+    vars: { [`${power}.made`]: 1 },
+    slots: { [`${power}.target`]: [targetId] },
+  };
+  if (damagePreventerOf(state, deps, characterId, damage) !== null) return 0;
+  const source = { card: characterId, sources: [characterId] };
+  const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
+  const capped = Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
+  // A tough status card stops it, unless retaliate takes that card first: consequential damage comes last (RRG 1.8
+  // "Consequential Damage", p. 13). A mandatory even split (Bombshell, `ironheart` 29033) attacks the other enemies too.
+  const tough = getInstance(state, characterId)?.statuses.tough ?? 0;
+  if (tough <= 0) return capped;
+  const split = power === "attack" ? evenSplitOf(ctx, playerId, characterId, targetId) : [];
+  const attacked = split.length > 0 ? split.map((share) => share.targetInstanceId) : [targetId];
+  const retaliates = attacked.filter(
+    (id) => power === "attack" && expectedRetaliate(state, deps, characterId, id) > 0,
+  ).length;
+  return tough > retaliates ? 0 : capped;
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;
