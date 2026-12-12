@@ -111,9 +111,17 @@ export function isCancelledShare(error: unknown): boolean {
 
 const messageOf = (error: unknown): string => (error instanceof Error && error.message ? error.message : String(error));
 
-/** Status after an export attempt; `undefined` error means it went out. */
-export function exportStatusOf(error?: unknown): SaveDataStatus {
-  if (error === undefined) return { tone: "ok", text: t("saveData.exported") };
+/** Beside a file that went out without its list of mods, which could not be read (`exportSaveData`); else nothing. */
+export function modListStatusOf(file: Pick<SaveFile, "packs">): SaveDataStatus {
+  return file.packs ? NO_STATUS : { tone: "error", text: t("saveData.noModList") };
+}
+
+/** Status after an export attempt; `undefined` error means `file` went out. */
+export function exportStatusOf(error?: unknown, file?: Pick<SaveFile, "packs"> | null): SaveDataStatus {
+  if (error === undefined) {
+    const mods = file ? modListStatusOf(file) : NO_STATUS;
+    return mods !== NO_STATUS ? mods : { tone: "ok", text: t("saveData.exported") };
+  }
   if (isCancelledShare(error)) return NO_STATUS;
   return { tone: "error", text: t("saveData.exportFailed", { detail: messageOf(error) }) };
 }
