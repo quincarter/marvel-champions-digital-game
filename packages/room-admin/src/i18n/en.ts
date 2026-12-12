@@ -88,12 +88,14 @@ export const en = {
   },
   invite: {
     title: "Invite players",
-    message: (name: string, address: string, password: string) =>
+    /** `desktopOnly`: no browser page or phone app can reach the address. */
+    message: (name: string, address: string, password: string, desktopOnly: boolean) =>
       [
         `Play Marvel Champions on my room server, ${name}.`,
         "In the game, open Play online, press Change server and choose Custom. Then enter:",
         ...(address === "" ? [] : [`Address: ${address}`]),
         `Password: ${password}`,
+        ...(desktopOnly ? ["It only works in the game's desktop app, on my home network."] : []),
       ].join("\n"),
     noAddress: "The address is still missing. Players need it to find your server: add it, then send this.",
     copy: "Copy",
@@ -111,6 +113,7 @@ export const en = {
     reach: "Choose who will connect first. It decides what the address has to look like.",
     address:
       "Players can't use that address. Over the internet it has to start with https:// and work outside your home.",
+    ownAddress: "That address only works on this machine. Players need the one it has on your network.",
     joinShort: "Use at least 8 characters.",
     differ: "The two passwords aren't the same.",
     offline: "The server isn't answering. Check that it's running and try again.",

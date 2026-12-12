@@ -52,6 +52,12 @@ describe("the server's settings", () => {
     [{ reach: "internet", address: "http://rooms.example.com" }, "bad-address"],
     [{ reach: "internet", address: "192.168.1.20" }, "bad-address"],
     [{ reach: "internet", address: "https://basement.local" }, "bad-address"],
+    [{ reach: "internet", address: "https://basement" }, "bad-address"],
+    [{ reach: "internet", address: "https://[fd00::20]" }, "bad-address"],
+    [{ reach: "internet", address: "https://0.0.0.0" }, "own-address"],
+    [{ reach: "home", address: "localhost" }, "own-address"],
+    [{ reach: "home", address: "127.0.0.1:8787" }, "own-address"],
+    [{ reach: "home", address: "http://[::1]:8787" }, "own-address"],
     [{ address: "192.168.1.20" }, "no-reach"],
   ])("refuse %j", (change, reason) => {
     const settings = open();
@@ -73,6 +79,12 @@ describe("the server's settings", () => {
     const settings = new ServerSettings(folder.dir, {}, 9000);
     settings.change({ reach: "home", address });
     expect(settings.view().address).toBe(taken);
+  });
+
+  it("take a web address whose name starts like a home number", () => {
+    const settings = open();
+    settings.change({ reach: "internet", address: "10.example.com" });
+    expect(settings.view().address).toBe("https://10.example.com");
   });
 
   it("take a home address as it is typed, but not for players on the internet", () => {

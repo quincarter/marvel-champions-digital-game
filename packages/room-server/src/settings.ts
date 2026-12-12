@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { AdminReach, AdminSettings, AdminSettingsChange, AdminSettingsProblem } from "@mc/room-admin/api";
 import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { choosePassword, type ServerPassword, serverPassword, serverPasswordProblem } from "./access.js";
+import { hostReach } from "./host-reach.js";
 import { readKept, writeKept } from "./kept-file.js";
 import { DEFAULT_SERVER_NAME } from "./server.js";
 
@@ -33,31 +34,32 @@ function keptFrom(value: unknown): Kept {
   };
 }
 
-/** A host that only means something on the server's own network: this machine, a private number or a `.local` name. */
-const HOME_HOST =
-  /^(localhost|.+\.local|127\..+|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+|169\.254\..+|\[(::1|f[cd].+|fe[89ab].+)\])$/;
-
-/**
- * The address as the game takes it, or null. Over the internet only HTTPS works, on a host that is there. At home a bare
- * machine's name or number means this server on it, so it gets the server's port; with a path it is a proxy's, which
- * has its own.
- */
-function addressFor(typed: string, reach: AdminReach, port: number): string | null {
-  const bare = reach === "home" && !typed.includes("://");
-  const address = normalizeRoomServer(bare ? `http://${typed}` : typed);
-  if (address === null) return null;
-  const url = new URL(address);
-  if (reach === "internet") return url.protocol === "https:" && !HOME_HOST.test(url.hostname) ? address : null;
-  // A URL leaves out `:80`, its scheme's own port, so what was typed says whether there was one.
-  const named = url.port !== "" || /^[^/]*:80(\/|$)/.test(typed);
-  return bare && !named && url.pathname === "/" ? `${address}:${port}` : address;
-}
-
 /** A change that was refused; nothing of it was kept. */
 export class SettingRefused extends Error {
   constructor(readonly reason: AdminSettingsProblem) {
     super(reason);
   }
+}
+
+/**
+ * The address as the game takes it. Over the internet only HTTPS works, on a host that is there. At home a bare
+ * machine's name or number means this server on it, so it gets the server's port; with a path it is a proxy's, which
+ * has its own.
+ */
+function addressFor(typed: string, reach: AdminReach, port: number): string {
+  const bare = reach === "home" && !typed.includes("://");
+  const address = normalizeRoomServer(bare ? `http://${typed}` : typed);
+  if (address === null) throw new SettingRefused("bad-address");
+  const url = new URL(address);
+  const host = hostReach(url.hostname);
+  if (host === "machine") throw new SettingRefused("own-address");
+  if (reach === "internet") {
+    if (url.protocol !== "https:" || host === "home") throw new SettingRefused("bad-address");
+    return address;
+  }
+  // A URL leaves out `:80`, its scheme's own port, so what was typed says whether there was one.
+  const named = url.port !== "" || /^[^/]*:80(\/|$)/.test(typed);
+  return bare && !named && url.pathname === "/" ? `${address}:${port}` : address;
 }
 
 export class ServerSettings {
@@ -124,9 +126,7 @@ export class ServerSettings {
       const given = (change.address ?? before.address).trim();
       // The same words mean another address at home than over the internet, so nothing is guessed.
       if (given !== "" && !reach) throw new SettingRefused("no-reach");
-      const taken = given !== "" && reach ? addressFor(given, reach, this.port) : "";
-      if (taken === null) throw new SettingRefused("bad-address");
-      address = taken;
+      address = given !== "" && reach ? addressFor(given, reach, this.port) : "";
     }
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);

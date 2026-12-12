@@ -66,6 +66,7 @@ export type AdminSettingsProblem =
   | "name-long"
   | "no-reach"
   | "bad-address"
+  | "own-address"
   | "password-short"
   | "password-long";
 

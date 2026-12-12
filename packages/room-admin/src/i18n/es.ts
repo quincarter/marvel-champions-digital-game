@@ -90,12 +90,13 @@ export const es: Text = {
   },
   invite: {
     title: "Invitar a jugadores",
-    message: (name, address, password) =>
+    message: (name, address, password, desktopOnly) =>
       [
         `Juega a Marvel Champions en mi servidor de salas, ${name}.`,
         "En el juego, abre Jugar en línea, pulsa Cambiar servidor y elige Personalizado. Después escribe:",
         ...(address === "" ? [] : [`Dirección: ${address}`]),
         `Contraseña: ${password}`,
+        ...(desktopOnly ? ["Solo funciona en la aplicación de escritorio del juego, en mi red de casa."] : []),
       ].join("\n"),
     noAddress:
       "Todavía falta la dirección. Los jugadores la necesitan para encontrar tu servidor: añádela y envía esto.",
@@ -114,6 +115,7 @@ export const es: Text = {
     reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
     address:
       "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
+    ownAddress: "Esa dirección solo funciona en esta máquina. Los jugadores necesitan la que tiene en tu red.",
     joinShort: "Usa 8 caracteres como mínimo.",
     differ: "Las dos contraseñas no son iguales.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",

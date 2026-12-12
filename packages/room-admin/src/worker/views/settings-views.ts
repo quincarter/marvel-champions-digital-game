@@ -5,7 +5,9 @@ import type { Format } from "../format.js";
 
 function invitationOf({ name, address, password }: AdminSettings, { text }: Format): InvitationView {
   const t = text.invite;
-  return { message: t.message(name, address, password), note: address === "" ? t.noAddress : "" };
+  // The game's website and phone apps only connect over HTTPS.
+  const message = t.message(name, address, password, address.startsWith("http://"));
+  return { message, note: address === "" ? t.noAddress : "" };
 }
 
 export function settingsView(settings: AdminSettings, format: Format): SettingsView {
