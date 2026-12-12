@@ -44,15 +44,14 @@ describe("mc-pack-web-links", () => {
     el.remove();
   });
 
-  it("cuts a long label, never its host, and lets the button wrap", async () => {
+  it("never cuts a label that fits on some lines, nor the host; the button wraps", async () => {
     const long = {
       label: "Print and play files, rules notes and card list",
       host: "www.hallofheroes-fan-archive.example.com",
     };
-    const text = webLinkLabel(long);
-    expect(text.endsWith("(www.hallofheroes-fan-archive.example.com) ↗")).toBe(true);
-    expect(text).toContain("…");
-    expect(webLinkLabel({ label: "Discord thread", host: "discord.com" })).toBe("Discord thread (discord.com) ↗");
+    expect(webLinkLabel(long)).toBe(`${long.label} (${long.host}) ↗`);
+    const huge = webLinkLabel({ label: "x".repeat(200), host: "discord.com" });
+    expect(huge.endsWith("… (discord.com) ↗")).toBe(true);
     const el = await mount<McPackWebLinks>("mc-pack-web-links", { links });
     expect(el.shadowRoot!.querySelector("mc-button")!.hasAttribute("wrap")).toBe(true);
     el.remove();

@@ -3764,6 +3764,8 @@ export const en = {
   "settings.houseRulesDefault.row": "On by default",
   "settings.houseRulesDefault.rowDetail":
     "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} New games start with it off; switch it on per game in setup, or turn this on to start every new game with it. A campaign asks at its start.",
   "roster.free": "Free",
   "roster.freeDetail": "Aspects and deck, between issues.",
   "roster.castNote":

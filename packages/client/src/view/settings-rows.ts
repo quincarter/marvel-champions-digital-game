@@ -344,11 +344,14 @@ export function houseRuleDefaultRowInfoOf(
   readonly detail: string;
   readonly on: boolean;
 } {
+  const on = settings.houseRulesDefault.includes(rule.id);
   return {
     id: `house-rule-default:${rule.id}`,
     title: t("settings.houseRulesDefault.row", { name: rule.name }),
-    detail: t("settings.houseRulesDefault.rowDetail", { description: rule.description ?? "" }).trim(),
-    on: settings.houseRulesDefault.includes(rule.id),
+    detail: t(on ? "settings.houseRulesDefault.rowDetail" : "settings.houseRulesDefault.rowDetailOff", {
+      description: rule.description ?? "",
+    }).trim(),
+    on,
   };
 }
 
