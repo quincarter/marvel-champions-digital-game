@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Online rooms: a short connection drop no longer counts as taking over your own seat in your stats and achievements (#886)'
+time: 2026-12-12T10:09:57.6239392-05:00

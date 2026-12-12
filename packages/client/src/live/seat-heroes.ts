@@ -3,13 +3,13 @@
  * while it is mine, has an engine player, is not marked `mismatch` (another build) and is not taken over by the host.
  * Pure, so the rule is tested without a room.
  */
-import type { RoomState } from "./room-state.js";
+import { holdsSeat, type RoomState } from "./room-state.js";
 
 /** The engine player ids this device may act for, in seat order. */
-export function heroesOfSeats(state: Pick<RoomState, "seats">): readonly string[] {
+export function heroesOfSeats(state: Pick<RoomState, "seats" | "seatMove">): readonly string[] {
   const heroes: string[] = [];
   for (const seat of state.seats) {
-    if (seat.mine && !seat.mismatch && !seat.takenOver && seat.player) heroes.push(seat.player);
+    if (holdsSeat(state, seat) && !seat.mismatch && !seat.takenOver && seat.player) heroes.push(seat.player);
   }
   return heroes;
 }

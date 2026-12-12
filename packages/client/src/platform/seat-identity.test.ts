@@ -111,6 +111,18 @@ describe("the beacon the player's other devices read", () => {
     expect(seatElsewhereRoom(20)).toBe("ABC234");
   });
 
+  it("leaves the offer of a newer room alone when the seat here only comes back after a drop", async () => {
+    await enterLinked();
+    const writer = new SeatBeaconWriter();
+    writer.onState(room(), 10);
+    // The player's other device has taken a seat in another room since.
+    storage.setItem(SEAT_BEACON_KEY, JSON.stringify({ code: "XYZ789", at: 11 }));
+    const { seatMove } = room();
+    writer.onState(room({ mySeats: [], seats: [seat("before")], seatMove: { ...seatMove, kept: ["s1"] } }), 12);
+    writer.onState(room(), 13);
+    expect(seatElsewhereRoom(20)).toBe("XYZ789");
+  });
+
   it("ends when the seat was given up, the room is over, or no device holds a seat there", async () => {
     await enterLinked();
     const writer = new SeatBeaconWriter();

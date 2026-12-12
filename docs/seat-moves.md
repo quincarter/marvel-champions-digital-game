@@ -45,7 +45,7 @@ only; a self-hosted or LAN room gets claim codes.
 | `seat-code`         | room to the holder  | The code and how long it lasts. The room stores its hash and end time on the seats.                               |
 | `seat-elsewhere`    | room to a device    | The seats the same player holds on another device, each with its generation. Empty when none.                     |
 | `seat-claim`        | device to room      | Takes the seats over, by `code` or by the `seats` it was told of. All or none. Carries their new secret, `token`. |
-| `seat-token`        | room to the device  | The claim is stored: that secret, for each seat.                                                                  |
+| `seat-token`        | room to the device  | The claim is stored: that secret, for each seat. On a reconnect, which of the secrets shown opened each seat.     |
 | `seat-moved`        | room to the old one | Its seats are gone and its tokens spent.                                                                          |
 
 A room that can do this advertises `seat-move`. Every lobby room does, self-hosted ones included.
@@ -54,7 +54,8 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
 
 - **One claim wins.** Claims run in the lobby's one-at-a-time turn. `gen` on the seat counts its changes of holder and goes
   up with the claim, so a second device's claim names an old generation and is refused `claimed`. A code is removed in the
-  same write that moves the seat.
+  same write that moves the seat. The device that shows it keeps it through a reconnect, and drops it once a lobby shows
+  its seat with someone else.
 - **One device acts.** A proposal is relayed only for a seat its sender holds at that moment. From the write on, the old
   device's proposals are refused `not-seated`, and its old token opens nothing.
 - **No choice is lost.** The host holds the game. What the old device sent before the move is in the log, or is refused as
@@ -70,7 +71,7 @@ A room that can do this advertises `seat-move`. Every lobby room does, self-host
   that loses a seat leaves its secret there, so it never takes the new tab's with it. Tabs claiming at the same moment
   get one claim secret between them.
 - **The old device always finds out.** Told at once when it is connected; else the first lobby on its return shows its seat
-  under someone else, and it goes over to watching and says so. (Reloaded in between, it just opens as a watcher.)
+  under someone else, and it goes over to watching and says so, from the opening hand too. (Reloaded in between, it just opens as a watcher.)
 
 ## What is refused
 
