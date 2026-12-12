@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PackIndexEntry } from "@mc/content";
 import { ScrollMemory } from "../../dom/scroll-memory.js";
 import { ModStoreController } from "./store-controller.js";
 
 // The catalog, the pack store and the install worker reach the network, IndexedDB and workers; nothing here uses them.
-const mocks = vi.hoisted(() => ({ loadCatalog: vi.fn(), notePackUpdates: vi.fn(), remove: vi.fn(async () => {}) }));
+const mocks = vi.hoisted(() => ({
+  loadCatalog: vi.fn(),
+  notePackUpdates: vi.fn(),
+  remove: vi.fn(async () => {}),
+  installed: [] as string[],
+}));
 vi.mock("../../packs/catalog.js", () => ({ loadCatalog: mocks.loadCatalog }));
 vi.mock("../../packs/pack-updates.js", () => ({ notePackUpdates: mocks.notePackUpdates }));
 vi.mock("../../packs/install-pack.js", () => ({ installPack: vi.fn() }));
@@ -12,7 +18,17 @@ vi.mock("../../packs/active-packs.js", () => ({
   refreshActivePacks: vi.fn(async () => undefined),
   reloadActivePacks: vi.fn(async () => null),
   activePackStatuses: () => [],
-  sharedPackStore: () => ({ list: async () => [], remove: mocks.remove }),
+  sharedPackStore: () => ({
+    list: async () =>
+      mocks.installed.map((id) => ({
+        id,
+        version: "1.0.0",
+        manifest: { id, version: "1.0.0", kind: "hero", name: id, authors: ["A"], description: "", totalBytes: 1 },
+        installedAt: "",
+        withdrawn: false,
+      })),
+    remove: mocks.remove,
+  }),
 }));
 
 const catalogOf = (name: string) => ({ index: { name } as never, offline: false });
@@ -27,7 +43,33 @@ function deferred() {
 beforeEach(() => {
   mocks.loadCatalog.mockReset();
   mocks.notePackUpdates.mockReset();
+  mocks.installed = [];
 });
+
+const entry = (id: string, withdrawn = false): PackIndexEntry => ({
+  id,
+  kind: "hero",
+  name: id,
+  creator: "Someone",
+  summary: "",
+  tags: [],
+  approved: "2026-11-12",
+  latest: "1.0.0",
+  withdrawn,
+  versions: {
+    "1.0.0": { manifest: "m", base: "b", zip: "z", zipBytes: 1, zipSha256: "x", requires: { app: ">=0.1.0" } },
+  },
+});
+
+/** A store that has loaded `packs`, with `installed` on this device. */
+async function loaded(packs: readonly PackIndexEntry[], installed: readonly string[]): Promise<ModStoreController> {
+  mocks.installed = [...installed];
+  mocks.loadCatalog.mockResolvedValue({ index: { schema: 2, generated: "now", packs }, offline: false });
+  const ctl = new ModStoreController();
+  ctl.begin({});
+  await ctl.load();
+  return ctl;
+}
 
 describe("ModStoreController.load", () => {
   it("a slow override catalog from an earlier visit never replaces the normal catalog or sets its badge", async () => {
@@ -263,11 +305,13 @@ describe("ModStoreController.refuseLink", () => {
   });
 });
 
-describe("ModStoreController: removing a pack the store no longer lists", () => {
-  /** Opens the pages of `walk`, the last one's pack being `gone` (installed, not in the catalog), and presses its Remove. */
-  function removing(walk: readonly string[]) {
-    const ctl = new ModStoreController();
-    ctl.index = { schema: 2, generated: "now", packs: [] };
+describe.each([
+  ["no longer lists", [entry("a"), entry("b")]],
+  ["lists as withdrawn", [entry("a"), entry("b"), entry("gone", true)]],
+])("ModStoreController: removing a pack the store %s", (_how, packs) => {
+  /** Opens the pages of `walk`, the last one's pack being `gone` (installed), and presses its Remove. */
+  async function removing(walk: readonly string[]) {
+    const ctl = await loaded(packs, ["gone"]);
     for (const id of walk) ctl.openPack(id);
     let finish!: () => void;
     mocks.remove.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
@@ -276,6 +320,7 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
     return {
       ctl,
       finish: async () => {
+        mocks.installed = [];
         finish();
         await vi.waitFor(() => expect(ctl.busy()).toBe(false));
       },
@@ -283,7 +328,7 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
   }
 
   it("leaves its page for the one it was reached from, or the grid", async () => {
-    const linked = removing(["a", "gone"]);
+    const linked = await removing(["a", "gone"]);
     const visit = linked.ctl.pageVisit;
     const placeOfA = linked.ctl.trail[0]!.place;
     await linked.finish();
@@ -295,13 +340,13 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
     linked.ctl.refuseLink("https://example.org/x", visit);
     expect(linked.ctl.refusedLink).toBeNull();
 
-    const fromGrid = removing(["gone"]);
+    const fromGrid = await removing(["gone"]);
     await fromGrid.finish();
     expect(fromGrid.ctl.packId).toBeNull();
   });
 
   it("keeps the page the player has moved on to, and Back skips the removed pack", async () => {
-    const { ctl, finish } = removing(["a", "gone"]);
+    const { ctl, finish } = await removing(["a", "gone"]);
     ctl.openPack("b");
     ctl.refuseLink("https://example.org/b", ctl.pageVisit);
     await finish();
@@ -314,11 +359,26 @@ describe("ModStoreController: removing a pack the store no longer lists", () => 
   });
 
   it("Back still leaves a page that was reached again through the removed pack", async () => {
-    const { ctl, finish } = removing(["a", "gone"]);
+    const { ctl, finish } = await removing(["a", "gone"]);
     ctl.openPack("a");
     await finish();
     expect(ctl.packId).toBe("a");
     ctl.back();
+    expect(ctl.packId).toBeNull();
+  });
+});
+
+describe("ModStoreController: a page whose pack the store has no tile for", () => {
+  it("a page opened before the catalog is in waits for it, then shows its pack or gives way to the grid", async () => {
+    const ctl = await loaded([entry("a")], []);
+    ctl.begin({ packId: "a" });
+    expect(ctl.packId).toBe("a");
+    await ctl.load();
+    expect(ctl.openTile()?.id).toBe("a");
+
+    ctl.begin({ packId: "nowhere" });
+    expect(ctl.packId).toBe("nowhere");
+    await ctl.load();
     expect(ctl.packId).toBeNull();
   });
 });
