@@ -223,16 +223,9 @@ export class ModStoreController {
     return tilesOf(this.index, this.context(), tab);
   }
 
-  /** The tile of the pack whose page is open, or null. */
+  /** The tile of the pack whose page is open, or null: the list shows, or the catalog the page waits for is still loading. */
   openTile(): ModStoreTile | null {
-    if (this.packId === null) return null;
-    const tile = this.tilesOf("all").find((one) => one.id === this.packId) ?? null;
-    // While the catalog loads a page opened by a dev jump has no tile yet: browse view, keep the id.
-    if (!tile && this.status !== "loading") {
-      this.packId = null;
-      this.trail = [];
-    }
-    return tile;
+    return this.packId === null ? null : (this.tilesOf("all").find((one) => one.id === this.packId) ?? null);
   }
 
   // ---- Loading -------------------------------------------------------------------------------------------------
@@ -263,6 +256,7 @@ export class ModStoreController {
         notePackUpdates(catalog.index, current ? installed : [...this.installed.values()], catalog.offline);
       }
       this.status = "ready";
+      this.#dropGonePages();
     } catch {
       if (stale()) return;
       // No network and no saved copy: still show what is installed.
@@ -270,6 +264,7 @@ export class ModStoreController {
       if (stale()) return;
       this.#keep(read.ticket, read.installed);
       this.status = "failed";
+      this.#dropGonePages();
     }
     this.#hooks.drawSoon();
   }
@@ -317,6 +312,7 @@ export class ModStoreController {
     }
     // A failed read, or one a newer read has already replaced, leaves the list (and the badge) to that one.
     if (!this.#keep(ticket, installed)) return;
+    this.#dropGonePages();
     if (!this.#catalogUrl && installed) notePackUpdates(this.index ?? undefined, installed, this.offline);
     // The retry lands on its own, after the install has redrawn from the old list: draw the new one.
     if (!retry) this.#hooks.drawSoon();
@@ -368,14 +364,16 @@ export class ModStoreController {
   }
 
   /**
-   * A pack with nothing left to show leaves the trail, and its page, when that is the one showing, gives way to the page it
-   * was reached from. A page the player has moved on to since stays.
+   * A pack the store has no tile for any more (removed here and no longer listed, or withdrawn) leaves the trail, and its
+   * page, when that is the one showing, gives way to the page it was reached from. A page the player has moved on to since
+   * stays. Run whenever what is listed or installed has changed; a page opened before the catalog is in waits for it.
    */
-  #forgetPage(id: string): void {
-    if (this.packId === null) return;
+  #dropGonePages(): void {
+    if (this.packId === null || this.status === "loading") return;
+    const shown = new Set(this.tilesOf("all").map((tile) => tile.id));
     const pages = [...this.trail, { id: this.packId, key: null, place: this.pagePlace }]
-      .filter((page) => page.id !== id)
-      // Two visits of one page with only the gone pack between them are one step back.
+      .filter((page) => shown.has(page.id))
+      // Two visits of one page with only gone packs between them are one step back.
       .filter((page, at, all) => page.id !== all[at + 1]?.id);
     const showing = pages.pop();
     this.trail = pages;
@@ -708,8 +706,6 @@ export class ModStoreController {
     try {
       await this.store.remove(tile.id);
       await this.#refreshInstalled();
-      // A pack the store no longer lists has nothing left to show once it is gone.
-      if (!this.index?.packs.some((entry) => entry.id === tile.id)) this.#forgetPage(tile.id);
     } catch (error) {
       this.#removeFailure = { id: tile.id, text: errorTextOf(error) };
     }
