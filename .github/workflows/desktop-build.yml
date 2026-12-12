@@ -2,7 +2,7 @@
 #
 # Tauri bundles with the host's own toolchain (Xcode, webkit2gtk, MSVC +
 # WebView2), so one machine cannot produce all three: each OS builds its own.
-# `bundle.targets: "all"` in src-tauri/tauri.conf.json then yields
+# `bundle.targets` in src-tauri/tauri.conf.json lists every kind we publish ("all" would add a pacman package), so:
 #   macOS    .app + .dmg, one per architecture (Apple silicon, Intel)
 #   Linux    .deb, .rpm and .AppImage (x86_64)
 #   Windows  .msi and an NSIS -setup.exe (x64). Windows 11 ships WebView2, and
