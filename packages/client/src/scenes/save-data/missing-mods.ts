@@ -89,9 +89,10 @@ function planOf(
   installed: ReadonlyMap<string, InstalledPack>,
   statuses: readonly ActivePackStatus[],
   appVersion: string,
+  own?: ReadonlySet<string>,
 ): ReinstallPlan {
   const canInstall = canInstallIn({ appVersion, supportedDslFeatures: SUPPORTED_DSL_FEATURES, installed });
-  return reinstallPlanOf(missing, index, installed, canInstall, brokenPackIdsOf(statuses));
+  return reinstallPlanOf(missing, index, installed, canInstall, brokenPackIdsOf(statuses), own);
 }
 
 /** The step for the list an import left (`pendingMods`), or null when nothing on it is missing (any more). */
@@ -139,8 +140,10 @@ export async function reinstallMissing(
     return { ...step, running: false, progress: null, outcomes: new Map([...step.outcomes, ...failed]) };
   }
   const statuses = (await deps.reload(deps.store)) ?? deps.statuses();
+  // Not planned again themselves, and still not to be fetched for another.
+  const own = new Set(step.unavailable.filter((pack) => !pack.fromStore).map((pack) => pack.id));
   const plan = replanFailed(step, step.outcomes, (packs) =>
-    planOf(packs, step.index, installed, statuses, deps.appVersion),
+    planOf(packs, step.index, installed, statuses, deps.appVersion, own),
   );
   const next: ModsStep = { ...step, ...plan, running: false, progress: null };
   const result = await reinstallPacks(modsToInstall(next), {

@@ -45,6 +45,7 @@ import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData } from "../save-data/save-data.js";
 import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
 import { requestRestore, RestoreRefused } from "../save-data/restore-request.js";
+import { openGamePages } from "../save-data/open-tabs.js";
 import { NoTabLocks, OtherSessionsOpen, sessionGate } from "../save-data/session-gate.js";
 import { clearStagedMark, dropStagedFile, setStagedMark, stageFile } from "../save-data/staged-restore.js";
 import type { SaveFile } from "../save-data/save-file.js";
@@ -202,6 +203,8 @@ export class SaveDataOverlay extends Phaser.Scene {
       // Said again now that the page is laid out: it scrolls to a new status, which sits under all the rows.
       if (failed) this.#set(this.#step, this.#status);
     });
+    // Asked now, so that what answers is fetched and ready by the time an import needs it: without it there is none.
+    void openGamePages();
     if (data.syncLink) this.#openSync(data.syncLink);
     if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
   }

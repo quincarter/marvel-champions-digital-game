@@ -38,9 +38,11 @@
  *
  * A tab still running a version of the game from before this file takes no lock and hears nothing. It is found by counting:
  * every page that has the game open (`open-tabs.ts`), against those that hold or wait for `SESSION_LOCK`. One too many is
- * the refusal, before the reload and again before the first write. Where the pages cannot be counted (a browser or window
- * without service workers) such a tab stays unseen; the apps have one window.
+ * the refusal, before the reload and again before the first write. Where the pages cannot be counted (a window without
+ * service workers, a worker that does not come or answer) nobody knows, and that is `NoTabLocks` too: only the apps, which
+ * have one window, import without a count.
  */
+import { isNativeShell } from "../platform/platform.js";
 import { openGamePages } from "./open-tabs.js";
 import { begunRestore } from "./staged-restore.js";
 
@@ -92,6 +94,8 @@ export interface SessionTimes {
   readonly quietMs: number;
   /** How long an import waits for the other sessions to be gone. */
   readonly aloneMs: number;
+  /** How long a page that loads has, with no session open, to ask for its share: a new version's scripts may be slow. */
+  readonly loadMs: number;
   /** How long other sessions have to answer. */
   readonly answerMs: number;
   /** The least a question waits, for a session without a share, which the locks do not count. */
@@ -111,6 +115,7 @@ export const SESSION_TIMES: SessionTimes = {
   beatMs: 400,
   quietMs: 2500,
   aloneMs: 10_000,
+  loadMs: 30_000,
   answerMs: 1500,
   strayMs: 300,
   flushMs: 1000,
@@ -153,8 +158,11 @@ export interface SessionGateDeps {
   /** Whether an import has begun on this device and not ended (`begunRestore`). */
   readonly begun: () => boolean;
   readonly reload: () => void;
-  /** How many pages have the game open, this one included, or null where nothing tells (`open-tabs.ts`). */
-  readonly gamePages: () => Promise<number | null>;
+  /**
+   * How many pages have the game open, this one included (`open-tabs.ts`); null where nothing tells; "one" where the shell
+   * has a single window.
+   */
+  readonly gamePages: () => Promise<number | "one" | null>;
   readonly times?: Partial<SessionTimes>;
 }
 
@@ -165,7 +173,7 @@ export class OtherSessionsOpen extends Error {
   }
 }
 
-/** The browser has no Web Locks that work, so no page can tell that it is alone. Nothing was replaced. */
+/** No Web Locks that work, or no way to count the open tabs: the page cannot tell that it is alone. Nothing was replaced. */
 export class NoTabLocks extends Error {
   constructor() {
     super("This browser cannot tell whether the game is open in another tab.");
@@ -214,8 +222,8 @@ export class SessionGate {
   #lastBeat = Number.NEGATIVE_INFINITY;
   /** The question this page has out, and who answered it: each tab, and whether it has a share. */
   #asking: { readonly ask: string; readonly here: Map<string, boolean>; readonly waiting: Set<string> } | null = null;
-  /** This page waits in `start` for an import to end, and its locks do not work. */
-  #waiting = false;
+  /** This page waits in `start` for an import to end, and its locks do not work: they do not count it, so it says so. */
+  #uncounted = false;
 
   constructor(deps: SessionGateDeps) {
     this.#d = deps;
@@ -246,6 +254,7 @@ export class SessionGate {
     this.#listen();
     const { locks } = this.#d;
     let answers = true;
+    let refused = locks === null;
     if (job) {
       wait.show("here");
       answers = locks !== null && (await this.#look(locks)) !== null;
@@ -256,13 +265,23 @@ export class SessionGate {
       // Whenever it comes, it is kept: locks that did not answer may only have been slow.
       void share.then(
         () => (this.#share = true),
-        () => undefined,
+        () => (refused = true),
       );
       if (answers) await this.#behind(share, locks, wait);
     }
+    let looking = false;
     while (!this.#share && (this.#d.begun() || this.#heardRestoring())) {
       // Heard, it is surely running, its note perhaps not to be seen here yet (another process's `localStorage`).
-      this.#waiting = true;
+      // A request that only waits its turn counts this page already, and where they answer at all it does: said as well, it
+      // would pass for two pages, and hide one of an older version.
+      if (refused || !locks) this.#uncounted = true;
+      else if (!looking) {
+        looking = true;
+        void this.#look(locks).then((state) => {
+          this.#uncounted = state === null;
+          looking = false;
+        });
+      }
       wait.show(this.#heardRestoring() ? "elsewhere" : "unfinished", this.#d.reload);
       await pause(this.#times.beatMs);
     }
@@ -365,39 +384,57 @@ export class SessionGate {
     if (expected !== null && answered < expected) expected = await others();
     await this.#staying();
     if ((expected !== null && answered < expected) || [...here.values()].includes(false)) throw new OtherSessionsOpen();
-    if (await this.#olderTab(locks, this.#times.answerMs)) throw new OtherSessionsOpen();
+    const older = await this.#olderTab(locks, this.#times.answerMs);
+    if (older === "unsure") throw new NoTabLocks();
+    if (older) throw new OtherSessionsOpen();
     await this.#staying();
   }
 
   /**
    * Whether a page has the game open that neither holds nor wants `SESSION_LOCK`, for all of `ms`: one that is loading asks
-   * for it in a moment, and one that is closing is gone in one.
+   * for it in a moment, and one that is closing is gone in one. "unsure": the pages, or who holds the locks, were not to be
+   * had, and never is that taken for no such page.
    */
-  async #olderTab(locks: SessionLocks, ms: number): Promise<boolean> {
+  async #olderTab(locks: SessionLocks, ms: number): Promise<boolean | "unsure"> {
     const until = performance.now() + ms;
-    for (;;) {
+    let found: boolean | "unsure" = false;
+    // Twice at least: the question alone may take all of `ms`, and a page that was only loading is known by then.
+    for (let round = 1; ; round++) {
+      // Before and after, and the fewer of the two: a page that comes up, or goes, meanwhile is not to stand in for another.
+      const before = await this.#known(locks);
       const pages = await this.#d.gamePages();
-      if (pages === null) return false;
-      const state = await this.#look(locks);
-      if (state !== null && state !== "busy") {
-        const { held = [], pending = [] } = state;
-        // One each: a page waiting to import asks for no session lock before it is its turn.
-        const known =
-          [...held, ...pending].filter((one) => one.name === SESSION_LOCK).length +
-          pending.filter((one) => one.name === RESTORE_LOCK).length;
+      const after = await this.#known(locks);
+      if (pages === "one") return false;
+      // One too many, once seen, is not forgotten for an answer that did not come.
+      if (pages === null || before === null || after === null) found ||= "unsure";
+      else {
+        const known = Math.min(before, after);
         if (pages <= known) return false;
-        let waiting = 0;
+        let uncounted = 0;
         const here = await this.#ask(
           async () => null,
-          (tabs) => (waiting = tabs),
+          (tabs) => (uncounted = tabs),
         );
         // A session without a share, come up since the caller asked: not an older tab, and as little to be written beside.
         if ([...here.values()].includes(false)) return true;
-        if (pages <= known + waiting) return false;
+        if (pages <= known + uncounted) return false;
+        found = true;
       }
-      if (performance.now() >= until) return true;
+      if (round > 1 && performance.now() >= until) return found;
       await pause(this.#times.beatMs);
     }
+  }
+
+  /** How many pages the locks know of, or null where they do not say now. */
+  async #known(locks: SessionLocks): Promise<number | null> {
+    const state = await this.#look(locks);
+    if (state === null || state === "busy") return null;
+    const { held = [], pending = [] } = state;
+    // One each: a page waiting to import asks for no session lock before it is its turn.
+    return (
+      [...held, ...pending].filter((one) => one.name === SESSION_LOCK).length +
+      pending.filter((one) => one.name === RESTORE_LOCK).length
+    );
   }
 
   /**
@@ -484,7 +521,9 @@ export class SessionGate {
         // Those with a share are gone: nobody should answer, so it listens as long as it may.
         if ((await this.#ask(async () => null)).size > 0) throw new OtherSessionsOpen();
         // And nobody is left who cannot.
-        if (await this.#olderTab(locks, this.#times.aloneMs)) throw new OtherSessionsOpen();
+        const older = await this.#olderTab(locks, this.#times.loadMs);
+        if (older === "unsure") throw new NoTabLocks();
+        if (older) throw new OtherSessionsOpen();
       });
     } finally {
       stop();
@@ -530,7 +569,7 @@ export class SessionGate {
         // Not a page still starting: it has nothing open, and its lock request waits its turn.
         if (this.#open || this.#share) {
           this.#post({ type: "here", ask: message.ask, tab: this.#tab, share: this.#share });
-        } else if (this.#waiting) this.#post({ type: "waiting", ask: message.ask, tab: this.#tab });
+        } else if (this.#uncounted) this.#post({ type: "waiting", ask: message.ask, tab: this.#tab });
         return;
       case "waiting":
         if (message.ask === this.#asking?.ask) this.#asking.waiting.add(message.tab);
@@ -604,5 +643,5 @@ export const sessionGate = new SessionGate({
   open: browserChannel,
   begun: () => begunRestore() !== null,
   reload: () => location.reload(),
-  gamePages: () => openGamePages(),
+  gamePages: () => (isNativeShell() ? Promise.resolve("one") : openGamePages()),
 });

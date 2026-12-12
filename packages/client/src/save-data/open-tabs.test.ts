@@ -35,7 +35,7 @@ describe("openGamePages", () => {
       { url: `${AT}/`, frameType: "top-level" },
       { url: `${AT}/decks?x=1`, frameType: "top-level" },
       { url: `${AT}/index.html`, frameType: "top-level" },
-      { url: `${AT}/`, frameType: "nested" },
+      { url: "about:blank", frameType: "nested" },
       { url: `${AT}/chat-popout.html#a`, frameType: "auxiliary" },
       { url: `${AT}/releases/v0.45.0/`, frameType: "top-level" },
     ];
@@ -53,8 +53,13 @@ describe("openGamePages", () => {
     expect(await openGamePages(containerWith(() => [], false).container, 40)).toBeNull();
   });
 
-  test("the sync page is not the game", () => {
-    expect(isGamePage(`${AT}/sync-info.html`)).toBe(false);
-    expect(isGamePage(`${AT}/game/abc`)).toBe(true);
+  test("the game's side pages are told by their address, with the .html the live site drops or without", () => {
+    const others = ["/sync-info.html", "/sync-info?x=1", "/chat-popout", "/releases", "/releases/v1.6.0/index.html"];
+    for (const path of [...others, "/card-art-es/01001.webp", "/assets/a.js"]) {
+      expect([path, isGamePage(AT + path)]).toEqual([path, false]);
+    }
+    for (const path of ["/", "/index.html", "/table", "/decks", "/online/ABC123"]) {
+      expect([path, isGamePage(AT + path)]).toEqual([path, true]);
+    }
   });
 });

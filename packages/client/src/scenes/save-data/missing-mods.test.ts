@@ -48,7 +48,12 @@ function device(index: PackIndex | null, installed: Record<string, string[]>, da
     list: async () =>
       [...packs].map(
         ([id, needs]) =>
-          ({ id, version: "1.0.0", manifest: { name: id, requires: { packs: needs } } }) as unknown as InstalledPack,
+          ({
+            id,
+            version: "1.0.0",
+            manifest: { name: id, requires: { packs: needs } },
+            source: { zipSha256: "a" },
+          }) as unknown as InstalledPack,
       ),
   } as unknown as PackStorage;
   const deps: MissingModsDeps = {
@@ -157,6 +162,18 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     const second = await run(first, d);
     expect(d.fetched).toEqual(["a"]);
     expect(second.outcomes.get("a")).toBe("installed");
+  });
+
+  test("a run fetches no copy of the player's own mod for a box set that includes it (PR #1447 review)", async () => {
+    const box = entryOf("box");
+    const latest = box.versions[box.latest]!;
+    const boxed = { ...box, versions: { [box.latest]: { ...latest, includes: { packs: ["own"] } } } } as PackIndexEntry;
+    const d = device(indexOf(entryOf("own"), boxed), {});
+    const step = (await missingModsStepOf([saved("box"), { ...saved("own"), fromStore: false }], d.deps))!;
+    const done = await run(step, d);
+    expect(d.fetched).toEqual(["box"]);
+    expect([...done.outcomes]).toEqual([["box", "installed"]]);
+    expect(done.unavailable.map((pack) => pack.id)).toEqual(["own"]);
   });
 
   test("a broken need the catalog does not have moves the mod to the ones it cannot reinstall", async () => {

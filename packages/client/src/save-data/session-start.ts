@@ -10,7 +10,7 @@ import type { RestoreRefusal } from "./restore-request.js";
 // Not loaded on demand: `main.ts` waits for this module, and a chunk that shared one with `main.ts` would wait for that.
 import { runRestore } from "./restore-run.js";
 import { bootRestoreWait } from "./restore-wait.js";
-import { sessionGate, type RestoreJob, type RestoreWait, type SessionGate } from "./session-gate.js";
+import { NoTabLocks, sessionGate, type RestoreJob, type RestoreWait, type SessionGate } from "./session-gate.js";
 import {
   beginRestore,
   begunRestore,
@@ -131,8 +131,8 @@ async function jobFor(id: string, flagged: boolean, d: SessionStartDeps): Promis
       }
       try {
         await watched(alone());
-      } catch {
-        return void (begun ? await unfinished(id, d) : leave("other-tabs"));
+      } catch (error) {
+        return void (begun ? await unfinished(id, d) : leave(error instanceof NoTabLocks ? "no-locks" : "other-tabs"));
       }
       // A long wait for the others is no sign that the import hangs.
       d.wait.show("here");

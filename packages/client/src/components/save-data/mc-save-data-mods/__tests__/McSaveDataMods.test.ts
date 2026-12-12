@@ -13,7 +13,7 @@ const INPUT: SaveDataModsInput = {
   note: null,
   rows: [
     { id: "fan-hero", name: "Fan Hero", version: "v1.0.0", state: "missing", stateLabel: "In the Mod Store" },
-    { id: "gone", name: "Gone", version: "v2.0.0", state: "unavailable", stateLabel: "Not in the Mod Store" },
+    { id: "gone", name: "Gone", version: "v2.0.0", state: "unavailable", stateLabel: "Can't be reinstalled" },
   ],
   reinstallLabel: "Reinstall missing mods",
   doneLabel: "Done",
@@ -41,7 +41,7 @@ describe("mc-save-data-mods", () => {
     expect(rows.map((row) => row.getAttribute("data-state"))).toEqual(["missing", "unavailable"]);
     expect(rows[1]!.textContent).toContain("Gone");
     expect(rows[1]!.textContent).toContain("v2.0.0");
-    expect(rows[1]!.textContent).toContain("Not in the Mod Store");
+    expect(rows[1]!.textContent).toContain("Can't be reinstalled");
     expect(el.shadowRoot!.querySelector(".note")).toBeNull();
   });
 

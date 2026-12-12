@@ -7,8 +7,6 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("message", (event) => {
   const answer = self.clients
     .matchAll({ includeUncontrolled: true, type: "window" })
-    .then((pages) =>
-      event.ports[0].postMessage(pages.filter((one) => one.frameType !== "nested").map((one) => one.url)),
-    );
+    .then((pages) => event.ports[0].postMessage(pages.map((one) => one.url)));
   event.waitUntil(answer);
 });
