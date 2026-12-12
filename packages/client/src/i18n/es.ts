@@ -4688,6 +4688,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "attached.inactive": "inactiva",
   "combat.retaliate": "Represalia {n}",
   "combat.retaliateShort": "R{n}",
+  "combat.toughShort": "Duro",
+  "combat.overkillShort": "Overkill {n}",
   // #1424: avisos en los mensajes de combate.
   "combat.retaliateHits": "Represalia {n}: {name} recibe {damage} de daño",
   "combat.retaliateMaybe": "Represalia {n}: {name} puede recibir daño",

@@ -621,12 +621,38 @@ export function drawDenseOption(
     lastY = Math.max(lastY, made.y + made.height);
     return made;
   };
-  const noteHeight = (option.tag ? 12 : 0) + (option.reminders.length > 0 ? 12 : 0);
+  const noteHeight =
+    (option.tag ? 12 : 0) + (option.consequencesShort ? 12 : 0) + (option.reminders.length > 0 ? 12 : 0);
   const notes = (): void => {
+    const bottom = text.y + text.height;
     let y = lastY + 2;
+    // Tough, Overkill and Retaliate in their short form: a dense card has no room for the sentences, and these change
+    // the decision, so the line is never dropped (#1449). It shares the tag's line when both fit, else takes the next
+    // line, else (a card with no line left) shrinks onto the tag's line: never off the card, never left out.
+    let tagEnd: { readonly x: number; readonly y: number } | null = null;
+    let keywords: Phaser.GameObjects.Text | null = null;
     if (option.tag) {
-      const [marker] = drawDefendTag(scene, text.x, y, text.width, option.tag, 10);
-      y += (marker?.height ?? 12) + 2;
+      const objects = drawDefendTag(scene, text.x, y, text.width, option.tag, 10);
+      tagEnd = { x: Math.max(...objects.map((o) => o.x + o.width)), y };
+      y += (objects[0]?.height ?? 12) + 2;
+    }
+    if (option.consequencesShort) {
+      keywords = scene.add.text(
+        text.x,
+        y,
+        option.consequencesShort,
+        textStyle({ ...typeRole.body, size: 10 }, surface.ink.hex, ink.secondary),
+      );
+      const beside = tagEnd ? text.x + text.width - (tagEnd.x + 10) : 0;
+      if (tagEnd && keywords.width <= beside) {
+        keywords.setPosition(tagEnd.x + 10, tagEnd.y);
+      } else if (tagEnd && y + keywords.height > bottom + 0.5) {
+        keywords.setPosition(tagEnd.x + 10, tagEnd.y);
+        fitText(keywords, Math.max(1, beside), 8);
+      } else {
+        fitText(keywords, text.width, 10);
+        y += keywords.height + 2;
+      }
     }
     if (option.reminders.length > 0) drawDefendWindowsShort(scene, text.x, y, text.width, option.reminderNames, 10);
   };

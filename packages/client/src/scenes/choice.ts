@@ -14,6 +14,7 @@
 
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
+import { defendNoteLinesOf } from "../view/villain-defend-layout.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
 import { activationTarget } from "../view/primary-activation.js";
 import {
@@ -2087,6 +2088,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       },
       view.options.length,
       sourcePanel !== null,
+      defendNoteLinesOf(view.options),
     );
     if (sourcePanel && layout.source) {
       drawSourceCardPanel(this, sourceStripPlacement(layout.source), sourcePanel, () =>
@@ -2304,7 +2306,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     const slots = defendOptionSlots(layout.options, view.options.length, layout.formFactor, weights);
     // Cards too short for the full shape are all drawn compact (a prompt's cards are one shape): a phone held sideways
     // with four options, a crowded phone's two-column grid (#1449).
-    const compact = slots.length >= 4 && slots.some((slot) => slot.height < DEFEND_COMPACT_BELOW);
+    // Only on a phone: a tablet's wide cards keep their picture (and with it the hover and the hold to read).
+    const compact =
+      slots.length >= 4 &&
+      (layout.formFactor === "phone" || layout.formFactor === "phoneLandscape") &&
+      slots.some((slot) => slot.height < DEFEND_COMPACT_BELOW);
     view.options.forEach((option, index) => {
       const slot = slots[index];
       if (slot) this.#drawDefendOption(slot, option, compact);
@@ -2728,18 +2734,31 @@ export class ChoiceOverlay extends Phaser.Scene {
       paintPanel(g, fullSlot, "card", option.selected ? "selected" : "rest");
       this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), fullSlot);
       if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, fullSlot);
+      // The guide's stamp straddles the card's top edge, so the text starts below its lower half.
+      const stamped = option.defenderInstanceId !== null && option.defenderInstanceId === this.#guidePickInstanceId;
+      if (stamped) this.#guideStamp.draw(this, "guidePick", fullSlot, this.#boardScene()?.guideHighlightRect() ?? null);
+      const lift = stamped ? Math.round(guideTag.height / 2) : 0;
+      const tap = (): void => this.#toggle(option.optionId, 1);
       drawDenseOption(
         this,
-        { x: fullSlot.x + 8, y: fullSlot.y + 6, width: fullSlot.width - 16, height: fullSlot.height - 12 },
+        {
+          x: fullSlot.x + 8,
+          y: fullSlot.y + 6 + lift,
+          width: fullSlot.width - 16,
+          height: fullSlot.height - 12 - lift,
+        },
         option,
         option.selected,
+        // The pad's pick glyph hangs on the cost line's free right end, as the dock's does, never on the damage figure.
+        this.#pickGlyphFits(option.optionId)
+          ? (optionId) => this.#registerTilePick(fullSlot, optionId, tap, "row")
+          : undefined,
       );
       const zone = this.add
         .zone(fullSlot.x, fullSlot.y, fullSlot.width, fullSlot.height)
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
-      onTap(zone, () => this.#toggle(option.optionId, 1), `defend:${option.optionId}`);
-      this.#registerTilePick(fullSlot, option.optionId, () => this.#toggle(option.optionId, 1));
+      onTap(zone, tap, `defend:${option.optionId}`);
       return;
     }
     const usual: Rect = { ...fullSlot, height: Math.min(fullSlot.height, DEFEND_OPTION_HEIGHT) };
@@ -2791,60 +2810,48 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     // The windows' short line is part of the stack the card is fitted to: it is drawn and scaled with the lines above
     // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list below.
+    // Consequences (Overkill, Tough, Retaliate) are part of the stack too, wrapped to the card: the card is fitted to
+    // them, never drawn past its own edge (#1449 review N3).
+    const consequenceStyle = textStyle(typeRole.body, surface.ink.hex, ink.secondary);
+    const consequences =
+      option.consequences.length > 0
+        ? this.add.text(textX, y, option.consequences.join(" "), consequenceStyle).setWordWrapWidth(textWidth)
+        : null;
+    if (consequences) y += consequences.height + 4;
+
+    // The windows' short line is part of the stack the card is fitted to: it is drawn and scaled with the lines above
+    // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list.
     const windowsShort =
       option.reminders.length > 0 ? makeDefendWindowsShort(this, textX, y, textWidth, option.reminderNames, 11) : null;
     const windowsY = y;
     if (windowsShort) y += windowsShort.height + 4;
 
-    // The four lines above are the option; the card holds all of them (issue #125), and the consequences take what
-    // room is left under them.
+    // The lines above are the option; the card holds all of them (issue #125).
     const fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
     const slot: Rect = { ...fullSlot, height: fit.height };
     if (fit.scale < 1) {
       cost.setWordWrapWidth(textWidth / fit.scale);
-      for (const line of [title, cost, ...tag, damage, hp, windowsShort]) {
+      consequences?.setWordWrapWidth(textWidth / fit.scale);
+      for (const line of [title, cost, ...tag, damage, hp, consequences, windowsShort]) {
         line?.setScale(fit.scale).setY(slot.y + (line.y - slot.y) * fit.scale);
       }
-      y = slot.y + slot.height;
     }
     paintPanel(g, slot, "card", option.selected ? "selected" : "rest");
     this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), slot);
     if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, slot);
 
-    const slotBottom = slot.y + slot.height;
-    const consequenceStyle = textStyle(typeRole.body, surface.ink.hex, ink.secondary);
-    if (fit.scale < 1) {
-      // Scaled: the card has no room under its lines; consequences keep what the old layout gave them.
-      if (option.consequences.length > 0 && y < slotBottom - 12)
-        this.add
-          .text(textX, y, option.consequences.join(" "), consequenceStyle)
-          .setWordWrapWidth(textWidth)
-          .setMaxLines(Math.max(1, Math.floor((slotBottom - y - 8) / 16)));
-    } else {
-      // Consequences (Overkill, Tough, Retaliate) come first. Where the card then still has room for the full list of
-      // windows it replaces the short line; otherwise the short line stays where it was reserved, above them.
-      const consequences =
-        option.consequences.length > 0
-          ? this.add.text(textX, windowsY, option.consequences.join(" "), consequenceStyle).setWordWrapWidth(textWidth)
-          : null;
-      const consequencesHeight = consequences ? consequences.height + 4 : 0;
-      const fullFits = windowsShort !== null && windowsY + consequencesHeight < slotBottom - 28;
-      if (fullFits) windowsShort.destroy();
-      const below = windowsShort && !fullFits ? windowsShort.height + 4 : 0;
-      if (consequences) {
-        consequences.setY(windowsY + below);
-        consequences.setMaxLines(Math.max(1, Math.floor((slotBottom - (windowsY + below) - 8) / 16)));
-      }
-      if (windowsShort && fullFits)
-        drawDefendReminders(
-          this,
-          textX,
-          windowsY + consequencesHeight,
-          textWidth,
-          slotBottom - 6,
-          option.reminders,
-          option.reminderNames,
-        );
+    // Where the card has room left under its lines, the full list of windows replaces the short line.
+    if (windowsShort && fit.scale >= 1 && windowsY + 28 < slot.y + slot.height - 6) {
+      windowsShort.destroy();
+      drawDefendReminders(
+        this,
+        textX,
+        windowsY,
+        textWidth,
+        slot.y + slot.height - 6,
+        option.reminders,
+        option.reminderNames,
+      );
     }
 
     const zone = this.add
