@@ -1138,6 +1138,13 @@ export const en = {
   "online.roomServerCheck": "Check",
   "online.roomServerChecking": "Checking…",
   "online.roomServerSave": "Save",
+  "online.roomServerLine": "Room server: {server}",
+  "online.roomServerChange": "Change server",
+  "online.roomServerElsewhere": "Try another server",
+  "online.roomServerJoinLink":
+    "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online.",
+  "online.roomServerJoinAsk":
+    "The room may be on another server. Pick Official, or type the address the host gave you. Your rooms then use that server until you change it on Play online.",
   "online.roomServerCancel": "Cancel",
   "online.roomServerNeedsCheck": "Check the address first.",
   "online.roomServerNeedsAddress": "Type the server's address first.",
@@ -1373,6 +1380,9 @@ export const en = {
   "online.livePublic": "{host}'s room",
   "online.liveStarted": "In play",
   "online.liveSeats": "{taken}/{total} seats",
+  "online.liveNeedsOne": "Looking for 1 more",
+  "online.liveNeeds": "Looking for {count} more",
+  "online.liveFull": "Full",
   "online.liveEmpty": "No rooms yet.",
   "online.liveEmptyBody":
     "Rooms are shared by code or link. Host one and send the code, or join a friend's. Rooms you use show up here.",
@@ -1386,6 +1396,9 @@ export const en = {
   "room.ping.line": "Ping {value} · {quality}",
   "room.ping.last": "Last ping {value}",
   "online.livePing": "Ping to the server {value} · {quality}",
+  "online.livePings": "Ping: {list}",
+  "online.liveBoth": "Official rooms too",
+  "online.liveSelfHosted": "Self-hosted",
   "room.device.web": "Web",
   "room.device.windows": "Windows",
   "room.device.macos": "macOS",

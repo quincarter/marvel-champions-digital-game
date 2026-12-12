@@ -433,3 +433,87 @@ describe("a server change while a stream is being created", () => {
     expect(store.records.get(`${MINE}|g1`)).toBeUndefined();
   });
 });
+
+describe("a game whose room was joined from the other server's rows (#1456)", () => {
+  const record = { gameKey: "gk", roomId: "room-on-official", hostToken: "t".repeat(32), createdAt: Date.now() };
+  const lobby = { ...record, code: "ABC234", name: "Hosty", lastActiveAt: Date.now() };
+  const scoped = (store: MemoryRoomStore, inUse: string) => new ServerScopedRoomStore(store, () => inUse, OFFICIAL);
+
+  it("Continue goes back to the official room as its host, and makes no room on the server in use", async () => {
+    const store = new MemoryRoomStore();
+    // Taken over on the official server while a self-hosted one is in use.
+    await scoped(store, MINE).at(OFFICIAL).save(lobby);
+    const t = setup(store, MINE);
+    t.controller.onGameMessage({ kind: "game", gameKey: "gk", room: "room-on-official", game: gameOf() } as never);
+    await flush();
+    await flush();
+    expect(t.createRoom).not.toHaveBeenCalled();
+    expect(FakeSocket.all.map((s) => new URL(s.url).host)).toEqual(["official.example"]);
+    expect(t.states.at(-1)).toMatchObject({ server: OFFICIAL, role: "host" });
+    // Saved again by the resumed session, still under the official server and still found from the one in use.
+    expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: OFFICIAL, record: { code: "ABC234" } });
+  });
+
+  it("the first command before the record is read goes there too", async () => {
+    const store = new MemoryRoomStore();
+    await scoped(store, MINE).at(OFFICIAL).save(record);
+    const t = setup(store, MINE);
+    t.controller.onGameMessage({ kind: "game", gameKey: "gk", game: gameOf() } as never);
+    t.controller.onGameMessage({ kind: "command", gameKey: "gk", command: {}, count: 1, checksum: "c" } as never);
+    await flush();
+    await flush();
+    expect(t.createRoom).not.toHaveBeenCalled();
+    expect(FakeSocket.all.map((s) => new URL(s.url).host)).toEqual(["official.example"]);
+  });
+
+  it("an official room that is too old is forgotten, and the new one is made on the server in use", async () => {
+    for (const more of [{}, { code: "ABC234", name: "Hosty" }]) {
+      const store = new MemoryRoomStore();
+      const old = Date.now() - 13 * 60 * 60 * 1000;
+      await scoped(store, MINE)
+        .at(OFFICIAL)
+        .save({ ...record, ...more, createdAt: old, lastActiveAt: old });
+      const t = setup(store, MINE);
+      const createRoom = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+          Response.json({ roomId: "r".repeat(22), hostToken: "h".repeat(43), table: "t1" }, { status: 201 }),
+        );
+      t.controller.onGameMessage({ kind: "game", gameKey: "gk", game: gameOf() } as never);
+      t.controller.onGameMessage({ kind: "command", gameKey: "gk", command: {}, count: 1, checksum: "c" } as never);
+      await flush();
+      await flush();
+      expect(createRoom.mock.calls.map(([url]) => url)).toEqual([`${MINE}/room`]);
+      expect(await scoped(store, MINE).at(OFFICIAL).load("gk")).toBeNull();
+      createRoom.mockRestore();
+    }
+  });
+
+  it("an official room joined while one self-hosted server was in use is not gone back to from another", async () => {
+    const store = new MemoryRoomStore();
+    const another = "https://another.example";
+    await scoped(store, MINE).at(OFFICIAL).save(record);
+    expect(await scoped(store, another).find("gk")).toEqual({ server: another, record: null });
+    expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: OFFICIAL, record: { roomId: record.roomId } });
+  });
+
+  it("with a room on both servers, goes back to the one hosted last", async () => {
+    const store = new MemoryRoomStore();
+    const at = record.createdAt;
+    const mine = scoped(store, MINE);
+    await mine.save({ ...record, roomId: "room-on-mine", createdAt: at - 5_000, lastActiveAt: at - 2_000 });
+    await mine.at(OFFICIAL).save({ ...record, createdAt: at - 1_000 });
+    expect(await mine.find("gk")).toMatchObject({ server: OFFICIAL, record: { roomId: "room-on-official" } });
+    await mine.save({ ...record, roomId: "room-on-mine", createdAt: at - 5_000, lastActiveAt: at });
+    expect(await mine.find("gk")).toMatchObject({ server: MINE, record: { roomId: "room-on-mine" } });
+  });
+
+  it("a record left behind by a change of server stays hidden, and the one in use wins", async () => {
+    const store = new MemoryRoomStore();
+    await scoped(store, OFFICIAL).save(record);
+    expect(await scoped(store, MINE).find("gk")).toEqual({ server: MINE, record: null });
+    await scoped(store, MINE).at(OFFICIAL).save(record);
+    await scoped(store, MINE).save({ ...record, roomId: "room-on-mine" });
+    expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: MINE, record: { roomId: "room-on-mine" } });
+  });
+});

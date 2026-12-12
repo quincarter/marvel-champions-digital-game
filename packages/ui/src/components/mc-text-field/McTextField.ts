@@ -3,6 +3,9 @@ import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { McFieldFocusDetail, McInputDetail, McTextSubmitDetail } from "./mc-text-field.types.js";
 import { McTextFieldStyles } from "./mc-text-field.styles.js";
 
+/** Anything else (a number, a date) brings a control of its own, so it is drawn as text. */
+const INPUT_TYPES: readonly McTextField["type"][] = ["text", "email", "password"];
+
 /**
  * # Text field
  * A real `<input>` (one line) or `<textarea>` (`multiline`) in the panel, for a pasted decklist, a link or a name. Unlike
@@ -22,10 +25,15 @@ import { McTextFieldStyles } from "./mc-text-field.styles.js";
  * @attr maxlength - The longest text in characters (0: no limit).
  * @attr disabled - Inert: the native input is disabled (no typing, pasting or caret), the route cannot focus it and nothing it
  *   raises reaches the screen. The text stays shown.
- * @attr type - The input type of a one-line field: `text` (default) or `email`.
+ * @attr type - The input type of a one-line field: `text` (default), `email` or `password`.
+ * @attr label - The field's accessible name where it differs from the placeholder (a visible label beside it).
+ * @attr description - What a screen reader adds after the name: the help or the error shown under the field.
+ * @attr invalid - The text was refused: says so to assistive technology (the words beside it say why).
  * @attr autocomplete - The browser's autofill hint of a one-line field (`off` by default; `email`, `one-time-code`).
  * @attr inputmode - The virtual keyboard a one-line field asks for (`numeric`, `email`...); unset by default.
  * @attr submits - Enter in a one-line field also raises `mc-submit` (a name or a code the screen acts on).
+ * @cssprop --mc-field-line - The outline (ink).
+ * @cssprop --mc-field-focus - The outline while focused (Hero Red).
  * @fires mc-input - `McInputDetail`.
  * @fires mc-submit - `McTextSubmitDetail`: Enter in a `submits` field.
  * @fires mc-field-focus - `McFieldFocusDetail`.
@@ -44,6 +52,9 @@ export class McTextField extends LitElement {
     type: { type: String },
     autocomplete: { type: String },
     inputMode: { type: String, attribute: "inputmode" },
+    label: { type: String },
+    description: { type: String },
+    invalid: { type: Boolean, reflect: true },
     focused: { state: true },
   };
 
@@ -54,9 +65,12 @@ export class McTextField extends LitElement {
   declare submits: boolean;
   declare disabled: boolean;
   declare maxLength: number;
-  declare type: "text" | "email";
+  declare type: "text" | "email" | "password";
   declare autocomplete: string;
   declare inputMode: string;
+  declare label: string;
+  declare description: string;
+  declare invalid: boolean;
   declare focused: boolean;
   #text = "";
   #composing = false;
@@ -73,6 +87,9 @@ export class McTextField extends LitElement {
     this.type = "text";
     this.autocomplete = "off";
     this.inputMode = "";
+    this.label = "";
+    this.description = "";
+    this.invalid = false;
     this.focused = false;
   }
 
@@ -147,7 +164,9 @@ export class McTextField extends LitElement {
     this.style.setProperty("--mc-field-size", `${this.size}px`);
     return this.multiline
       ? html`<textarea
-          aria-label=${this.placeholder}
+          aria-label=${this.label || this.placeholder}
+          aria-description=${this.description || nothing}
+          aria-invalid=${this.invalid ? "true" : nothing}
           placeholder=${this.placeholder}
           spellcheck="false"
           autocapitalize="off"
@@ -165,14 +184,16 @@ export class McTextField extends LitElement {
           @blur=${() => this.#setFocus(false)}
         ></textarea>`
       : html`<input
-          type=${this.type === "email" ? "email" : "text"}
+          type=${INPUT_TYPES.includes(this.type) ? this.type : "text"}
           enterkeyhint=${this.submits ? "go" : "done"}
           autocomplete=${this.autocomplete || "off"}
           inputmode=${this.inputMode || nothing}
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
-          aria-label=${this.placeholder}
+          aria-label=${this.label || this.placeholder}
+          aria-description=${this.description || nothing}
+          aria-invalid=${this.invalid ? "true" : nothing}
           ?disabled=${this.disabled}
           maxlength=${this.maxLength > 0 ? this.maxLength : nothing}
           placeholder=${this.placeholder}

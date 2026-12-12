@@ -154,7 +154,9 @@ For the stacked PRs after this one (2: rooms and lobby, 3: play together):
 What a player sees:
 
 - **Title → Play online:** "Host a room" or "Join a room". Joining takes a 6-character code (typed, case-insensitive)
-  or a link `https://marvel.champions-digital-game.com/#join=<code>` (and `marvelchampions://join/<code>`).
+  or a link `https://marvel.champions-digital-game.com/#join=<code>` (and `marvelchampions://join/<code>`). A
+  copied link also names the room's server (`&server=official`, or a self-hosted server's address), since two servers can
+  use the same code.
 - **Your name:** asked the first time you host or join (a setting, "Online name", changeable later), at most 24
   characters, shown on your seats and in chat.
 - **Lobby:** the code and a Copy link button; everyone in the room with their name and role; the seats (one per hero

@@ -1,0 +1,3 @@
+kind: Added
+body: If you use a self-hosted room server, Live now can also list the official server's rooms. Press "Official rooms too" on Play online and both servers' rooms show in one list, newest first, each with an Official or Self-hosted badge (#1456).
+time: 2026-12-11T20:11:47.339713-05:00

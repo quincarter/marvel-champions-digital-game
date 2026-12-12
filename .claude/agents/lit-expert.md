@@ -54,7 +54,7 @@ Lit layer. Read `docs/project/architecture.md` ("Client: Phaser table, Lit pages
 8. **Card hover everywhere:** any card face or picture on desktop opens the card hover popover.
 9. **Translate what you touch:** every string comes from `packages/client/src/i18n/` in English and Spanish (game
    terms from `docs/rules/es/`), numbers through `Intl.NumberFormat` for the card language.
-10. **Fuzzy search:** any search box uses `view/deck-search.ts` (fuzzy and accent-free), never a plain `.includes`.
+10. **Fuzzy search:** any search box uses `@mc/ui/text-search`, or `view/deck-search.ts` in the client (fuzzy and accent-free), never a plain `.includes`.
 
 ## How you check your work
 

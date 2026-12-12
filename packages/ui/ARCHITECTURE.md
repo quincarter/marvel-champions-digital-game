@@ -65,6 +65,13 @@ mc-my-row/
 5. **Taps.** `onTap` / `onHold` from `packages/ui/src/shared/tap.ts`, never a bare `pointerup`: the lift that ends a swipe is
    not a press. Wrap it once per feature in a base class.
 
+## Outside the game
+
+A plain web page that is not the game imports `@mc/ui/panel` instead of `@mc/ui`: the few elements it needs, with no
+settings, card or log components behind them (`src/entries/panel.ts`). It has no focus route, so its `mc-button`s take
+`tabbable`. `@mc/ui/text-search` is the game's ranked search alone, with no DOM, for a Web Worker. The room server's
+admin panel (`packages/room-admin`) uses both.
+
 ## Minimal page
 
 ```ts
@@ -394,6 +401,17 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr label - The caption.
   - attr text - The words under it.
   - attr size - regular (default) | compact.
+- `<mc-data-table>`: A table of words: a heading row and a row per item, whose cells may carry a second line, a link, a state stamp or an alert. Under 640px of its own width each row is a card and the headings are kept for screen readers only.
+  - prop columns - `DataColumn[]`: key, label and where the cell goes on a card (`narrow`: title | line | end | hide).
+  - prop rows - `DataRow[]`, keyed.
+  - attr caption - What the table lists, as assistive text.
+  - attr empty - What it says with no rows.
+- `<mc-form-field>`: A visible label over an `mc-text-field`, with its help or its error under it (a sign-in, a settings form).
+  - attr label - The label, which is also the input's accessible name.
+  - attr type - text (default) | email | password.
+  - attr autocomplete - The browser's autofill hint.
+  - attr help - A line under the field.
+  - attr error - Why it was refused, in place of the help; the field is then marked invalid and outlined in red.
 - `<mc-search-bar>`: The row above a list: a search field with controls before and after it and room under it (the room deck picker, the Decks list, Take your seats).
   - slot start - Controls before the field.
   - slot - Controls after the field.
@@ -438,6 +456,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr display - A Bangers label.
   - attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
   - attr row - A call to action with a second line: the label at the left over `subtitle` (`subtitle-label`: a small tracked caption), a `chevron` at the right.
+  - attr tabbable - In the browser's Tab order with a focus ring, for a page with no focus route (the room server's admin panel).
 - `<mc-card-art>`: A card's picture (a scan fitted whole, or a hero's face cropped) that says "a card is here": a mouse over it raises the card hover events and a hold or right-click raises Inspect (`watchCard`), which the client wires to the popover and to the Inspect screen.
   - attr card-id - The card this stands for; empty: no hover and no Inspect.
   - attr frame - The ink frame's width in px (2; 0 for none).
@@ -608,6 +627,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr layout - portrait: hero | stack.
   - attr dark - The ink ground with paper words.
   - attr data-stop - The tile focus stop (nothing to press).
+  - cssprop --stat-value-size - small: the headline's size (24px); --stat-detail-wrap: `normal` lets the line under it wrap.
 - `<mc-stat-tiles>`: Boxed counts (`mc-stat-tile`) in rows of equal-width cells.
 - `<mc-tab-rail>`: A recessed strip of equal cells (`mc-button` kind `rail`), the chosen one an ink fill, with an optional count badge on a tab that has news.
   - attr selected - The chosen tab's id.
@@ -620,6 +640,9 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr size - The typed text px size (16: a phone browser zooms in on anything smaller).
   - attr maxlength - The longest text in characters (0: no limit).
   - attr submits - Enter in a one-line field also raises `mc-submit` (a name or a code the screen acts on).
+  - attr type - text (default) | email | password.
+  - attr label - The accessible name where it differs from the placeholder; `description` and `invalid` say the rest to assistive technology.
+  - cssprop --mc-field-line, --mc-field-focus - The outline (ink) and the focused outline (Hero Red).
 - `<mc-tip-chip>`: A filter chip that may carry a second segment, a button of its own (the aspect chips' "i"), whose press opens a tip about the chip rather than filtering by it.
   - attr label - The chip's name, already translated.
   - attr count - How many items it matches, shown while it is not chosen; none when absent.

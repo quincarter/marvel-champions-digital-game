@@ -248,6 +248,15 @@ export type {
   ShelfRosterShelf,
 } from "./components/mc-shelf-roster/mc-shelf-roster.types.js";
 export type { DeckDetailsAction, DeckDetailsModel } from "./components/mc-deck-details/mc-deck-details.types.js";
+export { McDataTable } from "./components/mc-data-table/mc-data-table.js";
+export type {
+  DataCell,
+  DataColumn,
+  DataColumnNarrow,
+  DataRow,
+} from "./components/mc-data-table/mc-data-table.types.js";
+export { McFormField } from "./components/mc-form-field/mc-form-field.js";
+export type { McFormFieldProps } from "./components/mc-form-field/mc-form-field.types.js";
 export { McStatTile } from "./components/mc-stat-tile/mc-stat-tile.js";
 export type {
   McStatTileProps,

@@ -10,7 +10,9 @@ The host does nothing, and the seat's secret never leaves the old device. Builds
   have a seat in room ABC123" with **Continue here**. Inside the room the same offer is a banner. Nothing moves until the
   player presses it.
 - **Without sync, or on a self-hosted or LAN room:** "Move to another device" on the old device shows a claim code, a
-  link and a QR code. The code is 6 characters, works once, and runs out after 5 minutes.
+  link and a QR code, which name the room's server too. The code is 6 characters, works once, and runs out after 5 minutes.
+- **With a self-hosted server in use:** Play online offers the seat while it lists the official rooms too, and Continue
+  here goes to the official server without changing the one in use.
 - The old device says the game moved and goes on as a watcher. Signed in, it can take the seat back.
 
 All of a player's seats on the device move together, or none does. A host's own hero can move too; hosting itself stays

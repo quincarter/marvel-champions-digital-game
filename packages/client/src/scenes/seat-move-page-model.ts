@@ -6,6 +6,7 @@
 import { encode } from "uqr";
 import type { PopupButton } from "@mc/ui";
 import { t } from "../i18n/translate.js";
+import { shareableJoinLink } from "../live/join-link.js";
 import type { RoomState } from "../live/room-state.js";
 import type {
   SeatMoveCodeView,
@@ -22,6 +23,8 @@ export interface SeatMovePageInput {
   readonly now: number;
   /** This device is on a sync identity and the room is on the sync service, so the other device can just continue. */
   readonly synced: boolean;
+  /** The official room server: the link says which server the room is on (#1456). */
+  readonly official: string | null;
   readonly copy: CopyState;
   /** A code was shown on this sheet before: none now means it ran out. */
   readonly hadCode: boolean;
@@ -51,6 +54,10 @@ const COPY_LABEL: Record<CopyState, "seatMove.code.copy" | "seatMove.code.copied
   failed: "seatMove.code.copyFailed",
 };
 
+/** The link that brings the seat to the other device, or null while there is no code. */
+export const seatMoveLinkOf = (room: RoomState, official: string | null): string | null =>
+  room.seatMove.code && shareableJoinLink(room.seatMove.code.link, room.server, official);
+
 function codeView(room: RoomState, link: string, code: string, until: number): SeatMoveCodeView | null {
   return {
     text: room.code ? `${room.code}-${code}` : code,
@@ -67,7 +74,8 @@ function codePage(input: SeatMovePageInput): SeatMovePage {
   const { code, problem } = room.seatMove;
   const live = code !== null && code.until > now;
   const codeProblem = problem?.what === "code" ? problem : null;
-  const view = code ? codeView(room, code.link, code.code, code.until) : null;
+  const link = seatMoveLinkOf(room, input.official);
+  const view = code && link ? codeView(room, link, code.code, code.until) : null;
   const gone = !live && (code !== null || input.hadCode);
   const status = codeProblem
     ? { text: seatMoveProblemText(codeProblem), problem: true }

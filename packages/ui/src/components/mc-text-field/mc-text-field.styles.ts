@@ -5,11 +5,11 @@ export const McTextFieldStyles = css`
   :host {
     display: flex;
     background: var(--mc-fill-paper);
-    outline: 2.5px solid var(--mc-line-ink);
+    outline: 2.5px solid var(--mc-field-line, var(--mc-line-ink));
     outline-offset: -1.25px;
   }
   :host(:focus-within) {
-    outline: 4px solid var(--mc-line-red);
+    outline: 4px solid var(--mc-field-focus, var(--mc-line-red));
     outline-offset: -2px;
   }
   input,

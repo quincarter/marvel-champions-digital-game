@@ -163,8 +163,13 @@ const MAX_SAVES = 5;
 
 interface Live {
   readonly gameKey: string;
-  /** The room server this stream was made on (#1395): its records, create and connect all use it, whatever the setting is later. */
-  readonly server: string | null;
+  /**
+   * The room server this stream is on (#1395): its records, create and connect all use it, whatever the setting is later.
+   * Set once more by `#begin`, before any of them, when the game's record says its room is on the other server (#1456).
+   */
+  server: string | null;
+  /** The server in use when the game opened (or its session's): where it looks for its record, and where a new room goes. */
+  readonly home: string | null;
   /** The lobby room this game was started in (`SessionConfig.room`); only a host session for that room takes it. */
   readonly roomId: string | undefined;
   readonly publisher: LivePublisher;
@@ -1581,20 +1586,22 @@ export class LiveRoomController {
   async #resumeEarly(gameKey: string): Promise<void> {
     // The server the record is read from, kept for the clear below: a change in Settings meanwhile must not clear
     // another server's record for the same game (#1395).
-    const server = this.#deps.syncUrl;
-    const store = this.#storeAt(server);
+    const inUse = this.#deps.syncUrl;
+    let server = inUse;
     let record: LiveRoomRecord | null = null;
     try {
-      record = (await store?.load(gameKey)) ?? null;
+      if (this.#scopedStore) ({ server, record } = await this.#scopedStore.find(gameKey));
     } catch {
       return;
     }
     if (this.#left(record, server)) {
-      void store?.clear(gameKey).catch(() => {});
+      void this.#storeAt(server)
+        ?.clear(gameKey)
+        .catch(() => {});
       return;
     }
     // A record from a server that is no longer the default opens nothing early; `#begin` decides on the new one.
-    if (this.#deps.syncUrl !== server) return;
+    if (this.#deps.syncUrl !== inUse) return;
     if (!record?.code || !recordFresh(record, (this.#deps.now ?? Date.now)())) return;
     // An Epic table host's record (a hand-over made this device the host of a table): the game streams as that table once
     // the room says so, over a guest session that presents the table token. It is never a room host's record.
@@ -1640,10 +1647,12 @@ export class LiveRoomController {
     const table = takes ? session.hostedTable : null;
     const gid = gidOfGame(game.gameKey, game.game.createdAt);
     let notAdmitted = false;
+    // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
+    const home = takes ? session.server : this.#deps.syncUrl;
     const live: Live = {
       gameKey: game.gameKey,
-      // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
-      server: takes ? session.server : this.#deps.syncUrl,
+      server: home,
+      home,
       roomId: game.room,
       pod: game.pod
         ? this.#podLink(
@@ -1733,12 +1742,21 @@ export class LiveRoomController {
 
   /** A resumed game goes back to the room it had (as host); otherwise, or when that room is no use, a new one. */
   async #begin(live: Live, lookups = 0): Promise<void> {
-    const store = this.#storeAt(live.server);
     const now = (this.#deps.now ?? Date.now)();
-    let record = null;
-    if (store) {
+    let record: LiveRoomRecord | null = null;
+    if (this.#scopedStore) {
       try {
-        record = await store.load(live.gameKey);
+        const current = this.#session;
+        if (current && this.#takesGame(current, live.roomId)) {
+          live.server = current.server;
+          record = await this.#scopedStore.at(live.server).load(live.gameKey);
+        } else {
+          // No room has it: its record says where its room is, which need not be the server in use (#1456).
+          const found = await this.#scopedStore.find(live.gameKey, live.home);
+          if (this.#live !== live) return;
+          live.server = found.server;
+          record = found.record;
+        }
       } catch {
         // A read error is not an absent record: a second room would orphan the shared watch link
         // (the first room lost its host). Retry with backoff, then fail closed.
@@ -1758,6 +1776,7 @@ export class LiveRoomController {
       }
     }
     if (this.#live !== live) return;
+    const store = this.#storeAt(live.server);
     const session = this.#session;
     if (session && session.server === live.server && this.#takesGame(session, live.roomId)) {
       // The lobby's room may still be being made (the game was started at once): wait for it, never make a plain room.
@@ -1804,6 +1823,7 @@ export class LiveRoomController {
       }
       // No name to say hello with (a lobby room refuses one without): the old room is no use, the game streams on its own.
       void store?.clear(live.gameKey).catch(() => {});
+      live.server = live.home;
       await this.#create(live);
       return;
     }
@@ -1815,6 +1835,8 @@ export class LiveRoomController {
       return;
     }
     if (record) void store?.clear(live.gameKey).catch(() => {});
+    // A room that is no use any more: the new one is an ordinary room, never on the server the old one was joined on.
+    live.server = live.home;
     await this.#create(live);
   }
 

@@ -50,8 +50,18 @@ describe("affectedBy: files outside packages/", () => {
   });
 
   it("runs the Worker and room server job, and not the client, for a room server change", () => {
-    assert.deepEqual(projects("packages/room-server/src/server.ts"), ["sync-worker"]);
-    assert.deepEqual(projects("packages/sync-worker/src/game-room.ts"), ["client", "sync-worker"]);
+    assert.deepEqual(projects("packages/room-server/src/server.ts"), ["sync-worker", "room-server", "room-admin"]);
+    assert.deepEqual(projects("packages/sync-worker/src/game-room.ts"), [
+      "client",
+      "sync-worker",
+      "room-server",
+      "room-admin",
+    ]);
+  });
+
+  it("runs the admin panel's tests for the panel and for the components it is built from", () => {
+    assert.deepEqual(projects("packages/room-admin/src/main.ts"), ["sync-worker", "room-server", "room-admin"]);
+    assert.deepEqual(projects("packages/ui/src/panel.ts"), ["client", "room-admin", "ui"]);
   });
 
   it("keeps a skipped doc from hiding a package change beside it", () => {
@@ -167,8 +177,13 @@ describe("ci-test-plan.mjs", () => {
     const jobs = plan(["packages/room-server/src/server.ts"]).include;
     assert.deepEqual(
       jobs.map((job) => job.args),
-      ["--project @mc/sync-worker --project @mc/room-server"],
+      ["--project @mc/sync-worker --project @mc/room-server --project @mc/room-admin"],
     );
+  });
+
+  it("runs the admin panel's tests in the components' job when the sync Worker's isn't running", () => {
+    const args = plan(["packages/ui/src/panel.ts"]).include.map((job) => job.args);
+    assert.ok(args.includes("--project @mc/ui --project @mc/room-admin"), args.join("\n"));
   });
 
   it("plans every job when there is no list of changed files", () => {

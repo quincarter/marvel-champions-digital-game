@@ -1,6 +1,8 @@
+import type { LiveServer } from "../../../view/online-model.js";
+
 /** One room in the "Live now" list. */
 export interface OnlineLiveRowModel {
-  /** The focus stop and the row's identity: `live:<code>:<action>`. */
+  /** The focus stop and the row's identity: `live:<code>:<action>`, with the server when both are listed. */
   readonly key: string;
   /** The square badge: a host's initial, or "H" / "J" for a room this device used. */
   readonly badge: string;
@@ -10,6 +12,8 @@ export interface OnlineLiveRowModel {
   readonly actionLabel: string;
   /** The room code or id the button opens. */
   readonly target: string;
+  /** Which server the room is on and its badge ("Official", "Self-hosted"), when both are listed. */
+  readonly server?: { readonly id: LiveServer; readonly label: string } | undefined;
   /** A room is opening: the button does nothing. */
   readonly disabled: boolean;
 }
@@ -21,6 +25,8 @@ export interface OnlineLiveModel {
   /** The two lines said when there are no rooms. */
   readonly emptyTitle: string;
   readonly emptyBody: string;
-  /** "Ping to the server 35 ms · Good" (#1419), or null while the list's socket is down. */
+  /** "Ping to the server 35 ms · Good" (#1419), each server's when both are listed, or null while no socket is up. */
   readonly ping: string | null;
+  /** The switch that lists the official server's rooms too, on a self-hosted server; null when there is nothing to mix. */
+  readonly both: { readonly label: string; readonly on: boolean; readonly disabled: boolean } | null;
 }
