@@ -22,7 +22,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
-import { roomServerLeave, roomServiceUrl } from "./room-server.js";
+import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
@@ -507,12 +507,17 @@ function publish(next: RoomState): void {
   for (const listener of [...listeners]) listener(state);
 }
 
-/** The player refused the app their own network, and the room being entered is on a server there (`roomServerLeave`). */
-let localNetworkRefused = false;
+/** The server of the room being entered, when it is on the player's own network and they refused the app that (`roomServerLeave`). */
+let refusedServer: string | null = null;
 
-setRoomStateListener((next) =>
-  publish(localNetworkRefused && next.problem === "unavailable" ? { ...next, problem: "local-network" } : next),
-);
+setRoomStateListener((next) => {
+  if (refusedServer === null || next.problem !== "unavailable") return publish(next);
+  // `unavailable` is also a server that answered badly. The refusal is to blame only for one that doesn't answer at all.
+  const mine = entry;
+  void roomServerAnswers(refusedServer).then((answers) => {
+    if (mine === entry) publish(answers ? next : { ...next, problem: "local-network" });
+  });
+});
 
 const seatBeacon = new SeatBeaconWriter();
 /** The room Continue here is opening, until it answers. */
@@ -842,13 +847,13 @@ async function enterRoom(
   message: Extract<LiveRoomIn, { kind: "room-host" | "room-join" | "room-rejoin" }>,
 ): Promise<void> {
   const mine = ++entry;
-  localNetworkRefused = false;
+  refusedServer = null;
   publish({ ...NO_ROOM, role, connection: "connecting" });
   const leave = roomServerLeave(message.syncUrl);
   if (leave) {
     const refused = !(await leave);
     if (mine !== entry) return;
-    localNetworkRefused = refused;
+    refusedServer = refused ? (message.syncUrl ?? null) : null;
   }
   const pending = seatMaster();
   if (pending) {

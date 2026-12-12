@@ -30,8 +30,19 @@ const ended = (problem: RoomState["problem"]): RoomState => ({
 });
 const kinds = () => posted.map((m) => m.kind);
 
+/** The requests the main thread made, and whether the server answers them. */
+const fetched: string[] = [];
+let answers = false;
+vi.stubGlobal("fetch", async (url: string) => {
+  fetched.push(url);
+  if (!answers) throw new TypeError("Failed to fetch");
+  return new Response("Bad gateway", { status: 502 });
+});
+
 beforeEach(() => {
   vi.resetModules();
+  fetched.length = 0;
+  answers = false;
   posted.length = 0;
 });
 
@@ -47,8 +58,27 @@ describe("entering a room on a server at home (Android 17)", () => {
     expect(kinds()).toContain("room-join");
     toRoom(ended("not-found"));
     expect(roomState().problem).toBe("not-found");
+    toRoom({ ...NO_ROOM, role: "guest", connection: "connecting" });
     toRoom(ended("unavailable"));
-    expect(roomState().problem).toBe("local-network");
+    expect(roomState().connection, "until the server is known to be silent").toBe("connecting");
+    await vi.waitFor(() => expect(roomState().problem).toBe("local-network"));
+    expect(fetched).toEqual([`${HOME}/health`]);
+  });
+
+  it("does not blame the refusal for a server that answers badly, or tell a room entered since", async () => {
+    answer.allow = async () => false;
+    answers = true;
+    const { joinRoom, leaveRoom, roomState } = await import("./room.js");
+    await joinRoom("ABC234", undefined, HOME);
+    toRoom(ended("unavailable"));
+    await vi.waitFor(() => expect(roomState().problem).toBe("unavailable"));
+    answers = false;
+    await joinRoom("ABC234", undefined, HOME);
+    toRoom(ended("unavailable"));
+    leaveRoom();
+    await vi.waitFor(() => expect(fetched).toHaveLength(2));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(roomState().problem).toBeNull();
   });
 
   it("says nothing of it when the player agreed", async () => {
