@@ -22,7 +22,10 @@ export interface ReinstallItem {
 
 export interface ReinstallPlan {
   readonly available: readonly ReinstallItem[];
-  /** Not in the catalog, withdrawn, too new for this game, or needing a pack that is: listed, never installed. */
+  /**
+   * Not in the catalog, withdrawn, too new for this game, needing a pack that is, or not known to have come from the store
+   * (a pack the player added, whatever the catalog has under its id): listed, never installed.
+   */
   readonly unavailable: readonly SavedPack[];
 }
 
@@ -57,7 +60,7 @@ export function reinstallPlanOf(
   for (const pack of missing) {
     const entry = index?.packs.find((one) => one.id === pack.id);
     // The planner checks the packs a plan fetches for the pressed one; the pressed pack itself is the store page's.
-    if (!index || !entry || !canInstall(entry)) {
+    if (!index || !entry || !pack.fromStore || !canInstall(entry)) {
       unavailable.push(pack);
       continue;
     }

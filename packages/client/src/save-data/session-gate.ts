@@ -36,8 +36,10 @@
  * page whose locks work finishes the import. A page whose locks do not cannot tell that the import's own is gone, so it
  * says that, and neither finishes the import nor starts the game.
  *
- * Never covered: a tab still running a version of the game from before this file, which takes no lock and hears nothing.
+ * A tab still running a version of the game from before this file takes no lock and hears nothing. Its open databases give
+ * it away (`older-tabs.ts`): the import looks for them last, and is refused while one is open.
  */
+import { olderTabs } from "./older-tabs.js";
 import { begunRestore } from "./staged-restore.js";
 
 /** Held shared by every session, exclusively by an import. */
@@ -147,6 +149,8 @@ export interface SessionGateDeps {
   /** Whether an import has begun on this device and not ended (`begunRestore`). */
   readonly begun: () => boolean;
   readonly reload: () => void;
+  /** Whether no page has the game's databases open, or none any more within `ms` (`older-tabs.ts`). */
+  readonly databasesFree: (ms: number) => Promise<boolean>;
   readonly times?: Partial<SessionTimes>;
 }
 
@@ -435,6 +439,8 @@ export class SessionGate {
       await job.work(async () => {
         // Those with a share are gone: nobody should answer, so it listens as long as it may.
         if ((await this.#ask(async () => null)).size > 0) throw new OtherSessionsOpen();
+        // And nobody is left who cannot: a tab of an older version. One only just closed may take a moment.
+        if (!(await this.#d.databasesFree(this.#times.aloneMs))) throw new OtherSessionsOpen();
       });
     } finally {
       stop();
@@ -551,4 +557,5 @@ export const sessionGate = new SessionGate({
   open: browserChannel,
   begun: () => begunRestore() !== null,
   reload: () => location.reload(),
+  databasesFree: (ms) => olderTabs.gone(ms),
 });

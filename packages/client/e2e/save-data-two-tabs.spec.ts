@@ -170,3 +170,48 @@ test("a tab that does not answer: nothing is replaced and neither tab reloads", 
   expect(await isSceneUp(two, "Board")).toBe(true);
   expect(await storedMoves(two, id)).toEqual(before);
 });
+
+test("a tab still on a version from before the import looked for others: nothing is replaced until it is closed", async ({
+  page: one,
+  context,
+}, info) => {
+  const { two, id, path } = await twoTabs(context, one, info);
+  // Stands in for that version: a page of this origin that takes no lock and hears nothing, with the packs open.
+  const old = await context.newPage();
+  await old.route("**/older-version", (route) => route.fulfill({ contentType: "text/html", body: "<p>old</p>" }));
+  await old.goto("/older-version");
+  await two.close();
+  await old.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("mc-packs");
+        request.onsuccess = () => {
+          (window as { __db?: IDBDatabase }).__db = request.result;
+          resolve();
+        };
+        request.onerror = () => reject(request.error);
+      }),
+  );
+
+  await pickFile(one, path);
+  const before = await storedMoves(one, id);
+  await sheet(one).locator('[data-stop="replace"]').click();
+  await waitFor(async () => ((await isOldDocument(one)) === false ? true : null), "tab 1 reloaded", 40_000);
+  // The game starts with its data as it was, and says why.
+  await expect(sheet(one)).toContainText("still open in another tab", { timeout: 60_000 });
+  expect(await markOf(one)).toBe("mine");
+  expect(await storedMoves(one, id)).toEqual(before);
+
+  await old.close();
+  await tagDocument(one);
+  const choosing = one.waitForEvent("filechooser");
+  await clickStop(one, "row:import", SAVE_DATA);
+  await (await choosing).setFiles(path);
+  await sheet(one).locator('[data-stop="replace"]').click();
+  await waitFor(async () => ((await isOldDocument(one)) === false ? true : null), "tab 1 reloaded again", 40_000);
+  await waitFor(
+    async () => ((await markOf(one).catch(() => null)) === "file" ? true : null),
+    "the file's data",
+    40_000,
+  );
+});

@@ -118,6 +118,15 @@ describe("modsInputOf (issue #1424)", () => {
     expect(all.reinstallLabel).toBeNull();
   });
 
+  test("a mod not known to come from the store says the player has to add it, and why", () => {
+    const input = modsInputOf({ ...step, unavailable: [pack("c"), { ...pack("d"), fromStore: false }] });
+    expect(input.rows.slice(2).map((row) => [row.state, row.stateLabel])).toEqual([
+      ["unavailable", "Not in the Mod Store"],
+      ["unavailable", "Add it again yourself"],
+    ]);
+    expect(input.note).toContain("Add your own file again");
+  });
+
   test("offline: with nothing cached nothing can be reinstalled; a cached catalog says so", () => {
     const input = modsInputOf({ ...step, available: [], unavailable: [pack("a")], offline: "unreachable" });
     expect(input.note).toContain("none can be reinstalled");

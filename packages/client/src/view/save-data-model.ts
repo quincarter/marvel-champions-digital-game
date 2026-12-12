@@ -59,7 +59,9 @@ export function modsInputOf(step: ModsStep): SaveDataModsInput {
     name: pack.name,
     version: `v${pack.version}`,
     state,
-    stateLabel: t(`saveData.mods.state.${state}`),
+    stateLabel: t(
+      state === "unavailable" && !pack.fromStore ? "saveData.mods.state.own" : `saveData.mods.state.${state}`,
+    ),
   });
   const rows = [
     ...step.available.map(({ pack }) => {
@@ -72,18 +74,18 @@ export function modsInputOf(step: ModsStep): SaveDataModsInput {
   ];
   const progress = step.progress;
   const left = modsToInstall(step).length;
+  const notes = [
+    ...(step.offline === "unreachable" ? [t("saveData.mods.offline")] : []),
+    ...(step.offline === "cached" ? [t("saveData.mods.cached")] : []),
+    ...(step.unavailable.some((pack) => !pack.fromStore) ? [t("saveData.mods.own")] : []),
+  ];
   return {
     title: t("saveData.mods.title"),
     body:
       step.running && progress && progress.total > 0
         ? t("saveData.mods.progress", { done: Math.min(progress.done + 1, progress.total), total: progress.total })
         : t("saveData.mods.body"),
-    note:
-      step.offline === "unreachable"
-        ? t("saveData.mods.offline")
-        : step.offline === "cached"
-          ? t("saveData.mods.cached")
-          : null,
+    note: notes.length > 0 ? notes.join(" ") : null,
     rows,
     reinstallLabel:
       left === 0 ? null : step.outcomes.size > 0 ? t("saveData.mods.retry") : t("saveData.mods.reinstall"),

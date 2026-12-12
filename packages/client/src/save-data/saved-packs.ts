@@ -13,7 +13,10 @@ export interface SavedPack {
   /** The pack's name, for the player. */
   readonly name: string;
   readonly kind: string;
-  /** It was installed from the Mod Store's catalog (its zip checksum was checked), not sideloaded. */
+  /**
+   * It is known to be the Mod Store's own (its zip checksum was checked). False for a sideloaded pack, and for one installed
+   * before the pack store kept where a pack came from.
+   */
   readonly fromStore: boolean;
 }
 
