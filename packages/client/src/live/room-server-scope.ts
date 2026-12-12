@@ -70,11 +70,13 @@ export class ServerScopedRoomStore implements LiveRoomStore {
 
   /**
    * A game's record and the server it is on, for a game that comes with no room of its own (Continue): the server in use,
-   * or the official one when the game's room was joined there from a self-hosted server. A record left behind by a change
-   * of server is not such a room and stays hidden.
+   * or the official one when the game's room was there while a self-hosted server was in use. A record from before a
+   * change of server is not such a room and stays hidden. `server`: the one in use when the game opened, for a retry.
    */
-  async find(gameKey: string): Promise<{ readonly server: string | null; readonly record: LiveRoomRecord | null }> {
-    const server = this.#inUse();
+  async find(
+    gameKey: string,
+    server: string | null = this.#inUse(),
+  ): Promise<{ readonly server: string | null; readonly record: LiveRoomRecord | null }> {
     const record = await this.at(server).load(gameKey);
     if (record || server === this.#official) return { server, record };
     const other = await this.at(this.#official).load(gameKey);

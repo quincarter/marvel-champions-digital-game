@@ -162,6 +162,8 @@ interface Live {
    * Set once more by `#begin`, before any of them, when the game's record says its room is on the other server (#1456).
    */
   server: string | null;
+  /** The server in use when the game opened (or its session's): where it looks for its record, and where a new room goes. */
+  readonly home: string | null;
   /** The lobby room this game was started in (`SessionConfig.room`); only a host session for that room takes it. */
   readonly roomId: string | undefined;
   readonly publisher: LivePublisher;
@@ -1595,10 +1597,12 @@ export class LiveRoomController {
     const table = takes ? session.hostedTable : null;
     const gid = gidOfGame(game.gameKey, game.game.createdAt);
     let notAdmitted = false;
+    // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
+    const home = takes ? session.server : this.#deps.syncUrl;
     const live: Live = {
       gameKey: game.gameKey,
-      // The session's server whenever it takes the game, even before an Epic room's model gives its host a table.
-      server: takes ? session.server : this.#deps.syncUrl,
+      server: home,
+      home,
       roomId: game.room,
       pod: game.pod
         ? this.#podLink(
@@ -1694,10 +1698,11 @@ export class LiveRoomController {
       try {
         const current = this.#session;
         if (current && this.#takesGame(current, live.roomId)) {
+          live.server = current.server;
           record = await this.#scopedStore.at(live.server).load(live.gameKey);
         } else {
           // No room has it: its record says where its room is, which need not be the server in use (#1456).
-          const found = await this.#scopedStore.find(live.gameKey);
+          const found = await this.#scopedStore.find(live.gameKey, live.home);
           if (this.#live !== live) return;
           live.server = found.server;
           record = found.record;
@@ -1768,6 +1773,7 @@ export class LiveRoomController {
       }
       // No name to say hello with (a lobby room refuses one without): the old room is no use, the game streams on its own.
       void store?.clear(live.gameKey).catch(() => {});
+      live.server = live.home;
       await this.#create(live);
       return;
     }
@@ -1779,6 +1785,8 @@ export class LiveRoomController {
       return;
     }
     if (record) void store?.clear(live.gameKey).catch(() => {});
+    // A room that is no use any more: the new one is an ordinary room, never on the server the old one was joined on.
+    live.server = live.home;
     await this.#create(live);
   }
 

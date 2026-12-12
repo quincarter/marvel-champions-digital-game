@@ -33,6 +33,8 @@ export function writeRoomAddress(
 const SERVER_KEY = "mc-room-address-server";
 
 function keepRoomServer(code: string, server: string | null): void {
+  // Every room state comes through here; only a new room or server is written.
+  if (server !== null && roomAddressServer(code) === server) return;
   try {
     globalThis.sessionStorage?.setItem(SERVER_KEY, JSON.stringify({ code, server }));
   } catch {
