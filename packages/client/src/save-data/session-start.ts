@@ -18,6 +18,7 @@ import {
   clearStagedMark,
   dropStagedFile,
   isStale,
+  noteBegunRestore,
   stagedFile,
   stagedMark,
   type MarkStorage,
@@ -75,7 +76,7 @@ async function unfinished(id: string, d: SessionStartDeps): Promise<null> {
 }
 
 /** The import of the staged file `id`, or null where there is none to do. `flagged`: it has begun, and this device says so. */
-async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionStartDeps): Promise<RestoreJob | null> {
+async function jobFor(id: string, flagged: boolean, d: SessionStartDeps): Promise<RestoreJob | null> {
   const ended = (): boolean => flagged && begunRestore(d.local) !== id;
   let staged: StagedFile | null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,7 +89,8 @@ async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionSt
     if (!flagged && begunRestore(d.local) !== id) return refuse("not-kept", id, d);
     // Asked as a job: another page may be at this very import, and it is not given up under that one.
     const ask = async (): Promise<void> => void (await unfinished(id, d));
-    return { loose, over: () => begunRestore(d.local) !== id, work: ask, refused: ask };
+    const refused: RestoreJob["refused"] = async (why) => void (why === "other-tabs" && (await ask()));
+    return { over: () => begunRestore(d.local) !== id, work: ask, refused };
   } finally {
     clearTimeout(timer);
   }
@@ -105,14 +107,37 @@ async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionSt
     return step.finally(() => clearTimeout(hung));
   };
   return {
-    loose,
     over: ended,
-    refused: async () => void (begun ? await unfinished(id, d) : refuse("other-tabs", id, d)),
-    work: async () => {
+    refused: async (why) => {
+      if (!begun) return void refuse(why, id, d);
+      // Without locks nobody knows whether a page is still at it, so it is neither done here nor given up: its file and the
+      // note that it has begun stay, and the gate lets no game start beside them.
+      if (why === "other-tabs") await unfinished(id, d);
+    },
+    work: async (alone) => {
+      // An older one that did not end, in another tab: this one replaces all of it, or leaves it as unfinished as it was.
+      const older = begunRestore(d.local);
+      const leave = (reason: RestoreRefusal): void => {
+        // First, so that there is no moment without a note: `over` clears only this one's.
+        if (older !== null && older !== id) noteBegunRestore(older, d.local);
+        refuse(reason, id, d);
+      };
       const pages = await watched(beginRestore(id, d.local, d.indexedDB)).catch(() => undefined);
       // Imported meanwhile, by another page.
       if (pages === null) return over(id, d);
-      if (pages === undefined && !begun) return void refuse("not-kept", id, d);
+      // Not without the note, which keeps other pages from starting.
+      if (pages === undefined && (!begun || begunRestore(d.local) !== id)) {
+        return void (begun ? await unfinished(id, d) : leave("not-kept"));
+      }
+      try {
+        await watched(alone());
+      } catch {
+        return void (begun ? await unfinished(id, d) : leave("other-tabs"));
+      }
+      // A long wait for the others is no sign that the import hangs.
+      d.wait.show("here");
+      // From the first write on there is nothing left of the older one to finish.
+      if (older !== null && older !== id) void dropStagedFile(older, d.indexedDB).catch(() => undefined);
       let go = (pages ?? 1) <= RESTORE_TRIES;
       for (;;) {
         try {
@@ -135,14 +160,13 @@ async function jobFor(id: string, loose: boolean, flagged: boolean, d: SessionSt
 export async function startSession(d: SessionStartDeps = browserDeps()): Promise<void> {
   const mark = stagedMark(d.marks);
   const begun = begunRestore(d.local);
-  let job = mark && (await jobFor(mark.id, mark.loose, begun === mark.id, d));
-  // Whoever was open when it began may have had no lock.
-  if (!job && begun !== null && begun !== mark?.id) job = await jobFor(begun, true, true, d);
+  let job = mark && (await jobFor(mark.id, begun === mark.id, d));
+  if (!job && begun !== null && begun !== mark?.id) job = await jobFor(begun, true, d);
   await d.gate.start(d.wait, job);
-  if (job) return clearStagedMark(d.marks);
-  // Has an import begun elsewhere while this page waited for it, and not ended?
+  if (job) clearStagedMark(d.marks);
+  // Has an import begun elsewhere while this page waited for it, and not ended? Or this page's own, which had no locks then?
   const left = begunRestore(d.local);
-  if (left === null || left === begun) return;
+  if (left === null || (left === begun && !job)) return;
   // Nothing is open here yet: the next page finishes it.
   d.reload();
   await new Promise((resolve) => setTimeout(resolve, READ_MS));

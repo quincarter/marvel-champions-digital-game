@@ -3433,8 +3433,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.importUnfinished.start": "Empezar de todos modos",
   "saveData.importOtherTabs":
     "el juego sigue abierto en otra pestaña o ventana. Cierra las demás pestañas abiertas del juego e inténtalo de nuevo. No se ha reemplazado nada",
+  "saveData.importNoLocks":
+    "este navegador no puede saber si el juego está abierto en otra pestaña, así que importar aquí podría dañar tus partidas. Actualiza el navegador o importa en otro. No se ha reemplazado nada",
   "saveData.restoringElsewhere":
     "Se están restaurando los datos guardados en otra pestaña. El juego empezará aquí cuando termine. Si esa pestaña se ha bloqueado, ciérrala y esta continuará.",
+  "saveData.restoreUnknown":
+    "Una importación de datos guardados no terminó, y este navegador no puede saber si otra pestaña sigue con ella. Cierra las demás pestañas del juego y recarga. Si este mensaje no desaparece, reinicia el navegador.",
   "saveData.restoringHere": "Restaurando tus datos guardados…",
   "saveData.replace.title": "¿Reemplazar todo lo de este dispositivo?",
   "saveData.replace.fileHas": "Este archivo tiene {what}.",
@@ -3882,6 +3886,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.houseRulesDefault.row": "Activada por defecto",
   "settings.houseRulesDefault.rowDetail":
     "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} Las partidas nuevas empiezan con ella desactivada; actívala en cada partida al prepararla, o activa este interruptor para que toda partida nueva empiece con ella. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",
   "roster.freeDetail": "Aspectos y mazo, entre números.",
   "roster.castNote":
@@ -4697,6 +4703,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "combat.inHand": "{cards} en la mano",
   "combat.windows": "Tus ventanas de defensa",
   "combat.windowsShort": "{count} cartas responden: {names}",
+  "combat.defenseEvents": "Jugar un evento de defensa: {note}",
+  "combat.nothingPlayable": "No hay nada jugable en la mano ahora mismo.",
   "combat.windowsCount": "{count} cartas responden",
   "combat.windowsCountOne": "1 carta responde",
   "combat.windowsShortOne": "1 carta responde: {names}",

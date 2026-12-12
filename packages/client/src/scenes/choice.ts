@@ -13,7 +13,7 @@
  */
 
 import { GlyphHints } from "../ui/glyph-hints.js";
-import { DEFEND_PICK_RESERVE } from "../ui/villain-defend-panel.js";
+import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
 import { activationTarget } from "../view/primary-activation.js";
 import {
@@ -146,8 +146,9 @@ import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { boostLabelOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
-import { drawDefendReminders, drawDefendTag, drawDefendWindowsShort } from "../ui/defend-notes.js";
+import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
+  DEFEND_COMPACT_BELOW,
   defendChoiceLayout,
   defendMatchupLayout,
   defendMiddleLayout,
@@ -2278,7 +2279,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const noteLines: { readonly text: string; readonly role: "body" | "label" }[] = [
       ...view.summary.forcedNotes.map((text) => ({ text, role: "body" as const })),
       ...(view.summary.boostAbilityNote ? [{ text: view.summary.boostAbilityNote, role: "body" as const }] : []),
-      { text: `Play a defense event: ${view.defenseEventsNote}`, role: "body" },
+      { text: t("combat.defenseEvents", { note: view.defenseEventsNote }), role: "body" },
       ...(view.rangeCaveat ? [{ text: view.rangeCaveat, role: "label" as const }] : []),
     ];
     let sy = notes.y;
@@ -2301,9 +2302,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A row with a long consequence line (Overkill, a defender that would be defeated) is given the height to say it.
     const weights = view.options.map((option) => 1 + Math.min(0.8, option.consequences.join(" ").length / 120));
     const slots = defendOptionSlots(layout.options, view.options.length, layout.formFactor, weights);
+    // Cards too short for the full shape are all drawn compact (a prompt's cards are one shape): a phone held sideways
+    // with four options, a crowded phone's two-column grid (#1449).
+    const compact = slots.length >= 4 && slots.some((slot) => slot.height < DEFEND_COMPACT_BELOW);
     view.options.forEach((option, index) => {
       const slot = slots[index];
-      if (slot) this.#drawDefendOption(slot, option);
+      if (slot) this.#drawDefendOption(slot, option, compact);
     });
 
     // The stack, "← here" on the open window.
@@ -2714,9 +2718,30 @@ export class ChoiceOverlay extends Phaser.Scene {
    * height, top-aligned in that cell — a two-option defend (the common case) leaving most of a tall cell empty would
    * otherwise draw an oversized card with a large dead-looking blank lower half, which the design canvases never show.
    */
-  #drawDefendOption(fullSlot: Rect, option: DefendOptionView): void {
+  #drawDefendOption(fullSlot: Rect, option: DefendOptionView, compact = false): void {
     // Painted once the text is measured: the card is as tall as its text needs (`defendOptionFit`).
     const g = this.add.graphics();
+    if (compact) {
+      // A phone held sideways with four or more options: cards of about 70px, which the full card would draw at a third
+      // of its size. The dock's dense shape instead (title and damage on one line, what it exhausts, the HP left, then
+      // the tag or the windows line), at its own readable sizes, with no picture (#1449).
+      paintPanel(g, fullSlot, "card", option.selected ? "selected" : "rest");
+      this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), fullSlot);
+      if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, fullSlot);
+      drawDenseOption(
+        this,
+        { x: fullSlot.x + 8, y: fullSlot.y + 6, width: fullSlot.width - 16, height: fullSlot.height - 12 },
+        option,
+        option.selected,
+      );
+      const zone = this.add
+        .zone(fullSlot.x, fullSlot.y, fullSlot.width, fullSlot.height)
+        .setOrigin(0, 0)
+        .setInteractive({ useHandCursor: true });
+      onTap(zone, () => this.#toggle(option.optionId, 1), `defend:${option.optionId}`);
+      this.#registerTilePick(fullSlot, option.optionId, () => this.#toggle(option.optionId, 1));
+      return;
+    }
     const usual: Rect = { ...fullSlot, height: Math.min(fullSlot.height, DEFEND_OPTION_HEIGHT) };
 
     // The guide's own `GUIDE PICK` stamp (guided mode G5c), when this option's defender is the one it named —
@@ -2764,13 +2789,20 @@ export class ChoiceOverlay extends Phaser.Scene {
       : null;
     if (hp) y += hp.height + 4;
 
+    // The windows' short line is part of the stack the card is fitted to: it is drawn and scaled with the lines above
+    // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list below.
+    const windowsShort =
+      option.reminders.length > 0 ? makeDefendWindowsShort(this, textX, y, textWidth, option.reminderNames, 11) : null;
+    const windowsY = y;
+    if (windowsShort) y += windowsShort.height + 4;
+
     // The four lines above are the option; the card holds all of them (issue #125), and the consequences take what
     // room is left under them.
     const fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
     const slot: Rect = { ...fullSlot, height: fit.height };
     if (fit.scale < 1) {
       cost.setWordWrapWidth(textWidth / fit.scale);
-      for (const line of [title, cost, ...tag, damage, hp]) {
+      for (const line of [title, cost, ...tag, damage, hp, windowsShort]) {
         line?.setScale(fit.scale).setY(slot.y + (line.y - slot.y) * fit.scale);
       }
       y = slot.y + slot.height;
@@ -2779,19 +2811,40 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), slot);
     if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, slot);
 
-    if (option.consequences.length > 0 && y < slot.y + slot.height - 12) {
-      const consequences = this.add
-        .text(textX, y, option.consequences.join(" "), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
-        .setWordWrapWidth(textWidth)
-        .setMaxLines(Math.max(1, Math.floor((slot.y + slot.height - y - 8) / 16)));
-      y += consequences.height + 4;
-    }
-    // The player's own windows to this hero defending, one line each (#1424).
-    if (option.reminders.length > 0) {
-      if (y < slot.y + slot.height - 28)
-        drawDefendReminders(this, textX, y, textWidth, slot.y + slot.height - 6, option.reminders);
-      // A short card (a phone held sideways) says it in one line, never leaves the windows out.
-      else drawDefendWindowsShort(this, textX, Math.min(y, slot.y + slot.height - 19), textWidth, option.reminders, 11);
+    const slotBottom = slot.y + slot.height;
+    const consequenceStyle = textStyle(typeRole.body, surface.ink.hex, ink.secondary);
+    if (fit.scale < 1) {
+      // Scaled: the card has no room under its lines; consequences keep what the old layout gave them.
+      if (option.consequences.length > 0 && y < slotBottom - 12)
+        this.add
+          .text(textX, y, option.consequences.join(" "), consequenceStyle)
+          .setWordWrapWidth(textWidth)
+          .setMaxLines(Math.max(1, Math.floor((slotBottom - y - 8) / 16)));
+    } else {
+      // Consequences (Overkill, Tough, Retaliate) come first. Where the card then still has room for the full list of
+      // windows it replaces the short line; otherwise the short line stays where it was reserved, above them.
+      const consequences =
+        option.consequences.length > 0
+          ? this.add.text(textX, windowsY, option.consequences.join(" "), consequenceStyle).setWordWrapWidth(textWidth)
+          : null;
+      const consequencesHeight = consequences ? consequences.height + 4 : 0;
+      const fullFits = windowsShort !== null && windowsY + consequencesHeight < slotBottom - 28;
+      if (fullFits) windowsShort.destroy();
+      const below = windowsShort && !fullFits ? windowsShort.height + 4 : 0;
+      if (consequences) {
+        consequences.setY(windowsY + below);
+        consequences.setMaxLines(Math.max(1, Math.floor((slotBottom - (windowsY + below) - 8) / 16)));
+      }
+      if (windowsShort && fullFits)
+        drawDefendReminders(
+          this,
+          textX,
+          windowsY + consequencesHeight,
+          textWidth,
+          slotBottom - 6,
+          option.reminders,
+          option.reminderNames,
+        );
     }
 
     const zone = this.add

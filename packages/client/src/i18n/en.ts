@@ -3377,8 +3377,12 @@ export const en = {
   "saveData.importUnfinished.start": "Start anyway",
   "saveData.importOtherTabs":
     "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.importNoLocks":
+    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Update the browser, or import in another one. Nothing was replaced",
   "saveData.restoringElsewhere":
     "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
+  "saveData.restoreUnknown":
+    "A save data import did not finish, and this browser can't tell whether another tab is still running it. Close every other tab of the game, then reload. If this message stays, restart the browser.",
   "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
@@ -3807,6 +3811,8 @@ export const en = {
   "settings.houseRulesDefault.row": "On by default",
   "settings.houseRulesDefault.rowDetail":
     "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} New games start with it off; switch it on per game in setup, or turn this on to start every new game with it. A campaign asks at its start.",
   "roster.free": "Free",
   "roster.freeDetail": "Aspects and deck, between issues.",
   "roster.castNote":
@@ -4618,6 +4624,8 @@ export const en = {
   "combat.inHand": "{cards} in hand",
   "combat.windows": "Your defense windows",
   "combat.windowsShort": "{count} cards answer this: {names}",
+  "combat.defenseEvents": "Play a defense event: {note}",
+  "combat.nothingPlayable": "Nothing playable in hand right now.",
   "combat.windowsCount": "{count} cards answer this",
   "combat.windowsCountOne": "1 card answers this",
   "combat.windowsShortOne": "1 card answers this: {names}",

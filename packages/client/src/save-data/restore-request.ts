@@ -12,6 +12,8 @@ import type { StagedMark } from "./staged-restore.js";
 export type RestoreRefusal =
   /** Another tab or window is open and does not answer, or did not go. Nothing was replaced. */
   | "other-tabs"
+  /** This browser has no Web Locks that work, so no page can know it is the only one. Nothing was replaced. */
+  | "no-locks"
   /** The file could not be kept for the reload. Nothing was replaced. */
   | "not-kept"
   /** The page has not reloaded. Nothing was replaced. */
@@ -28,8 +30,8 @@ export class RestoreRefused extends Error {
 }
 
 export interface RestoreRequestDeps {
-  /** Throws `OtherSessionsOpen` (`SessionGate.askOthers`). */
-  readonly askOthers: () => Promise<{ readonly loose: boolean }>;
+  /** Throws `OtherSessionsOpen` or `NoTabLocks` (`SessionGate.askOthers`). */
+  readonly askOthers: () => Promise<void>;
   readonly stage: (id: string, file: SaveFile) => Promise<void>;
   readonly mark: (mark: StagedMark) => boolean;
   readonly unmark: () => void;
@@ -54,7 +56,7 @@ let giveUpLast: () => void = () => undefined;
 /** Stages `file` and reloads. Only ever settles by rejecting: this page is staying, with nothing replaced. */
 export async function requestRestore(file: SaveFile, deps: RestoreRequestDeps): Promise<never> {
   giveUpLast();
-  const { loose } = await deps.askOthers();
+  await deps.askOthers();
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   try {
     await deps.stage(id, file);
@@ -62,7 +64,7 @@ export async function requestRestore(file: SaveFile, deps: RestoreRequestDeps): 
     throw new RestoreRefused("not-kept");
   }
   await deps.flush();
-  const mark = { id, loose };
+  const mark = { id };
   if (!deps.mark(mark)) {
     void deps.drop(id).catch(() => undefined);
     throw new RestoreRefused("not-kept");

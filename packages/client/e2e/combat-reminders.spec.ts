@@ -101,8 +101,7 @@ test("a when-you-attack pick marks the enemy being attacked with what the attack
   // Winter Soldier's basic attack deals 2 to Shocker (3 hit points): the mark says so on Shocker's option only. A narrow
   // tile (a phone's) says it in a shorter wording, "Attacked: 2 dmg" or "Attacked", rather than an ellipsis that would cut the
   // number from its unit.
-  const wordings = ["Being attacked", "Attacked"];
-  const found = (await Promise.all(wordings.map((words) => findText(page, words, "ChoiceOverlay")))).flat();
+  const found = await findText(page, "attacked", "ChoiceOverlay");
   expect(found, "the attacked Shocker's mark, on Shocker's option only").toHaveLength(1);
   expect(found[0]!.text).toMatch(/^(Being attacked: 2|Attacked: 2 dmg|Attacked$)/);
 
