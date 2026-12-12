@@ -298,6 +298,51 @@ describe("something changing while a password is being checked", () => {
     expect((await mara.call("POST", "/api/users/admin/password")).status).toBe(403);
     expect(store.passwordHash("admin")).toBe(before);
   });
+
+  /** The ways an owner's session can be over while one of their requests is still hashing. */
+  const ENDS: [string, (token: string) => void][] = [
+    ["was signed out", (token) => store.endSession(token)],
+    ["ran out", () => void (clock += SESSION_IDLE_MS)],
+    ["ended with a password reset", () => store.setPassword("admin", "another hash", true)],
+  ];
+  const tokenIn = (browser: Browser): string => browser.cookie.split("=")[1]!;
+
+  it.each(ENDS)("adds nobody, and resets nobody, for a session that %s", async (_how, end) => {
+    const adding = await owner();
+    await added(adding, "mara", "moderator");
+    const resetting = new Browser();
+    await resetting.signIn("admin", PASSWORD);
+    const before = store.passwordHash("mara");
+
+    meanwhile("user", "mara", () => end(tokenIn(resetting)));
+    expect((await resetting.call("POST", "/api/users/mara/password")).status).toBe(401);
+    expect(store.passwordHash("mara")).toBe(before);
+
+    store.setPassword("admin", store.passwordHash("admin")!, false);
+    adding.cookie = adding.cookie.replace(/=.*/, `=${store.startSession("admin", clock)}`);
+    meanwhile("user", "new", () => end(tokenIn(adding)));
+    expect((await adding.call("POST", "/api/users", { name: "new", role: "owner" })).status).toBe(401);
+    expect(store.user("new")).toBeNull();
+  });
+
+  it.each(ENDS.slice(0, 2))("changes no password and starts no session for one that %s", async (_how, end) => {
+    // The first sign-in, where the current password is not asked for, and one later on.
+    const first = new Browser();
+    await first.signIn("admin", firstPassword);
+    for (const current of [undefined, PASSWORD]) {
+      const before = store.passwordHash("admin");
+      const cookie = first.cookie;
+      meanwhile("passwordHash", "admin", () => end(tokenIn(first)));
+      const reply = await first.call("POST", "/api/password", { current, next: "another few random words" });
+      expect(reply.status).toBe(401);
+      expect(store.passwordHash("admin")).toBe(before);
+      expect(first.cookie, "no new session").toBe(cookie);
+      if (current === undefined) {
+        await first.signIn("admin", firstPassword);
+        expect((await first.call("POST", "/api/password", { next: PASSWORD })).status).toBe(200);
+      }
+    }
+  });
 });
 
 describe("other web pages in the same browser", () => {

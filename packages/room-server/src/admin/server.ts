@@ -177,10 +177,21 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
    */
   const unchanged = (name: string, stored: string | null): boolean =>
     store.user(name)?.disabled === false && store.passwordHash(name) === stored;
-  const stillOwner = (actor: AdminUser): void => {
-    const user = store.user(actor.name);
-    if (!user || user.disabled || user.role !== "owner") throw new Refused(403, "owners-only");
+  /**
+   * The same for a change made by someone signed in: their own session has to be live still, so one that was signed out,
+   * ran out or ended with a password reset writes nothing.
+   */
+  const stillSignedIn = ({ token }: Call, actor: AdminUser): AdminUser => {
+    const user = token ? store.session(token, now()) : null;
+    if (!user || user.name !== actor.name || user.mustChange !== actor.mustChange) throw new Refused(401, "signed-out");
+    return user;
   };
+  /** Makes an owner's change, with what allowed it checked again in the same transaction. */
+  const asOwner = (call: Call, actor: AdminUser, change: () => Answer): Answer =>
+    store.atomically(() => {
+      if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
+      return change();
+    });
 
   const signIn = async ({ req, body, token }: Call): Promise<Answer> => {
     const name = nameIn(body.name);
@@ -195,7 +206,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     });
   };
 
-  const changePassword = async ({ req, body }: Call, user: AdminUser): Promise<Answer> => {
+  const changePassword = async (call: Call, user: AdminUser): Promise<Answer> => {
+    const { req, body } = call;
     const next = passwordIn(body.next);
     const problem = passwordProblem(next);
     if (problem) throw new Refused(400, problem);
@@ -206,6 +218,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (await hashed(() => verifyPassword(next, stored))) throw new Refused(400, "same-password");
     const hash = await hashed(() => hashPassword(next));
     return store.atomically(() => {
+      stillSignedIn(call, user);
       if (!unchanged(user.name, stored)) throw new Refused(401, "signed-out");
       store.setPassword(user.name, hash, false);
       store.log(user.name, "change-password", now());
@@ -222,7 +235,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
   };
 
-  const addUser = async ({ body }: Call, actor: AdminUser): Promise<Answer> => {
+  const addUser = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    const { body } = call;
     const name = nameIn(body.name);
     const { role } = body;
     if (!USER_NAME_PATTERN.test(name)) throw new Refused(400, "bad-name");
@@ -230,8 +244,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (store.user(name)) throw new Refused(409, "name-taken");
     const password = oneTimePassword();
     const hash = await hashed(() => hashPassword(password));
-    return store.atomically(() => {
-      stillOwner(actor);
+    return asOwner(call, actor, () => {
       if (!store.addUser(name, role, hash, now())) throw new Refused(409, "name-taken");
       store.log(actor.name, "add-user", now(), name);
       return { status: 201, body: { user: store.user(name), password } };
@@ -257,13 +270,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return { status: 204 };
   };
 
-  const resetPassword = async (actor: AdminUser, user: AdminUser): Promise<Answer> => {
+  const resetPassword = async (call: Call, actor: AdminUser, user: AdminUser): Promise<Answer> => {
     // Your own goes through `POST /api/password`, which asks for the current one.
     if (user.name === actor.name) throw new Refused(409, "own-password");
     const password = oneTimePassword();
     const hash = await hashed(() => hashPassword(password));
-    return store.atomically(() => {
-      stillOwner(actor);
+    return asOwner(call, actor, () => {
       if (!store.user(user.name)) throw new Refused(404, "not-found");
       store.setPassword(user.name, hash, true);
       store.log(actor.name, "reset-password", now(), user.name);
@@ -302,9 +314,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       // A user name needs no escaping, so a path that holds an escape names nobody.
       const target = store.user(one[1]!);
       if (!target) throw new Refused(404, "not-found");
-      if (one[2] && req.method === "POST") return resetPassword(user, target);
-      if (!one[2] && req.method === "PATCH") return patchUser(call, user, target);
-      if (!one[2] && req.method === "DELETE") return removeUser(user, target);
+      if (one[2] && req.method === "POST") return resetPassword(call, user, target);
+      if (!one[2] && req.method === "PATCH") return asOwner(call, user, () => patchUser(call, user, target));
+      if (!one[2] && req.method === "DELETE") return asOwner(call, user, () => removeUser(user, target));
     }
     throw new Refused(405, "method-not-allowed");
   };
