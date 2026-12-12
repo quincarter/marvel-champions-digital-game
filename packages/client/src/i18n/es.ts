@@ -3808,6 +3808,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.houseRulesDefault.row": "Activada por defecto",
   "settings.houseRulesDefault.rowDetail":
     "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} Las partidas nuevas empiezan con ella desactivada; actívala en cada partida al prepararla, o activa este interruptor para que toda partida nueva empiece con ella. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",
   "roster.freeDetail": "Aspectos y mazo, entre números.",
   "roster.castNote":
