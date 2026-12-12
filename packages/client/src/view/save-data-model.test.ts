@@ -5,6 +5,7 @@ import {
   exportStatusOf,
   importFailedStatusOf,
   isCancelledShare,
+  modListStatusOf,
   modsInputOf,
   NO_STATUS,
   replaceConfirmOf,
@@ -24,6 +25,14 @@ const FILE: SaveFile = {
 describe("save data status", () => {
   test("a finished export says so", () => {
     expect(exportStatusOf()).toEqual({ tone: "ok", text: "Exported." });
+    expect(exportStatusOf(undefined, { packs: [] })).toEqual({ tone: "ok", text: "Exported." });
+  });
+
+  test("a file without its list of mods, which could not be read, is not passed off as whole (PR #1447 review)", () => {
+    expect(exportStatusOf(undefined, {})).toEqual(modListStatusOf({}));
+    expect(modListStatusOf({}).tone).toBe("error");
+    expect(modListStatusOf({ packs: [] })).toBe(NO_STATUS);
+    expect(modListStatusOf({}).text).toMatch(/list of mods couldn't be read/);
   });
 
   test("closing the share sheet is a cancel, not an error", () => {

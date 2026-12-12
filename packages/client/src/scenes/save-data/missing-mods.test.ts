@@ -146,10 +146,15 @@ describe("the missing-mods step after an import (issue #1424)", () => {
     ]);
     const second = await run(first, d);
     expect(d.fetched).toEqual(["b", "a"]);
-    expect([...second.outcomes]).toEqual([
-      ["a", "installed"],
-      ["c", "installed"],
-    ]);
+    expect(Object.fromEntries(second.outcomes)).toEqual({ a: "installed", c: "installed" });
+  });
+
+  test("Try again takes the ones not tried yet first, then the one that failed", async () => {
+    const d = device(indexOf(entryOf("a"), entryOf("b"), entryOf("c")), {});
+    const step = (await missingModsStepOf(["a", "b", "c"].map(saved), d.deps))!;
+    const after = await run({ ...step, outcomes: new Map([["a", "failed"]]) }, d);
+    expect(d.fetched).toEqual(["b", "c", "a"]);
+    expect([...after.outcomes.values()]).toEqual(["installed", "installed", "installed"]);
   });
 
   test("Try again keeps a needed pack that stored and loads", async () => {

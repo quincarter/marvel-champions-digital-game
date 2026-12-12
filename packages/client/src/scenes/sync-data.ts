@@ -66,6 +66,7 @@ import type { JoinChoice } from "../sync/sync-service.js";
 import type { JoinPreview } from "../sync/join-preview.js";
 import { deliverSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData } from "../save-data/save-data.js";
+import type { SaveFile } from "../save-data/save-file.js";
 import { exportStatusOf } from "../view/save-data-model.js";
 import { lastSyncNowPress, pressSyncNow } from "../sync/sync-chip-watch.js";
 import { syncNowAvailableAt } from "../view/sync-chip-model.js";
@@ -285,13 +286,15 @@ export class SyncDataOverlay extends Phaser.Scene {
     if (step.kind !== "join-existing" || step.backingUp) return;
     this.#set({ ...step, backingUp: true }, NO_STATUS);
     let error: unknown;
+    let file: SaveFile | null = null;
     try {
-      await deliverSaveFile(await exportSaveData());
+      file = await exportSaveData();
+      await deliverSaveFile(file);
     } catch (caught) {
       error = caught ?? new Error("unknown error");
     }
     if (!this.sys.isActive() || this.#step.kind !== "join-existing") return;
-    this.#set({ ...this.#step, backingUp: false }, exportStatusOf(error));
+    this.#set({ ...this.#step, backingUp: false }, exportStatusOf(error, file));
   }
 
   async #link(): Promise<void> {

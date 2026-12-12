@@ -19,7 +19,7 @@ export type InstallProgress =
   | { readonly phase: "done" };
 
 export interface InstallDeps {
-  readonly store: PackStorage;
+  readonly store: Pick<PackStorage, "install">;
   readonly fetch?: FetchLike;
   /** The worker to unpack in; the default spawns the real one and falls back to running here. */
   readonly workerFactory?: UnpackWorkerFactory;

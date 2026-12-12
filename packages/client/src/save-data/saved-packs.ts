@@ -43,17 +43,18 @@ const LIST_MS = 5000;
 
 /**
  * Reads the installed packs from `factory`'s `mc-packs` database and lists them. A store that cannot be read, or does not
- * answer in time, lists none: neither an export nor a restore (which reads this with everything else already replaced) is
- * ever held up by it.
+ * answer in time, is null, which is not the same as none: neither an export nor a restore (which reads this with everything
+ * else already replaced) is ever held up by it.
  */
-export async function readSavedPacks(factory: IDBFactory, ms = LIST_MS): Promise<SavedPack[]> {
+export async function readSavedPacks(factory: IDBFactory, ms = LIST_MS): Promise<SavedPack[] | null> {
   const store = new IdbPackStore({ factory });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<readonly InstalledPack[]>((resolve) => (timer = setTimeout(() => resolve([]), ms)));
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
   try {
-    return savedPacksOf(await Promise.race([store.list(), late]));
+    const packs = await Promise.race([store.list(), late]);
+    return packs && savedPacksOf(packs);
   } catch {
-    return [];
+    return null;
   } finally {
     clearTimeout(timer);
     // Not waited for: a database that opens later still is closed then.

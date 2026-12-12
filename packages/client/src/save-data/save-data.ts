@@ -225,6 +225,8 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
       if (value !== null) localStorage[key] = value;
     }
   }
+  // Left out where it could not be read: the file says nothing of mods, and the player is told (`exportStatusOf`).
+  const packs = await readSavedPacks(deps.indexedDB);
   return {
     format: SAVE_FILE_FORMAT,
     version: SAVE_FILE_VERSION,
@@ -233,7 +235,7 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
     databases,
     localStorage,
     platform: deps.platform ?? null,
-    packs: await readSavedPacks(deps.indexedDB),
+    ...(packs ? { packs } : {}),
   };
 }
 
@@ -278,7 +280,7 @@ export async function importSaveData(
   }
   let missingPacks: readonly SavedPack[] = [];
   if (file.packs && file.packs.length > 0) {
-    const installed = new Set((await readSavedPacks(deps.indexedDB)).map((pack) => pack.id));
+    const installed = new Set(((await readSavedPacks(deps.indexedDB)) ?? []).map((pack) => pack.id));
     missingPacks = missingPacksOf(file.packs, installed);
   }
   return { ...total, missingPacks };

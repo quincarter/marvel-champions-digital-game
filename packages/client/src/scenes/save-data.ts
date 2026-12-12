@@ -54,6 +54,7 @@ import { syncServiceUrl } from "../save-data/transfer-config.js";
 import {
   badFileStatusOf,
   exportStatusOf,
+  modListStatusOf,
   importFailedStatusOf,
   modsToInstall,
   NO_STATUS,
@@ -283,6 +284,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   }
 
   #close(): void {
+    if (this.#step.kind === "mods") clearPendingMods();
     this.#motion.exit(this, () => this.scene.stop());
   }
 
@@ -320,12 +322,14 @@ export class SaveDataOverlay extends Phaser.Scene {
     if (this.#working) return;
     this.#set({ kind: "busy" }, NO_STATUS);
     let error: unknown;
+    let file: SaveFile | null = null;
     try {
-      await deliverSaveFile(await exportSaveData());
+      file = await exportSaveData();
+      await deliverSaveFile(file);
     } catch (caught) {
       error = caught ?? new Error("unknown error");
     }
-    if (this.sys.isActive()) this.#set({ kind: "menu" }, exportStatusOf(error));
+    if (this.sys.isActive()) this.#set({ kind: "menu" }, exportStatusOf(error, file));
   }
 
   async #import(): Promise<void> {
@@ -351,15 +355,18 @@ export class SaveDataOverlay extends Phaser.Scene {
     }
     this.#set({ kind: "send", phase: { kind: "uploading" } }, NO_STATUS);
     let sent: Awaited<ReturnType<typeof sendSaveFile>>;
+    let mods = NO_STATUS;
     try {
-      sent = await sendSaveFile(await exportSaveData());
+      const file = await exportSaveData();
+      mods = modListStatusOf(file);
+      sent = await sendSaveFile(file);
     } catch (error) {
       if (this.sys.isActive()) this.#set({ kind: "menu" }, sendFailedStatusOf(error));
       return;
     }
     if (!this.sys.isActive()) return;
     if (sent.ok) {
-      this.#set({ kind: "send", phase: { kind: "showing", code: sent.code, expiresAt: sent.expiresAt } }, NO_STATUS);
+      this.#set({ kind: "send", phase: { kind: "showing", code: sent.code, expiresAt: sent.expiresAt } }, mods);
     } else this.#set({ kind: "menu" }, transferFailureStatusOf(sent.failure));
   }
 
@@ -437,14 +444,15 @@ export class SaveDataOverlay extends Phaser.Scene {
 
   /**
    * The list an import left, as the missing-mods step. With nothing on it missing: the menu, or `only`
-   * here for it, closed again. Cleared as it is shown, so leaving or reloading before that offers it another time.
+   * here for it, closed again. The list is kept until the player leaves the step or nothing on it is left to install, so a
+   * reload before that (a download that hangs included) offers what is still missing another time.
    */
   async #offerMods(left: unknown, only: boolean): Promise<void> {
     const visit = this.#visit;
     const step = await missingModsStepOf(left).catch(() => null);
     if (visit !== this.#visit || !this.sys.isActive() || this.#motion.leaving) return;
     this.#offering = false;
-    clearPendingMods();
+    if (!step) clearPendingMods();
     if (!step && only && this.#status === NO_STATUS) return this.#close();
     // A failed import's reason, where an earlier one's list was still to be shown.
     this.#set(step ?? { kind: "menu" }, this.#status);
@@ -462,6 +470,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       const now = this.#step;
       if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
     }).catch(() => step);
+    if (modsToInstall(next).length === 0) clearPendingMods();
     if (this.sys.isActive()) this.#set(next, NO_STATUS);
   }
 

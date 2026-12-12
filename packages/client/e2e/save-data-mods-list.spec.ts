@@ -125,6 +125,11 @@ test("an export lists its mods; importing it where one is missing offers to rein
   await expect(mods(page).locator('[data-stop="reinstall"]')).toBeVisible();
   await expect(mods(page).locator('[data-stop="done"]')).toBeVisible();
 
+  // Loaded again before it was answered (a download that hangs, say): the offer is still there.
+  await openApp(page);
+  await expect(mods(page)).toBeVisible({ timeout: 30_000 });
+  await expect(modRow(page, packId)).toHaveAttribute("data-state", "missing");
+
   // Reinstall brings it back through the store's install; Done closes the step onto Title.
   await clickStop(page, "reinstall", SAVE_DATA);
   await expect(modRow(page, packId)).toHaveAttribute("data-state", "installed", { timeout: 60_000 });
