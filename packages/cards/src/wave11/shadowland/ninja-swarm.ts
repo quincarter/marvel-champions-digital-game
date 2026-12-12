@@ -7,7 +7,6 @@ import {
   modifyAttack,
   option,
   spendResources,
-  atEndOfActivation,
   atMost,
   boost,
   cards,
@@ -59,7 +58,7 @@ const defeatedNinja = () =>
  *   be attacked." A `cannotAttack` rule over the other Ninja minions engaged with the player Black Mountain is engaged
  *   with ("you" of an engaged minion's constant is its engaged player); it binds every player's attack, as the printed
  *   "cannot be attacked" has no player in it. Boost: if an ally is defending against this attack, reveal this minion
- *   (after the activation, like any "reveal this card" boost).
+ *   (as the boost ability resolves, before the attack's damage).
  * **65030 Bo Staff Ninja**, **65032 Katana Ninja**: `defeatedNinja`.
  * **65035 Dancing Shadows**: each Ninja minion gets +1 hit point; threat cannot be removed from it while a Ninja minion
  *   is in play. Boost: reveal this card.
@@ -89,7 +88,9 @@ export const SHADOWLAND_NINJA_SWARM: AbilityRegistry = defineAbilities({
       target: query("minion", { trait: trait("NINJA"), self: false, engagedWith: "you" }),
     }),
   ),
-  "65028.boost": boost(ifThen(refMatches(defendingCharacter, query("ally")), atEndOfActivation(revealCard(self)))),
+  // Revealed as the boost ability resolves (RRG 1.8 "Attack (Enemy Activation)" step 3b, p. 9; "Boost", p. 11), before
+  // the damage: the card prints no "after this activation", so it is not a delayed effect (p. 16).
+  "65028.boost": boost(ifThen(refMatches(defendingCharacter, query("ally")), revealCard(self))),
 
   // Kirigi. Teamwork (Ninja) is data. The defeating player chooses. RRG 1.8 "Choose (Option)", p. 12 bars an option the
   // player cannot pay only for player cards; for an encounter card the owner decision is docs/phase7-wave9.md section
@@ -128,7 +129,7 @@ export const SHADOWLAND_NINJA_SWARM: AbilityRegistry = defineAbilities({
   "65035.dancing-shadows-constant-2": constant(
     rule({ kind: "threatCannotBeRemoved", target: { self: true }, while: exists(NINJA_MINION) }),
   ),
-  "65035.boost": boost(atEndOfActivation(revealCard(self))),
+  "65035.boost": boost(revealCard(self)),
 
   "65036.when-revealed": whenRevealed(moveCards(encounterCards(["discard"], NINJA_MINION), "encounterDeckShuffle")),
   // Provisional exception: the boost resolves only the non-surge When Revealed. FFG ruling, September 22, 2026: surge
