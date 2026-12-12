@@ -9,7 +9,7 @@ export const keyOfTrophyRow = (row: TrophyRow): string =>
   row.kind === "section" ? `sec:${row.id}` : row.kind === "group" ? `grp:${row.id}` : keyOfAchievementRow(row.id);
 
 /**
- * The order the route walks: Back, Your stats, the Filters button and Expand all, the sort chips while the filters are
+ * The order the route walks: Back, Your stats, the search field, the Filters button and Expand all, the sort chips and Hide earned while the filters are
  * open, then each family's heading and, under an open one, its achievements. A pack's label is not a stop. Only keys the
  * page really drew (`present`) are listed.
  */
@@ -22,9 +22,12 @@ export function trophyStopOrder(
   const wanted = [
     "back",
     "stats",
+    "search",
     "filters-toggle",
     "expand-all",
-    ...(filtersOpen ? ["sort:category", "sort:completion", "sort:points", "sort:name", "dir:asc", "dir:desc"] : []),
+    ...(filtersOpen
+      ? ["sort:category", "sort:completion", "sort:points", "sort:name", "dir:asc", "dir:desc", "hide:earned"]
+      : []),
     ...rows.flatMap((row) => {
       return row.kind === "group" ? [] : [keyOfTrophyRow(row)];
     }),

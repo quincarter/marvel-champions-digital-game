@@ -16,7 +16,7 @@ html`<mc-stats-card .card=${card}></mc-stats-card>`;
 
 ## Events
 
-`mc-pressed`: a hold or Inspect, `{ type: "card", cardId }`.
+`mc-pressed`: a hold or Inspect, `{ type: "card", cardId, face? }`.
 
 ## Slots
 

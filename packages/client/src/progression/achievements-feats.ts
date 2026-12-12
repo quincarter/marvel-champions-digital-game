@@ -177,7 +177,8 @@ export const FEATS_ACHIEVEMENTS: readonly MultiplayerDef[] = [
     100,
     wonWith((row) => {
       const summary = row.summary;
-      const blow = summary?.finalBlowCardId;
+      // Who dealt it: an event that made an ally attack is the card the blow names, not the one that dealt it.
+      const blow = summary?.finalBlowDealerCardId ?? summary?.finalBlowCardId;
       if (!summary || !blow) return false;
       // An ally's card id is a key of its seat's `allyDamage`: the ally dealt the blow, so it dealt damage.
       const seats = summary.seats ?? [];

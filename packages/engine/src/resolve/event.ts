@@ -2507,6 +2507,11 @@ export function reportVillainStageFall(
   }
 }
 
+/** A logged event's informational `viaInstanceId`: the card it came through, only when that is not its source. */
+function viaOf(card: InstanceId | null | undefined, source: InstanceId | null): { viaInstanceId?: InstanceId } {
+  return card && card !== source ? { viaInstanceId: card } : {};
+}
+
 /** The damage `applyDamage` lets land: the dial or tokens move, the log says so, and the frames remember who took it. */
 function recordDamageTaken(
   ctx: Ctx,
@@ -2534,6 +2539,7 @@ function recordDamageTaken(
     ...(event.unpreventable ? { unpreventable: true as const } : {}),
     ...(event.consequentialFrom ? { consequentialFrom: event.consequentialFrom } : {}),
     ...(excess > 0 ? { excess } : {}),
+    ...viaOf(damageSourceCard(event), event.sourceInstanceId),
   });
   addFrameVars(ctx, frameId, { amount: taken });
   // The character that took it, reported as `<bind>.damaged` ("exhaust each character damaged this way", Bombshell
@@ -3102,6 +3108,7 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
     amount: removed,
     sourceInstanceId: event.sourceInstanceId,
     ...(event.noPlayer ? { noPlayer: true as const } : {}),
+    ...viaOf(thwart?.sourceInstanceId ?? null, event.sourceInstanceId),
   });
   // `byThwart`: this removal is a thwart's ("After your hero thwarts and removes all threat", Turn the Tide 15015),
   // not a plain "remove threat" effect of a card or an identity (RRG 1.8 "Thwart", p. 44).

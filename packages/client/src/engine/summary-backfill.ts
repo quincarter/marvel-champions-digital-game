@@ -64,13 +64,49 @@ function sameEnding(meta: SaveMeta, state: GameState, summary: GameSummary): boo
  * the cards spent from hand by every payment, prompted and effect-driven ones too (4). A live summary of version 2 or 3
  * takes these from a version 4 replay; every other version 2 number stays live, since an achievement may have read it.
  */
-const RECOUNTED: readonly (keyof GameSummary)[] = [];
 const RECOUNTED_SEAT_FIELDS: readonly (keyof SeatSummary)[] = ["resources", "paidWith", "discardedToPay"];
 /** The first version whose counts of `RECOUNTED_SEAT_FIELDS` stand. */
 const RECOUNTED_SINCE = 4;
+/** The first version whose final blow names the event or upgrade whose "(attack)" it was, not the hero attacking with it. */
+const FINAL_BLOW_SINCE = 8;
+
+const sameCounts = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, count]) => b[id] === count);
+
+/** The replay played the recorded game out: every seat the same cards, abilities, damage and thwarting. */
+function sameSeats(given: GameSummary, replayed: GameSummary): boolean {
+  const [live, again] = [given.seats ?? [], replayed.seats ?? []];
+  return (
+    live.length > 0 &&
+    live.length === again.length &&
+    live.every((seat, index) => {
+      const other = again[index]!;
+      return (
+        seat.identityCardId === other.identityCardId &&
+        seat.damage === other.damage &&
+        seat.thwart === other.thwart &&
+        sameCounts(seat.plays, other.plays) &&
+        sameCounts(seat.activations, other.activations) &&
+        sameCounts(seat.entered, other.entered)
+      );
+    })
+  );
+}
 
 const withoutFields = <T extends object>(value: T, fields: readonly (keyof T)[]): T =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key as keyof T))) as T;
+
+/**
+ * The replay's seat without the splits that do not belong to the live seat's totals: a rule fixed since can deal other
+ * damage on the way to the same ending. A split left out reads as not recorded (`recordedIn`).
+ */
+function matchingSplits(live: SeatSummary, replayed: SeatSummary): SeatSummary {
+  const drifted: (keyof SeatSummary)[] = [];
+  if (live.damage !== replayed.damage) drifted.push("damageBy");
+  if (live.thwart !== replayed.thwart) drifted.push("thwartBy");
+  if (!sameCounts(live.plays, replayed.plays)) drifted.push("costSaved", "playedFree");
+  return withoutFields(replayed, drifted);
+}
 
 /** The fields that hold a value: a key stored as undefined (IndexedDB keeps those) is a missing field, not a value. */
 const definedFieldsOf = (value: object): Record<string, unknown> =>
@@ -79,32 +115,44 @@ const definedFieldsOf = (value: object): Record<string, unknown> =>
 /**
  * The summary to write: the one the game recorded live, with the fields it lacks taken from the replay (the villains,
  * the side schemes, everything a later summary version added), so nothing an achievement already read changes. Each
- * seat is merged the same way: the replay's seat, with the live seat's numbers over it. A version 2 or 3 summary also takes
- * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`). A save with no summary at all takes
- * the replay's whole.
+ * seat is merged the same way: the replay's seat, with the live seat's numbers over it, and a split of a live total only
+ * where the replay came to that total (`matchingSplits`). A version 2 or 3 summary also takes
+ * the replay's count of what a later version recounts (`RECOUNTED_SEAT_FIELDS`), and one from before version 8 the
+ * card the hero's final blow was dealt with (`FINAL_BLOW_SINCE`). A save with no summary at all takes the replay's whole.
  */
 export function filledSummary(given: GameSummary | null | undefined, replayed: GameSummary): GameSummary {
   if (!given) return replayed;
   const recount =
     (given.version ?? 1) >= 2 && (given.version ?? 1) < RECOUNTED_SINCE && (replayed.version ?? 1) >= RECOUNTED_SINCE;
-  const live: GameSummary = recount
-    ? {
-        ...withoutFields(given, RECOUNTED),
-        ...(given.seats ? { seats: given.seats.map((seat) => withoutFields(seat, RECOUNTED_SEAT_FIELDS)) } : {}),
-      }
-    : given;
+  // Only where the two tell the same blow: every seat did the same in both, the live one named the hero itself, and the
+  // replay's is the same seat's by an event or upgrade. Anything else is a replay that drifted, and the live one stays.
+  const blow = replayed.finalBlowCardId;
+  const blowRenamed =
+    (given.version ?? 1) < FINAL_BLOW_SINCE &&
+    (replayed.version ?? 1) >= FINAL_BLOW_SINCE &&
+    given.finalBlowCardId != null &&
+    given.finalBlowCardId === given.finalBlowBy &&
+    replayed.finalBlowBy === given.finalBlowBy &&
+    blow != null &&
+    sameSeats(given, replayed) &&
+    !replayed.seats?.some((seat) => seat.allyDamage?.[blow] !== undefined);
+  const live: GameSummary = {
+    ...(blowRenamed ? withoutFields(given, ["finalBlowCardId"]) : given),
+    ...(recount && given.seats ? { seats: given.seats.map((seat) => withoutFields(seat, RECOUNTED_SEAT_FIELDS)) } : {}),
+  };
   const seats = replayed.seats
     ? replayed.seats.map((seat, index) => {
         const liveSeat = live.seats?.[index];
         // The same seat (seat order is the game's); a live seat for another hero is not this one's.
         return liveSeat && liveSeat.identityCardId === seat.identityCardId
-          ? ({ ...seat, ...definedFieldsOf(liveSeat) } as SeatSummary)
+          ? ({ ...matchingSplits(liveSeat, seat), ...definedFieldsOf(liveSeat) } as SeatSummary)
           : seat;
       })
     : live.seats;
   const kept = definedFieldsOf(live);
   return {
-    ...replayed,
+    // Who dealt the blow belongs to the card it names: with the live game's card, the replay's dealer says nothing.
+    ...(kept.finalBlowCardId !== undefined ? withoutFields(replayed, ["finalBlowDealerCardId"]) : replayed),
     ...kept,
     ...(seats ? { seats } : {}),
     ...(replayed.version !== undefined ? { version: replayed.version } : {}),

@@ -19,6 +19,9 @@ import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import { dedupeRoomGames, deckKeyOfPlayer, isMySeatIndex, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";
+import { t, type MessageKey, type Params } from "../i18n/translate.js";
 
 export interface StatsNames {
   readonly cardName: (cardId: string) => string | undefined;
@@ -171,8 +174,14 @@ export interface HeroCardsView {
     readonly title: string;
     /** How many of `cards` the list shows before "Show more" (after the hidden hero cards are left out). */
     readonly limit: number;
+    /** What the list says while it has no cards (#1424): a list with this keeps its heading. Absent: hidden while empty. */
+    readonly empty?: string;
+    /** Which of the games the list comes from, when some of them never recorded its numbers (#1424). Absent: all of them. */
+    readonly coverage?: string;
     readonly cards: readonly {
       readonly cardId: string;
+      /** The face the number is for, when it is not the card's own (an identity's alter ego, or an additional hero form). */
+      readonly face?: OtherIdentityFace;
       readonly value: string;
       readonly detail: string;
       /** A hero's own card (its aspect is `hero:<id>`): the "Hide hero cards" toggle leaves these out. */
@@ -1253,7 +1262,7 @@ const ALL_TOP = 8;
  * card comes out (3 games or more), and the cards that sit in decks. A card "comes out" in a game it was played in or
  * came into play in.
  */
-function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsView | null {
+function allCardsOf(games: readonly GameFacts[], names: StatsNames, lang: CardLanguage = "en"): HeroCardsView | null {
   const nameOf = (id: string): string => names.cardName(id) ?? id;
   const used = games.flatMap((game) =>
     game.seats.flatMap((seat) => (seat.summary ? [{ won: game.result === "won", seat: seat.summary }] : [])),
@@ -1354,6 +1363,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
         })),
     );
   }
+  groups.push(...cardNumbersOf(games, names, lang));
   // The cards paid with most that are not resource cards: played as a resource instead of for what they do.
   const paid = new Map<string, number>();
   for (const { seat } of used) for (const [card, n] of Object.entries(seat.paidWith ?? {})) add(paid, card, n);
@@ -1387,6 +1397,209 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     groups,
     note: null,
   };
+}
+
+type CardGroup = HeroCardsView["groups"][number];
+
+/**
+ * The games that recorded a number, and the seats in them. A seat without the number's field did not record it, which is
+ * not a zero: a game from before the field, or one the launch's backfill could not replay (`engine/summary-backfill.ts`
+ * leaves its summary as it was). A recorded zero is an empty map.
+ */
+interface Recorded {
+  readonly seats: readonly SeatSummary[];
+  readonly games: number;
+  readonly of: number;
+}
+
+function recordedIn(games: readonly GameFacts[], pick: (seat: SeatSummary) => unknown): Recorded {
+  const counted = games.filter(
+    (game) => game.detailed && game.seats.every((seat) => seat.summary && pick(seat.summary) !== undefined),
+  );
+  return {
+    seats: counted.flatMap((game) => game.seats.flatMap((seat) => (seat.summary ? [seat.summary] : []))),
+    games: counted.length,
+    of: games.length,
+  };
+}
+
+/**
+ * What the card face behind a `damageBy` key is, as a source of damage (#1424): its picture's caption on "Damage from
+ * everything but events". Both sides of an identity are one `hero_identity` card, so its alter ego is told by the face.
+ */
+function damageKindOf(
+  key: string,
+  names: StatsNames,
+): "hero" | "alterEgo" | "ally" | "support" | "upgrade" | "event" | "other" {
+  const { cardId, face } = cardFaceOfKey(key);
+  if (face) return face.kind === "alterEgo" ? "alterEgo" : "hero";
+  const type = names.cardType(cardId);
+  if (type === "hero_identity" || type === "hero") return "hero";
+  if (type === "alter_ego_identity" || type === "alter_ego") return "alterEgo";
+  if (type === "ally" || type === "support" || type === "upgrade" || type === "event") return type;
+  return "other";
+}
+
+/**
+ * The Cards tab's lists from the version 8 numbers (#1424), each kept with its words while empty:
+ *
+ * - events by the damage they dealt to the villain and minions, and by the threat they removed;
+ * - every other card by the damage it dealt (the hero's basic attacks and abilities under its hero face, the alter ego's
+ *   under that face, each as a card of its own; allies, supports, upgrades, anything else the seat controlled), counted as the seat's damage is;
+ * - the cards drawn most (the opening hand included);
+ * - the resources saved on printed costs: each play's printed cost less what its cost took, so a free play saves all of
+ *   it. A cost increase never counts below zero.
+ *
+ * Each list, and the play counts in it, reads only the games that recorded its numbers (`recordedIn`) and says which
+ * those are when they are not all of them. A game finished before the numbers has them once its replay fills them in.
+ */
+function cardNumbersOf(games: readonly GameFacts[], names: StatsNames, lang: CardLanguage): CardGroup[] {
+  const words = (key: MessageKey, params?: Params): string => t(key, params, lang);
+  const cardOfKey = (key: string): string => cardFaceOfKey(key).cardId;
+  const nameOf = (key: string): string => names.cardName(cardOfKey(key)) ?? key;
+  type Pick = (seat: SeatSummary) => Readonly<Record<string, number>> | undefined;
+  const sum = (from: Recorded, pick: Pick): Map<string, number> => {
+    const totals = new Map<string, number>();
+    for (const seat of from.seats)
+      for (const [card, n] of Object.entries(pick(seat) ?? {})) totals.set(card, (totals.get(card) ?? 0) + n);
+    return totals;
+  };
+  const ranked = (totals: ReadonlyMap<string, number>, keep: (id: string) => boolean): [string, number][] =>
+    [...totals.entries()]
+      .filter(([id, n]) => n > 0 && keep(id))
+      // One identity's faces share a name: the hero face (the plain id) goes first.
+      .sort(([a, x], [b, y]) => y - x || nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b))
+      .filter(withinPool(names, ([id]) => cardOfKey(id)));
+  const isEvent = (id: string): boolean => names.cardType(id) === "event";
+  const group = (
+    from: Recorded,
+    id: string,
+    title: MessageKey,
+    empty: MessageKey,
+    cards: CardGroup["cards"],
+  ): CardGroup => ({
+    id,
+    title: words(title),
+    limit: ALL_TOP,
+    empty: words(from.games > 0 ? empty : "stats.notRecorded"),
+    ...(from.games > 0 && from.games < from.of
+      ? { coverage: words("stats.recordedIn", { games: from.games, of: from.of }) }
+      : {}),
+    cards,
+  });
+  // A list's numbers by card, and how often each card was played in the same games.
+  const numbers = (pick: Pick) => {
+    const from = recordedIn(games, pick);
+    const plays = sum(from, (seat) => seat.plays);
+    return { from, totals: sum(from, pick), playsOf: (id: string): number => plays.get(id) ?? 0 };
+  };
+  const damage = numbers((seat) => seat.damageBy);
+  const thwart = numbers((seat) => seat.thwartBy);
+  const drawn = numbers((seat) => seat.drawnCards);
+  const saved = numbers((seat) => seat.costSaved);
+  const free = sum(saved.from, (seat) => seat.playedFree);
+  return [
+    group(
+      damage.from,
+      "all:event-damage",
+      "stats.cards.eventDamage",
+      "stats.cards.eventDamageNone",
+      ranked(damage.totals, isEvent).map(([cardId, n]) => ({
+        cardId,
+        value: String(n),
+        detail: words("stats.cards.eventDamageDetail", { plays: damage.playsOf(cardId) }),
+      })),
+    ),
+    group(
+      thwart.from,
+      "all:event-thwart",
+      "stats.cards.eventThwart",
+      "stats.cards.eventThwartNone",
+      ranked(thwart.totals, isEvent).map(([cardId, n]) => ({
+        cardId,
+        value: String(n),
+        detail: words("stats.cards.eventThwartDetail", { plays: thwart.playsOf(cardId) }),
+      })),
+    ),
+    group(
+      damage.from,
+      "all:other-damage",
+      "stats.cards.otherDamage",
+      "stats.cards.otherDamageNone",
+      ranked(damage.totals, (key) => damageKindOf(key, names) !== "event").map(([key, n]) => {
+        const kind = damageKindOf(key, names);
+        return {
+          ...cardFaceOfKey(key),
+          value: String(n),
+          detail: words(`stats.cards.kind.${kind === "event" ? "other" : kind}`),
+        };
+      }),
+    ),
+    group(
+      drawn.from,
+      "all:drawn",
+      "stats.cards.drawn",
+      "stats.cards.drawnNone",
+      ranked(drawn.totals, () => true).map(([cardId, n]) => ({
+        cardId,
+        value: `${n}×`,
+        detail: words("stats.cards.drawnDetail", { plays: drawn.playsOf(cardId) }),
+      })),
+    ),
+    group(
+      saved.from,
+      "all:saved",
+      "stats.cards.saved",
+      "stats.cards.savedNone",
+      ranked(saved.totals, () => true).map(([cardId, n]) => {
+        const freePlays = free.get(cardId) ?? 0;
+        return {
+          cardId,
+          value: String(n),
+          detail:
+            freePlays > 0
+              ? words("stats.cards.savedDetail", { plays: saved.playsOf(cardId), free: freePlays })
+              : words("stats.cards.savedDetailPaid", { plays: saved.playsOf(cardId) }),
+        };
+      }),
+    ),
+  ];
+}
+
+/**
+ * Records' "Damage by source" (#1424): every hero's damage to enemies split by what kind of card dealt it, the most first
+ * as the value. "Damage dealt" beside it is every game's, so when only some games recorded the split, this row gives
+ * those games' own total and says how many they are; when none did, it says that.
+ */
+function damageBySourceRowOf(games: readonly GameFacts[], names: StatsNames, lang: CardLanguage): StatRow {
+  const recorded = recordedIn(games, (seat) => seat.damageBy);
+  const label = t("stats.damageBySource", undefined, lang);
+  if (recorded.games === 0) return stat("fun:damage-source", label, "–", t("stats.notRecorded", undefined, lang));
+  const some = recorded.games < recorded.of;
+  const from = { games: recorded.games, of: recorded.of };
+  const parts = { hero: 0, ally: 0, event: 0, gear: 0, other: 0 };
+  for (const seat of recorded.seats)
+    for (const [card, n] of Object.entries(seat.damageBy ?? {})) {
+      const kind = damageKindOf(card, names);
+      const part = kind === "alterEgo" ? "hero" : kind === "support" || kind === "upgrade" ? "gear" : kind;
+      parts[part] += n;
+    }
+  const total = Object.values(parts).reduce((a, b) => a + b, 0);
+  if (total <= 0) {
+    const none = t("stats.damageBySource.none", undefined, lang);
+    return stat("fun:damage-source", label, "–", some ? `${none} ${t("stats.recordedIn", from, lang)}` : none);
+  }
+  const order = ["hero", "ally", "event", "gear", "other"] as const;
+  const top = order.reduce((best, kind) => (parts[kind] > parts[best] ? kind : best), order[0]);
+  return stat(
+    "fun:damage-source",
+    label,
+    t(`stats.damageBySource.${top}`, undefined, lang),
+    [
+      ...(some ? [t("stats.damageBySource.total", { ...from, total: total.toLocaleString("en-US") }, lang)] : []),
+      t("stats.damageBySource.detail", parts, lang),
+    ].join(" · "),
+  );
 }
 
 /** How many cards a deck's strip shows. */
@@ -1624,7 +1837,7 @@ function whenRowsOf(games: readonly GameFacts[]): StatRow[] {
 }
 
 /** Records: the fastest and longest games, the closest win, and (from the summary) the best turns and the final blow. */
-function recordsOf(games: readonly GameFacts[], names: StatsNames): StatsSection {
+function recordsOf(games: readonly GameFacts[], names: StatsNames, lang: CardLanguage = "en"): StatsSection {
   const rows: StatRow[] = [];
   const name = (id: string): string => names.cardName(id) ?? id;
   const wins = games.filter((g) => g.result === "won");
@@ -1721,8 +1934,11 @@ function recordsOf(games: readonly GameFacts[], names: StatsNames): StatsSection
   if (seats.length > 0) {
     const damage = seats.reduce((sum, s) => sum + s.damage, 0);
     const thwart = seats.reduce((sum, s) => sum + s.thwart, 0);
-    rows.push(stat("fun:damage", "Damage dealt", damage.toLocaleString("en-US"), "Every hero, every game"));
-    rows.push(stat("fun:thwart", "Threat removed", thwart.toLocaleString("en-US"), "Every hero, every game"));
+    const everyGame = t("stats.fun.everyHeroEveryGame", undefined, lang);
+    const count = (n: number): string => n.toLocaleString("en-US");
+    rows.push(stat("fun:damage", t("stats.fun.damageDealt", undefined, lang), count(damage), everyGame));
+    rows.push(stat("fun:thwart", t("stats.fun.threatRemoved", undefined, lang), count(thwart), everyGame));
+    rows.push(damageBySourceRowOf(games, names, lang));
     const drawn = seats.filter((s) => s.drawn !== undefined);
     if (drawn.length > 0)
       rows.push(
@@ -1916,7 +2132,13 @@ function markSignature(view: HeroCardsView, names: StatsNames): HeroCardsView {
   };
 }
 
-export function playerStatsOf(saves: readonly SaveMeta[], names: StatsNames, filter: StatsFilter = {}): PlayerStats {
+export function playerStatsOf(
+  saves: readonly SaveMeta[],
+  names: StatsNames,
+  filter: StatsFilter = {},
+  /** The words of the lists that are translated (#1424); the worker has no language of its own, so it is passed in. */
+  lang: CardLanguage = "en",
+): PlayerStats {
   // One row per room game, even when a synced account holds it as both the host's row and a guest's (#909).
   saves = dedupeRoomGames(saves);
   const facts = saves.flatMap((meta) => factsOf(meta, names) ?? []);
@@ -1980,7 +2202,7 @@ export function playerStatsOf(saves: readonly SaveMeta[], names: StatsNames, fil
     villainSection,
     sideSection,
     ...(aspects.length > 0 ? [aspectsSectionOf(aspects)] : []),
-    recordsOf(games, names),
+    recordsOf(games, names, lang),
     ...(encounter ? [encounter] : []),
     ...(devices ? [devices] : []),
   );
@@ -1999,7 +2221,7 @@ export function playerStatsOf(saves: readonly SaveMeta[], names: StatsNames, fil
     overview: overviewTilesOf(games, header, overview, heroSection, villainSection, sideSection, villainScenario),
     heroCards: heroCards.map((view) => markSignature(view, names)),
     allCards: (() => {
-      const all = allCardsOf(games, names);
+      const all = allCardsOf(games, names, lang);
       return all ? markSignature(all, names) : null;
     })(),
     aspects,
