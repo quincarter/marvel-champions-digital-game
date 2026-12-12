@@ -25,11 +25,11 @@
     "@mc/cards": "workspace:*",
     "@mc/content": "workspace:*",
     "@mc/engine": "workspace:*",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "jiti": "^2.7.0"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "esbuild": "^0.28.2"
   }
 }

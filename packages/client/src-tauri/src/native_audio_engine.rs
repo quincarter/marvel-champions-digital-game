@@ -18,13 +18,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{Decoder, DecoderOptions};
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::{FormatOptions, FormatReader};
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 /// Where a voice's samples go: one stream on the audio server.
 pub trait Output {
@@ -84,28 +83,32 @@ enum Flow {
 }
 
 /// Decodes `bytes` front to back, calling `block` with each run of interleaved samples, its rate and channel count.
+/// The decoder trims the silence an mp3 encoder pads a file with, so a looped track joins up without a gap. `block` is
+/// never called with no samples: PulseAudio refuses an empty write, and a packet can be padding from end to end.
 fn decode_all(bytes: &Arc<[u8]>, mut block: impl FnMut(&[i16], u32, u8) -> Result<Flow, String>) -> Result<(), String> {
   let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.clone())), Default::default());
   let mut hint = Hint::new();
   hint.with_extension("mp3");
-  let probed = symphonia::default::get_probe()
-    .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+  let mut format = symphonia::default::get_probe()
+    .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
     .map_err(|e| format!("probe: {e}"))?;
-  let mut format: Box<dyn FormatReader> = probed.format;
-  let track = format.default_track().ok_or("no audio track")?;
-  let (id, params) = (track.id, track.codec_params.clone());
-  let mut decoder: Box<dyn Decoder> = symphonia::default::get_codecs()
-    .make(&params, &DecoderOptions::default())
+  let track = format.default_track(TrackType::Audio).ok_or("no audio track")?;
+  let id = track.id;
+  let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or("no audio codec")?;
+  let mut decoder = symphonia::default::get_codecs()
+    .make_audio_decoder(params, &AudioDecoderOptions::default())
     .map_err(|e| format!("codec: {e}"))?;
-  let mut samples: Option<SampleBuffer<i16>> = None;
+  let mut samples: Vec<i16> = Vec::new();
   loop {
     let packet = match format.next_packet() {
-      Ok(packet) => packet,
+      Ok(Some(packet)) => packet,
+      Ok(None) => return Ok(()),
+      // A file cut short mid-frame plays as far as it goes.
       Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
       Err(SymError::ResetRequired) => return Ok(()),
       Err(e) => return Err(format!("read: {e}")),
     };
-    if packet.track_id() != id {
+    if packet.track_id != id {
       continue;
     }
     let decoded = match decoder.decode(&packet) {
@@ -114,14 +117,12 @@ fn decode_all(bytes: &Arc<[u8]>, mut block: impl FnMut(&[i16], u32, u8) -> Resul
       Err(SymError::DecodeError(_)) => continue,
       Err(e) => return Err(format!("decode: {e}")),
     };
-    let spec = *decoded.spec();
-    let needed = decoded.capacity() as u64;
-    if samples.as_ref().is_none_or(|s| (s.capacity() as u64) < needed * spec.channels.count() as u64) {
-      samples = Some(SampleBuffer::<i16>::new(needed, spec));
+    let (rate, channels) = (decoded.spec().rate(), decoded.spec().channels().count() as u8);
+    decoded.copy_to_vec_interleaved(&mut samples);
+    if samples.is_empty() {
+      continue;
     }
-    let buffer = samples.as_mut().expect("just made");
-    buffer.copy_interleaved_ref(decoded);
-    match block(buffer.samples(), spec.rate, spec.channels.count() as u8)? {
+    match block(&samples, rate, channels)? {
       Flow::Continue => {}
       Flow::Stop => return Ok(()),
     }
@@ -353,6 +354,10 @@ mod tests {
     struct Rec(Arc<Mutex<usize>>);
     impl Output for Rec {
       fn write(&mut self, s: &[i16]) -> Result<(), String> {
+        // As PulseAudio does (PA_ERR_INVALID).
+        if s.is_empty() {
+          return Err("empty write".into());
+        }
         *self.0.lock().unwrap() += s.len();
         Ok(())
       }

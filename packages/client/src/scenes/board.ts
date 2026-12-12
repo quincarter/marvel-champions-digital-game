@@ -2044,7 +2044,7 @@ export class BoardScene extends Phaser.Scene {
    * a player who skipped the walkthrough stay skipped for the rest of that phase.
    *
    * The `isActive` guard is load-bearing. `launch` is NOT a no-op on an
-   * already-running scene in Phaser 4.2.1: it queues `SceneManager.start`, which
+   * already-running scene in Phaser 4.3: it queues `SceneManager.start`, which
    * for a scene in RUNNING..SLEEPING calls `sys.shutdown()` then `sys.start()` —
    * a restart that would throw away the overlay's accumulated beats and its
    * reveal cursor mid-phase. (`run()` is no safer: a RUNNING scene falls through

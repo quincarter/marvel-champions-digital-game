@@ -30,6 +30,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "wrangler": "4.162.0"
+    "wrangler": "4.173.1"
   }
 }

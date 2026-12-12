@@ -133,7 +133,7 @@ flowchart LR
 
 ## Running it locally
 
-You need [Node.js](https://nodejs.org/) (>= 24) and [pnpm](https://pnpm.io/) (>= 11.24); [mise](https://mise.jdx.dev/) installs the whole toolchain from `mise.toml`.
+You need [Node.js](https://nodejs.org/) (>= 24) and [pnpm](https://pnpm.io/) (>= 12.29); [mise](https://mise.jdx.dev/) installs the whole toolchain from `mise.toml`.
 
 ```bash
 git clone https://github.com/quincarter/marvel-champions-digital-game.git
