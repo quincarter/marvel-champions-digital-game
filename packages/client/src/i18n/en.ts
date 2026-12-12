@@ -3373,12 +3373,12 @@ export const en = {
   "saveData.importInterrupted":
     "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
   "saveData.importUnfinished":
-    "The import did not finish, maybe for lack of space, so your saved data is incomplete. Try again, or start the game as it is.",
+    "The import did not finish, maybe for lack of space or because the game is open in another tab, so your saved data is incomplete. Close any other tab of the game and try again, or start the game as it is.",
   "saveData.importUnfinished.start": "Start anyway",
   "saveData.importOtherTabs":
     "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
   "saveData.importNoLocks":
-    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Update the browser, or import in another one. Nothing was replaced",
+    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Check your connection and try again, use a window that isn't private, or update the browser. Nothing was replaced",
   "saveData.restoringElsewhere":
     "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
   "saveData.restoreUnknown":
@@ -3414,7 +3414,7 @@ export const en = {
   "saveData.mods.offline":
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",
-  "saveData.mods.state.unavailable": "Not in the Mod Store",
+  "saveData.mods.state.unavailable": "Can't be reinstalled",
   "saveData.mods.state.own": "Add it again yourself",
   "saveData.mods.own":
     "This save can't tell whether some of these mods came from the Mod Store, so they aren't reinstalled for you. Add your own file again, or install them from the Mod Store.",
