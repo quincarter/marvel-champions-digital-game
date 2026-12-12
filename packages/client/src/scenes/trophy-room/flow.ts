@@ -33,7 +33,7 @@ export interface TrophyRoomFlowDeps {
   /** The search worker's side: asked on each new text, told what each draw listed, read for its last answer. */
   readonly search: Pick<TrophySearch, "request" | "sync" | "ids" | "rankedFor">;
   /** The list reads from its top on the next draw (a new search). */
-  readonly resetScroll?: () => void;
+  readonly resetScroll: () => void;
 }
 
 export class TrophyRoomFlow {
@@ -106,7 +106,7 @@ export class TrophyRoomFlow {
     st.query = text;
     // The worker ranks off the main thread; its answer draws the list again (`TrophySearch`).
     this.#deps.search.request(text);
-    this.#deps.resetScroll?.();
+    this.#deps.resetScroll();
     this.#deps.store.changed();
   }
 
