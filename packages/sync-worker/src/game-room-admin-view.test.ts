@@ -28,7 +28,7 @@ async function setUp() {
   await room.create(await sha256Hex(TOKEN), 1_000, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const socket = new FakeSocket();
   const send = (message: object) => room.message(socket, JSON.stringify({ v: 1, ...message }));
-  await send({ ch: "room", kind: "hello", caps: ["watch"], build: BUILD, token: TOKEN, name: "Hosty" });
+  await send({ ch: "room", kind: "hello", caps: ["watch", "tables"], build: BUILD, token: TOKEN, name: "Hosty" });
   const pick = async (scenarioId: string, scenario: string) => {
     await send({
       ch: "room",
@@ -39,7 +39,15 @@ async function setUp() {
   };
   const start = (header: unknown) => send({ ch: "game", kind: "start", table: "t1", header });
   const end = () => send({ ch: "game", kind: "end", table: "t1", outcome: {} });
-  return { room, pick, start, end, restarted: () => new GameRoomLogic(storage, LIMITS, () => 1_000) };
+  return {
+    room,
+    hostId: socket.attachment!.id,
+    send,
+    pick,
+    start,
+    end,
+    restarted: () => new GameRoomLogic(storage, LIMITS, () => 1_000),
+  };
 }
 
 describe("the scenario a room's owner sees", () => {
@@ -82,6 +90,29 @@ describe("the scenario a room's owner sees", () => {
     expect(await restarted().adminView()).toMatchObject({ state: "ended", scenarioId: "rhino" });
     await start({ config: { scenarioId: "klaw" } });
     expect(await room.adminView()).toMatchObject({ state: "playing", scenarioId: "klaw" });
+  });
+
+  it("says a room with several tables plays only while one of them does", async () => {
+    const { room, hostId, send, start, end, restarted } = await setUp();
+    await send({
+      ch: "room",
+      kind: "lobby-set",
+      settings: { mode: "epic", playMode: "host", multiSeat: true, askToSit: true, mods: [] },
+      tables: [
+        { id: "t1", name: "One", pod: "pa", host: hostId },
+        { id: "t2", name: "Two", pod: "pb" },
+      ],
+      seats: [
+        { id: "s1", label: "H1", table: "t1", player: "p1" },
+        { id: "s2", label: "H2", table: "t2", player: "p1" },
+      ],
+    });
+    await send({ ch: "room", kind: "seat-assign", seat: "s1", participant: hostId });
+    await start({ config: { scenarioId: "rhino" } });
+    expect(await room.adminView()).toMatchObject({ state: "playing" });
+    await end();
+    expect(await room.adminView()).toMatchObject({ state: "lobby" });
+    expect(await restarted().adminView()).toMatchObject({ state: "lobby" });
   });
 
   it("is left out when the game's header names none", async () => {

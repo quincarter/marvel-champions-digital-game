@@ -31,14 +31,26 @@
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
-import { type AdminOverview, type AdminServerName, type AdminUser, UNATTENDED_HEADER } from "@mc/room-admin/api";
+import {
+  type AdminOverview,
+  type AdminRoom,
+  type AdminServerName,
+  type AdminUser,
+  UNATTENDED_HEADER,
+} from "@mc/room-admin/api";
 import { SERVER_VERSION } from "../version.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, oneTimePassword, passwordProblem, verifyPassword } from "./passwords.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
 import { type AdminStore, isAdminRole, USER_NAME_PATTERN } from "./store.js";
 
-export const SESSION_COOKIE = "mc_room_admin";
+/** A browser keeps one cookie of a name per host, whatever the port, so the name says which server it is for. */
+const cookieNameOf = (serverId: string): string => `mc_room_admin_${serverId}`;
+/**
+ * How long one look at the rooms answers everybody. Looking takes a turn in every room, between its players' messages, so
+ * it happens this often at most, however many panels are open.
+ */
+export const ROOMS_FRESH_MS = 2_000;
 const MAX_BODY_BYTES = 8 * 1024;
 /** Each password check holds 19 MiB while it runs; past this many at once the answer is "try again". */
 const MAX_HASHES_AT_ONCE = 4;
@@ -91,17 +103,17 @@ const text = (value: unknown, max: number): string => {
 const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
 const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
-const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => {
+const cookieFor = (name: string, req: IncomingMessage, token: string | null): Record<string, string> => {
   // Plain http is normal here (http://localhost:8788), where a `Secure` cookie is not kept by every browser.
   const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
   const gone = token === null ? "; Max-Age=0" : "";
-  return { "Set-Cookie": `${SESSION_COOKIE}=${token ?? ""}; Path=/; HttpOnly; SameSite=Strict${secure}${gone}` };
+  return { "Set-Cookie": `${name}=${token ?? ""}; Path=/; HttpOnly; SameSite=Strict${secure}${gone}` };
 };
 
-const tokenOf = (req: IncomingMessage): string | null => {
+const tokenOf = (cookie: string, req: IncomingMessage): string | null => {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const [name, value] = part.trim().split("=");
-    if (name === SESSION_COOKIE && value) return value;
+    if (name === cookie && value) return value;
   }
   return null;
 };
@@ -142,6 +154,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
   const startedAt = now();
+  const cookieName = cookieNameOf(store.serverId);
+  const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> =>
+    cookieFor(cookieName, req, token);
   const limiter = new SignInLimiter();
   /** What an unknown user's password is checked against, so the answer takes as long as for a real one. */
   const decoy = hashPassword(oneTimePassword());
@@ -230,9 +245,23 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     });
   };
 
+  /** The last look at the rooms; `doneAt` is missing while it is still under way, and whoever asks then waits for it. */
+  let look: { readonly rooms: Promise<AdminRoom[]>; doneAt?: number } | null = null;
+  const currentRooms = (): Promise<AdminRoom[]> => {
+    if (look && (look.doneAt === undefined || now() - look.doneAt < ROOMS_FRESH_MS)) return look.rooms;
+    const mine: NonNullable<typeof look> = { rooms: rooms.adminRooms() };
+    look = mine;
+    mine.rooms.then(
+      () => void (mine.doneAt = now()),
+      // One that failed is no answer for whoever asks next.
+      () => void (look = null),
+    );
+    return mine.rooms;
+  };
+
   const overview = async (): Promise<AdminOverview> => {
     const { name, sockets } = rooms.health();
-    const all = await rooms.adminRooms();
+    const all = await currentRooms();
     const people = all.reduce((sum, room) => sum + room.people.length, 0);
     return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
   };
@@ -303,7 +332,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "POST /api/password") return changePassword(call, user);
     if (user.mustChange) throw new Refused(403, "change-password");
     if (at === "GET /api/overview") return { body: await overview() };
-    if (at === "GET /api/rooms") return { body: { rooms: await rooms.adminRooms() } };
+    if (at === "GET /api/rooms") return { body: { rooms: await currentRooms() } };
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
     if (!one && url.pathname !== "/api/users" && url.pathname !== "/api/log") throw new Refused(404, "not-found");
@@ -333,7 +362,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       const url = new URL(req.url ?? "/", base);
       const reads = req.method === "GET";
       if (!reads) refuseOtherSites(req);
-      return await route({ req, url, body: reads ? {} : await readBody(req), token: tokenOf(req) });
+      return await route({ req, url, body: reads ? {} : await readBody(req), token: tokenOf(cookieName, req) });
     } catch (error) {
       if (error instanceof Refused) {
         return { status: error.status, body: { reason: error.reason }, headers: error.headers };

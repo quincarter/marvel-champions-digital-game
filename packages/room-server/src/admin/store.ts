@@ -49,6 +49,8 @@ class NoOwnerLeft extends Error {}
 
 export class AdminStore {
   private readonly db: DatabaseSync;
+  /** This server's own, made with the file: it tells its cookie from another server's on the same host. */
+  readonly serverId: string;
 
   /** `path` is a file, or ":memory:" (tests). */
   constructor(path: string) {
@@ -68,7 +70,10 @@ export class AdminStore {
       CREATE TABLE IF NOT EXISTS log (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS server (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL) STRICT;
     `);
+    this.db.prepare("INSERT OR IGNORE INTO server (one, id) VALUES (1, ?)").run(randomBytes(6).toString("hex"));
+    this.serverId = (this.db.prepare("SELECT id FROM server").get() as { id: string }).id;
   }
 
   /**
