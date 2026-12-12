@@ -254,6 +254,8 @@ describe("who is signed in, when something else changes it", () => {
     await host.handle({ type: "choose-password", next: "four random words", again: "four random words" });
     await vi.advanceTimersByTimeAsync(0);
     expect(shown()).toMatchObject({ gate: "open", view: { page: "people" } });
+    await host.handle({ type: "sign-out" });
+    expect(shown()).toMatchObject({ gate: "sign-in", form: { busy: false, field: null, error: "" } });
   });
 
   it("drops what the last person saw when another tab signs in as someone else", async () => {
@@ -340,6 +342,18 @@ describe("what is kept for the next visit", () => {
     answer(json({ rooms: state.rooms }));
     await started;
     expect(people()).toEqual(["Mara", "Jonas", "Noor"]);
+  });
+
+  it("does not call a room closed for being newer than what was kept", async () => {
+    const { start, state, shown } = setUp(OWNER, memory(last).keeper);
+    let answer!: (response: Response) => void;
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (answer = resolve));
+    const started = start({ page: "room", id: "r2" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toMatchObject({ gate: "open", view: null });
+    answer(json({ rooms: [room({ id: "r2", code: "NEW234" })] }));
+    await started;
+    expect(shown().view).toMatchObject({ title: "NEW234" });
   });
 
   it("is never shown before the server says who is signed in, nor to anyone else", async () => {

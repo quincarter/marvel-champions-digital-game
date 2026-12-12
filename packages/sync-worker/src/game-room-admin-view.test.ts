@@ -38,7 +38,8 @@ async function setUp() {
     await send({ ch: "room", kind: "host-activity", step: "starting", scenario });
   };
   const start = (header: unknown) => send({ ch: "game", kind: "start", table: "t1", header });
-  return { room, pick, start, restarted: () => new GameRoomLogic(storage, LIMITS, () => 1_000) };
+  const end = () => send({ ch: "game", kind: "end", table: "t1", outcome: {} });
+  return { room, pick, start, end, restarted: () => new GameRoomLogic(storage, LIMITS, () => 1_000) };
 }
 
 describe("the scenario a room's owner sees", () => {
@@ -56,6 +57,20 @@ describe("the scenario a room's owner sees", () => {
     await pick("klaw", "Klaw");
     await start({ config: { scenarioId: "klaw" } });
     expect(await restarted().adminView()).toMatchObject({ state: "playing", scenarioId: "klaw" });
+  });
+
+  it("keeps the host's name for it when the same scenario is played again, and never another's", async () => {
+    const { room, pick, start, end } = await setUp();
+    await pick("pack-foe", "Pack Foe");
+    await start({ config: { scenarioId: "pack-foe" } });
+    await end();
+    await start({ config: { scenarioId: "pack-foe" } });
+    expect(await room.adminView()).toMatchObject({ scenarioId: "pack-foe", scenario: "Pack Foe" });
+    await end();
+    await start({ config: { scenarioId: "klaw" } });
+    const view = await room.adminView();
+    expect(view?.scenarioId).toBe("klaw");
+    expect(view).not.toHaveProperty("scenario");
   });
 
   it("is left out when the game's header names none", async () => {

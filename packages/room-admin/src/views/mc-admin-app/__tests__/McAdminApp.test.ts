@@ -95,6 +95,16 @@ describe("mc-admin-app", () => {
     expect(shown("mc-admin-page")).toMatchObject({ heading: "People" });
   });
 
+  it("puts the reader at the start of the page once they are let in, but not on a first load", async () => {
+    const { say, shown } = await app();
+    const inMain = () => shown("mc-admin-shell")!.shadowRoot!.activeElement?.tagName === "MAIN";
+    await say(OPEN);
+    expect(inMain()).toBe(false);
+    await say({ gate: "sign-in", user: null });
+    await say(OPEN);
+    expect(inMain()).toBe(true);
+  });
+
   it("passes on a sign-out", async () => {
     const { say, shown, worker } = await app("/more");
     await say(OPEN);

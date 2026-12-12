@@ -7,8 +7,8 @@ import type { AdminFormField, AdminSubmitDetail } from "./mc-admin-form.types.js
 
 /**
  * # Admin form
- * Labelled fields and one button. What is typed goes with the element, once the worker has let them in; the worker checks it and
- * says in `state` which field it refused, which then takes the caret.
+ * Labelled fields and one button. What is typed goes with the element, once the worker has let them in; the worker
+ * checks it and says in `state` which field it refused, which then takes the caret.
  *
  * @element mc-admin-form
  * @attr label - What the form is for, for a screen reader.

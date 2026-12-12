@@ -2581,10 +2581,12 @@ export class GameRoomLogic {
       started = true;
       const id = scenarioIdOf(table.hasHeader ? table.header : stored?.h);
       played ??= id;
-      if (!table.ended && !meta.ended) running ??= id;
+      const over =
+        table.ended || meta.ended || (!table.loaded && (await this.storage.get(endKey(table.id))) !== undefined);
+      if (!over) running ??= id;
     }
     // A game under way, else what the host has picked for the next one, else the last one played.
-    const scenarioId = running ?? this.plan?.scenarioId ?? played;
+    const scenarioId = running ?? this.plan?.scenarioId ?? (this.activity?.scenario ? undefined : played);
     const startedName = this.startedAs?.id === scenarioId ? this.startedAs?.name : undefined;
     const scenario = running === undefined ? (this.activity?.scenario ?? startedName) : startedName;
     const ended = meta.ended === true || meta.roomEndedAt !== undefined;
@@ -3741,7 +3743,10 @@ export class GameRoomLogic {
           this.scheduleListing();
           this.resendAsked.delete(table.id);
           const said = (this.pendingActivity?.step ?? this.activity)?.scenario;
-          this.startedAs = said ? { id: scenarioIdOf(table.header), name: said } : null;
+          const playing = scenarioIdOf(table.header);
+          // Another game of the same scenario, or an Epic room's next table, starts with no status line of its own.
+          if (said) this.startedAs = { id: playing, name: said };
+          else if (this.startedAs?.id !== playing) this.startedAs = null;
           // The game has started: the host's setup status line is over.
           this.setActivity(null);
           this.setPlan(null);

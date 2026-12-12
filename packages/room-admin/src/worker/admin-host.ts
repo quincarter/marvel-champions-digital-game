@@ -4,8 +4,8 @@
  * (and `@mc/room-server`'s, against a real admin port) run one directly.
  *
  * It keeps the last answers, so going to another page (or opening the panel again: `kept-answers.ts`) draws at once and
- * is then brought up to date. Only the parts of
- * the snapshot that changed are posted, so a poll that brings nothing new redraws nothing.
+ * is then brought up to date. Only the parts of the snapshot that changed are posted, so a poll that brings nothing new
+ * redraws nothing.
  */
 import type { AdminLogEntry, AdminOverview, AdminRoom, AdminUser } from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
@@ -53,6 +53,8 @@ export class AdminHost {
   #overview: AdminOverview | null = null;
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
+  /** `#rooms` is what was kept from the last visit: a room missing from it may be newer, not closed. */
+  #recalled = false;
   #failures = 0;
   /** A sign-out is on its way. */
   #leaving = false;
@@ -179,6 +181,7 @@ export class AdminHost {
     ]);
     if (signal.aborted) return;
     this.#rooms = rooms;
+    this.#recalled = false;
     if (overview) {
       this.#overview = overview;
       this.#log = log;
@@ -193,6 +196,7 @@ export class AdminHost {
     if (!kept || this.#rooms || this.#user?.name !== name || this.#user.role !== role) return;
     if (kept.user.name !== name || kept.user.role !== role) return;
     this.#rooms = kept.rooms;
+    this.#recalled = true;
     this.#overview ??= kept.overview;
     this.#log ??= kept.log;
     this.#draw();
@@ -225,7 +229,9 @@ export class AdminHost {
   #turnAway(): void {
     this.#rest();
     this.#forget();
-    this.#show({ gate: "sign-in", offline: false });
+    // What was refused was said to whoever has left. `busy` stays: a form still being sent lets itself go.
+    const form = this.#shown.gate === "sign-in" ? this.#shown.form : { ...this.#shown.form, field: null, error: "" };
+    this.#show({ gate: "sign-in", offline: false, form });
   }
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */
@@ -343,12 +349,10 @@ export class AdminHost {
         return peopleView(rooms, this.#query, this.#filter, this.#format);
       case "rooms":
         return roomsView(rooms, this.#format, now);
-      case "room":
-        return roomView(
-          rooms.find((room) => room.id === route.id),
-          this.#format,
-          now,
-        );
+      case "room": {
+        const room = rooms.find(({ id }) => id === route.id);
+        return !room && this.#recalled ? null : roomView(room, this.#format, now);
+      }
       default:
         return null;
     }

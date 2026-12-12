@@ -21,7 +21,7 @@ back, every word already in their language.
 
 The worker asks the server every 5 seconds, less often while it isn't answering, and never while the page is hidden.
 Its last answers stay in IndexedDB (through `idb`), without IP addresses, so the next visit opens on them once the server
-confirms who is signed in; signing out deletes them. Without a worker there is no fallback: the page says it can't run.
+confirms who is signed in; signing out, or a session that has ended, deletes them. Without a worker there is no fallback: the page says it can't run.
 
 ## Work on it
 
