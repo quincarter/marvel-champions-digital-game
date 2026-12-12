@@ -66,6 +66,8 @@ export interface RoomServerCheckDeps {
   readonly timeoutMs?: number;
   /** Whether the app may connect to the server: asks the player first where the system needs their leave. */
   readonly allowed?: (url: string) => Promise<boolean>;
+  /** Whether the server answers at all, if only with something the page may not read: asked before a refusal is blamed. */
+  readonly answers?: (url: string) => Promise<boolean>;
   /** Whether this device already gave the server's password. */
   readonly entered?: (url: string) => Promise<boolean>;
 }
@@ -99,7 +101,7 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
       return { ok: false, reason: "not-room-server" };
     }
   } catch {
-    return { ok: false, reason: refused ? "local-network" : "unreachable" };
+    return { ok: false, reason: refused && !(await deps.answers?.(url)) ? "local-network" : "unreachable" };
   } finally {
     clearTimeout(timer);
   }

@@ -49,7 +49,9 @@ describe("checkRoomServer", () => {
       ok: false,
       reason: "local-network",
     });
-    // Reached through a VPN, which needs no permission.
+    // Reached through a VPN, which needs no permission: a proxy's error page, then the server itself.
+    const proxy = { ...deps(down), ...refused, answers: async () => true };
+    expect(await checkRoomServer("rooms.example.com", proxy)).toEqual({ ok: false, reason: "unreachable" });
     expect((await checkRoomServer("rooms.example.com", { ...deps(health(GOOD)), ...refused })).ok).toBe(true);
   });
 

@@ -83,10 +83,13 @@ export function roomServerLeave(server: string | null = roomServiceUrl()): Promi
   return askLocalNetwork(server, !localNetworkRefused.has(server));
 }
 
-/** Whether a server answers at all, whatever it says. */
+/**
+ * Whether a server answers at all, whatever it says. `no-cors`: the error page of a proxy whose room server is down lets no
+ * page read it, and an ordinary request would fail as if nothing had answered.
+ */
 export async function roomServerAnswers(server: string): Promise<boolean> {
   try {
-    await fetch(`${server}/health`, { signal: AbortSignal.timeout(ROOM_SERVER_CHECK_MS) });
+    await fetch(`${server}/health`, { mode: "no-cors", signal: AbortSignal.timeout(ROOM_SERVER_CHECK_MS) });
     return true;
   } catch {
     return false;
@@ -99,6 +102,7 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
     allowed: (url) => askLocalNetwork(url),
+    answers: roomServerAnswers,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }

@@ -30,13 +30,14 @@ const ended = (problem: RoomState["problem"]): RoomState => ({
 });
 const kinds = () => posted.map((m) => m.kind);
 
-/** The requests the main thread made, and whether the server answers them. */
+/** The requests the main thread made, and whether a proxy answers them for a server that is down. */
 const fetched: string[] = [];
 let answers = false;
-vi.stubGlobal("fetch", async (url: string) => {
+vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
   fetched.push(url);
-  if (!answers) throw new TypeError("Failed to fetch");
-  return new Response("Bad gateway", { status: 502 });
+  // The proxy's 502 carries no CORS header, so a page can only learn that it came, and only by asking for no more.
+  if (!answers || init?.mode !== "no-cors") throw new TypeError("Failed to fetch");
+  return Response.error();
 });
 
 beforeEach(() => {
