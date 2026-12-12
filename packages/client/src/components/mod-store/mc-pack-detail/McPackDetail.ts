@@ -18,6 +18,9 @@ import type { ModStoreSize } from "../shared/mod-store-size.types.js";
 import type { McPackText } from "../mc-pack-text/McPackText.js";
 import type { McPackGallery } from "../mc-pack-gallery/McPackGallery.js";
 
+/** How long a page owes its remembered place to a flow that arrives late (ms). */
+const WANTED_MS = 2500;
+
 /**
  * # Pack detail
  * One pack's page, composed of its parts: the pictures that lead it, the title block, the scrolling text, a gallery of the
@@ -121,15 +124,58 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     return page.scrollHeight > page.clientHeight + 1 ? [page, ...inner] : [...inner, page];
   }
 
+  /** The pack whose place `#wanted` was read for (a change of pack, or a first draw, reads it again). */
+  #placedFor: string | null = null;
+  /**
+   * Where the page was left, as the memory had it before any restore clamped it: the page is drawn shared first (short, so a
+   * restore is cut to what that layout can reach) and only then found to overflow and flow, so it is put back once more
+   * after the flow, and saved again over the clamped value the scroll events recorded.
+   */
+  #wanted: number | null = null;
+  #wantedAt = 0;
+
   protected override willUpdate(): void {
+    const id = this.pack?.id ?? null;
+    if (id !== this.#placedFor) {
+      this.#placedFor = id;
+      // Every pack starts shared: whether it flows is decided by its own measure, not the previous pack's.
+      this.flow = false;
+      const place = id === null ? 0 : this.scrollMemory.get(`page:${id}`);
+      this.#wanted = place > 0 ? place : null;
+      this.#wantedAt = performance.now();
+    }
     this.square = this.pack?.pictures.square != null;
     this.gallery = this.pack?.gallery != null;
   }
 
-  protected override updated(): void {
+  protected override updated(changed: Map<PropertyKey, unknown>): void {
     this.emitRendered();
     this.#observe();
     this.fit();
+    if (this.#wanted === null) return;
+    // The place is owed for a moment after the pack opens: the flow it needs may be asked for by the fit above or, a draw
+    // later, by the resize watch. Past that the reader has taken over and a stale place is never forced back.
+    if (performance.now() - this.#wantedAt > WANTED_MS) {
+      this.#wanted = null;
+      return;
+    }
+    // Only once the page flows (the sharing layout cannot reach the place), and only on the draw that made it flow.
+    if (!this.flow || !changed.has("flow")) return;
+    const place = this.#wanted;
+    const id = this.pack?.id ?? null;
+    this.#wanted = null;
+    // The text and the gallery draw their own flow a moment after this page does: the page only has its full height then.
+    const parts = [
+      ...this.renderRoot.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>(
+        "mc-pack-text, mc-pack-gallery",
+      ),
+    ];
+    void Promise.all(parts.map((part) => part.updateComplete)).then(() => {
+      const scroller = this.pageScroller;
+      if (!scroller || id === null || this.pack?.id !== id) return;
+      if (scroller.scrollTop !== place) scroller.scrollTop = place;
+      this.scrollMemory.keep(`page:${id}`, place);
+    });
   }
 
   /** Watches the scroller and its parts, so a picture arriving or a resize re-fits the page. */
