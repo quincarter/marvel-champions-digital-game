@@ -2,6 +2,8 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
+import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
+import { wantsFlow } from "../../../view/mod-store-page-flow.js";
 import "../mc-pack-faces/mc-pack-faces.js";
 import "../mc-pack-title/mc-pack-title.js";
 import "../mc-pack-text/mc-pack-text.js";
@@ -37,6 +39,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     pack: { attribute: false },
     square: { type: Boolean, reflect: true },
     gallery: { type: Boolean, reflect: true },
+    flow: { type: Boolean, reflect: true },
     scrollMemory: { attribute: false },
   };
 
@@ -46,6 +49,11 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   declare square: boolean;
   /** The pack has cards to show: the gallery takes a share of the height (reflected, for the layout). */
   declare gallery: boolean;
+  /**
+   * The page overflows, so the description and the gallery run at their natural height and the page is the one scroller
+   * (reflected, for the layout): a swipe never lands in a nested list that traps it.
+   */
+  declare flow: boolean;
   /** Where lists were left, handed on to the text and the gallery. */
   declare scrollMemory: ScrollMemory;
 
@@ -55,15 +63,62 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     this.pack = null;
     this.square = false;
     this.gallery = false;
+    this.flow = false;
     this.scrollMemory = new ScrollMemory();
+    // Each pack's page keeps its own place (a linked pack opens at its top; Back finds the earlier page where it was left).
+    new ScrollRegionController(this, {
+      scroller: () => this.renderRoot.querySelector<HTMLElement>(".scroll"),
+      key: () => (this.pack ? `page:${this.pack.id}` : ""),
+      memory: () => this.scrollMemory,
+      version: () => this.pack?.id,
+    });
   }
 
-  /** The native scrollers the pad's stick moves: the gallery first, then the text. */
+  #watch: ResizeObserver | null = null;
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#watch?.disconnect();
+    this.#watch = null;
+  }
+
+  /** The page scroller's height measures, and whether the parts should flow (`wantsFlow`). Run after a draw and a resize. */
+  fit(): void {
+    const scroll = this.renderRoot.querySelector<HTMLElement>(".scroll");
+    if (!scroll) return;
+    const parts = [...scroll.children] as HTMLElement[];
+    const natural = (part: HTMLElement | null): number => (part ? part.offsetHeight : 0);
+    let content = scroll.scrollHeight;
+    let slack = 0;
+    if (this.flow) {
+      const first = parts[0];
+      const last = parts[parts.length - 1];
+      content = first && last ? last.offsetTop + last.offsetHeight - first.offsetTop : 0;
+      const text = scroll.querySelector<HTMLElement>(":scope > mc-pack-text");
+      const gallery = scroll.querySelector<HTMLElement>(":scope > mc-pack-gallery");
+      slack = (text ? Math.max(0, 84 - natural(text)) : 0) + (gallery ? Math.max(0, 142 - natural(gallery)) : 0);
+    }
+    const next = wantsFlow({ flow: this.flow, client: scroll.clientHeight, content, slack });
+    if (next !== this.flow) this.flow = next;
+  }
+
+  /** The page's own scroller: everything above the status line. */
+  get pageScroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".scroll");
+  }
+
+  /**
+   * The native scrollers the pad's stick moves. While the page flows it is the only one; otherwise the gallery, then the
+   * text, then the page, which comes first once it overflows (the gallery can be off screen).
+   */
   get scrollers(): readonly HTMLElement[] {
     const gallery = this.renderRoot.querySelector<McPackGallery>("mc-pack-gallery")?.scroller ?? null;
     const text = this.renderRoot.querySelector<McPackText>("mc-pack-text")?.scroller ?? null;
     const page = this.renderRoot.querySelector<HTMLElement>(".scroll");
-    return [gallery, text, page].filter((one): one is HTMLElement => one !== null);
+    if (this.flow) return page ? [page] : [];
+    const inner = [gallery, text].filter((one): one is HTMLElement => one !== null);
+    if (!page) return inner;
+    return page.scrollHeight > page.clientHeight + 1 ? [page, ...inner] : [...inner, page];
   }
 
   protected override willUpdate(): void {
@@ -73,6 +128,19 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
 
   protected override updated(): void {
     this.emitRendered();
+    this.#observe();
+    this.fit();
+  }
+
+  /** Watches the scroller and its parts, so a picture arriving or a resize re-fits the page. */
+  #observe(): void {
+    if (typeof ResizeObserver === "undefined") return;
+    const scroll = this.renderRoot.querySelector<HTMLElement>(".scroll");
+    if (!scroll) return;
+    this.#watch ??= new ResizeObserver(() => this.fit());
+    this.#watch.disconnect();
+    this.#watch.observe(scroll);
+    for (const part of scroll.children) this.#watch.observe(part);
   }
 
   override render() {
@@ -81,6 +149,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     const text = html`<mc-pack-text
       .body=${pack.body}
       .listId=${pack.textId}
+      ?flow=${this.flow}
       .scrollMemory=${this.scrollMemory}
     ></mc-pack-text>`;
     const beside = this.size === "wide" && !this.square;
@@ -99,6 +168,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
           pack.gallery
             ? html`<mc-pack-gallery
                 .size=${this.size}
+                ?flow=${this.flow}
                 .heading=${pack.gallery.heading}
                 .listId=${pack.gallery.listId}
                 .scrollMemory=${this.scrollMemory}

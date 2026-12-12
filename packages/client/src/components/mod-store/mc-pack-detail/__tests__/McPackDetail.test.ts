@@ -93,7 +93,7 @@ describe("mc-pack-detail", () => {
     el.remove();
   });
 
-  it("offers the scrollers the pad's stick moves: the gallery first, then the text, then the page", async () => {
+  it("offers the scrollers the pad's stick moves: the gallery and the text, the page last while it fits", async () => {
     const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack() });
     await Promise.all(
       [
@@ -103,6 +103,49 @@ describe("mc-pack-detail", () => {
       ].map((child) => child.updateComplete),
     );
     expect(el.scrollers.map((s) => s.getAttribute("data-key"))).toEqual(["list:gallery", "list:text", "list:page"]);
+    el.remove();
+  });
+
+  it("puts the page first once it overflows, so the stick moves what is on screen", async () => {
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack() });
+    const page = el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    Object.defineProperty(page, "scrollHeight", { value: 900, configurable: true });
+    Object.defineProperty(page, "clientHeight", { value: 400, configurable: true });
+    expect(el.scrollers[0]!.getAttribute("data-key")).toBe("list:page");
+    el.remove();
+  });
+
+  it("flows when the page overflows: the page is the only scroller and the parts take their natural height", async () => {
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack(), size: "phone" });
+    el.flow = true;
+    await el.updateComplete;
+    await Promise.all(
+      [
+        ...el.shadowRoot!.querySelectorAll<HTMLElement & { updateComplete: Promise<unknown> }>(
+          "mc-pack-gallery, mc-pack-text",
+        ),
+      ].map((child) => child.updateComplete),
+    );
+    expect(el.hasAttribute("flow")).toBe(true);
+    expect(el.shadowRoot!.querySelector("mc-pack-text")!.hasAttribute("flow")).toBe(true);
+    expect(el.shadowRoot!.querySelector("mc-pack-gallery")!.hasAttribute("flow")).toBe(true);
+    expect(el.scrollers.map((s) => s.getAttribute("data-key"))).toEqual(["list:page"]);
+    el.remove();
+  });
+
+  it("keeps a place for each pack's page: a linked pack opens at its top and Back finds the first where it was left", async () => {
+    const el = await mount<McPackDetail>("mc-pack-detail", { pack: pack({ id: "first" }) });
+    const page = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".scroll")!;
+    page().scrollTop = 150;
+    page().dispatchEvent(new Event("scroll"));
+    expect(el.scrollMemory.get("page:first")).toBe(150);
+    el.pack = pack({ id: "second" });
+    await el.updateComplete;
+    expect(el.scrollMemory.get("page:second")).toBe(0);
+    expect(page().scrollTop).toBe(0);
+    el.pack = pack({ id: "first" });
+    await el.updateComplete;
+    expect(el.scrollMemory.get("page:first")).toBe(150);
     el.remove();
   });
 });
