@@ -10,7 +10,17 @@ import type {
   TableView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
-import { isOpen, isWatching, peopleIn, peopleTable, personKey, roomName, roomsTable, scenarioOf } from "./room-rows.js";
+import {
+  isOpen,
+  isWatching,
+  peopleIn,
+  peopleTable,
+  personKey,
+  roomName,
+  roomsTable,
+  scenarioOf,
+  seatsOf,
+} from "./room-rows.js";
 
 const ACTIVITY_SHOWN = 6;
 
@@ -136,6 +146,7 @@ export function roomView(room: AdminRoom | undefined, format: Format, now: numbe
   }
   const here = peopleIn([room]);
   const watching = here.filter(isWatching).length;
+  const seats = seatsOf(room, format);
   const quiet = now - room.lastHostAt;
   return {
     page: "room",
@@ -150,14 +161,7 @@ export function roomView(room: AdminRoom | undefined, format: Format, now: numbe
       { label: rooms.openFor, value: format.duration(now - room.createdAt) },
       { label: t.hostActive, value: quiet < 60_000 ? t.justNow : t.ago(format.duration(quiet)) },
       { label: rooms.access, value: room.listed ? rooms.listed : rooms.codeOnly },
-      ...(room.seats.length > 0
-        ? [
-            {
-              label: rooms.people,
-              value: rooms.seated(room.seats.filter((seat) => seat.holder !== undefined).length, room.seats.length),
-            },
-          ]
-        : []),
+      ...(seats ? [{ label: rooms.people, value: [seats.filled, seats.wanted].filter(Boolean).join(". ") }] : []),
     ],
   };
 }

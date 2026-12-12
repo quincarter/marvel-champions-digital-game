@@ -25,6 +25,21 @@ export function scenarioOf({ scenarioId = "", scenario, state }: AdminRoom, { te
   );
 }
 
+/** How many of its seats are filled, and while it waits to start, whether it still needs people. Null without seats. */
+export function seatsOf(
+  { seats, state }: AdminRoom,
+  { text }: Format,
+): { filled: string; wanted: string | null } | null {
+  if (seats.length === 0) return null;
+  const taken = seats.filter((seat) => seat.holder !== undefined).length;
+  const open = seats.length - taken;
+  const t = text.rooms;
+  return {
+    filled: t.seated(taken, seats.length),
+    wanted: state !== "lobby" ? null : open > 0 ? t.lookingFor(open) : t.full,
+  };
+}
+
 /** The host, who keeps their seat's name while they are away. */
 function hostOf(room: AdminRoom, { text }: Format): string {
   const host = room.people.find((person) => person.role === "host");
@@ -56,13 +71,19 @@ export function roomsTable(
   }
   const rowOf = (room: AdminRoom): DataRow => {
     const watching = peopleIn([room]).filter(isWatching).length;
-    const taken = room.seats.filter((seat) => seat.holder !== undefined).length;
+    const seats = seatsOf(room, format);
     const cells: DataCell[] = [
       { text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined },
       { text: scenarioOf(room, format) },
       { text: hostOf(room, format) },
-      room.seats.length > 0
-        ? { text: t.seated(taken, room.seats.length), detail: t.watching(watching) }
+      seats
+        ? {
+            text: seats.filled,
+            // A waiting room's watchers are worth a word only when there are any.
+            detail: [seats.wanted, !seats.wanted || watching > 0 ? t.watching(watching) : null]
+              .filter(Boolean)
+              .join(", "),
+          }
         : { text: t.watching(watching) },
       { text: t.states[room.state], stamp: STAMP[room.state] },
     ];

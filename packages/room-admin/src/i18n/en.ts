@@ -91,6 +91,8 @@ export const en = {
     access: "Access",
     seated: (taken: number, seats: number) => `${taken} of ${seats} seated`,
     watching: (n: number) => `${n} watching`,
+    lookingFor: (n: number) => `Looking for ${n} more`,
+    full: "Full",
     watchRoom: "Watch room",
     noScenario: "Not chosen yet",
     scenarioUnknown: "Unknown",

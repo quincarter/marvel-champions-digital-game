@@ -363,6 +363,31 @@ describe("what is kept for the next visit", () => {
 });
 
 describe("the pages", () => {
+  it("says how many seats are filled, and whether a room that is waiting needs more people", async () => {
+    const { start, host, shown, state } = setUp();
+    const seats = (filled: number) =>
+      ["p1", "p2", "p3"].map((id, n) => ({ id: `s${n}`, ...(n < filled ? { holder: id } : {}) }));
+    const host1 = [person("p1", "Mara", "host")];
+    state.rooms = [
+      room({ id: "a", state: "lobby", seats: seats(1), people: host1 }),
+      room({ id: "b", state: "lobby", seats: seats(1), people: [...host1, person("p9", "Noor")] }),
+      room({ id: "c", state: "lobby", seats: seats(3), people: host1 }),
+      room({ id: "d", state: "playing", seats: seats(2), people: host1 }),
+    ];
+    await start({ page: "rooms" });
+    const view = shown().view;
+    expect(view?.page === "rooms" && view.rooms.rows.map(({ cells }) => [cells[3]!.text, cells[3]!.detail])).toEqual([
+      ["1 of 3 seated", "Looking for 2 more"],
+      ["1 of 3 seated", "Looking for 2 more, 1 watching"],
+      ["3 of 3 seated", "Full"],
+      ["2 of 3 seated", "0 watching"],
+    ]);
+    await host.handle({ type: "route", route: { page: "room", id: "a" } });
+    expect(shown().view).toMatchObject({
+      facts: expect.arrayContaining([{ label: "People", value: "1 of 3 seated. Looking for 2 more" }]),
+    });
+  });
+
   it("names the scenario in the panel's language, and one from a community pack as the host's game does", async () => {
     const { start, shown, state } = setUp();
     state.rooms = [

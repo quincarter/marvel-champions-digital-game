@@ -91,6 +91,8 @@ export const es: Text = {
     access: "Acceso",
     seated: (taken, seats) => `${taken} de ${seats} con asiento`,
     watching: (n) => `${n} mirando`,
+    lookingFor: (n) => (n === 1 ? "Falta 1 persona" : `Faltan ${n} personas`),
+    full: "Completa",
     watchRoom: "Sala para mirar",
     noScenario: "Sin elegir",
     scenarioUnknown: "Desconocido",
