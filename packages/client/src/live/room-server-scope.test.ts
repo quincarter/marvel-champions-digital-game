@@ -497,6 +497,17 @@ describe("a game whose room was joined from the other server's rows (#1456)", ()
     expect(await scoped(store, MINE).find("gk")).toMatchObject({ server: OFFICIAL, record: { roomId: record.roomId } });
   });
 
+  it("with a room on both servers, goes back to the one hosted last", async () => {
+    const store = new MemoryRoomStore();
+    const at = record.createdAt;
+    const mine = scoped(store, MINE);
+    await mine.save({ ...record, roomId: "room-on-mine", createdAt: at - 5_000, lastActiveAt: at - 2_000 });
+    await mine.at(OFFICIAL).save({ ...record, createdAt: at - 1_000 });
+    expect(await mine.find("gk")).toMatchObject({ server: OFFICIAL, record: { roomId: "room-on-official" } });
+    await mine.save({ ...record, roomId: "room-on-mine", createdAt: at - 5_000, lastActiveAt: at });
+    expect(await mine.find("gk")).toMatchObject({ server: MINE, record: { roomId: "room-on-mine" } });
+  });
+
   it("a record left behind by a change of server stays hidden, and the one in use wins", async () => {
     const store = new MemoryRoomStore();
     await scoped(store, OFFICIAL).save(record);
