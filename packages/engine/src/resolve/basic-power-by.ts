@@ -35,6 +35,7 @@ import {
   basicAttack,
   basicThwart,
   dividedBasicPowerValue,
+  evenSplitOf,
   handDiscardCandidates,
   handCardOfOptionId,
   paymentOptions,
@@ -421,6 +422,8 @@ export function executeBasicPowerBy(
     vars: { ...frame.vars, [STEP]: 3, [FIRST_LASTING]: firstLasting, [LASTING_COUNT]: bonusStats(effect).length },
   });
   addUseBonuses(ctx, frame, effect, character, power);
+  const forced = power === "attack" ? evenSplitOf(ctx, playerId, character, use.targetInstanceId) : [];
+  const shares = divide ?? (forced.length > 0 ? forced : undefined);
   emit(ctx, {
     type: "basicPowerInstructed",
     playerId,
@@ -429,7 +432,7 @@ export function executeBasicPowerBy(
     targetInstanceId: use.targetInstanceId,
     sourceInstanceId: source,
     ...(use.useAtk ? { useAtk: true as const } : {}),
-    ...(divide ? { divide } : {}),
+    ...(shares ? { divide: shares } : {}),
     ...(terms.withoutExhausting ? { withoutExhausting: true as const } : {}),
     ...(terms.ignores && terms.ignores.length > 0 ? { ignores: terms.ignores } : {}),
     ...(terms.noConsequentialDamage ? { noConsequentialDamage: true as const } : {}),

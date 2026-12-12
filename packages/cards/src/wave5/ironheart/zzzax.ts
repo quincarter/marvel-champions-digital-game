@@ -65,9 +65,9 @@ import {
  * mandatory (`target: { self: true }`, not an identity). Ruling Jan 11, 2026 R4: the damage is divided as evenly as
  * possible among the valid targets (a Guard-protected villain is not one, so it is ignored). The engine refuses her
  * basic attack when two or more enemies are attackable and it is not divided among all of them with shares differing
- * by at most 1; the player still picks who takes a remainder. The same holds when a card has her attack on its
- * instruction (Cell Phone): the text is unqualified, and RRG 1.8 "Star Icon" (pp. 40-41) makes it a mandatory ability
- * checked "whenever that ally uses that value to attack".
+ * by at most 1; the enemy the player declares takes the first point of a remainder, the others in table order. The
+ * same holds when a card has her attack on its instruction (Cell Phone): the text is unqualified, and RRG 1.8 "Star
+ * Icon" (pp. 40-41) makes it a mandatory ability checked "whenever that ally uses that value to attack".
  *
  * **Wasp (29034)** — "Wasp ignores the guard keyword, patrol keyword, and crisis icon." `characterIgnores`
  * (`ignores`, wave 4 §3.24, Evasive Maneuvering/Nebula's own precedent) targeted at herself, not an identity, so no

@@ -73,7 +73,8 @@ export interface BasicPowerStat {
  * says (RRG 1.8 "Assault", p. 8). The value counts a bonus waiting on this power and one that reads the power in
  * progress, as the power itself will (`dividedBasicPowerValue`, of which one target is the plain case).
  *
- * Each read is for `targetInstanceId` alone: a division the player chooses among several (Wasp) is not counted, and one that is mandatory (Bombshell) is.
+ * Each read is for `targetInstanceId` alone: a division the player chooses among several (Wasp) is not
+ * counted, and one that is mandatory (Bombshell) is.
  */
 export function basicPowerStatOf(
   state: GameState,

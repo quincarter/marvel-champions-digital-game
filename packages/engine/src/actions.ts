@@ -9085,6 +9085,33 @@ export const commitPrepaidBasicThwart = withSpentAnnounced(
   (command) => command.thwarterInstanceId,
 );
 
+/**
+ * Whether `target` is no valid target of `attacker`'s basic attack for taking no damage from it.
+ *
+ * RRG 1.8 "Target" (p. 43): "A target that 'cannot take damage' is not a valid target for an ability or game function
+ * whose only effect on that target is to deal it damage." Ruling Mar 19, 2026 (2): that "applies equally to basic
+ * powers", whatever the attacker's own abilities would do after the attack. Asked of the attacker, the source of a basic
+ * attack's damage, so a rule scoped by source ("from player cards", "can only take damage from …") is read as the damage
+ * itself would read it, and with the attack it would be ("unless the attacker … has the [X] trait, or the attack has
+ * ranged", docs/phase7-wave7.md §3.30): a basic attack is made by no card.
+ */
+function basicAttackCannotDamage(ctx: Ctx, attacker: InstanceId, target: InstanceId): boolean {
+  const attack = {
+    attackerInstanceId: attacker,
+    cardInstanceId: null,
+    keywords: attackKeywordsOf(ctx.state, ctx.deps, { attackerInstanceId: attacker, basic: true }),
+  };
+  // A piercing attack on a character with a tough card affects it through piercing (`attackPiercesTough`; ruling
+  // July 11, 2025), so that target stays valid. Not when the damage cannot even be dealt (`cannotBeDealtDamage`,
+  // docs/phase7-wave11-scenarios.md §S3.5): RRG 1.8 "Piercing" (p. 32) discards tough cards only for damage the attack
+  // deals.
+  const sources = [attacker];
+  const pierces =
+    attackPiercesTough(ctx.state, ctx.deps, target, attack.keywords) &&
+    !cannotBeDealtDamage(ctx.state, ctx.deps, target, sources, attack);
+  return !pierces && cannotTakeDamage(ctx.state, ctx.deps, target, sources, attack);
+}
+
 function basicAttackPaying(
   ctx: Ctx,
   given: Command & { type: "basicAttack" },
@@ -9185,28 +9212,8 @@ function basicAttackPaying(
         command,
       );
     }
-    // RRG 1.8 "Target" (p. 43): "A target that 'cannot take damage' is not a valid target for an ability or game
-    // function whose only effect on that target is to deal it damage." Ruling Mar 19, 2026 (2): that "applies equally
-    // to basic powers", whatever the attacker's own abilities would do after the attack. Asked of the attacker, the
-    // source of a basic attack's damage, so a rule scoped by source ("from player cards", "can only take damage
-    // from …") is read as the damage itself would read it, and with the attack it would be ("unless the attacker … has
-    // the [X] trait, or the attack has ranged", docs/phase7-wave7.md §3.30): a basic attack is made by no card.
-    const attack = {
-      attackerInstanceId: command.attackerInstanceId,
-      cardInstanceId: null,
-      keywords: attackKeywordsOf(ctx.state, ctx.deps, { attackerInstanceId: command.attackerInstanceId, basic: true }),
-    };
-    // A piercing attack on a character with a tough card affects it through piercing (`attackPiercesTough`; ruling
-    // July 11, 2025), so that target stays valid. Not when the damage cannot even be dealt
-    // (`cannotBeDealtDamage`, docs/phase7-wave11-scenarios.md §S3.5): RRG 1.8 "Piercing" (p. 32) discards tough cards
-    // only for damage the attack deals.
-    const sources = [command.attackerInstanceId];
-    const pierces =
-      attackPiercesTough(ctx.state, ctx.deps, targetInstanceId, attack.keywords) &&
-      !cannotBeDealtDamage(ctx.state, ctx.deps, targetInstanceId, sources, attack);
-    if (!pierces && cannotTakeDamage(ctx.state, ctx.deps, targetInstanceId, sources, attack)) {
+    if (basicAttackCannotDamage(ctx, command.attackerInstanceId, targetInstanceId))
       return engineError("no_valid_target", "that enemy cannot take damage from this attack", command);
-    }
   }
 
   if (characterProfile(ctx.state, command.attackerInstanceId, ctx.deps)?.missing.includes("atk")) {
@@ -9814,7 +9821,8 @@ function withEvenSplit(ctx: Ctx, command: Command & { type: "basicAttack" }): Co
 
 /**
  * The shares of `attacker`'s basic attack on `declared` when it must divide evenly (`withEvenSplit`), in order; empty
- * when it need not, or has fewer than two enemies to divide among.
+ * when it need not, or has fewer than two enemies to divide among. A stunned character makes no attack to divide (RRG
+ * 1.8 "Stun, Stunned", p. 41).
  */
 export function evenSplitOf(
   ctx: Ctx,
@@ -9823,6 +9831,7 @@ export function evenSplitOf(
   declared: InstanceId,
 ): readonly BasicPowerShare[] {
   if (!evenlyDividesBasicPower(ctx.state, ctx.deps, attacker, "attack")) return [];
+  if (statusActive(ctx.state, attacker, "stunned", ctx.deps)) return [];
   const enemies = evenSplitTargets(ctx, playerId, attacker);
   if (enemies.length < 2 || !enemies.includes(declared)) return [];
   const ordered = [declared, ...enemies.filter((id) => id !== declared)];
@@ -9834,7 +9843,7 @@ export function evenSplitOf(
     .filter((share) => share.amount > 0);
 }
 
-/** The enemies a mandatory even split (`divideBasicPower.evenly`) spreads over: each one the attacker may attack. */
+/** The enemies a mandatory even split (`divideBasicPower.evenly`) spreads over: each valid target of its attack. */
 function evenSplitTargets(ctx: Ctx, playerId: PlayerId, characterId: InstanceId): readonly InstanceId[] {
   return [
     ...undefeatedVillains(ctx.state).map((villain) => villain.instanceId),
@@ -9843,7 +9852,8 @@ function evenSplitTargets(ctx: Ctx, playerId: PlayerId, characterId: InstanceId)
     (id) =>
       canAttack(ctx.state, characterId, id, ctx.deps, true) &&
       !inClosedScenarioPlayArea(ctx.state, id) &&
-      sameGameArea(areaOfPlayer(ctx.state, playerId), areaOfCard(ctx.state, id)),
+      sameGameArea(areaOfPlayer(ctx.state, playerId), areaOfCard(ctx.state, id)) &&
+      !basicAttackCannotDamage(ctx, characterId, id),
   );
 }
 
@@ -9863,12 +9873,14 @@ function dividedShares(
   divide: readonly BasicPowerShare[] | undefined,
 ): readonly BasicPowerShare[] | EngineError {
   const evenly =
-    power === "attack" && evenlyDividesBasicPower(ctx.state, ctx.deps, characterId, power)
+    power === "attack" &&
+    evenlyDividesBasicPower(ctx.state, ctx.deps, characterId, power) &&
+    !statusActive(ctx.state, characterId, "stunned", ctx.deps)
       ? evenSplitTargets(ctx, command.playerId, characterId)
       : null;
   if (evenly !== null && evenly.length > 1) {
     // Bombshell (ruling 2026-01-11 R4): the damage is divided as evenly as possible among each valid enemy, and the
-    // player cannot opt out. Who takes the remainder is the player's to choose.
+    // player cannot opt out. A `divide` says who takes the remainder; without one, `withEvenSplit` does.
     if (!divide) return engineError("no_valid_target", "this attack must be divided among each enemy", command);
     const value = dividedBasicPowerValue(
       ctx.state,

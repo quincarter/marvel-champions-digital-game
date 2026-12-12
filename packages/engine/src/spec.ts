@@ -2616,7 +2616,8 @@ export type EffectSpec =
    * player has one, for "choose a player" and for offering the ability at all.
    *
    * A character who may divide the power (`RuleSpec divideBasicPower`) may divide it here, and one that must divide it
-   * evenly does (`evenly`, Bombshell). Not built: a `basicPowerCosts` cost that is not resources alone must be payable with no choice of the player's or the power is not offered.
+   * evenly does (`evenly`, Bombshell). Not built: a `basicPowerCosts` cost that is not
+   * resources alone must be payable with no choice of the player's or the power is not offered.
    */
   | {
       readonly kind: "basicPowerBy";
