@@ -18,7 +18,9 @@ vi.mock("./live-watch.js", () => ({
   setRoomDecksListener: () => undefined,
   setSealedListener: () => undefined,
 }));
-vi.mock("../session.js", () => ({ appSession: () => ({ settings: { onlineName: "Pat", roomServer: "" } }) }));
+vi.mock("../session.js", () => ({
+  appSession: () => ({ settings: { onlineName: "Pat", roomServer: "https://rooms.example.com" } }),
+}));
 const answer = vi.hoisted(() => ({ allow: async (_url: string): Promise<boolean> => true }));
 vi.mock("./local-network.js", () => ({ allowLocalNetwork: (url: string) => answer.allow(url) }));
 
@@ -48,56 +50,50 @@ beforeEach(() => {
 });
 
 describe("entering a room on a server at home (Android 17)", () => {
-  it("waits for the player's answer, and names a refusal only when the server doesn't answer", async () => {
-    let refuse = (_allowed: boolean) => {};
-    answer.allow = () => new Promise((done) => (refuse = done));
-    const { joinRoom, roomState } = await import("./room.js");
-    const joining = joinRoom("ABC234", undefined, HOME);
-    expect(kinds()).not.toContain("room-join");
-    refuse(false);
-    await joining;
-    expect(kinds()).toContain("room-join");
-    toRoom(ended("not-found"));
-    expect(roomState().problem).toBe("not-found");
-    toRoom({ ...NO_ROOM, role: "guest", connection: "connecting" });
-    toRoom(ended("unavailable"));
-    expect(roomState().connection, "until the server is known to be silent").toBe("connecting");
-    await vi.waitFor(() => expect(roomState().problem).toBe("local-network"));
+  it.each(["host", "join", "rejoin"] as const)("%s: says why at once when the player refuses", async (how) => {
+    answer.allow = async () => false;
+    const { hostRoom, joinRoom, rejoinRoom, roomState } = await import("./room.js");
+    if (how === "host") await hostRoom();
+    else if (how === "join") await joinRoom("ABC234");
+    else await rejoinRoom("ABC234");
+    expect(roomState()).toMatchObject({ connection: "ended", problem: "local-network", server: HOME });
     expect(fetched).toEqual([`${HOME}/health`]);
+    // Nothing reached the room worker, so a host's way back into the room is untouched.
+    expect(posted).toEqual([]);
   });
 
-  it("does not blame the refusal for a server that answers badly, or tell a room entered since", async () => {
+  it("goes on after a refusal when the server answers, and takes what the room says", async () => {
     answer.allow = async () => false;
     answers = true;
-    const { joinRoom, leaveRoom, roomState } = await import("./room.js");
-    await joinRoom("ABC234", undefined, HOME);
-    toRoom(ended("unavailable"));
-    await vi.waitFor(() => expect(roomState().problem).toBe("unavailable"));
-    answers = false;
-    await joinRoom("ABC234", undefined, HOME);
-    toRoom(ended("unavailable"));
-    leaveRoom();
-    await vi.waitFor(() => expect(fetched).toHaveLength(2));
-    await new Promise((done) => setTimeout(done, 0));
-    expect(roomState().problem).toBeNull();
-  });
-
-  it("says nothing of it when the player agreed", async () => {
-    answer.allow = async () => true;
-    const { joinRoom, roomState } = await import("./room.js");
-    await joinRoom("ABC234", undefined, HOME);
+    const { rejoinRoom, roomState } = await import("./room.js");
+    await rejoinRoom("ABC234");
+    expect(kinds()).toContain("room-rejoin");
     toRoom(ended("unavailable"));
     expect(roomState().problem).toBe("unavailable");
   });
 
-  it("does not enter a room the player left while the question was up", async () => {
+  it("waits for the player's answer, then enters", async () => {
     let agree = (_allowed: boolean) => {};
     answer.allow = () => new Promise((done) => (agree = done));
-    const { joinRoom, leaveRoom } = await import("./room.js");
+    const { joinRoom, roomState } = await import("./room.js");
     const joining = joinRoom("ABC234", undefined, HOME);
-    leaveRoom();
+    expect(roomState().connection).toBe("connecting");
+    expect(posted).toEqual([]);
     agree(true);
     await joining;
+    expect(kinds()).toContain("room-join");
+    expect(fetched).toEqual([]);
+  });
+
+  it.each([true, false])("leaves alone a room the player left while the question was up (%s)", async (allowed) => {
+    let settle = (_allowed: boolean) => {};
+    answer.allow = () => new Promise((done) => (settle = done));
+    const { joinRoom, leaveRoom, roomState } = await import("./room.js");
+    const joining = joinRoom("ABC234", undefined, HOME);
+    leaveRoom();
+    settle(allowed);
+    await joining;
     expect(kinds()).not.toContain("room-join");
+    expect(roomState().role).toBe("none");
   });
 });

@@ -71,7 +71,7 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * - `gone`: the room vanished or no longer honours the host token; `replaced`: another device took over as host;
  * - `closed-ended` / `closed-idle` / `closed-disabled`: the room closed itself (all games over, idle for 12 hours,
  *   switched off); `closed-host`: the host closed it;
- * - `local-network`: `unavailable`, and the player did not let the app use their own network, which the server is on.
+ * - `local-network`: the server doesn't answer, and it is on the player's own network, which they did not let the app use.
  */
 export type RoomProblem =
   | "no-name"

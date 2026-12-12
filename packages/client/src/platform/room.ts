@@ -507,17 +507,7 @@ function publish(next: RoomState): void {
   for (const listener of [...listeners]) listener(state);
 }
 
-/** The server of the room being entered, when it is on the player's own network and they refused the app that (`roomServerLeave`). */
-let refusedServer: string | null = null;
-
-setRoomStateListener((next) => {
-  if (refusedServer === null || next.problem !== "unavailable") return publish(next);
-  // `unavailable` is also a server that answered badly. The refusal is to blame only for one that doesn't answer at all.
-  const mine = entry;
-  void roomServerAnswers(refusedServer).then((answers) => {
-    if (mine === entry) publish(answers ? next : { ...next, problem: "local-network" });
-  });
-});
+setRoomStateListener(publish);
 
 const seatBeacon = new SeatBeaconWriter();
 /** The room Continue here is opening, until it answers. */
@@ -847,13 +837,15 @@ async function enterRoom(
   message: Extract<LiveRoomIn, { kind: "room-host" | "room-join" | "room-rejoin" }>,
 ): Promise<void> {
   const mine = ++entry;
-  refusedServer = null;
   publish({ ...NO_ROOM, role, connection: "connecting" });
-  const leave = roomServerLeave(message.syncUrl);
-  if (leave) {
-    const refused = !(await leave);
+  const server = message.syncUrl ?? null;
+  const leave = roomServerLeave(server);
+  if (leave && server) {
+    // The player refused the app their own network, which the server is on. One reached through a VPN answers all the same;
+    // any other never will, and a host on the way back would be kept trying for minutes.
+    const silent = !(await leave) && !(await roomServerAnswers(server));
     if (mine !== entry) return;
-    refusedServer = refused ? (message.syncUrl ?? null) : null;
+    if (silent) return publish({ ...NO_ROOM, role, server, connection: "ended", problem: "local-network" });
   }
   const pending = seatMaster();
   if (pending) {
