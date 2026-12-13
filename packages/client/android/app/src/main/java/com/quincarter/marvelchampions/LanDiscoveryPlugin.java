@@ -62,8 +62,8 @@ public class LanDiscoveryPlugin extends Plugin {
                     }
                 }
                 listen(socket, System.nanoTime() + waitMs * 1_000_000L, answers);
-            } catch (IOException noNetwork) {
-                // Nobody to ask: no answers.
+            } catch (IOException | RuntimeException noNetwork) {
+                // Nobody to ask: no answers. Some phones throw more than they say while they have no network at all.
             }
             call.resolve(new JSObject().put("answers", answers));
         }).start();

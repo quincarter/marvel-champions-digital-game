@@ -17,6 +17,7 @@ const MODEL: LobbyHeaderModel = {
   code: "ABCD",
   copy: { stop: "copy", label: "Copy link", kind: "onInk", command: { type: "copy-link" } },
   listed: { stop: "listed", label: "Live now: off", kind: "onInk", command: { type: "setting", key: "listed" } },
+  lanQr: null,
   connection: "Reconnecting",
   ping: "Ping 42 ms · Good",
   hidden: false,
@@ -68,6 +69,25 @@ describe("mc-lobby-header", () => {
     press(element, ".copy");
     press(element, ".listed");
     expect(seen).toEqual([{ type: "copy-link" }, { type: "setting", key: "listed" }]);
+  });
+
+  it("shows a LAN room's QR code button after Copy link, and raises its setting", async () => {
+    const lanQr: LobbyHeaderModel["lanQr"] = {
+      stop: "lan-qr",
+      label: "QR code",
+      kind: "onInk",
+      command: { type: "setting", key: "lan-qr" },
+    };
+    const element = await mount({ ...MODEL, listed: null, lanQr });
+    const seen = heard(element);
+    const strip = element.shadowRoot!.querySelector(".strip")!;
+    expect(strip.classList.contains("lan")).toBe(true);
+    expect([...strip.querySelectorAll("mc-lobby-button")].map((b) => b.className)).toEqual(["copy", "qr"]);
+    await (element.shadowRoot!.querySelector(".qr") as HTMLElement & { updateComplete: Promise<boolean> })
+      .updateComplete;
+    press(element, ".qr");
+    expect(seen).toEqual([{ type: "setting", key: "lan-qr" }]);
+    expect((await mount(MODEL)).shadowRoot!.querySelector(".qr")).toBeNull();
   });
 
   it("raises leave from the top bar and hides while the keyboard covers it", async () => {

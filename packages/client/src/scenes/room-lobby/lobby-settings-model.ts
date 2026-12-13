@@ -9,6 +9,7 @@ import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
+import { isLanRoom } from "../../view/lan-room.js";
 import { newEpicPlan } from "../../view/epic-lobby-model.js";
 import { hostSeesHandsOf, openHandsOf, perilHidesHandsOf } from "../../view/hand-privacy.js";
 import {
@@ -37,6 +38,7 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
   const state = st.room;
   const settings = state.settings;
   const host = st.isHost();
+  const lan = isLanRoom(state);
   const title = titled ? t("room.settings.title") : null;
   if (!settings) return { title, loading: t("room.state.connecting"), readOnly: null, groups: [] };
 
@@ -80,7 +82,7 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
 
   const groups: LobbySettingsGroup[] = [];
   // The host's Live now toggle leads the settings when the header has no room for it (a phone).
-  groups.push({ id: "lead", heading: null, items: host && !listedInHeader ? [listed()] : [] });
+  groups.push({ id: "lead", heading: null, items: host && !listedInHeader && !lan ? [listed()] : [] });
 
   // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
   const epicOn = state.epic !== null;
@@ -260,7 +262,7 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
         set({ perilHidesHands: !perilHidesHandsOf(state) }),
       ),
       // The host's opt-in to the public "Live now" list: a guest reads it here, the host has it in the header or up top.
-      ...(host ? [] : [listed()]),
+      ...(host || lan ? [] : [listed()]),
     ],
   });
   return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), groups };

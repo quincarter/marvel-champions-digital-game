@@ -63,15 +63,21 @@ const server = vi.hoisted(() => ({ saved: "" }));
 vi.mock("../../platform/room-server.js", () => ({
   roomServiceUrl: () => server.saved || "https://sync.example",
   roomServerSetting: () => server.saved,
-  isLanServer: async (url: string) => url === lan.server,
+  lanServerAt: async (url: string) => lan.at(url),
 }));
 const lan = vi.hoisted(() => ({
   find: true,
   server: "http://192.168.1.5:8790",
   start: vi.fn(async (): Promise<string> => "http://192.168.1.5:8790"),
   follow: vi.fn(),
+  release: vi.fn(),
+  at: vi.fn((url: string): "lan" | "other" | "refused" => (url === "http://192.168.1.5:8790" ? "lan" : "other")),
 }));
-vi.mock("../../platform/lan.js", () => ({ startLanHost: lan.start, followLanHost: lan.follow }));
+vi.mock("../../platform/lan.js", () => ({
+  startLanHost: lan.start,
+  followLanHost: lan.follow,
+  releaseLanHost: lan.release,
+}));
 vi.mock("../../platform/lan-support.js", () => ({ canFindLan: () => lan.find, canHostLan: () => lan.find }));
 const mix = vi.hoisted(() => ({ set: vi.fn(), kept: undefined as string | undefined, host: false }));
 vi.mock("../../platform/live-servers.js", () => ({
@@ -185,6 +191,7 @@ describe("OnlineFlow with LAN games (#956)", () => {
     lan.find = true;
     lan.start.mockClear();
     lan.follow.mockClear();
+    lan.release.mockClear();
     vi.mocked(hostRoom).mockClear();
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -212,6 +219,38 @@ describe("OnlineFlow with LAN games (#956)", () => {
     left.flow.back();
     await settled();
     expect(hostRoom).not.toHaveBeenCalled();
+    expect(lan.release).toHaveBeenCalledExactlyOnceWith(LAN);
+  });
+
+  it("hosts once, and keeps the server, when Back and host again come before it has started", async () => {
+    const { flow } = setup();
+    flow.heard({ type: "host-lan" });
+    flow.back();
+    flow.heard({ type: "host-lan" });
+    await settled();
+    expect(hostRoom).toHaveBeenCalledOnce();
+    expect(lan.release).not.toHaveBeenCalled();
+  });
+
+  it("drops what a home server answers once the player has gone on to another room", async () => {
+    const { flow, store, host } = setup();
+    flow.startJoin("ABC234", "http://192.168.1.9:8787");
+    flow.back();
+    flow.startJoin("XYZ789");
+    await settled();
+    expect(store.busy).toBe("join");
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("XYZ789", undefined, undefined);
+  });
+
+  it("says so when the browser may not use the network, and asks nothing", async () => {
+    lan.at.mockReturnValueOnce("refused");
+    const { flow, store, host } = setup();
+    flow.startJoin("ABC234", LAN);
+    await settled();
+    expect(store).toMatchObject({ busy: null, message: expect.stringContaining("Chrome or Edge") });
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(joinRoom).not.toHaveBeenCalled();
   });
 
   it("joins a LAN row on its own server with no connection", () => {
@@ -248,11 +287,12 @@ describe("OnlineFlow with LAN games (#956)", () => {
     expect(joinRoom).toHaveBeenCalledOnce();
   });
 
-  it("asks about a server at home as before where LAN games can't be found", () => {
+  it("joins by link in a browser too, which can't look for LAN games", async () => {
     lan.find = false;
-    const { flow, host } = setup();
+    const { flow } = setup();
     flow.startJoin("ABC234", LAN);
-    expect(host.launch).toHaveBeenCalledExactlyOnceWith(SCENES.roomServer, expect.anything());
+    await settled();
+    expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, LAN);
   });
 
   it("follows its LAN server again after a reload, as the room's host only", () => {

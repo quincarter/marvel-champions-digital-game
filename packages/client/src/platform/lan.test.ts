@@ -1,27 +1,34 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 
+interface RoomNow {
+  readonly role: string;
+  readonly connection?: string;
+  readonly server?: string | null;
+}
+
 const mocks = vi.hoisted(() => ({
-  invoke: vi.fn(async (_command: string): Promise<unknown> => undefined),
-  room: null as null | ((state: { role: string; code: string | null }) => void),
+  invoke: vi.fn(async (_command: string, _args?: object): Promise<unknown> => undefined),
+  room: null as null | ((state: RoomNow) => void),
   hosted: new Set<string>(),
+  now: { role: "host" } as RoomNow,
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("./room.js", () => ({
-  onRoomState: (fn: (state: { role: string; code: string | null }) => void) => {
+  onRoomState: (fn: (state: RoomNow) => void) => {
     mocks.room = fn;
-    fn({ role: "host", code: null });
+    fn(mocks.now);
     return () => {
       mocks.room = null;
     };
   },
 }));
-vi.mock("./recent-rooms.js", () => ({ isHostedRoom: (code: string) => mocks.hosted.has(code) }));
+vi.mock("./recent-rooms.js", () => ({ hostsRoomOn: (url: string) => mocks.hosted.has(url) }));
 vi.mock("./live-rooms-socket.js", () => ({}));
 vi.mock("./local-network.js", () => ({}));
 
-import { followLanHost, LAN_STOP_DELAY_MS, startLanHost, watchLanRooms, type LanRoom } from "./lan.js";
+import { followLanHost, LAN_STOP_DELAY_MS, releaseLanHost, startLanHost, watchLanRooms, type LanRoom } from "./lan.js";
 
 const room = (code: string, updatedAt = 1): LiveRoomEntry => ({
   code,
@@ -125,6 +132,21 @@ describe("watchLanRooms", () => {
     expect(lan.sources.size).toBe(0);
   });
 
+  it("takes two servers at most from one address, so a machine that claims to be many hides nobody", async () => {
+    const lan = setup();
+    await lan.settle();
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      address: "192.168.1.9",
+      text: says(`many-servers-${i}`, 9000 + i),
+    }));
+    await lan.round(...many, { address: "192.168.1.5", text: says(ANN) });
+    expect([...lan.sources.keys()]).toEqual([
+      "http://192.168.1.9:9000",
+      "http://192.168.1.9:9001",
+      "http://192.168.1.5:8790",
+    ]);
+  });
+
   it("asks nothing while the page is hidden, again when it is back, and never after it is stopped", async () => {
     const lan = setup();
     await lan.settle();
@@ -144,47 +166,72 @@ describe("watchLanRooms", () => {
 });
 
 describe("hosting", () => {
+  const URL = "http://192.168.1.5:8790";
   beforeEach(() => {
-    vi.useFakeTimers();
     mocks.hosted.clear();
-    mocks.invoke.mockClear();
+    mocks.now = { role: "host" };
+    mocks.invoke.mockReset();
     mocks.invoke.mockImplementation(async (command) =>
-      command === "lan_host_start"
-        ? { port: 8790, addresses: ["http://192.168.1.5:8790"], discovery: true }
-        : undefined,
+      command === "lan_host_start" ? { port: 8790, addresses: [URL], discovery: true } : undefined,
     );
   });
-  afterEach(() => vi.useRealTimers());
-  const commands = () => mocks.invoke.mock.calls.map(([command]) => command);
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  const commands = async () => {
+    await settle();
+    return mocks.invoke.mock.calls.map(([command]) => command);
+  };
 
   it("uses the address others can reach, or this computer's own with no network", async () => {
-    expect(await startLanHost()).toBe("http://192.168.1.5:8790");
+    expect(await startLanHost()).toBe(URL);
     mocks.invoke.mockResolvedValueOnce({ port: 50_000, addresses: [], discovery: true });
     expect(await startLanHost()).toBe("http://127.0.0.1:50000");
   });
 
-  it("stops the server once the host has left, after the others were told", async () => {
-    followLanHost("http://192.168.1.5:8790");
-    mocks.room!({ role: "host", code: "AAA222" });
-    mocks.room!({ role: "none", code: null });
-    expect(commands()).toEqual([]);
-    await vi.advanceTimersByTimeAsync(LAN_STOP_DELAY_MS);
-    expect(commands()).toEqual(["lan_host_stop"]);
+  it("lets the server go once the host has left, with time for the others to hear it", async () => {
+    followLanHost(URL);
+    mocks.room!({ role: "host", server: URL });
+    expect(await commands()).toEqual([]);
+    mocks.room!({ role: "none", server: null });
+    await settle();
+    expect(mocks.invoke.mock.calls).toEqual([["lan_host_stop", { afterMs: LAN_STOP_DELAY_MS }]]);
   });
 
-  it("keeps it for a host who only stepped out, and for one who hosts again at once", async () => {
-    followLanHost("http://192.168.1.5:8790");
-    mocks.room!({ role: "host", code: "AAA222" });
-    mocks.hosted.add("AAA222");
-    mocks.room!({ role: "none", code: null });
-    await vi.advanceTimersByTimeAsync(LAN_STOP_DELAY_MS);
-    expect(commands()).toEqual([]);
+  it("keeps it for a host on the way back in after a reload, who is a guest with no room at first", async () => {
+    mocks.now = { role: "guest", connection: "connecting", server: null };
+    followLanHost(URL);
+    mocks.room!({ role: "guest", connection: "connecting", server: URL });
+    mocks.room!({ role: "host", connection: "connected", server: URL });
+    expect(await commands()).toEqual([]);
+    mocks.room!({ role: "none" });
+    expect(await commands()).toEqual(["lan_host_stop"]);
+  });
 
-    mocks.hosted.clear();
-    mocks.room!({ role: "none", code: null });
-    await startLanHost();
-    followLanHost("http://192.168.1.5:8790");
-    await vi.advanceTimersByTimeAsync(LAN_STOP_DELAY_MS);
-    expect(commands()).toEqual(["lan_host_start"]);
+  it("stops listening when the room is already gone as it starts to follow", async () => {
+    mocks.now = { role: "none" };
+    followLanHost(URL);
+    expect(mocks.room).toBeNull();
+    expect(await commands()).toEqual(["lan_host_stop"]);
+  });
+
+  it("keeps it for a host who only stepped out, whatever room they go to next", async () => {
+    followLanHost(URL);
+    mocks.room!({ role: "host", server: URL });
+    mocks.hosted.add(URL);
+    mocks.room!({ role: "none" });
+    mocks.room!({ role: "host", server: "https://official.example" });
+    mocks.room!({ role: "none" });
+    releaseLanHost(URL);
+    expect(await commands()).toEqual([]);
+  });
+
+  it("tells the app one thing at a time, so a stop never overtakes the start after it", async () => {
+    let stopped = (): void => {};
+    mocks.invoke.mockImplementationOnce(() => new Promise<undefined>((done) => (stopped = () => done(undefined))));
+    releaseLanHost(URL);
+    const starting = startLanHost();
+    expect(await commands()).toEqual(["lan_host_stop"]);
+    stopped();
+    expect(await starting).toBe(URL);
+    expect(await commands()).toEqual(["lan_host_stop", "lan_host_start"]);
   });
 });

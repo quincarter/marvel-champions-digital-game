@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { shareableJoinLink } from "../live/join-link.js";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomState } from "../live/room-state.js";
 import { qrRowsOf, seatMoveLinkOf, seatMovePageOf, type SeatMovePageInput } from "./seat-move-page-model.js";
+
+vi.mock("../platform/room-server.js", () => ({ roomServiceUrl: () => "https://rooms.example.com" }));
 
 const NOW = 1_000_000;
 const holder = (seatMove: Partial<RoomState["seatMove"]> = {}): RoomState => ({
@@ -52,6 +55,29 @@ describe("seat move sheet model", () => {
     const page = seatMovePageOf(input(there));
     expect(page.kind === "page" && page.model.code?.qr).toEqual(qrRowsOf(link));
     expect(seatMoveLinkOf(holder(), "https://sync.test")).toBeNull();
+  });
+
+  it("shows a LAN room's code and a QR code of the shared link, with a Close button and no countdown (#956)", () => {
+    const lan = {
+      ...NO_ROOM,
+      roomId: "room-1",
+      code: "ABC234",
+      link: "http://192.168.1.20:8787/#join=ABC234",
+      server: "http://192.168.1.20:8787",
+      connection: "connected",
+    } as RoomState;
+    const page = seatMovePageOf(input(lan, { sheet: "lan" }));
+    if (page.kind !== "page") throw new Error("page");
+    expect(page.model.code).toMatchObject({ text: "ABC234", until: null });
+    expect(page.model.code?.qr).toEqual(qrRowsOf(shareableJoinLink(lan.link!, lan.server, "https://sync.test")));
+    expect(page.model.lines).toHaveLength(1);
+    expect(keys(page)).toEqual(["close"]);
+    // It closes by itself when the room ends or is left.
+    expect(seatMovePageOf(input({ ...lan, connection: "ended" }, { sheet: "lan" }))).toEqual({ kind: "close" });
+    expect(seatMovePageOf(input(NO_ROOM, { sheet: "lan" }))).toEqual({ kind: "close" });
+    expect(seatMovePageOf(input({ ...lan, server: "https://rooms.example.com" }, { sheet: "lan" }))).toEqual({
+      kind: "close",
+    });
   });
 
   it("offers New code first once the code has run out, and asks for nothing by itself", () => {

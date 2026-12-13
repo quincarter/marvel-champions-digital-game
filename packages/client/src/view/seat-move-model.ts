@@ -9,8 +9,8 @@ import { heroesOfSeats } from "../live/seat-heroes.js";
 import type { RoomState, SeatMoveProblem } from "../live/room-state.js";
 import { deviceText } from "./room-lobby-model.js";
 
-/** What `scenes/seat-move.ts` opens as: the code this device shows, or what happened to the player's seat. */
-export type SeatMoveSheet = "code" | "notice";
+/** What `scenes/seat-move.ts` opens as: the code this device shows, what happened to the player's seat, or (`lan`) the room code and a QR code of a LAN room's link (#956). */
+export type SeatMoveSheet = "code" | "notice" | "lan";
 
 type MoveRoom = Pick<RoomState, "roomId" | "role" | "mySeats" | "seatMove">;
 

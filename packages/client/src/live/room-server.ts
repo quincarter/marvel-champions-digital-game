@@ -32,7 +32,7 @@ export type RoomServerCheck =
    * `address`: not an address. `insecure`: an `http://` server from a secure page (the browser blocks it), other than
    * this computer. `unreachable`: no answer, or not in time. `not-room-server`: an answer, but not a room server's.
    * `protocol`: a room server that speaks another room protocol than this game: the build does not match.
-   * `local-network`: no answer, and it is on the player's own network, which they have not let the Android app use.
+   * `local-network`: no answer, and it is on the player's own network, which they have not let the Android app or the browser use.
    */
   | {
       readonly ok: false;
@@ -43,8 +43,8 @@ export interface RoomServerCheckDeps {
   readonly fetch: (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>;
   /** The page's own origin: an `https:` page cannot reach an `http:` server (mixed content). */
   readonly pageProtocol: string;
-  /** This app lets its page reach an `http:` server all the same (the Android app, #956). */
-  readonly mixedContent?: boolean;
+  /** Whether this page can reach that `http:` server all the same (#956): the Android app, and some browsers once allowed. */
+  readonly mixedContent?: (url: string) => boolean;
   readonly timeoutMs?: number;
   /** Whether the app may connect to the server: asks the player first where the system needs their leave. */
   readonly allowed?: (url: string) => Promise<boolean>;
@@ -62,7 +62,7 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   const url = normalizeRoomServer(input);
   if (!url) return { ok: false, reason: "address" };
   const { protocol, hostname } = new URL(url);
-  if (deps.pageProtocol === "https:" && !deps.mixedContent && protocol === "http:" && !isLocalHost(hostname)) {
+  if (deps.pageProtocol === "https:" && protocol === "http:" && !isLocalHost(hostname) && !deps.mixedContent?.(url)) {
     return { ok: false, reason: "insecure" };
   }
   // Before the clock starts: the player may take a while to answer. A refusal does not end the check: a home address

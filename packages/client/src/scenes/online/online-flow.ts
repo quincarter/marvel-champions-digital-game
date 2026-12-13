@@ -8,8 +8,8 @@
 import { t } from "../../i18n/translate.js";
 import { OFFICIAL_SERVER } from "../../live/link-server.js";
 import { onOwnNetwork, cutOffFrom } from "../../live/own-network.js";
-import { followLanHost, startLanHost } from "../../platform/lan.js";
-import { canFindLan, canHostLan } from "../../platform/lan-support.js";
+import { followLanHost, releaseLanHost, startLanHost } from "../../platform/lan.js";
+import { canHostLan } from "../../platform/lan-support.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressHost, roomAddressServer } from "../../platform/room-address.js";
@@ -18,7 +18,7 @@ import { onPasswordDeclined } from "../../platform/room-password.js";
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { parseJoinTarget } from "../../live/room-socket.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
-import { isLanServer, roomServerSetting, roomServiceUrl } from "../../platform/room-server.js";
+import { lanServerAt, roomServerSetting, roomServiceUrl } from "../../platform/room-server.js";
 import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
@@ -64,6 +64,8 @@ export class OnlineFlow {
   #ownRoom = false;
   /** What is being joined, as it was asked for: with the claim code that moves a seat (#886), which the store leaves out. */
   #target: string | null = null;
+  /** Rises with each try at a room and each one given up, so an answer that comes late finds it is no longer wanted. */
+  #attempt = 0;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -260,6 +262,7 @@ export class OnlineFlow {
       this.#hostGame.abandon();
       this.#stopWaiting();
       this.#leaveForNow();
+      this.#attempt++;
       store.busy = null;
       store.changed();
       return;
@@ -310,27 +313,32 @@ export class OnlineFlow {
 
   /** Opens a room on this computer's own server, which nobody needs the internet or a password for (#956). */
   #hostLan(): void {
-    const { store, visit } = this.#d;
+    const { store } = this.#d;
     if (store.busy || this.#resuming) return;
     this.#withName(() => {
       if (store.busy) return;
+      const attempt = ++this.#attempt;
       store.busy = "host-lan";
       this.#say(null);
       store.joining = this.#target = null;
       store.changed();
-      visit.then(
-        startLanHost().catch(() => null),
+      // Not through the visit, which drops an answer that comes after it: the server then runs, and has to go.
+      void startLanHost().then(
         (url) => {
-          // Back was pressed while the server started.
-          if (store.busy !== "host-lan") return;
-          if (url === null) {
-            store.busy = null;
-            this.#say(t("online.lanHostFailed"));
-          } else {
-            void hostRoom(undefined, url);
-            followLanHost(url);
-            this.#watchFor();
+          if (!this.#alive() || attempt !== this.#attempt) {
+            // Back was pressed while it started. Pressed again since, it is wanted after all.
+            if (!this.#alive() || store.busy !== "host-lan") releaseLanHost(url);
+            return;
           }
+          void hostRoom(undefined, url);
+          followLanHost(url);
+          this.#watchFor();
+          store.changed();
+        },
+        () => {
+          if (!this.#alive() || attempt !== this.#attempt) return;
+          store.busy = null;
+          this.#say(t("online.lanHostFailed"));
           store.changed();
         },
       );
@@ -399,15 +407,17 @@ export class OnlineFlow {
    */
   #joinAtHome(target: string, server: string): void {
     const { store, visit } = this.#d;
+    const attempt = ++this.#attempt;
     store.busy = "join";
     this.#say(null);
     store.changed();
-    visit.then(isLanServer(server), (lan) => {
-      if (store.busy !== "join") return;
+    visit.then(lanServerAt(server), (found) => {
+      if (attempt !== this.#attempt) return;
       store.busy = null;
+      if (found === "refused") this.#say(wordsText(problemWords("local-network")));
       store.changed();
-      if (lan) this.startJoin(target, null, server);
-      else this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
+      if (found === "lan") this.startJoin(target, null, server);
+      else if (found === "other") this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
     });
   }
 
@@ -436,7 +446,7 @@ export class OnlineFlow {
       return;
     }
     if (server && server !== roomServerSetting()) {
-      if (canFindLan() && onOwnNetwork(server)) return this.#joinAtHome(target, server);
+      if (onOwnNetwork(server)) return this.#joinAtHome(target, server);
       this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
       return;
     }

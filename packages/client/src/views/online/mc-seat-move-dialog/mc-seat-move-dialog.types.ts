@@ -21,8 +21,8 @@ export interface SeatMoveCodeView {
   readonly qr: readonly string[] | null;
   /** What the QR code is, as assistive text. */
   readonly qrLabel: string;
-  /** When the code runs out, as `Date.now()` milliseconds. */
-  readonly until: number;
+  /** When the code runs out, as `Date.now()` milliseconds; null for one that does not (no countdown, a LAN room's). */
+  readonly until: number | null;
   /** "Works once, for 4:12 more." for the time given as `m:ss`. */
   readonly left: (time: string) => string;
   /** "This code has run out." */

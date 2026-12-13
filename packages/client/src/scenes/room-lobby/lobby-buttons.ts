@@ -25,6 +25,8 @@ export interface LobbyOps {
   openRunPicker(): void;
   /** The player's own seat: the sheet that moves it to another device opens over the lobby (#886). */
   openSeatMove(): void;
+  /** A LAN room: the sheet with its room code and a QR code of its link opens over the lobby (#956). */
+  openLanQr(): void;
   /** The host stops the room's campaign (the room plays no run again). */
   stopCampaign(): Promise<boolean>;
 }

@@ -1196,6 +1196,11 @@ export const en = {
     "That server speaks a different room version than this game. Update the server or the game.",
   "room.title": "Room",
   "room.copyLink": "Copy link",
+  "room.lanQr": "QR code",
+  "room.lanQr.title": "Join this LAN game",
+  "room.lanQr.body":
+    "On the same network, scan this code with an Android phone to open the room in the app or in Chrome.",
+  "room.lanQr.alt": "A QR code that opens this LAN game",
   "room.linkCopied": "Link copied",
   "room.leave": "Leave room",
   "room.closeRoom": "Close room",
@@ -1294,6 +1299,8 @@ export const en = {
   "room.problem.unavailable": "The online service didn't answer. Check your connection and try again.",
   "room.problem.localNetwork":
     "The room server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then try again.",
+  "room.problem.localNetworkBrowser":
+    "That server is on your own network, and this browser may not use it. In Chrome or Edge on a computer or an Android phone, allow this site to use your local network, then try again. Other browsers, and every browser on an iPhone, can't do it: use the game's app.",
   "room.problem.rateLimited": "Too many tries from this connection. Wait a bit and try again.",
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",

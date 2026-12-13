@@ -70,7 +70,7 @@ describe("checkRoomServer", () => {
   });
 
   it("reaches an http server from an app that allows it, though its page is secure", async () => {
-    const allowed = { ...deps(health(GOOD)), mixedContent: true };
+    const allowed = { ...deps(health(GOOD)), mixedContent: () => true };
     expect((await checkRoomServer("http://192.168.1.20:8787", allowed)).ok).toBe(true);
   });
 

@@ -11,7 +11,8 @@ import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
 import { hasLanPlugin } from "./lan-support.js";
-import { allowLocalNetwork } from "./local-network.js";
+import { allowLocalNetwork, needsBrowserLeave } from "./local-network.js";
+import { detectPlatform } from "./platform.js";
 
 /** The base URL rooms use now: the saved custom server, else the official one (null when this build has none). */
 export function roomServiceUrl(): string | null {
@@ -98,18 +99,22 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
-    mixedContent: hasLanPlugin(),
+    mixedContent: (url) => hasLanPlugin() || (detectPlatform() === "web" && needsBrowserLeave(url)),
     allowed: (url) => askLocalNetwork(url),
     answers: roomServerAnswers,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }
 
-/** Whether a LAN game's server (#956) is at `address`, one on this network: a room server that says it has no password. */
-export async function isLanServer(address: string): Promise<boolean> {
-  if (!onOwnNetwork(address)) return false;
+/**
+ * What is at an address on this network: a LAN game's server (#956), which says it has no password, or something else.
+ * `refused`: this app or browser may not look, because the player said no or because it never lets a page do that.
+ */
+export async function lanServerAt(address: string): Promise<"lan" | "other" | "refused"> {
+  if (!onOwnNetwork(address)) return "other";
   const check = await checkRoomServerAddress(address);
-  return check.ok && check.info.open === true;
+  if (!check.ok) return check.reason === "local-network" || check.reason === "insecure" ? "refused" : "other";
+  return check.info.open === true ? "lan" : "other";
 }
 
 /** Gives a self-hosted server its password and keeps the token it answers with; why it did not work, or null. */

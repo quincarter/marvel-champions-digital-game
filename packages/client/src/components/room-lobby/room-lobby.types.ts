@@ -131,6 +131,8 @@ export interface LobbyHeaderModel {
   readonly copy: LobbyButtonModel;
   /** The host's Live now toggle, when the strip has room for it (else it leads the settings). */
   readonly listed: LobbyButtonModel | null;
+  /** A LAN room's "QR code" button, beside Copy link (#956), else null. */
+  readonly lanQr: LobbyButtonModel | null;
   /** The connection line ("Reconnecting..."), or null. */
   readonly connection: string | null;
   /** This device's ping ("Ping 42 ms · Good", or "Last ping 42 ms" while reconnecting), or null (#1419). */

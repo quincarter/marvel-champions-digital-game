@@ -492,7 +492,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     });
     // `&mismatch=1`: the guest is on another build than the host (the guest's own view), or a seat holder is (the host's).
     // `&mismatch=rules`: the same, as the same version on other rules code: the host is on the Windows app, the guest on the web version.
-    const preview =
+    const shown =
       params.get("mismatch") === "1" || params.get("mismatch") === "rules"
         ? {
             ...lobby,
@@ -516,6 +516,9 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
             seats: lobby.seats.map((s, i) => (i === 0 && lobby.role === "host" ? { ...s, mismatch: true } : s)),
           }
         : lobby;
+    // `&lan=1`: a LAN room (#956): its server is on the own network, so the header has the QR code button and no Live now.
+    const preview = params.get("lan") === "1" ? { ...shown, server: "http://192.168.1.20:8787" } : shown;
+    if (params.get("lan") === "1") (await import("../platform/room.js")).previewRoomState(preview);
     return {
       key: SCENES.roomLobby,
       data: {

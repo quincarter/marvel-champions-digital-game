@@ -16,7 +16,8 @@ use std::io::{BufRead, BufReader};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{mpsc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
@@ -36,10 +37,14 @@ struct Running {
 }
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+/// Rises with each start and stop, so a stop still waiting gives way to what came after it.
+static TURN: AtomicU64 = AtomicU64::new(0);
 
 /// How long the server may take to listen: a cold start from a slow disk, with
 /// a virus scanner reading the runtime first.
 const START_TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest the page may have a stop wait.
+const MAX_STOP_DELAY: Duration = Duration::from_secs(60);
 /// The longest the page may have a probe wait for answers.
 const MAX_WAIT: Duration = Duration::from_secs(5);
 /// Longer than any answer (`LAN_ANNOUNCEMENT_MAX`).
@@ -104,7 +109,8 @@ fn end(mut child: Child) {
 /// Starts the server, or says where the one already running is.
 #[tauri::command(async)]
 pub fn lan_host_start(app: AppHandle) -> Result<LanHost, String> {
-  let mut running = RUNNING.lock().map_err(|e| e.to_string())?;
+  TURN.fetch_add(1, Ordering::SeqCst);
+  let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
   if let Some(current) = running.as_mut() {
     if matches!(current.child.try_wait(), Ok(None)) {
       return Ok(current.host.clone());
@@ -116,21 +122,33 @@ pub fn lan_host_start(app: AppHandle) -> Result<LanHost, String> {
   Ok(host)
 }
 
-#[tauri::command(async)]
-pub fn lan_host_stop() {
-  stop();
+/// Stops the server in `after_ms`, unless the player hosts again before that.
+/// Counted here, since the page may be reloaded meanwhile.
+#[tauri::command]
+pub fn lan_host_stop(after_ms: u64) {
+  let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+  std::thread::spawn(move || {
+    std::thread::sleep(Duration::from_millis(after_ms).min(MAX_STOP_DELAY));
+    let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    if TURN.load(Ordering::SeqCst) == turn {
+      if let Some(current) = running.take() {
+        end(current.child);
+      }
+    }
+  });
 }
 
-fn stop() {
-  // Also after a panic elsewhere left the lock poisoned: the server still has to go.
-  let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+/// The server goes with the game. One still starting is left to notice by
+/// itself that its stdin has ended: closing the game never waits for it.
+pub fn on_exit() {
+  let mut running = match RUNNING.try_lock() {
+    Ok(running) => running,
+    Err(TryLockError::Poisoned(e)) => e.into_inner(),
+    Err(TryLockError::WouldBlock) => return,
+  };
   if let Some(current) = running.take() {
     end(current.child);
   }
-}
-
-pub fn on_exit() {
-  stop();
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -172,12 +190,15 @@ fn probe(networks: &[(Ipv4Addr, Ipv4Addr)], port: u16, text: &str, wait: Duratio
   let mut seen = HashSet::new();
   let mut answers = Vec::new();
   let mut buffer = [0u8; MAX_ANSWER];
-  while Instant::now() < until && answers.len() < MAX_ANSWERS {
+  // Asked again for each packet too: a flood of them must not hold this up.
+  let open = |answers: &Vec<LanAnswer>| Instant::now() < until && answers.len() < MAX_ANSWERS;
+  while open(&answers) {
     for socket in &sockets {
-      while let Ok((size, from)) = socket.recv_from(&mut buffer) {
+      while open(&answers) {
+        let Ok((size, from)) = socket.recv_from(&mut buffer) else { break };
         let text = String::from_utf8_lossy(&buffer[..size]).into_owned();
         let address = from.ip().to_string();
-        if answers.len() < MAX_ANSWERS && seen.insert((address.clone(), text.clone())) {
+        if seen.insert((address.clone(), text.clone())) {
           answers.push(LanAnswer { address, text });
         }
       }

@@ -10,7 +10,7 @@ import { McLobbyHeaderStyles } from "./mc-lobby-header.styles.js";
 /**
  * # Lobby header
  * The shared top bar (Leave, the title, the player's role) and, under it, the ink code strip: the room code, Copy link, the
- * host's Live now toggle (when the strip has room) and the connection line. Stops: `back`, `copy`, `listed`.
+ * host's Live now toggle (when the strip has room) and the connection line. Stops: `back`, `copy`, `lan-qr` (a LAN room), `listed`.
  *
  * @element mc-lobby-header
  * @prop model - What it shows (`LobbyHeaderModel`).
@@ -53,10 +53,11 @@ export class McLobbyHeader extends LitElement {
         }}
       ></mc-top-bar>
       <!-- Copy before Live now in the DOM keeps the key order back, copy, listed; the grid puts Live now to its left -->
-      <div class="strip">
+      <div class=${m.lanQr ? "strip lan" : "strip"}>
         <span class="eyebrow">${m.eyebrow}</span>
         <span class="code" data-key="room-code">${m.code}</span>
         <mc-lobby-button class="copy" .model=${m.copy}></mc-lobby-button>
+        ${m.lanQr ? html`<mc-lobby-button class="qr" .model=${m.lanQr}></mc-lobby-button>` : nothing}
         ${m.listed ? html`<mc-lobby-button class="listed" .model=${m.listed}></mc-lobby-button>` : nothing}
         ${m.ping ? html`<span class="ping" data-key="ping">${m.ping}</span>` : nothing}
         ${m.connection ? html`<span class="connection">${m.connection}</span>` : nothing}

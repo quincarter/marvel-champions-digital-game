@@ -3,7 +3,8 @@
  *
  * A host's desktop app runs a small room server (`src-tauri/src/lan.rs`); from there on a LAN room is a room like any
  * other, on that server. Other games find it by asking the network (`@mc/sync-worker/lan-protocol`): the desktop app and
- * the Android app can, a browser page and the iPhone app can't, and see nothing of this. The saved room server never moves.
+ * the Android app can. A browser page and the iPhone app can't: they join by the room's link or QR code. The saved room
+ * server never moves.
  */
 import {
   LAN_DISCOVERY_PORT,
@@ -17,7 +18,7 @@ import { liveRoomsSocketDeps, watchLiveRooms } from "./live-rooms-socket.js";
 import type { LiveRoomsPoll } from "./live-rooms.js";
 import { allowLocalNetwork } from "./local-network.js";
 import { detectPlatform } from "./platform.js";
-import { isHostedRoom } from "./recent-rooms.js";
+import { hostsRoomOn } from "./recent-rooms.js";
 import { onRoomState } from "./room.js";
 
 /** A room on this network, and the server it is on. */
@@ -44,6 +45,8 @@ const LAN_ANSWER_MS = 900;
 const LAN_MISSES = 3;
 /** Each server found holds a socket open, and anything on the network can say it is one. */
 const LAN_SERVERS_MAX = 8;
+/** So that one computer saying it is many servers does not hide the others. */
+const LAN_SERVERS_PER_ADDRESS = 2;
 /** After a host leaves its room: time for "the host closed the room" to reach the others before their server goes. */
 export const LAN_STOP_DELAY_MS = 5_000;
 
@@ -154,7 +157,12 @@ export function watchLanRooms(
         gone = true;
       }
     }
-    for (const [id, { urls }] of servers) if (!found.has(id) && found.size < LAN_SERVERS_MAX) add(id, urls[0]!);
+    for (const [id, { urls }] of servers) {
+      if (found.has(id) || found.size >= LAN_SERVERS_MAX) continue;
+      const { hostname } = new URL(urls[0]!);
+      const there = [...found.values()].filter(({ url }) => new URL(url).hostname === hostname).length;
+      if (there < LAN_SERVERS_PER_ADDRESS) add(id, urls[0]!);
+    }
     if (gone) tell();
   };
   const ask = async (): Promise<void> => {
@@ -183,35 +191,48 @@ export function watchLanRooms(
   };
 }
 
-let stopping: ReturnType<typeof setTimeout> | null = null;
 let stopFollowing: (() => void) | null = null;
+/** The last thing said to the app, which is told one thing at a time: a stop must not overtake the start after it. */
+let told: Promise<unknown> = Promise.resolve();
 
 /**
  * Starts this computer's LAN server, or finds it running, and answers with its address on the network. It goes again soon
  * after the player has left the room they host there, and with the app; a room they only stepped out of keeps it.
  */
-export async function startLanHost(): Promise<string> {
-  if (stopping !== null) clearTimeout(stopping);
-  stopping = null;
-  const host = await invoke<LanHost>("lan_host_start");
-  return host.addresses[0] ?? `http://127.0.0.1:${host.port}`;
+export function startLanHost(): Promise<string> {
+  const starting = told.then(() => invoke<LanHost>("lan_host_start"));
+  told = starting.catch(() => undefined);
+  return starting.then((host) => host.addresses[0] ?? `http://127.0.0.1:${host.port}`);
 }
 
-/** The player is entering a room they host on `url`: follows it to its end, then stops the server. */
+/**
+ * Nobody is hosting on `url` after all: its server goes soon, unless this device still has a room there. The app counts
+ * the time, not the page, which may be reloaded meanwhile; a `startLanHost` before it is up keeps the server.
+ */
+export function releaseLanHost(url: string): void {
+  if (hostsRoomOn(url)) return;
+  told = told.then(() => invoke("lan_host_stop", { afterMs: LAN_STOP_DELAY_MS })).catch(() => undefined);
+}
+
+/** The player is entering a room they host on `url`: follows it to its end, then lets the server go. */
 export function followLanHost(url: string): void {
   stopFollowing?.();
-  let code: string | null = null;
-  stopFollowing = onRoomState((state) => {
-    if (state.role === "host") {
-      code = state.code ?? code;
-      return;
-    }
-    if (code !== null && isHostedRoom(code, Date.now(), url)) return;
-    stopFollowing?.();
-    stopFollowing = null;
-    stopping = setTimeout(() => {
-      stopping = null;
-      void invoke("lan_host_stop").catch(() => undefined);
-    }, LAN_STOP_DELAY_MS);
+  let following = true;
+  let off: (() => void) | null = null;
+  stopFollowing = () => {
+    following = false;
+    off?.();
+  };
+  const stop = stopFollowing;
+  off = onRoomState((state) => {
+    if (!following) return;
+    // On the way in a room has no server yet, and a host coming back after a reload is not its host yet. One that has
+    // ended is still theirs to leave.
+    if (state.role !== "none" && (state.server ?? url) === url) return;
+    // Stepped out of it for now: the server stays until they are back and have left for good.
+    if (hostsRoomOn(url)) return;
+    stop();
+    releaseLanHost(url);
   });
+  if (!following) off();
 }

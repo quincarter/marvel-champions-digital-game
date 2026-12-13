@@ -6,6 +6,8 @@ export const LOBBY_STOP = {
   back: "back",
   copy: "copy",
   listed: "listed",
+  /** A LAN room's "QR code" button, after Copy link (#956). */
+  lanQr: "lan-qr",
   tab: (id: string): string => `tab:${id}`,
   setup: "setup",
   seatsLess: "seats:less",

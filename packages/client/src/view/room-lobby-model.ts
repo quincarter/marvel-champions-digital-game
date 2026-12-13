@@ -3,6 +3,7 @@
  * `RoomState`. Nothing here decides a rule: whether a seat may be taken, or the game started, is the room's call; this
  * only words what the room reports and turns the buttons off, with the reason, where the room would refuse anyway.
  */
+import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
 import { aspectName } from "./aspect-stamp.js";
 import { deckNameIn, localHeroName } from "./deck-names.js";
@@ -64,12 +65,18 @@ export function myPingText(state: RoomState): string | null {
   return null;
 }
 
+/** In a browser it is the page that may not use the player's network, and no phone setting helps (#956). */
+const problemKey = (problem: RoomProblem): MessageKey =>
+  problem === "local-network" && detectPlatform() === "web"
+    ? "room.problem.localNetworkBrowser"
+    : PROBLEM_KEYS[problem];
+
 /** The one line about the connection, or null while it is up. */
 export function connectionWords(state: RoomState): Words | null {
   if (state.locked) return { key: "room.locked" };
   if (state.connection === "connecting") return { key: "room.state.connecting" };
   if (state.connection === "reconnecting") return { key: "room.state.reconnecting" };
-  if (state.connection === "ended") return { key: PROBLEM_KEYS[state.problem ?? "unavailable"] };
+  if (state.connection === "ended") return { key: problemKey(state.problem ?? "unavailable") };
   return null;
 }
 
@@ -82,7 +89,7 @@ export const closedUnderPlayer = (problem: RoomProblem | null): boolean =>
   problem === "closed-host" || problem === "closed-idle" || problem === "closed-disabled";
 
 /** Words for a problem that kept a room from opening (the Play online screen's own line). */
-export const problemWords = (problem: RoomProblem): Words => ({ key: PROBLEM_KEYS[problem] });
+export const problemWords = (problem: RoomProblem): Words => ({ key: problemKey(problem) });
 
 const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "build-mismatch": "room.refusal.buildMismatch",
