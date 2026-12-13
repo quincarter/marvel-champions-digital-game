@@ -53,7 +53,7 @@ function world() {
     const clerkSignOut = vi.fn(async () => undefined);
     const clerk: ClerkPort = {
       session: { getToken: async () => "clerk-jwt" },
-      startOAuth: vi.fn(async () => undefined),
+      startOAuth: vi.fn(async () => "https://provider.test/sign-in"),
       finishRedirect: vi.fn(async () => undefined),
       emailStart: vi.fn(async () => undefined),
       emailVerify: vi.fn(async () => undefined),
@@ -77,6 +77,7 @@ function world() {
         device: () => ({ platform: options.app ? "android" : "web", name: options.app ? "App" : "Browser" }),
         currentUrl: () => state.url,
         replaceUrl: (url) => void (state.url = url),
+        goTo: () => undefined,
         ...(options.app
           ? {
               app: {
@@ -355,6 +356,26 @@ describe("signing in from an installed app", () => {
       expect(w.fetchFn).not.toHaveBeenCalled();
     },
   );
+
+  it("is the browser's own page again at once when a signed-in browser leaves the app's sign-in", async () => {
+    const w = world();
+    const browser = w.device({ url: `${SITE}account` });
+    const own = browser.make();
+    await own.emailStart("me@example.com");
+    await own.emailVerify("123456");
+    const app = w.app();
+    await app.make().signInInBrowser();
+    browser.state.url = `${app.opened[0]!}&mc-account=return`;
+    browser.loadClerk.mockImplementationOnce(() => new Promise(() => undefined));
+    const forApp = browser.make();
+    void forApp.open();
+    expect(forApp.busy()).toBe(true);
+    forApp.leavePage();
+    expect(forApp.busy()).toBe(false);
+    await forApp.open();
+    const status = forApp.status();
+    expect(status.kind === "signed-in" && status.devices).toHaveLength(1);
+  });
 
   it("shows the app's sign-in on the website even where the browser is signed in itself", async () => {
     const w = world();

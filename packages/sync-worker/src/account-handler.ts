@@ -352,16 +352,30 @@ async function signIn(
   const device = cleanDeviceInfo(body?.device);
   if (!body || !device) return fail("bad-request", cors);
   // One proof or the other, never both: a body that carries a grant is an app's and is read as nothing else.
-  let identity: string | Response;
   if (body.grant !== undefined) {
     if (body.clerkToken !== undefined) return fail("bad-request", cors);
-    identity = await redeemAppGrant(body.grant, env, cors, now, limiter);
-  } else {
-    if (!isClerkToken(body.clerkToken)) return fail("bad-request", cors);
-    identity = await clerkIdentity(request, body.clerkToken, env, deps, cors, ip, now, limiter);
+    const redeemed = await redeemAppGrant(body.grant, env, cors, now, limiter);
+    if (redeemed instanceof Response) return redeemed;
+    let opened: Response | null = null;
+    try {
+      opened = await openSession(redeemed.identity, device, env, deps, cors, now);
+      return opened;
+    } finally {
+      // Our own failure (an answer of 5xx, or a throw the caller turns into one), not the player's: the code is theirs
+      // to try again.
+      if (opened === null || opened.status >= 500) await redeemed.restore();
+    }
   }
+  if (!isClerkToken(body.clerkToken)) return fail("bad-request", cors);
+  const identity = await clerkIdentity(request, body.clerkToken, env, deps, cors, ip, now, limiter);
   if (typeof identity !== "string") return identity;
   return await openSession(identity, device, env, deps, cors, now);
+}
+
+/** An app's redeemed grant: who it signs in, and the way to give the code back when no session came of it. */
+interface RedeemedGrant {
+  readonly identity: string;
+  readonly restore: () => Promise<void>;
 }
 
 /**
@@ -408,7 +422,7 @@ async function redeemAppGrant(
   cors: Record<string, string>,
   now: number,
   limiter: Limiter,
-): Promise<string | Response> {
+): Promise<RedeemedGrant | Response> {
   if (!env.APP_GRANT) return fail("disabled", cors);
   const { verifier, code: typed } = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (typeof verifier !== "string" || !APP_VERIFIER_PATTERN.test(verifier)) return fail("bad-request", cors);
@@ -417,7 +431,8 @@ async function redeemAppGrant(
   const allowance = await limiter("/auth-read");
   if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
   if (!allowance.ok) return fail("server", cors);
-  const redeemed = await stubFor(env.APP_GRANT, await appChallengeOf(verifier)).fetch(
+  const grant = stubFor(env.APP_GRANT, await appChallengeOf(verifier));
+  const redeemed = await grant.fetch(
     new Request("https://grant/redeem", {
       method: "POST",
       headers: { "X-Now": String(now) },
@@ -426,7 +441,20 @@ async function redeemAppGrant(
   );
   if (redeemed.status === 404) return fail("unauthorized", cors);
   if (!redeemed.ok) return fail("server", cors);
-  return ((await redeemed.json()) as { identity: string }).identity;
+  const { identity, expiresAt } = (await redeemed.json()) as { identity: string; expiresAt: number };
+  const restore = async (): Promise<void> => {
+    // Best effort: without it the player signs in on the website once more.
+    await grant
+      .fetch(
+        new Request("https://grant/restore", {
+          method: "POST",
+          headers: { "X-Now": String(now) },
+          body: JSON.stringify({ identity, code, expiresAt }),
+        }),
+      )
+      .catch(() => undefined);
+  };
+  return { identity, restore };
 }
 
 /** Finds or makes the identity's account and opens a device session on it. */

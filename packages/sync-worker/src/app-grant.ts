@@ -9,7 +9,8 @@
  *  - the verifier alone opens nothing either, so a sign-in link sent to someone else gains its sender nothing unless
  *    the other player also tells them the code, which the website says never to do.
  *
- * The object is named by the challenge and holds one row, `grant`. It is gone once redeemed, after
+ * The object is named by the challenge and holds one row, `grant`. It is gone once redeemed (unless the Worker then fails
+ * to open the session and gives it back, `restore`), after
  * APP_GRANT_TTL_MS, or after MAX_WRONG_GRANT_CODES wrong codes.
  */
 
@@ -42,8 +43,20 @@ export class AppGrantLogic {
     return { expiresAt };
   }
 
-  /** The identity the code stands for, once; null for a wrong, used or expired code (the caller never says which). */
-  async redeem(code: string, now: number): Promise<string | null> {
+  /**
+   * Gives a redeemed code back, for what is left of its time, when the Worker then failed to open the session: the app's
+   * Try again must not meet a code its own player never got to use. A newer sign-in's grant is left alone.
+   */
+  async restore(identity: string, code: string, expiresAt: number, now: number): Promise<void> {
+    const codeHash = await hashProof(code);
+    if (now >= expiresAt || (await this.storage.get<GrantRow>("grant"))) return;
+    const row: GrantRow = { identity, codeHash, expiresAt, wrong: 0 };
+    await this.storage.put("grant", row);
+    await this.storage.setAlarm(expiresAt);
+  }
+
+  /** The identity the code stands for (and when it would have ended), once; null for a wrong, used or expired code (the caller never says which). */
+  async redeem(code: string, now: number): Promise<{ identity: string; expiresAt: number } | null> {
     // Hashed first: from the read below to the write there are only storage awaits, which a Durable Object never
     // interleaves with another request, so two redeems of one code can't both win.
     const codeHash = await hashProof(code);
@@ -59,7 +72,7 @@ export class AppGrantLogic {
       return null;
     }
     await this.storage.deleteAll();
-    return row.identity;
+    return { identity: row.identity, expiresAt: row.expiresAt };
   }
 
   /** The alarm: an expired grant goes; one issued again since gets its own alarm. */

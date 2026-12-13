@@ -762,7 +762,8 @@ export class AccountDirectory {
  * One sign-in from an installed app (issue #1482, `app-grant.ts`), named by the app's challenge. Only the Worker calls
  * it, after it has verified the Clerk token (`/issue`) or hashed the app's verifier into the name (`/redeem`).
  *   POST /issue {identity, code}   200 {expiresAt}
- *   POST /redeem {code}            200 {identity}, once; 404 for a wrong, used or expired code
+ *   POST /redeem {code}            200 {identity, expiresAt}, once; 404 for a wrong, used or expired code
+ *   POST /restore {identity, code, expiresAt}  204: the redeemed code works again until then (no session was opened)
  * The alarm drops a grant nobody redeemed.
  */
 export class AppGrant {
@@ -776,15 +777,26 @@ export class AppGrant {
     const { pathname } = new URL(request.url);
     const now = nowOf(request);
     if (request.method !== "POST") return new Response(null, { status: 404 });
-    const body = (await request.json().catch(() => null)) as { identity?: unknown; code?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as {
+      identity?: unknown;
+      code?: unknown;
+      expiresAt?: unknown;
+    } | null;
     if (typeof body?.code !== "string" || !body.code) return new Response(null, { status: 400 });
     if (pathname === "/issue") {
       if (typeof body.identity !== "string" || !body.identity) return new Response(null, { status: 400 });
       return Response.json(await this.grant.issue(body.identity, body.code, now));
     }
     if (pathname === "/redeem") {
-      const identity = await this.grant.redeem(body.code, now);
-      return identity === null ? new Response(null, { status: 404 }) : Response.json({ identity });
+      const redeemed = await this.grant.redeem(body.code, now);
+      return redeemed === null ? new Response(null, { status: 404 }) : Response.json(redeemed);
+    }
+    if (pathname === "/restore") {
+      const { identity, code, expiresAt } = body;
+      if (typeof identity !== "string" || !identity || typeof expiresAt !== "number")
+        return new Response(null, { status: 400 });
+      await this.grant.restore(identity, code as string, expiresAt, now);
+      return new Response(null, { status: 204 });
     }
     return new Response(null, { status: 404 });
   }

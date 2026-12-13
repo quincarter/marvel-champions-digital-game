@@ -99,6 +99,37 @@ describe("signing an installed app in through the website", () => {
     expect((await redeem(code)).status).toBe(401);
   });
 
+  it.each(["answers an error", "throws"])("gives the code back when opening the account %s", async (how) => {
+    const { clock, env, grantFor, redeem } = setup();
+    const { code } = await grantFor();
+    const directory = env.ACCOUNT_DIRECTORY.get.bind(env.ACCOUNT_DIRECTORY);
+    env.ACCOUNT_DIRECTORY.get = () => ({
+      fetch: async () => {
+        if (how === "throws") throw new Error("object reset");
+        return new Response(null, { status: 500 });
+      },
+    });
+    expect((await redeem(code)).status).toBe(500);
+    env.ACCOUNT_DIRECTORY.get = directory;
+    // Still one use, and still only for the time it had left.
+    clock.now += APP_GRANT_TTL_MS - 1;
+    expect((await redeem(code)).status).toBe(201);
+    expect((await redeem(code)).status).toBe(401);
+  });
+
+  it("gives a code back only for the time it had left", async () => {
+    const { clock, env, grantFor, redeem } = setup();
+    clock.now += 1;
+    const { code } = await grantFor();
+    const directory = env.ACCOUNT_DIRECTORY.get.bind(env.ACCOUNT_DIRECTORY);
+    env.ACCOUNT_DIRECTORY.get = () => ({ fetch: async () => new Response(null, { status: 500 }) });
+    clock.now += APP_GRANT_TTL_MS - 1;
+    expect((await redeem(code)).status).toBe(500);
+    env.ACCOUNT_DIRECTORY.get = directory;
+    clock.now += 1;
+    expect((await redeem(code)).status).toBe(401);
+  });
+
   it("expires", async () => {
     const { clock, grantFor, redeem } = setup();
     const { code, expiresAt } = await grantFor();

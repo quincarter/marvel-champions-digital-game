@@ -94,6 +94,8 @@ export interface AccountServiceDeps {
   /** The page URL (for the provider-return marker) and a way to drop the marker from it. */
   readonly currentUrl: () => string;
   readonly replaceUrl: (url: string) => void;
+  /** Sends the browser to a provider's sign-in page. */
+  readonly goTo: (url: string) => void;
   /** Where a provider sends the player back to; defaults to the current page. */
   readonly returnUrl?: () => string;
   /**
@@ -213,7 +215,7 @@ export class AccountService implements AccountController {
   #forApp: string | null;
   /** An installed app's code that never reached the service (no connection): Try again redeems it. */
   #unsentCode: string | null = null;
-  /** A provider press is still loading the SDK, so leaving the page can end it before it takes the browser away. */
+  /** A provider press has not sent the browser away yet, so leaving the page ends it. */
   #providerLoading = false;
   /** The recovery code the `recovery-link` question was about: the one "Use my account" agrees to replace. */
   #askedCode: string | null = null;
@@ -291,9 +293,11 @@ export class AccountService implements AccountController {
     this.#followStoredSession();
     if (this.#opening) return this.#opening;
     // Finishing a sign-in (a provider's return, the website's code) is one Cancel can let go of; a refresh is not.
-    const opening = this.#solo(this.#session ? "other" : "signin", () => this.#open()).finally(() => {
-      if (this.#opening === opening) this.#opening = null;
-    });
+    const opening = this.#solo(this.#session && this.#forApp === null ? "other" : "signin", () => this.#open()).finally(
+      () => {
+        if (this.#opening === opening) this.#opening = null;
+      },
+    );
     this.#opening = opening;
     return opening;
   }
@@ -321,14 +325,20 @@ export class AccountService implements AccountController {
     this.#providerLoading = true;
     const clerk = await this.#ready();
     if (attempt !== this.#attempt) return;
-    this.#providerLoading = false;
-    if (!clerk) return;
+    if (!clerk) return void (this.#providerLoading = false);
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
-      await clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base));
+      const provider = await clerk.startOAuth(
+        method === "google" ? "oauth_google" : "oauth_discord",
+        withCallbackMarker(base),
+      );
+      if (attempt !== this.#attempt) return;
+      this.#providerLoading = false;
+      this.#d.goTo(provider);
     } catch (error) {
       if (attempt !== this.#attempt) return;
+      this.#providerLoading = false;
       // Clerk still holds a session from an earlier press: trade that one instead of starting over.
       if (alreadySignedIn(error, clerk)) return this.#complete(clerk, attempt);
       this.#fail(error);
@@ -444,7 +454,7 @@ export class AccountService implements AccountController {
     if (this.#forApp === null) {
       if (!this.#providerLoading) return;
       this.#endAttempt();
-      return this.#changed();
+      return this.#set(this.#restingStatus());
     }
     this.#forApp = null;
     this.#d.replaceUrl(withoutAppChallenge(withoutCallbackMarker(this.#d.currentUrl())));

@@ -36,6 +36,7 @@ export function accountService(): AccountService {
     device: () => defaultDeviceInfo(globalThis.navigator?.userAgent, detectPlatform()),
     currentUrl: () => globalThis.location.href,
     returnUrl: () => accountReturnUrl(globalThis.location.href),
+    goTo: (url) => globalThis.location.assign(url),
     replaceUrl: (url) => globalThis.history.replaceState(globalThis.history.state, "", url),
   });
   return service;
