@@ -84,7 +84,10 @@ describe("asking for a room server's password", () => {
     heard.room!({ locked: true, server: MINE });
     frame();
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ over: SCENES.roomLobby, data: { join: { address: MINE, locked: "room" } } });
+    expect(asked[0]).toMatchObject({
+      over: SCENES.roomLobby,
+      data: { ask: { kind: "locked", address: MINE, waiting: "room" } },
+    });
     // Let in and turned away again before the next frame: the dialog for the first time closed itself.
     heard.room!({ locked: false, server: MINE });
     close();
@@ -98,7 +101,7 @@ describe("asking for a room server's password", () => {
     heard.room!({ locked: true, server: MINE });
     heard.stream!({ locked: MINE });
     frame();
-    expect(asked.map(({ data }) => data.join)).toEqual([{ address: MINE, locked: "game" }]);
+    expect(asked.map(({ data }) => data.ask)).toEqual([{ kind: "locked", address: MINE, waiting: "game" }]);
     // Entered: the room hears it a moment before the watchers' side does.
     close();
     heard.room!({ locked: false, server: MINE });
@@ -106,7 +109,7 @@ describe("asking for a room server's password", () => {
     expect(asked).toHaveLength(1);
     heard.stream!({ locked: OTHER });
     frame();
-    expect(asked.at(-1)!.data.join).toEqual({ address: OTHER, locked: "stream" });
+    expect(asked.at(-1)!.data.ask).toEqual({ kind: "locked", address: OTHER, waiting: "stream" });
   });
 
   it("asks for a room although a game's watchers on the same server were asked about and cancelled", () => {
@@ -116,12 +119,15 @@ describe("asking for a room server's password", () => {
     close(true);
     frame();
     expect(asked, "Cancel is an answer").toHaveLength(1);
-    expect(asked[0]!.data.join, "the game itself goes on").toEqual({ address: MINE, locked: "stream" });
+    expect(asked[0]!.data.ask, "the game itself goes on").toEqual({ kind: "locked", address: MINE, waiting: "stream" });
     up.splice(0, 1, SCENES.online);
     heard.room!({ locked: true, server: MINE });
     frame();
     expect(asked).toHaveLength(2);
-    expect(asked[1]).toMatchObject({ over: SCENES.online, data: { join: { address: MINE, locked: "room" } } });
+    expect(asked[1]).toMatchObject({
+      over: SCENES.online,
+      data: { ask: { kind: "locked", address: MINE, waiting: "room" } },
+    });
   });
 
   it("leaves an open question alone: one for the same server stands for both, another server's comes after it", () => {
@@ -135,14 +141,14 @@ describe("asking for a room server's password", () => {
     expect(asked).toHaveLength(1);
     close(true);
     frame();
-    expect(asked.map(({ data }) => data.join!.address)).toEqual([MINE, OTHER]);
+    expect(asked.map(({ data }) => data.ask!.address)).toEqual([MINE, OTHER]);
   });
 
   it("says where a watcher finds it after Cancel: they have no pause menu", () => {
     const { asked, frame } = start(SCENES.board, SCENES.replayTransport);
     setPasswordWait("watch", MINE);
     frame();
-    expect(asked[0]!.data.join).toEqual({ address: MINE, locked: "watch" });
+    expect(asked[0]!.data.ask).toEqual({ kind: "locked", address: MINE, waiting: "watch" });
   });
 
   it("waits for a screen to ask over", () => {
@@ -175,7 +181,11 @@ describe("asking for a room server's password", () => {
     setPasswordWait("room", MINE);
     roomPasswordDialog("game")!.onCancel!();
     expect(declined).toHaveBeenCalledExactlyOnceWith({ who: "room", server: MINE });
-    expect(roomPasswordDialog("game")!.join, "still waiting").toEqual({ address: MINE, locked: "game" });
+    expect(roomPasswordDialog("game")!.ask, "still waiting").toEqual({
+      kind: "locked",
+      address: MINE,
+      waiting: "game",
+    });
     off();
   });
 });

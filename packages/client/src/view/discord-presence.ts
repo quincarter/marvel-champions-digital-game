@@ -9,6 +9,7 @@
  * deck"). Discord shows strings of 2 to 128 characters, so every string is clipped here, never cut by the Rust side.
  */
 
+import { namesServer } from "../live/link-server.js";
 import { DOWNLOADS_URL, GAME_URL } from "../site/site-urls.js";
 
 /** The shape `discord_set_activity` takes (camelCase), a mirror of the Rust `DiscordActivity`. */
@@ -179,9 +180,11 @@ export function presenceOf(snapshot: PresenceSnapshot | null): DiscordActivity |
     const caption = join(game.villain, game.villainStage);
     const heroes = heroesLabel(game.heroes);
     const live = snapshot.live && snapshot.live.watchUrl.length <= MAX_URL ? snapshot.live : null;
+    // A self-hosted server's address is for the people its owner gives it to, not for a whole Discord profile.
+    const open = live && !namesServer(live.watchUrl);
     return withoutUndefined({
       ...base,
-      ...(live ? { buttons: [...base.buttons, { label: clipText("Watch live", MAX_LABEL), url: live.watchUrl }] } : {}),
+      ...(open ? { buttons: [...base.buttons, { label: clipText("Watch live", MAX_LABEL), url: live.watchUrl }] } : {}),
       details: text(gameDetails(game)),
       state: stateWithWatchers(gameState(game), live?.watchers ?? 0),
       largeImage: villainArt ?? PRESENCE_LOGO_KEY,

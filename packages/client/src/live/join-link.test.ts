@@ -3,13 +3,13 @@ import {
   holdJoinLink,
   joinAppLinkOf,
   joinLinkOf,
-  OFFICIAL_SERVER,
   joinTargetOf,
   releaseJoinLink,
   shareableJoinLink,
   takeJoinLink,
   type JoinLink,
 } from "./join-link.js";
+import { OFFICIAL_SERVER } from "./link-server.js";
 import { gameFragmentOf } from "../platform/app-links.js";
 
 const room = (target: string, server: string | null = null): JoinLink => ({ target, server });

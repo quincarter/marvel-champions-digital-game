@@ -1,10 +1,15 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, serverPassword, type ServerPassword } from "../../room-server/src/access.js";
 import { createRoomServer, type RoomServer } from "../../room-server/src/server.js";
+import { activeScenes, waitFor } from "./helpers.js";
+import { copiedText, stubClipboard } from "./live-room-helpers.js";
+import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
 
 /** The real self-hosted room server (`packages/room-server`) for a spec, on a free port of this machine. */
 export interface Hosted {
@@ -85,4 +90,79 @@ export async function hosted(origin: string, password: string): Promise<Hosted> 
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+/** A player of their own (own saves), with a name. */
+export async function player(browser: Browser, baseURL: string, name: string): Promise<Page> {
+  const context = await browser.newContext({
+    baseURL,
+    locale: "en-US",
+    reducedMotion: "reduce",
+    viewport: { width: 1280, height: 800 },
+  });
+  const page = await context.newPage();
+  await installWave6Helpers(page);
+  await quietGuide(page);
+  await stubClipboard(page);
+  await page.addInitScript((onlineName) => {
+    const stored = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
+    const settings = { version: 1, villainAutoAdvance: "on", flipEncounterCards: false, holdEncounterCards: false };
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, ...stored, onlineName }));
+  }, name);
+  return page;
+}
+
+export const dialog = (page: Page) => page.locator("mc-room-server-dialog");
+
+export async function typePassword(page: Page, password: string): Promise<void> {
+  const field = dialog(page).locator('[data-stop="password"] input');
+  await expect(field).toBeVisible({ timeout: 30_000 });
+  await field.fill(password);
+  await field.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+/** Points a player's rooms at a server from Play online. */
+export async function useServer(page: Page, address: string, password: string): Promise<void> {
+  await page.goto("/?screen=online");
+  await waitForScene(page, "Online", 30_000);
+  await page.locator('[data-scene="Online"] [data-stop="server"]').click();
+  await dialog(page).locator('[data-stop="custom"]').click();
+  await dialog(page).locator('[data-stop="field"] input').fill(address);
+  await dialog(page).locator('[data-stop="check"]').click();
+  await typePassword(page, password);
+}
+
+/** A single-player game that is open to watchers, past its mulligans. */
+export async function watchableGame(page: Page): Promise<void> {
+  await page.goto("/?screen=board&scenario=rhino&deck=drs-protection&seed=3&watch=1");
+  await waitForScene(page, "Board", 60_000);
+  await declineMulligans(page);
+}
+
+/** The watch link the host copies from Pause, as a path of this run's own site. */
+export async function watchLink(host: Page): Promise<string> {
+  await host.keyboard.press("Escape");
+  await waitForScene(host, "PauseOverlay", 10_000);
+  const listed = async () =>
+    (await routeStops(host, "PauseOverlay"))?.stops.some(({ key }) => key === "watch-link") ? true : null;
+  await waitFor(listed, "Copy watch link in Pause", 30_000);
+  await clickStop(host, "watch-link", "PauseOverlay");
+  const url = await waitFor(() => copiedText(host), "the copied watch link", 10_000);
+  await host.keyboard.press("Escape");
+  return `/?unlock=all${url.slice(url.indexOf("#"))}`;
+}
+
+/** The versus screen may hold the board back; a press ends it. */
+export async function reachWatchedBoard(page: Page): Promise<void> {
+  await waitFor(
+    async () => {
+      const scenes = await activeScenes(page);
+      if (scenes.includes("Board") && scenes.includes("ReplayTransportOverlay")) return true;
+      if (scenes.includes("ReplayVersus")) await page.keyboard.press("Space");
+      return null;
+    },
+    "the watched board",
+    60_000,
+  );
 }

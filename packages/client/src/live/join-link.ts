@@ -9,11 +9,8 @@
  */
 import type { ReceiveLinkHistory, ReceiveLinkLocation } from "../save-data/receive-link.js";
 import { appJoinLinkOf } from "../platform/app-links.js";
-import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
+import { OFFICIAL_SERVER, serverInLink, splitLinkServer, withOfficialServer, withServer } from "./link-server.js";
 import { joinTextOf, parseJoinTarget } from "./room-socket.js";
-
-/** What a link calls the official server: each build knows its address. */
-export const OFFICIAL_SERVER = "official";
 
 /** The room a link names, and its server: a self-hosted one's base URL, `OFFICIAL_SERVER`, or null when it names none. */
 export interface JoinLink {
@@ -37,41 +34,24 @@ export function joinTargetOf(text: string): string | null {
   return "code" in target ? joinTextOf(target) : target.roomId;
 }
 
-/**
- * The address as a link carries it: `https://` goes without saying (`normalizeRoomServer` puts it back), except for a
- * server whose name is the word for the official one.
- */
-const serverInLink = (server: string): string => {
-  const short = server.replace(/^https:\/\//, "");
-  return short === OFFICIAL_SERVER ? server : short;
-};
-
 /** A link's value after `join=` (`ABC234`, `ABC234&server=rooms.example.com`), or null when it names no room or a bad server. */
 export function joinLinkOf(value: string): JoinLink | null {
-  const [room = "", ...rest] = value.split("&");
-  const target = joinTargetOf(room);
-  if (!target) return null;
-  const named = rest.find((part) => part.startsWith("server="));
-  if (named === undefined) return { target, server: null };
-  let server: string | null;
-  try {
-    const name = decodeURIComponent(named.slice("server=".length));
-    server = name === OFFICIAL_SERVER ? name : normalizeRoomServer(name);
-  } catch {
-    return null;
-  }
-  return server ? { target, server } : null;
+  const link = splitLinkServer(value);
+  const target = link && joinTargetOf(link.room);
+  return target ? { target, server: link.server } : null;
 }
 
 /** The value `joinLinkOf` reads back, for `#join=`. */
 export function joinLinkValue({ target, server }: JoinLink): string {
-  return `${encodeURIComponent(target)}${server ? `&server=${encodeURIComponent(serverInLink(server))}` : ""}`;
+  const room = encodeURIComponent(target);
+  if (!server) return room;
+  return server === OFFICIAL_SERVER ? withOfficialServer(room) : withServer(room, server);
 }
 
 /** The link to copy for a room: `link` as the room made it, with the server it is on. */
 export function shareableJoinLink(link: string, server: string | null | undefined, official: string | null): string {
   if (!server) return link;
-  return `${link}&server=${encodeURIComponent(server === official ? OFFICIAL_SERVER : serverInLink(server))}`;
+  return server === official ? withOfficialServer(link) : withServer(link, server);
 }
 
 /** What a `#join=` hash holds: a room for `joinRoom`, `"invalid"` for a link that names no room, or null when none. */

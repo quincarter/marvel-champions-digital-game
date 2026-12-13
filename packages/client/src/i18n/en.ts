@@ -1099,6 +1099,8 @@ export const en = {
   "watch.passwordButton": "Sign in",
   "watch.link.heading": "Live game",
   "watch.link.loading": "Joining the live game…",
+  "watch.link.choose":
+    "This game is on someone's own server. You can watch in the desktop app or here. A server on a home network may only open in the app.",
   "watch.link.opening": "Opening the live game…",
   "watch.link.gone": "That live game isn't open any more, or the link is wrong.",
   "watch.link.password":
@@ -1149,6 +1151,8 @@ export const en = {
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
     "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online.",
+  "online.roomServerWatchLink":
+    "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online.",
   "online.roomServerJoinAsk":
     "The room may be on another server. Pick Official, or type the address the host gave you. Your rooms then use that server until you change it on Play online.",
   "online.roomServerCancel": "Cancel",

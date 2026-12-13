@@ -6,7 +6,7 @@
  * connection, until Host or Join is pressed.
  */
 import { t } from "../../i18n/translate.js";
-import { OFFICIAL_SERVER } from "../../live/join-link.js";
+import { OFFICIAL_SERVER } from "../../live/link-server.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressHost, roomAddressServer } from "../../platform/room-address.js";
@@ -26,7 +26,7 @@ import { problemWords, wordsText } from "../../view/room-lobby-model.js";
 import type { OnlineEventDetail } from "../../components/online/shared/online-events.types.js";
 import { SCENES } from "../keys.js";
 import type { OnlineNameData } from "../online-name.js";
-import type { RoomServerData } from "../room-server.js";
+import type { RoomServerAsk, RoomServerData } from "../room-server.js";
 import type { RejoinData } from "../rejoin.js";
 import { HostGameResume } from "./online-host-game.js";
 import type { RoomLobbyData } from "../room-lobby/lobby-screen.js";
@@ -165,13 +165,13 @@ export class OnlineFlow {
     this.#d.store.changed();
   }
 
-  /** The room server prompt (#1395). `then` runs once a server is saved, on the way into a room (`join`). */
-  #askServer(join?: RoomServerData["join"], then?: () => void): void {
+  /** The room server prompt (#1395). `then` runs once a server is saved, on the way into a room (`ask`). */
+  #askServer(ask?: RoomServerAsk, then?: () => void): void {
     const { store, host } = this.#d;
     if (store.busy || this.#resuming) return;
     const before = roomServerSetting();
     host.launch(SCENES.roomServer, {
-      ...(join ? { join } : {}),
+      ...(ask ? { ask } : {}),
       onDone: () => {
         if (!this.#alive()) return;
         if (roomServerSetting() !== before) {
@@ -190,7 +190,7 @@ export class OnlineFlow {
     const { store } = this.#d;
     const target = store.elsewhere;
     if (!target) return;
-    this.#askServer({}, () => {
+    this.#askServer({ kind: "join" }, () => {
       // The player's own choice of server now, not the one a link named: another Join stays on it.
       store.codeServer = null;
       if (store.code !== target) this.#d.restoreCode((store.code = target));
@@ -368,7 +368,7 @@ export class OnlineFlow {
       return;
     }
     if (server && server !== roomServerSetting()) {
-      this.#askServer({ address: server }, () => this.startJoin(target));
+      this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
       return;
     }
     // No connection (or no service): said here before a name is asked for.
