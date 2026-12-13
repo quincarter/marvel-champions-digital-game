@@ -28,7 +28,7 @@ Retaliate warnings, reminders of the cards that can defend, and every card a vil
 
 ## And more
 
-Optional accounts in the browser, saved modular sets, Trophy Room search, new stats, and the campaign Briefing's cards are back. The phone apps now need Android 8 or iOS 16.
+Optional accounts in the browser, saved modular sets, Trophy Room search, new stats, and the campaign Briefing's cards are back. Cards that would only ready something already ready are no longer offered. The phone apps now need Android 8 or iOS 16.
 
 ## Links
 
@@ -67,7 +67,7 @@ Avisos de Retaliate, recordatorios de las cartas que pueden defender y todas las
 
 ## Y más
 
-Cuentas opcionales en el navegador, sets modulares guardados, buscador en la Sala de logros, estadísticas nuevas, y las cartas del Informe de la campaña han vuelto. Las apps móviles ahora necesitan Android 8 o iOS 16.
+Cuentas opcionales en el navegador, sets modulares guardados, buscador en la Sala de logros, estadísticas nuevas, y las cartas del Informe de la campaña han vuelto. Ya no se ofrecen las cartas que solo prepararían algo ya preparado. Las apps móviles ahora necesitan Android 8 o iOS 16.
 
 ## Enlaces
 
