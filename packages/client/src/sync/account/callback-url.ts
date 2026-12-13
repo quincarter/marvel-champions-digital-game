@@ -46,3 +46,44 @@ export function accountReturnUrl(url: string): string {
   parsed.pathname = "/account";
   return parsed.toString();
 }
+
+/**
+ * An installed app's sign-in (issue #1482). The app opens the website's Account page with `?app=<challenge>`, and the
+ * website sends the player back with `marvelchampions://account/<code>`, which `platform/app-links.ts` puts on the app's
+ * own address as `#account=<code>`.
+ */
+const APP_PARAM = "app";
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const APP_CODE_HASH = /^#account=([A-Za-z0-9]{8})$/;
+
+/** The Account page to open in the player's browser, on `site`, for the app whose challenge this is. */
+export function appSignInUrl(site: string, challenge: string): string {
+  const url = new URL("/account", site);
+  url.searchParams.set(APP_PARAM, challenge);
+  return url.toString();
+}
+
+/** The challenge of the app this page was opened for, or null for a visit of the website's own. */
+export function appChallengeOfUrl(url: string): string | null {
+  try {
+    const value = new URL(url).searchParams.get(APP_PARAM);
+    return value !== null && CHALLENGE.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function withoutAppChallenge(url: string): string {
+  const parsed = new URL(url);
+  parsed.searchParams.delete(APP_PARAM);
+  return parsed.toString();
+}
+
+/** The code an `#account=` address carries, or null. */
+export const appCodeOfHash = (hash: string): string | null => APP_CODE_HASH.exec(hash)?.[1] ?? null;
+
+export function withoutAppCode(url: string): string {
+  const parsed = new URL(url);
+  if (appCodeOfHash(parsed.hash) !== null) parsed.hash = "";
+  return parsed.toString();
+}

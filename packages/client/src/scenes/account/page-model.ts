@@ -5,7 +5,10 @@
  */
 import type { ControlGlyph } from "@mc/ui";
 import type { DevicePlatform } from "@mc/sync-worker/account-protocol";
-import type { AccountDeviceRowModel } from "../../components/account/shared/account-models.types.js";
+import type {
+  AccountAppSignInModel,
+  AccountDeviceRowModel,
+} from "../../components/account/shared/account-models.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
@@ -21,10 +24,10 @@ export interface AccountPageInput {
   /** The Back button's glyph while a keyboard or pad is in use. */
   readonly backGlyph: ControlGlyph | undefined;
   /**
-   * Whether Google and Discord are offered. Not in the native shells for now: their provider return is a web address,
-   * and the deep-link return is phase 4/5 of #1159. Email works everywhere. Default true.
+   * An installed app (issue #1482): its one way in is the website in the player's browser, so signed out it draws one
+   * button instead of Google, Discord and email. Default false.
    */
-  readonly providers?: boolean;
+  readonly inApp?: boolean;
 }
 
 const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> = {
@@ -39,6 +42,8 @@ const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> =
 
 /** The failures the page words itself, instead of the generic line over the service's raw message. */
 const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = {
+  "app-code-refused": "account.fail.appCode",
+  "browser-blocked": "account.fail.browserBlocked",
   "sign-in-limit": "account.limit.signIn",
   "request-limit": "account.limit.requests",
   unreachable: "account.fail.unreachable",
@@ -79,6 +84,31 @@ function deviceRow(device: AccountDevice, state: AccountState): AccountDeviceRow
       : null,
     rename: t("account.device.rename"),
     signOut: device.current ? "" : t("account.device.signOut"),
+  };
+}
+
+/** A code the way it is read out: ABCD-EFGH (an eight-letter code in two groups; anything else as it came). */
+export function groupedAppCode(code: string): string {
+  const plain = code.replace(/[\s-]/g, "").toUpperCase();
+  return plain.length === 8 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : code;
+}
+
+/** The installed-app sign-in's words and what is typed (issue #1482). `code` is the website's, once it has one. */
+function appWords(state: AccountState, code: string): AccountAppSignInModel {
+  return {
+    intro: t("account.app.intro"),
+    signInBrowser: t("account.app.browser"),
+    waiting: t("account.app.waiting"),
+    codeLabel: t("account.app.codeLabel"),
+    codePlaceholder: t("account.app.codePlaceholder"),
+    codeValue: state.appCode,
+    submit: t("account.app.submit"),
+    again: t("account.app.again"),
+    doneHeading: t("account.app.done"),
+    returnLabel: t("account.app.return"),
+    typeHint: t("account.app.typeHint"),
+    code: groupedAppCode(code),
+    warning: t("account.app.warning"),
   };
 }
 
@@ -186,29 +216,42 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         },
       };
     default: {
+      // The website opened by an installed app: the framing holds through the provider and email steps (the status then
+      // says only "signing in", so the page remembers it in `state.forApp`).
+      const forApp =
+        (status.kind === "signed-out" && status.forApp === true) || (status.kind === "signing-in" && state.forApp);
       const notice =
         status.kind === "signed-out" && status.deleted
           ? { tone: "info" as const, text: t("account.deleted"), action: null }
           : null;
       const emailCode = status.kind === "signing-in" && status.method === "email" && status.emailSentTo !== undefined;
       const step =
-        status.kind === "signing-in" && !emailCode
-          ? "waiting"
-          : emailCode
-            ? "email-code"
-            : state.emailOpen
-              ? "email-address"
-              : "choose";
+        status.kind === "app-waiting"
+          ? "app-waiting"
+          : status.kind === "app-code"
+            ? "app-code"
+            : status.kind === "signed-out" && input.inApp
+              ? "app-browser"
+              : status.kind === "signing-in" && !emailCode
+                ? "waiting"
+                : emailCode
+                  ? "email-code"
+                  : state.emailOpen
+                    ? "email-address"
+                    : "choose";
       const provider =
         status.kind === "signing-in" && status.method !== "email" ? t(`account.provider.${status.method}`) : "";
       return {
         ...base,
         notice,
+        // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
+        profile: forApp || status.kind === "app-code" ? null : base.profile,
         signIn: {
           step,
           heading: t("account.signIn.heading"),
           busy: state.busy,
-          providers: input.providers ?? true,
+          forApp: forApp ? { heading: t("account.app.forAppHeading"), note: t("account.app.forAppNote") } : null,
+          app: appWords(state, status.kind === "app-code" ? status.code : ""),
           google: t("account.signIn.google"),
           discord: t("account.signIn.discord"),
           email: t("account.signIn.email"),

@@ -26,6 +26,10 @@ export interface AccountDevice {
  * for logs and the detail line).
  */
 export type AccountErrorCode =
+  /** An installed app's code was wrong, used or too old (issue #1482); a new one comes from the website. */
+  | "app-code-refused"
+  /** The installed app could not open the player's browser. */
+  | "browser-blocked"
   /** `POST /auth/session` refused by the Worker's sign-in limit for this network (30 a day per address). */
   | "sign-in-limit"
   /** A device route (list, rename, sign out) refused by the Worker's request limit (120 an hour per address). */
@@ -61,7 +65,12 @@ export type AccountStatus =
   /** No network: the page says so; nothing else changes. */
   | { readonly kind: "offline" }
   /** `deleted`: the account was just deleted from this page (a one-time notice; the next visit forgets it). */
-  | { readonly kind: "signed-out"; readonly deleted?: true }
+  | {
+      readonly kind: "signed-out";
+      readonly deleted?: true;
+      /** The website, opened by an installed app to sign in there (issue #1482): this sign-in is for that app. */
+      readonly forApp?: true;
+    }
   /**
    * The account's deletion started on the service and did not finish (a 409 `deleting` from any account route, or a failed
    * delete). The device session is kept; the page offers "Finish deleting" (`deleteAccount()` again), and sync stays off.
@@ -69,6 +78,10 @@ export type AccountStatus =
   | { readonly kind: "deleting"; readonly accountId: string }
   /** A sign-in is under way (a provider's page is open, or a code was sent). */
   | { readonly kind: "signing-in"; readonly method: SignInMethod; readonly emailSentTo?: string }
+  /** An installed app: the website is open in the player's browser, and this app waits for the code it gives. */
+  | { readonly kind: "app-waiting" }
+  /** The website, for an installed app: signed in, and this code (and the link that carries it) is the app's. */
+  | { readonly kind: "app-code"; readonly code: string; readonly link: string }
   | {
       readonly kind: "signed-in";
       readonly accountId: string;
@@ -103,6 +116,14 @@ export interface AccountController {
   emailStart(address: string): Promise<void>;
   /** Email: checks the code typed in. */
   emailVerify(code: string): Promise<void>;
+  /** True in an installed app, whose one way in is `signInInBrowser` (issue #1482); false on the website. */
+  inApp(): boolean;
+  /** An installed app: opens the website's Account page in the player's browser and waits (`app-waiting`). */
+  signInInBrowser(): Promise<void>;
+  /** An installed app: signs in with the code the website showed, typed by the player. */
+  redeemAppCode(code: string): Promise<void>;
+  /** The website, leaving a page opened for an app: the next visit is the website's own again. */
+  endForApp(): void;
   /** Answers the `recovery-link` status: true swaps this device's recovery code for the account, false keeps the code. */
   resolveRecoveryLink(replace: boolean): Promise<void>;
   cancelSignIn(): void;

@@ -218,6 +218,13 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
           sudo security add-certificates -k /Library/Keychains/System.keychain "$RUNNER_TEMP/DeveloperIDG2CA.cer" || true
 
+      # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
+      - name: Sign in on the pull request's preview site
+        if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/preview-account-site.mjs
+
       # Runs `pnpm build` (tauri.conf.json's beforeBuildCommand: the Vite build,
       # which copies the pool's card scans into dist/) and then bundles.
       - uses: tauri-apps/tauri-action@v1

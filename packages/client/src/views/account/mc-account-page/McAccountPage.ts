@@ -55,7 +55,9 @@ export class McAccountPage extends LitElement {
     if (!m) return nothing;
     const notice = m.notice;
     // "Your profile" is in every state: under the devices (above "Delete my account") when signed in, else last.
-    const profile = html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`;
+    const profile = m.profile
+      ? html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`
+      : nothing;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}

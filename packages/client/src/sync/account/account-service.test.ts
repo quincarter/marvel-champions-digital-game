@@ -164,6 +164,20 @@ function harness(
 }
 
 describe("account service", () => {
+  it("asks the Worker for nothing when the sign-in is cancelled before Clerk gives its token", async () => {
+    const h = harness();
+    let give = (_token: string): void => undefined;
+    h.clerk.getToken.mockImplementationOnce(() => new Promise<string>((resolve) => (give = resolve)));
+    await h.service.emailStart("me@example.com");
+    const verifying = h.service.emailVerify("123456");
+    await vi.waitFor(() => expect(h.clerk.getToken).toHaveBeenCalled());
+    h.service.cancelSignIn();
+    give("clerk-jwt");
+    await verifying;
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
   it("imports nothing and fetches nothing until open(), even with a stored session", () => {
     const h = harness({ stored: true });
     expect(h.loadClerk).not.toHaveBeenCalled();

@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const returned = vi.hoisted(() => vi.fn());
+vi.mock("../../platform/app-links.js", () => ({ returnToApp: returned }));
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
@@ -14,7 +17,7 @@ const DEVICES = [
   { id: "b", name: "Phone", platform: "android", createdAt: 1, lastSeen: 3, current: false },
 ] as const;
 
-function fake(initial: AccountStatus) {
+function fake(initial: AccountStatus, inApp = false) {
   const status = state<AccountStatus>(initial);
   const calls: string[] = [];
   // The service's own busy flag: it outlives a page, so a test sets it from outside any flow.
@@ -33,6 +36,10 @@ function fake(initial: AccountStatus) {
     emailVerify: log("emailVerify"),
     resolveRecoveryLink: log("resolveRecoveryLink"),
     cancelSignIn: () => void calls.push("cancelSignIn"),
+    inApp: () => inApp,
+    signInInBrowser: log("signInInBrowser"),
+    redeemAppCode: log("redeemAppCode"),
+    endForApp: () => void calls.push("endForApp"),
     recoveryCode: () => "ABCDEFGHJKMNPQRSTUVWXYZ23",
     signOut: log("signOut"),
     renameDevice: log("renameDevice"),
@@ -44,8 +51,8 @@ function fake(initial: AccountStatus) {
   return { controller, calls, status, busy };
 }
 
-function setup(initial: AccountStatus, from?: string) {
-  const f = fake(initial);
+function setup(initial: AccountStatus, from?: string, inApp = false) {
+  const f = fake(initial, inApp);
   setAccountController(f.controller);
   const leave = vi.fn();
   const host = { leave } as unknown as ScreenHost;
@@ -190,7 +197,7 @@ describe("AccountFlow", () => {
     const calls: string[] = [];
     const host = { isActive: () => false, launch: () => calls.push("launch"), leave: () => calls.push("leave") };
     const again = new AccountFlow({ host: host as unknown as ScreenHost, store: new AccountStore() });
-    expect(again.build(size, glyphs).profile.busy).toBe(true);
+    expect(again.build(size, glyphs).profile?.busy).toBe(true);
     expect(again.build(size, glyphs).devices?.busy).toBe(true);
     again.heard({ type: "profile-link", target: "cloud-sync" });
     again.heard({ type: "profile-link", target: "stats" });
@@ -198,7 +205,7 @@ describe("AccountFlow", () => {
     expect(calls).toEqual([]);
     expect(t.calls).not.toContain("signOutOthers");
     finish();
-    expect(again.build(size, glyphs).profile.busy).toBe(false);
+    expect(again.build(size, glyphs).profile?.busy).toBe(false);
     again.heard({ type: "profile-link", target: "cloud-sync" });
     expect(calls).toEqual(["launch"]);
     await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
@@ -229,8 +236,74 @@ describe("AccountFlow", () => {
     expect(t.store.st.recoveryCode).toBeNull();
   });
 
-  it("offers Google and Discord on the web", () => {
-    expect(setup({ kind: "signed-out" }).flow.build(size, glyphs).signIn?.providers).toBe(true);
+  it("offers Google and Discord on the web, and one browser button in an installed app", () => {
+    expect(setup({ kind: "signed-out" }).flow.build(size, glyphs).signIn?.step).toBe("choose");
+    expect(setup({ kind: "signed-out" }, undefined, true).flow.build(size, glyphs).signIn?.step).toBe("app-browser");
+  });
+
+  it("opens the browser sign-in, from the button and from Open the page again", async () => {
+    const t = setup({ kind: "signed-out" }, undefined, true);
+    t.flow.heard({ type: "app-browser" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    t.status.set({ kind: "app-waiting" });
+    t.flow.heard({ type: "app-browser" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    expect(t.calls).toEqual(["signInInBrowser", "signInInBrowser"]);
+  });
+
+  it("sends the typed app code trimmed, ignores an empty one, and clears it when the step is left", async () => {
+    const t = setup({ kind: "app-waiting" }, undefined, true);
+    t.flow.heard({ type: "app-code-submit" });
+    t.flow.heard({ type: "app-code-input", value: " ABCD-EFGH " });
+    expect(t.flow.build(size, glyphs).signIn?.app.codeValue).toBe(" ABCD-EFGH ");
+    t.flow.heard({ type: "app-code-submit" });
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    expect(t.calls).toEqual(["redeemAppCode:ABCD-EFGH"]);
+    t.status.set({ kind: "error", message: "x", code: "app-code-refused" });
+    t.flow.build(size, glyphs);
+    expect(t.store.st.appCode).toBe("");
+  });
+
+  it("cancels an app-waiting sign-in from the cancel event and from B, without leaving", () => {
+    const t = setup({ kind: "app-waiting" }, undefined, true);
+    t.store.st.appCode = "AB";
+    t.flow.heard({ type: "cancel" });
+    expect(t.calls).toEqual(["cancelSignIn"]);
+    expect(t.store.st.appCode).toBe("");
+    t.flow.cancel();
+    expect(t.calls).toEqual(["cancelSignIn", "cancelSignIn"]);
+    expect(t.leave).not.toHaveBeenCalled();
+  });
+
+  it("returns to the game from the press, with the status's link, even while busy", () => {
+    returned.mockClear();
+    const t = setup({ kind: "app-code", code: "ABCDEFGH", link: "marvelchampions://account/ABCDEFGH" });
+    t.busy.set(true);
+    t.flow.heard({ type: "app-return" });
+    expect(returned).toHaveBeenCalledExactlyOnceWith("marvelchampions://account/ABCDEFGH");
+    returned.mockClear();
+    setup({ kind: "signed-out" }).flow.heard({ type: "app-return" });
+    expect(returned).not.toHaveBeenCalled();
+  });
+
+  it("keeps the app framing through the provider step and drops it after", () => {
+    const t = setup({ kind: "signed-out", forApp: true });
+    expect(t.flow.build(size, glyphs).signIn?.forApp).not.toBeNull();
+    expect(t.flow.build(size, glyphs).profile).toBeNull();
+    t.status.set({ kind: "signing-in", method: "google" });
+    expect(t.flow.build(size, glyphs).signIn?.forApp).not.toBeNull();
+    t.status.set({ kind: "signed-out" });
+    expect(t.flow.build(size, glyphs).signIn?.forApp).toBeNull();
+    expect(t.flow.build(size, glyphs).profile).not.toBeNull();
+    t.status.set({ kind: "signing-in", method: "google" });
+    expect(t.flow.build(size, glyphs).signIn?.forApp).toBeNull();
+  });
+
+  it("ends the app sign-in when Back leaves the page", () => {
+    const t = setup({ kind: "app-code", code: "ABCDEFGH", link: "l" });
+    t.flow.heard({ type: "back" });
+    expect(t.calls).toEqual(["endForApp"]);
+    expect(t.leave).toHaveBeenCalledOnce();
   });
 
   it("words the service's own failures in the page's language, with no raw English detail", () => {
@@ -300,7 +373,7 @@ describe("AccountFlow", () => {
       const { flow } = hub();
       const model = flow.build(size, glyphs);
       expect(model.signIn).toBeNull();
-      expect(model.profile.links.map((link) => link.target)).toEqual([
+      expect(model.profile?.links.map((link) => link.target)).toEqual([
         "cloud-sync",
         "save-data",
         "stats",
@@ -337,7 +410,7 @@ describe("AccountFlow", () => {
       const store = new AccountStore();
       store.st.busy = true; // this visit's own load, before the controller exists
       const flow = new AccountFlow({ host: host as unknown as ScreenHost, store });
-      expect(flow.build(size, glyphs).profile.busy).toBe(true);
+      expect(flow.build(size, glyphs).profile?.busy).toBe(true);
       for (const target of ["cloud-sync", "save-data", "stats", "trophies", "past-games"] as const)
         flow.heard({ type: "profile-link", target });
       expect(calls).toEqual([]);

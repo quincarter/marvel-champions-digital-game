@@ -3,7 +3,13 @@
  * `{ ok: true, ... }` or `{ ok: false, failure }`; nothing here throws. `unauthorized` (401) is how a device learns it was
  * signed out elsewhere, and is the one failure the service acts on instead of showing.
  */
-import type { AccountError, AccountSession, DeviceInfo, DeviceList } from "@mc/sync-worker/account-protocol";
+import type {
+  AccountError,
+  AccountSession,
+  AppGrantIssued,
+  DeviceInfo,
+  DeviceList,
+} from "@mc/sync-worker/account-protocol";
 
 export const ACCOUNT_TIMEOUT_MS = 20_000;
 
@@ -103,10 +109,25 @@ const json = (body: unknown): RequestInit => ({
 const none = () => true as const;
 
 /** Trades a Clerk session token for this device's session. */
-export function createSession(deps: AccountApiDeps, clerkToken: string, device: DeviceInfo) {
-  return call(deps, "/auth/session", { method: "POST", ...json({ clerkToken, device }) }, null, 201, (body) =>
-    isSession(body) ? body : null,
+const openSession = (deps: AccountApiDeps, body: object) =>
+  call(deps, "/auth/session", { method: "POST", ...json(body) }, null, 201, (answer) =>
+    isSession(answer) ? answer : null,
   ).then((got) => (got.ok ? { ok: true as const, session: got.value } : got));
+
+export const createSession = (deps: AccountApiDeps, clerkToken: string, device: DeviceInfo) =>
+  openSession(deps, { clerkToken, device });
+
+/** An installed app's way in (issue #1482): the code from the website with the verifier this app kept. */
+export const redeemAppGrant = (deps: AccountApiDeps, verifier: string, code: string, device: DeviceInfo) =>
+  openSession(deps, { grant: { verifier, code }, device });
+
+/** The website's half: a one-time code for the installed app whose challenge this is. */
+export function issueAppGrant(deps: AccountApiDeps, clerkToken: string, challenge: string) {
+  return call(deps, "/auth/app-grant", { method: "POST", ...json({ clerkToken, challenge }) }, null, 200, (body) =>
+    isObject(body) && typeof body.code === "string" && typeof body.expiresAt === "number"
+      ? (body as unknown as AppGrantIssued)
+      : null,
+  ).then((got) => (got.ok ? { ok: true as const, grant: got.value } : got));
 }
 
 export function deleteSession(deps: AccountApiDeps, token: string) {

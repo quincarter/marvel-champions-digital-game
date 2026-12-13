@@ -3,7 +3,9 @@
  * (`marvelchampions://replay/<id>` and `watch/<id>`, Tauri's deep-link plugin, `src-tauri/`); the Android app claims
  * the game's own address through App Links (`https://marvel.champions-digital-game.com/#replay=<id>`,
  * `public/.well-known/`). Either way the link is turned into the game's own fragment (`#replay=`, `#watch=`,
- * `#receive=`, `#link=`), which Boot and Title already read once at startup (`replay/replay-link.ts`, `save-data/receive-link.ts`).
+ * `#receive=`, `#link=`), which Boot and Title already read once at startup (`replay/replay-link.ts`,
+ * `save-data/receive-link.ts`), or `#account=`, the way back from signing in on the website (#1482), which the Account
+ * page reads (`router/routes.ts` opens it).
  *
  * A link the app was started with is put on the address before the game starts (`takeLaunchLink`, `main.ts`). A link
  * that arrives while it runs (the desktop's single instance forwards it, Android hands it to the open app) reloads the
@@ -16,12 +18,12 @@ import { GAME_URL } from "../site/site-urls.js";
 /** The desktop app's link scheme (`src-tauri/tauri.conf.json`, `plugins.deep-link`). */
 export const APP_LINK_SCHEME = "marvelchampions";
 
-const FRAGMENT = /^#(replay|watch|join|receive|link)=[^#\s]+$/;
+const FRAGMENT = /^#(replay|watch|join|receive|link|account)=[^#\s]+$/;
 const GAME_HOST = new URL(GAME_URL).host;
 
 /**
  * The game fragment a link carries (`#replay=<id>`), or null for a link that names nothing the game opens:
- *  - `marvelchampions://replay/<id>` (and `watch`, `receive`, `link`), or `marvelchampions://open#replay=<id>`;
+ *  - `marvelchampions://replay/<id>` (and `watch`, `receive`, `link`, `account`), or `marvelchampions://open#replay=<id>`;
  *  - the game's own address with a game fragment (`https://marvel.champions-digital-game.com/#replay=<id>`).
  */
 export function gameFragmentOf(link: string): string | null {
@@ -55,6 +57,53 @@ export function appWatchLinkOf(roomId: string, server: string | null = null): st
 /** The desktop app's link for a room (#880); `server`: the self-hosted server it is on (#1456). */
 export function appJoinLinkOf(code: string, server: string | null = null): string {
   return `${APP_LINK_SCHEME}://join/${encodeURIComponent(code)}${serverQuery(server)}`;
+}
+
+/** The link that takes a sign-in's code from the website back to the app that asked (issue #1482). */
+export function appCodeLinkOf(code: string): string {
+  return `${APP_LINK_SCHEME}://account/${encodeURIComponent(code)}`;
+}
+
+const APP_CODE_TAKEN_KEY = "mc-app-code-taken";
+const ACCOUNT_FRAGMENT = "#account=";
+
+/**
+ * The Account page took the sign-in code off the address. It works once, so the same link delivered again (a second
+ * press on the website, a shell that repeats its launch link) must not start the page over while it is being redeemed.
+ */
+export function noteAppCodeTaken(code: string): void {
+  try {
+    globalThis.sessionStorage?.setItem(APP_CODE_TAKEN_KEY, code);
+  } catch {
+    // Without storage a repeated link starts the page again; the player signs in once more.
+  }
+}
+
+function appCodeTaken(fragment: string): boolean {
+  if (!fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
+  try {
+    return globalThis.sessionStorage?.getItem(APP_CODE_TAKEN_KEY) === fragment.slice(ACCOUNT_FRAGMENT.length);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens the app from the website's "Return to the game" press. A phone needs a real navigation (its browsers ignore a
+ * scheme in a frame) and stays on the page when no app answers; a desktop browser goes through `launchAppLink`, so one
+ * with no app for the scheme keeps the page, and the code to type, on the screen. Call it straight from the press.
+ */
+export function returnToApp(
+  link: string,
+  userAgent: string = globalThis.navigator?.userAgent ?? "",
+  touchPoints: number = globalThis.navigator?.maxTouchPoints ?? 0,
+  go: (link: string) => void = (to) => globalThis.location.assign(to),
+  launch: (link: string) => void = (to) => launchAppLink(to),
+): void {
+  // iPadOS Safari reads as a Mac; no Mac has a touch screen.
+  const mobile =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) || (/Macintosh/i.test(userAgent) && touchPoints > 1);
+  (mobile ? go : launch)(link);
 }
 
 /** The desktop app's link for a shared replay, for the web version's "Open in the desktop app". */
@@ -227,16 +276,22 @@ export async function startAppLinks(
   let waiting: ReturnType<typeof setInterval> | null = null;
   // After the game has started, the page starts again to open a link, but only on a screen that loses nothing by it
   // (`canReload`: not the deck builder or a setup half filled in); until then the link waits on the address.
+  let latest = "";
   const reloadWhenSafe = (): void => {
     if (canReload()) return location.reload();
     if (waiting !== null) return;
     waiting = setInterval(() => {
-      if (!canReload()) return;
+      // The player opened Account meanwhile, which read the code off the address itself.
+      const taken = appCodeTaken(latest);
+      if (!taken && !canReload()) return;
       if (waiting !== null) clearInterval(waiting);
-      location.reload();
+      waiting = null;
+      if (!taken) location.reload();
     }, 1000);
   };
   const open = (fragment: string): void => {
+    if (appCodeTaken(fragment)) return;
+    latest = fragment;
     putOnAddress(fragment, location, history);
     placed = true;
     if (started) reloadWhenSafe();

@@ -9,6 +9,7 @@ import type { AccountEventDetail } from "../../components/account/shared/account
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import { returnToApp } from "../../platform/app-links.js";
 import { isNativeShell } from "../../platform/platform.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
@@ -54,6 +55,11 @@ export class AccountFlow {
       st.email = "";
     }
     if (status.kind !== "signing-in") st.code = "";
+    // The code the website gave is typed only while the app waits for it.
+    if (status.kind !== "app-waiting") st.appCode = "";
+    // A page the website opened for an installed app keeps that framing through the provider and email steps.
+    if (status.kind === "signed-out") st.forApp = status.forApp === true;
+    else if (status.kind !== "signing-in") st.forApp = false;
     // The recovery code shows only while the question that asked for it is up (never kept past it).
     if (status.kind !== "recovery-link") st.recoveryCode = null;
     // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
@@ -68,7 +74,8 @@ export class AccountFlow {
       state: { ...st, busy: this.#busy() },
       size,
       backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44),
-      providers: !isNativeShell(),
+      // No controller yet: an installed app must not flash Google and Discord before it loads.
+      inApp: accountController()?.inApp() ?? isNativeShell(),
     });
   }
 
@@ -81,6 +88,7 @@ export class AccountFlow {
   }
 
   back(): void {
+    accountController()?.endForApp();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
   }
 
@@ -90,7 +98,8 @@ export class AccountFlow {
     if (st.confirmSignOut || st.confirmDelete) {
       st.confirmSignOut = false;
       st.confirmDelete = false;
-    } else if (st.renaming) st.renaming = null;
+    } else if (accountStatus().kind === "app-waiting") accountController()?.cancelSignIn();
+    else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
     this.#deps.store.changed();
@@ -114,6 +123,15 @@ export class AccountFlow {
       case "code-input":
         st.code = detail.value;
         return changed();
+      case "app-code-input":
+        st.appCode = detail.value;
+        return changed();
+      case "app-return": {
+        // Straight from the press (a phone's browser only follows a link a tap made), so before any guard or await.
+        const status = accountStatus();
+        if (status.kind === "app-code") returnToApp(status.link);
+        return;
+      }
       case "rename-input":
         if (st.renaming) st.renaming = { ...st.renaming, name: detail.value };
         return changed();
@@ -126,12 +144,15 @@ export class AccountFlow {
       case "rename-cancel":
         st.renaming = null;
         return changed();
-      case "cancel":
+      case "cancel": {
         // Leaves the sign-in under way, or the address step before one began.
-        if (accountStatus().kind === "signing-in") controller?.cancelSignIn();
+        const kind = accountStatus().kind;
+        if (kind === "signing-in" || kind === "app-waiting") controller?.cancelSignIn();
         st.emailOpen = false;
         st.code = "";
+        st.appCode = "";
         return changed();
+      }
       case "recovery-show":
         st.recoveryCode = controller?.recoveryCode() ?? null;
         return changed();
@@ -173,6 +194,13 @@ export class AccountFlow {
         if (address) void this.#run(() => controller.emailStart(address));
         return;
       }
+      case "app-browser":
+        return void this.#run(() => controller.signInInBrowser());
+      case "app-code-submit": {
+        const code = st.appCode.trim();
+        if (code) void this.#run(() => controller.redeemAppCode(code));
+        return;
+      }
       case "code-verify": {
         const code = st.code.trim();
         if (code) void this.#run(() => controller.emailVerify(code));
@@ -202,6 +230,7 @@ export class AccountFlow {
    */
   #openProfile(target: AccountProfileTarget): void {
     const { host, from, backData } = this.#deps;
+    const controller = accountController();
     // What the next screen's Back hands to this page, so this page's own Back still returns to where it was opened.
     const here = { ...(from ? { from } : {}), ...(backData ? { backData } : {}) };
     switch (target) {
@@ -212,10 +241,13 @@ export class AccountFlow {
         if (!host.isActive(SCENES.saveData)) host.launch(SCENES.saveData, {} satisfies SaveDataSceneData);
         return;
       case "stats":
+        controller?.endForApp();
         return host.leave(SCENES.playerStats, { from: SCENES.account, backData: here } satisfies PlayerStatsData);
       case "past-games":
+        controller?.endForApp();
         return host.leave(SCENES.pastGames, { from: SCENES.account, backData: here } satisfies PastGamesSceneData);
       case "trophies":
+        controller?.endForApp();
         return host.leave(SCENES.trophyRoom, {});
     }
   }

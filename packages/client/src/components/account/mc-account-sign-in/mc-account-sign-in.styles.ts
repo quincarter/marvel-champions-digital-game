@@ -19,6 +19,24 @@ export const McAccountSignInStyles = css`
     font-size: 14px;
     line-height: 1.4;
   }
+  .warn {
+    font-weight: 600;
+  }
+  /* The code to read out: large, grouped, and selectable so it can be copied. */
+  .app-code {
+    font-family: var(--mc-font-display);
+    font-size: 36px;
+    letter-spacing: 0.12em;
+    line-height: 1.2;
+    user-select: all;
+    -webkit-user-select: all;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 400px) {
+    .app-code {
+      font-size: 28px;
+    }
+  }
   .label {
     font-weight: 600;
   }
