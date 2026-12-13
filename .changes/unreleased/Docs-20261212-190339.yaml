@@ -1,0 +1,3 @@
+kind: Docs
+body: 'CLAUDE.md: once a PR merges, its worktree is removed and its dev and e2e servers are stopped'
+time: 2026-12-12T19:03:39.1085436-05:00
