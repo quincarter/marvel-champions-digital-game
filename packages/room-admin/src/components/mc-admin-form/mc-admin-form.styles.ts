@@ -13,11 +13,23 @@ export const McAdminFormStyles = css`
     font-weight: 700;
     line-height: 1.45;
   }
-  .error:empty {
+  .error:empty,
+  .done:empty {
     display: none;
+  }
+  .done {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   mc-button {
     --mc-button-size: 13px;
+    flex: 1 1 140px;
     height: 44px;
   }
 `;

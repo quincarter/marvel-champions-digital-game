@@ -2,10 +2,10 @@ import { BlockStyles } from "@mc/ui/panel";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { tableTemplate } from "../../components/table-template.js";
 import type { RoomView } from "../../protocol/admin-protocol.js";
+import { ColumnsStyles } from "../../shared/columns.styles.js";
 import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { PATHS } from "../../shared/route.js";
 import { text } from "../../store/admin.store.js";
-import { McAdminRoomViewStyles } from "./mc-admin-room-view.styles.js";
 
 /**
  * # Room
@@ -14,7 +14,7 @@ import { McAdminRoomViewStyles } from "./mc-admin-room-view.styles.js";
  * @element mc-admin-room-view
  */
 export class McAdminRoomView extends LitElement {
-  static override styles = [BlockStyles, PageLinkStyles, McAdminRoomViewStyles];
+  static override styles = [BlockStyles, PageLinkStyles, ColumnsStyles];
   static override properties: PropertyDeclarations = { view: { attribute: false } };
   declare view: RoomView;
 

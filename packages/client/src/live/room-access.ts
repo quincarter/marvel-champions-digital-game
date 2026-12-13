@@ -5,7 +5,7 @@
  * official server has no password: for it nothing is looked up and nothing waits.
  */
 import { accessSubprotocols, isRoomAccessToken, ROOM_ACCESS_PATH } from "@mc/sync-worker/room-access-protocol";
-import { syncServiceUrl } from "../save-data/transfer-config.js";
+import { DEV_SYNC_URL, syncServiceUrl } from "../save-data/transfer-config.js";
 
 /** What this device may enter: the tokens self-hosted servers gave it. */
 export interface RoomAccess {
@@ -68,9 +68,15 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 /** Tells the page, its workers and the other tabs that a server was given its password. */
 const ENTERED_CHANNEL = "mc-room-access";
 
+/**
+ * Whether `server` is the official one, which has no password. The address a dev build takes for it is also where a
+ * self-hosted server runs by default, so whatever answers there may well have one.
+ */
+const neverLocked = (server: string): boolean => server === syncServiceUrl() && server !== DEV_SYNC_URL;
+
 export const deviceRoomAccess: RoomAccess = {
   token: (server) => {
-    if (server === syncServiceUrl() || typeof indexedDB === "undefined") return null;
+    if (neverLocked(server) || typeof indexedDB === "undefined") return null;
     return run<unknown>("readonly", (store) => store.get(server)).then(
       (token) => (isRoomAccessToken(token) ? token : null),
       () => null,

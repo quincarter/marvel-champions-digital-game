@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RoomAccess, serverPassword } from "./access.js";
+import { choosePassword, RoomAccess, serverPassword } from "./access.js";
 
 let dir: string;
 let file: string;
@@ -54,6 +54,18 @@ describe("the server's password", () => {
     expect(access.admits(token)).toBe(false);
     expect(access.admits(between)).toBe(false);
     expect(access.admits(tokenOf(back))).toBe(true);
+  });
+
+  it("can be chosen in the panel, under one the environment sets, and the same one again keeps everyone in", () => {
+    const made = serverPassword(file, undefined);
+    expect(choosePassword(file, ` ${made.password} `), "the one it has").toEqual(made);
+    const own = choosePassword(file, "friday night");
+    expect(own).toMatchObject({ password: "friday night", made: false });
+    expect(new RoomAccess(own).admits(tokenOf(made))).toBe(false);
+    expect(serverPassword(file, undefined), "after a restart").toEqual(own);
+    expect(choosePassword(file, "friday night ")).toEqual(own);
+    expect(serverPassword(file, "saturday night").password).toBe("saturday night");
+    expect(serverPassword(file, undefined).password, "with SERVER_PASSWORD taken out again").toBe("friday night");
   });
 
   it("refuses a short one instead of starting without a password", () => {

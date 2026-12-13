@@ -1,6 +1,7 @@
 import { css } from "lit";
 
-export const McAdminRoomViewStyles = css`
+/** A page's main section with a narrower one beside it, or under it where there is no room. */
+export const ColumnsStyles = css`
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);

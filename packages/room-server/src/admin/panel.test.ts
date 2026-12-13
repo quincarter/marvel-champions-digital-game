@@ -2,12 +2,14 @@
  * The admin port with a panel: which files it serves, and the panel's own worker host run against a real port, so the
  * two packages can't drift apart on what a route answers.
  */
+import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
+import type { AdminSettingsChange } from "@mc/room-admin/api";
 import { AdminHost } from "@mc/room-admin/host";
 import type { AdminSnapshot } from "@mc/room-admin/protocol";
 import { WebSocket } from "ws";
 import { createRoomServer, type RoomServer } from "../server.js";
-import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
+import { ACCESS, newSettings } from "../test-access.js";
 import { ensureFirstAdmin } from "./first-admin.js";
 import type { PanelFiles } from "./panel.js";
 import { type AdminServer, createAdminServer } from "./server.js";
@@ -15,6 +17,7 @@ import { AdminStore } from "./store.js";
 
 const GAME = "https://marvel.champions-digital-game.com";
 const PASSWORD = "four random words here";
+const JOIN_PASSWORD = "friday night";
 const file = (type: string, content: string) => ({ type, base64: Buffer.from(content).toString("base64") });
 const PANEL: PanelFiles = {
   "/index.html": file("text/html; charset=utf-8", "<!doctype html><title>Panel</title>"),
@@ -26,17 +29,20 @@ let rooms: RoomServer;
 let admin: AdminServer;
 let base: string;
 let firstPassword: string;
+let removeSettings: () => void;
 
 beforeEach(async () => {
   store = new AdminStore(":memory:");
   firstPassword = (await ensureFirstAdmin(store, Date.now()))!;
+  const { settings, remove } = newSettings();
+  removeSettings = remove;
   rooms = createRoomServer({
     access: ACCESS,
     database: ":memory:",
     name: "Game night",
     log: () => {},
   });
-  admin = createAdminServer({ store, rooms, panel: PANEL, log: () => {} });
+  admin = createAdminServer({ store, rooms, settings, panel: PANEL, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
 
@@ -44,6 +50,7 @@ afterEach(async () => {
   await admin.close();
   store.close();
   await rooms.close();
+  removeSettings();
 });
 
 describe("the panel's files", () => {
@@ -80,13 +87,20 @@ describe("the panel's files", () => {
 /** Someone hosting a room, so there is something to show. */
 async function host(): Promise<{ readonly made: RoomCreated; readonly leave: () => Promise<void> }> {
   const port = await rooms.listen(0, "127.0.0.1");
+  const entered = await fetch(`http://127.0.0.1:${port}/access`, {
+    method: "POST",
+    body: JSON.stringify({ password: JOIN_PASSWORD }),
+  });
+  const { token } = (await entered.json()) as { token: string };
   const answer = await fetch(`http://127.0.0.1:${port}/room`, {
     method: "POST",
-    headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, Origin: GAME, "Content-Type": "application/json" },
     body: JSON.stringify({ lobby: true }),
   });
   const made = (await answer.json()) as RoomCreated;
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${made.roomId}/ws`, PROTOCOLS, { headers: { Origin: GAME } });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/room/${made.roomId}/ws`, accessSubprotocols(token), {
+    headers: { Origin: GAME },
+  });
   await new Promise((open) => ws.once("open", open));
   const hello = {
     token: made.hostToken,
@@ -106,8 +120,9 @@ async function host(): Promise<{ readonly made: RoomCreated; readonly leave: () 
 }
 
 describe("the panel's worker against a real admin port", () => {
-  it("signs in, replaces the one-time password, shows a room and signs out", async () => {
-    const { made, leave } = await host();
+  it("signs in, sets the server up, shows a room and signs out", async () => {
+    let made = {} as RoomCreated;
+    let leave = async (): Promise<void> => {};
     let cookie = "";
     let shown = {} as AdminSnapshot;
     const panel = new AdminHost({
@@ -129,13 +144,42 @@ describe("the panel's worker against a real admin port", () => {
       await panel.handle({ type: "choose-password", next: firstPassword, again: firstPassword });
       expect(shown.form.field).toBe("password");
       await panel.handle({ type: "choose-password", next: PASSWORD, again: PASSWORD });
-      expect(shown).toMatchObject({ gate: "open", view: { page: "overview", activity: { rows: [{}, {}] } } });
+      expect(shown).toMatchObject({ gate: "setup", setup: { step: "name", settings: { name: "Room server" } } });
+
+      const save = (change: AdminSettingsChange) => panel.handle({ type: "save-settings", change });
+      await save({ name: " " });
+      expect(shown).toMatchObject({ setup: { step: "name" }, form: { field: "name" } });
+      await save({ name: "Attic" });
+      expect(shown).toMatchObject({ serverName: "Attic", setup: { step: "network" } });
+      await save({ reach: "internet", address: "http://192.168.1.20" });
+      expect(shown).toMatchObject({ setup: { step: "network" }, form: { field: "address" } });
+      await save({ reach: "internet", address: "rooms.example.com" });
+      await panel.handle({ type: "setup-back" });
+      expect(shown.setup?.step).toBe("network");
+      await save({ reach: "internet", address: "https://rooms.example.com" });
+      await save({ password: JOIN_PASSWORD });
+      expect(shown.setup?.step).toBe("invite");
+      for (const part of ["Attic", "Address: https://rooms.example.com", `Password: ${JOIN_PASSWORD}`]) {
+        expect(shown.setup?.invitation.message).toContain(part);
+      }
+      await panel.handle({ type: "finish-setup" });
+      expect(shown).toMatchObject({ gate: "open", setup: null, view: { page: "overview" } });
+
+      await panel.handle({ type: "route", route: { page: "settings" } });
+      expect(shown.view).toMatchObject({ page: "settings", settings: { name: "Attic" } });
+      await save({ name: "Attic", password: "short" });
+      expect(shown.form).toMatchObject({ field: "password", done: "" });
+      await save({ name: "Cellar" });
+      expect(shown).toMatchObject({ serverName: "Cellar", form: { field: null, done: "Saved." } });
+
+      ({ made, leave } = await host());
+      // The server answers with the same rooms for a moment (`ROOMS_FRESH_MS`).
       await vi.waitFor(async () => {
         await panel.handle({ type: "route", route: { page: "room", id: made.roomId } });
         const { view } = shown;
         expect(view?.title).toBe(made.code);
         expect(view?.page === "room" && view.people?.rows[0]?.cells[0]).toEqual({ text: "Mara", detail: "Host" });
-      });
+      }, 3_000);
       await panel.handle({ type: "sign-out" });
       expect(shown).toMatchObject({ gate: "sign-in", view: null });
       expect((await fetch(`${base}/api/rooms`, { headers: { Cookie: cookie } })).status).toBe(401);

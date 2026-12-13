@@ -2,8 +2,9 @@
 #
 #   docker compose up -d
 #
-# The port is published on this machine only. For players, put it behind HTTPS (the guide shows Caddy, with no port
-# published here at all) and enter its address in the game: Settings > More > Room server.
+# The port is published on this machine only. For players on your home network, publish it as "8787:8787". For players on
+# the internet, put it behind HTTPS (the guide shows Caddy, with the players' port not published here at all). Then enter
+# its address in the game: Settings > More > Room server.
 # Pin the image to the game version your players run (the tag is the version, such as 1.7.0): a server only takes
 # rooms from games of the same protocol, and the game shows the server's version when you add it.
 services:
@@ -12,8 +13,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8787:8787"
+      # The admin panel. Keep it off the internet.
+      - "127.0.0.1:8788:8788"
     environment:
-      SERVER_NAME: "My room server"
+      # The admin panel, where you set the server up.
+      ADMIN_PORT: 8788
+      # The name and password below can be set in the panel instead. What is set here can't be changed there.
+      # SERVER_NAME: "My room server"
       # What players type to use this server, 8 to 128 characters. Left out, the server makes one and prints it in its log.
       # Write a $ in it as $$: Compose reads a single one as the start of a variable's name.
       # SERVER_PASSWORD: ""

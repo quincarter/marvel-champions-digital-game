@@ -6,6 +6,7 @@ import { WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/handler";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { accessSubprotocols, ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import type { HostedObject, ObjectNamespace } from "./object-host.js";
 import { createRoomServer, SendBudget, type RoomServer, type RoomServerOptions } from "./server.js";
 import { ACCESS, ENTERED, PROTOCOLS, TOKEN } from "./test-access.js";
 
@@ -586,6 +587,46 @@ describe("the server's password", () => {
       expect(res.status).toBe(403);
     }
     expect((await signIn(base, "a guess")).status).toBe(401);
+  });
+
+  it("takes a new name at once, and a new password by asking everyone who is in for it", async () => {
+    const { server, base, ws } = await start();
+    const room = await createRoom(base);
+    const inRoom = await connect(`${ws}/room/${room.roomId}/ws`);
+    const inList = await connect(`${ws}/rooms/live/ws`);
+    server.configure({ name: "Attic", access: ACCESS });
+    expect(server.health()).toMatchObject({ name: "Attic", sockets: 2 });
+
+    const codes = [inRoom, inList].map((client) => new Promise((done) => client.ws.once("close", done)));
+    server.configure({ name: "Attic", access: { password: "saturday night", key: "another key" } });
+    expect(await Promise.all(codes)).toEqual([ROOM_ACCESS_CLOSE_CODE, ROOM_ACCESS_CLOSE_CODE]);
+    expect((await call(`${base}/rooms/live`)).status, "the old token").toBe(401);
+    const { token } = (await (await signIn(base, "saturday night")).json()) as { token: string };
+    const back = new WebSocket(`${ws}/room/${room.roomId}/ws`, accessSubprotocols(token), {
+      headers: { Origin: ORIGIN },
+    });
+    await new Promise((opened, failed) => back.once("open", opened).once("error", failed));
+    expect(server.health(), "the room waited for them").toMatchObject({ rooms: 1, sockets: 1 });
+  });
+
+  it("lets in nobody whose upgrade or message was still waiting when the password changed", async () => {
+    const { server, base, ws } = await start();
+    const room = await createRoom(base);
+    const inRoom = await connect(`${ws}/room/${room.roomId}/ws`);
+    const rooms = server.env.GAME_ROOM as unknown as ObjectNamespace<HostedObject>;
+    const { object } = rooms.instance(room.roomId);
+    const handled = vi.spyOn(object, "webSocketMessage");
+    // The room is busy, so a message and a second player's socket wait their turn.
+    let release = () => {};
+    void rooms.post(room.roomId, "test", () => new Promise<void>((done) => (release = done)));
+    inRoom.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps: ["chat"] });
+    const late = closedWith(`${ws}/room/${room.roomId}/ws`, [...PROTOCOLS]);
+    await vi.waitFor(() => expect(rooms.instance(room.roomId).pending).toBe(3));
+    server.configure({ name: "Attic", access: { password: "saturday night", key: "another key" } });
+    release();
+    expect(await late).toBe(ROOM_ACCESS_CLOSE_CODE);
+    expect(handled).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(server.health().sockets).toBe(0));
   });
 
   it("makes an address wait after ten wrong passwords, and does not count right ones", async () => {

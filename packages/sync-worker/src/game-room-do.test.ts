@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GameRoom } from "./durable-objects.js";
 import type { WebSocketLike } from "./env.js";
+import { accessSubprotocols } from "./room-access-protocol.js";
 import { MemoryStorage } from "./test-support.js";
 
 function socket(attachment: unknown): WebSocketLike & { closed: boolean } {
@@ -50,6 +51,39 @@ describe("GameRoom socket cap", () => {
     expect((await bare.fetch(upgrade())).status).toBe(404);
     const room = await roomWith([]);
     expect((await room.fetch(new Request("https://room/room/AAAAAAAAAAAA/ws"))).status).toBe(426);
+  });
+});
+
+describe("GameRoom socket answer", () => {
+  // Node has no WebSocketPair, and its Response refuses status 101.
+  beforeEach(() => {
+    vi.stubGlobal("WebSocketPair", function () {
+      return { 0: socket(null), 1: socket(null) };
+    });
+    vi.stubGlobal(
+      "Response",
+      class {
+        readonly status: number;
+        readonly headers: Headers;
+        constructor(_body: null, init: { status: number; headers?: Record<string, string> }) {
+          this.status = init.status;
+          this.headers = new Headers(init.headers);
+        }
+      },
+    );
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("names the room subprotocol to a page that offers it, and none to one that offers nothing", async () => {
+    const room = await roomWith([]);
+    const offering = upgrade();
+    offering.headers.set("Sec-WebSocket-Protocol", accessSubprotocols("a-token-from-another-server").join(", "));
+    const named = async (request: Request) => {
+      const { status, headers } = await room.fetch(request);
+      return [status, headers.get("Sec-WebSocket-Protocol")];
+    };
+    expect(await named(offering)).toEqual([101, "mc-room"]);
+    expect(await named(upgrade())).toEqual([101, null]);
   });
 });
 

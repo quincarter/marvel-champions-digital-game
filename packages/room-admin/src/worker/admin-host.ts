@@ -7,7 +7,14 @@
  * is then brought up to date. Only the parts of the snapshot that changed are posted, so a poll that brings nothing new
  * redraws nothing.
  */
-import type { AdminLogEntry, AdminOverview, AdminRoom, AdminUser } from "../api/admin-api.types.js";
+import type {
+  AdminLogEntry,
+  AdminMe,
+  AdminOverview,
+  AdminRoom,
+  AdminSettings,
+  AdminSettingsChange,
+} from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
 import {
   type AdminCommand,
@@ -17,12 +24,15 @@ import {
   type FormState,
   type PageView,
   type PeopleFilter,
+  SETUP_STEPS,
+  type SetupStep,
 } from "../protocol/admin-protocol.js";
 import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
+import { settingsView, setupView } from "./views/settings-views.js";
 
 export const POLL_MS = 5_000;
 /** The longest wait between tries while the server isn't answering. */
@@ -49,10 +59,13 @@ export class AdminHost {
   #visible = true;
   #query = "";
   #filter: PeopleFilter = "all";
-  #user: AdminUser | null = null;
+  #user: AdminMe | null = null;
   #overview: AdminOverview | null = null;
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
+  /** Never kept for the next visit: the players' password is in them. */
+  #settings: AdminSettings | null = null;
+  #step: SetupStep = SETUP_STEPS[0];
   /** `#rooms` is what was kept from the last visit: a room missing from it may be newer, not closed. */
   #recalled = false;
   #failures = 0;
@@ -85,6 +98,7 @@ export class AdminHost {
         return this.#refresh();
       case "route":
         this.#route = command.route;
+        this.#clearForm();
         this.#draw();
         return this.#refresh();
       case "visible":
@@ -101,6 +115,15 @@ export class AdminHost {
         return this.#signIn(command.name, command.password);
       case "choose-password":
         return this.#choosePassword(command.next, command.again);
+      case "save-settings":
+        return this.#saveSettings(command.change);
+      case "setup-back":
+        this.#clearForm();
+        this.#goToStep(-1);
+        this.#draw();
+        return;
+      case "finish-setup":
+        return this.#finishSetup();
       case "sign-out":
         return this.#signOut();
     }
@@ -155,7 +178,8 @@ export class AdminHost {
       if (signal.aborted) return;
       this.#used = false;
       this.#admit(user);
-      if (!user.mustChange) {
+      if (this.#shown.gate === "setup") await this.#loadSettings(signal);
+      else if (!user.mustChange) {
         void this.#recall(user);
         await this.#load(user, signal);
       }
@@ -174,14 +198,18 @@ export class AdminHost {
 
   #schedule(): void {
     clearTimeout(this.#timer);
-    if (!this.#visible || this.#shown.gate === "sign-in" || this.#shown.gate === "choose-password") return;
+    const { gate } = this.#shown;
+    if (!this.#visible || gate === "sign-in" || gate === "choose-password") return;
+    // Nothing in the setup changes by itself, once it is there.
+    if (gate === "setup" && this.#settings) return;
     this.#timer = setTimeout(() => void this.#refresh(), Math.min(POLL_MS * 2 ** this.#failures, SLOWEST_POLL_MS));
   }
 
   /** Asks only for what the page shows. */
-  async #load({ name, role }: AdminUser, signal: AbortSignal): Promise<void> {
+  async #load({ name, role }: AdminMe, signal: AbortSignal): Promise<void> {
     const { page } = this.#route;
     if (page === "more" || page === "missing") return;
+    if (page === "settings") return role === "owner" ? this.#loadSettings(signal) : undefined;
     const [rooms, overview, log] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
@@ -193,12 +221,23 @@ export class AdminHost {
     if (overview) {
       this.#overview = overview;
       this.#log = log;
+      this.#show({ serverName: overview.name });
     }
     void this.#keeper?.write({ user: { name, role }, rooms, overview: this.#overview, log: this.#log });
   }
 
+  async #loadSettings(signal: AbortSignal): Promise<void> {
+    const settings = await this.#api.settings(signal);
+    if (!signal.aborted) this.#take(settings);
+  }
+
+  #take(settings: AdminSettings): void {
+    this.#settings = settings;
+    this.#show({ serverName: settings.name });
+  }
+
   /** Draws what was kept from the last visit, unless the server was quicker or someone else has signed in since. */
-  async #recall({ name, role }: AdminUser): Promise<void> {
+  async #recall({ name, role }: AdminMe): Promise<void> {
     const kept = await this.#kept;
     this.#kept = undefined;
     if (!kept || this.#rooms || this.#user?.name !== name || this.#user.role !== role) return;
@@ -222,16 +261,22 @@ export class AdminHost {
 
   // --- the door ---------------------------------------------------------------------------------------------------
 
-  #admit(user: AdminUser): void {
+  #admit(user: AdminMe): void {
     if (this.#user && this.#user.name !== user.name) this.#forget();
     this.#user = user;
     this.#show({
-      ...this.#gate(user.mustChange ? "choose-password" : "open"),
-      user: { name: user.name, role: this.#format.text.role[user.role] },
+      ...this.#gate(user.mustChange ? "choose-password" : user.toSetUp ? "setup" : "open"),
+      user: {
+        name: user.name,
+        role: this.#format.text.role[user.role],
+        owner: user.role === "owner",
+        toSetUp: user.toSetUp,
+      },
     });
-    // The log is an owner's alone, so it leaves the page now and not with the next answer, which may never come.
-    if (user.role !== "owner" && this.#log) {
+    // These are an owner's alone, so they leave the page now and not with the next answer, which may never come.
+    if (user.role !== "owner" && (this.#log || this.#settings)) {
       this.#log = null;
+      this.#settings = null;
       this.#draw();
     }
   }
@@ -245,7 +290,16 @@ export class AdminHost {
 
   /** A new gate starts with nothing refused. `busy` stays: a form still being sent lets itself go. */
   #gate(gate: AdminSnapshot["gate"]): Partial<AdminSnapshot> {
-    return gate === this.#shown.gate ? {} : { gate, form: { ...this.#shown.form, field: null, error: "" } };
+    if (gate === this.#shown.gate) return {};
+    return { gate, form: this.#cleared(), ...(gate === "setup" ? {} : { setup: null }) };
+  }
+
+  #cleared(): FormState {
+    return { ...this.#shown.form, field: null, error: "", done: "" };
+  }
+
+  #clearForm(): void {
+    this.#show({ form: this.#cleared() });
   }
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */
@@ -256,31 +310,41 @@ export class AdminHost {
     this.#overview = null;
     this.#rooms = null;
     this.#log = null;
+    this.#settings = null;
+    this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
-    this.#show({ user: null, view: null });
+    this.#show({ user: null, setup: null, view: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
-    this.#show({ form: { busy: false, field, error, attempt: this.#shown.form.attempt + 1 } });
+    this.#answerForm({ field, error });
   }
 
-  /** Sends a form once; a second press while the first is on its way does nothing. */
-  async #send(work: () => Promise<AdminUser>): Promise<void> {
+  #answerForm(answer: Partial<FormState>): void {
+    this.#show({
+      form: { busy: false, field: null, error: "", done: "", ...answer, attempt: this.#shown.form.attempt + 1 },
+    });
+  }
+
+  /** Sends a form once; a second press while the first is on its way does nothing. `done` is said when it was taken. */
+  async #send(work: () => Promise<void>, done = ""): Promise<void> {
     if (this.#shown.form.busy) return;
-    this.#show({ form: { ...this.#shown.form, busy: true, field: null, error: "" } });
+    this.#show({ form: { ...this.#cleared(), busy: true } });
     // A refresh that was asked before this must not speak for the session that comes after it.
     this.#rest();
     try {
-      this.#admit(await work());
-      this.#show({ form: { ...this.#shown.form, busy: false } });
+      await work();
+      this.#answerForm({ done });
     } catch (error) {
       this.#formFailed(error);
-      return;
+      // Nobody is signed in, so there is nothing to ask until the next try.
+      if (this.#shown.gate === "sign-in") return;
     }
     await this.#refresh();
   }
 
+  /** Says what was wrong. What the server knows better by now comes with the refresh after it. */
   #formFailed(error: unknown): void {
     const { error: t } = this.#format.text;
     if (error instanceof NoAnswer) return this.#refuse(null, t.offline);
@@ -296,16 +360,36 @@ export class AdminHost {
         return this.#refuse("password", t.tooShort);
       case "too-long":
         return this.#refuse("password", t.tooLong);
+      case "name-empty":
+        return this.#refuse("name", t.empty);
+      case "name-long":
+        return this.#refuse("name", t.nameLong);
+      case "no-reach":
+        return this.#refuse(null, t.reach);
+      case "bad-address":
+        return this.#refuse("address", t.address);
+      case "own-address":
+        return this.#refuse("address", t.ownAddress);
+      case "no-port":
+        return this.#refuse("address", t.noPort);
+      case "password-short":
+        return this.#refuse("password", t.joinShort);
+      case "password-long":
+        return this.#refuse("password", t.tooLong);
+      case "owners-only":
+        return this.#refuse(null, "");
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
         this.#refuse(null, "");
         return this.#turnAway();
+      case "locked":
+        // The server was started again with that setting in its environment: the next answer shows it locked.
+        return this.#refuse(null, t.server);
       case "bad-request":
         if (this.#shown.gate === "sign-in") return this.#refuse("password", t.wrong);
         // The first password was already chosen, in another tab: asking who they are again opens the panel.
-        this.#refuse(null, t.server);
-        return void this.#refresh();
+        return this.#refuse(null, t.server);
       default:
         return this.#refuse(null, t.server);
     }
@@ -315,7 +399,7 @@ export class AdminHost {
     const { error } = this.#format.text;
     if (name.trim() === "") return this.#refuse("name", error.empty);
     if (password === "") return this.#refuse("password", error.empty);
-    return this.#send(() => this.#api.signIn(name, password));
+    return this.#send(async () => this.#admit(await this.#api.signIn(name, password)));
   }
 
   async #choosePassword(next: string, again: string): Promise<void> {
@@ -324,7 +408,36 @@ export class AdminHost {
     if (length < PASSWORD_LENGTH.min) return this.#refuse("password", error.tooShort);
     if (length > PASSWORD_LENGTH.max) return this.#refuse("password", error.tooLong);
     if (next !== again) return this.#refuse("again", error.differ);
-    return this.#send(() => this.#api.choosePassword(next));
+    return this.#send(async () => this.#admit(await this.#api.choosePassword(next)));
+  }
+
+  // --- the settings -----------------------------------------------------------------------------------------------
+
+  /** Sends only what is new, so nothing another owner changed meanwhile is put back. */
+  async #saveSettings(change: AdminSettingsChange): Promise<void> {
+    const { gate } = this.#shown;
+    const known = this.#settings;
+    if (!known || this.#shown.form.busy) return;
+    const news = Object.fromEntries(
+      Object.entries(change).filter(([key, value]) => value !== known[key as keyof AdminSettings]),
+    );
+    const saved = gate === "setup" ? "" : this.#format.text.settings.saved;
+    return this.#send(async () => {
+      if (Object.keys(news).length > 0) this.#take(await this.#api.changeSettings(news));
+      if (gate === "setup") this.#goToStep(1);
+      this.#draw();
+    }, saved);
+  }
+
+  async #finishSetup(): Promise<void> {
+    return this.#send(async () => {
+      await this.#api.changeSettings({ setUp: true });
+      if (this.#user) this.#admit({ ...this.#user, toSetUp: false });
+    });
+  }
+
+  #goToStep(by: 1 | -1): void {
+    this.#step = SETUP_STEPS[SETUP_STEPS.indexOf(this.#step) + by] ?? this.#step;
   }
 
   async #signOut(): Promise<void> {
@@ -349,10 +462,13 @@ export class AdminHost {
   // --- the page ---------------------------------------------------------------------------------------------------
 
   #draw(): void {
-    if (this.#shown.gate === "open") this.#show({ view: this.#viewOf(this.#route) });
+    const { gate } = this.#shown;
+    if (gate === "open") this.#show({ view: this.#viewOf(this.#route) });
+    if (gate === "setup") this.#show({ setup: this.#settings && setupView(this.#step, this.#settings, this.#format) });
   }
 
   #viewOf(route: Route): PageView | null {
+    if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
     const rooms = this.#rooms;
     if (!rooms) return null;
     const now = this.#api.serverNow();

@@ -18,6 +18,7 @@ import type { McFormFieldProps } from "./mc-form-field.types.js";
  * @attr help - The line under the field.
  * @attr error - Why the text was refused; shown instead of `help`.
  * @attr disabled - Inert while its form is being sent.
+ * @attr locked - Shown, but set somewhere else: `help` says where.
  * @fires mc-input - `McInputDetail`, from the field.
  * @fires mc-submit - `McTextSubmitDetail`, from the field: Enter.
  */
@@ -32,6 +33,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
     help: { type: String },
     error: { type: String },
     disabled: { type: Boolean, reflect: true },
+    locked: { type: Boolean, reflect: true },
   };
 
   declare label: string;
@@ -41,6 +43,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
   declare help: string;
   declare error: string;
   declare disabled: boolean;
+  declare locked: boolean;
 
   constructor() {
     super();
@@ -51,6 +54,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
     this.help = "";
     this.error = "";
     this.disabled = false;
+    this.locked = false;
   }
 
   /** Puts the caret in the field. */
@@ -69,7 +73,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
         .autocomplete=${this.autocomplete}
         .description=${note}
         .invalid=${this.error !== ""}
-        .disabled=${this.disabled}
+        .disabled=${this.disabled || this.locked}
         .submits=${true}
       ></mc-text-field>
       ${note ? html`<span class=${this.error ? "note error" : "note"} aria-hidden="true">${note}</span>` : nothing}`;

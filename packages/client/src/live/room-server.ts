@@ -7,32 +7,10 @@
  * Plain functions with the clock, `fetch` and the page's origin injected, so tests and the settings screen share them.
  */
 import { ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 
 /** How long the server check waits for `/health` before calling the server unreachable. */
 export const ROOM_SERVER_CHECK_MS = 8_000;
-/** The longest address the setting keeps. */
-export const MAX_ROOM_SERVER_LENGTH = 200;
-
-/**
- * A typed address made into the base URL the room calls are built on, or null when it is not one: `https://` is
- * added when no scheme is typed, only http and https are taken, and a query, fragment or user name is refused. A path
- * is kept (a server behind a proxy on a sub-path) without its trailing slash.
- */
-export function normalizeRoomServer(input: string): string | null {
-  const typed = input.trim();
-  if (typed === "" || typed.length > MAX_ROOM_SERVER_LENGTH || /\s/.test(typed)) return null;
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
-  let url: URL;
-  try {
-    url = new URL(withScheme);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  if (url.username || url.password || url.search || url.hash || url.hostname === "") return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-}
-
 /** The base URL rooms use: the saved custom server, else the official one (null when there is none in this build). */
 export function roomServiceUrlOf(saved: string, official: string | null): string | null {
   return (saved && normalizeRoomServer(saved)) || official;
@@ -118,7 +96,7 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   }
   if (health.protocol !== ROOM_PROTOCOL_VERSION) return { ok: false, reason: "protocol" };
   const text = (value: unknown, fallback: string) =>
-    typeof value === "string" && value.trim() ? [...value.trim()].slice(0, 40).join("") : fallback;
+    typeof value === "string" && value.trim() ? [...value.trim()].slice(0, MAX_SERVER_NAME_LENGTH).join("") : fallback;
   const info = { name: text(health.name, url), version: text(health.version, "?") };
   if (health.password !== true) return { ok: true, url, info };
   return { ok: true, url, info: { ...info, password: (await deps.entered?.(url)) ? "entered" : "needed" } };

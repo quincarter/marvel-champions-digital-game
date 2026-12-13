@@ -1,12 +1,27 @@
 import type { FormState } from "../../protocol/admin-protocol.js";
+import type { AdminChoiceOption } from "../mc-admin-choice/mc-admin-choice.types.js";
 
-export interface AdminFormField {
+interface FieldBase {
   readonly key: NonNullable<FormState["field"]>;
   readonly label: string;
-  readonly type: "text" | "password";
-  readonly autocomplete: string;
+  /** What is in it before anybody types. */
+  readonly value?: string;
   readonly help?: string;
 }
+
+export interface AdminTextField extends FieldBase {
+  readonly type: "text" | "password";
+  readonly autocomplete: string;
+  /** Shown, but not changed here, and left out of what is sent. */
+  readonly locked?: boolean;
+}
+
+export interface AdminChoiceField extends FieldBase {
+  readonly type: "choice";
+  readonly options: readonly AdminChoiceOption[];
+}
+
+export type AdminFormField = AdminTextField | AdminChoiceField;
 
 /** What `mc-admin-submit` carries: what is in each field. */
 export interface AdminSubmitDetail {
