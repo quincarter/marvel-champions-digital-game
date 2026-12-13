@@ -224,6 +224,12 @@ working with Claude too.
   it fails or if the working tree differs from the commit. `pnpm e2e:verify` runs the same gate ahead of time. Do not
   push past it with `--no-verify` to get around a failure: fix the game or the spec. An agent's own specs passing is
   not the suite passing; run the whole suite before the last push of a piece of client work.
+- **Clean up after a merge (the user, 2026-12-12, standing rule):** once a PR merges, whoever worked on it removes its
+  worktree (the branch stays) and stops every dev server, e2e server and test browser it started on the machine. Check
+  first that the worktree has no uncommitted or unpushed work, and never stop a process or remove a worktree another
+  session is using. On Windows, delete the folder with Node (`fs.rmSync(dir, { recursive: true, force: true })`) before
+  running `git worktree remove <dir>`: git follows folder junctions and empties the folders they point to. A session
+  running inside its own worktree cannot delete it; say it is ready to remove, so it goes once the session is closed.
 - **Sound effects (the user, 2026-10-17):** short game sounds live in `packages/client/src/audio/sfx/`, never in
   `music/` (the jukebox lists everything there). That folder's README says how to add one, give a card its own sound
   (`CARD_SOUNDS`), and trim a long file (`scripts/trim-mp3.mjs`).
