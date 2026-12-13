@@ -1194,6 +1194,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerError.address": "Eso no es una dirección web. Prueba algo como salas.ejemplo.com.",
   "online.roomServerError.insecure":
     "Esta página no puede conectarse a un servidor http://. Usa una dirección https://.",
+  "online.roomServerError.local-network":
+    "Ese servidor está en tu propia red y la app no tiene permiso para usarla. Permite Dispositivos cercanos para Marvel Champions en los ajustes del teléfono y vuelve a comprobar.",
   "online.roomServerError.unreachable":
     "Esa dirección no responde. Revísala y comprueba que el servidor está en marcha.",
   "online.roomServerError.not-room-server": "Esa dirección respondió, pero no es un servidor de salas.",
@@ -1298,6 +1300,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.noName": "Elige un nombre primero.",
   "room.problem.noService": "Esta versión no tiene servicio en línea.",
   "room.problem.unavailable": "El servicio en línea no respondió. Revisa tu conexión e inténtalo de nuevo.",
+  "room.problem.localNetwork":
+    "El servidor de salas está en tu propia red y la app no tiene permiso para usarla. Permite Dispositivos cercanos para Marvel Champions en los ajustes del teléfono e inténtalo de nuevo.",
   "room.problem.rateLimited": "Demasiados intentos desde esta conexión. Espera un poco e inténtalo de nuevo.",
   "room.problem.disabled": "Las salas están desactivadas ahora mismo.",
   "room.problem.notFound": "Ninguna sala abierta tiene ese código. Revísalo o pide uno nuevo al anfitrión.",

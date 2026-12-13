@@ -1175,6 +1175,8 @@ export const en = {
   "online.roomServerLeaveFirst": "Leave the room first, then change the server.",
   "online.roomServerError.address": "That is not a web address. Try something like rooms.example.com.",
   "online.roomServerError.insecure": "This page cannot reach an http:// server. Use an https:// address.",
+  "online.roomServerError.local-network":
+    "That server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then check again.",
   "online.roomServerError.unreachable": "No answer from that address. Check it and that the server is running.",
   "online.roomServerError.not-room-server": "That address answered, but it is not a room server.",
   "online.roomServerError.protocol":
@@ -1277,6 +1279,8 @@ export const en = {
   "room.problem.noName": "Choose a name first.",
   "room.problem.noService": "This build has no online service.",
   "room.problem.unavailable": "The online service didn't answer. Check your connection and try again.",
+  "room.problem.localNetwork":
+    "The room server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then try again.",
   "room.problem.rateLimited": "Too many tries from this connection. Wait a bit and try again.",
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",

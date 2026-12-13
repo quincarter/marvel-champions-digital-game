@@ -127,6 +127,9 @@ The game checks it, shows the server's name and version, and asks for the server
 asked once: it keeps a key the server gave it, not the password. Everyone who wants to play together picks
 the same server. Rooms on your server are not listed on the official Live now list.
 
+On Android 17 or later, the app asks to use your local network when the address leads to a machine on the Wi-Fi the phone
+is on. Allow it, or the phone can't reach the server from home.
+
 On your own server, Live now has an **Official rooms too** button. Press it to list the official server's rooms with
 yours in one list, newest first; each room has a badge, **Official** or **Self-hosted**. Joining an official room uses the official server
 for that room only, and the rooms you host stay on yours.

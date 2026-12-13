@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   inRoom: false,
   watchUrl: null as string | null,
   post: vi.fn(),
+  allow: vi.fn(async (_url: string, _prompt?: boolean) => true),
 }));
+vi.mock("./local-network.js", () => ({ allowLocalNetwork: mocks.allow }));
 vi.mock("../session.js", () => ({ appSession: () => mocks.session }));
 vi.mock("../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://official.example" }));
 vi.mock("./live-watch.js", () => ({
@@ -14,13 +16,20 @@ vi.mock("./live-watch.js", () => ({
   postRoomServerChange: mocks.post,
 }));
 
-import { roomServerLocked, roomServiceUrl, setRoomServer } from "./room-server.js";
+import {
+  checkRoomServerAddress,
+  roomServerLeave,
+  roomServerLocked,
+  roomServiceUrl,
+  setRoomServer,
+} from "./room-server.js";
 
 beforeEach(() => {
   mocks.session.settings = { roomServer: "" };
   mocks.inRoom = false;
   mocks.watchUrl = null;
   mocks.post.mockClear();
+  mocks.allow.mockClear();
 });
 
 describe("the room server setting (#1395)", () => {
@@ -32,6 +41,37 @@ describe("the room server setting (#1395)", () => {
     expect(mocks.post).toHaveBeenCalledWith("https://rooms.example.com");
     expect(setRoomServer("")).toBe(true);
     expect(mocks.post).toHaveBeenLastCalledWith("https://official.example");
+  });
+
+  it("asks for the local network only for a server of the player's own, one question at a time", async () => {
+    expect(roomServerLeave()).toBeNull();
+    expect(roomServerLeave(null)).toBeNull();
+    expect(mocks.allow).not.toHaveBeenCalled();
+    setRoomServer("rooms.example.com");
+    // Play online opening and a room being rejoined at once.
+    expect(await Promise.all([roomServerLeave(), roomServerLeave()])).toEqual([true, true]);
+    expect(mocks.allow).toHaveBeenCalledExactlyOnceWith("https://rooms.example.com", true);
+  });
+
+  it("asks again after a yes that may have been given away from home, and does not repeat a refused question", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    const server = "https://home.example.com";
+    expect(await roomServerLeave(server)).toBe(true);
+    mocks.allow.mockResolvedValueOnce(false);
+    expect(await roomServerLeave(server)).toBe(false);
+    expect(mocks.allow).toHaveBeenLastCalledWith(server, true);
+    // Refused: how things stand is read without the question, so allowing it in the phone's settings counts at once.
+    mocks.allow.mockResolvedValueOnce(false);
+    expect(await roomServerLeave(server)).toBe(false);
+    expect(mocks.allow).toHaveBeenLastCalledWith(server, false);
+    // Checking the address asks again.
+    mocks.allow.mockResolvedValueOnce(false);
+    expect(await checkRoomServerAddress(server)).toEqual({ ok: false, reason: "local-network" });
+    expect(mocks.allow).toHaveBeenLastCalledWith(server, true);
+    expect(await roomServerLeave(server)).toBe(true);
+    expect(await roomServerLeave(server)).toBe(true);
+    expect(mocks.allow).toHaveBeenLastCalledWith(server, true);
+    vi.unstubAllGlobals();
   });
 
   it("posts nothing when the address did not change", () => {

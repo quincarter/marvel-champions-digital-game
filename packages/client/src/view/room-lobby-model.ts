@@ -40,6 +40,7 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   "no-name": "room.problem.noName",
   "no-service": "room.problem.noService",
   unavailable: "room.problem.unavailable",
+  "local-network": "room.problem.localNetwork",
   "rate-limited": "room.problem.rateLimited",
   disabled: "room.problem.disabled",
   "not-found": "room.problem.notFound",

@@ -12,7 +12,7 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { roomServiceUrl } from "../platform/room-server.js";
+import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "../platform/room-server.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
@@ -20,6 +20,10 @@ export interface WatchOpenDeps {
   readonly syncUrl: string | null;
   /** `table`: the table the link names (#1021); the first table when absent. */
   readonly open: (roomId: string, syncUrl: string, table?: string) => Promise<ReplayHost>;
+  /** Asks for the player's own network where the server may be on it; false: refused. Null or absent: nothing to ask. */
+  readonly leave?: (syncUrl: string) => Promise<boolean> | null;
+  /** Whether the server answers at all: asked after a refusal, before the missing leave is blamed. */
+  readonly answers?: (syncUrl: string) => Promise<boolean>;
   readonly packsPending: () => boolean;
   readonly packsLoaded: () => Promise<void>;
 }
@@ -44,13 +48,16 @@ const defaultDeps: WatchOpenDeps = {
       throw cause;
     }
   },
+  leave: roomServerLeave,
+  answers: roomServerAnswers,
   packsPending: startupPacksPending,
   packsLoaded: startupPacksLoaded,
 };
 
 /** What to tell the player when a live game could not be opened. */
 export function watchFailureKey(cause: unknown): MessageKey {
-  if (cause instanceof ReplayOpenError && cause.code === "missing") return "watch.link.gone";
+  if (cause instanceof ReplayOpenError && (cause.code === "missing" || cause.code === "unreachable"))
+    return "watch.link.gone";
   if (cause instanceof ReplayOpenError && cause.code === "full") return "watch.link.full";
   if (cause instanceof ReplayOpenError && cause.code === "password") return "watch.link.password";
   return replayErrorKey(cause);
@@ -74,10 +81,15 @@ export async function loadLiveWatch(
     onLoadingMods();
     await deps.packsLoaded();
   }
+  const refused = (await deps.leave?.(syncUrl)) === false;
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
     return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
   } catch (cause) {
+    // A room the server does not know reads as `unreachable` too (`RoomSocket`'s `onGone`), and a server may be reached
+    // without the player's leave, through a VPN: only one that does not answer at all needs it.
+    const silent = refused && cause instanceof ReplayOpenError && cause.code === "unreachable";
+    if (silent && !(await deps.answers?.(syncUrl))) return { ok: false, message: "room.problem.localNetwork" };
     return { ok: false, message: watchFailureKey(cause) };
   }
 }

@@ -52,17 +52,17 @@ const sharedEn = {
   "file.linux-appimage": "Linux AppImage",
   "file.linux-deb": "Linux, Debian and Ubuntu (.deb)",
   "file.linux-rpm": "Linux, Fedora and Bazzite (.rpm)",
-  "file.android-apk": "Android (.apk)",
+  "file.android-apk": "Android 8 or later (.apk)",
   "file.ios-ipa": "iPhone and iPad (.ipa)",
   "ios.how": "Install it with SideStore: see the steps",
   "ios.title": "Install on iPhone or iPad",
   "ios.intro":
-    "The game isn't on the App Store. You install the app yourself with a free tool and your own Apple ID, no jailbreak: about 15 minutes the first time. The download is about 1.3 GB, so use Wi-Fi.",
+    "The game isn't on the App Store. You install the app yourself with a free tool and your own Apple ID, no jailbreak: about 15 minutes the first time. The download is about 1.3 GB, so use Wi-Fi. It needs iOS 16 or later; on an older device, play in the browser.",
   "ios.download": "Download the app (.ipa)",
   "ios.guide": "Full guide, with AltStore and Sideloadly",
   "ios.step1":
     "Set up <b>SideStore</b> once, with a computer: follow <a href='{sidestore}' rel='noopener'>SideStore's install guide</a>. It puts SideStore on your iPhone with your Apple ID.",
-  "ios.step2": "On iOS 16 or later, turn on <b>Settings → Privacy &amp; Security → Developer Mode</b> and restart.",
+  "ios.step2": "Turn on <b>Settings → Privacy &amp; Security → Developer Mode</b> and restart.",
   "ios.step3":
     "Trust your Apple ID's apps: <b>Settings → General → VPN &amp; Device Management</b>, tap your email, then <b>Trust</b>.",
   "ios.step4": "On the iPhone, tap the download button above. Safari saves the <code>.ipa</code> to Files → Downloads.",
@@ -130,18 +130,17 @@ const sharedEs: Catalog<SharedKey> = {
   "file.linux-appimage": "Linux AppImage",
   "file.linux-deb": "Linux, Debian y Ubuntu (.deb)",
   "file.linux-rpm": "Linux, Fedora y Bazzite (.rpm)",
-  "file.android-apk": "Android (.apk)",
+  "file.android-apk": "Android 8 o posterior (.apk)",
   "file.ios-ipa": "iPhone y iPad (.ipa)",
   "ios.how": "Instálalo con SideStore: mira los pasos",
   "ios.title": "Instalar en iPhone o iPad",
   "ios.intro":
-    "El juego no está en la App Store. Instalas la app tú mismo con una herramienta gratuita y tu propio Apple ID, sin jailbreak: unos 15 minutos la primera vez. La descarga ocupa unos 1,3 GB, así que usa wifi.",
+    "El juego no está en la App Store. Instalas la app tú mismo con una herramienta gratuita y tu propio Apple ID, sin jailbreak: unos 15 minutos la primera vez. La descarga ocupa unos 1,3 GB, así que usa wifi. Necesita iOS 16 o posterior; en un dispositivo más antiguo, juega en el navegador.",
   "ios.download": "Descargar la app (.ipa)",
   "ios.guide": "Guía completa, con AltStore y Sideloadly",
   "ios.step1":
     'Prepara <b>SideStore</b> una vez, con un ordenador: sigue <a href="{sidestore}" rel="noopener">la guía de instalación de SideStore</a>. Pone SideStore en tu iPhone con tu Apple ID.',
-  "ios.step2":
-    "En iOS 16 o posterior, activa <b>Ajustes → Privacidad y seguridad → Modo de desarrollador</b> y reinicia.",
+  "ios.step2": "Activa <b>Ajustes → Privacidad y seguridad → Modo de desarrollador</b> y reinicia.",
   "ios.step3":
     "Confía en las apps de tu Apple ID: <b>Ajustes → General → VPN y gestión de dispositivos</b>, toca tu correo y luego <b>Confiar</b>.",
   "ios.step4":
