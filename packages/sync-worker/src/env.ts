@@ -152,6 +152,8 @@ export interface Env {
   HOST_MIGRATION?: string;
   /** "true" lists every room in "Live now", whatever its host chose: a LAN game's server (#956). Off by default. */
   LIST_ALL_ROOMS?: string;
+  /** "true" tells players that this server's admins can read the chat: a self-hosted server (#1454). Off by default. */
+  ADMIN_READS_CHAT?: string;
   ALLOWED_ORIGINS?: string;
   /** A secret, not a var. When set, uploads must carry a valid Turnstile token. */
   TURNSTILE_SECRET?: string;

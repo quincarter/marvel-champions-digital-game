@@ -12,6 +12,13 @@ export const ROOM_SUBPROTOCOL = "mc-room";
 const ACCESS_SUBPROTOCOL = "mc-access.";
 /** A socket without a good token is opened and closed at once with this code: a browser shows a page no refused upgrade's reason. */
 export const ROOM_ACCESS_CLOSE_CODE = 4401;
+/**
+ * A socket from an address an admin blocked (#1454) is opened and closed the same way. The close reason says what is
+ * blocked: the whole server, or only the room it asked for. A call by HTTP is answered 403 with the reason below.
+ */
+export const ROOM_BLOCKED_CLOSE_CODE = 4403;
+export const ROOM_BLOCKED_REASON = "blocked";
+export type RoomBlockScope = "server" | "room";
 
 export const MIN_SERVER_PASSWORD_LENGTH = 8;
 export const MAX_SERVER_PASSWORD_LENGTH = 128;

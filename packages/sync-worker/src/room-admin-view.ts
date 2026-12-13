@@ -1,7 +1,7 @@
 /**
  * What a room tells the owner of a self-hosted room server about itself (GitHub issue #1454). `GameRoomLogic.adminView`
  * builds it and only `@mc/room-server` asks for it: the Worker has no route that reaches it. It is read-only, and holds
- * no chat, no deck, no hand and no token.
+ * no chat (`adminChat` is asked for by itself), no deck, no hand and no token.
  */
 
 import type { LobbyMode, LobbyPlayMode, ParticipantRole, RoomBuild, RoomDevice } from "./room-protocol.js";
@@ -11,6 +11,8 @@ export interface RoomAdminPerson {
   /** Absent only for someone in a watch room, or let in from a watch link, who gave none. */
   readonly name?: string;
   readonly role: ParticipantRole;
+  /** The room is theirs, so it closes without them; the host of one table of an Epic room is not. */
+  readonly organizer?: true;
   readonly table?: string;
   readonly device?: RoomDevice;
   readonly build?: RoomBuild;
@@ -23,6 +25,13 @@ export interface RoomAdminSeat {
   /** The holder's participant id; someone who dropped out is not among `people` but still holds their seat. */
   readonly holder?: string;
   readonly holderName?: string;
+}
+
+/** Someone an admin put out of the room. */
+export interface RoomPersonRemoved {
+  readonly name?: string;
+  /** They hosted it, so the room closed for everyone. */
+  readonly closed: boolean;
 }
 
 export interface RoomAdminView {

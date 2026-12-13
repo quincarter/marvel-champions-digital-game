@@ -125,6 +125,7 @@ import {
   cleanDevice,
   parseClientMessage,
   type ChatLine,
+  type RoomClosedReason,
   type ClientMessage,
   type LobbyPod,
   type LobbySeat,
@@ -145,7 +146,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "./room-protocol.js";
-import type { RoomAdminView } from "./room-admin-view.js";
+import type { RoomAdminView, RoomPersonRemoved } from "./room-admin-view.js";
 
 /** A connection as the logic sees it; the Durable Object adapts a real WebSocket to this. */
 export interface RoomSocket {
@@ -170,6 +171,8 @@ export interface GameRoomLimits {
   readonly hostMigration?: boolean;
   /** Every room is listed in "Live now", whatever its host's `listed` setting says: a LAN game's server (#956). */
   readonly listAll?: boolean;
+  /** The server's admins can read the chat (a self-hosted server, #1454): the room says so with the `admin-reads-chat` capability. */
+  readonly adminReadsChat?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -599,6 +602,9 @@ function cleanChecksums(value: unknown): Record<string, string> | null {
 }
 
 type Refusal = RefusalReason;
+/** Who holds each seat, to tell whether a change moved anybody. */
+const holdersOf = (lobby: LobbyRow): string => lobby.seats.map((seat) => seat.holder ?? "").join();
+
 /** The lobby as it was before a change: what a failed save puts back. */
 interface LobbySnapshot {
   readonly row: LobbyRow;
@@ -2702,16 +2708,104 @@ export class GameRoomLogic {
         ...(holder !== undefined ? { holder } : {}),
         ...(holderName !== undefined ? { holderName } : {}),
       })),
-      people: [...this.participants.values()].map(({ id, name, role, table, device, build, ping }) => ({
-        id,
-        role,
-        ...(name !== undefined ? { name } : {}),
-        ...(table !== undefined ? { table } : {}),
-        ...(device ? { device } : {}),
-        ...(build ? { build } : {}),
-        ...(ping !== undefined ? { ping } : {}),
-      })),
+      people: [...this.participants.values()].map((person) => {
+        const { id, name, role, table, device, build, ping } = person;
+        return {
+          id,
+          role,
+          ...(this.isOrganizer(person) ? { organizer: true as const } : {}),
+          ...(name !== undefined ? { name } : {}),
+          ...(table !== undefined ? { table } : {}),
+          ...(device ? { device } : {}),
+          ...(build ? { build } : {}),
+          ...(ping !== undefined ? { ping } : {}),
+        };
+      }),
     };
+  }
+
+  /** The kept chat, oldest first, for the server's admins; null when there is no such room. Changes nothing. */
+  async adminChat(): Promise<readonly ChatLine[] | null> {
+    if (!(await this.loadMeta())) return null;
+    await this.loadBacklog();
+    return [...this.backlog];
+  }
+
+  /**
+   * Takes a line out of the chat, for everyone: the rest goes out as a new backlog, which every client puts in place of
+   * what it shows. Null when the room no longer keeps that line.
+   */
+  async adminRemoveChatLine(line: Pick<ChatLine, "from" | "at" | "text">): Promise<ChatLine | null> {
+    if (!(await this.loadMeta())) return null;
+    await this.loadBacklog();
+    const at = this.backlog.findIndex(
+      (said) => said.from === line.from && said.at === line.at && said.text === line.text,
+    );
+    if (at < 0) return null;
+    const rest = this.backlog.filter((_, index) => index !== at);
+    await this.storage.put("chat", rest);
+    const [removed] = this.backlog.slice(at, at + 1);
+    this.backlog = rest;
+    this.broadcast({ v: 1, ch: "chat", kind: "backlog", lines: rest });
+    return removed!;
+  }
+
+  /**
+   * The server's admin puts someone out: whoever `id` is, in the room or only holding a seat they dropped out of. Their
+   * seats open for others and what let them back into one is worthless. A room can't go on without its host (its game runs
+   * on their device), so it closes with them.
+   */
+  async adminRemovePerson(id: string): Promise<RoomPersonRemoved | null> {
+    if (!(await this.loadMeta())) return null;
+    const lobby = await this.loadLobby();
+    const person = this.participants.get(id);
+    const name = person?.name ?? lobby?.seats.find((seat) => seat.holder === id)?.holderName;
+    if (person && this.isOrganizer(person)) {
+      await this.shutdown("admin");
+      return { ...(name ? { name } : {}), closed: true };
+    }
+    const socket = this.sockets.get(id);
+    const found = await this.lobbyLock(async () => {
+      const seats = lobby?.seats.filter((seat) => seat.holder === id) ?? [];
+      const hosted = lobby?.tables?.filter((table) => table.host === id) ?? [];
+      if (person === undefined && seats.length + hosted.length === 0) return false;
+      if (lobby && seats.length + hosted.length > 0) {
+        const before = this.lobbyBefore(lobby);
+        const holders = holdersOf(lobby);
+        for (const seat of seats) await this.freeSeat(seat);
+        for (const table of hosted) {
+          delete table.host;
+          delete table.hostTokenHash;
+        }
+        await this.noteTeams(lobby, holders);
+        if (!(await this.saveLobby(before))) throw new Error("the lobby could not be saved");
+      }
+      // Told before the others see the seat open, so their game still knows it was theirs.
+      if (socket) this.sendSocket(socket, { v: 1, ch: "room", kind: "closed", reason: "removed" });
+      this.sockets.delete(id);
+      if (lobby) this.broadcastLobby(lobby);
+      return true;
+    });
+    if (!found) return null;
+    if (socket) {
+      await this.close(socket);
+      try {
+        socket.close(1000, "removed");
+      } catch {
+        // Already gone.
+      }
+    } else {
+      this.broadcastRoster();
+      this.scheduleListing();
+    }
+    return { ...(name ? { name } : {}), closed: false };
+  }
+
+  /** The server's admin ends the room: as when its host does, every player keeps the game on their own device. */
+  async adminClose(): Promise<boolean> {
+    if (!(await this.loadMeta())) return false;
+    await this.shutdown("admin");
+    return true;
   }
 
   /**
@@ -3644,7 +3738,13 @@ export class GameRoomLogic {
       ch: "room",
       kind: "welcome",
       you: this.publicParticipant(you),
-      caps: lobbyRoom ? (this.limits.hostMigration ? [...LOBBY_ROOM_CAPS, "succession"] : LOBBY_ROOM_CAPS) : ROOM_CAPS,
+      caps: lobbyRoom
+        ? [
+            ...LOBBY_ROOM_CAPS,
+            ...(this.limits.hostMigration ? (["succession"] as const) : []),
+            ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
+          ]
+        : ROOM_CAPS,
       participants: this.rosterList(),
       tables: [...this.tables.values()].map((t) => this.info(t)),
     });
@@ -4378,6 +4478,56 @@ export class GameRoomLogic {
       // The rules fingerprint decides when both sides have one; an older client sends none, so only versions count.
       (!build.rules || !settings.rules || build.rules === settings.rules)
     );
+  }
+
+  /**
+   * Whether the game on this seat's own table (an Epic seat's table; otherwise the first) is running. It loads the table
+   * first: after a cold wake the header is not in memory until something loads it, and a policy decision (handover,
+   * discarding a deck) must not read an unloaded table.
+   */
+  private async seatPlaying(seat: StoredSeat): Promise<boolean> {
+    const table = this.tables.get(this.seatTable(seat));
+    if (!table) return false;
+    await this.ensureLoaded(table);
+    return table.hasHeader && !table.ended;
+  }
+
+  /** Opens a held seat for someone else; the caller saves the lobby. */
+  private async freeSeat(seat: StoredSeat): Promise<void> {
+    this.resultLedger.delete(seat.id);
+    delete seat.holder;
+    delete seat.holderName;
+    delete seat.tokenHash;
+    delete seat.ident;
+    delete seat.moveCode;
+    delete seat.takenOver;
+    delete seat.showsHand;
+    delete seat.wonPreviousGame;
+    delete seat.factReq;
+    delete seat.left;
+    // The holder's own deck goes with them (the next holder brings theirs); the host's preset stays, and one the
+    // holder had replaced comes back. During a live game the hero is fixed (the frozen seat-to-player mapping), so the
+    // deck summary stays: a vacant seat still names its hero, and whoever takes it plays that hero.
+    if (!seat.deckPreset && !(await this.seatPlaying(seat))) {
+      delete seat.deck;
+      if (seat.presetDeck) {
+        seat.deck = seat.presetDeck;
+        seat.deckPreset = true;
+      }
+      delete seat.presetDeck;
+    }
+  }
+
+  /** Keeps a Competitive lobby's teams right after a change to its seats; `holders` is who held them before it. */
+  private async noteTeams(lobby: LobbyRow, holders: string): Promise<void> {
+    if (!lobby.competitive) return;
+    if (await this.gameLive()) this.noteSides(lobby);
+    else if (holdersOf(lobby) !== holders) {
+      // Another player on a team is another team: both must say ready again (and the host reveal again).
+      lobby.competitive.ready = { registration: false, resistance: false };
+      lobby.competitive.revealed = false;
+      bumpRev(lobby.competitive);
+    }
   }
 
   private dropRequest(seatId: string, id: string): boolean {
@@ -5505,50 +5655,17 @@ export class GameRoomLogic {
     // Seat tokens wait here until the lobby row that holds their hashes is saved.
     const tokens: Array<() => void> = [];
     const seatOf = (id: string) => lobby.seats.find((seat) => seat.id === id);
-    const free = async (seat: StoredSeat) => {
-      this.resultLedger.delete(seat.id);
-      delete seat.holder;
-      delete seat.holderName;
-      delete seat.tokenHash;
-      delete seat.ident;
-      delete seat.moveCode;
-      delete seat.takenOver;
-      delete seat.showsHand;
-      delete seat.wonPreviousGame;
-      delete seat.factReq;
-      delete seat.left;
-      // The holder's own deck goes with them (the next holder brings theirs); the host's preset stays, and one the
-      // holder had replaced comes back. During a live game the hero is fixed (the frozen seat-to-player mapping), so the
-      // deck summary stays: a vacant seat still names its hero, and whoever takes it plays that hero.
-      if (!seat.deckPreset && !(await gameLive(seat))) {
-        delete seat.deck;
-        if (seat.presetDeck) {
-          seat.deck = seat.presetDeck;
-          seat.deckPreset = true;
-        }
-        delete seat.presetDeck;
-      }
-    };
     const handover = settings.handover !== false;
     // Whose seats' full decks this participant may read and refuse: the host's, all of them in a standard room; in an
     // Epic room the host of a table reads its own table's seats (the organizer too, only if it hosts a table).
     const inDeckScope = (): boolean => (this.epic() ? who.role === "host" && who.table !== undefined : isHost);
     const deckScope = (seat: StoredSeat): boolean => !this.epic() || this.seatTable(seat) === who.table;
-    // Whether a game is running on a table. It loads the table first: after a cold wake the header is not in memory
-    // until something loads it, and a policy decision (handover, discarding a deck) must not read an unloaded table.
-    const liveFor = async (tableId: string): Promise<boolean> => {
-      const t = this.tables.get(tableId);
-      if (!t) return false;
-      await this.ensureLoaded(t);
-      return t.hasHeader && !t.ended;
-    };
-    /** Whether the game on this seat's own table (an Epic seat's table; otherwise the first) is running. */
-    const gameLive = (seat: StoredSeat): Promise<boolean> => liveFor(this.seatTable(seat));
+    const gameLive = (seat: StoredSeat): Promise<boolean> => this.seatPlaying(seat);
     // Only a change of holder, or the host setting the lobby, is stored. A request or its withdrawal is memory only.
     let persist = false;
     // A stored change no Start has to judge again (a seat fact while its game runs) keeps the lobby's revision.
     let bump = true;
-    const holdersBefore = lobby.seats.map((s) => s.holder ?? "").join();
+    const holdersBefore = holdersOf(lobby);
     let clearChat = false;
     // A lobby-set's changes to the room beyond the row (roles, table-host tokens): run once the row is saved.
     let leftCompetitive = false;
@@ -5662,7 +5779,7 @@ export class GameRoomLogic {
             // Leaving a seat mid-game with handover off: it stays reserved for them (their token keeps working).
             seat.left = true;
             delete seat.takenOver;
-          } else await free(seat);
+          } else await this.freeSeat(seat);
           persist = true;
         } else if (!this.dropRequest(seat.id, who.id)) {
           return this.refuse(socket, "not-allowed");
@@ -5860,7 +5977,7 @@ export class GameRoomLogic {
           // A pending request: memory only. The requester is told, or it would keep asking after every reconnect.
           this.sendTo(message.participant, { v: 1, ch: "room", kind: "seat-denied", seat: seat.id });
         } else if (seat.holder === message.participant) {
-          await free(seat);
+          await this.freeSeat(seat);
           persist = true;
         } else {
           // The request is gone (the room woke from hibernation, or the requester withdrew): not an error, the host
@@ -5871,15 +5988,7 @@ export class GameRoomLogic {
         break;
       }
     }
-    if (persist && lobby.competitive) {
-      if (await this.gameLive()) this.noteSides(lobby);
-      else if (lobby.seats.map((s) => s.holder ?? "").join() !== holdersBefore) {
-        // Another player on a team is another team: both must say ready again (and the host reveal again).
-        lobby.competitive.ready = { registration: false, resistance: false };
-        lobby.competitive.revealed = false;
-        bumpRev(lobby.competitive);
-      }
-    }
+    if (persist) await this.noteTeams(lobby, holdersBefore);
     if (persist) {
       if (!(await this.saveLobby(before, bump))) {
         // Nothing was committed: no token goes out and the lobby in memory is as it was. The sender is told to retry.
@@ -6654,7 +6763,7 @@ export class GameRoomLogic {
   }
 
   /** Closes the room for good: tells everyone, closes the sockets, and forgets the room so its id is a 404 again. */
-  async shutdown(reason: "ended" | "idle" | "disabled" | "host"): Promise<void> {
+  async shutdown(reason: Exclude<RoomClosedReason, "removed">): Promise<void> {
     this.broadcast({ v: 1, ch: "room", kind: "closed", reason });
     for (const socket of this.sockets.values()) {
       try {
