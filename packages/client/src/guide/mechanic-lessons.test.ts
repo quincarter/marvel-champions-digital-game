@@ -331,6 +331,76 @@ describe("Phoenix: paying for one Firebird with the other (QB-11)", () => {
   });
 });
 
+describe("Phoenix: a Firebird played while she is ready can only place counters (#1461)", () => {
+  type Table = Awaited<ReturnType<typeof run>>;
+  const power = (t: Table) =>
+    Object.values(t.state().instances).find((i) => i.cardId.startsWith("34002"))!.counters.power;
+
+  /** The lesson in hero form, Down Time paid for with Psionic Bond: 3 counters, on its first attack step. */
+  async function afterDownTime(onComplete: () => void): Promise<Table> {
+    const t = await run("phoenix", onComplete);
+    t.controller.primary();
+    t.dispatch({ type: "changeForm", playerId: MECHANIC_TRYIT_PLAYER_ID });
+    t.dispatch({
+      type: "playCard",
+      playerId: MECHANIC_TRYIT_PLAYER_ID,
+      cardInstanceId: t.handId("34024"),
+      payment: [{ ability: { instanceId: t.me().identity.instanceId, abilityId: "34001a.psionic-bond" as never } }],
+      attachToInstanceId: null,
+    });
+    expect(t.controller.view().step?.id).toBe("attack");
+    return t;
+  }
+  function playFirebird(t: Table): void {
+    const card = t.handId("34013");
+    const energy = t.me().hand.find((id) => t.state().instances[id]!.cardId === "34025");
+    t.dispatch({
+      type: "playCard",
+      playerId: MECHANIC_TRYIT_PLAYER_ID,
+      cardInstanceId: card,
+      payment: [{ fromHand: energy ?? t.me().hand.find((id) => id !== card)! }],
+      attachToInstanceId: null,
+    });
+  }
+  function finishes(t: Table, onComplete: () => void): void {
+    expect(t.me().hand.map((id) => t.state().instances[id]!.cardId)).not.toContain("34013");
+    expect(t.controller.view().step?.id).toBe("firebird-spent");
+    t.controller.primary();
+    expect(t.controller.view().step?.id).toBe("unleashed");
+    t.controller.primary();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  }
+
+  test("played before the attack: the lesson still finishes", async () => {
+    const onComplete = vi.fn();
+    const t = await afterDownTime(onComplete);
+    playFirebird(t);
+    expect(power(t)).toBe(5);
+    phoenixAttacks(t);
+    expect(t.controller.view().step?.id).toBe("firebird-remove");
+    playFirebird(t);
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(4);
+    finishes(t, onComplete);
+  });
+
+  test("round 1 ended before the first one is played: the lesson still finishes", async () => {
+    const onComplete = vi.fn();
+    const t = await afterDownTime(onComplete);
+    phoenixAttacks(t);
+    t.dispatch({ type: "endTurn", playerId: MECHANIC_TRYIT_PLAYER_ID });
+    t.settle(/No defense/);
+    expect(t.controller.view().step?.id).toBe("firebird-remove");
+    playFirebird(t);
+    expect(power(t)).toBe(5);
+    phoenixAttacks(t);
+    playFirebird(t);
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(4);
+    finishes(t, onComplete);
+  });
+});
+
 describe("Shadowcat: Solid and Phased", () => {
   const massOf = (t: Awaited<ReturnType<typeof run>>) =>
     Object.values(t.state().instances).find((i) => i.cardId.startsWith("32031"))!;

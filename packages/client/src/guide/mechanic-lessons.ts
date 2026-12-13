@@ -61,6 +61,10 @@ function noFirebirdLeft(observation: LessonObservation): boolean {
   return !player.hand.some((id) => observation.game.instances[id]?.cardId === FIREBIRD);
 }
 
+/** `noFirebirdLeft`, once the last one played has fully resolved. */
+const outOfFirebirds = (observation: LessonObservation): boolean =>
+  noFirebirdLeft(observation) && observation.game.pendingChoice === null;
+
 /**
  * Storm: swap the Weather in play, then use its Special. The opening is solo Storm in alter-ego form with Clear
  * Skies already in play (setup's pick), so the lesson flips her first and then asks for Weather Control. The swap
@@ -194,7 +198,8 @@ const PHOENIX_TRYIT: Lesson = {
         doThis: "Attack Rhino with Phoenix",
       },
       mode: "await",
-      completes: phoenixExhausted,
+      // Or both Firebirds went before she attacked: placing counters, or as payment.
+      completes: (observation) => phoenixExhausted(observation) || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
@@ -205,7 +210,7 @@ const PHOENIX_TRYIT: Lesson = {
         body:
           "Phoenix Firebird has two choices: remove 1 power counter to ready Phoenix, or place 2 counters on Phoenix " +
           "Force. Energy pays its cost. Choose to remove one.",
-        tip: "Pick Remove 1 power counter.",
+        tip: "Pick Remove 1 power counter. If Phoenix is ready, attack with her first.",
         doThis: "Play Firebird, then choose Remove",
         doThisTabbed: "Tap Firebird, then Play",
         payWith: [{ kind: "handCard", code: ENERGY, doThis: "Tap Energy, then Pay" }],
@@ -213,7 +218,9 @@ const PHOENIX_TRYIT: Lesson = {
       mode: "await",
       completes: (observation) => {
         const force = phoenixForceOf(observation);
-        return force !== undefined && (force.counters.power ?? 0) <= 2 && observation.game.pendingChoice === null;
+        const twoLeft = force !== undefined && (force.counters.power ?? 0) <= 2;
+        // A Firebird played while she is ready can only place counters (#1461): with none left, none can be removed.
+        return (twoLeft && observation.game.pendingChoice === null) || outOfFirebirds(observation);
       },
       gate: FULL_GATE,
     },
@@ -228,7 +235,8 @@ const PHOENIX_TRYIT: Lesson = {
         doThis: "End your turn",
       },
       mode: "await",
-      completes: playerPhaseOfRound(2),
+      // With no Firebird left there is nothing for round 2 to show.
+      completes: (observation) => playerPhaseOfRound(2)(observation) || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
@@ -265,15 +273,15 @@ const PHOENIX_TRYIT: Lesson = {
       gate: FULL_GATE,
     },
     {
-      // Only shown when the player spent a Firebird as a payment, so the last counters are still on the card: the
+      // Only shown when a Firebird went as a payment or placed counters, so the last counters are still on the card: the
       // lesson says so and carries on to what Unleashed means rather than waiting on a card that is gone. It passes
       // by itself when Phoenix Force did flip.
       id: "firebird-spent",
       copy: {
         title: "Out of Firebirds",
         body:
-          "A Firebird can pay for another card, and the second one went that way, so there is none left to take the " +
-          "last counters. Phoenix Force flips by itself when its last counter goes. Here is what happens then.",
+          "A Firebird can also pay for another card, or place counters instead. Yours are gone, so there is none left to " +
+          "take the last counters. Phoenix Force flips by itself when its last counter goes. Here is what happens then.",
       },
       mode: "acknowledge",
       completes: (observation) => phoenixForceOf(observation)?.flipped === true,
