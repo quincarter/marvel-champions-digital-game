@@ -159,6 +159,7 @@ test("the popup position changes on a tap, never on a swipe's lift, and shows a 
     await settle(page, { quietMs: 400, maxMs: 2000 });
     large = await stopRect(page, LARGE);
   }
+  expect(large.y + large.height, "the Large size is in view, above the sample").toBeLessThanOrEqual(state.rect!.y - 20);
   await page.touchscreen.tap(large.x + large.width / 2, large.y + large.height / 2);
   await settle(page, { quietMs: 400, maxMs: 2000 });
   const larger = await toastState(page);

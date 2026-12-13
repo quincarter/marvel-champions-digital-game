@@ -722,13 +722,13 @@
         </figure>
         <figure class="a">
           <img
-            src="img/admin-overview.webp"
+            src="img/admin-settings.webp"
             width="1280"
             height="800"
             loading="lazy"
-            alt="The room server's admin panel: the open rooms, what each one is playing, and the recent activity"
+            alt="The room server's admin panel, on Settings: the server's name, who will connect, its web address and the players' password"
           />
-          <figcaption>The admin panel, on a test server with made-up players</figcaption>
+          <figcaption>The admin panel's settings, on a test server</figcaption>
         </figure>
       </div>
       <div class="shots s-phone">
@@ -789,13 +789,13 @@
       <div class="shots s2">
         <figure class="a">
           <img
-            src="img/saga-copies.webp"
+            src="img/campaign-mode.webp"
             width="1280"
             height="871"
             loading="lazy"
-            alt="The campaign list with your own runs and, under Online copies, The Galaxy's Most Wanted and Shadowland from other tables"
+            alt="Choose a game mode in a room: Standard, Epic, Competitive and Campaign, with Campaign picked and a Choose a run button"
           />
-          <figcaption>Online copies sit under your own campaigns</figcaption>
+          <figcaption>The host picks Campaign, then one of their runs</figcaption>
         </figure>
         <div class="box">
           <h3>One run, the whole table</h3>
@@ -859,8 +859,8 @@
           <h3>Your seat follows you</h3>
           <p>
             Start on the PC and finish on the couch. With sync on, press <b>Continue here</b> on the other device.
-            Without it, <b>Move to another device</b> gives a one-time code, link or QR code that works for five
-            minutes.
+            Without it, or in a room on your own server, <b>Move to another device</b> gives a one-time code, link or QR
+            code that works for five minutes.
           </p>
         </div>
         <div class="paper">
@@ -967,7 +967,7 @@
             width="1280"
             height="800"
             loading="lazy"
-            alt="Shocker turned over in the middle of the screen as Rhino's boost card, with +2 on its corner"
+            alt="Shocker turned over in the middle of the screen as Rhino's boost card, with a 2 on its corner"
           />
           <figcaption>Each boost card turns over where you can see it</figcaption>
         </figure>
@@ -1065,7 +1065,7 @@
           <h3>Every card</h3>
           <p>
             On Choose a scenario, <b>Every card</b> opens everything the villain brings, so you can build a deck for
-            what is coming. Set the table has it on a Cards tab.
+            what is coming. Set the table has it under CARDS ▸ on the villain's own set.
           </p>
         </div>
         <div class="paper">
@@ -1131,7 +1131,7 @@
           <h3>Trophies you can find</h3>
           <p>
             The Trophy Room has a <b>search box</b> and a Hide earned filter. Your stats adds your most damaging events,
-            most drawn cards and resources saved, filled in from older games too.
+            most drawn cards and resources saved, filled in from older games that still have their replay.
           </p>
         </div>
       </div>
@@ -1173,11 +1173,11 @@
           </p>
         </div>
         <div class="paper">
-          <div class="eb">PR #1464 · reported by @GarethMagi</div>
+          <div class="eb">PR #1464 · reported by @GarethMagi and @bluefireF5ran</div>
           <h3>Which Red House?</h3>
           <p>
             When a scheme is offered for THW and for ATK, <b>each choice says which stat it uses</b> and what it is
-            worth. And "I Have You Now!" is a link in the game log again.
+            worth. And "I Have You Now!" is now a link in the game log.
           </p>
         </div>
         <div class="paper">
@@ -1223,8 +1223,12 @@
             at the right time (#1424).
           </li>
           <li>
-            The table draws faster on a slow graphics chip. With drawing done on the processor, a crowded board went
-            from 25 to 28 frames a second up to 32 to 33.
+            Superpower Training and Mission Prepped put an upgrade where playing it would, never on an ally (#1401,
+            reported by @GarethMagi).
+          </li>
+          <li>
+            The table should draw faster on a slow graphics chip. In a test with drawing done on the processor, a
+            crowded board went from 25 to 28 frames a second up to 32 to 33.
           </li>
           <li>This report, in English and Spanish.</li>
         </ul>
@@ -1249,8 +1253,8 @@
           <div class="person">
             <h3>@GarethMagi</h3>
             <p>
-              Spotted the Briefing's missing cards (<b>#1468</b>), The Red House offered twice, and a card name missing
-              its link in the log.
+              Spotted the Briefing's missing cards (<b>#1468</b>), Superpower Training putting an upgrade on an ally
+              (<b>#1401</b>), The Red House offered twice, and a card name missing its link in the log.
             </p>
           </div>
           <div class="person">
@@ -1287,17 +1291,17 @@
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">1,684</div>
+          <div class="n">1,685</div>
           <p>across the client, the engine, the servers and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">137,667</div>
+          <div class="n c-green">137,674</div>
           <p>the room server, online campaigns, accounts, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">5,162</div>
+          <div class="n c-red">5,163</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
