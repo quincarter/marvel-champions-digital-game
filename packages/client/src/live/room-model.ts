@@ -3,7 +3,7 @@
  * `backlog`, `refused`, `closed`) into one plain `RoomState`. No socket, no timers: the room session feeds it and posts
  * `state()` to the main thread whenever a call says something changed.
  */
-import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
+import type { Participant, RoomBuild, RoomClosedReason, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE, HOST_COLLECT_MS, HOST_OFFER_MS, isHostOrder, pingQuality } from "@mc/sync-worker/room-protocol";
 import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
@@ -37,6 +37,16 @@ import type { CampaignBetweenState } from "./campaign-between-types.js";
 import type { CampaignHave } from "./campaign-resume.js";
 import { epicStateOf, hostedTableOf } from "./epic-view.js";
 import { readPodState, type PodStateWire } from "./pod-wire.js";
+
+/** What each reason a room closes for is to this player. */
+const CLOSED_PROBLEMS: Readonly<Record<RoomClosedReason, RoomProblem>> = {
+  ended: "closed-ended",
+  idle: "closed-idle",
+  disabled: "closed-disabled",
+  host: "closed-host",
+  admin: "closed-admin",
+  removed: "removed",
+};
 
 /** Refusals that name the seat the player just asked for. */
 const SEAT_REFUSALS = new Set(["build-mismatch", "multi-seat", "seat-taken", "no-such-seat", "no-such-participant"]);
@@ -179,6 +189,7 @@ export class RoomModel {
   #welcomed = false;
   /** The room advertised `succession` in its welcome; without it every `host-*` message is ignored (#884). */
   #succession = false;
+  #adminReadsChat = false;
   readonly #hostSlots = new Map<string, HostSlotView>();
   #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
@@ -451,22 +462,23 @@ export class RoomModel {
       if (message.kind === "backlog") {
         // A reconnect re-sends history: a line already held (same sender, time and words) keeps its `seq`, so only the
         // truly new lines are new to the screen (and to a screen reader's log). Each held line is matched once.
-        const held = new Map<string, number[]>();
+        const held = new Map<string, RoomChatLine[]>();
         for (const line of this.#chat) {
           const key = `${line.from}|${line.at}|${line.text}`;
-          held.set(key, [...(held.get(key) ?? []), line.seq]);
+          held.set(key, [...(held.get(key) ?? []), line]);
         }
         this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => {
-          const seq = held.get(`${line.from}|${line.at}|${line.text}`)?.shift() ?? this.#chatSeq++;
-          return { ...line, mine: line.from === this.meId, seq };
+          const { seq = this.#chatSeq++, live } = held.get(`${line.from}|${line.at}|${line.text}`)?.shift() ?? {};
+          return { ...line, mine: line.from === this.meId, seq, ...(live === undefined ? {} : { live }) };
         });
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;
-      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId, seq: this.#chatSeq++ }].slice(
-        -MAX_CHAT_KEPT,
-      );
       this.#chatLive += 1;
+      this.#chat = [
+        ...this.#chat,
+        { ...line, mine: line.from === this.meId, seq: this.#chatSeq++, live: this.#chatLive },
+      ].slice(-MAX_CHAT_KEPT);
       return true;
     }
     if (message.ch === "game") {
@@ -529,6 +541,7 @@ export class RoomModel {
         this.#participants = message.participants;
         // Hosting state belongs to the connection: the room says it again after `welcome` (`host-state`).
         this.#succession = message.caps.includes("succession");
+        this.#adminReadsChat = message.caps.includes("admin-reads-chat");
         this.#hostSlots.clear();
         this.#hostOffer = null;
         this.#tableInfos.clear();
@@ -724,15 +737,7 @@ export class RoomModel {
         return true;
       }
       case "closed":
-        this.ended(
-          message.reason === "ended"
-            ? "closed-ended"
-            : message.reason === "idle"
-              ? "closed-idle"
-              : message.reason === "host"
-                ? "closed-host"
-                : "closed-disabled",
-        );
+        this.ended(CLOSED_PROBLEMS[message.reason] ?? "closed-disabled");
         return true;
       default:
         return false;
@@ -842,6 +847,7 @@ export class RoomModel {
       mode: lobby?.settings.mode ?? "standard",
       competitive: competitiveStateOf(lobby, seats),
       succession: this.#succession,
+      adminReadsChat: this.#adminReadsChat,
       hostSlots: Object.fromEntries(this.#hostSlots),
       hostOffer: this.hostOffer,
       epic: epicStateOf({

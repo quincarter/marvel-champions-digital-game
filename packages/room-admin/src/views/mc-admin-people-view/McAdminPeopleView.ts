@@ -1,23 +1,44 @@
-import { BaseStyles, BlockStyles, InkTextStyles, type McSearchDetail, type PressDetail } from "@mc/ui/panel";
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import {
+  BaseStyles,
+  BlockStyles,
+  type DataActionDetail,
+  InkTextStyles,
+  type McSearchDetail,
+  type PressDetail,
+} from "@mc/ui/panel";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { tableTemplate } from "../../components/table-template.js";
 import type { PeopleFilter, PeopleView } from "../../protocol/admin-protocol.js";
-import { send, text } from "../../store/admin.store.js";
+import { NotesStyles } from "../../shared/notes.styles.js";
+import { askToRemove, send, text } from "../../store/admin.store.js";
 import { McAdminPeopleViewStyles } from "./mc-admin-people-view.styles.js";
 
 /**
  * # People
- * Everyone in a room, with a search and who to show. The worker searches and filters; this says what was asked.
+ * Everyone in a room, with a search and who to show, and who is blocked. The worker searches and filters; this says
+ * what was asked.
  *
  * @element mc-admin-people-view
+ * @attr error - Why someone could not be unblocked.
  */
 export class McAdminPeopleView extends LitElement {
-  static override styles = [BaseStyles, BlockStyles, InkTextStyles, McAdminPeopleViewStyles];
-  static override properties: PropertyDeclarations = { view: { attribute: false } };
+  static override styles = [BaseStyles, BlockStyles, InkTextStyles, NotesStyles, McAdminPeopleViewStyles];
+  static override properties: PropertyDeclarations = { view: { attribute: false }, error: { type: String } };
   declare view: PeopleView;
+  declare error: string;
   /** The search as typed. Not read back from the worker, whose answer can be a letter behind the typist. */
   #query: string | null = null;
+
+  constructor() {
+    super();
+    this.error = "";
+  }
+
+  #act = ({ detail: { row, action } }: CustomEvent<DataActionDetail>): void =>
+    askToRemove(row, action === "block" ? "server" : "room");
+
+  #unblock = ({ detail }: CustomEvent<DataActionDetail>): void => send({ type: "unblock", id: Number(detail.row) });
 
   #find(query: string, filter: PeopleFilter): void {
     this.#query = query;
@@ -25,7 +46,7 @@ export class McAdminPeopleView extends LitElement {
   }
 
   override render() {
-    const { title, subtitle, filter, filters, people } = this.view;
+    const { title, subtitle, filter, filters, people, blocked } = this.view;
     const t = text.people;
     this.#query ??= this.view.query;
     return html`<mc-admin-page .heading=${title} .subtitle=${subtitle}>
@@ -53,9 +74,18 @@ export class McAdminPeopleView extends LitElement {
             )}
           </div>
         </div>
-        ${tableTemplate(people)}
+        <div @mc-row-action=${this.#act}>${tableTemplate(people)}</div>
         <p class="note">${t.note}</p>
       </mc-admin-panel>
+      ${
+        blocked
+          ? html`<mc-admin-panel .heading=${text.blocked.title}>
+              <div @mc-row-action=${this.#unblock}>${tableTemplate(blocked)}</div>
+              <p class="error" role="alert">${this.error}</p>
+              <p class="note">${text.blocked.note}</p>
+            </mc-admin-panel>`
+          : nothing
+      }
     </mc-admin-page>`;
   }
 }

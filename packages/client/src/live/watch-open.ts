@@ -83,6 +83,7 @@ export function watchFailureKey(cause: unknown): MessageKey {
     return "watch.link.gone";
   if (cause instanceof ReplayOpenError && cause.code === "full") return "watch.link.full";
   if (cause instanceof ReplayOpenError && cause.code === "password") return "watch.link.password";
+  if (cause instanceof ReplayOpenError && cause.code === "blocked") return "room.problem.blocked";
   return replayErrorKey(cause);
 }
 

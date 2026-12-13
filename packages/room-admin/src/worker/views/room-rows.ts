@@ -1,5 +1,5 @@
 /** What a room and the people in it say in a table, shared by every page that lists them. Pure. */
-import type { DataCell, DataColumn, DataRow } from "@mc/ui/panel";
+import type { DataAction, DataCell, DataColumn, DataRow } from "@mc/ui/panel";
 import { pingQuality } from "@mc/sync-worker/room-protocol";
 import type { AdminPerson, AdminRoom } from "../../api/admin-api.types.js";
 import { SCENARIO_NAMES } from "../../i18n/scenario-names.js";
@@ -98,12 +98,33 @@ export function roomsTable(
 export interface PersonIn {
   readonly person: AdminPerson;
   readonly room: AdminRoom;
+  /** Not connected: only their seat is here. */
+  readonly away?: true;
 }
 
 export const peopleIn = (rooms: readonly AdminRoom[]): readonly PersonIn[] =>
   rooms.flatMap((room) => room.people.map((person) => ({ person, room })));
 
-const seatOf = ({ person, room }: PersonIn): number => room.seats.findIndex((seat) => seat.holder === person.id) + 1;
+/** Who dropped out and still holds a seat: it lets them back in, so an admin can open it for someone else. */
+export const awayFrom = (rooms: readonly AdminRoom[]): readonly PersonIn[] =>
+  rooms.flatMap((room) => {
+    const here = new Set(room.people.map(({ id }) => id));
+    const away = new Map<string, PersonIn>();
+    for (const { holder, holderName, hosts } of room.seats) {
+      if (holder === undefined || here.has(holder)) continue;
+      const person: AdminPerson = {
+        id: holder,
+        role: hosts ? "host" : "watcher",
+        ...(hosts === "room" ? { organizer: true } : {}),
+        ...(holderName === undefined ? {} : { name: holderName }),
+      };
+      away.set(holder, { person, room, away: true });
+    }
+    return [...away.values()];
+  });
+
+export const seatOf = ({ person, room }: Pick<PersonIn, "person" | "room">): number =>
+  room.seats.findIndex((seat) => seat.holder === person.id) + 1;
 
 /** Everyone but the host who holds no seat. A room calls its seated guests watchers too, so the role can't say. */
 export const isWatching = (one: PersonIn): boolean => one.person.role !== "host" && seatOf(one) === 0;
@@ -111,6 +132,7 @@ export const isWatching = (one: PersonIn): boolean => one.person.role !== "host"
 /** Stable while they are connected; a person's id is only unique within their room. */
 export const personKey = ({ person, room }: PersonIn): string => `${room.id}:${person.id}`;
 
+/** Where they sit, for whoever asks who they are. */
 function placeOf(one: PersonIn, { text }: Format): string {
   const t = text.people;
   const seat = seatOf(one);
@@ -133,18 +155,25 @@ export function peopleTable(
     { key: "game", label: t.game, narrow: "line" },
     { key: "ping", label: t.ping, narrow: "line" },
     { key: "address", label: t.address, narrow: "line" },
+    { key: "actions", label: t.actions, narrow: "foot" },
   ];
   const rowOf = (one: PersonIn): DataRow => {
     const { person, room } = one;
     const name = person.name || t.noName;
     const place = placeOf(one, format);
+    const remove: DataAction = { key: "remove", label: t.remove, name: t.removeName(name) };
+    const block: DataAction = { key: "block", label: t.block, name: t.blockName(name) };
     const cells: DataCell[] = [
       options.inRoom ? { text: name, detail: place } : { text: name },
       ...(options.inRoom
         ? []
         : [{ text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined, detail: place }]),
       {
-        text: person.device ? `${text.platform[person.device.platform]}, ${text.form[person.device.form]}` : t.unknown,
+        text: one.away
+          ? t.away
+          : person.device
+            ? `${text.platform[person.device.platform]}, ${text.form[person.device.form]}`
+            : t.unknown,
       },
       { text: person.build?.appVersion ?? t.unknown },
       person.ping === undefined
@@ -153,6 +182,7 @@ export function peopleTable(
           ? { text: t.slow(Math.round(person.ping)), alert: true }
           : { text: t.ms(Math.round(person.ping)) },
       { text: person.address ?? t.unknown, mono: person.address !== undefined },
+      { text: "", actions: options.inRoom || one.away ? [remove] : [remove, block] },
     ];
     return { key: personKey(one), cells };
   };

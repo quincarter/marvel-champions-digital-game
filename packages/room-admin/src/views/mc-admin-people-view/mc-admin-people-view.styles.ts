@@ -30,10 +30,4 @@ export const McAdminPeopleViewStyles = css`
     outline: 3px solid var(--mc-line-cost);
     outline-offset: 2px;
   }
-  .note {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.45;
-    opacity: 0.75;
-  }
 `;

@@ -1222,6 +1222,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",
   "online.roomServerEntry.rate-limited":
     "Demasiadas contraseñas incorrectas desde esta conexión. Espera 15 minutos y vuelve a intentarlo.",
+  "online.roomServerEntry.blocked": "Quien gestiona el servidor te ha bloqueado en él.",
   "online.roomServerEntry.unreachable": "El servidor no ha respondido. Comprueba tu conexión y vuelve a intentarlo.",
   "online.roomServerEntry.storage":
     "Este navegador no guarda la contraseña. Desactiva la navegación privada y vuelve a intentarlo.",
@@ -1354,6 +1355,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.closedEnded": "La partida terminó y la sala se cerró.",
   "room.problem.closedIdle": "La sala se cerró tras mucho tiempo sin actividad.",
   "room.closedNotice.title": "Sala cerrada",
+  "room.closedNotice.outTitle": "Estás fuera de la sala",
   "room.closedNotice.ok": "Aceptar",
   "room.closedNotice.continue": "Continuar en solitario",
   "room.closedNotice.continueLead":
@@ -1361,6 +1363,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.closedNotice.continueFailed": "No se pudo abrir la partida guardada.",
   "room.problem.closedHost": "El anfitrión cerró la sala.",
   "room.problem.closedDisabled": "La sala se cerró porque se desactivaron las salas.",
+  "room.problem.closedAdmin": "Quien gestiona el servidor cerró la sala.",
+  "room.problem.removed": "Quien gestiona el servidor te ha sacado de la sala.",
+  "room.problem.blocked": "Quien gestiona el servidor te ha bloqueado en él.",
+  "room.problem.blockedRoom": "Quien gestiona el servidor te ha bloqueado en esta sala.",
   "room.refusal.buildMismatch":
     "Tú y el anfitrión tienen versiones distintas del juego. Usen la misma versión para tomar un asiento.",
   "room.refusal.buildMismatchHost": "Esa persona tiene otra versión o compilación del juego. Usen la misma para jugar.",
@@ -1437,6 +1443,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "popout.closeWindow": "Cerrar ventana",
   "room.chat.empty": "Aún no hay mensajes.",
   "room.chat.off": "El chat está desactivado en esta sala.",
+  "room.chat.adminReads": "Quien gestiona el servidor puede leer este chat.",
   "room.activity.scenario": "El anfitrión está eligiendo un escenario",
   "room.activity.table": "El anfitrión está preparando la mesa",
   "room.activity.tableScenario": "{scenario} elegido. El anfitrión está preparando la mesa",

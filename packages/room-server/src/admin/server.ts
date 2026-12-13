@@ -13,6 +13,12 @@
  *   POST   /api/password {next, current?}       200 {user: AdminMe}; `current` is needed unless the password is a one-time one
  *   GET    /api/overview                        200 AdminOverview
  *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
+ *   DELETE /api/rooms/<id>                      204, the room is closed and everything it kept deleted
+ *   POST   /api/rooms/<id>/people/remove AdminRemoval     200 AdminRemoved; 409 when there is no address to block
+ *   GET    /api/rooms/<id>/chat                 200 {lines}, oldest first
+ *   POST   /api/rooms/<id>/chat/remove AdminChatLineRef   204, for everyone
+ *   GET    /api/blocks                          200 {blocks}, newest first
+ *   DELETE /api/blocks/<id>                     204
  *   GET    /api/users                           200 {users}             (owners only, as is everything below)
  *   POST   /api/users {name, role}              201 {user, password}, the one-time password
  *   PATCH  /api/users/<name> {role?, disabled?} 200 {user}
@@ -35,8 +41,11 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
 import {
   type AdminAction,
+  type AdminChatLine,
+  type AdminChatLineRef,
   type AdminMe,
   type AdminOverview,
+  type AdminRemoved,
   type AdminRoom,
   type AdminServerName,
   type AdminSettings,
@@ -45,6 +54,7 @@ import {
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
 import { clientKey } from "@mc/sync-worker/client-key";
+import { CHAT_BACKLOG_LINES, MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
 import { clientAddressOf } from "../client-address.js";
 import { isReach, type ServerSettings, SettingRefused } from "../settings.js";
 import { SERVER_VERSION } from "../version.js";
@@ -70,7 +80,7 @@ const MAX_HASHES_AT_ONCE = 4;
 export interface AdminServerOptions {
   readonly store: AdminStore;
   /** The running room server, asked for its rooms and told its new settings. */
-  readonly rooms: Pick<RoomServer, "health" | "adminRooms" | "configure">;
+  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure">;
   readonly settings: ServerSettings;
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
@@ -309,7 +319,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   let look: { readonly rooms: Promise<AdminRoom[]>; doneAt?: number } | null = null;
   const currentRooms = (): Promise<AdminRoom[]> => {
     if (look && (look.doneAt === undefined || now() - look.doneAt < ROOMS_FRESH_MS)) return look.rooms;
-    const mine: NonNullable<typeof look> = { rooms: rooms.adminRooms() };
+    const mine: NonNullable<typeof look> = { rooms: rooms.admin.rooms() };
     look = mine;
     mine.rooms.then(
       () => void (mine.doneAt = now()),
@@ -325,6 +335,112 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     const user = token ? store.session(token, now(), false) : null;
     if (!user || user.mustChange) throw new Refused(401, "signed-out");
     return all;
+  };
+
+  /** The same for an answer about one room that is gone by now, or never was (null). */
+  const found = <T>(answer: T | null | false): T => {
+    if (answer === null || answer === false) throw new Refused(404, "not-found");
+    return answer;
+  };
+
+  /** The chat lines taken out, by room, without their words: whoever looks next sees that one was, and by whom. */
+  const removedLines = new Map<string, AdminChatLine[]>();
+
+  /** Does something in a room and logs it under the room's code. The next question about the rooms then looks again. */
+  const inRoom = async <T>(
+    call: Call,
+    actor: AdminUser,
+    id: string,
+    act: () => Promise<T>,
+    log: (done: T) => readonly (readonly [action: AdminAction, name?: string | undefined])[],
+  ): Promise<T> => {
+    // Asked first: a room that closes takes its code with it.
+    const code = (await currentRooms()).find((room) => room.id === id)?.code ?? id;
+    stillSignedIn(call, actor);
+    try {
+      const done = await act();
+      for (const [action, name] of log(done)) {
+        store.log(actor.name, action, now(), name === undefined ? code : `${name} (${code})`);
+      }
+      return done;
+    } finally {
+      look = null;
+    }
+  };
+
+  const removePerson = async (call: Call, actor: AdminUser, id: string): Promise<Answer> => {
+    const { body } = call;
+    const person = text(body.person, 64);
+    const { block } = body;
+    if (block !== null && block !== "room" && block !== "server") throw new Refused(400, "bad-request");
+    const { closed } = await inRoom(
+      call,
+      actor,
+      id,
+      async () => {
+        const removed = await rooms.admin.removePerson(id, person, block && { scope: block, by: actor.name });
+        if (removed === "no-address") throw new Refused(409, "no-address");
+        return found(removed);
+      },
+      ({ name = "?", closed: ended }) => [
+        ["remove-person", name],
+        ...(block === "server" ? ([["block-from-server", name]] as const) : []),
+        ...(block === "room" && !ended ? ([["block-from-room", name]] as const) : []),
+        ...(ended ? ([["close-room"]] as const) : []),
+      ],
+    );
+    return { body: { closed } satisfies AdminRemoved };
+  };
+
+  const closeRoom = async (call: Call, actor: AdminUser, id: string): Promise<Answer> => {
+    await inRoom(
+      call,
+      actor,
+      id,
+      async () => found(await rooms.admin.closeRoom(id)),
+      () => [["close-room"]],
+    );
+    removedLines.delete(id);
+    return { status: 204 };
+  };
+
+  const chat = async ({ token }: Call, id: string): Promise<Answer> => {
+    const said = found(await rooms.admin.chat(id));
+    if (!token || !store.session(token, now(), false)) throw new Refused(401, "signed-out");
+    const lines: AdminChatLine[] = said.map(({ from, name, text: words, at }) => ({
+      from,
+      ...(name === undefined ? {} : { name }),
+      text: words,
+      at,
+    }));
+    return { body: { lines: [...lines, ...(removedLines.get(id) ?? [])].sort((a, b) => a.at - b.at) } };
+  };
+
+  const removeChatLine = async (call: Call, actor: AdminUser, id: string): Promise<Answer> => {
+    const { body } = call;
+    const { at } = body;
+    if (typeof at !== "number") throw new Refused(400, "bad-request");
+    const line: AdminChatLineRef = { from: text(body.from, 64), at, text: text(body.text, MAX_CHAT_LENGTH * 2) };
+    const { from, name } = await inRoom(
+      call,
+      actor,
+      id,
+      async () => found(await rooms.admin.removeChatLine(id, line)),
+      (removed) => [["remove-chat-line", removed.name ?? "?"]],
+    );
+    const gone: AdminChatLine = { from, ...(name === undefined ? {} : { name }), text: "", at, removedBy: actor.name };
+    removedLines.set(id, [...(removedLines.get(id) ?? []), gone].slice(-CHAT_BACKLOG_LINES));
+    // A room that is gone can't be asked about again, so its lines go as the next one is taken out.
+    const open = new Set((await currentRooms()).map((room) => room.id));
+    for (const room of removedLines.keys()) if (!open.has(room)) removedLines.delete(room);
+    return { status: 204 };
+  };
+
+  const unblock = (actor: AdminUser, id: string): Answer => {
+    const block = found(rooms.admin.unblock(Number(id)));
+    const where = block.room ? ` (${block.room.code ?? block.room.id})` : "";
+    store.log(actor.name, "unblock", now(), `${block.name ?? block.address}${where}`);
+    return { status: 204 };
   };
 
   const overview = async (call: Call): Promise<AdminOverview> => {
@@ -423,6 +539,19 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (user.mustChange) throw new Refused(403, "change-password");
     if (at === "GET /api/overview") return { body: await overview(call) };
     if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
+
+    const room = /^\/api\/rooms\/([A-Za-z0-9_-]+)(\/people\/remove|\/chat|\/chat\/remove)?$/.exec(url.pathname);
+    if (room) {
+      const [, id = "", what = ""] = room;
+      if (what === "" && req.method === "DELETE") return closeRoom(call, user, id);
+      if (what === "/people/remove" && req.method === "POST") return removePerson(call, user, id);
+      if (what === "/chat" && req.method === "GET") return chat(call, id);
+      if (what === "/chat/remove" && req.method === "POST") return removeChatLine(call, user, id);
+      throw new Refused(405, "method-not-allowed");
+    }
+    if (at === "GET /api/blocks") return { body: { blocks: rooms.admin.blocks() } };
+    const block = /^\/api\/blocks\/(\d+)$/.exec(url.pathname)?.[1];
+    if (block && req.method === "DELETE") return unblock(user, block);
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
     const owners = ["/api/users", "/api/log", "/api/settings"];

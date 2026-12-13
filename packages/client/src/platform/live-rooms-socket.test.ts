@@ -401,6 +401,20 @@ describe("watchLiveRooms on a server with a password (#1457)", () => {
     expect(t.got.at(-1)).toEqual(["BBBBBB"]);
   });
 
+  it("leaves a server that blocked this player alone until they come back to the page (#1454)", async () => {
+    const t = await start(OLD);
+    t.sockets[0]!.onopen?.();
+    t.sockets[0]!.onmessage?.({ data: msg("AAAAAA") });
+    t.sockets[0]!.onclose?.({ code: 4403 });
+    expect(t.got.at(-1)).toEqual([]);
+    expect(t.locked).toEqual([]);
+    expect(t.startPoll).not.toHaveBeenCalled();
+    expect(t.timers.size).toBe(0);
+    t.watch.refresh();
+    await settle();
+    expect(t.sockets).toHaveLength(2);
+  });
+
   it("goes on at once when the password was entered while the refused answer was on its way", async () => {
     const t = await start(OLD);
     t.access.enter(MINE, NEW);

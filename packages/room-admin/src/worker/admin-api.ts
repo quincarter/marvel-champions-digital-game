@@ -1,16 +1,23 @@
 /** The admin port, as the worker calls it. The session is a cookie no script can read, so there is nothing to keep here. */
 import {
+  type AdminBlock,
+  type AdminChatLine,
+  type AdminChatLineRef,
   type AdminLogEntry,
   type AdminOverview,
   type AdminRoom,
   type AdminServerName,
   type AdminMe,
+  type AdminRemoval,
   type AdminSettings,
   type AdminSettingsChange,
   UNATTENDED_HEADER,
 } from "../api/admin-api.types.js";
 
 const TIMEOUT_MS = 15_000;
+
+/** The room's id comes from the page's address, so it can be anything. */
+const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
 
 /** The server answered, and said no. */
 export class Refusal extends Error {
@@ -85,6 +92,30 @@ export class AdminApi {
   }
   async rooms(signal?: AbortSignal): Promise<readonly AdminRoom[]> {
     return (await this.#call<{ rooms: AdminRoom[] }>("GET", "/api/rooms", signal)).rooms;
+  }
+  /** Null once the room is gone. */
+  async chat(room: string, signal?: AbortSignal): Promise<readonly AdminChatLine[] | null> {
+    try {
+      return (await this.#call<{ lines: AdminChatLine[] }>("GET", `${roomPath(room)}/chat`, signal)).lines;
+    } catch (error) {
+      if (error instanceof Refusal && error.status === 404) return null;
+      throw error;
+    }
+  }
+  async blocks(signal?: AbortSignal): Promise<readonly AdminBlock[]> {
+    return (await this.#call<{ blocks: AdminBlock[] }>("GET", "/api/blocks", signal)).blocks;
+  }
+  async removePerson(room: string, removal: AdminRemoval): Promise<void> {
+    await this.#call("POST", `${roomPath(room)}/people/remove`, undefined, removal);
+  }
+  async removeChatLine(room: string, line: AdminChatLineRef): Promise<void> {
+    await this.#call("POST", `${roomPath(room)}/chat/remove`, undefined, line);
+  }
+  async closeRoom(room: string): Promise<void> {
+    await this.#call("DELETE", roomPath(room));
+  }
+  async unblock(id: number): Promise<void> {
+    await this.#call("DELETE", `/api/blocks/${id}`);
   }
   async log(signal?: AbortSignal): Promise<readonly AdminLogEntry[]> {
     return (await this.#call<{ entries: AdminLogEntry[] }>("GET", "/api/log", signal)).entries;

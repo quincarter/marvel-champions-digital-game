@@ -70,7 +70,9 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
  * - `gone`: the room vanished or no longer honours the host token; `replaced`: another device took over as host;
  * - `closed-ended` / `closed-idle` / `closed-disabled`: the room closed itself (all games over, idle for 12 hours,
- *   switched off); `closed-host`: the host closed it;
+ *   switched off); `closed-host`: the host closed it; `closed-admin`: whoever runs the (self-hosted) server did;
+ * - `removed`: that person took this player out of the room; `blocked` / `blocked-room`: and blocked them, from the whole
+ *   server or from this room;
  * - `local-network`: the server doesn't answer, and it is on the player's own network, which they did not let the app use.
  */
 export type RoomProblem =
@@ -87,7 +89,16 @@ export type RoomProblem =
   | "closed-ended"
   | "closed-idle"
   | "closed-disabled"
-  | "closed-host";
+  | "closed-host"
+  | "closed-admin"
+  | "removed"
+  | "blocked"
+  | "blocked-room";
+
+const SHUT_OUT: ReadonlySet<RoomProblem | null> = new Set(["removed", "blocked", "blocked-room"]);
+
+/** The server's admin took this player out of a room that goes on without them. */
+export const isShutOut = (problem: RoomProblem | null): boolean => SHUT_OUT.has(problem);
 
 /**
  * How a build that is not the host's differs, from the one holding it: `hostNewer` it is behind and should update,
@@ -265,6 +276,8 @@ export interface RoomChatLine extends ChatLine {
    * older ones are evicted from the kept window, so a list can key on it and a screen reader hears only the new line.
    */
   readonly seq: number;
+  /** What `RoomState.chatLive` was once it arrived; absent for history (the backlog). An admin can take any line out. */
+  readonly live?: number;
 }
 
 /** The last thing the room turned down, for the UI to word. `seq` rises with each, so the same reason twice still shows. */
@@ -597,6 +610,8 @@ export interface RoomState {
   readonly competitive: CompetitiveState | null;
   /** The room advertised the `succession` capability: host hand-over exists here. False means the two fields below never fill. */
   readonly succession: boolean;
+  /** Whoever runs this server can read the chat (the `admin-reads-chat` capability): the chat says so. */
+  readonly adminReadsChat: boolean;
   /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
   readonly hostSlots: Readonly<Record<string, HostSlotView>>;
   /** An offer to host that is aimed at this device and still open, or null. */
@@ -640,6 +655,7 @@ export const NO_ROOM: RoomState = {
   epic: null,
   competitive: null,
   succession: false,
+  adminReadsChat: false,
   hostSlots: {},
   hostOffer: null,
   seatMove: NO_SEAT_MOVE,

@@ -261,6 +261,19 @@ describe("live room controller", () => {
     expect(createRoom).toHaveBeenCalledTimes(1);
   });
 
+  it("makes no other room when the server's admin has blocked this player", async () => {
+    const { controller, createRoom } = setup();
+    controller.onGameMessage(gameMessage("g1"));
+    controller.onGameMessage(command("g1", 1));
+    await settle();
+    FakeSocket.all[0]!.welcome("host");
+    FakeSocket.all[0]!.closeWith(4403);
+    controller.onGameMessage(command("g1", 2));
+    await settle();
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
   it("switching off tells the room the table is over and drops everything", async () => {
     const { controller, onEnabledChange, statuses } = setup();
     controller.onGameMessage(gameMessage("g1"));

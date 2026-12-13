@@ -22,6 +22,7 @@ const ROOM_OVER: ReadonlySet<string> = new Set([
   "closed-idle",
   "closed-disabled",
   "closed-host",
+  "closed-admin",
 ]);
 /** A remembered room with the room server it was on (#1395); absent means the official server. */
 type StoredRoom = RecentRoom & ServerStamped;

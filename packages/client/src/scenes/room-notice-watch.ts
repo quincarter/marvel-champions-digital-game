@@ -5,7 +5,7 @@
  * single player and offline play never see it.
  */
 import type Phaser from "phaser";
-import { leaveRoom, onRoomState, roomState, type RoomState } from "../platform/room.js";
+import { leaveEndedRoom, onRoomState, roomState, type RoomState } from "../platform/room.js";
 import { keepClosedRoomGame } from "../platform/room-continue.js";
 import { clearRoomTable } from "../view/room-table-setup.js";
 import type { RoomProblem } from "../live/room-state.js";
@@ -34,7 +34,7 @@ function leaveToClosedRoom(game: Phaser.Game, problem: RoomProblem, state: RoomS
   // A seated guest's game is kept before the room is left (the log is the room worker's, handed over as the room ended):
   // Play online then offers to carry on with it in single player.
   const kept = keepClosedRoomGame(state, problem);
-  leaveRoom();
+  leaveEndedRoom(problem);
   clearRoomTable();
   const active = game.scene.getScenes(true);
   const main =

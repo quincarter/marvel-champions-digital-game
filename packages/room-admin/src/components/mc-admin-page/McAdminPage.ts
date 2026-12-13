@@ -29,10 +29,15 @@ export class McAdminPage extends LitElement {
     this.subtitle = "";
   }
 
+  /** Puts a reader at the heading, as a new page would. */
+  override focus(): void {
+    this.renderRoot.querySelector("h1")?.focus({ preventScroll: true });
+  }
+
   override render() {
     return html`<header>
         <div class="words">
-          <h1 class="display">${this.heading}</h1>
+          <h1 class="display" tabindex="-1">${this.heading}</h1>
           ${this.subtitle ? html`<p>${this.subtitle}</p>` : nothing}
         </div>
         <slot name="actions"></slot>

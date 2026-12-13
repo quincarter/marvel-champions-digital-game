@@ -26,13 +26,18 @@ import {
   type ClientMessage,
   type RoomBuild,
   type RoomCapability,
+  type RoomClosedReason,
   type RoomCodeResolved,
   type RoomDevice,
   type RoomCreated,
-  type RoomError,
   type ServerMessage,
 } from "@mc/sync-worker/room-protocol";
-import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import {
+  ROOM_ACCESS_CLOSE_CODE,
+  ROOM_BLOCKED_CLOSE_CODE,
+  ROOM_BLOCKED_REASON,
+  type RoomBlockScope,
+} from "@mc/sync-worker/room-access-protocol";
 import {
   accessArgs,
   deviceRoomAccess,
@@ -202,7 +207,7 @@ export interface RoomSocketOptions {
   readonly onConnection: (connected: boolean) => void;
   readonly onMessage: (message: ServerMessage) => void;
   /** The room said it is closing: no reconnect follows. */
-  readonly onClosed?: (reason: "ended" | "idle" | "disabled" | "host") => void;
+  readonly onClosed?: (reason: RoomClosedReason) => void;
   /** Another socket took this one's place as the host (close code 4000 "replaced"): no reconnect follows. */
   readonly onReplaced?: () => void;
   /**
@@ -211,6 +216,8 @@ export interface RoomSocketOptions {
    * browser doesn't show the 404 a server answers an unknown room with before there is a socket to close.
    */
   readonly onGone?: (why: "no-room" | "unreachable") => void;
+  /** An admin of the server blocked this player (close code 4403), from all of it or from this room: no reconnect follows. */
+  readonly onBlocked?: (scope: RoomBlockScope) => void;
   /** A connection failed or dropped, and another try follows. */
   readonly onRetry?: () => void;
   /**
@@ -331,11 +338,12 @@ export class RoomSocket {
     };
     const dropped = (event?: unknown): void => {
       if (this.#socket !== socket) return;
-      const code = (event as { code?: number } | undefined)?.code;
+      const { code, reason } = (event ?? {}) as { code?: number; reason?: string };
       const replaced = code === REPLACED_CLOSE_CODE;
       const gone = code === NO_SUCH_ROOM_CLOSE_CODE && !this.#welcomed;
       const locked = code === ROOM_ACCESS_CLOSE_CODE;
-      if (replaced || gone) this.#stopped = true;
+      const blocked = code === ROOM_BLOCKED_CLOSE_CODE;
+      if (replaced || gone || blocked) this.#stopped = true;
       this.#socket = null;
       this.#stopPing();
       if (this.#welcomed) {
@@ -344,6 +352,7 @@ export class RoomSocket {
       }
       if (replaced) this.#options.onReplaced?.();
       else if (gone) this.#options.onGone?.("no-room");
+      else if (blocked) this.#options.onBlocked?.(reason === "room" ? "room" : "server");
       else if (locked) this.#awaitPassword(access);
       else this.#scheduleReconnect();
     };
@@ -494,8 +503,24 @@ export class RoomSocket {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-/** `rejected`: a 4xx the service will answer the same way again (no /room, origin or Turnstile refused): not retried. */
-export type CreateRoomFailure = "unavailable" | "rate-limited" | "disabled" | "rejected";
+/**
+ * `blocked`: an admin of the server blocked this player. `rejected`: any other 4xx the service will answer the same way
+ * again (no /room, origin or Turnstile refused). Neither is retried.
+ */
+export type CreateRoomFailure = "unavailable" | "rate-limited" | "disabled" | "blocked" | "rejected";
+
+/** The reason a refusal's body gives, or null. */
+async function refusalReason(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { readonly reason?: unknown } | null;
+    return typeof body?.reason === "string" ? body.reason : null;
+  } catch {
+    return null;
+  }
+}
+
+const saysBlocked = (response: Response, reason: string | null): boolean =>
+  response.status === 403 && reason === ROOM_BLOCKED_REASON;
 
 /** The server wants its password: `refused` is the token it turned away, for `onceEntered`. */
 export interface RoomLocked {
@@ -537,16 +562,11 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult
     return { ok: false, failure: "unavailable" };
   }
   if (!response.ok) {
-    let reason: RoomError["reason"] | null = null;
-    try {
-      const body = (await response.json()) as Partial<RoomError>;
-      reason = typeof body.reason === "string" ? body.reason : null;
-    } catch {
-      reason = null;
-    }
+    const reason = await refusalReason(response);
     if (response.status === 429 || reason === "rate-limited") return { ok: false, failure: "rate-limited" };
     if (response.status === 401) return { ok: false, failure: "password", refused: token };
     if (reason === "disabled") return { ok: false, failure: "disabled" };
+    if (saysBlocked(response, reason)) return { ok: false, failure: "blocked" };
     // A 4xx other than a timeout or a rate limit is final; a 5xx (or no answer) is worth another try.
     if (response.status >= 400 && response.status < 500 && response.status !== 408) {
       return { ok: false, failure: "rejected" };
@@ -596,7 +616,7 @@ export function parseJoinTarget(
 export const joinTextOf = (target: { readonly code: string; readonly seatCode?: string }): string =>
   target.seatCode ? `${target.code}-${target.seatCode}` : target.code;
 
-export type ResolveCodeFailure = "not-found" | "rate-limited" | "unavailable";
+export type ResolveCodeFailure = "not-found" | "rate-limited" | "blocked" | "unavailable";
 
 export type ResolveCodeResult =
   | { readonly ok: true; readonly roomId: string }
@@ -618,7 +638,9 @@ export async function resolveRoomCode(deps: CreateRoomDeps, code: string): Promi
   if (response.status === 404) return { ok: false, failure: "not-found" };
   if (response.status === 401) return { ok: false, failure: "password", refused: token };
   if (response.status === 429) return { ok: false, failure: "rate-limited" };
-  if (!response.ok) return { ok: false, failure: "unavailable" };
+  if (!response.ok) {
+    return { ok: false, failure: saysBlocked(response, await refusalReason(response)) ? "blocked" : "unavailable" };
+  }
   try {
     const body = (await response.json()) as Partial<RoomCodeResolved>;
     return typeof body.roomId === "string" && ROOM_ID_PATTERN.test(body.roomId)

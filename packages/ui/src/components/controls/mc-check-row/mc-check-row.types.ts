@@ -4,4 +4,5 @@ export interface McCheckRowProps {
   readonly meta: string;
   readonly checked: boolean;
   readonly locked: boolean;
+  readonly wrap: boolean;
 }

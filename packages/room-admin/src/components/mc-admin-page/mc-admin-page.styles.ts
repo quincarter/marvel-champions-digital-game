@@ -23,6 +23,9 @@ export const McAdminPageStyles = css`
     line-height: 1.1;
     overflow-wrap: anywhere;
   }
+  h1:focus {
+    outline: none;
+  }
   p {
     margin: 6px 0 0;
     font-size: 15px;

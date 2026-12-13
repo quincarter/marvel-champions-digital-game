@@ -1,4 +1,5 @@
 /** What a live watch reports to the replay's host (`replay/replay-host.ts`), as plain data: it crosses the replay worker's port. */
+import type { RoomClosedReason } from "@mc/sync-worker/room-protocol";
 import type { ReplayInfo } from "../replay/replay-session.js";
 
 export type LiveWatchEvent =
@@ -14,7 +15,7 @@ export type LiveWatchEvent =
   /** The server wants its (new) password (true), or is being tried again: following goes on once the player entered it. */
   | { readonly type: "locked"; readonly locked: boolean }
   /** The room closed: the game is an ordinary replay from here. */
-  | { readonly type: "closed"; readonly reason: "ended" | "idle" | "disabled" | "host" }
+  | { readonly type: "closed"; readonly reason: RoomClosedReason }
   /** Following stopped for good: the game could not be applied or read (a bad reset, too long a log). */
   | { readonly type: "failed" };
 

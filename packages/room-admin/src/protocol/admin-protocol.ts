@@ -2,12 +2,18 @@
  * What the page and its worker say to each other. The page sends what someone did; the worker answers with finished
  * views, every word in the page's language, so an element only draws what it is given.
  */
+import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type { DataColumn, DataRow } from "@mc/ui/panel";
-import type { AdminSettings, AdminSettingsChange } from "../api/admin-api.types.js";
+import type { AdminChatLineRef, AdminSettings, AdminSettingsChange } from "../api/admin-api.types.js";
 import type { Language } from "../i18n/index.js";
 import type { Route } from "../shared/route.js";
 
 export type PeopleFilter = "all" | "seated" | "watching";
+
+/** What the open dialog asks about. */
+export type Question =
+  | { readonly kind: "remove"; readonly room: string; readonly person: string; readonly block: RoomBlockScope | null }
+  | { readonly kind: "close"; readonly room: string };
 
 export type AdminCommand =
   | { readonly type: "start"; readonly language: Language; readonly route: Route; readonly visible: boolean }
@@ -15,6 +21,12 @@ export type AdminCommand =
   /** The page went to the background or came back: nothing is fetched for a page nobody sees. */
   | { readonly type: "visible"; readonly visible: boolean }
   | { readonly type: "find-people"; readonly query: string; readonly filter: PeopleFilter }
+  /** Opens the dialog on this, or closes it (null). */
+  | { readonly type: "ask"; readonly question: Question | null }
+  /** Yes to the dialog. `block`: what to keep the person it removes out of. */
+  | { readonly type: "confirm"; readonly block: RoomBlockScope | null }
+  | { readonly type: "remove-line"; readonly room: string; readonly line: AdminChatLineRef }
+  | { readonly type: "unblock"; readonly id: number }
   | { readonly type: "sign-in"; readonly name: string; readonly password: string }
   | { readonly type: "choose-password"; readonly next: string; readonly again: string }
   /** On the settings page, or a step of the setup, which then goes on to the next. */
@@ -90,12 +102,45 @@ export interface OverviewView extends PageHead {
   readonly activity: TableView | null;
 }
 
+/** One line of a room's chat. `line` takes it out; null when an admin already did. */
+export interface ChatLineView {
+  readonly key: string;
+  readonly name: string;
+  readonly text: string;
+  readonly time: string;
+  /** What a screen reader calls the button that takes it out. */
+  readonly remove: string;
+  readonly line: AdminChatLineRef | null;
+}
+
+/** A question to answer before something that can't be undone. */
+export interface DialogView {
+  readonly title: string;
+  readonly body: string;
+  readonly button: string;
+  /** Removing someone who can be kept out: what is ticked at first, and who else each choice keeps out. */
+  readonly blocks: {
+    readonly first: RoomBlockScope | null;
+    /** Null where only the server is left to keep them out of: the room closes with them. */
+    readonly room: BlockChoiceView | null;
+    readonly server: BlockChoiceView;
+  } | null;
+}
+
+export interface BlockChoiceView {
+  readonly label: string;
+  /** Who else it keeps out, or "". */
+  readonly others: string;
+}
+
 export interface PeopleView extends PageHead {
   readonly page: "people";
   readonly query: string;
   readonly filter: PeopleFilter;
   readonly filters: readonly { readonly key: PeopleFilter; readonly label: string }[];
   readonly people: TableView;
+  /** Null until the server has said. */
+  readonly blocked: TableView | null;
 }
 
 export interface RoomsView extends PageHead {
@@ -105,10 +150,13 @@ export interface RoomsView extends PageHead {
 
 export interface RoomView extends PageHead {
   readonly page: "room";
+  readonly id: string;
   /** Absent once the room is gone. */
   readonly people: TableView | null;
   readonly peopleNote: string;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
+  /** Null until the server has said. */
+  readonly chat: readonly ChatLineView[] | null;
 }
 
 /** Owners only. */
@@ -130,6 +178,7 @@ export interface AdminSnapshot {
   readonly setup: SetupView | null;
   /** The newest view of the page asked for, or null while its first answer is on the way. */
   readonly view: PageView | null;
+  readonly dialog: DialogView | null;
   /** The server stopped answering: what is shown is the last it said. */
   readonly offline: boolean;
 }
@@ -149,5 +198,6 @@ export const FIRST_SNAPSHOT: AdminSnapshot = {
   form: NO_FORM,
   setup: null,
   view: null,
+  dialog: null,
   offline: false,
 };

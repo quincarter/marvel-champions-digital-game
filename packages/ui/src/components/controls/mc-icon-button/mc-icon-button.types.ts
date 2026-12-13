@@ -11,7 +11,8 @@ export type McIconName =
   | "discord"
   | "person"
   | "person-on"
-  | "gear";
+  | "gear"
+  | "trash";
 
 /** The properties of `mc-icon-button`, besides the press ones (`data-stop`, `action`, `holdAction`) every pressable control takes. */
 export interface McIconButtonProps {

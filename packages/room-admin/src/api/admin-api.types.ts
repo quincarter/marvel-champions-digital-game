@@ -2,7 +2,9 @@
  * The admin port's JSON, shared by both ends: `@mc/room-server` (`src/admin/server.ts`, which lists the routes) answers
  * with these and the panel's worker reads them.
  */
+import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
+import type { ChatLine } from "@mc/sync-worker/room-protocol";
 
 /**
  * Sent with a question the panel asks by itself, to stay up to date. It does not count as using the session, so a panel
@@ -82,7 +84,13 @@ export type AdminAction =
   | "remove-user"
   | "rename-server"
   | "change-network"
-  | "change-join-password";
+  | "change-join-password"
+  | "remove-person"
+  | "block-from-room"
+  | "block-from-server"
+  | "unblock"
+  | "remove-chat-line"
+  | "close-room";
 
 export interface AdminLogEntry {
   readonly id: number;
@@ -113,6 +121,37 @@ export interface AdminPerson extends RoomAdminPerson {
 export interface AdminRoom extends Omit<RoomAdminView, "people"> {
   readonly id: string;
   readonly people: readonly AdminPerson[];
+}
+
+/** A line of a room's chat. One an admin took out is here without its words, until the server restarts. */
+export interface AdminChatLine extends Pick<ChatLine, "from" | "name" | "text" | "at"> {
+  readonly removedBy?: string;
+}
+
+/** Which line to take out: the room has no number for it. */
+export type AdminChatLineRef = Pick<ChatLine, "from" | "at" | "text">;
+
+/** Who to put out of a room, and what to keep their network address out of. */
+export interface AdminRemoval {
+  readonly person: string;
+  readonly block: RoomBlockScope | null;
+}
+
+/** `closed`: they hosted the room, so it closed. */
+export interface AdminRemoved {
+  readonly closed: boolean;
+}
+
+export interface AdminBlock {
+  readonly id: number;
+  /** As every limit counts it: an IPv4 address, or the network an IPv6 one is in (`v6:` and its first half). */
+  readonly address: string;
+  /** Only this room is blocked; absent: the whole server. */
+  readonly room?: { readonly id: string; readonly code?: string };
+  /** Who it was for. */
+  readonly name?: string;
+  readonly by: string;
+  readonly at: number;
 }
 
 /** What anyone who can open the admin port may know before signing in: the name the game already shows. */

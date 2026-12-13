@@ -1,6 +1,19 @@
-import type { AdminLogEntry, AdminMe, AdminPerson, AdminRoom } from "../api/admin-api.types.js";
+import type {
+  AdminBlock,
+  AdminChatLine,
+  AdminLogEntry,
+  AdminMe,
+  AdminPerson,
+  AdminRoom,
+} from "../api/admin-api.types.js";
 import { UNATTENDED_HEADER } from "../api/admin-api.types.js";
-import { type AdminCommand, type AdminSnapshot, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
+import {
+  type AdminCommand,
+  type AdminSnapshot,
+  type ChatLineView,
+  FIRST_SNAPSHOT,
+  type TableView,
+} from "../protocol/admin-protocol.js";
 import { AdminHost, POLL_MS } from "./admin-host.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 
@@ -26,8 +39,12 @@ const room = (over: Partial<AdminRoom> = {}): AdminRoom => ({
   playMode: "strict",
   listed: true,
   state: "playing",
-  seats: [{ id: "s1", holder: "p1" }, { id: "s2", holder: "p2" }, { id: "s3" }],
-  people: [person("p1", "Mara", "host"), person("p2", "Jonas"), person("p3", "Noor")],
+  seats: [
+    { id: "s1", holder: "p1", holderName: "Mara" },
+    { id: "s2", holder: "p2", holderName: "Jonas" },
+    { id: "s3" },
+  ],
+  people: [{ ...person("p1", "Mara", "host"), organizer: true }, person("p2", "Jonas"), person("p3", "Noor")],
   ...over,
 });
 
@@ -39,8 +56,11 @@ function server(user: AdminMe | null) {
   const state = {
     user,
     rooms: [room()],
+    blocks: [] as AdminBlock[],
+    chat: [] as AdminChatLine[],
     down: false,
     asked: [] as string[],
+    sent: [] as unknown[],
     /** What was asked without anybody having done anything. */
     unattended: [] as string[],
     answers: {} as Record<string, () => Response | Promise<Response>>,
@@ -49,6 +69,7 @@ function server(user: AdminMe | null) {
     const at = `${init.method} ${path}`;
     state.asked.push(at);
     if (new Headers(init.headers).has(UNATTENDED_HEADER)) state.unattended.push(at);
+    if (init.body) state.sent.push(JSON.parse(init.body as string));
     if (state.down) throw new TypeError("Failed to fetch");
     const own = state.answers[at];
     if (own) return own();
@@ -60,6 +81,10 @@ function server(user: AdminMe | null) {
         return json({ user: state.user });
       case "GET /api/rooms":
         return json({ rooms: state.rooms });
+      case "GET /api/blocks":
+        return json({ blocks: state.blocks });
+      case "GET /api/rooms/r1/chat":
+        return json({ lines: state.chat });
       case "GET /api/overview":
         return json({
           name: "Game night",
@@ -135,7 +160,7 @@ describe("the door", () => {
     await start({ page: "people" });
     expect(state.unattended).toEqual([]);
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/blocks"]);
     await host.handle({ type: "visible", visible: false });
     await host.handle({ type: "find-people", query: "mara", filter: "all" });
     state.unattended.length = 0;
@@ -146,7 +171,7 @@ describe("the door", () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(state.unattended).toEqual([]);
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+    expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/blocks"]);
   });
 
   it("keeps the players' password to the page: nothing of the settings waits for the next visit", async () => {
@@ -369,7 +394,7 @@ describe("asking the server", () => {
     const posted = patches.length;
     await vi.advanceTimersByTimeAsync(POLL_MS * 2);
     expect(patches).toHaveLength(posted);
-    state.rooms = [room({ people: [person("p1", "Mara", "host")] })];
+    state.rooms = [room({ people: [person("p1", "Mara", "host")], seats: [] })];
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(patches.slice(posted).map((patch) => Object.keys(patch))).toEqual([["view"]]);
     expect(people()).toEqual(["Mara"]);
@@ -419,7 +444,7 @@ describe("asking the server", () => {
 describe("what is kept for the next visit", () => {
   const last: KeptAnswers = {
     user: { name: "admin", role: "owner" },
-    rooms: [room({ people: [person("p1", "Last time", "host")] })],
+    rooms: [room({ people: [person("p1", "Last time", "host")], seats: [] })],
     overview: null,
     log: null,
   };
@@ -562,5 +587,295 @@ describe("the pages", () => {
     const { start, shown } = setUp();
     await start({ page: "overview" }, "es");
     expect(shown()).toMatchObject({ view: { title: "Resumen" } });
+  });
+});
+
+describe("what can be done in a room", () => {
+  const ask = (person: string, block: "room" | "server" = "room"): AdminCommand => ({
+    type: "ask",
+    question: { kind: "remove", room: "r1", person, block },
+  });
+  const at = (one: AdminPerson, address: string): AdminPerson => ({ ...one, address });
+
+  it("removes someone once the dialog is answered, then shows the room without them", async () => {
+    const { start, host, shown, state } = setUp();
+    const mara = { ...person("p1", "Mara", "host"), organizer: true as const };
+    state.rooms = [room({ people: [mara, at(person("p2", "Jonas"), "203.0.113.7")] })];
+    await start({ page: "room", id: "r1" });
+    await host.handle(ask("p2"));
+    expect(shown().dialog).toMatchObject({
+      title: "Remove Jonas?",
+      body: "Jonas leaves the room and seat 2 opens for someone else.",
+      blocks: { first: "room", room: { label: "Keep Jonas out of this room" } },
+    });
+    state.answers["POST /api/rooms/r1/people/remove"] = () => {
+      state.rooms = [room({ people: [person("p1", "Mara", "host")], seats: [{ id: "s1", holder: "p1" }] })];
+      return json({ closed: false });
+    };
+    await host.handle({ type: "confirm", block: "server" });
+    expect(state.sent).toEqual([{ person: "p2", block: "server" }]);
+    expect(shown()).toMatchObject({ dialog: null, form: { busy: false, error: "" } });
+    expect(shown().view?.page === "room" && shown().view).toMatchObject({ people: { rows: [{ key: "r1:p1" }] } });
+  });
+
+  it("keeps the dialog and says why when they left first, and lets it go on another page", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    await host.handle(ask("p2"));
+    state.rooms = [room({ people: [person("p1", "Mara", "host")] })];
+    state.answers["POST /api/rooms/r1/people/remove"] = () => json({ reason: "no-address" }, 409);
+    await host.handle({ type: "confirm", block: "room" });
+    expect(shown()).toMatchObject({
+      dialog: { title: "Remove Jonas?" },
+      form: { error: "They have just left, so there is no address to block." },
+    });
+    await host.handle({ type: "route", route: { page: "people" } });
+    expect(shown()).toMatchObject({ dialog: null, form: { error: "" } });
+    await host.handle(ask("p2"));
+    expect(shown().dialog, "gone, but still holding a seat").toMatchObject({
+      body: "Jonas isn't connected. Seat 2 opens for someone else.",
+      blocks: null,
+    });
+    state.rooms = [room({ people: [person("p1", "Mara", "host")], seats: [] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await host.handle(ask("p2"));
+    expect(shown().dialog, "nobody there to ask about").toBeNull();
+    await host.handle({ type: "confirm", block: "room" });
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it("says when the room closes with them, or a table's game can't go on", async () => {
+    const { start, host, shown, state } = setUp();
+    const mara = { ...person("p1", "Mara", "host"), organizer: true as const };
+    state.rooms = [room({ mode: "epic", people: [mara, person("p2", "Jonas", "host")] })];
+    await start();
+    await host.handle(ask("p1"));
+    expect(shown().dialog).toMatchObject({ blocks: { first: null, room: null } });
+    expect(shown().dialog!.body).toContain("closes for everyone");
+    await host.handle(ask("p1", "server"));
+    expect(shown().dialog).toMatchObject({ blocks: { first: "server" } });
+    await host.handle(ask("p2"));
+    expect(shown().dialog!.body).toContain("hosts one of this room's tables");
+  });
+
+  it("says the same about a host who dropped out", async () => {
+    const { start, host, shown, state } = setUp();
+    const seats = [
+      { id: "s1", holder: "p1", holderName: "Mara", hosts: "room" as const },
+      { id: "s2", holder: "p2", holderName: "Jonas", hosts: "table" as const },
+    ];
+    state.rooms = [room({ mode: "epic", seats, people: [person("p3", "Noor")] })];
+    await start();
+    await host.handle(ask("p3"));
+    expect(shown().dialog, "the block could be their address too").toMatchObject({ blocks: { first: null } });
+    state.rooms = [
+      room({
+        mode: "epic",
+        seats: [],
+        people: [at(person("p2", "Jonas", "host"), "203.0.113.7"), person("p3", "Noor")],
+      }),
+    ];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await host.handle(ask("p3"));
+    expect(shown().dialog, "only a table's host is here").toMatchObject({ blocks: { first: null } });
+    state.rooms = [room({ mode: "epic", seats, people: [person("p3", "Noor")] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await host.handle(ask("p1"));
+    expect(shown().dialog!.body).toContain("closes for everyone");
+    await host.handle(ask("p2"));
+    expect(shown().dialog!.body).toContain("hosts one of this room's tables");
+  });
+
+  it("counts who else a block would keep out, here and on the whole server", async () => {
+    const { start, host, shown, state } = setUp();
+    const [mara, jonas, noor] = room().people as [AdminPerson, AdminPerson, AdminPerson];
+    const elsewhere = room({ id: "r2", people: [at(person("q1", "Ida", "host"), "2001:db8:1:2::9")] });
+    const people = [at(mara, "198.51.100.4"), at(jonas, "2001:db8:1:2::1"), at(noor, "203.0.113.7")];
+    state.rooms = [room({ people }), elsewhere];
+    await start();
+    await host.handle(ask("p2"));
+    expect(shown().dialog!.blocks).toMatchObject({
+      room: { others: "" },
+      server: {
+        others:
+          "This also keeps out 1 other person at the same address. Ida hosts a game, which stops until you unblock the address.",
+      },
+    });
+    state.rooms = [room()];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().dialog!.blocks!.server.others).toContain("TRUST_PROXY");
+    state.rooms = [room({ people: [mara, { id: "p2", name: "Jonas", role: "watcher" }] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().dialog!.blocks, "no address to block").toBeNull();
+  });
+
+  it("says when a block also stops the game of somebody who hosts", async () => {
+    const { start, host, shown, state } = setUp();
+    const mara = at({ ...person("p1", "Mara", "host"), organizer: true as const }, "198.51.100.4");
+    const noor = at(person("p3", "Noor"), "203.0.113.7");
+    state.rooms = [room({ people: [mara, at(person("p2", "Jonas"), "198.51.100.4"), noor] })];
+    await start();
+    await host.handle(ask("p2"));
+    const words =
+      "This also keeps out 1 other person at the same address. Mara hosts a game, which stops until you unblock the address.";
+    expect(shown().dialog!.blocks).toMatchObject({ first: null, room: { others: words }, server: { others: words } });
+  });
+
+  it("takes out several chat lines asked for at once", async () => {
+    const { start, host, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    state.answers["POST /api/rooms/r1/chat/remove"] = () => new Response(null, { status: 204 });
+    const line = (at: number) => ({ type: "remove-line", room: "r1", line: { from: "p1", at, text: "Hi" } }) as const;
+    await Promise.all([host.handle(line(1)), host.handle(line(2))]);
+    expect(state.sent).toEqual([1, 2].map((at) => ({ from: "p1", at, text: "Hi" })));
+  });
+
+  it("unblocks several people pressed one after the other, also while something else is on its way", async () => {
+    const { start, host, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    const gone = () => new Response(null, { status: 204 });
+    state.answers["POST /api/rooms/r1/chat/remove"] = gone;
+    for (const id of [1, 2]) state.answers[`DELETE /api/blocks/${id}`] = gone;
+    await Promise.all([
+      host.handle({ type: "remove-line", room: "r1", line: { from: "p1", at: 1, text: "Hi" } }),
+      host.handle({ type: "unblock", id: 1 }),
+      host.handle({ type: "unblock", id: 2 }),
+    ]);
+    const asked = state.asked.filter((at) => !at.startsWith("GET"));
+    expect(asked).toEqual(["POST /api/rooms/r1/chat/remove", "DELETE /api/blocks/1", "DELETE /api/blocks/2"]);
+  });
+
+  it("still says that one of several failed when the next one works", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    state.answers["DELETE /api/blocks/1"] = () => json({}, 500);
+    state.answers["DELETE /api/blocks/2"] = () => new Response(null, { status: 204 });
+    await Promise.all([host.handle({ type: "unblock", id: 1 }), host.handle({ type: "unblock", id: 2 })]);
+    const { error } = shown().form;
+    expect(error).not.toBe("");
+    await host.handle({ type: "unblock", id: 2 });
+    expect(shown().form.error, "a new press starts afresh").toBe("");
+  });
+
+  it.each([
+    ["another page", { type: "route", route: { page: "rooms" } }],
+    ["signing out", { type: "sign-out" }],
+  ] as const)("doesn't bring that error back after %s", async (_, leave) => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    let answer = (_: Response): void => {};
+    state.answers["DELETE /api/blocks/1"] = () => json({}, 500);
+    state.answers["DELETE /api/blocks/2"] = () => new Promise((resolve) => (answer = resolve));
+    const first = host.handle({ type: "unblock", id: 1 });
+    const second = host.handle({ type: "unblock", id: 2 });
+    await first;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown().form).toMatchObject({ busy: true, error: expect.stringMatching(/./) });
+    const left = host.handle(leave);
+    await vi.advanceTimersByTimeAsync(0);
+    answer(new Response(null, { status: 204 }));
+    await Promise.all([second, left]);
+    expect(shown().form).toMatchObject({ busy: false, error: "" });
+  });
+
+  it("asks again for a row that failed, also while the page is still being asked anew", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    state.answers["DELETE /api/blocks/1"] = () => json({}, 500);
+    let rooms = (_: Response): void => {};
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (rooms = resolve));
+    const first = host.handle({ type: "unblock", id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown().form).toMatchObject({ busy: false, error: expect.stringMatching(/./) });
+    state.answers["DELETE /api/blocks/1"] = () => new Response(null, { status: 204 });
+    const second = host.handle({ type: "unblock", id: 1 });
+    rooms(json({ rooms: state.rooms }));
+    delete state.answers["GET /api/rooms"];
+    await Promise.all([first, second]);
+    expect(state.asked.filter((at) => at.startsWith("DELETE"))).toHaveLength(2);
+    expect(shown().form.error).toBe("");
+  });
+
+  it("never sends what one admin queued in the name of the next", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    let answer = (_: Response): void => {};
+    state.answers["DELETE /api/blocks/1"] = () => new Promise((resolve) => (answer = resolve));
+    const presses = [1, 2].map((id) => host.handle({ type: "unblock", id }));
+    await vi.advanceTimersByTimeAsync(0);
+    await host.handle({ type: "sign-out" });
+    let rooms = (_: Response): void => {};
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (rooms = resolve));
+    answer(new Response(null, { status: 204 }));
+    await vi.advanceTimersByTimeAsync(0);
+    delete state.answers["GET /api/rooms"];
+    const signedIn = host.handle({ type: "sign-in", name: "quin", password: "four random words" });
+    rooms(json({ rooms: state.rooms }));
+    await Promise.all([...presses, signedIn]);
+    expect(shown().gate).toBe("open");
+    expect(state.asked.filter((at) => at.startsWith("DELETE /api/blocks"))).toEqual(["DELETE /api/blocks/1"]);
+  });
+
+  it("asks once for a row pressed twice", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    let left = 1;
+    state.answers["DELETE /api/blocks/1"] = () =>
+      left-- > 0 ? new Response(null, { status: 204 }) : json({ reason: "not-found" }, 404);
+    await Promise.all([host.handle({ type: "unblock", id: 1 }), host.handle({ type: "unblock", id: 1 })]);
+    expect(state.asked.filter((at) => at.startsWith("DELETE"))).toHaveLength(1);
+    expect(shown().form.error).toBe("");
+  });
+
+  it("closes a room", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    await host.handle({ type: "ask", question: { kind: "close", room: "r1" } });
+    expect(shown().dialog).toMatchObject({ title: "Close ABC234?", blocks: null });
+    state.answers["DELETE /api/rooms/r1"] = () => {
+      state.rooms = [];
+      state.answers["GET /api/rooms/r1/chat"] = () => json({ reason: "not-found" }, 404);
+      return new Response(null, { status: 204 });
+    };
+    await host.handle({ type: "confirm", block: null });
+    expect(shown()).toMatchObject({ dialog: null, offline: false, view: { people: null, chat: null } });
+  });
+
+  it("shows the chat, with a way to take out each line that is still there", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host, shown, state } = setUp(OWNER, keeper);
+    const said = { from: "p2", name: "Jonas", text: "hi", at: NOW };
+    state.chat = [said, said, { ...said, text: "", at: NOW + 1, removedBy: "quin" }];
+    await start({ page: "room", id: "r1" });
+    const chat = () => (shown().view?.page === "room" ? shown().view : null) as { chat: ChatLineView[] } | null;
+    expect(chat()!.chat).toMatchObject([
+      { text: "hi", remove: "Remove this line from Jonas", line: { from: "p2", at: NOW, text: "hi" } },
+      { text: "hi" },
+      { text: "Removed by quin", line: null },
+    ]);
+    expect(new Set(chat()!.chat.map(({ key }) => key)).size).toBe(3);
+    expect(JSON.stringify(kept.kept)).not.toContain('"hi"');
+    const line = { from: "p2", at: NOW, text: "hi" };
+    await host.handle({ type: "remove-line", room: "r1", line });
+    expect(state.sent).toEqual([line]);
+    expect(shown().form.error, "the server has no such line").toBe("That is gone already.");
+  });
+
+  it("lists who is blocked, and lets them back in", async () => {
+    const { start, host, shown, state } = setUp();
+    const block = { id: 4, address: "v6:2001:db8:1:2", name: "Sam", by: "quin", at: NOW };
+    state.blocks = [block, { ...block, id: 3, address: "203.0.113.7", room: { id: "r1", code: "ABC234" } }];
+    await start();
+    const blocked = () => (shown().view?.page === "people" ? shown().view : null) as { blocked: TableView } | null;
+    expect(blocked()!.blocked.rows.map(({ cells }) => [cells[0]!.detail, cells[1]!.text])).toEqual([
+      ["2001:db8:1:2::/64", "The whole server"],
+      ["203.0.113.7", "Room ABC234"],
+    ]);
+    state.answers["DELETE /api/blocks/4"] = () => {
+      state.blocks = state.blocks.slice(1);
+      return new Response(null, { status: 204 });
+    };
+    await host.handle({ type: "unblock", id: 4 });
+    expect(blocked()!.blocked.rows.map(({ key }) => key)).toEqual(["3"]);
   });
 });

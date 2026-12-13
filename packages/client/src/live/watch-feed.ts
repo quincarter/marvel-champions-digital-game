@@ -7,7 +7,12 @@
  * by where it starts: right at the end of what is held (an append), behind it (authoritative: a rewind to its start,
  * then an append), past it (a gap: the feed asks for a `resync`, which the controller answers by reconnecting for a fresh `log`).
  */
-import { FIRST_TABLE, type ServerMessage, type TableChecksums } from "@mc/sync-worker/room-protocol";
+import {
+  FIRST_TABLE,
+  type RoomClosedReason,
+  type ServerMessage,
+  type TableChecksums,
+} from "@mc/sync-worker/room-protocol";
 import type { Command } from "@mc/engine";
 
 export type WatchAction =
@@ -38,7 +43,7 @@ export type WatchAction =
   /** The room has no such table (a watch link to an Epic table that is gone, #1021): nothing will come to wait for. */
   | { readonly kind: "missing" }
   | { readonly kind: "presence"; readonly hostConnected: boolean; readonly watchers: number }
-  | { readonly kind: "closed"; readonly reason: "ended" | "idle" | "disabled" | "host" };
+  | { readonly kind: "closed"; readonly reason: RoomClosedReason };
 
 export class WatchFeed {
   readonly #table: string;

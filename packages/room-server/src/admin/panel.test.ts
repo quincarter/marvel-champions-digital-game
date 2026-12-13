@@ -112,12 +112,16 @@ async function host(): Promise<{ readonly made: RoomCreated; readonly leave: () 
   return {
     made,
     leave: async () => {
+      if (ws.readyState === WebSocket.CLOSED) return;
       const closed = new Promise((done) => ws.once("close", done));
       ws.close();
       await closed;
     },
   };
 }
+
+const personOf = async ({ roomId }: RoomCreated): Promise<string> =>
+  (await rooms.admin.rooms()).find(({ id }) => id === roomId)!.people[0]!.id;
 
 describe("the panel's worker against a real admin port", () => {
   it("signs in, sets the server up, shows a room and signs out", async () => {
@@ -180,6 +184,16 @@ describe("the panel's worker against a real admin port", () => {
         expect(view?.title).toBe(made.code);
         expect(view?.page === "room" && view.people?.rows[0]?.cells[0]).toEqual({ text: "Mara", detail: "Host" });
       }, 3_000);
+      const mara = { room: made.roomId, person: await personOf(made), block: "server" } as const;
+      await panel.handle({ type: "ask", question: { kind: "remove", ...mara } });
+      expect(shown.dialog).toMatchObject({ title: "Remove Mara?", blocks: { first: "server", room: null } });
+      await panel.handle({ type: "confirm", block: "server" });
+      expect(shown).toMatchObject({ dialog: null, form: { error: "" }, view: { people: null, chat: null } });
+      await panel.handle({ type: "route", route: { page: "people" } });
+      const blockedNow = () => (shown.view?.page === "people" ? shown.view.blocked!.rows.map(({ key }) => key) : null);
+      expect(blockedNow()).toHaveLength(1);
+      await panel.handle({ type: "unblock", id: Number(blockedNow()![0]) });
+      expect(blockedNow()).toEqual([]);
       await panel.handle({ type: "sign-out" });
       expect(shown).toMatchObject({ gate: "sign-in", view: null });
       expect((await fetch(`${base}/api/rooms`, { headers: { Cookie: cookie } })).status).toBe(401);

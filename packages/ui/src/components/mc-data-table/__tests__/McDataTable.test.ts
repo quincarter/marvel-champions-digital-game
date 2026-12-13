@@ -46,6 +46,32 @@ describe("mc-data-table", () => {
     element.remove();
   });
 
+  it("says which button of which row was pressed, and keeps focus when that row goes", async () => {
+    const withButton = (key: string): DataRow => ({
+      key,
+      cells: [
+        { text: key },
+        { text: "Mara" },
+        { text: "", actions: [{ key: "out", label: "Out", name: `Out ${key}` }] },
+      ],
+    });
+    const element = await table([withButton("A"), withButton("B")]);
+    const pressed: unknown[] = [];
+    element.addEventListener("mc-row-action", ({ detail }) => pressed.push(detail));
+    const button = element.shadowRoot!.querySelector<HTMLElement>('[data-key="B"] mc-button')!;
+    expect(button).toMatchObject({ label: "Out", accessibleLabel: "Out B" });
+    button.click();
+    expect(pressed).toEqual([{ row: "B", action: "out" }]);
+    button.focus();
+    element.rows = [withButton("A")];
+    await element.updateComplete;
+    expect(element.shadowRoot!.activeElement?.tagName).toBe("TABLE");
+    element.rows = [];
+    await element.updateComplete;
+    expect(element.shadowRoot!.activeElement?.tagName).toBe("MC-EMPTY-STATE");
+    element.remove();
+  });
+
   it("says so when there is nothing to list", async () => {
     const element = await table([]);
     expect(element.shadowRoot!.querySelector("table")).toBeNull();

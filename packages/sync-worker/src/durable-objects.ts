@@ -28,10 +28,10 @@ import { parseGlobalResult } from "./global-protocol.js";
 import { GlobalStatsLogic } from "./global-stats.js";
 import { PROOF_HEADER } from "./protocol.js";
 import { ROOM_SUBPROTOCOL } from "./room-access-protocol.js";
-import { ROOM_PING, ROOM_PONG, type Participant } from "./room-protocol.js";
+import { ROOM_PING, ROOM_PONG, type ChatLine, type Participant } from "./room-protocol.js";
 import { RateLimiterLogic, type RoomRateLimits } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
-import type { RoomAdminView } from "./room-admin-view.js";
+import type { RoomAdminView, RoomPersonRemoved } from "./room-admin-view.js";
 import { RoomCodeLogic } from "./room-code-store.js";
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
@@ -490,6 +490,7 @@ export class GameRoom {
         // Host migration (#884). The LAN room server shares this wrapper and turns it off (host-migration.md 2.1).
         hostMigration: env?.HOST_MIGRATION !== "false",
         listAll: env?.LIST_ALL_ROOMS === "true",
+        adminReadsChat: env?.ADMIN_READS_CHAT === "true",
       },
       undefined,
       codeHooks(env),
@@ -552,9 +553,25 @@ export class GameRoom {
     return this.makeRoomForSocket() ? null : 503;
   }
 
-  /** The room as its server's owner sees it; only the self-hosted room server calls this (issue #1454). */
+  /** The room as its server's owner sees it; only the self-hosted room server calls this and the rest below (issue #1454). */
   adminView(): Promise<RoomAdminView | null> {
     return this.room.adminView();
+  }
+
+  adminChat(): Promise<readonly ChatLine[] | null> {
+    return this.room.adminChat();
+  }
+
+  adminRemoveChatLine(line: Pick<ChatLine, "from" | "at" | "text">): Promise<ChatLine | null> {
+    return this.room.adminRemoveChatLine(line);
+  }
+
+  adminRemovePerson(id: string): Promise<RoomPersonRemoved | null> {
+    return this.room.adminRemovePerson(id);
+  }
+
+  adminClose(): Promise<boolean> {
+    return this.room.adminClose();
   }
 
   /**

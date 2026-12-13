@@ -70,7 +70,14 @@ import { seatFeedMessage } from "./seat-protocol.js";
 import { type RoomFacts, SeatMover, type SeatClaimBy } from "./seat-mover.js";
 import { newClaimToken } from "./seat-key.js";
 import { seatTokensFresh, type SeatTokens, type SeatTokenStore } from "./room-seat-store.js";
-import type { LobbySeatSpec, LobbySettingsPatch, RoomProblem, RoomState, SeatDeckEntry } from "./room-state.js";
+import {
+  isShutOut,
+  type LobbySeatSpec,
+  type LobbySettingsPatch,
+  type RoomProblem,
+  type RoomState,
+  type SeatDeckEntry,
+} from "./room-state.js";
 import type { LiveRoomHostOut, RoomFeedIn, RoomFeedOut, UndoBinding } from "./live-room-protocol.js";
 import { askAllowedOf } from "../view/room-ask-policy.js";
 
@@ -1597,6 +1604,9 @@ export class RoomSession {
         if (this.#socket === socket && this.#model.latency(ms)) this.#publish();
       },
       onReplaced: () => this.#over("replaced"),
+      onBlocked: (scope) => {
+        if (this.#socket === socket) this.#over(scope === "room" ? "blocked-room" : "blocked");
+      },
       onRetry: () => {
         // Asked once on the way in, so a room that is gone is said at once, not after every try.
         if (asked || !entering()) return;
@@ -1637,8 +1647,9 @@ export class RoomSession {
 
   /** Nothing more will come from the room: say why, stop the socket and the game's stream. */
   #over(problem: RoomProblem): void {
-    // A guest whose room was closed (not one that was replaced or is gone) keeps the game it holds: the log is complete.
-    if (this.role === "guest" && problem.startsWith("closed-") && !this.#closed) {
+    // A guest whose room was closed, or who was taken out of it (not one that was replaced or is gone), keeps the game it
+    // holds: the log is complete.
+    if (this.role === "guest" && (problem.startsWith("closed-") || isShutOut(problem)) && !this.#closed) {
       // The guest's own table (in an Epic room, the one this device follows) is the game it keeps.
       const game = this.#mirrorOf(this.#model.view).salvage();
       if (game) this.#deps.onSalvage?.(game);
@@ -1657,9 +1668,12 @@ export class RoomSession {
     const epicRoom = this.#model.roomId;
     if (this.role === "host" && epicRoom && (problem === "gone" || problem.startsWith("closed-")))
       void this.#deps.epicStore?.clear(epicRoom).catch(() => {});
-    // A closed room already reached the watcher as a `closed` message; any other end tells it to stop following.
+    // A closed room (or being taken out of it) already reached the watcher as a `closed` message; any other end tells it to
+    // stop following.
     this.#feed?.postMessage(
-      problem.startsWith("closed-") ? { kind: "connection", connected: false } : { kind: "gone" },
+      problem.startsWith("closed-") || problem === "removed"
+        ? { kind: "connection", connected: false }
+        : { kind: "gone" },
     );
     this.#publish();
     hooks?.onEnded(problem);

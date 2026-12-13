@@ -152,6 +152,10 @@ export class LiveWatcher {
         if (this.#opening) this.#failOpening(why === "no-room" ? new ReplayOpenError("missing") : this.#unopened());
         else this.#failFollowing();
       },
+      onBlocked: () => {
+        if (this.#opening) this.#failOpening(new ReplayOpenError("blocked"));
+        else this.#failFollowing();
+      },
       onLocked: (locked) => {
         if (this.#opening) this.#failOpening(new ReplayOpenError("password"));
         else this.#o.emit({ type: "locked", locked });

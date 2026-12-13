@@ -1,5 +1,5 @@
 import type { AdminSettings } from "../../../api/admin-api.types.js";
-import { type AdminCommand, type AdminSnapshot, NO_FORM } from "../../../protocol/admin-protocol.js";
+import { type AdminCommand, type AdminSnapshot, NO_FORM, type PageView } from "../../../protocol/admin-protocol.js";
 import { type AdminWorkerLike, text } from "../../../store/admin.store.js";
 import "../../../elements.js";
 
@@ -161,6 +161,69 @@ describe("mc-admin-app", () => {
     await say({ gate: "sign-in", user: null });
     await say(OPEN);
     expect(inMain()).toBe(true);
+  });
+
+  it("asks before removing someone, and what to keep them out of", async () => {
+    const { say, shown, worker } = await app("/rooms/r1");
+    const table = {
+      caption: "People",
+      empty: "",
+      columns: [{ key: "name", label: "Name", narrow: "title" }],
+      rows: [{ key: "r1:p2", cells: [{ text: "Sam" }] }],
+    } as const;
+    const line = { from: "p2", at: 5, text: "hi" };
+    const chat = [{ key: "a", name: "Sam", text: "hi", time: "now", remove: "Remove", line }];
+    const view = {
+      page: "room",
+      id: "r1",
+      title: "ABC234",
+      subtitle: "",
+      people: table,
+      peopleNote: "",
+      facts: [],
+      chat,
+    };
+    await say({ ...OPEN, view: view as PageView });
+    const room = shown("mc-admin-room-view")!.shadowRoot!;
+    const detail = { row: "r1:p2", action: "remove" };
+    room.querySelector("mc-data-table")!.dispatchEvent(new CustomEvent("mc-row-action", { detail, bubbles: true }));
+    const question = { kind: "remove", room: "r1", person: "p2", block: "room" };
+    expect(worker.sent.at(-1)).toEqual({ type: "ask", question });
+    room.querySelector("mc-admin-chat")!.shadowRoot!.querySelector("mc-icon-button")!.click();
+    expect(worker.sent.at(-1)).toEqual({ type: "remove-line", room: "r1", line });
+
+    const choice = (label: string, others: string) => ({ label, others });
+    const blocks = { first: "room", room: choice("This room", ""), server: choice("The server", "1 other") } as const;
+    const dialog = { title: "Remove Sam?", body: "", button: "Remove Sam", blocks };
+    await say({ dialog, form: { ...NO_FORM, error: "No." } });
+    expect(room.querySelector(".error")!.textContent, "said in the dialog alone").toBe("");
+    const element = shown("mc-admin-dialog") as HTMLElementTagNameMap["mc-admin-dialog"];
+    const inside = element.shadowRoot!;
+    const row = (key: string) => inside.querySelector<HTMLElement>(`[data-block="${key}"]`)!;
+    const press = async (target: HTMLElement) => {
+      target.click();
+      await element.updateComplete;
+      return [row("room").getAttribute("aria-checked"), row("server").getAttribute("aria-checked")];
+    };
+    const yes = inside.querySelector<HTMLElement>('mc-button[kind="primary"]')!;
+    expect(inside.querySelector(".error")!.textContent).toBe("No.");
+    expect(await press(yes)).toEqual(["true", "false"]);
+    expect(worker.sent.at(-1)).toEqual({ type: "confirm", block: "room" });
+    expect(await press(row("server"))).toEqual(["true", "true"]);
+    expect(inside.querySelector(".others")!.textContent).toBe("1 other");
+    expect(await press(row("room")), "included in the server").toEqual(["true", "true"]);
+    await press(yes);
+    expect(worker.sent.at(-1)).toEqual({ type: "confirm", block: "server" });
+    await press(row("server"));
+    expect(await press(row("room"))).toEqual(["false", "false"]);
+    await press(yes);
+    expect(worker.sent.at(-1)).toEqual({ type: "confirm", block: null });
+    inside
+      .querySelector("mc-dialog")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+    expect(worker.sent.at(-1)).toEqual({ type: "ask", question: null });
+    await say({ dialog: null, form: NO_FORM });
+    expect(shown("mc-admin-dialog")).toBeNull();
   });
 
   it("passes on a sign-out", async () => {

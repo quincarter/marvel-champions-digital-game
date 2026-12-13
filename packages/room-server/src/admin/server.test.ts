@@ -752,7 +752,7 @@ describe("what is going on", () => {
 
   it("looks at the rooms once for everybody who asks at about the same time", async () => {
     const browser = await owner();
-    const look = vi.spyOn(rooms, "adminRooms");
+    const look = vi.spyOn(rooms.admin, "rooms");
     const ask = (path: string) => browser.call("GET", path);
     await Promise.all([ask("/api/rooms"), ask("/api/overview"), ask("/api/rooms"), ask("/api/overview")]);
     await ask("/api/rooms");
@@ -769,7 +769,7 @@ describe("what is going on", () => {
     for (const path of ["/api/rooms", "/api/overview"]) {
       const browser = new Browser();
       await browser.signIn("admin", PASSWORD);
-      const look = vi.spyOn(rooms, "adminRooms").mockImplementationOnce(async () => {
+      const look = vi.spyOn(rooms.admin, "rooms").mockImplementationOnce(async () => {
         store.setPassword("admin", store.passwordHash("admin")!, false);
         return [];
       });

@@ -9,6 +9,7 @@ afterEach(() => document.body.replaceChildren());
 
 const model = (over: Partial<RoomChatDialogModel> = {}): RoomChatDialogModel => ({
   heading: "Room chat",
+  notice: null,
   lines: { lines: [{ id: "0", who: "Ava", text: "hi", mine: false }], empty: "No messages", toEnd: 1 },
   value: "draft",
   placeholder: "Say something",
@@ -36,6 +37,12 @@ describe("mc-room-chat-dialog", () => {
     expect(compose.fieldStop).toBe("field");
     expect(compose.sendStop).toBe("send");
     expect(compose.value).toBe("draft");
+  });
+
+  it("says who else can read the chat where the model does", async () => {
+    const text = (el: McRoomChatDialog) => el.shadowRoot!.querySelector(".notice")?.textContent ?? null;
+    expect(text(await mount(model({ notice: "The owner can read this." })))).toBe("The owner can read this.");
+    expect(text(await mount(model()))).toBeNull();
   });
 
   it("keeps the same compose element when a line arrives", async () => {

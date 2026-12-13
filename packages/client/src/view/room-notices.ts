@@ -38,9 +38,7 @@ export function participantChanges(prev: RoomState, next: RoomState): Participan
 
 /** The chat lines that arrived live between two states and are not mine (the backlog on joining is history). */
 export function newChatFromOthers(prev: RoomState, next: RoomState): RoomChatLine[] {
-  const fresh = next.chatLive - prev.chatLive;
-  if (fresh <= 0 || prev.roomId !== next.roomId) return [];
-  return next.chat.slice(-fresh).filter((line) => !line.mine);
+  return prev.roomId === next.roomId ? unreadLines(next.chat, prev.chatLive) : [];
 }
 
 /**
@@ -120,13 +118,16 @@ export const IN_GAME_SCENES: ReadonlySet<string> = new Set([
  * The room just closed under a player who is in a game (the host closed it, it sat idle, or rooms were switched off):
  * the problem to show on Play online, else null. The lobby, Play online and the deck picker deal with their own
  * endings, and a game that is over (Game Over up) keeps its own end-of-game screen, so this fires only while a game
- * scene is up and no Game Over is. Only the moment of ending counts (not each later state of an ended room).
+ * scene is up and no Game Over is. Only the moment of ending counts: not each later state of an ended room, nor one the
+ * room's worker had already sent when this device left (it arrives with no room before it). A second answer would find
+ * the game already taken, and Play online would no longer offer to continue it.
  */
 export function roomClosedInGame(
-  before: Pick<RoomState, "connection">,
+  before: Pick<RoomState, "role" | "connection">,
   next: Pick<RoomState, "connection"> & { readonly problem?: RoomState["problem"] },
   activeScenes: readonly string[],
 ): RoomProblem | null {
+  if (before.role === "none") return null;
   if (before.connection === "ended" || next.connection !== "ended" || !closedUnderPlayer(next.problem ?? null))
     return null;
   if (activeScenes.includes("GameOver")) return null;
@@ -141,13 +142,14 @@ export function windowFocused(doc: Pick<Document, "hasFocus" | "visibilityState"
 
 /**
  * Chat lines from others since the player last looked at the Chat tab: `seenLive` is `chatLive` at that moment.
- * Lines I said myself never count, and a count past the kept lines is cut to what is kept.
+ * Lines I said myself never count, nor does one that is gone: evicted, or taken out by an admin.
  */
-export function unreadChatCount(state: Pick<RoomState, "chat" | "chatLive">, seenLive: number): number {
-  const fresh = Math.min(Math.max(0, state.chatLive - seenLive), state.chat.length);
-  if (fresh === 0) return 0;
-  return state.chat.slice(-fresh).filter((line) => !line.mine).length;
+export function unreadChatCount(state: Pick<RoomState, "chat">, seenLive: number): number {
+  return unreadLines(state.chat, seenLive).length;
 }
+
+const unreadLines = (chat: readonly RoomChatLine[], seenLive: number): RoomChatLine[] =>
+  chat.filter((line) => !line.mine && line.live !== undefined && line.live > seenLive);
 
 /** What the lobby has seen of the chat: kept across screens for one room, so leaving and returning keeps the count. */
 export class ChatSeen {

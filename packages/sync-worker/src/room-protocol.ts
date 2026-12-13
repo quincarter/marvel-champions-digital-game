@@ -258,7 +258,16 @@ export type RoomCapability =
   | "ping"
   | "succession"
   /** A player can move their own seats to another of their devices (#886, docs/seat-moves.md). Every lobby room has it. */
-  | "seat-move";
+  | "seat-move"
+  /** The people who run this server can read the chat (a self-hosted one, #1454): the game says so beside it. */
+  | "admin-reads-chat";
+
+/**
+ * Why the room closed, or closed to one person: its games are over, nobody played for 12 hours, rooms were switched off,
+ * the host closed it, an admin of a self-hosted server closed it (#1454), or one removed this person. A game older than a
+ * reason takes it for `disabled`.
+ */
+export type RoomClosedReason = "ended" | "idle" | "disabled" | "host" | "admin" | "removed";
 
 /**
  * Moving a seat to another device (#886, docs/seat-moves.md). A claim code is `SEAT_CODE_LENGTH` characters of the room
@@ -1555,7 +1564,7 @@ export type ServerMessage =
       readonly v: 1;
       readonly ch: "room";
       readonly kind: "closed";
-      readonly reason: "ended" | "idle" | "disabled" | "host";
+      readonly reason: RoomClosedReason;
     }
   /** A message was refused; the socket stays open unless the room closes it (or the refusal is `name-required`). */
   | {

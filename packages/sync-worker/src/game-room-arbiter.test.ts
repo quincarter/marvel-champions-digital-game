@@ -316,6 +316,23 @@ describe("host-claim: the arbiter and the commit", () => {
     expect(again.last("welcome")!.you.role).toBe("watcher");
   });
 
+  it("leaves the old host's seat an ordinary one for the server's admin, and the new host's the room's", async () => {
+    const t = await table();
+    await t.room.close(t.h);
+    await t.pastGrace();
+    await t.claim(t.ann);
+    const token = t.ann.last("host-token")!.token;
+    const seatTokens = [t.ann.last("seat-token")!.token];
+    await t.room.close(t.ann);
+    const ann = await t.join("Ann", { token, seatTokens });
+    expect(ann.attachment?.role).toBe("host");
+    await t.room.close(ann);
+    const seats = (await t.room.adminView())!.seats;
+    expect(seats.map(({ hosts }) => hosts)).toEqual([undefined, "room", undefined]);
+    expect(await t.room.adminRemovePerson(t.h.id)).toEqual({ name: "Hosty", closed: false });
+    expect(await t.room.adminRemovePerson(ann.id)).toEqual({ name: "Ann", closed: true });
+  });
+
   it("refuses the second of two simultaneous claims: one token, one host-changed, gen up by one", async () => {
     const t = await table();
     await t.room.close(t.h);

@@ -5,7 +5,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, serverPassword, type ServerPassword } from "../../room-server/src/access.js";
-import { createRoomServer, type RoomServer } from "../../room-server/src/server.js";
+import { createRoomServer, type RoomAdmin, type RoomServer } from "../../room-server/src/server.js";
 import { activeScenes, waitFor } from "./helpers.js";
 import { copiedText, stubClipboard } from "./live-room-helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
@@ -14,6 +14,8 @@ import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
 /** The real self-hosted room server (`packages/room-server`) for a spec, on a free port of this machine. */
 export interface Hosted {
   readonly address: string;
+  /** What its admin panel does in the rooms. */
+  admin(): RoomAdmin;
   restart(password: string): Promise<void>;
   /** Starts again with no rooms, as after every one of them has closed; the password and players' access stay. */
   restartEmpty(): Promise<void>;
@@ -43,6 +45,7 @@ export async function hosted(origin: string, password: string): Promise<Hosted> 
   const address = `http://127.0.0.1:${port}`;
   return {
     address,
+    admin: () => server!.admin,
     down,
     listRoom: async (name) => {
       const entered = new RoomAccess(access).signIn(access.password, "e2e", 0);

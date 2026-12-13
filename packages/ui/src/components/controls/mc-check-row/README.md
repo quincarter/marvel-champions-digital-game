@@ -20,6 +20,7 @@ Press controls take no keyboard focus: the screen's focus route presses them (`p
 | `meta`    | string  | The line under it.                   |
 | `checked` | boolean | Ticked.                              |
 | `locked`  | boolean | Required: ink fill, never pressable. |
+| `wrap`    | boolean | A long name wraps, never cut.        |
 
 ## Events
 
