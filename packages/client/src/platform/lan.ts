@@ -194,29 +194,44 @@ export function watchLanRooms(
 let stopFollowing: (() => void) | null = null;
 /** The last thing said to the app, which is told one thing at a time: a stop must not overtake the start after it. */
 let told: Promise<unknown> = Promise.resolve();
+/** Rises with each start asked for: what came before it may not stop the server it is for. */
+let starts = 0;
+
+export interface LanHostStart {
+  /** The server's address on the network. */
+  readonly url: string;
+  /** Nobody is hosting on it after all. Does nothing once another start was asked for: that one decides. */
+  readonly release: () => void;
+}
 
 /**
  * Starts this computer's LAN server, or finds it running, and answers with its address on the network. It goes again soon
  * after the player has left the room they host there, and with the app; a room they only stepped out of keeps it.
  */
-export function startLanHost(): Promise<string> {
+export function startLanHost(): Promise<LanHostStart> {
+  const start = ++starts;
   const starting = told.then(() => invoke<LanHost>("lan_host_start"));
   told = starting.catch(() => undefined);
-  return starting.then((host) => host.addresses[0] ?? `http://127.0.0.1:${host.port}`);
+  return starting.then((host) => {
+    const url = host.addresses[0] ?? `http://127.0.0.1:${host.port}`;
+    return { url, release: () => releaseLanHost(url, start) };
+  });
 }
 
 /**
- * Nobody is hosting on `url` after all: its server goes soon, unless this device still has a room there. The app counts
- * the time, not the page, which may be reloaded meanwhile; a `startLanHost` before it is up keeps the server.
+ * Nobody is hosting on `url` any more: its server goes soon, unless this device still has a room there or has asked for
+ * the server again since `start`. The app counts the time, not the page, which may be reloaded meanwhile; a
+ * `startLanHost` before it is up keeps the server.
  */
-export function releaseLanHost(url: string): void {
-  if (hostsRoomOn(url)) return;
+function releaseLanHost(url: string, start: number): void {
+  if (start !== starts || hostsRoomOn(url)) return;
   told = told.then(() => invoke("lan_host_stop", { afterMs: LAN_STOP_DELAY_MS })).catch(() => undefined);
 }
 
 /** The player is entering a room they host on `url`: follows it to its end, then lets the server go. */
 export function followLanHost(url: string): void {
   stopFollowing?.();
+  const start = starts;
   let following = true;
   let off: (() => void) | null = null;
   stopFollowing = () => {
@@ -232,7 +247,7 @@ export function followLanHost(url: string): void {
     // Stepped out of it for now: the server stays until they are back and have left for good.
     if (hostsRoomOn(url)) return;
     stop();
-    releaseLanHost(url);
+    releaseLanHost(url, start);
   });
   if (!following) off();
 }

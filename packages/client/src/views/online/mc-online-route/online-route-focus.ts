@@ -25,6 +25,7 @@ export const ONLINE_ORDER: readonly string[] = [
   "host-lan",
   "code",
   "join",
+  "lan-support",
   "elsewhere",
   "lan-look",
 ];

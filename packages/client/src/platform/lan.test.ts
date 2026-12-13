@@ -28,7 +28,7 @@ vi.mock("./recent-rooms.js", () => ({ hostsRoomOn: (url: string) => mocks.hosted
 vi.mock("./live-rooms-socket.js", () => ({}));
 vi.mock("./local-network.js", () => ({}));
 
-import { followLanHost, LAN_STOP_DELAY_MS, releaseLanHost, startLanHost, watchLanRooms, type LanRoom } from "./lan.js";
+import { followLanHost, LAN_STOP_DELAY_MS, startLanHost, watchLanRooms, type LanRoom } from "./lan.js";
 
 const room = (code: string, updatedAt = 1): LiveRoomEntry => ({
   code,
@@ -182,9 +182,9 @@ describe("hosting", () => {
   };
 
   it("uses the address others can reach, or this computer's own with no network", async () => {
-    expect(await startLanHost()).toBe(URL);
+    expect((await startLanHost()).url).toBe(URL);
     mocks.invoke.mockResolvedValueOnce({ port: 50_000, addresses: [], discovery: true });
-    expect(await startLanHost()).toBe("http://127.0.0.1:50000");
+    expect((await startLanHost()).url).toBe("http://127.0.0.1:50000");
   });
 
   it("lets the server go once the host has left, with time for the others to hear it", async () => {
@@ -214,24 +214,39 @@ describe("hosting", () => {
   });
 
   it("keeps it for a host who only stepped out, whatever room they go to next", async () => {
+    const { release } = await startLanHost();
+    mocks.invoke.mockClear();
     followLanHost(URL);
     mocks.room!({ role: "host", server: URL });
     mocks.hosted.add(URL);
     mocks.room!({ role: "none" });
     mocks.room!({ role: "host", server: "https://official.example" });
     mocks.room!({ role: "none" });
-    releaseLanHost(URL);
+    release();
     expect(await commands()).toEqual([]);
   });
 
+  it("keeps the server of a newer start, whoever gives up the one before it", async () => {
+    const first = await startLanHost();
+    followLanHost(URL);
+    const second = startLanHost();
+    first.release();
+    mocks.room!({ role: "none" });
+    expect(await commands()).toEqual(["lan_host_start", "lan_host_start"]);
+    (await second).release();
+    expect((await commands()).at(-1)).toBe("lan_host_stop");
+  });
+
   it("tells the app one thing at a time, so a stop never overtakes the start after it", async () => {
+    const { release } = await startLanHost();
+    mocks.invoke.mockClear();
     let stopped = (): void => {};
     mocks.invoke.mockImplementationOnce(() => new Promise<undefined>((done) => (stopped = () => done(undefined))));
-    releaseLanHost(URL);
+    release();
     const starting = startLanHost();
     expect(await commands()).toEqual(["lan_host_stop"]);
     stopped();
-    expect(await starting).toBe(URL);
+    expect((await starting).url).toBe(URL);
     expect(await commands()).toEqual(["lan_host_stop", "lan_host_start"]);
   });
 });

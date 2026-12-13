@@ -33,6 +33,8 @@ export interface OnlinePageModel {
     readonly placeholder: string;
     readonly goLabel: string;
   };
+  /** "LAN games: what works where", the quiet button at the end of the Host and Join block, on every platform. */
+  readonly lanSupport: string;
   /** A room is opening: every control but Back is inert. */
   readonly busy: boolean;
   /** The line under the controls: why the last try did not open a room, or "Connecting...". */

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <!-- The LAN server's Node runtime (scripts/lan-sidecar.mjs) compiles JavaScript as it runs, which a signed app may not
-       do without these. nodejs.org signs its own builds with the same two. -->
+       do without these. nodejs.org signs its own builds with these and four more it doesn't need here. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>

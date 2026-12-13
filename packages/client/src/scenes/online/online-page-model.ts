@@ -153,6 +153,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       placeholder: t("online.codePlaceholder"),
       goLabel: busyKind === "join" ? "…" : t("online.joinGo"),
     },
+    lanSupport: t("online.lanSupport"),
     busy,
     message: busy ? t("online.connecting") : (input.message ?? locked),
     elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,

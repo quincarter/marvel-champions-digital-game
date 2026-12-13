@@ -8,7 +8,7 @@
 import { t } from "../../i18n/translate.js";
 import { OFFICIAL_SERVER } from "../../live/link-server.js";
 import { onOwnNetwork, cutOffFrom } from "../../live/own-network.js";
-import { followLanHost, releaseLanHost, startLanHost } from "../../platform/lan.js";
+import { followLanHost, startLanHost } from "../../platform/lan.js";
 import { canHostLan } from "../../platform/lan-support.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
@@ -111,6 +111,8 @@ export class OnlineFlow {
 
   /** The page said something (a tap, or the focus service's activation of a stop). */
   heard(detail: OnlineEventDetail): void {
+    // Reading what works where touches nothing in the room: it opens while a room is opening or resuming, too.
+    if (detail.type === "lan-support") return this.#d.host.launch(SCENES.lanSupport);
     if (this.#resuming && detail.type !== "code") return;
     switch (detail.type) {
       case "back":
@@ -178,14 +180,17 @@ export class OnlineFlow {
     this.#d.store.changed();
   }
 
-  /** The room server prompt (#1395). `then` runs once a server is saved, on the way into a room (`ask`). */
-  #askServer(ask?: RoomServerAsk, then?: () => void): void {
+  /**
+   * The room server prompt (#1395). `then` runs once a server is chosen, on the way into a room (`ask`); `lan`: a LAN
+   * game's server, which is for that room alone and was not saved.
+   */
+  #askServer(ask?: RoomServerAsk, then?: (lan?: string) => void): void {
     const { store, host } = this.#d;
     if (store.busy || this.#resuming) return;
     const before = roomServerSetting();
     host.launch(SCENES.roomServer, {
       ...(ask ? { ask } : {}),
-      onDone: () => {
+      onDone: (lan) => {
         if (!this.#alive()) return;
         if (roomServerSetting() !== before) {
           // What was said about the last code was the other server's answer.
@@ -193,7 +198,7 @@ export class OnlineFlow {
           this.#d.serverChanged();
         }
         store.changed();
-        then?.();
+        then?.(lan);
       },
     } satisfies RoomServerData);
   }
@@ -203,11 +208,11 @@ export class OnlineFlow {
     const { store } = this.#d;
     const target = store.elsewhere;
     if (!target) return;
-    this.#askServer({ kind: "join" }, () => {
+    this.#askServer({ kind: "join" }, (lan) => {
       // The player's own choice of server now, not the one a link named: another Join stays on it.
       store.codeServer = null;
       if (store.code !== target) this.#d.restoreCode((store.code = target));
-      this.startJoin(target);
+      this.startJoin(target, null, lan);
     });
   }
 
@@ -324,12 +329,9 @@ export class OnlineFlow {
       store.changed();
       // Not through the visit, which drops an answer that comes after it: the server then runs, and has to go.
       void startLanHost().then(
-        (url) => {
-          if (!this.#alive() || attempt !== this.#attempt) {
-            // Back was pressed while it started. Pressed again since, it is wanted after all.
-            if (!this.#alive() || store.busy !== "host-lan") releaseLanHost(url);
-            return;
-          }
+        ({ url, release }) => {
+          // Back was pressed while it started. Pressed again since, here or on a later visit, it is wanted after all.
+          if (!this.#alive() || attempt !== this.#attempt) return release();
           void hostRoom(undefined, url);
           followLanHost(url);
           this.#watchFor();
@@ -417,7 +419,8 @@ export class OnlineFlow {
       if (found === "refused") this.#say(wordsText(problemWords("local-network")));
       store.changed();
       if (found === "lan") this.startJoin(target, null, server);
-      else if (found === "other") this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
+      else if (found === "other")
+        this.#askServer({ kind: "join", address: server }, (lan) => this.startJoin(target, null, lan));
     });
   }
 
@@ -447,7 +450,7 @@ export class OnlineFlow {
     }
     if (server && server !== roomServerSetting()) {
       if (onOwnNetwork(server)) return this.#joinAtHome(target, server);
-      this.#askServer({ kind: "join", address: server }, () => this.startJoin(target));
+      this.#askServer({ kind: "join", address: server }, (lan) => this.startJoin(target, null, lan));
       return;
     }
     // No connection (or no service): said here before a name is asked for.

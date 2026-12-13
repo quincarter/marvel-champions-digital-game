@@ -18,6 +18,7 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
   server: { label: "Room server: Official", changeLabel: "Change server" },
   host: { detail: "Set up a table.", label: "Host a room" },
   join: { detail: "Type the code.", code: "", placeholder: "Room code", goLabel: "Join" },
+  lanSupport: "LAN games: what works where",
   busy: false,
   message: null,
   elsewhere: null,
@@ -93,6 +94,21 @@ describe("mc-online-page", () => {
     expect(keys.indexOf("name")).toBeLessThan(keys.indexOf("host"));
     expect(keys.indexOf("host")).toBeLessThan(keys.indexOf("code"));
     expect(keys.indexOf("code")).toBeLessThan(keys.indexOf("join"));
+  });
+
+  it("always draws the LAN support button, last in the Host and Join block, and it stays live while busy", async () => {
+    const el = await mount(model({ busy: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const stops = collectStops(el);
+    const keys = stops.map((stop) => stop.key);
+    expect(keys.indexOf("lan-support")).toBeGreaterThan(keys.indexOf("join"));
+    const chip = el.shadowRoot!.querySelector<HTMLElement>("mc-chip.lan-support")!;
+    expect(chip.hasAttribute("disabled")).toBe(false);
+    const heard: string[] = [];
+    el.addEventListener("mc-online", (event) => heard.push(event.detail.type));
+    const part = stops.find((stop) => stop.key === "lan-support")!.element;
+    (part.shadowRoot?.querySelector<HTMLElement>("button") ?? part).click();
+    expect(heard).toEqual(["lan-support"]);
   });
 
   it("says what the room server row and the try-another-server button ask for", async () => {

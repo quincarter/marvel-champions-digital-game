@@ -194,8 +194,8 @@ Next up:
 1. **More online play**: keep a room going when its host leaves ([#884](https://github.com/quincarter/marvel-champions-digital-game/issues/884)), find a game from a public list
    ([#885](https://github.com/quincarter/marvel-champions-digital-game/issues/885)), reconnect to your seat from another device ([#886](https://github.com/quincarter/marvel-champions-digital-game/issues/886)), and hidden hands between Civil War
    Competitive teams ([#924](https://github.com/quincarter/marvel-champions-digital-game/issues/924)).
-2. **Online play without the cloud**: rooms on a local network ([#956](https://github.com/quincarter/marvel-champions-digital-game/issues/956)) and a room server you can run yourself
-   ([#973](https://github.com/quincarter/marvel-champions-digital-game/issues/973)).
+2. **Online play without the cloud** ([#973](https://github.com/quincarter/marvel-champions-digital-game/issues/973)): [LAN games](docs/lan-games.md) and [a room server you run yourself](docs/self-hosted-room-server.md) are
+   built; next is a server that hosts the game itself ([#1396](https://github.com/quincarter/marvel-champions-digital-game/issues/1396)).
 3. **Elektra and Iron Fist**, once their official card text is published.
 4. **Hero AI** to fill seats with computer-controlled heroes.
 
@@ -213,6 +213,7 @@ What you can play today is in [Current status](docs/project/current-status.md). 
 | [iPhone and iPad install](docs/project/ios-install.md) | Sideloading the `.ipa` with a free Apple ID, step by step ([en español](docs/project/ios-install.es.md)) |
 | [Custom content packs](docs/custom-content-packs.md)   | The Mod Store, the pack format, the DSL, and how a pack is reviewed and published                        |
 | [Live game rooms](docs/live-game-rooms.md)             | How watching, rooms, playing together, Epic and Competitive work online                                  |
+| [LAN games](docs/lan-games.md)                         | Playing on one network with no internet: which apps and browsers can host, find and join                 |
 | [Contributing](CONTRIBUTING.md)                        | Setup, tests, CI, conventions, card data and the release flow                                            |
 | [PLAN.md](PLAN.md)                                     | The full roadmap, decisions and per-phase detail                                                         |
 | [Rules authority](docs/project/rules-authority.md)     | Which rules source wins a conflict, and every RRG and rulings page                                       |

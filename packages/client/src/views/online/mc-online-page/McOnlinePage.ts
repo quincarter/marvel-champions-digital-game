@@ -123,6 +123,12 @@ export class McOnlinePage extends LitElement {
               .goLabel=${m.join.goLabel}
               ?disabled=${m.busy}
             ></mc-online-join>
+            <mc-chip
+              class="lan-support"
+              .stop=${"lan-support"}
+              .label=${m.lanSupport}
+              .action=${{ type: "lan-support" } satisfies OnlineEventDetail}
+            ></mc-chip>
             ${m.message ? html`<p class="message" role="status">${m.message}</p>` : nothing}
             ${
               m.elsewhere

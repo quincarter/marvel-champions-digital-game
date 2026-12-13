@@ -7,7 +7,8 @@
 // The runtime is always nodejs.org's own build, by the checksums below: one from a package manager may need libraries the
 // player doesn't have, and a macOS build for the other architecture can't use the machine's own. Kept between builds.
 //
-// To move to another Node release, change VERSION and take the checksums from its SHASUMS256.txt.
+// To move to another Node release, change VERSION, take the checksums from its SHASUMS256.txt, and LICENSE_SHA256 from the
+// LICENSE at its tag. The license has to go with the runtime, so it is bundled too.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -25,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const VERSION = "v24.21.0";
+const LICENSE_SHA256 = "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace";
 /** By Tauri's target triple: the file at nodejs.org/dist/<VERSION>/ and its SHA-256. */
 const RUNTIMES = {
   "x86_64-pc-windows-msvc": {
@@ -58,14 +60,30 @@ const hostTriple = () =>
     ?.trim();
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-async function download({ file, sha256: wanted }) {
-  const url = `https://nodejs.org/dist/${VERSION}/${file}`;
+/** Tried three times: a release build must not fail on one dropped connection. */
+async function download(url, wanted, tries = 3) {
   console.log(`[lan-sidecar] Downloading ${url}`);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (sha256(bytes) !== wanted) throw new Error(`${url} does not have the checksum this script expects`);
-  return bytes;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (sha256(bytes) !== wanted) throw new Error(`${url} does not have the checksum this script expects`);
+    return bytes;
+  } catch (error) {
+    if (tries <= 1) throw error;
+    console.warn(`[lan-sidecar] ${error.message}; trying again`);
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    return download(url, wanted, tries - 1);
+  }
+}
+const downloadRuntime = ({ file, sha256: wanted }) => download(`https://nodejs.org/dist/${VERSION}/${file}`, wanted);
+
+async function prepareLicense() {
+  const target = path.join(binaries, "node-license.txt");
+  if (existsSync(target) && sha256(readFileSync(target)) === LICENSE_SHA256) return;
+  mkdirSync(binaries, { recursive: true });
+  const url = `https://raw.githubusercontent.com/nodejs/node/${VERSION}/LICENSE`;
+  writeFileSync(target, await download(url, LICENSE_SHA256));
 }
 
 async function prepareRuntime(triple) {
@@ -79,11 +97,11 @@ async function prepareRuntime(triple) {
     // The Node running this is often the very same file.
     const own = process.platform === "win32" && sha256(readFileSync(process.execPath)) === runtime.sha256;
     if (own) copyFileSync(process.execPath, target);
-    else writeFileSync(target, await download(runtime));
+    else writeFileSync(target, await downloadRuntime(runtime));
   } else {
     const dir = mkdtempSync(path.join(binaries, "unpack-"));
     try {
-      writeFileSync(path.join(dir, "node.tar.gz"), await download(runtime));
+      writeFileSync(path.join(dir, "node.tar.gz"), await downloadRuntime(runtime));
       const folder = path.basename(runtime.file, ".tar.gz");
       execFileSync("tar", ["-xzf", "node.tar.gz", `${folder}/bin/node`], { cwd: dir, stdio: "inherit" });
       copyFileSync(path.join(dir, folder, "bin", "node"), target);
@@ -95,6 +113,7 @@ async function prepareRuntime(triple) {
   writeFileSync(stamp, runtime.sha256);
 }
 
+await prepareLicense();
 await prepareRuntime(process.env.TAURI_ENV_TARGET_TRIPLE || hostTriple());
 execFileSync(process.execPath, [path.join(repoRoot, "packages", "room-server", "scripts", "build.mjs"), "--lan"], {
   stdio: "inherit",

@@ -32,6 +32,8 @@ const BROWSER_QUESTION_MS = 60_000;
  * Firefox and Safari block it as insecure content and never ask, so the permission stays unanswered: no, as a refusal is.
  */
 async function browserAllows(url: string, prompt: boolean): Promise<boolean> {
+  // An old browser has no such question, and none of them lets the page through.
+  if (!navigator.permissions) return false;
   const granted = () =>
     navigator.permissions.query({ name: "local-network" as PermissionName }).then(
       ({ state }) => state === "granted",

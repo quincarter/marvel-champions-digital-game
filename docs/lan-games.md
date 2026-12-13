@@ -25,6 +25,9 @@ everyone, and each player keeps their copy of the game to go on with in single p
 | Website in Chrome or Edge    | No   | No             | Yes          |
 | Website in Firefox or Safari | No   | No             | No           |
 
+The same table is in the game (`packages/client/src/view/lan-support-table.ts`) and on the docs site
+([LAN games](https://docs.champions-digital-game.com/online/lan-games/), English and Spanish): change all three together.
+
 The apps need no internet. The website has to load first, so a browser needs it at least for that.
 
 Firefox (154) and Safari block a secure page from any server without a certificate, which a LAN game's never has, and do

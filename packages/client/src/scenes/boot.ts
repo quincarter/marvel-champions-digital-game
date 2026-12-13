@@ -107,6 +107,7 @@ export class BootScene extends Phaser.Scene {
       ? loadSharedReplay(replayLink, undefined, () => replayScreen?.loadingMods())
       : watchLink && replayScreen
         ? loadWatchLink(watchLink, {
+            staying: () => replayScreen.appChoice(),
             ask: (server) => this.#askWatchServer(server, replayScreen),
             onLoadingMods: () => replayScreen.loadingMods(),
           })

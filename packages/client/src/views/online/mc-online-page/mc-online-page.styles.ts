@@ -69,6 +69,11 @@ export const McOnlinePageStyles = css`
     font-size: 15px;
     font-weight: 700;
   }
+  /* The quiet way to read what works where: smaller than Host and Join, never disabled. */
+  .lan-support {
+    align-self: flex-start;
+    --chip-size: 13px;
+  }
   .elsewhere {
     align-self: flex-start;
     min-width: 200px;

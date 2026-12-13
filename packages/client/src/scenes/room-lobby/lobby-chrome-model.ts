@@ -18,7 +18,7 @@ import {
   chatOn,
 } from "../../view/room-lobby-model.js";
 import { appSession } from "../../session.js";
-import { isLanRoom } from "../../view/lan-room.js";
+import { isLanRoom, lanRoomReachable } from "../../view/lan-room.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import type { LobbyTable } from "./lobby-table.js";
 
@@ -66,11 +66,12 @@ export function headerModel(
           )
         : null,
     // A LAN room's server lists every room to the network whatever Live now says, so there is no toggle; the QR code is how others join (#956).
-    lanQr: lan
-      ? keyed(ctx, "setting", LOBBY_STOP.lanQr, t("room.lanQr"), "onInk", () => ctx.ops.openLanQr(), {
-          enabled: room.link !== null && room.connection !== "ended",
-        })
-      : null,
+    lanQr:
+      lan && lanRoomReachable(room)
+        ? keyed(ctx, "setting", LOBBY_STOP.lanQr, t("room.lanQr"), "onInk", () => ctx.ops.openLanQr(), {
+            enabled: room.link !== null && room.connection !== "ended",
+          })
+        : null,
     connection: connection ? wordsText(connection) : null,
     ping: myPingText(room),
     hidden,

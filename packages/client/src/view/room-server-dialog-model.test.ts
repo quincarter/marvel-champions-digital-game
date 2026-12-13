@@ -5,6 +5,7 @@ import {
   answerRoomServerEntry,
   canCheckRoomServer,
   chooseRoomServerMode,
+  lanServerOf,
   openRoomServerDialog,
   refuseRoomServerSave,
   roomServerDialogViewOf,
@@ -43,6 +44,17 @@ describe("room server dialog state", () => {
     expect(roomServerSaveOf(passed)).toBe("a.b");
     const failed = answerRoomServerCheck(started.state, started.id, { ok: false, reason: "unreachable" });
     expect(roomServerSaveOf(failed)).toBeNull();
+  });
+
+  it("tells a LAN game's server, which has no password, from one to save", () => {
+    const started = startRoomServerCheck(custom("192.168.1.5:8790"))!;
+    expect(lanServerOf(started.state)).toBeNull();
+    const url = "http://192.168.1.5:8790";
+    const lan = { ok: true, url, info: { name: "LAN", version: "1.0.0", open: true } } as const;
+    const passed = answerRoomServerCheck(started.state, started.id, lan);
+    expect(lanServerOf(passed)).toBe(url);
+    expect(lanServerOf(typeRoomServerText(passed, "a.b"))).toBeNull();
+    expect(lanServerOf(answerRoomServerCheck(started.state, started.id, OK))).toBeNull();
   });
 
   it("clears the check when the text changes, and drops its late answer", () => {

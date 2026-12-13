@@ -346,6 +346,7 @@ export const GUARDED_EVENTS = [
   "mc-modular-combos",
   "mc-rejoin",
   "mc-seat-move",
+  "mc-lan-support",
   "mc-room-mode",
   "mc-inspect-page",
   "mc-room-picker",
