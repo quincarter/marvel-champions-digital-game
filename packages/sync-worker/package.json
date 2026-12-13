@@ -16,6 +16,7 @@
     "./room-access-protocol": "./src/room-access-protocol.ts",
     "./room-server-address": "./src/room-server-address.ts",
     "./room-admin-view": "./src/room-admin-view.ts",
+    "./lan-protocol": "./src/lan-protocol.ts",
     "./room-directory-protocol": "./src/room-directory-protocol.ts",
     "./game-room": "./src/game-room.ts",
     "./env": "./src/env.ts",

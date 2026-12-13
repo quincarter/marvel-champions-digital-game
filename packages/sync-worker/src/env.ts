@@ -148,6 +148,8 @@ export interface Env {
   MAX_ROOM_LOG_BYTES?: string;
   /** Host migration (#884): rooms offer the `succession` capability unless this is "false". The LAN server sets "false". */
   HOST_MIGRATION?: string;
+  /** "true" lists every room in "Live now", whatever its host chose: a LAN game's server (#956). Off by default. */
+  LIST_ALL_ROOMS?: string;
   ALLOWED_ORIGINS?: string;
   /** A secret, not a var. When set, uploads must carry a valid Turnstile token. */
   TURNSTILE_SECRET?: string;

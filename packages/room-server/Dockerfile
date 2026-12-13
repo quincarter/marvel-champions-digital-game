@@ -36,7 +36,8 @@ LABEL org.opencontainers.image.title="Marvel Champions room server" \
 # IN_CONTAINER: the setup then asks for the address players use, as the one it sees leads nowhere (src/main.ts).
 ENV NODE_ENV=production IN_CONTAINER=true PORT=8787 HOST=0.0.0.0 ADMIN_HOST=0.0.0.0 DATA_DIR=/data
 WORKDIR /app
-COPY --from=build /src/packages/room-server/dist/ ./
+# The server with a password only: dist/ also holds the desktop app's LAN server, which has none.
+COPY --from=build /src/packages/room-server/dist/room-server.mjs* ./
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data
