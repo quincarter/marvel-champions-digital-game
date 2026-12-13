@@ -1,3 +1,0 @@
-kind: Added
-body: 'Optional accounts, server side: sign-in with Clerk (Google, Discord, email) gives each device its own session, listed under the account and revocable, syncing to the account''s own space; off until configured (#1159)'
-time: 2026-12-10T07:06:15.6004517-05:00

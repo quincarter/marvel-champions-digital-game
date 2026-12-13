@@ -1,3 +1,0 @@
-kind: Fixed
-body: The dev build keeps a self-hosted room server's password when that server runs on localhost:8787.
-time: 2026-12-12T17:44:08.0937138-05:00
