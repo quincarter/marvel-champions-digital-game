@@ -127,45 +127,64 @@ function findFilesRec(dir, predicate) {
   return results;
 }
 
+// Look for bundle directories under target
+// e.g. target/release/bundle or target/x86_64-pc-windows-msvc/release/bundle
+const isBundleInstaller = (name, fullPath) => {
+  // An installer sits right in its kind's folder, `bundle/<kind>/<file>`. Anything deeper is a part or a build tool:
+  // since Tauri 2.13 linuxdeploy and its plugin, AppImages themselves, are in `bundle/appimage/tools/`, and the
+  // plugin went out in place of the game in v1.7.0.
+  if (path.basename(path.dirname(path.dirname(fullPath))) !== "bundle") return false;
+
+  // Supported bundle types:
+  // macOS: .dmg, .app.tar.gz
+  // Windows: .msi, -setup.exe or *.exe under nsis/
+  // Linux: .deb, .AppImage, .rpm
+  if (name.endsWith(".dmg")) return true;
+  if (name.endsWith(".app.tar.gz")) return true;
+  if (name.endsWith(".msi")) return true;
+  if (name.endsWith(".exe") && (name.includes("-setup") || fullPath.includes(`${path.sep}nsis${path.sep}`)))
+    return true;
+  if (name.endsWith(".deb")) return true;
+  if (name.endsWith(".AppImage")) return true;
+  if (name.endsWith(".rpm")) return true;
+
+  return false;
+};
+
+/** Deletes the installers earlier builds left, so a build after a version bump stages only its own. */
+export function clearDesktopBundles(targetDir = tauriTargetDir) {
+  if (!fs.existsSync(targetDir)) return;
+  for (const file of findFilesRec(targetDir, isBundleInstaller)) fs.rmSync(file, { force: true });
+}
+
 /**
- * Collects all generated Tauri desktop installers into the release directory.
+ * Collects all generated Tauri desktop installers into the release directory. Throws when two of them would take the
+ * same release name, rather than letting the last one replace the others.
  * @returns {Array<{ name: string, path: string, size: number, sha256: string }>}
  */
-export function collectDesktopBundles(releaseDir = defaultReleaseDir) {
+export function collectDesktopBundles(releaseDir = defaultReleaseDir, targetDir = tauriTargetDir) {
   fs.mkdirSync(releaseDir, { recursive: true });
   const collected = [];
 
-  if (!fs.existsSync(tauriTargetDir)) {
+  if (!fs.existsSync(targetDir)) {
     return collected;
   }
 
-  // Look for bundle directories under target
-  // e.g. target/release/bundle or target/x86_64-pc-windows-msvc/release/bundle
-  const isBundleInstaller = (name, fullPath) => {
-    // Only care about files inside a "bundle" directory
-    if (!fullPath.includes(`${path.sep}bundle${path.sep}`)) return false;
-
-    // Supported bundle types:
-    // macOS: .dmg, .app.tar.gz
-    // Windows: .msi, -setup.exe or *.exe under nsis/
-    // Linux: .deb, .AppImage, .rpm
-    if (name.endsWith(".dmg")) return true;
-    if (name.endsWith(".app.tar.gz")) return true;
-    if (name.endsWith(".msi")) return true;
-    if (name.endsWith(".exe") && (name.includes("-setup") || fullPath.includes(`${path.sep}nsis${path.sep}`)))
-      return true;
-    if (name.endsWith(".deb")) return true;
-    if (name.endsWith(".AppImage")) return true;
-    if (name.endsWith(".rpm")) return true;
-
-    return false;
-  };
-
-  const installerFiles = findFilesRec(tauriTargetDir, isBundleInstaller);
+  const installerFiles = findFilesRec(targetDir, isBundleInstaller);
 
   const version = getProjectVersion();
+  const sources = new Map();
   for (const src of installerFiles) {
     const fileName = desktopAssetName(path.basename(src), src, version) ?? path.basename(src);
+    const other = sources.get(fileName);
+    if (other !== undefined) {
+      throw new Error(
+        `Two bundles would both be ${fileName}. Delete the wrong one and run again:\n  ${other}\n  ${src}`,
+      );
+    }
+    sources.set(fileName, src);
+  }
+  for (const [fileName, src] of sources) {
     const dest = path.join(releaseDir, fileName);
     fs.copyFileSync(src, dest);
     const stat = fs.statSync(dest);
