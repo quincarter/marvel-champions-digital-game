@@ -18,7 +18,7 @@ import {
   use,
   type Picker,
 } from "../../testing/harness.js";
-import { withDamage } from "../../testing/staging.js";
+import { driveEventsPicking, withDamage } from "../../testing/staging.js";
 import { wave2Scenario } from "../setup.js";
 import { playFromHand, runWave2, startWave2Game, WAVE2_DEPS } from "../testing.js";
 import { QSV_KIT } from "./kit.js";
@@ -108,19 +108,16 @@ describe("Quicksilver kit", () => {
       seen.push(...(state.pendingChoice?.options.map((o) => String(o.optionId)) ?? []));
       return accepting("14001a.super-speed")(state);
     };
-    settle(
-      runWave2(withDamage(withFriction, villain, 0), {
-        type: "basicAttack",
-        playerId: P1,
-        attackerInstanceId: identity,
-        targetInstanceId: villain,
-      }),
-      watching,
-      undefined,
-      WAVE2_DEPS,
-    );
+    const { events } = driveEventsPicking(WAVE2_DEPS, withDamage(withFriction, villain, 0), watching, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identity,
+      targetInstanceId: villain,
+    });
     expect(seen.some((o) => o.endsWith("14001a.super-speed"))).toBe(true);
     expect(seen.some((o) => o.endsWith("14009.friction-resistance-response"))).toBe(false);
+    // And nothing is said about it: the table shows the card is ready.
+    expect(events.filter((e) => e.type === "abilityNotOffered")).toEqual([]);
   });
 
   it("Superpowered Siblings: discards 2 and draws 2, or 3 if Scarlet Witch is in play (limit once per round)", () => {

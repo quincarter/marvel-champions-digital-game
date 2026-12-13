@@ -213,7 +213,8 @@ describe("a lost scenario is retried with the log intact (insert p. 4)", () => {
     log = finish(s1.composed, resultOf(s1), recordLast).log;
     const before = struckOf(log, "modularSets");
 
-    const s2 = playNode(log, "spiral");
+    // Not staged: the driver does not beat Spiral from a full villain.
+    const s2 = playNode(log, "spiral", false);
     expect(s2.outcome).toBe("loss");
     const lost = finish(s2.composed, resultOf(s2));
     expect(lost.log.position.nextNodeId).toBe("spiral");

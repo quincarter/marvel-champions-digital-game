@@ -74,6 +74,8 @@
  *   the "multiple effects" bullet (p. 43) and ruling Apr 30, 2026 (1), which withdrew the older reading of "that
  *   [target]", supersede the earlier answers on Psychic Kicker (docs/rulings/rrg-1-0-to-1-4/
  *   10-expansion-card-questions-part-6.md; June 15, 2023, #29).
+ * - An undamaged character still counts as a target for a heal, so "ready a character and heal 1 damage from it" stays
+ *   usable on a ready, undamaged one: whether a heal could heal anything is not judged yet.
  * - Forced abilities are not judged here, for a ready as for every other effect: one that only readies a ready card
  *   resolves to nothing (`readyOrAnnounce`), where RRG 1.8 "Forced" (p. 20) says it does not initiate.
  *
@@ -1116,7 +1118,7 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
     if (condition && !readsBindings(condition) && !readsPayment(condition)) {
       if (!evaluate(judging.state, condition, judging.context)) continue;
     }
-    if (!optionLacksValidTarget(judging.state, judging.deps, option.effects, judging.context)) return false;
+    if (!optionLacksValidTarget(judging.state, judging.deps, option, judging.context)) return false;
     targetless = true;
   }
   return targetless;
@@ -1617,6 +1619,8 @@ function inlinedTargetFault(
   return judge && fixedTargetsAllInvalid(state, deps, effects, context) ? "target" : null;
 }
 
+type ChoiceOption = Extract<EffectSpec, { kind: "chooseOne" }>["options"][number];
+
 /**
  * Whether one option of a "choose one" cannot be chosen for want of a valid target, read as the option would resolve
  * (`context`: the resolving ability's, with what it has bound so far). RRG 1.8 "Choose (Option)" (p. 12): "When a
@@ -1626,7 +1630,8 @@ function inlinedTargetFault(
  * if there are no valid targets for that option." So "Remove 2 threat from a scheme" is no option while no scheme
  * holds threat (`holdsThreat`).
  *
- * The option's effects are judged as a whole ability's are (`abilityTargetFault`): an option with a part of its own
+ * The option's effects are judged as a whole ability's are (`abilityTargetFault`), its printed cost (`costEffects`) left
+ * out of them: an option with a part of its own
  * can be partially resolved and stays, for an encounter card as for a player card (the encounter sentence does not
  * say "partially"; an option that still does something is kept rather than hidden on that silence). Nothing is hidden
  * on a guess: an effect this module cannot judge counts as able, and so does a choice that reads what the ability has
@@ -1635,10 +1640,11 @@ function inlinedTargetFault(
 export function optionLacksValidTarget(
   state: GameState,
   deps: EngineDeps,
-  effects: readonly EffectSpec[],
+  option: ChoiceOption,
   context: EffectContext,
 ): boolean {
-  return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null) !== null;
+  const { effects, costEffects = 0 } = option;
+  return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null, costEffects) !== null;
 }
 
 /** Whether this player-initiated ability cannot be initiated for want of a valid target (`abilityTargetFault`). */
@@ -1650,6 +1656,25 @@ export const abilityLacksValidTarget = (
   playerId: PlayerId | null,
   event: TriggerEvent | null = null,
 ): boolean => abilityTargetFault(state, deps, definition, sourceId, playerId, event) !== null;
+
+/**
+ * Whether an ability that readies cards lacks a valid target (`abilityLacksValidTarget`) only because those cards are
+ * already ready: with every card in play exhausted it would have one. The table shows a ready card, so `unofferedAbilities`
+ * says nothing of it. One stopped by a "cannot ready" rule, or with no card to ready, still lacks a target then.
+ */
+export function lacksOnlyExhaustedCard(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId | null,
+  event: TriggerEvent | null,
+): boolean {
+  if (!flattenEffects(definition.effects).some((effect) => effect.kind === "ready")) return false;
+  const instances = { ...state.instances };
+  for (const id of cardsInPlay(state)) instances[id] = { ...instances[id]!, exhausted: true };
+  return !abilityLacksValidTarget({ ...state, instances }, deps, definition, sourceId, playerId, event);
+}
 
 /** What a refused ability is told (`EngineError.message`, `legalActions`' "Why illegal?"), per fault. */
 export const TARGET_FAULT_MESSAGE: Readonly<Record<TargetFault, string>> = {

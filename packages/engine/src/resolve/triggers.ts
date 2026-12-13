@@ -80,7 +80,7 @@ import {
   revealCannotBeCanceled,
   triggeredAbilityForbidden,
 } from "../rules.js";
-import { abilityLacksValidTarget, lastingPeriodClosed } from "./target-validity.js";
+import { abilityLacksValidTarget, lacksOnlyExhaustedCard, lastingPeriodClosed } from "./target-validity.js";
 import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
 import { interruptBarredByUnpreventable } from "./unpreventable.js";
@@ -1333,7 +1333,8 @@ export interface UnofferedAbility {
  * nothing about what is offered.
  *
  * Left out: an "exhaust [this card] →" ability on a card that is exhausted, which a player can see on the table and
- * which would otherwise be reported on every event it hears; an ability that names who may trigger it
+ * which would otherwise be reported on every event it hears; an ability that only readies cards that are already ready,
+ * for the same reason (`lacksOnlyExhaustedCard`); an ability that names who may trigger it
  * (`triggerableBy`), a captive ally's, and one a rule forbids, as `gatherCandidates` gathers none of them for a
  * controller either.
  */
@@ -1384,6 +1385,8 @@ export function unofferedAbilities(
               ? "cannotPay"
               : null;
       if (reason === null) continue;
+      // "Ready [this card]" on a card that is already ready: the table shows why.
+      if (reason === "noTarget" && lacksOnlyExhaustedCard(state, deps, definition, id, controllerId, event)) continue;
       found.push({ instanceId: id, abilityId: ref.id, playerId: controllerId, reason });
     }
   }

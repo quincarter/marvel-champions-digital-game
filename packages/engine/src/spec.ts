@@ -3616,6 +3616,13 @@ export type EffectSpec =
         readonly tag?: string;
         readonly condition?: Predicate;
         readonly effects: readonly EffectSpec[];
+        /**
+         * How many of the leading `effects` are the option's printed cost ("Remove 1 power counter from Phoenix Force →
+         * ready Phoenix" has one), as `AbilityDefinition.costEffects` is for an ability: they resolve as any effect
+         * does, but are no part of the option that keeps it on offer with no valid target (RRG 1.8 "Cost", p. 14;
+         * `optionLacksValidTarget`). Absent: none.
+         */
+        readonly costEffects?: number;
       }[];
       /**
        * "Choose two of the following (you may choose the same option twice)" (Double Time; docs/phase7-wave2.md §3.7):

@@ -139,6 +139,38 @@ describe("abilityNotOffered (#431)", () => {
     for (const { abilityId } of notOffered(events)) expect(offered.some((id) => id.includes(abilityId))).toBe(false);
   });
 
+  it("'ready this card' is not reported while the card is ready, but is when a rule says it cannot ready (#1461)", () => {
+    const SELF_READY = stubAbility("selfready.interrupt", {
+      trigger: { kind: "interrupt", forced: false, on: onBlast },
+      effects: [{ kind: "ready", target: { kind: "self" } }],
+    });
+    const STUCK = stubAbility("stuck.constant", {
+      trigger: { kind: "constant", rules: [{ kind: "cannotReady", target: { categories: ["support"] } }] },
+      effects: [],
+    });
+    const READIER = stubSupport({ id: "readier", cost: 0, abilities: [SELF_READY.ref] });
+    const STICKER = stubSupport({ id: "sticker", cost: 0, abilities: [STUCK.ref] });
+    const own = depsOf(BLAST, SELF_READY, STUCK);
+    const cards = [BLASTER, READIER, STICKER];
+    const start = gameAtFirstTurn({ cards, deps: own, deck: cards.map((c) => c.id) });
+    const blaster = playerCardIntoPlay(start, BLASTER.id);
+    const readier = playerCardIntoPlay(blaster.state, READIER.id);
+    const reported = (state: GameState) =>
+      notOffered(
+        runCommandsPicking(state, own, defaultPick, {
+          type: "useAbility",
+          playerId: P1,
+          cardInstanceId: blaster.id,
+          abilityId: BLAST.ref.id,
+          payment: [],
+        }).events,
+      );
+    expect(reported(readier.state)).toEqual([]);
+    expect(reported(playerCardIntoPlay(readier.state, STICKER.id).state)).toEqual([
+      { abilityId: SELF_READY.ref.id, reason: "noTarget" },
+    ]);
+  });
+
   it("during setup no player card's ability is reported: none can resolve then (RRG 1.8 'Ability', p. 4)", () => {
     const t = table(false);
     const noted = blast(t).events.find((e) => e.type === "abilityNotOffered");

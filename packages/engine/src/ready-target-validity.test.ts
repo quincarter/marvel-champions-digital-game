@@ -74,6 +74,12 @@ const OPTIONS = support("options", {
     { label: "Draw 1 card", effects: [draw] },
   ],
 });
+/** "Choose one: Draw 1 card → ready your identity": the draw stands in for a cost written as an effect. */
+const PAID_OPTION = support("paid-option", {
+  kind: "chooseOne",
+  chooser: you,
+  options: [{ label: "Draw 1 card: ready your identity", effects: [draw, ready(yourIdentity)], costEffects: 1 }],
+});
 const SUPPORTS = [
   HERO_ONLY,
   HERO_AND_DRAW,
@@ -85,6 +91,7 @@ const SUPPORTS = [
   TWO_DIFFERENT,
   NAMES_NOTHING,
   OPTIONS,
+  PAID_OPTION,
 ];
 const FIRST = stubAlly({ id: "first", cost: 0, atk: 1, thw: 1, hp: 3 });
 const SECOND = stubAlly({ id: "second", cost: 0, atk: 1, thw: 1, hp: 3 });
@@ -206,5 +213,13 @@ describe("a card that is already ready is no target for a ready (#1461)", () => 
     expect(drawn.options).toEqual([]);
     expect(mustPlayer(drawn.state, P1).hand).toHaveLength(mustPlayer(state, P1).hand.length + 1);
     expect(run(exhaust(state, identityOf(state)), use).options).toEqual([["Ready your identity", "Draw 1 card"]]);
+  });
+
+  it("an option's printed cost does not keep it on offer (RRG 1.8 'Cost', p. 14; `costEffects`)", () => {
+    const { state, id, use } = table(PAID_OPTION);
+    expect(usable(state, id, use)).toBe(false);
+    const tired = exhaust(state, identityOf(state));
+    expect(usable(tired, id, use)).toBe(true);
+    expect(mustInstance(run(tired, use).state, identityOf(state)).exhausted).toBe(false);
   });
 });
