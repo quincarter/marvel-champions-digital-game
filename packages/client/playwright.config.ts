@@ -30,7 +30,7 @@ const REUSE_SERVER = !DEV_SERVER && !!process.env.E2E_REUSE_SERVER;
 
 export default defineConfig({
   testDir: "./e2e",
-  // The server check first: a run it refuses has made no scratch folder yet.
+  // The server check first: a run it refuses has made no temp folder yet.
   globalSetup: [...(REUSE_SERVER ? ["./e2e/reused-server-check.ts"] : []), "./e2e/temp-folders.ts"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

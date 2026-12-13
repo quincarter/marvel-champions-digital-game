@@ -232,10 +232,9 @@ working with Claude too.
   running inside its own worktree cannot delete it; say it is ready to remove, so it goes once the session is closed.
 - **No full copies of the repo (the user, 2026-12-12, standing rule):** a full clone is about 6 GB, and one per helper
   agent once filled 425 GB of the owner's disk. Agents share the session's worktree; when one needs a checkout of its
-  own, use `git worktree add` or `git clone --shared <repo>`, never a full clone, and whoever made it deletes it as
-  soon as its work is pushed or dropped, not only when the PR merges. The same goes for other big folders left in a
-  scratchpad or the temp folder. A spec makes its temp folders with `tempFolder` (`packages/client/e2e/temp-folders.ts`),
-  which the run deletes at its end.
+  own, use `git worktree add`, never a clone. Whoever made the checkout deletes it, as the bullet above says, as soon as
+  its work is pushed to GitHub or dropped, without waiting for the PR to merge. The same goes for any other big folder
+  left in a scratchpad or the temp folder.
 - **Sound effects (the user, 2026-10-17):** short game sounds live in `packages/client/src/audio/sfx/`, never in
   `music/` (the jukebox lists everything there). That folder's README says how to add one, give a card its own sound
   (`CARD_SOUNDS`), and trim a long file (`scripts/trim-mp3.mjs`).

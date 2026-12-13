@@ -1,4 +1,5 @@
-import { readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
@@ -9,7 +10,6 @@ import { activeScenes, waitFor } from "./helpers.js";
 import { copiedText, stubClipboard } from "./live-room-helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { declineMulligans, quietGuide } from "./wave6-helpers-b.js";
-import { tempFolder } from "./temp-folders.js";
 
 /** The real self-hosted room server (`packages/room-server`) for a spec, on a free port of this machine. */
 export interface Hosted {
@@ -26,7 +26,7 @@ export interface Hosted {
 
 /** Starts one for a game served from `origin`. */
 export async function hosted(origin: string, password: string): Promise<Hosted> {
-  const dir = tempFolder("mc-room-server-");
+  const dir = mkdtempSync(join(tmpdir(), "mc-room-server-"));
   let server: RoomServer | null = null;
   let port = 0;
   let access: ServerPassword;

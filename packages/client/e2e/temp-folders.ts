@@ -1,27 +1,13 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-/** The run's own scratch folder, set by the global setup below and inherited by every worker. */
-const RUN_FOLDER = "MC_E2E_TEMP";
-const RUN_PREFIX = "mc-e2e-run-";
-const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+import { abandonedRunFolders, RUN_FOLDER_PREFIX } from "../src/dev/e2e-run-folders.js";
 
 /**
- * A new scratch folder for a spec, inside the run's own. Specs make their temp folders here and not with a bare
- * `mkdtempSync(join(tmpdir(), …))`, so one a spec never deletes (it failed, timed out or forgot) still goes when the
- * run ends.
+ * The computer's temp folder, read before a setup below points this process at a run's own (UI mode runs the setup
+ * again). macOS's is a long path, and a browser's socket inside a run folder there would pass the 104-byte limit.
  */
-export function tempFolder(prefix: string): string {
-  return mkdtempSync(join(runTempRoot(), prefix));
-}
-
-/** Where a run's scratch folders go: for a helper that makes its own (`stagePackSource`). */
-export function runTempRoot(): string {
-  const root = process.env[RUN_FOLDER] ?? tmpdir();
-  mkdirSync(root, { recursive: true });
-  return root;
-}
+const SHARED_TEMP = process.platform === "darwin" ? "/tmp" : tmpdir();
 
 /** Deletes what it can: a file a browser or a virus scanner still holds must not fail a run that passed. */
 function remove(path: string): void {
@@ -32,20 +18,36 @@ function remove(path: string): void {
   }
 }
 
-/** Run folders left by runs that were killed before their teardown. A day old, so never one of a run still going. */
-function sweepAbandonedRuns(now: number): void {
-  for (const name of readdirSync(tmpdir())) {
-    if (!name.startsWith(RUN_PREFIX)) continue;
-    const path = join(tmpdir(), name);
-    const made = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-    if (made !== undefined && now - made > ABANDONED_AFTER_MS) remove(path);
+/** When `name` in the shared temp folder last changed; now for one that can't be read, so it is left alone. */
+function changedAt(name: string, now: number): number {
+  try {
+    return statSync(join(SHARED_TEMP, name)).mtimeMs;
+  } catch {
+    return now;
   }
 }
 
-/** Global setup (`playwright.config.ts`): one scratch folder per run, deleted by the teardown it returns. */
+function sweepAbandonedRuns(now: number): void {
+  const entries = readdirSync(SHARED_TEMP)
+    .filter((name) => name.startsWith(RUN_FOLDER_PREFIX))
+    .map((name) => ({ name, changedAt: changedAt(name, now) }));
+  for (const name of abandonedRunFolders(entries, now)) remove(join(SHARED_TEMP, name));
+}
+
+/**
+ * Global setup (`playwright.config.ts`): gives the run a temp folder of its own, which the teardown it returns deletes.
+ * The workers and their browsers inherit it as the system temp folder, so a spec's `tmpdir()` and Playwright's browser
+ * profiles both land in it, and neither a failed spec nor a browser that didn't start leaves anything behind. A killed
+ * run skips its teardown; a later run deletes that folder.
+ */
 export default function setup(): () => void {
   sweepAbandonedRuns(Date.now());
-  const root = mkdtempSync(join(tmpdir(), RUN_PREFIX));
-  process.env[RUN_FOLDER] = root;
+  // Playwright's compiled specs are shared by every run: keep them where it puts them, or each run compiles them again.
+  if (!process.env.PLAYWRIGHT_TRANSFORM_CACHE_DIR && !process.env.PWTEST_CACHE_DIR) {
+    const user = process.platform === "win32" ? "" : `-${process.geteuid?.()}`;
+    process.env.PLAYWRIGHT_TRANSFORM_CACHE_DIR = join(tmpdir(), `playwright-transform-cache${user}`);
+  }
+  const root = mkdtempSync(join(SHARED_TEMP, RUN_FOLDER_PREFIX));
+  for (const name of ["TEMP", "TMP", "TMPDIR"]) process.env[name] = root;
   return () => remove(root);
 }

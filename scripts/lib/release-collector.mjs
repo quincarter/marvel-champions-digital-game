@@ -214,15 +214,18 @@ function stagedAsset(file) {
 /** The script, executable, beside its art in one folder: extract it and double-click or run the script. */
 function writeSteamArchive(script, dest) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), "mc-steam-"));
-  const folder = `${ASSET_PREFIX}-Install-for-Steam`;
-  const inner = path.join(staging, folder);
-  fs.mkdirSync(inner);
-  fs.cpSync(path.join(repoRoot, "scripts", "linux", "steam-art"), path.join(inner, "steam-art"), { recursive: true });
-  const inside = path.join(inner, "install-for-steam.sh");
-  fs.writeFileSync(inside, script);
-  fs.chmodSync(inside, 0o755);
-  execFileSync("tar", ["-czf", dest, "-C", staging, folder]);
-  fs.rmSync(staging, { recursive: true, force: true });
+  try {
+    const folder = `${ASSET_PREFIX}-Install-for-Steam`;
+    const inner = path.join(staging, folder);
+    fs.mkdirSync(inner);
+    fs.cpSync(path.join(repoRoot, "scripts", "linux", "steam-art"), path.join(inner, "steam-art"), { recursive: true });
+    const inside = path.join(inner, "install-for-steam.sh");
+    fs.writeFileSync(inside, script);
+    fs.chmodSync(inside, 0o755);
+    execFileSync("tar", ["-czf", dest, "-C", staging, folder]);
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 /**
