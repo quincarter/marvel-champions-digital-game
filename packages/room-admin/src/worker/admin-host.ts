@@ -71,7 +71,7 @@ export class AdminHost {
   #log: readonly AdminLogEntry[] | null = null;
   /** What the rows' buttons asked for, one after the other, and the request on its way. */
   #queued = Promise.resolve();
-  #waiting = 0;
+  readonly #waiting = new Set<string>();
   #sending = Promise.resolve();
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
@@ -133,9 +133,11 @@ export class AdminHost {
       case "confirm":
         return this.#confirm(command.block);
       case "remove-line":
-        return this.#queue(() => this.#api.removeChatLine(command.room, command.line));
+        return this.#queue(`line ${command.room} ${JSON.stringify(command.line)}`, () =>
+          this.#api.removeChatLine(command.room, command.line),
+        );
       case "unblock":
-        return this.#queue(() => this.#api.unblock(command.id));
+        return this.#queue(`unblock ${command.id}`, () => this.#api.unblock(command.id));
       case "sign-in":
         return this.#signIn(command.name, command.password);
       case "choose-password":
@@ -360,36 +362,41 @@ export class AdminHost {
     });
   }
 
-  /** Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other. */
-  #queue(work: () => Promise<void>): Promise<void> {
-    const follows = this.#waiting > 0;
-    this.#waiting += 1;
+  /**
+   * Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other.
+   * `key` names it, so a double press asks once.
+   */
+  #queue(key: string, work: () => Promise<void>): Promise<void> {
+    if (this.#waiting.has(key)) return this.#queued;
+    // What went wrong with the one before it has not been read yet, so it stays.
+    const keepError = this.#waiting.size > 0 || this.#shown.form.busy;
+    this.#waiting.add(key);
     const run = async (): Promise<void> => {
       while (this.#shown.form.busy) await this.#sending;
-      if (!this.#user) return;
-      // What went wrong with the one before it was never read, so it stays.
-      const { error } = this.#shown.form;
-      await this.#send(work);
-      if (follows && error && !this.#shown.form.error) this.#refuse(null, error);
+      if (this.#user) await this.#send(work, { keepError });
     };
-    this.#queued = this.#queued.then(run).finally(() => (this.#waiting -= 1));
+    this.#queued = this.#queued.then(run).finally(() => this.#waiting.delete(key));
     return this.#queued;
   }
 
   /** Sends a form once; a second press while the first is on its way does nothing. `done` is said when it was taken. */
-  #send(work: () => Promise<void>, done = ""): Promise<void> {
+  #send(work: () => Promise<void>, how: { readonly done?: string; readonly keepError?: boolean } = {}): Promise<void> {
     if (this.#shown.form.busy) return Promise.resolve();
-    this.#sending = this.#sendNow(work, done);
+    this.#sending = this.#sendNow(work, how);
     return this.#sending;
   }
 
-  async #sendNow(work: () => Promise<void>, done: string): Promise<void> {
-    this.#show({ form: { ...this.#cleared(), busy: true } });
+  async #sendNow(
+    work: () => Promise<void>,
+    { done = "", keepError = false }: { readonly done?: string; readonly keepError?: boolean },
+  ): Promise<void> {
+    this.#show({ form: { ...(keepError ? this.#shown.form : this.#cleared()), busy: true } });
     // A refresh that was asked before this must not speak for the session that comes after it.
     this.#rest();
     try {
       await work();
-      this.#answerForm({ done });
+      // Read now: another page, another question or signing out has cleared it.
+      this.#answerForm({ done, ...(keepError ? { error: this.#shown.form.error } : {}) });
     } catch (error) {
       this.#formFailed(error);
       // Nobody is signed in, so there is nothing to ask until the next try.
@@ -503,11 +510,14 @@ export class AdminHost {
       Object.entries(change).filter(([key, value]) => value !== known[key as keyof AdminSettings]),
     );
     const saved = gate === "setup" ? "" : this.#format.text.settings.saved;
-    return this.#send(async () => {
-      if (Object.keys(news).length > 0) this.#take(await this.#api.changeSettings(news));
-      if (gate === "setup") this.#goToStep(1);
-      this.#draw();
-    }, saved);
+    return this.#send(
+      async () => {
+        if (Object.keys(news).length > 0) this.#take(await this.#api.changeSettings(news));
+        if (gate === "setup") this.#goToStep(1);
+        this.#draw();
+      },
+      { done: saved },
+    );
   }
 
   async #finishSetup(): Promise<void> {

@@ -59,7 +59,7 @@ const hostsAt = (person: AdminPerson, among: readonly AdminPerson[]): readonly A
 
 /** A host who dropped out has no address here, so nobody can tell whether a block would keep them from coming back. */
 const hostIsAway = (room: AdminRoom): boolean =>
-  !room.people.some(({ role }) => role === "host") || awayFrom([room]).some(({ person }) => person.role === "host");
+  !room.people.some(({ organizer }) => organizer) || awayFrom([room]).some(({ person }) => person.role === "host");
 
 /**
  * Who else a block on this person's address keeps out, and whether a game stops with them. Everyone, when a proxy hides
