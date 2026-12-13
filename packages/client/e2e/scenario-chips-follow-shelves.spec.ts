@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { clickText, findText, installPageHelpers, settle, waitFor } from "./help
 import { serveCatalog, stageCatalog, answerModNotice } from "./pack-catalog-helpers.js";
 import { clickStop, hasStop, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Scenario select's product chips follow the shelves (issue #966). An installed scenario pack that names its wave sits on
@@ -38,7 +38,7 @@ const shownScenarios = async (page: Page): Promise<string[]> =>
 /** A copy of the community pack that names wave 9, so a mixed placement shelves it beside Trickster Takeover. */
 function waveNamingCopy(): string {
   const source = fileURLToPath(new URL(`../../../content-packs/community/${PACK}`, import.meta.url));
-  const dir = join(mkdtempSync(join(tmpdir(), "mc-966-")), PACK);
+  const dir = join(tempFolder("mc-966-"), PACK);
   cpSync(source, dir, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, "pack.json"), "utf8")) as Record<string, unknown>;
   writeFileSync(join(dir, "pack.json"), JSON.stringify({ ...manifest, wave: "cycle9" }, null, 2));

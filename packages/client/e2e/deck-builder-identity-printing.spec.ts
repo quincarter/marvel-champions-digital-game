@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { clickText, findText, installPageHelpers, settle, waitFor } from "./help
 import { answerModNotice, serveCatalog, stageCatalog } from "./pack-catalog-helpers.js";
 import { clickStop, hasStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { hook, quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Issue #1186: a hero with alternate printings (a traits-only "Guardian" printing, as The Thing's) offers them in the
@@ -20,7 +20,7 @@ const SAMPLE = fileURLToPath(new URL("../../../content-packs/sample-hero", impor
 
 /** A copy of the sample hero pack whose identity declares the Guardian printing. */
 function changedSample(): string {
-  const root = mkdtempSync(join(tmpdir(), "mc-e2e-printing-"));
+  const root = tempFolder("mc-e2e-printing-");
   const dir = join(root, PACK);
   cpSync(SAMPLE, dir, { recursive: true });
   const file = join(dir, "cards", `${IDENTITY}.json`);

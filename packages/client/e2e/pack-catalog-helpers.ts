@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -10,6 +9,7 @@ import { clickText, hasText, settle, waitFor } from "./helpers.js";
 import { stagePackSource } from "../../../scripts/lib/stage-pack.mjs";
 // @ts-expect-error: a plain .mjs script with no declarations
 import { readStagedPacks, upsertPackIndex } from "../../../scripts/lib/pack-index.mjs";
+import { runTempRoot, tempFolder } from "./temp-folders.js";
 
 /**
  * A local Mod Store for the e2e suite: community packs built from `content-packs/community/<id>` with the SDK, staged
@@ -57,7 +57,7 @@ export async function stageCatalog(
   /** A pack's source folder when it is not `content-packs/community/<id>` (a spec's own changed copy). */
   sourceDirs: Readonly<Record<string, string>> = {},
 ): Promise<StagedCatalog> {
-  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-packs-"));
+  const dir = tempFolder("mc-e2e-packs-");
   const versions: Record<string, string> = {};
   const packName: Record<string, string> = {};
   const heroName: Record<string, string> = {};
@@ -71,7 +71,7 @@ export async function stageCatalog(
     versions[id] = manifest.version;
     packName[id] = manifest.name;
     if (existsSync(join(source, "decks"))) heroName[id] = preconOf(source).hero;
-    const staged = stagePackSource(source, id);
+    const staged = stagePackSource(source, id, runTempRoot());
     sources.push(staged.root);
     // The SDK is TypeScript ESM that Playwright's own loader cannot import, so the build runs as the `mc-pack` CLI does.
     execFileSync(process.execPath, [JITI, MC_PACK, "build", staged.src, "--out", join(dir, id, manifest.version)], {

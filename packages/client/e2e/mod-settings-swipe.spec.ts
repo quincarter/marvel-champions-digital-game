@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { clickText, findText, installPageHelpers, settle, trackPageErrors, waitF
 import { serveCatalog, stageCatalog, answerModNotice } from "./pack-catalog-helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Issue #1135 (and the "no tap on finger lift" rule, #227): on a phone, the lift that ends a swipe over the Mod
@@ -22,7 +22,7 @@ const SWITCH = `#mc-ui [data-scene="Extras"] [data-stop="mod:${PACK}:${SETTING}"
 
 /** A copy of the sample pack that declares a toggle and a choice. */
 function withSettings(): string {
-  const root = mkdtempSync(join(tmpdir(), "mc-e2e-mod-settings-"));
+  const root = tempFolder("mc-e2e-mod-settings-");
   const dir = join(root, PACK);
   cpSync(SAMPLE, dir, { recursive: true });
   const file = join(dir, "pack.json");

@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { clickText, hasText, installPageHelpers, settle, trackPageErrors, waitFo
 import { serveCatalog, stageCatalog } from "./pack-catalog-helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * A Mod Store box set: a campaign pack whose `pack.json` includes another pack (`includes.packs`). The store labels it a
@@ -19,7 +19,7 @@ const SAMPLES = fileURLToPath(new URL("../../../content-packs", import.meta.url)
 
 /** The sample scenario pack with `includes: { packs: ["sample-hero"] }` added: a one-hero box set. */
 function boxCopy(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-box-"));
+  const dir = tempFolder("mc-e2e-box-");
   cpSync(join(SAMPLES, "sample-scenario"), dir, { recursive: true });
   const path = join(dir, "pack.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;

@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { clickText, findText, hasText, installPageHelpers, settle, trackPageErro
 import { serveCatalog, stageCatalog, answerModNotice } from "./pack-catalog-helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Issue #1424: a pack's page in the Mod Store links the packs it includes (here, a box set that includes the sample hero)
@@ -29,7 +29,7 @@ const SHEET = `#mc-outlet [data-scene="ModStore"] mc-mod-settings-sheet`;
 
 /** The sample scenario pack as a one-hero box set that also declares a toggle. */
 function boxWithSettings(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-pack-links-"));
+  const dir = tempFolder("mc-e2e-pack-links-");
   cpSync(join(SAMPLES, BOX), dir, { recursive: true });
   const path = join(dir, "pack.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -50,7 +50,7 @@ function boxWithSettings(): string {
 
 /** The sample hero as a box set that includes the scenario back: two pages that link to each other. */
 function heroLinkingBack(): string {
-  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-pack-links-back-"));
+  const dir = tempFolder("mc-e2e-pack-links-back-");
   cpSync(join(SAMPLES, HERO), dir, { recursive: true });
   const path = join(dir, "pack.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -395,7 +395,7 @@ test("a long description on a page that fits: the page is the one scroller, from
   test.skip(info.project.name !== "desktop", "phones have the swipe test above");
   test.setTimeout(240_000);
   const errors = trackPageErrors(page);
-  const dir = mkdtempSync(join(tmpdir(), "mc-e2e-pack-long-"));
+  const dir = tempFolder("mc-e2e-pack-long-");
   cpSync(join(SAMPLES, HERO), dir, { recursive: true });
   const path = join(dir, "pack.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;

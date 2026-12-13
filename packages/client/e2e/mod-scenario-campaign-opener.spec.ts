@@ -1,5 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -7,6 +6,7 @@ import { activeScenes, clickText, findText, installPageHelpers, settle, trackPag
 import { serveCatalog, stageCatalog, answerModNotice } from "./pack-catalog-helpers.js";
 import { clickStop, hasStop, seatDeckThroughTile, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Issue #1276: a pack scenario played on its own opens on the comic pages its installed pack campaign shows before
@@ -31,7 +31,7 @@ const SIZES: readonly (readonly [string, number, number])[] = [
 
 /** A copy of the sample pack whose campaign shows one comic page before its first issue. */
 function withComic(): string {
-  const root = mkdtempSync(join(tmpdir(), "mc-e2e-1276-"));
+  const root = tempFolder("mc-e2e-1276-");
   const dir = join(root, PACK);
   cpSync(join(PACKS, PACK), dir, { recursive: true });
   mkdirSync(join(dir, "art", "pages"), { recursive: true });

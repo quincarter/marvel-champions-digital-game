@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +6,7 @@ import { activeScenes, clickText, findText, installPageHelpers, settle, waitFor 
 import { serveCatalog, stageCatalog, answerModNotice } from "./pack-catalog-helpers.js";
 import { clickStop, hasStop, routeStops, seatDeckThroughTile, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * A Mod Store scenario that sets a modular set aside (The Rose's shape, #943) offers the choice on Set the table: a
@@ -31,7 +31,7 @@ const stopKeys = async (page: Page): Promise<readonly string[]> =>
 
 /** A copy of the sample pack whose scenario sets one modular set aside, Masters of Evil by default. */
 function changedSample(): string {
-  const root = mkdtempSync(join(tmpdir(), "mc-e2e-set-aside-"));
+  const root = tempFolder("mc-e2e-set-aside-");
   const dir = join(root, PACK);
   cpSync(SAMPLE, dir, { recursive: true });
   const scenarios = join(dir, "scenarios");

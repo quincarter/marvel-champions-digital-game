@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -13,6 +12,7 @@ import {
 } from "./pack-catalog-helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
+import { tempFolder } from "./temp-folders.js";
 
 /**
  * Update all (issue #957), from the Mod Store's browse view. Each test installs two community hero packs, then serves a
@@ -25,7 +25,7 @@ const COMMUNITY = fileURLToPath(new URL("../../../content-packs/community", impo
 const NEXT = "99.0.0";
 
 function bumpedCopy(packId: string): string {
-  const dir = mkdtempSync(join(tmpdir(), `mc-e2e-bump-${packId}-`));
+  const dir = tempFolder(`mc-e2e-bump-${packId}-`);
   cpSync(join(COMMUNITY, packId), dir, { recursive: true });
   const manifestPath = join(dir, "pack.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { version: string };

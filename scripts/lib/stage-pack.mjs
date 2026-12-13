@@ -6,10 +6,10 @@ import { join } from "node:path";
  * Copies a community pack's folder to a scratch folder and, when its alternate-art pictures or its store cover are not
  * there (they are git-ignored and fetched separately, so a fresh checkout and CI lack them), drops `altArt` or `cover`
  * from the copy's pack.json so the build does not fail on unlisted files. Returns the scratch pack folder and the
- * scratch root to delete.
+ * scratch root, which the caller deletes. `parent` is the folder the scratch root is made in.
  */
-export function stagePackSource(packDir, name) {
-  const root = mkdtempSync(join(tmpdir(), `mc-pack-src-${name}-`));
+export function stagePackSource(packDir, name, parent = tmpdir()) {
+  const root = mkdtempSync(join(parent, `mc-pack-src-${name}-`));
   const src = join(root, name);
   cpSync(packDir, src, { recursive: true });
   const file = join(src, "pack.json");
