@@ -50,20 +50,20 @@ function phoenixExhausted(observation: LessonObservation): boolean {
   return identity?.exhausted === true && observation.game.pendingChoice === null;
 }
 
-/**
- * True once the perspective player holds no Phoenix Firebird any more. The lesson's last counters need one, but a
- * Firebird is also a card that can pay for another (a legal spend the lesson cannot forbid), so a player who paid for
- * the first with the second would otherwise wait forever on a card that is gone (QA playthrough B, QB-11).
- */
-function noFirebirdLeft(observation: LessonObservation): boolean {
-  const player = observation.game.players.find((p) => p.playerId === observation.perspectiveId);
-  if (!player) return false;
-  return !player.hand.some((id) => observation.game.instances[id]?.cardId === FIREBIRD);
+const FIREBIRD = cardId("34013");
+
+/** True once the perspective player no longer holds `code` and no choice is open: whatever took it has resolved. */
+function goneFromHand(code: CardId): LessonPredicate {
+  const held = cardInHand(code);
+  return (observation) => observation.game.pendingChoice === null && !held(observation);
 }
 
-/** `noFirebirdLeft`, once the last one played has fully resolved. */
-const outOfFirebirds = (observation: LessonObservation): boolean =>
-  noFirebirdLeft(observation) && observation.game.pendingChoice === null;
+/**
+ * True once the player is out of Phoenix Firebirds and the last one has resolved. The lesson's last counters need one,
+ * but a Firebird is also a card that can pay for another (a legal spend the lesson cannot forbid), and one played while
+ * Phoenix is ready only places counters, so a player can run out early: the steps then move on rather than wait.
+ */
+const outOfFirebirds = goneFromHand(FIREBIRD);
 
 /**
  * Storm: swap the Weather in play, then use its Special. The opening is solo Storm in alter-ego form with Clear
@@ -130,7 +130,6 @@ const STORM_TRYIT: Lesson = {
 };
 
 const DOWN_TIME = cardId("34024");
-const FIREBIRD = cardId("34013");
 const ENERGY = cardId("34025");
 const PSIONIC_BOND = abilityId("34001a.psionic-bond");
 
@@ -184,7 +183,8 @@ const PHOENIX_TRYIT: Lesson = {
         payWith: [{ kind: "identityAbility", abilityId: PSIONIC_BOND, doThis: "Tap Psionic Bond to spend a counter" }],
       },
       mode: "await",
-      completes: cardPlayed(DOWN_TIME),
+      // Or it is gone another way: it paid for a Firebird, or was discarded at the end of the turn.
+      completes: (observation) => cardPlayed(DOWN_TIME)(observation) || goneFromHand(DOWN_TIME)(observation),
       gate: FULL_GATE,
     },
     {
@@ -251,7 +251,7 @@ const PHOENIX_TRYIT: Lesson = {
         doThis: "Attack Rhino with Phoenix",
       },
       mode: "await",
-      completes: (observation) => phoenixExhausted(observation) || noFirebirdLeft(observation),
+      completes: (observation) => phoenixExhausted(observation) || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
@@ -269,7 +269,7 @@ const PHOENIX_TRYIT: Lesson = {
       },
       mode: "await",
       // Either the flip, or no Firebird left to take the last counters with (it paid for the other one).
-      completes: (observation) => phoenixForceOf(observation)?.flipped === true || noFirebirdLeft(observation),
+      completes: (observation) => phoenixForceOf(observation)?.flipped === true || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
