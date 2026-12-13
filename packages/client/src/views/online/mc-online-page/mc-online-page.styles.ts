@@ -61,6 +61,9 @@ export const McOnlinePageStyles = css`
   .live {
     gap: 0;
   }
+  .live .lan {
+    margin-bottom: 24px;
+  }
   .message {
     margin: 0;
     font-size: 15px;

@@ -4,11 +4,13 @@
  * live-room worker when it changes.
  */
 import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
+import { onOwnNetwork } from "../live/own-network.js";
 import { checkRoomServer, ROOM_SERVER_CHECK_MS, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
 import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
+import { hasLanPlugin } from "./lan-support.js";
 import { allowLocalNetwork } from "./local-network.js";
 
 /** The base URL rooms use now: the saved custom server, else the official one (null when this build has none). */
@@ -96,10 +98,18 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
+    mixedContent: hasLanPlugin(),
     allowed: (url) => askLocalNetwork(url),
     answers: roomServerAnswers,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
+}
+
+/** Whether a LAN game's server (#956) is at `address`, one on this network: a room server that says it has no password. */
+export async function isLanServer(address: string): Promise<boolean> {
+  if (!onOwnNetwork(address)) return false;
+  const check = await checkRoomServerAddress(address);
+  return check.ok && check.info.open === true;
 }
 
 /** Gives a self-hosted server its password and keeps the token it answers with; why it did not work, or null. */

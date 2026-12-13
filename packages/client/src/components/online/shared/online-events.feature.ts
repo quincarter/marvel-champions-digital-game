@@ -9,6 +9,12 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   server: {},
   elsewhere: {},
   host: {},
+  "host-lan": {},
+  lan: {
+    target: ["string"],
+    url: ["string"],
+  },
+  "lan-look": {},
   join: {},
   code: {
     text: ["string"],

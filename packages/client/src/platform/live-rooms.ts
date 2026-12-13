@@ -5,6 +5,7 @@
  * network work off the main thread) and an answer is validated entry by entry, at most `LIVE_LIST_MAX` of them.
  */
 import { LIVE_LIST_MAX, parseLiveRoomEntry, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { cutOffFrom } from "../live/own-network.js";
 import { deviceRoomAccess, roomServerFetch } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 
@@ -40,7 +41,7 @@ export async function fetchLiveRooms(
   heard?: LiveRoomsAccess,
 ): Promise<LiveRoomEntry[]> {
   if (!baseUrl) return [];
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return [];
+  if (cutOffFrom(baseUrl)) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {

@@ -17,7 +17,10 @@ a phone or a portrait tablet stacks them. The body scrolls natively.
 | ----------- | ----------------------------------------------------------------------------------------------------------- |
 | `mc-online` | `back`, `name`, `server`, `elsewhere`, `host`, `join`, `code` (the field's text) or `live` (a row's target) |
 
-Focus stops: `back`, `name`, `server`, `host`, `code`, `join`, `elsewhere`, `live:<code>:<action>`. `codeField` is the code field (the scene's
+Focus stops: `back`, `name`, `server`, `host`, `host-lan`, `code`, `join`, `elsewhere`, `lan-look`, `lan:<code>:<action>:<url>`, `live-both`, `live:<code>:<action>`. `codeField` is the code field (the scene's
 `restoreValue`), `scroller` the body.
 
 Needs `@mc/ui` defined. The scene imports `mc-online-page/mc-online-page` once.
+
+Model additions (#956): `host.lan` (the LAN host button and line, or null) and `lan` (a second `OnlineLiveModel`, drawn above "Live now", or null
+where the device cannot look for LAN games).

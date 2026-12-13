@@ -64,6 +64,16 @@ describe("checkRoomServer", () => {
     });
   });
 
+  it("says a server without a password is open: a LAN game's (#956)", async () => {
+    const answer = await checkRoomServer("rooms.example.com", deps(health({ ...GOOD, password: false })));
+    expect(answer).toMatchObject({ ok: true, info: { open: true } });
+  });
+
+  it("reaches an http server from an app that allows it, though its page is secure", async () => {
+    const allowed = { ...deps(health(GOOD)), mixedContent: true };
+    expect((await checkRoomServer("http://192.168.1.20:8787", allowed)).ok).toBe(true);
+  });
+
   it("tells a bad address, a blocked http server, no answer, another kind of server and another protocol apart", async () => {
     expect(await checkRoomServer("::", deps(health(GOOD)))).toEqual({ ok: false, reason: "address" });
     expect(await checkRoomServer("http://192.168.1.20:8787", deps(health(GOOD)))).toEqual({

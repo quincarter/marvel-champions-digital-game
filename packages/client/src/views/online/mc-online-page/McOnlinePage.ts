@@ -16,7 +16,7 @@ import type { OnlinePageModel } from "./mc-online-page.types.js";
  * # Play online (page)
  * The whole screen as one element that only composes: the ink top bar (Back and the title), a faded picture behind, and
  * two panels, the controls (the seat card when a seat is waiting, name, room server, Host, Join and a message line) and
- * "Live now". A wide screen sets "Live now" at the left
+ * "Live now" (with "LAN games" above it where the device can look for them, #956). A wide screen sets "Live now" at the left
  * and the controls at the right; a phone or a portrait tablet stacks the controls over "Live now". The page scrolls
  * natively. The scene mounts it, sets `model` and listens for `mc-online` (and the code field's `mc-field-focus`, which
  * passes through).
@@ -109,7 +109,13 @@ export class McOnlinePage extends LitElement {
               .changeLabel=${m.server.changeLabel}
               ?disabled=${m.busy}
             ></mc-online-name-row>
-            <mc-online-host .detail=${m.host.detail} .label=${m.host.label} ?disabled=${m.busy}></mc-online-host>
+            <mc-online-host
+              .detail=${m.host.detail}
+              .label=${m.host.label}
+              .lanDetail=${m.host.lan?.detail ?? ""}
+              .lanLabel=${m.host.lan?.label ?? ""}
+              ?disabled=${m.busy}
+            ></mc-online-host>
             <mc-online-join
               .detail=${m.join.detail}
               .value=${m.join.code}
@@ -130,6 +136,7 @@ export class McOnlinePage extends LitElement {
             }
           </section>
           <section class="panel live">
+            ${m.lan ? html`<mc-online-live class="lan" .model=${m.lan}></mc-online-live>` : nothing}
             <mc-online-live .model=${m.live}></mc-online-live>
           </section>
         </div>

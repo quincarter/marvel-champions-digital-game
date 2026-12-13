@@ -18,6 +18,9 @@ const config: CapacitorConfig = {
     contentInset: "never",
   },
   android: {
+    // The app's page is https://localhost, from which a LAN game's server (#956) or a room server at home is "insecure
+    // content": both are plain http:// on the player's own network (with res/xml/network_security_config.xml).
+    allowMixedContent: true,
     buildOptions: {
       releaseType: "APK",
       signingType: "apksigner",

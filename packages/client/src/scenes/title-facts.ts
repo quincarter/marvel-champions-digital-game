@@ -10,6 +10,8 @@ import { packUpdateCount } from "../packs/pack-updates.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
 import { detectPlatform } from "../platform/platform.js";
 import { powerSavingState } from "../platform/power-saving.js";
+import { cutOffFrom } from "../live/own-network.js";
+import { canFindLan } from "../platform/lan-support.js";
 import { roomServiceUrl } from "../platform/room-server.js";
 import { lifetimeChampionPoints, unlocks } from "../progression/progression.js";
 import { CLIENT_VERSION } from "../version.js";
@@ -61,10 +63,12 @@ export interface TitleFactsResult {
   readonly civilWarScenario: string | null;
 }
 
-/** Whether online play can be tried from here: a connection and a service. Anything else reads as unavailable. */
+/**
+ * Whether online play can be tried from here: a connection and a service, or a game that can play on its own network
+ * (#956). Anything else reads as unavailable.
+ */
 function onlineAvailable(): boolean {
-  const noNetwork = typeof navigator !== "undefined" && navigator.onLine === false;
-  return !noNetwork && roomServiceUrl() !== null;
+  return canFindLan() || (roomServiceUrl() !== null && !cutOffFrom(roomServiceUrl()));
 }
 
 export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {

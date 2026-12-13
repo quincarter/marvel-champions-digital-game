@@ -124,4 +124,22 @@ describe("mc-online-page", () => {
     el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true }));
     expect(seen).toEqual([{ type: "back" }]);
   });
+
+  it("draws LAN games above Live now and the LAN host button only when the model has them", async () => {
+    const plain = await mount(model());
+    expect(plain.shadowRoot!.querySelectorAll("mc-online-live")).toHaveLength(1);
+    expect(plain.shadowRoot!.querySelector<HTMLElement & { lanLabel: string }>("mc-online-host")!.lanLabel).toBe("");
+    const base = model();
+    const el = await mount(
+      model({
+        host: { ...base.host, lan: { detail: "No internet needed.", label: "Host on this network" } },
+        lan: { ...base.live, heading: "LAN games", rows: [] },
+      }),
+    );
+    const lists = [...el.shadowRoot!.querySelectorAll<HTMLElement & { model: { heading: string } }>("mc-online-live")];
+    expect(lists.map((list) => list.model.heading)).toEqual(["LAN games", "Live now"]);
+    expect(el.shadowRoot!.querySelector<HTMLElement & { lanLabel: string }>("mc-online-host")!.lanLabel).toBe(
+      "Host on this network",
+    );
+  });
 });

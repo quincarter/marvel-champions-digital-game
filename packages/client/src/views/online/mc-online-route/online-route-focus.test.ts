@@ -52,7 +52,25 @@ describe("onlineStopsOf", () => {
     document.body.append(root);
     const { order, stops } = onlineStopsOf(root);
     expect(order.slice(0, ONLINE_ORDER.length)).toEqual([...ONLINE_ORDER]);
-    expect(order.slice(ONLINE_ORDER.length).sort()).toEqual(["live:a", "live:b"]);
+    expect(order.slice(ONLINE_ORDER.length)).toEqual(["live-both", "live:b", "live:a"]);
     expect(stops.map((stop) => stop.id).sort()).toContain("host");
+  });
+
+  it("walks Host on this network after Host, then Look for LAN games, the LAN rows, the switch and the Live now rows", () => {
+    const root = document.createElement("div");
+    for (const key of ["live:x", "lan:AAA111:join:http://a", "live-both", "lan-look", "host-lan", "host", "join"]) {
+      const stop = document.createElement("button");
+      stop.dataset.stop = key;
+      root.append(stop);
+    }
+    document.body.append(root);
+    const { order } = onlineStopsOf(root);
+    expect(order.indexOf("host-lan")).toBe(order.indexOf("host") + 1);
+    expect(order.slice(ONLINE_ORDER.indexOf("lan-look"))).toEqual([
+      "lan-look",
+      "lan:AAA111:join:http://a",
+      "live-both",
+      "live:x",
+    ]);
   });
 });

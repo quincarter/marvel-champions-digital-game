@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackGesturePlugin.class);
         registerPlugin(SaveFilePlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
+        registerPlugin(LanDiscoveryPlugin.class);
         super.onCreate(savedInstanceState);
         // The window goes under the status and navigation bars on every Android version, not only where the system
         // insists on it (15 and up). Always the dark style, as `SystemBars` in capacitor.config.ts: the default one

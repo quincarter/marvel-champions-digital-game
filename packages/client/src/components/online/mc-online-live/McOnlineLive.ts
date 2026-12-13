@@ -19,7 +19,12 @@ import type { OnlineLiveModel } from "./mc-online-live.types.js";
  *
  * @element mc-online-live
  * @prop model - The rows or the empty note (`OnlineLiveModel`).
- * @fires mc-online - `{ type: "live", target, server }`, or `{ type: "both", on }` from the switch.
+ * A model with `look` (#956, the LAN list before the player lets the app use the network) shows that line and the chip
+ * `lan-look` instead of the rows. A row with a `url` is a LAN row: its stop is `lan:<code>:<action>:<url>` and it says
+ * `{ type: "lan", target, url }`.
+ *
+ * @fires mc-online - `{ type: "live", target, server }`, `{ type: "lan", target, url }`, `{ type: "lan-look" }`, or
+ *   `{ type: "both", on }` from the switch.
  */
 export class McOnlineLive extends LitElement {
   static override styles = [ThemeStyles, McOnlineLiveStyles];
@@ -52,48 +57,59 @@ export class McOnlineLive extends LitElement {
           : nothing
       }
       ${
-        m.rows.length === 0
-          ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state>`
-          : html`<div class="rows">
-              ${repeat(
-                m.rows,
-                (row) => row.key,
-                (row) =>
-                  html`<mc-list-row
-                    .model=${
-                      {
-                        leading: row.badge,
-                        title: row.title,
-                        detail: row.detail,
-                        open: true,
-                        active: false,
-                        ...(row.server
-                          ? {
-                              stamp: {
-                                label: row.server.label,
-                                tone: row.server.id === "official" ? "ink" : "parchment",
-                              },
-                            }
-                          : {}),
-                      } satisfies McListRowModel
-                    }
-                  >
-                    <mc-chip
-                      slot="trailing"
-                      .stop=${row.key}
-                      .label=${row.actionLabel}
-                      .action=${
+        m.look
+          ? html`<mc-empty-state .message=${m.look.body}></mc-empty-state>
+              <mc-chip
+                class="both"
+                .stop=${"lan-look"}
+                .label=${m.look.label}
+                .action=${{ type: "lan-look" } satisfies OnlineEventDetail}
+                ?disabled=${m.look.disabled}
+              ></mc-chip>`
+          : m.rows.length === 0
+            ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state>`
+            : html`<div class="rows">
+                ${repeat(
+                  m.rows,
+                  (row) => row.key,
+                  (row) =>
+                    html`<mc-list-row
+                      .model=${
                         {
-                          type: "live",
-                          target: row.target,
-                          ...(row.server ? { server: row.server.id } : {}),
-                        } satisfies OnlineEventDetail
+                          leading: row.badge,
+                          title: row.title,
+                          detail: row.detail,
+                          open: true,
+                          active: false,
+                          ...(row.server
+                            ? {
+                                stamp: {
+                                  label: row.server.label,
+                                  tone: row.server.id === "official" ? "ink" : "parchment",
+                                },
+                              }
+                            : {}),
+                        } satisfies McListRowModel
                       }
-                      ?disabled=${row.disabled}
-                    ></mc-chip>
-                  </mc-list-row>`,
-              )}
-            </div>`
+                    >
+                      <mc-chip
+                        slot="trailing"
+                        .stop=${row.key}
+                        .label=${row.actionLabel}
+                        .action=${
+                          (row.url === undefined
+                            ? {
+                                type: "live",
+                                target: row.target,
+                                ...(row.server ? { server: row.server.id } : {}),
+                              }
+                            : { type: "lan", target: row.target, url: row.url }) satisfies OnlineEventDetail
+                        }
+                        ?disabled=${row.disabled}
+                      ></mc-chip>
+                    </mc-list-row>`,
+                )}
+              </div>`
       }`;
   }
 }

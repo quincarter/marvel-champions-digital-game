@@ -22,6 +22,8 @@ export interface RoomServerInfo {
   readonly version: string;
   /** The server has a password: this device gave it already, or the player has to. */
   readonly password?: "entered" | "needed";
+  /** It says it has none: a LAN game's server (#956). Every other room server has a password. */
+  readonly open?: true;
 }
 
 export type RoomServerCheck =
@@ -41,6 +43,8 @@ export interface RoomServerCheckDeps {
   readonly fetch: (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>;
   /** The page's own origin: an `https:` page cannot reach an `http:` server (mixed content). */
   readonly pageProtocol: string;
+  /** This app lets its page reach an `http:` server all the same (the Android app, #956). */
+  readonly mixedContent?: boolean;
   readonly timeoutMs?: number;
   /** Whether the app may connect to the server: asks the player first where the system needs their leave. */
   readonly allowed?: (url: string) => Promise<boolean>;
@@ -58,7 +62,7 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   const url = normalizeRoomServer(input);
   if (!url) return { ok: false, reason: "address" };
   const { protocol, hostname } = new URL(url);
-  if (deps.pageProtocol === "https:" && protocol === "http:" && !isLocalHost(hostname)) {
+  if (deps.pageProtocol === "https:" && !deps.mixedContent && protocol === "http:" && !isLocalHost(hostname)) {
     return { ok: false, reason: "insecure" };
   }
   // Before the clock starts: the player may take a while to answer. A refusal does not end the check: a home address
@@ -98,7 +102,8 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   const text = (value: unknown, fallback: string) =>
     typeof value === "string" && value.trim() ? [...value.trim()].slice(0, MAX_SERVER_NAME_LENGTH).join("") : fallback;
   const info = { name: text(health.name, url), version: text(health.version, "?") };
-  if (health.password !== true) return { ok: true, url, info };
+  if (health.password !== true)
+    return { ok: true, url, info: health.password === false ? { ...info, open: true } : info };
   return { ok: true, url, info: { ...info, password: (await deps.entered?.(url)) ? "entered" : "needed" } };
 }
 
