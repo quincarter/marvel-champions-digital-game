@@ -3,7 +3,14 @@ import type { Text } from "./index.js";
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const es: Text = {
-  nav: { label: "Administración", overview: "Resumen", people: "Personas", rooms: "Salas", more: "Más" },
+  nav: {
+    label: "Administración",
+    overview: "Resumen",
+    people: "Personas",
+    rooms: "Salas",
+    settings: "Ajustes",
+    more: "Más",
+  },
   skip: "Ir al contenido",
   signedInAs: (name) => `Sesión de ${name}`,
   role: { owner: "Propietario", moderator: "Moderador" },
@@ -17,11 +24,16 @@ export const es: Text = {
     title: "Servidor de salas",
     intro: "Inicia sesión para gestionar este servidor de salas.",
     name: "Nombre de usuario",
+    nameHelp: "¿Es la primera vez? Es admin.",
     password: "Contraseña",
-    help: "¿Es la primera vez? La contraseña de un solo uso está en el registro del servidor.",
+    help: "La primera vez, usa la contraseña de un solo uso del registro del servidor.",
     button: "Iniciar sesión",
     lost: "¿Has perdido la contraseña?",
-    lostHelp: "Ejecuta esto en la máquina del servidor. Muestra una nueva contraseña de un solo uso.",
+    lostHelp:
+      "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
+    inDocker: "Con Docker Compose",
+    inNode: "Con Node",
+    nodeHelp: "Usa la misma ruta a room-server.mjs y el mismo DATA_DIR que al iniciar el servidor.",
   },
   choose: {
     title: "Elige una contraseña",
@@ -31,6 +43,67 @@ export const es: Text = {
     help: "12 caracteres como mínimo. Unas cuantas palabras al azar van bien.",
     button: "Guardar y continuar",
   },
+  setup: {
+    steps: "Pasos de la configuración",
+    step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", invite: "Invitar" },
+    name: { title: "Ponle nombre al servidor", intro: "Los jugadores ven este nombre cuando añaden tu servidor." },
+    network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Ajustes." },
+    password: {
+      title: "Una contraseña para los jugadores",
+      intro: "Nadie entra sin ella. Quédate con la que creó el servidor o escribe la tuya.",
+    },
+    invite: { title: "Invita a tus amigos", intro: "Envíales esto. Lo encontrarás de nuevo en Ajustes." },
+    back: "Atrás",
+    skip: "Omitir",
+    next: "Continuar",
+    finish: "Abrir el panel",
+  },
+  settings: {
+    title: "Ajustes",
+    subtitle: "Los cambios se aplican al momento, sin reiniciar.",
+    server: "Este servidor",
+    name: "Nombre del servidor",
+    nameHelp: "Hasta 40 caracteres.",
+    reach: "¿Quién se va a conectar?",
+    reaches: {
+      internet: { label: "Amigos por internet", detail: "Necesitas una dirección web con HTTPS." },
+      home: {
+        label: "Solo gente de mi red de casa",
+        detail:
+          "No hay que abrir nada en el router. Los jugadores usan la aplicación de escritorio con la dirección de casa del servidor.",
+      },
+    },
+    reachHelp: "La web del juego y las aplicaciones de móvil solo se conectan por HTTPS, también en casa.",
+    address: { internet: "Tu dirección web", home: "La dirección de casa del servidor" },
+    addressHelp: {
+      internet: "Por ejemplo, https://rooms.example.com. Puedes rellenarla más tarde.",
+      home: "Por ejemplo, http://192.168.1.20:8787. Puedes rellenarla más tarde.",
+    },
+    addressContainer:
+      'Por ejemplo, http://192.168.1.20:8787. En Docker, abre antes el puerto a tu red: publícalo como "8787:8787", sin 127.0.0.1.',
+    addressFound: (addresses) => `Parece que esta máquina está en ${addresses}`,
+    password: "Contraseña para los jugadores",
+    passwordHelp:
+      "8 caracteres como mínimo. Cuando la cambies, todos tendrán que escribir la nueva, también en mitad de una partida.",
+    locked: (variable) => `Lo fija ${variable} donde se inicia el servidor. Cámbialo allí.`,
+    save: "Guardar cambios",
+    saved: "Guardado.",
+  },
+  invite: {
+    title: "Invitar a jugadores",
+    message: (name, address, password, desktopOnly) =>
+      [
+        `Juega a Marvel Champions en mi servidor de salas, ${name}.`,
+        "En el juego, abre Jugar en línea, pulsa Cambiar servidor y elige Personalizado. Después escribe:",
+        ...(address === "" ? [] : [`Dirección: ${address}`]),
+        `Contraseña: ${password}`,
+        ...(desktopOnly ? ["Solo funciona en la aplicación de escritorio del juego, en mi red de casa."] : []),
+      ].join("\n"),
+    noAddress:
+      "Todavía falta la dirección. Los jugadores la necesitan para encontrar tu servidor: añádela y envía esto.",
+    copy: "Copiar",
+    copied: "Copiado.",
+  },
   error: {
     empty: "Rellena este campo.",
     wrong: "El nombre y la contraseña no coinciden.",
@@ -39,6 +112,13 @@ export const es: Text = {
     tooShort: "Usa 12 caracteres como mínimo.",
     tooLong: "Usa 128 caracteres como máximo.",
     same: "Esa es la contraseña que te dieron. Elige otra.",
+    nameLong: "Usa 40 caracteres como máximo.",
+    reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
+    address:
+      "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
+    ownAddress: "Esa dirección solo funciona en esta máquina. Los jugadores necesitan la que tiene en tu red.",
+    noPort: "Añade el puerto que publicaste en Docker, como en 192.168.1.20:8787.",
+    joinShort: "Usa 8 caracteres como mínimo.",
     differ: "Las dos contraseñas no son iguales.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",
     server: "Algo ha fallado en el servidor. Su registro dice más.",
@@ -76,6 +156,9 @@ export const es: Text = {
     "turn-on-user": (target) => `Activó a ${target}`,
     "reset-password": (target) => `Restableció la contraseña de ${target}`,
     "remove-user": (target) => `Quitó a ${target}`,
+    "rename-server": (target) => `Llamó al servidor ${target}`,
+    "change-network": () => "Cambió cómo llegan los jugadores al servidor",
+    "change-join-password": () => "Cambió la contraseña de los jugadores",
   },
   rooms: {
     title: "Salas",

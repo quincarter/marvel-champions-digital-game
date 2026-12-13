@@ -26,6 +26,7 @@ import {
 import { parseGlobalResult } from "./global-protocol.js";
 import { GlobalStatsLogic } from "./global-stats.js";
 import { PROOF_HEADER } from "./protocol.js";
+import { ROOM_SUBPROTOCOL } from "./room-access-protocol.js";
 import { ROOM_PING, ROOM_PONG, type Participant } from "./room-protocol.js";
 import { RateLimiterLogic, type RoomRateLimits } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
@@ -41,6 +42,17 @@ const nowOf = (request: Request): number => {
   const header = Number(request.headers.get("X-Now"));
   return Number.isFinite(header) && header > 0 ? header : Date.now();
 };
+
+/**
+ * The page's end of a new socket. A page with a password kept for a self-hosted server at this address offers
+ * subprotocols, and a browser hangs up on a server that then names none.
+ */
+function socketAnswer(request: Request, socket: WebSocketLike): Response {
+  const offered = request.headers.get("Sec-WebSocket-Protocol")?.split(",") ?? [];
+  const named = offered.some((protocol) => protocol.trim() === ROOM_SUBPROTOCOL);
+  const headers = named ? { "Sec-WebSocket-Protocol": ROOM_SUBPROTOCOL } : {};
+  return new Response(null, { status: 101, webSocket: socket, headers } as ResponseInit);
+}
 
 export class TransferRoom {
   private readonly room: RoomLogic;
@@ -337,7 +349,7 @@ export class RoomDirectory {
       };
       const pair = new WebSocketPair();
       await this.acceptSocket(pair[1], ip, now);
-      return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+      return socketAnswer(request, pair[0]);
     }
     if (pathname === "/upsert" && request.method === "POST") {
       const input = cleanLiveInput(await request.json().catch(() => null));
@@ -524,7 +536,7 @@ export class GameRoom {
       };
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1]);
-      return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+      return socketAnswer(request, pair[0]);
     }
     return new Response(null, { status: 404 });
   }

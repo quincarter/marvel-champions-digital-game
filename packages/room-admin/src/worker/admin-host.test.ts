@@ -1,11 +1,11 @@
-import type { AdminLogEntry, AdminPerson, AdminRoom, AdminUser } from "../api/admin-api.types.js";
+import type { AdminLogEntry, AdminMe, AdminPerson, AdminRoom } from "../api/admin-api.types.js";
 import { UNATTENDED_HEADER } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
 import { AdminHost, POLL_MS } from "./admin-host.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 
 const NOW = 1_800_000_000_000;
-const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false } as AdminUser;
+const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false, toSetUp: false } as AdminMe;
 
 const person = (id: string, name: string, role: AdminPerson["role"] = "watcher"): AdminPerson => ({
   id,
@@ -35,7 +35,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
   new Response(JSON.stringify(body), { status, headers: { date: new Date(NOW).toUTCString(), ...headers } });
 
 /** The admin port as far as the host sees it, with the answers each test sets. */
-function server(user: AdminUser | null) {
+function server(user: AdminMe | null) {
   const state = {
     user,
     rooms: [room()],
@@ -94,7 +94,7 @@ function memory(kept: KeptAnswers | null = null) {
   return { state, keeper };
 }
 
-function setUp(user: AdminUser | null = OWNER, keeper?: AnswerKeeper) {
+function setUp(user: AdminMe | null = OWNER, keeper?: AnswerKeeper) {
   const { state, fetch } = server(user);
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const patches: Partial<AdminSnapshot>[] = [];
@@ -147,6 +147,54 @@ describe("the door", () => {
     expect(state.unattended).toEqual([]);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(state.unattended).toEqual(["GET /api/me", "GET /api/rooms"]);
+  });
+
+  it("keeps the players' password to the page: nothing of the settings waits for the next visit", async () => {
+    const { state: kept, keeper } = memory();
+    const { start, host, shown, state } = setUp(OWNER, keeper);
+    const settings = {
+      name: "Attic",
+      reach: null,
+      address: "",
+      password: "open sesame",
+      locked: {},
+      homeAddresses: [],
+      inContainer: false,
+    };
+    state.answers["GET /api/settings"] = () => json(settings);
+    await start({ page: "settings" });
+    await host.handle({ type: "route", route: { page: "overview" } });
+    await host.handle({ type: "route", route: { page: "settings" } });
+    expect(shown().view).toMatchObject({ page: "settings", settings });
+    expect(kept.kept).not.toBeNull();
+    expect(JSON.stringify(kept.kept)).not.toContain("open sesame");
+    state.user = { ...OWNER, role: "moderator" };
+    await host.handle({ type: "visible", visible: true });
+    expect(shown().view).toBeNull();
+  });
+
+  it("goes on asking after a refused save, also for a page opened while it was on its way", async () => {
+    const { start, host, shown, state } = setUp();
+    const settings = { name: "Attic", reach: null, address: "", password: "open sesame", locked: {} };
+    state.answers["GET /api/settings"] = () => json({ ...settings, homeAddresses: [], inContainer: false });
+    let answer!: (response: Response) => void;
+    state.answers["PATCH /api/settings"] = () => new Promise((resolve) => (answer = resolve));
+    const refused = () => answer(json({ reason: "password-short" }, 400));
+    await start({ page: "settings" });
+    const first = host.handle({ type: "save-settings", change: { password: "short" } });
+    refused();
+    await first;
+    expect(shown().form).toMatchObject({ busy: false, field: "password" });
+    const before = state.asked.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(state.asked.length).toBeGreaterThan(before);
+    expect(shown().form.error, "still said after a poll").not.toBe("");
+
+    const second = host.handle({ type: "save-settings", change: { password: "short" } });
+    await host.handle({ type: "route", route: { page: "overview" } });
+    refused();
+    await second;
+    expect(shown().view).toMatchObject({ page: "overview" });
   });
 
   it("opens on the page the address named", async () => {
@@ -401,7 +449,7 @@ describe("what is kept for the next visit", () => {
   });
 
   it("is never shown before the server says who is signed in, nor to anyone else", async () => {
-    for (const user of [null, { ...OWNER, name: "mara" }, { ...OWNER, role: "moderator" } as AdminUser]) {
+    for (const user of [null, { ...OWNER, name: "mara" }, { ...OWNER, role: "moderator" } as AdminMe]) {
       const { state: kept, keeper } = memory(last);
       const { start, patches } = setUp(user, keeper);
       await start();

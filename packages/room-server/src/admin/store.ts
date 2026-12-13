@@ -73,6 +73,7 @@ export class AdminStore {
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT
       ) STRICT;
       CREATE TABLE IF NOT EXISTS server (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS start_password (one INTEGER PRIMARY KEY CHECK (one = 1), hash TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS device_key (one INTEGER PRIMARY KEY CHECK (one = 1), key TEXT NOT NULL) STRICT;
     `);
     this.db.prepare("INSERT OR IGNORE INTO server (one, id) VALUES (1, ?)").run(randomBytes(6).toString("hex"));
@@ -111,6 +112,16 @@ export class AdminStore {
   /** The stored password hash, for a sign-in to check against. */
   passwordHash(name: string): string | null {
     return this.row(name)?.hash ?? null;
+  }
+
+  /** The hash of the last one-time password a start of the server made by itself; see `first-admin.ts`. */
+  startPasswordHash(): string | null {
+    const row = this.db.prepare("SELECT hash FROM start_password").get() as { hash: string } | undefined;
+    return row?.hash ?? null;
+  }
+
+  keepStartPasswordHash(hash: string): void {
+    this.db.prepare("INSERT OR REPLACE INTO start_password (one, hash) VALUES (1, ?)").run(hash);
   }
 
   /** Adds a user with a one-time password; false when the name is taken. */

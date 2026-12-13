@@ -33,7 +33,8 @@ LABEL org.opencontainers.image.title="Marvel Champions room server" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.version="$VERSION"
 # The admin port stays off unless ADMIN_PORT is set. Inside a container 127.0.0.1 could not be published at all.
-ENV NODE_ENV=production PORT=8787 HOST=0.0.0.0 ADMIN_HOST=0.0.0.0 DATA_DIR=/data
+# IN_CONTAINER: the setup then asks for the address players use, as the one it sees leads nowhere (src/main.ts).
+ENV NODE_ENV=production IN_CONTAINER=true PORT=8787 HOST=0.0.0.0 ADMIN_HOST=0.0.0.0 DATA_DIR=/data
 WORKDIR /app
 COPY --from=build /src/packages/room-server/dist/ ./
 RUN mkdir -p /data && chown node:node /data

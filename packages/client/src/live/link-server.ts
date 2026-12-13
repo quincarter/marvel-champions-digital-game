@@ -2,7 +2,7 @@
  * The server a game link names (#1456): `&server=<address>` after the room in a `#join=` or `#watch=` link, and
  * `?server=<address>` in the desktop app's. Both kinds of link write and read it here, so they agree.
  */
-import { normalizeRoomServer } from "./room-server.js";
+import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 
 /** What a link calls the official server: each build knows its address. */
 export const OFFICIAL_SERVER = "official";

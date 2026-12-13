@@ -8,9 +8,14 @@ import {
   roomAccessHolds,
   signInToRoomServer,
 } from "./room-access.js";
+import { DEV_SYNC_URL } from "../save-data/transfer-config.js";
 import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 
-vi.mock("../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://official.example" }));
+const official = vi.hoisted(() => ({ url: "https://official.example" }));
+vi.mock("../save-data/transfer-config.js", async (original) => ({
+  ...(await original<typeof import("../save-data/transfer-config.js")>()),
+  syncServiceUrl: () => official.url,
+}));
 
 const MINE = "https://mine.example";
 const TOKEN = "T".repeat(43);
@@ -46,6 +51,14 @@ describe("getting into a self-hosted room server", () => {
     expect(await deviceRoomAccess.token(MINE)).toBe(TOKEN);
     expect(await deviceRoomAccess.token("https://other.example")).toBeNull();
     expect(deviceRoomAccess.token("https://official.example")).toBeNull();
+  });
+
+  it("sends a self-hosted server its token on the address a dev build takes for the official one", async () => {
+    const standard = official.url;
+    official.url = DEV_SYNC_URL;
+    await keepRoomAccess(DEV_SYNC_URL, TOKEN);
+    expect(await deviceRoomAccess.token(DEV_SYNC_URL)).toBe(TOKEN);
+    official.url = standard;
   });
 
   it("opens its storage again after the browser closed it", async () => {

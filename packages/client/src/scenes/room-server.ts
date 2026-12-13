@@ -12,7 +12,7 @@
 import "@mc/ui";
 import "../views/online/mc-room-server-dialog/mc-room-server-dialog.js";
 import { t, type MessageKey } from "../i18n/translate.js";
-import { MAX_ROOM_SERVER_LENGTH } from "../live/room-server.js";
+import { MAX_ROOM_SERVER_LENGTH } from "@mc/sync-worker/room-server-address";
 import { MAX_SERVER_PASSWORD_UNITS } from "@mc/sync-worker/room-access-protocol";
 import { checkRoomServerAddress, enterRoomServer, roomServerSetting, setRoomServer } from "../platform/room-server.js";
 import { announceRoomAccess } from "../live/room-access.js";

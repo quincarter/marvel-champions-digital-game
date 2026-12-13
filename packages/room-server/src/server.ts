@@ -53,6 +53,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
   "https://tauri.localhost",
 ].join(",");
 
+export const DEFAULT_SERVER_NAME = "Room server";
 /** How long a socket without the password has to close its side. */
 const TURNED_AWAY_MS = 2_000;
 /** The largest request body the room routes read (a create carries `{ "lobby": true }`). */
@@ -224,6 +225,11 @@ export interface RoomServer {
   health(): Health;
   /** Every room there is, oldest first, with who is in it: for the admin port only, never for players. */
   adminRooms(): Promise<AdminRoom[]>;
+  /**
+   * Takes a new name or password while it runs. A password that ends the tokens given out also closes every open socket,
+   * as a restart would: each player is asked for the new one, and their rooms and seats wait for them.
+   */
+  configure(change: Pick<RoomServerOptions, "name" | "access">): void;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -235,6 +241,8 @@ const OFF: DurableObjectNamespaceLike = {
   get: () => ({ fetch: async () => new Response(null, { status: 503 }) }),
 };
 const NO_BUCKET: R2BucketLike = { get: async () => null, put: async () => null };
+
+const nameOf = (given: string | undefined): string => given?.trim() || DEFAULT_SERVER_NAME;
 
 export function createRoomServer(options: RoomServerOptions): RoomServer {
   const log = options.log ?? ((line: string) => console.log(line));
@@ -283,7 +291,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   for (const ns of namespaces) ns.restoreAlarms();
 
   const access = new RoomAccess(options.access);
-  const name = options.name?.trim() || "Room server";
+  let name = nameOf(options.name);
   const health = (): Health => ({
     ok: true,
     server: "mc-room-server",
@@ -466,6 +474,13 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
   });
   const alive = new WeakMap<WebSocket, boolean>();
+  const turnAway = (ws: WebSocket): void => {
+    ws.close(ROOM_ACCESS_CLOSE_CODE, "password");
+    const cutOff = setTimeout(() => ws.terminate(), TURNED_AWAY_MS);
+    ws.once("close", () => clearTimeout(cutOff));
+  };
+  const knowsPassword = (req: IncomingMessage): boolean =>
+    access.admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]));
 
   const refuse = (socket: Duplex, status: number): void => {
     const reason = { 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 503: "Service Unavailable" };
@@ -490,6 +505,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     () => wss.clients,
   );
   const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
+  const hostedSockets = new WeakMap<WebSocket, HostedSocket>();
   let queuedBytes = 0;
 
   /** Hands an upgraded socket to an object: its messages, close and errors reach it in order with everything else. */
@@ -501,6 +517,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     autoPong: boolean,
   ): void => {
     alive.set(ws, true);
+    hostedSockets.set(ws, hosted);
     ws.on("pong", () => alive.set(ws, true));
     ws.on("message", (data, isBinary) => {
       const message = text(data, isBinary);
@@ -574,6 +591,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         }
         socket.once("close", () => done());
         wss.handleUpgrade(req, socket, head, (ws) => {
+          // The password changed while this socket waited its turn.
+          if (!knowsPassword(req)) {
+            ws.on("error", () => ws.terminate());
+            turnAway(ws);
+            return done();
+          }
           const hosted = hostedOf(ws, clientIp(req));
           wire(ns, objectName, ws, hosted, autoPong);
           Promise.resolve(accept(object, hosted)).then(
@@ -598,12 +621,10 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       if (origin && !originAllowed(origin, allowedOrigins)) return refuse(socket, 403);
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
 
-      if (!access.admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]))) {
+      if (!knowsPassword(req)) {
         turnedAway.handleUpgrade(req, socket, head, (ws) => {
           ws.on("error", () => ws.terminate());
-          ws.close(ROOM_ACCESS_CLOSE_CODE, "password");
-          const cutOff = setTimeout(() => ws.terminate(), TURNED_AWAY_MS);
-          ws.once("close", () => clearTimeout(cutOff));
+          turnAway(ws);
         });
         return;
       }
@@ -667,11 +688,23 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   }, SWEEP_MS);
   sweep.unref();
 
+  const configure: RoomServer["configure"] = (change) => {
+    name = nameOf(change.name);
+    if (!access.change(change.access)) return;
+    for (const ws of wss.clients) {
+      const hosted = hostedSockets.get(ws);
+      // What it sent and is still waiting, or sends while it closes, came from someone without the password.
+      if (hosted) hosted.cutOff = true;
+      turnAway(ws);
+    }
+  };
+
   return {
     http,
     env,
     health,
     adminRooms,
+    configure,
     listen: (port, host) =>
       new Promise((resolve, reject) => {
         http.once("error", reject);

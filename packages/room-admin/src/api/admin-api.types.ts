@@ -24,6 +24,53 @@ export interface AdminUser {
   readonly lastSignInAt?: number;
 }
 
+/** Whoever is signed in, as they are told about themselves. */
+export interface AdminMe extends AdminUser {
+  /** An owner of a server nobody has set up yet: the panel opens on the setup. */
+  readonly toSetUp: boolean;
+}
+
+/** Where the players are: anywhere, or on the server's own network. */
+export type AdminReach = "internet" | "home";
+
+/** What an owner can set. */
+export interface AdminSettings {
+  /** As the game shows it. */
+  readonly name: string;
+  readonly reach: AdminReach | null;
+  /** What players type to reach the server, or "" while nobody has said. */
+  readonly address: string;
+  /** What players type to get in. */
+  readonly password: string;
+  /** Set in the server's environment, by this variable: only changed there. */
+  readonly locked: { readonly name?: string; readonly password?: string };
+  /** Addresses players on the same network can probably use. */
+  readonly homeAddresses: readonly string[];
+  /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
+  readonly inContainer: boolean;
+}
+
+export interface AdminSettingsChange {
+  readonly name?: string;
+  readonly reach?: AdminReach;
+  readonly address?: string;
+  readonly password?: string;
+  /** The setup is done, or was skipped. */
+  readonly setUp?: true;
+}
+
+/** Why a change to the settings was refused. */
+export type AdminSettingsProblem =
+  | "locked"
+  | "name-empty"
+  | "name-long"
+  | "no-reach"
+  | "bad-address"
+  | "own-address"
+  | "no-port"
+  | "password-short"
+  | "password-long";
+
 export type AdminAction =
   | "sign-in"
   | "change-password"
@@ -32,7 +79,10 @@ export type AdminAction =
   | "turn-off-user"
   | "turn-on-user"
   | "reset-password"
-  | "remove-user";
+  | "remove-user"
+  | "rename-server"
+  | "change-network"
+  | "change-join-password";
 
 export interface AdminLogEntry {
   readonly id: number;

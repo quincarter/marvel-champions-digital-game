@@ -10,11 +10,27 @@ import type { AdminStore } from "./store.js";
 
 export const FIRST_ADMIN = "admin";
 
-/** Makes the first owner when there are no users yet, and returns their one-time password; else null. */
+/**
+ * Nobody has come in yet: there are no users, or only the first one, with the password a start made. One from
+ * `reset-admin` is not that: somebody was just given it, so the next start leaves it alone.
+ */
+const unclaimed = (store: AdminStore): boolean =>
+  store.users().every(({ name }) => name === FIRST_ADMIN && store.passwordHash(name) === store.startPasswordHash());
+
+/**
+ * Makes the first owner, and returns their one-time password. Every start does it again until they have chosen their
+ * own: only the password's hash is kept, so whoever missed it the first time is shown a new one. Null after that.
+ */
 export async function ensureFirstAdmin(store: AdminStore, now: number): Promise<string | null> {
-  if (store.users().length > 0) return null;
+  if (!unclaimed(store)) return null;
   const password = oneTimePassword();
-  return store.addUser(FIRST_ADMIN, "owner", await hashPassword(password), now) ? password : null;
+  const hash = await hashPassword(password);
+  return store.atomically(() => {
+    if (!unclaimed(store)) return null;
+    if (!store.addUser(FIRST_ADMIN, "owner", hash, now)) store.setPassword(FIRST_ADMIN, hash, true);
+    store.keepStartPasswordHash(hash);
+    return password;
+  });
 }
 
 /**

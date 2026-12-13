@@ -22,6 +22,10 @@ export const McFormFieldStyles = css`
     --mc-field-line: var(--mc-line-red);
     --mc-field-focus: var(--mc-line-red);
   }
+  :host([locked]) mc-text-field {
+    background: var(--mc-fill-parchment);
+    outline: 2px dashed var(--mc-line-ink);
+  }
   .note {
     font-size: 13px;
     line-height: 1.45;

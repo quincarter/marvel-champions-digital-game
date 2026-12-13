@@ -57,7 +57,8 @@ export const CardFrameStyles = css`
   }
   :host([selected]) .frame,
   .frame.selected {
-    border: 4px solid var(--mc-fill-red);
+    background: var(--press-card-on-fill, var(--mc-fill-card));
+    border: var(--press-card-on-border, 4px solid var(--mc-fill-red));
   }
   :host([dim]) .inner {
     opacity: var(--mc-disabled-alpha, 0.5);
