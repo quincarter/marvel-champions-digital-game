@@ -7,7 +7,7 @@ import { type FormState, NO_FORM, type SettingsView } from "../../protocol/admin
 import { ColumnsStyles } from "../../shared/columns.styles.js";
 import { send, text } from "../../store/admin.store.js";
 
-const PARTS: readonly AdminSettingsPart[] = ["name", "network", "password"];
+const PARTS: readonly AdminSettingsPart[] = ["name", "network", "password", "join"];
 
 /**
  * # Settings

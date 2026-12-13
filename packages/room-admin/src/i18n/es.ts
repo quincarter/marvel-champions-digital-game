@@ -1,4 +1,10 @@
+import type { ServerPassVia } from "@mc/sync-worker/server-pass-protocol";
 import type { Text } from "./index.js";
+
+const needs = {
+  code: "También necesitas una cuenta o un código de recuperación. El juego te ayuda a conseguirlo al escribir la dirección.",
+  account: "También necesitas una cuenta. Inicia sesión con el botón de perfil de la pantalla de título del juego.",
+} satisfies Record<ServerPassVia, string>;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -45,13 +51,14 @@ export const es: Text = {
   },
   setup: {
     steps: "Pasos de la configuración",
-    step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", invite: "Invitar" },
+    step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", join: "Quién entra", invite: "Invitar" },
     name: { title: "Ponle nombre al servidor", intro: "Los jugadores ven este nombre cuando añaden tu servidor." },
     network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Ajustes." },
     password: {
       title: "Una contraseña para los jugadores",
       intro: "Nadie entra sin ella. Quédate con la que creó el servidor o escribe la tuya.",
     },
+    join: { title: "Quién puede entrar", intro: "Elige qué necesitan los jugadores además de la contraseña." },
     invite: { title: "Invita a tus amigos", intro: "Envíales esto. Lo encontrarás de nuevo en Ajustes." },
     back: "Atrás",
     skip: "Omitir",
@@ -85,18 +92,38 @@ export const es: Text = {
     password: "Contraseña para los jugadores",
     passwordHelp:
       "8 caracteres como mínimo. Cuando la cambies, todos tendrán que escribir la nueva, también en mitad de una partida.",
+    join: {
+      label: "¿Quién puede entrar?",
+      intro: "Todos necesitan un nombre, elijas lo que elijas. La contraseña también se pide.",
+      options: {
+        name: {
+          label: "Cualquiera con un nombre",
+          detail: "Lo más sencillo entre amigos. Solo se comprueba la contraseña.",
+        },
+        code: {
+          label: "Cuenta o código de recuperación",
+          detail:
+            "Los jugadores demuestran que tienen una cosa o la otra. Así, un bloqueo sigue al jugador, no solo a su dirección.",
+        },
+        account: { label: "Solo cuenta", detail: "Los jugadores tienen que iniciar sesión en una cuenta." },
+      },
+      help: "Las dos últimas piden al servicio oficial que confirme al jugador, así que tu servidor necesita internet. Si cambias esto, los jugadores que ya no lo cumplan tendrán que volver a entrar, también en mitad de una partida.",
+      noService:
+        "Este servidor no conoce la dirección del servicio oficial, así que las dos últimas no se pueden elegir. OFFICIAL_SERVICE_URL la define donde se inicia el servidor.",
+    },
     locked: (variable) => `Lo fija ${variable} donde se inicia el servidor. Cámbialo allí.`,
     save: "Guardar cambios",
     saved: "Guardado.",
   },
   invite: {
     title: "Invitar a jugadores",
-    message: (name, address, password, desktopOnly) =>
+    message: (name, address, password, desktopOnly, join = "name") =>
       [
         `Juega a Marvel Champions en mi servidor de salas, ${name}.`,
         "En el juego, abre Jugar en línea, pulsa Cambiar servidor y elige Personalizado. Después escribe:",
         ...(address === "" ? [] : [`Dirección: ${address}`]),
         `Contraseña: ${password}`,
+        ...(join === "name" ? [] : [needs[join]]),
         ...(desktopOnly ? ["Solo funciona en la aplicación de escritorio del juego, en mi red de casa."] : []),
       ].join("\n"),
     noAddress:
@@ -116,6 +143,8 @@ export const es: Text = {
     reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
     address:
       "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
+    noService:
+      "Este servidor no conoce la dirección del servicio oficial. Defínela con OFFICIAL_SERVICE_URL donde se inicia.",
     ownAddress: "Esa dirección solo funciona en esta máquina. Los jugadores necesitan la que tiene en tu red.",
     noPort: "Añade el puerto que publicaste en Docker, como en 192.168.1.20:8787.",
     joinShort: "Usa 8 caracteres como mínimo.",
@@ -232,6 +261,10 @@ export const es: Text = {
       `${name} es el anfitrión de una de las mesas de esta sala. Si su partida ya ha empezado, no podrá seguir, aunque vuelva.`,
     blockRoom: (name) => `No dejar que ${name} vuelva a esta sala`,
     blockServer: (name) => `Bloquear también a ${name} en este servidor`,
+    viaCode: (name) =>
+      `${name} entró con un código de recuperación, así que el bloqueo también le impide entrar desde otra dirección.`,
+    viaAccount: (name) =>
+      `${name} entró con una cuenta, así que el bloqueo también le impide entrar desde otra dirección.`,
     shared: (others) =>
       `Esto también deja fuera a ${count(others, "persona más", "personas más")} con la misma dirección.`,
     sharedHosts: (names, hosts) =>
@@ -248,7 +281,8 @@ export const es: Text = {
   blocked: {
     title: "Personas bloqueadas",
     none: "No hay nadie bloqueado.",
-    note: "Bloquear una dirección también bloquea a todos los demás de esa red, como el resto de una casa.",
+    note: "Bloquear una dirección también bloquea a todos los demás de esa red, como el resto de una casa. Un bloqueo con una cuenta o un código de recuperación también deja fuera al jugador desde otra dirección.",
+    via: { code: "Código de recuperación", account: "Cuenta" },
     name: "Nombre",
     what: "Bloqueo",
     by: "Quién lo bloqueó",
@@ -282,6 +316,7 @@ export const es: Text = {
     game: "Juego",
     ping: "Ping",
     address: "Dirección IP",
+    via: { code: "Código de recuperación", account: "Cuenta" },
     room: "Sala",
     noName: "Sin nombre",
     away: "Sin conexión",

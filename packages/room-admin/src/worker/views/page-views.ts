@@ -163,7 +163,12 @@ function blockedTable(blocks: readonly AdminBlock[], format: Format, now: number
         key: String(block.id),
         cells: [
           // An IPv6 network is kept by its first half.
-          { text: name, detail: block.address.replace(/^v6:(.*)$/, "$1::/64") },
+          {
+            text: name,
+            detail: [block.address.replace(/^v6:(.*)$/, "$1::/64"), block.via && t.via[block.via]]
+              .filter(Boolean)
+              .join(", "),
+          },
           { text: block.room ? t.room(block.room.code ?? format.text.rooms.watchRoom) : t.server },
           { text: block.by },
           { text: format.moment(block.at, now) },

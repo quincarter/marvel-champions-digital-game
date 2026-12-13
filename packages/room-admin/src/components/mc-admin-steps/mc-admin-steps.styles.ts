@@ -3,7 +3,7 @@ import { css } from "lit";
 export const McAdminStepsStyles = css`
   ol {
     display: grid;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(min-content, 1fr);
     grid-auto-flow: column;
     gap: 6px;
     margin: 0;
@@ -15,7 +15,7 @@ export const McAdminStepsStyles = css`
     border-top: 6px solid color-mix(in srgb, var(--mc-line-ink) 25%, transparent);
     font-size: 13px;
     line-height: 1.3;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   li[data-reached] {
     border-color: var(--mc-line-red);

@@ -48,7 +48,7 @@ export interface SignedIn {
 }
 
 /** The setup after the owner's own password, in order. */
-export const SETUP_STEPS = ["name", "network", "password", "invite"] as const;
+export const SETUP_STEPS = ["name", "network", "password", "join", "invite"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** What an owner sends their players. */
@@ -67,7 +67,7 @@ export interface SetupView {
 /** A form's state while it is being sent, and what came of it. */
 export interface FormState {
   readonly busy: boolean;
-  readonly field: "name" | "password" | "again" | "reach" | "address" | null;
+  readonly field: "name" | "password" | "again" | "reach" | "address" | "join" | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
   readonly done: string;
@@ -120,6 +120,8 @@ export interface DialogView {
   readonly button: string;
   /** Removing someone who can be kept out: what is ticked at first, and who else each choice keeps out. */
   readonly blocks: {
+    /** Set when the official service confirmed them: the block covers that too, so they stay out from another address. */
+    readonly via: string;
     readonly first: RoomBlockScope | null;
     /** Null where only the server is left to keep them out of: the room closes with them. */
     readonly room: BlockChoiceView | null;

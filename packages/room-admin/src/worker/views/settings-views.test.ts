@@ -23,3 +23,18 @@ it.each(["en", "es"] as const)("the invitation names the desktop app only where 
   expect(invitation("https://basement.lan").message).not.toContain(desktop);
   expect(invitation(""), "the address is asked for first").toMatchObject({ note: expect.stringMatching(/./) });
 });
+
+it.each([
+  ["en", "code", "account or a recovery code"],
+  ["en", "account", "need an account."],
+  ["es", "code", "código de recuperación"],
+  ["es", "account", "necesitas una cuenta."],
+] as const)(
+  "the invitation says what a player needs when it asks for more than a name (%s, %s)",
+  (lang, join, words) => {
+    const message = (join: AdminSettings["join"]) =>
+      settingsView({ ...settings, join }, formatOf(lang, textOf(lang))).invitation.message;
+    expect(message(join)).toContain(words);
+    expect(message(join).split("\n").length).toBe(message("name").split("\n").length + 1);
+  },
+);

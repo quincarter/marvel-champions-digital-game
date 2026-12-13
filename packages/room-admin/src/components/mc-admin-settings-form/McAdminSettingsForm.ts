@@ -1,5 +1,6 @@
 import { BlockStyles } from "@mc/ui/panel";
 import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
+import { WHO_CAN_JOIN, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { AdminReach, AdminSettings } from "../../api/admin-api.types.js";
 import { type FormState, NO_FORM } from "../../protocol/admin-protocol.js";
 import { text } from "../../store/admin.store.js";
@@ -75,9 +76,30 @@ export class McAdminSettingsForm extends LitElement {
     };
   }
 
+  /** Asking for a code or an account needs the official service; one already in force still shows as chosen. */
+  #joinField(): AdminFormField {
+    const { join, canConfirm, locked } = this.settings;
+    const variable = locked.join;
+    return {
+      key: "join",
+      label: t.join.label,
+      type: "choice",
+      intro: t.join.intro,
+      options: WHO_CAN_JOIN.map((key) => ({
+        key,
+        ...t.join.options[key],
+        disabled: variable !== undefined || (key !== "name" && !canConfirm),
+      })),
+      value: join,
+      help: variable ? t.locked(variable) : canConfirm ? t.join.help : `${t.join.help} ${t.join.noService}`,
+      locked: variable !== undefined,
+    };
+  }
+
   #fieldsOf(part: AdminSettingsPart): readonly AdminFormField[] {
     if (part === "name") return [this.#lockable("name", t.nameHelp)];
     if (part === "password") return [this.#lockable("password", t.passwordHelp)];
+    if (part === "join") return [this.#joinField()];
     const { address, homeAddresses, inContainer } = this.settings;
     const reach = this.reach ?? "internet";
     const atHome = inContainer
@@ -111,8 +133,12 @@ export class McAdminSettingsForm extends LitElement {
 
   #submit = (event: CustomEvent<AdminSubmitDetail>): void => {
     event.stopPropagation();
-    const { reach, ...typed } = event.detail.values;
-    const detail: AdminSaveDetail = { ...typed, ...(reach ? { reach: reach as AdminReach } : {}) };
+    const { reach, join, ...typed } = event.detail.values;
+    const detail: AdminSaveDetail = {
+      ...typed,
+      ...(reach ? { reach: reach as AdminReach } : {}),
+      ...(join ? { join: join as WhoCanJoin } : {}),
+    };
     this.dispatchEvent(new CustomEvent("mc-admin-save", { detail, bubbles: true, composed: true }));
   };
 

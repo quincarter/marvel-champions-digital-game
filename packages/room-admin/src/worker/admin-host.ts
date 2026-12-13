@@ -446,6 +446,8 @@ export class AdminHost {
         return this.#refuse("address", t.address);
       case "own-address":
         return this.#refuse("address", t.ownAddress);
+      case "no-service":
+        return this.#refuse("join", t.noService);
       case "no-port":
         return this.#refuse("address", t.noPort);
       case "password-short":

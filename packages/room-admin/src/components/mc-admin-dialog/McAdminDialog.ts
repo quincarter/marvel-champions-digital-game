@@ -64,6 +64,7 @@ export class McAdminDialog extends LitElement {
     if (!blocks) return nothing;
     const { room, server } = blocks;
     const others = this.block === "server" ? server.others : this.block === "room" ? (room?.others ?? "") : "";
+    const via = this.block === null ? "" : blocks.via;
     return html`${
         room
           ? html`<mc-check-row
@@ -87,7 +88,7 @@ export class McAdminDialog extends LitElement {
         .action=${"server"}
         @mc-pressed=${() => this.#tick("server")}
       ></mc-check-row>
-      <p class="others" role="status">${others}</p>`;
+      <p class="others" role="status">${[others, via].filter(Boolean).join(" ")}</p>`;
   }
 
   override render() {
