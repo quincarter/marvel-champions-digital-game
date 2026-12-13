@@ -14,6 +14,7 @@ import {
   MIN_ACCOUNT_SECRET_LENGTH,
 } from "./account-protocol.js";
 import { removeAccountData } from "./account-delete.js";
+import { AppGrantLogic } from "./app-grant.js";
 import { AccountDirectoryLogic, AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
@@ -754,5 +755,41 @@ export class AccountDirectory {
       return new Response(null, { status: 204 });
     }
     return new Response(null, { status: 404 });
+  }
+}
+
+/**
+ * One sign-in from an installed app (issue #1482, `app-grant.ts`), named by the app's challenge. Only the Worker calls
+ * it, after it has verified the Clerk token (`/issue`) or hashed the app's verifier into the name (`/redeem`).
+ *   POST /issue {identity, code}   200 {expiresAt}
+ *   POST /redeem {code}            200 {identity}, once; 404 for a wrong, used or expired code
+ * The alarm drops a grant nobody redeemed.
+ */
+export class AppGrant {
+  private readonly grant: AppGrantLogic;
+
+  constructor(state: DurableObjectStateLike, _env?: unknown) {
+    this.grant = new AppGrantLogic(state.storage);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    const now = nowOf(request);
+    if (request.method !== "POST") return new Response(null, { status: 404 });
+    const body = (await request.json().catch(() => null)) as { identity?: unknown; code?: unknown } | null;
+    if (typeof body?.code !== "string" || !body.code) return new Response(null, { status: 400 });
+    if (pathname === "/issue") {
+      if (typeof body.identity !== "string" || !body.identity) return new Response(null, { status: 400 });
+      return Response.json(await this.grant.issue(body.identity, body.code, now));
+    }
+    if (pathname === "/redeem") {
+      const identity = await this.grant.redeem(body.code, now);
+      return identity === null ? new Response(null, { status: 404 }) : Response.json({ identity });
+    }
+    return new Response(null, { status: 404 });
+  }
+
+  async alarm(): Promise<void> {
+    await this.grant.sweep(Date.now());
   }
 }

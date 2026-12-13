@@ -13,13 +13,20 @@ import { clerkSecretOf, removeAccountData } from "./account-delete.js";
 import type { DeletePlan } from "./account.js";
 import {
   ACCOUNT_ID_PATTERN,
+  APP_CHALLENGE_PATTERN,
+  APP_CODE_LENGTH,
+  APP_VERIFIER_PATTERN,
   MIN_ACCOUNT_SECRET_LENGTH,
+  appChallengeOf,
   cleanDeviceInfo,
   cleanDeviceName,
+  isAppCode,
   parseSessionToken,
   type AccountDeleted,
   type AccountError,
   type AccountErrorReason,
+  type AppGrantIssued,
+  type DeviceInfo,
 } from "./account-protocol.js";
 import { toHex } from "./account-crypto.js";
 import { verifyClerkToken } from "./clerk-token.js";
@@ -27,12 +34,13 @@ import { clientKey } from "./client-key.js";
 import { preflightHeaders } from "./cors.js";
 import type { DurableObjectNamespaceLike, Env } from "./env.js";
 import type { HandlerDeps } from "./handler.js";
-import { TURNSTILE_HEADER } from "./protocol.js";
+import { TURNSTILE_HEADER, normalizeCodeInput } from "./protocol.js";
 import { readCappedText } from "./read-capped.js";
+import { generateRoomCode } from "./room-code.js";
 import { turnstileOk } from "./turnstile.js";
 
-/** `/auth/session`, `/auth/devices`, `/auth/devices/<id>`, `/auth/account`; group 1 is the first segment, group 2 the device id. */
-export const AUTH_PATH = /^\/auth\/(session|devices|account)(?:\/([^/]+))?$/;
+/** `/auth/session`, `/auth/app-grant`, `/auth/devices`, `/auth/devices/<id>`, `/auth/account`; group 1 is the first segment, group 2 the device id. */
+export const AUTH_PATH = /^\/auth\/(session|app-grant|devices|account)(?:\/([^/]+))?$/;
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A Clerk session token is a few hundred characters; this leaves room for custom claims. */
@@ -141,6 +149,10 @@ export async function handleAuth(
   try {
     if (first === "session" && deviceId === undefined && request.method === "POST") {
       return await signIn(request, env, deps, cors, ip, now, limiter);
+    }
+    if (first === "app-grant") {
+      if (deviceId !== undefined || request.method !== "POST") return fail("not-found", cors);
+      return await issueAppGrant(request, env, deps, cors, ip, now, limiter);
     }
 
     // Everything else acts on an existing session.
@@ -281,25 +293,30 @@ function safeJson(text: string | null): unknown {
   }
 }
 
-async function signIn(
+type Limiter = (path: string) => Promise<Response>;
+
+/** A sign-in route's body as an object, or null when it is too long or not JSON. */
+async function readSignInBody(request: Request): Promise<Record<string, unknown> | null> {
+  const declared = request.headers.get("Content-Length");
+  if (declared !== null && Number(declared) > MAX_BODY_BYTES) return null;
+  const parsed = safeJson(await readCappedText(request.body, MAX_BODY_BYTES));
+  return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
+}
+
+/**
+ * Who a Clerk token belongs to (`clerk:<user id>`), or the refusal: the Turnstile check, the day's allowance of
+ * sign-ins for this address, then the token itself.
+ */
+async function clerkIdentity(
   request: Request,
+  clerkToken: string,
   env: Env,
   deps: HandlerDeps,
   cors: Record<string, string>,
   ip: string,
   now: number,
-  limiter: (path: string) => Promise<Response>,
-): Promise<Response> {
-  const declared = request.headers.get("Content-Length");
-  if (declared !== null && Number(declared) > MAX_BODY_BYTES) return fail("bad-request", cors);
-  const text = await readCappedText(request.body, MAX_BODY_BYTES);
-  const parsed = safeJson(text) as { clerkToken?: unknown; device?: unknown } | null;
-  const device = cleanDeviceInfo(parsed?.device);
-  const clerkToken = parsed?.clerkToken;
-  if (typeof clerkToken !== "string" || !clerkToken || clerkToken.length > MAX_CLERK_TOKEN_LENGTH || !device) {
-    return fail("bad-request", cors);
-  }
-
+  limiter: Limiter,
+): Promise<string | Response> {
   if (env.TURNSTILE_SECRET) {
     const token = request.headers.get(TURNSTILE_HEADER) ?? "";
     if (!token || !(await turnstileOk(env.TURNSTILE_SECRET, token, ip, deps.fetch))) return fail("turnstile", cors);
@@ -316,8 +333,111 @@ async function signIn(
   });
   if (!verified.ok) return fail(verified.reason === "jwks-unavailable" ? "server" : "unauthorized", cors);
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(verified.userId)) return fail("unauthorized", cors);
-  const identity = `clerk:${verified.userId}`;
+  return `clerk:${verified.userId}`;
+}
 
+const isClerkToken = (value: unknown): value is string =>
+  typeof value === "string" && value !== "" && value.length <= MAX_CLERK_TOKEN_LENGTH;
+
+async function signIn(
+  request: Request,
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  ip: string,
+  now: number,
+  limiter: Limiter,
+): Promise<Response> {
+  const body = await readSignInBody(request);
+  const device = cleanDeviceInfo(body?.device);
+  if (!body || !device) return fail("bad-request", cors);
+  // One proof or the other, never both: a body that carries a grant is an app's and is read as nothing else.
+  let identity: string | Response;
+  if (body.grant !== undefined) {
+    if (body.clerkToken !== undefined) return fail("bad-request", cors);
+    identity = await redeemAppGrant(body.grant, env, cors, now, limiter);
+  } else {
+    if (!isClerkToken(body.clerkToken)) return fail("bad-request", cors);
+    identity = await clerkIdentity(request, body.clerkToken, env, deps, cors, ip, now, limiter);
+  }
+  if (typeof identity !== "string") return identity;
+  return await openSession(identity, device, env, deps, cors, now);
+}
+
+/**
+ * `POST /auth/app-grant` (issue #1482): the website, with a player signed in for the installed app that opened it. It
+ * counts as that address's sign-in, makes no account and no device session, and answers the one-time code.
+ */
+async function issueAppGrant(
+  request: Request,
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  ip: string,
+  now: number,
+  limiter: Limiter,
+): Promise<Response> {
+  if (!env.APP_GRANT) return fail("disabled", cors);
+  const body = await readSignInBody(request);
+  const challenge = body?.challenge;
+  if (!body || !isClerkToken(body.clerkToken)) return fail("bad-request", cors);
+  if (typeof challenge !== "string" || !APP_CHALLENGE_PATTERN.test(challenge)) return fail("bad-request", cors);
+  const identity = await clerkIdentity(request, body.clerkToken, env, deps, cors, ip, now, limiter);
+  if (typeof identity !== "string") return identity;
+  const code = generateRoomCode(deps.randomBytes, APP_CODE_LENGTH);
+  const issued = await stubFor(env.APP_GRANT, challenge).fetch(
+    new Request("https://grant/issue", {
+      method: "POST",
+      headers: { "X-Now": String(now) },
+      body: JSON.stringify({ identity, code }),
+    }),
+  );
+  if (!issued.ok) return fail("server", cors);
+  const { expiresAt } = (await issued.json()) as { expiresAt: number };
+  const answer: AppGrantIssued = { code, expiresAt };
+  return Response.json(answer, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+}
+
+/**
+ * The identity an app's grant stands for. Not counted as a sign-in (the website's half already was), only against the
+ * hourly allowance; each grant also stops after a few wrong codes of its own.
+ */
+async function redeemAppGrant(
+  raw: unknown,
+  env: Env,
+  cors: Record<string, string>,
+  now: number,
+  limiter: Limiter,
+): Promise<string | Response> {
+  if (!env.APP_GRANT) return fail("disabled", cors);
+  const { verifier, code: typed } = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (typeof verifier !== "string" || !APP_VERIFIER_PATTERN.test(verifier)) return fail("bad-request", cors);
+  const code = typeof typed === "string" ? normalizeCodeInput(typed) : "";
+  if (!isAppCode(code)) return fail("bad-request", cors);
+  const allowance = await limiter("/auth-read");
+  if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
+  if (!allowance.ok) return fail("server", cors);
+  const redeemed = await stubFor(env.APP_GRANT, await appChallengeOf(verifier)).fetch(
+    new Request("https://grant/redeem", {
+      method: "POST",
+      headers: { "X-Now": String(now) },
+      body: JSON.stringify({ code }),
+    }),
+  );
+  if (redeemed.status === 404) return fail("unauthorized", cors);
+  if (!redeemed.ok) return fail("server", cors);
+  return ((await redeemed.json()) as { identity: string }).identity;
+}
+
+/** Finds or makes the identity's account and opens a device session on it. */
+async function openSession(
+  identity: string,
+  device: DeviceInfo,
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  now: number,
+): Promise<Response> {
   // The directory fixes which account an identity belongs to (the first caller's id wins); the account object then
   // makes itself on its first sign-in, so a failure between the two leaves a pointer to an account still to be made.
   const candidate = toHex(deps.randomBytes(16));

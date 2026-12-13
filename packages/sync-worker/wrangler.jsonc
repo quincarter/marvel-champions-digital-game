@@ -201,6 +201,10 @@
 // rows is 150 rows per address, 19 busy addresses together spend under 3,000 rows of the 100,000, and
 // ACCOUNTS_ENABLED is the kill switch (anything but "true" makes /auth answer 503 and a device session on /sync
 // answer 503).
+// Signing in from an installed app (issue #1482) costs the website's half (POST /auth/app-grant: the rate limiter as a
+// sign-in, and one AppGrant object: 1 row and its alarm written) and the app's half (POST /auth/session with the code:
+// one /auth-read, the grant read and cleared, then the same account rows as any sign-in). The website's half is the one
+// counted against the 30 sign-ins a day, so an app sign-in is one sign-in. A grant lives 10 minutes.
 // Deleting an account (DELETE /auth/account, issue #1426) is one rate-limited /auth-read plus: the account object
 // (begin: reads 2 rows, writes 1, the `deleting` mark), the account's space (/wipe: 1 request, deleteAll counts the
 // rows it removes, 2 + one per record), one Clerk Backend API call (an outbound fetch, no row), one directory object
@@ -247,6 +251,7 @@
       { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" },
       { "name": "ACCOUNT", "class_name": "Account" },
       { "name": "ACCOUNT_DIRECTORY", "class_name": "AccountDirectory" },
+      { "name": "APP_GRANT", "class_name": "AppGrant" },
     ],
   },
   "migrations": [
@@ -258,6 +263,7 @@
     { "tag": "v6", "new_sqlite_classes": ["RoomCode"] },
     { "tag": "v7", "new_sqlite_classes": ["RoomDirectory"] },
     { "tag": "v8", "new_sqlite_classes": ["Account", "AccountDirectory"] },
+    { "tag": "v9", "new_sqlite_classes": ["AppGrant"] },
   ],
 
   "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "mc-replays" }],
@@ -305,6 +311,7 @@
           { "name": "ROOM_DIRECTORY", "class_name": "RoomDirectory" },
           { "name": "ACCOUNT", "class_name": "Account" },
           { "name": "ACCOUNT_DIRECTORY", "class_name": "AccountDirectory" },
+          { "name": "APP_GRANT", "class_name": "AppGrant" },
         ],
       },
       "migrations": [
@@ -316,6 +323,7 @@
         { "tag": "v6", "new_sqlite_classes": ["RoomCode"] },
         { "tag": "v7", "new_sqlite_classes": ["RoomDirectory"] },
         { "tag": "v8", "new_sqlite_classes": ["Account", "AccountDirectory"] },
+        { "tag": "v9", "new_sqlite_classes": ["AppGrant"] },
       ],
       "r2_buckets": [{ "binding": "REPLAYS", "bucket_name": "mc-replays-staging" }],
       "vars": {
