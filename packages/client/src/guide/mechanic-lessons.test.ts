@@ -187,6 +187,17 @@ describe("Storm: the Weather deck", () => {
   });
 });
 
+/** Phoenix's basic attack on Rhino: it exhausts her, so Phoenix Firebird can ready her. */
+function phoenixAttacks(t: Awaited<ReturnType<typeof run>>): void {
+  t.dispatch({
+    type: "basicAttack",
+    playerId: MECHANIC_TRYIT_PLAYER_ID,
+    attackerInstanceId: t.me().identity.instanceId,
+    targetInstanceId: activeVillain(t.state() as never).instanceId,
+  });
+  t.settle();
+}
+
 describe("Phoenix: Restrained and Unleashed", () => {
   const BOND = "34001a.psionic-bond" as never;
   const forceOf = (t: Awaited<ReturnType<typeof run>>) =>
@@ -231,6 +242,10 @@ describe("Phoenix: Restrained and Unleashed", () => {
     });
     expect(forceOf(t).counters.power).toBe(3);
 
+    expect(t.controller.view().step?.id).toBe("attack");
+    expect(t.controller.view().anchor).toEqual({ kind: "action", id: "attack" });
+    phoenixAttacks(t);
+
     // The first Firebird, paid by Energy: the step waits for the player to choose Remove (3 to 2).
     expect(t.controller.view().step?.id).toBe("firebird-remove");
     t.dispatch({
@@ -250,6 +265,8 @@ describe("Phoenix: Restrained and Unleashed", () => {
     t.dispatch({ type: "endTurn", playerId: MECHANIC_TRYIT_PLAYER_ID });
     t.settle(/No defense/);
     expect(t.state().round).toBe(2);
+    expect(t.controller.view().step?.id).toBe("attack-again");
+    phoenixAttacks(t);
     expect(t.controller.view().step?.id).toBe("firebird-flip");
     expect(t.me().hand.map((id) => t.state().instances[id]!.cardId)).toContain("34013");
 
@@ -261,6 +278,8 @@ describe("Phoenix: Restrained and Unleashed", () => {
       payment: [{ ability: { instanceId: t.me().identity.instanceId, abilityId: BOND } }],
       attachToInstanceId: null,
     });
+    expect(t.state().pendingChoice).not.toBeNull();
+    expect(t.controller.view().step?.id).toBe("firebird-flip"); // its tip stays up while the choice is open
     t.settle(/^Remove/);
     expect(forceOf(t).counters.power).toBe(0);
     expect(forceOf(t).flipped).toBe(true);
@@ -287,6 +306,7 @@ describe("Phoenix: paying for one Firebird with the other (QB-11)", () => {
       payment: [{ ability: { instanceId: t.me().identity.instanceId, abilityId: "34001a.psionic-bond" as never } }],
       attachToInstanceId: null,
     });
+    phoenixAttacks(t);
     // The first Firebird paid for with the second Firebird instead of Energy.
     const [first, second] = t.me().hand.filter((id) => t.state().instances[id]!.cardId === "34013") as [
       InstanceId,
@@ -310,6 +330,109 @@ describe("Phoenix: paying for one Firebird with the other (QB-11)", () => {
     expect(t.controller.view().step?.id).toBe("unleashed");
     t.controller.primary();
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Phoenix: a Firebird played while she is ready can only place counters (#1461)", () => {
+  type Table = Awaited<ReturnType<typeof run>>;
+  const power = (t: Table) =>
+    Object.values(t.state().instances).find((i) => i.cardId.startsWith("34002"))!.counters.power;
+
+  /** The lesson in hero form, Down Time paid for with Psionic Bond: 3 counters, on its first attack step. */
+  async function afterDownTime(onComplete: () => void): Promise<Table> {
+    const t = await run("phoenix", onComplete);
+    t.controller.primary();
+    t.dispatch({ type: "changeForm", playerId: MECHANIC_TRYIT_PLAYER_ID });
+    t.dispatch({
+      type: "playCard",
+      playerId: MECHANIC_TRYIT_PLAYER_ID,
+      cardInstanceId: t.handId("34024"),
+      payment: [{ ability: { instanceId: t.me().identity.instanceId, abilityId: "34001a.psionic-bond" as never } }],
+      attachToInstanceId: null,
+    });
+    expect(t.controller.view().step?.id).toBe("attack");
+    return t;
+  }
+  function playFirebird(t: Table): void {
+    const card = t.handId("34013");
+    const energy = t.me().hand.find((id) => t.state().instances[id]!.cardId === "34025");
+    t.dispatch({
+      type: "playCard",
+      playerId: MECHANIC_TRYIT_PLAYER_ID,
+      cardInstanceId: card,
+      payment: [{ fromHand: energy ?? t.me().hand.find((id) => id !== card)! }],
+      attachToInstanceId: null,
+    });
+  }
+  function finishes(t: Table, onComplete: () => void): void {
+    expect(t.me().hand.map((id) => t.state().instances[id]!.cardId)).not.toContain("34013");
+    expect(t.controller.view().step?.id).toBe("firebird-spent");
+    t.controller.primary();
+    expect(t.controller.view().step?.id).toBe("unleashed");
+    t.controller.primary();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  }
+
+  test("played before the attack: the lesson still finishes", async () => {
+    const onComplete = vi.fn();
+    const t = await afterDownTime(onComplete);
+    playFirebird(t);
+    expect(power(t)).toBe(5);
+    phoenixAttacks(t);
+    expect(t.controller.view().step?.id).toBe("firebird-remove");
+    playFirebird(t);
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(4);
+    finishes(t, onComplete);
+  });
+
+  test("both played before the attack: the lesson still finishes", async () => {
+    const onComplete = vi.fn();
+    const t = await afterDownTime(onComplete);
+    playFirebird(t);
+    playFirebird(t);
+    expect(power(t)).toBe(7);
+    finishes(t, onComplete);
+  });
+
+  test("Down Time spent to pay for one: the lesson does not wait for it to be played", async () => {
+    const onComplete = vi.fn();
+    const t = await run("phoenix", onComplete);
+    t.controller.primary();
+    t.dispatch({ type: "changeForm", playerId: MECHANIC_TRYIT_PLAYER_ID });
+    phoenixAttacks(t);
+    expect(t.controller.view().step?.id).toBe("psionic-bond");
+    t.dispatch({
+      type: "playCard",
+      playerId: MECHANIC_TRYIT_PLAYER_ID,
+      cardInstanceId: t.handId("34013"),
+      payment: [{ fromHand: t.handId("34024") }],
+      attachToInstanceId: null,
+    });
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(3);
+    expect(t.controller.view().step?.id).toBe("attack");
+    phoenixAttacks(t);
+    playFirebird(t);
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(2);
+    finishes(t, onComplete);
+  });
+
+  test("round 1 ended before the first one is played: the lesson still finishes", async () => {
+    const onComplete = vi.fn();
+    const t = await afterDownTime(onComplete);
+    phoenixAttacks(t);
+    t.dispatch({ type: "endTurn", playerId: MECHANIC_TRYIT_PLAYER_ID });
+    t.settle(/No defense/);
+    expect(t.controller.view().step?.id).toBe("firebird-remove");
+    playFirebird(t);
+    expect(power(t)).toBe(5);
+    phoenixAttacks(t);
+    playFirebird(t);
+    t.settle(/^Remove/);
+    expect(power(t)).toBe(4);
+    finishes(t, onComplete);
   });
 });
 
@@ -411,6 +534,7 @@ describe("Phoenix: round 2's step waits for the villain-phase walkthrough too", 
       payment: [{ ability: { instanceId: t.me().identity.instanceId, abilityId: "34001a.psionic-bond" as never } }],
       attachToInstanceId: null,
     });
+    phoenixAttacks(t);
     t.dispatch({
       type: "playCard",
       playerId: MECHANIC_TRYIT_PLAYER_ID,
@@ -426,7 +550,7 @@ describe("Phoenix: round 2's step waits for the villain-phase walkthrough too", 
     expect(t.state().round).toBe(2);
     expect(t.controller.view().step?.id).toBe("end-turn"); // round 2's step is current underneath, but held
     walkthrough = false;
-    expect(t.controller.view().step?.id).toBe("firebird-flip");
+    expect(t.controller.view().step?.id).toBe("attack-again");
   });
 });
 
@@ -608,8 +732,8 @@ describe("Colossus: two tough cards", () => {
       payment: [],
       attachToInstanceId: null,
     });
-    expect(t.controller.view().step?.id).toBe("bulletproof-protector"); // the choice is still open
-    t.settle(/2 tough/);
+    // He is ready, so readying him is no choice: the two tough cards are given without asking.
+    expect(t.state().pendingChoice).toBeNull();
     expect(tough(t)).toBe(2);
 
     const muscles = t.controller.view();

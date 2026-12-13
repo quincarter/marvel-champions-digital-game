@@ -283,6 +283,9 @@ describe("Stepping Disc (45037): ready your hero; a Magik card not named Steppin
     expect(deckOf(run.state)[0]).not.toBe(CLOBBER);
     expect(sorted(discardOf(run.state))).toEqual(sorted([DISC, CLOBBER, DISC]));
   });
+  it("cannot be played with a ready hero and no eligible card: neither part has a target (RRG 1.8 'Target', p. 42)", () => {
+    expect(() => cast(heroGame(), DISC, 1, { discard: [DISC, CLOBBER] })).toThrow(/no_valid_target/);
+  });
 });
 
 describe("Exorcism (45038): remove 4 threat; confuse the villain if the top card has mental or wild", () => {

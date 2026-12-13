@@ -142,6 +142,21 @@ describe("dslFeatures", () => {
     );
   });
 
+  it("records an option's costEffects, which an older app would ignore (#1461)", () => {
+    const chooseOne = (settings: object) =>
+      dslFeatures(
+        raw({
+          trigger: { kind: "action" },
+          effects: [{ kind: "chooseOne", options: [{ label: "a", effects: [{ kind: "ready" }], ...settings }] }],
+        }),
+      );
+    const key = "effect:chooseOne.options.costEffects";
+    expect(chooseOne({ costEffects: 1 })).toContain(key);
+    expect(chooseOne({ tag: "t" })).toEqual(chooseOne({}));
+    expect(chooseOne({})).not.toContain(key);
+    expect(SUPPORTED_DSL_FEATURES).toContain(key);
+  });
+
   it("tags effect: only for effect slots", () => {
     const features = dslFeatures(
       raw({

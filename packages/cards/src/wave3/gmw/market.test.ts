@@ -655,6 +655,11 @@ describe("Triple Threat (16177)", () => {
       id,
     );
   });
+  it("can be played while every character is ready, and leaves the game: the card is its own target (RRG FAQ #33)", () => {
+    const hero = runWave3(grootVsRhinoWithMarket("16177"), toHero());
+    const { state: played, id } = playFromHand(hero, "16177", 0, firstLegal);
+    expect(played.removedFromGame).toContain(id);
+  });
 });
 
 /**

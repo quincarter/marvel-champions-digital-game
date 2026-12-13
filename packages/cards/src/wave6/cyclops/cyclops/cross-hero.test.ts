@@ -229,19 +229,44 @@ describe("Cyclops's aspect and basic cards, from a Core hero's deck", () => {
       expect(allyLimitFor(withBeast, WAVE6_DEPS, P1)).toBe(4);
     });
 
-    it("33020.utopia-response: after Beast (X-MEN) enters play, Utopia exhausts to ready an X-MEN character", () => {
+    it("33020.utopia-response: Beast enters play ready and the Core hero is not X-MEN, so there is nothing to ready: not offered", () => {
       const opened = withForm(openedWithBeast("33020"), { heroForm: 0 });
       const { state: withUtopia, id: utopia } = playFromHand(WAVE6_DEPS, opened, "33020", 2);
       const seen: string[] = [];
-      const { state: after, id: beast } = playFromHand(
+      const { state: after } = playFromHand(
         WAVE6_DEPS,
         patchExhausted(withUtopia),
         "33011",
         4,
         choosing(["33020.utopia-response"], seen),
       );
+      expect(seen.some((id) => id.includes("33020.utopia-response"))).toBe(false);
+      expect(inst(after, utopia).exhausted).toBe(false);
+    });
+
+    it("33020.utopia-response: after Beast (X-MEN) enters play, Utopia exhausts to ready an exhausted X-MEN character", () => {
+      const opened = withForm(openedWithBeast("33020"), { heroForm: 0 });
+      const { state: withUtopia, id: utopia } = playFromHand(WAVE6_DEPS, opened, "33020", 2);
+      // Angel (33019, X-MEN), exhausted: a spare deck card relabelled and put into play.
+      const angel = playerOf(withUtopia, P1).deck.at(-1)!;
+      const relabelled = patchInstance(withUtopia, angel, { cardId: cardId("33019"), faceup: true, exhausted: true });
+      const withAngel: GameState = {
+        ...relabelled,
+        players: relabelled.players.map((p) =>
+          p.playerId === P1 ? { ...p, deck: p.deck.filter((i) => i !== angel), playArea: [...p.playArea, angel] } : p,
+        ),
+      };
+      const seen: string[] = [];
+      const { state: after, id: beast } = playFromHand(
+        WAVE6_DEPS,
+        withAngel,
+        "33011",
+        4,
+        choosing(["33020.utopia-response"], seen),
+      );
       expect(seen.some((id) => id.includes("33020.utopia-response"))).toBe(true);
       expect(inst(after, utopia).exhausted).toBe(true);
+      expect(inst(after, angel).exhausted).toBe(false);
       expect(inPlay(after, beast)).toBe(true);
     });
   });

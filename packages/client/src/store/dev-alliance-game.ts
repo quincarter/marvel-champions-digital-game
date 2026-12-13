@@ -41,7 +41,8 @@ export const ALLIANCE_DEV_CONFIG: SessionConfig = {
 
 /**
  * Starts `ALLIANCE_DEV_CONFIG` and plays it forward: every choice answered with its minimum, each seat flipping to
- * hero form once and otherwise ending its turn, until both heroes are in hero form on the first seat's turn.
+ * hero form once and otherwise ending its turn, until both heroes are in hero form on the first seat's turn. War
+ * Machine then attacks, so he is exhausted: Cosmic Alliance readies characters and needs one to ready (#1461).
  */
 export async function startAllianceDevGame(store: SessionStore): Promise<void> {
   await store.start(ALLIANCE_DEV_CONFIG);
@@ -55,7 +56,13 @@ export async function startAllianceDevGame(store: SessionStore): Promise<void> {
     }
     if (actions.kind !== "turn") return;
     const bothHeroes = game.players.every((player) => player.identity.form === "hero");
-    if (bothHeroes && store.state.perspectiveId === game.players[0]!.playerId) return;
+    if (bothHeroes && store.state.perspectiveId === game.players[0]!.playerId) {
+      if (game.instances[game.players[0]!.identity.instanceId]?.exhausted) return;
+      const attack = actions.legal.find((entry) => entry.action.kind === "basicAttack");
+      if (!attack) return;
+      await store.dispatch(attack.example);
+      continue;
+    }
     const acting = game.players.find((player) => player.playerId === store.state.perspectiveId);
     const flip =
       acting?.identity.form === "alterEgo"

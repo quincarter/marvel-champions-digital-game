@@ -43,7 +43,7 @@
  * because cards ready only at the end of the player phase and defending exhausts the defender (RRG 1.8 "Player Phase",
  * p. 34; "Defend, Defense", p. 16; the engine does this correctly). `winsDecide` defends every attack aimed at a hero in hero form, so
  * the heroes act on about one turn in two, remove 0 to 2 threat a round and deal 0 to 4 damage to the villain (the
- * pinned ledgers: rhino seed 3 deals 5 damage in round 1 and 0 in rounds 2 to 6). Four heroes take 13 to 28 damage a round
+ * pinned ledgers: rhino seed 3 deals 7 damage in round 1, 2 in round 2 and 0 after). Four heroes take 13 to 28 damage a round
  * from Rhino, Klaw and Ultron alike. The defend-preview player lifts the heroes' output a little (about 2.5 damage a round
  * solo) and still loses; this repository has no player that wins a Core scenario, so the 0 of 830 in wave 9 says nothing
  * about wave 9.
@@ -113,8 +113,9 @@ const ONE_PLAYER: readonly (readonly [string, number, string, number, number[][]
     "allPlayersDefeated",
     6,
     [
-      [1, 0, 1, 0, 5, 0],
-      [2, 1, 1, 0, 0, 1],
+      // Captain America no longer discards a card to ready himself while ready (03001a, #1461): 5 and 0 damage before.
+      [1, 0, 1, 0, 7, 0],
+      [2, 1, 1, 0, 2, 1],
       [3, 0, 1, 0, 0, 4],
       [4, 2, 1, 0, 0, 4],
       [5, 1, 4, 0, 0, 1],
@@ -230,13 +231,18 @@ const ONE_PLAYER: readonly (readonly [string, number, string, number, number[][]
     "sabretooth",
     3,
     "cardAbility",
-    5,
+    // Round 5 while Captain America could discard a card to ready himself while ready (03001a, #1461).
+    9,
     [
-      [1, 0, 1, 0, 3, 2],
-      [2, 0, 1, 0, 0, 1],
+      [1, 0, 1, 0, 3, 3],
+      [2, 0, 1, 0, 4, 0],
       [3, 0, 1, 0, 0, 0],
-      [4, 0, 1, 0, 0, 4],
-      [5, 0, 1, 0, 2, 7],
+      [4, 2, 1, 0, 2, 0],
+      [5, 0, 1, 0, 6, 1],
+      [6, 2, 1, 0, 0, 1],
+      [7, 0, 1, 0, 4, 0],
+      [8, 0, 2, 0, 0, 4],
+      [9, 0, 4, 0, 0, 6],
     ],
   ],
 ];

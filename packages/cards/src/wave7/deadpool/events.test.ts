@@ -952,10 +952,14 @@ describe('"I Got This" (44021): Hero Action, one effect for each icon type on 1 
     const base = withoutSideSchemes(heroGame([DEADPOOL, SPIDER_MAN]));
     const badger = withAlly(base, HONEY_BADGER, P2);
     const s = withScheme(badger.state, NOT_MY_LUCKY_DAY, 3);
+    const hope = hopeOf(s.state);
+    const tired = patchInstance(patchInstance(s.state, hope, { exhausted: true }), badger.id, { exhausted: true });
     const log: Say["log"] = { prompts: [] };
-    run(s.state, { log });
+    const r = run(tired, { log });
     const ask = log.prompts.find((p) => p.slot === "ally");
     expect(ask === undefined || !ask.options.includes(badger.id)).toBe(true);
+    expect(inst(r.state, hope).exhausted).toBe(false);
+    expect(inst(r.state, badger.id).exhausted).toBe(true);
   });
 });
 

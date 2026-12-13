@@ -141,7 +141,7 @@ export const WAR_MACHINE_KIT = defineAbilities({
     chooseOne(
       option(
         "Remove 1 ammo from War Machine to ready Shoulder Cannon",
-        { when: valueAtLeast(countersOn(yourIdentity, "ammo"), 1) },
+        { when: valueAtLeast(countersOn(yourIdentity, "ammo"), 1), costEffects: 1 },
         removeCountersFrom(yourIdentity, "ammo", 1),
         ready(self),
       ),

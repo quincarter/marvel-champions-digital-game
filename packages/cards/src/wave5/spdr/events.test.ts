@@ -146,7 +146,9 @@ function coreHeroWithLimitlessStamina(coreHeroId: string): { readonly state: Gam
   if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
   const opening = settle(created.state, firstLegal, (s) => s.step.phase === "player", WAVE5_DEPS);
   const hero = settle(runWave5(opening, toHero(P1)), firstLegal, undefined, WAVE5_DEPS);
-  const { state, ids } = moveToHand(hero, P1, "31023");
+  // Exhausted, so the only thing that can refuse the event is its play restriction.
+  const tired = patchInstance(hero, identityOf(hero, P1), { exhausted: true });
+  const { state, ids } = moveToHand(tired, P1, "31023");
   return { state, id: ids[0]! };
 }
 
@@ -182,7 +184,8 @@ describe("SP//dr's events (31004-31006, 31016, 31017, 31023)", () => {
 
   describe("31004.all-systems-go-action (header and both bullet lines, one Hero Action)", () => {
     it("the Hero Action offers exactly the two printed bullets as its options", () => {
-      const hero = runWave5(spdrVsRhino(), toHero(P1));
+      const ready = runWave5(spdrVsRhino(), toHero(P1));
+      const hero = patchInstance(ready, playerOf(ready, P1).identity.separatedCardInstanceId!, { exhausted: true });
       const given = moveToHand(hero, P1, "31004");
       const [id] = given.ids as [InstanceId];
       const pending = runWith(WAVE5_DEPS, given.state, play(P1, id, payWith(given.state, P1, 1, [id])));

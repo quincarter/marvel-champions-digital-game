@@ -251,7 +251,8 @@ describe("63012 Elektra's Sai, a card that is not an Acrobatic or Attack event",
     );
     // Get Ready (cost 0, not an Attack or Acrobatic event) is played first, then the Attack event for free.
     const withAlly = stage(hand2.state, "63005");
-    const first = drive(withAlly.state, taking([]), play(P1, hand1.ids[0]!, []));
+    const tired = patchInstance(withAlly.state, withAlly.id, { exhausted: true }); // an ally for Get Ready to ready
+    const first = drive(tired, taking([]), play(P1, hand1.ids[0]!, []));
     expect(playerOf(first, P1).discard).toContain(hand1.ids[0]!);
     const second = drive(first, taking([]), play(P1, hand2.ids[0]!, []));
     expect(playerOf(second, P1).discard).toContain(hand2.ids[0]!);

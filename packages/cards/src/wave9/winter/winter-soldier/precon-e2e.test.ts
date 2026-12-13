@@ -250,7 +250,9 @@ describe("Winter Soldier (Aggression) precon against Rhino (standard, solo), see
     const mask = act({}, playFrom("54010", [handOf("54016")[0]!]));
     expect(cardsOf(mask)).toMatchObject([{ resourcesPaid: 1 }]);
     // The Sandman is the first minion off the encounter deck; it enters engaged with the Toughness keyword's tough status.
+    // Spoiling for a Fight readies the hero, so he is exhausted before it is played.
     stack("01102");
+    state = patchInstance(state, me(), { exhausted: true });
     act({}, playFrom("54016", []));
     sandman = cardsInPlay(state).find((i) => code(i) === "01102")!;
     expect(inst(state, sandman).engagedWith).toBe(P1);

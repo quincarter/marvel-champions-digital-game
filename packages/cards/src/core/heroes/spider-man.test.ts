@@ -84,8 +84,10 @@ describe("Spider-Man kit", () => {
     expect(inst(withTenacity, shooter)).toMatchObject({ exhausted: true, counters: { web: 2 } });
 
     // 2nd counter (readied by test surgery): Tenacity's "spend a [physical] resource" accepts the wild.
+    // The hero is exhausted, so Tenacity has something to ready.
+    const tired = patchInstance(withTenacity, identityOf(withTenacity), { exhausted: true });
     const usedTenacity = run(
-      patchInstance(withTenacity, shooter, { exhausted: false }),
+      patchInstance(tired, shooter, { exhausted: false }),
       use(P1, tenacity, "01093.tenacity-action", [web]),
     );
     expect(playerOf(usedTenacity, P1).discard).toContain(tenacity);

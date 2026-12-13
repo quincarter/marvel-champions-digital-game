@@ -47,7 +47,8 @@ describe("M.O.D.O.K., four players, a purposeful line (Captain Marvel + Captain 
 
   it("threat in and out per round: [round, heroes removed, villain phase placed, villain phase removed, damage to M.O.D.O.K., damage to the players]", () => {
     expect(ledgerTable(played().ledger)).toEqual([
-      [1, 0, 4, 0, 13, 20],
+      // 13 and 20 while "I Can Do This All Day!" (03001a) could ready a ready Captain America (#1461).
+      [1, 0, 4, 0, 15, 21],
       [2, 2, 14, 0, 1, 11],
       [3, 7, 8, 0, 11, 22],
       [4, 3, 19, 31, 0, 13],

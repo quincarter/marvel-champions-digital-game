@@ -92,7 +92,7 @@ export const PHOENIX_EVENTS = defineAbilities({
     chooseOne(
       option(
         "Remove 1 power counter from Phoenix Force: ready Phoenix",
-        { when: valueAtLeast(countersOn(PHOENIX_FORCE, "power"), 1) },
+        { when: valueAtLeast(countersOn(PHOENIX_FORCE, "power"), 1), costEffects: 1 },
         removeCountersFrom(PHOENIX_FORCE, "power", 1),
         ready(yourIdentity),
       ),

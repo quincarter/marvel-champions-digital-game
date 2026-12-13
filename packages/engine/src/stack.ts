@@ -661,6 +661,15 @@ export type StackFrame =
        */
       readonly optionalAtOpen?: readonly TriggerCandidate[];
       /**
+       * Response windows only: the optional responses that answered the occurrence as the window opened and lacked
+       * only a card to ready, every one they name being ready then (`lacksOnlyExhaustedCard`, #1461). RRG 1.8
+       * "Initiating Abilities" (p. 24, step 2) checks for a target as the ability is initiated, which is after the
+       * forced responses (p. 20) and any response picked before it. So one is offered once this window has exhausted
+       * such a card: Captain America (54012), exhausted by Slippery Conditions as he enters play. Offered ones join
+       * `optionalAtOpen`, so none is offered twice. Absent when there are none.
+       */
+      readonly awaitingExhausted?: readonly TriggerCandidate[];
+      /**
        * The optional abilities on players' cards that answered as the window opened but could not be used then
        * (`unofferedAbilities`), by instance and ability id: those still unusable as it closes are said to be not
        * offered then (`abilityNotOffered`, #431). Absent when there were none.

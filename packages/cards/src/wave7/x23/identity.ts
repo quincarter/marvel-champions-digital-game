@@ -14,7 +14,6 @@ import {
   putIntoPlayFromSetAside,
   query,
   ready,
-  refMatches,
   setup,
   yourIdentity,
   YOUR_IDENTITY,
@@ -32,9 +31,8 @@ const HONEY_BADGER_OR_SISTERLY_BOND = {
  * - **Living Weapon (43001a)**, hero Response: after X-23 takes any amount of damage, ready X-23, once per phase.
  *   `taken: true` is "any amount": damage a tough status card or another effect wholly prevented is not taken (RRG
  *   "Damage", p. 14). Cost damage counts (X-23's Claws, Grim Resolve), in either phase. The identity is never
- *   discarded, so the "defeated before the response" case of §3.85 does not arise for her. It is offered only while
- *   she is exhausted: an ability known to have no effect cannot be triggered (FFG ruling, March 19, 2026, Ruling 5,
- *   Redwing; RRG 1.8 "Ready", p. 36; owner decision #1016), so a ready X-23 is not asked and the limit stays unused.
+ *   discarded, so the "defeated before the response" case of §3.85 does not arise for her. While she is ready it is
+ *   not offered and its limit is not used: the engine finds no valid target for the ready (`canBeReadied`).
  * - **Shhnk! (43001b)**, Setup: her permanent X-23's Claws (43002) goes into play, attached to her identity as an
  *   upgrade play would attach it (RRG "Permanent", p. 32). It has no other module: its own Action is the upgrades
  *   module's.
@@ -45,9 +43,7 @@ const HONEY_BADGER_OR_SISTERLY_BOND = {
 export const X23_IDENTITY: AbilityRegistry = defineAbilities({
   "43001a.living-weapon": heroResponse(
     on.damage(YOUR_IDENTITY, { taken: true }),
-    // Not offered while she is ready: an ability known to have no effect cannot be triggered (FFG ruling, March 19,
-    // 2026, Ruling 5, Redwing; RRG 1.8 "Ready", p. 36; owner decision #1016), the same call as Stand Alone's.
-    { limit: oncePerPhase, while: refMatches(yourIdentity, { exhausted: true }) },
+    { limit: oncePerPhase },
     ready(yourIdentity),
   ),
 

@@ -132,6 +132,24 @@ describe("Scarlet Witch's pack cards (Justice, Basic; Aggression/Leadership/Prot
     expect(mainThreat(state)).toBe(4); // only one scheme (the main scheme) exists in this scenario, so only one removal applies
   });
 
+  it("Multitasking cannot be played with no threat on any scheme, however it is paid (RRG 1.8 'Target', p. 42)", () => {
+    const given = conjure(withThreat(runWave2(scwVsRhino(), toHero()), 0), "15013");
+    for (const payer of playerOf(given.state, P1).hand.filter((id) => id !== given.id)) {
+      const refused = applyCommand(
+        given.state,
+        {
+          type: "playCard",
+          playerId: P1,
+          cardInstanceId: given.id,
+          payment: [{ fromHand: payer }],
+          attachToInstanceId: null,
+        },
+        WAVE2_DEPS,
+      );
+      expect(refused).toMatchObject({ ok: false, error: { code: "no_valid_target" } });
+    }
+  });
+
   it("issue #330: Multitasking cannot be played while Baron Zemo is engaged with you ('you cannot thwart'; RRG 1.8 'Target', p. 43)", () => {
     const hero = withThreat(runWave2(scwVsRhino(), toHero()), 6);
     const given = conjure(minionEngaged(hero, "03028").state, "15013");

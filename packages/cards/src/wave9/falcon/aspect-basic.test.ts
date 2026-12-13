@@ -530,19 +530,20 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
     expect(picks.map((p) => [...p.options].sort())).toEqual([[identityOf(base), ally.id].sort(), [ally.id]]);
     expect(picks.some((p) => p.options.includes(out.id))).toBe(false);
   });
-  it("with no exhausted character, nothing is offered and nothing changes", () => {
+  it("with every character you control ready, it is not offered: no minion enters play for nothing (#1461)", () => {
     const g = withMinionAt(SANDMAN, 1);
     const seen: NonNullable<Plan["seen"]> = [];
     const out = playedHugin(g.state, { take: [ID], seen });
-    expect(seen.filter((p) => p.kind === "chooseTarget" && p.options.length > 0)).toEqual([]);
-    expect(inst(out.state, g.minion).engagedWith).toBe(P1);
+    expect(seen.flatMap((p) => p.options).some((o) => o.endsWith(ID))).toBe(false);
+    expect(inst(out.state, g.minion).engagedWith).toBeNull();
+    expect(deckOf(out.state).deck[0]).toBe(g.minion);
   });
   it("the 10th card is in reach: a minion there is found; the 11th is not", () => {
     const tenth = withMinionAt(MERCENARY, 10);
-    const found = playedHugin(tenth.state, { take: [ID] });
+    const found = playedHugin(tired(tenth.state, identityOf(tenth.state)), { take: [ID] });
     expect(inst(found.state, tenth.minion).engagedWith).toBe(P1);
     const eleventh = withMinionAt(MERCENARY, 11);
-    const missed = playedHugin(eleventh.state, { take: [ID] });
+    const missed = playedHugin(tired(eleventh.state, identityOf(eleventh.state)), { take: [ID] });
     expect(playerOf(missed.state, P1).playArea).not.toContain(eleventh.minion);
     expect(deckOf(missed.state).deck).toContain(eleventh.minion);
   });
@@ -559,7 +560,7 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
   it("the search is compulsory when a minion is there: the prompt takes exactly 1 card", () => {
     const g = withMinionAt(MERCENARY, 4);
     const seen: NonNullable<Plan["seen"]> = [];
-    playedHugin(g.state, { take: [ID], seen });
+    playedHugin(tired(g.state, identityOf(g.state)), { take: [ID], seen });
     const search = seen.find((p) => p.kind === "chooseCards")!;
     expect(search.options).toEqual([g.minion]);
     expect([search.min, search.max]).toEqual([1, 1]);
@@ -579,12 +580,12 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
   it("the other cards keep their order: the search does not shuffle the encounter deck", () => {
     const g = withMinionAt(MERCENARY, 3);
     const before = deckOf(g.state).deck.filter((i) => i !== g.minion);
-    const out = playedHugin(g.state, { take: [ID] });
+    const out = playedHugin(tired(g.state, identityOf(g.state)), { take: [ID] });
     expect(deckOf(out.state).deck).toEqual(before);
   });
   it("declined, no minion enters play", () => {
     const g = withMinionAt(MERCENARY, 1);
-    const out = playedHugin(g.state, {});
+    const out = playedHugin(tired(g.state, identityOf(g.state)), {});
     expect(playerOf(out.state, P1).playArea).not.toContain(g.minion);
     expect(deckOf(out.state).deck[0]).toBe(g.minion);
   });
@@ -592,7 +593,7 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
     const g = withMinionAt(MERCENARY, 1);
     const two = aspectHero({ second: true });
     const minion = minionsIn(two, MERCENARY)[0]!;
-    const out = playedHugin(stacked(two, [minion]), { take: [ID] });
+    const out = playedHugin(tired(stacked(two, [minion]), identityOf(two)), { take: [ID] });
     expect(g.minion).toBeDefined();
     expect(inst(out.state, minion).engagedWith).toBe(P1);
     expect(playerOf(out.state, P2).playArea).not.toContain(minion);

@@ -350,20 +350,24 @@ describe("Find the Senator (32065a) and Protect the Senator (32065b)", () => {
     const withKellyHurt = (state: GameState, damage = 3) => patchInstance(state, kellyOf(state), { damage });
 
     it("while attached, a player card that says 'an ally' can choose him, and heals nothing (Find the Senator prints the rule)", () => {
-      const attached = withKellyHurt(heroGame({ players: CAP }));
-      const kelly = kellyOf(attached);
+      const hurt = withKellyHurt(heroGame({ players: CAP }));
+      const kelly = kellyOf(hurt);
+      const attached = patchInstance(hurt, kelly, { exhausted: true }); // a target for the card's ready, not its heal
       const given = moveToHand(attached, P1, "10030");
       const played = run(given.state, play(P1, given.ids[0]!, payWith(given.state, P1, 1, given.ids)));
       // He is the only ally in play: an ally under no player's control, in play (32063a; RRG 1.8 p. 23).
       expect(played.pendingChoice?.options.map((o) => o.optionId)).toEqual([kelly]);
       const after = finish(played);
       expect(inst(after, kelly).damage).toBe(3);
+      expect(inst(after, kelly).exhausted).toBe(false);
       expect(inst(after, kelly).attachedTo).toBe(senatorOf(after));
     });
 
     it("once detached, a player card heals nothing from him (Protect the Senator prints the rule)", () => {
-      const after = inspire(withKellyHurt(detached({ players: CAP })));
+      const hurt = withKellyHurt(detached({ players: CAP }));
+      const after = inspire(patchInstance(hurt, kellyOf(hurt), { exhausted: true }));
       expect(inst(after, kellyOf(after)).damage).toBe(3);
+      expect(inst(after, kellyOf(after)).exhausted).toBe(false);
     });
 
     it("control: a player card does heal an ally that has no such rule", () => {

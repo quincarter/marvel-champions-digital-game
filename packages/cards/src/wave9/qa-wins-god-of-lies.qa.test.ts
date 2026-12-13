@@ -10,7 +10,7 @@
  * Where the games end, and why (the pinned line: Captain America, Thor, Hulk, Spider-Man, seed 1): the win is Loki,
  * God of Lies defeated (20 per hero = 80, 55027b), and the only damage Loki ever takes is the shatter counters of an
  * Avatar that would be defeated (5 per hero = 20 per Avatar, plus 2 or 3 for each Elite minion or side scheme that
- * places them). The table needs four Avatars down; in three rounds it put 49 of 60 on the first and Loki took none.
+ * places them). The table needs four Avatars down; in three rounds it put 53 of 60 on the first and Loki took none.
  * Meanwhile Worlds Collide (target "2 per group", 55028b scan, so 2 in Single Group Mode, MC55 p. 21) takes one threat
  * for each Mischief and Mayhem completion (55033b) and one for each identity that would be defeated (the identity goes
  * to alter-ego at 1 hit point instead). In round 3 one ability would have defeated all four identities, each adding 1:
@@ -22,7 +22,8 @@
  * The line was re-pinned twice as rules changed the game it plays: when a removal of threat stopped being legal with
  * no threat to remove (RRG 1.8 "Target", p. 42), and when Defender of the Nine Realms (in Thor's deck) stopped being
  * playable with no threat on the main scheme (RRG 1.8 "Cost", p. 13). The line before the second change ran six
- * rounds, shattered one Avatar (Loki at 22) and lost to one completion and one defeated identity.
+ * rounds, shattered one Avatar (Loki at 22) and lost to one completion and one defeated identity. Its damage changed again
+ * (49 to 53) when Captain America could no longer discard a card to ready himself while ready (#1461).
  */
 import { replay } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
@@ -53,15 +54,15 @@ describe("God of Lies, Single Group Mode, four players (Captain America + Thor +
 
   it("threat in and out per round: [round, heroes removed, villain phase placed, villain phase removed, damage to the Avatar, damage to the players]", () => {
     expect(ledgerTable(played().ledger)).toEqual([
-      [1, 0, 4, 0, 17, 2],
-      [2, 3, 5, 0, 15, 9],
+      [1, 0, 4, 0, 19, 2],
+      [2, 3, 5, 0, 17, 9],
       [3, 5, 6, 0, 17, 30],
     ]);
   });
 
-  it("no Avatar shattered: Loki the Miscreant 55030a (60 hit points) is at 49 damage and Loki took none", () => {
+  it("no Avatar shattered: Loki the Miscreant 55030a (60 hit points) is at 53 damage and Loki took none", () => {
     const state = played().session.state;
-    expect(state.instances[state.activeVillainId]!.damage).toBe(49);
+    expect(state.instances[state.activeVillainId]!.damage).toBe(53);
     const shared = played()
       .events.filter((e) => e.type === "sharedStateChanged")
       .at(-1);

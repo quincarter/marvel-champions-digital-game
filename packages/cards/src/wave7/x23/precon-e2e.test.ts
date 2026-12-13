@@ -391,7 +391,13 @@ class Observer {
             this.lwOwed = `${round}:${phase}`;
           else if (e.targetInstanceId === xId && heroForm && (this.lw.get(`${round}:${phase}`) ?? 0) >= 1)
             seen.livingWeaponOncePerPhase.push(here);
-          if (heroForm && codeOf(after, e.targetInstanceId) === BADGER && e.targetInstanceId in after.instances)
+          // Honey Badger's response readies X-23 too, so it is owed only while X-23 is exhausted.
+          if (
+            heroForm &&
+            exhausted &&
+            codeOf(after, e.targetInstanceId) === BADGER &&
+            e.targetInstanceId in after.instances
+          )
             this.hbOwed++;
           break;
         }

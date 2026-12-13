@@ -80,7 +80,7 @@ import {
   revealCannotBeCanceled,
   triggeredAbilityForbidden,
 } from "../rules.js";
-import { abilityLacksValidTarget, lastingPeriodClosed } from "./target-validity.js";
+import { abilityLacksValidTarget, lacksOnlyExhaustedCard, lastingPeriodClosed } from "./target-validity.js";
 import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
 import { interruptBarredByUnpreventable } from "./unpreventable.js";
@@ -1051,16 +1051,30 @@ const nothingToAnswer = (event: TriggerEvent, timing: WindowTiming): boolean => 
 /** Whether nothing can ever respond to `event` (`nothingToAnswer`): 0 damage dealt, 0 threat placed. */
 export const answeredByNoResponse = (event: TriggerEvent): boolean => nothingToAnswer(event, "response");
 
+/**
+ * Which optional abilities are gathered: those that can be initiated now ("usable"), or also those that only lack a
+ * target because the cards they would ready are ready now ("awaitingExhausted", `lacksOnlyExhaustedCard`).
+ */
+export type GatherScope = "usable" | "awaitingExhausted";
+
+/** Whether `scope` leaves out this optional ability for want of a valid target (RRG 1.8 "Target", pp. 42-43). */
+const leftOutForTarget = (
+  scope: GatherScope,
+  ...judged: readonly [GameState, EngineDeps, AbilityDefinition, InstanceId, PlayerId | null, TriggerEvent]
+): boolean =>
+  abilityLacksValidTarget(...judged) && !(scope === "awaitingExhausted" && lacksOnlyExhaustedCard(...judged));
+
 export function candidatesFor(
   state: GameState,
   deps: EngineDeps,
   event: TriggerEvent,
   timing: WindowTiming,
   forced: boolean,
+  scope: GatherScope = "usable",
 ): readonly TriggerCandidate[] {
   // A "(defense)"-labeled ability of a player the attack in progress is closed to is neither offered nor, when
   // forced, initiated (RRG 1.8 "Defend, Defense", pp. 14-15; `defense-claim.ts`).
-  return gatherCandidates(state, deps, event, timing, forced).filter(
+  return gatherCandidates(state, deps, event, timing, forced, scope).filter(
     (candidate) => candidateDefenseBar(state, deps, candidate) === null,
   );
 }
@@ -1152,6 +1166,7 @@ function gatherCandidates(
   event: TriggerEvent,
   timing: WindowTiming,
   forced: boolean,
+  scope: GatherScope = "usable",
 ): readonly TriggerCandidate[] {
   if (unanswerable(state, event, timing)) return [];
   const found: TriggerCandidate[] = [];
@@ -1188,7 +1203,7 @@ function gatherCandidates(
         for (const playerId of named) {
           if (trigger.firstPlayerOnly === true && playerId !== firstPlayerOfCard(state, id)) continue;
           if (triggeredAbilityForbidden(state, deps, id, trigger, playerId, noTriggers)) continue;
-          if (offeredTo(state, deps, id, ref.id, definition, event, playerId)) {
+          if (offeredTo(state, deps, id, ref.id, definition, event, playerId, scope)) {
             found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId: playerId, definition }, forced));
           }
         }
@@ -1222,7 +1237,7 @@ function gatherCandidates(
       if (!matchesPattern(state, trigger.on, event, timing, id, deps)) continue;
       if (cancelHasNoTarget(state, deps, definition, event)) continue;
       // RRG 1.8 "Target" (pp. 42–43): an optional ability with no valid target is not offered (docs/phase7-wave3.md §3.5).
-      if (!forced && abilityLacksValidTarget(state, deps, definition, id, limitPlayer, event)) continue;
+      if (!forced && leftOutForTarget(scope, state, deps, definition, id, limitPlayer, event)) continue;
       // RRG "Cost": an ability whose cost can't be paid can't be triggered (`costPayable`).
       if (controllerId && !costPayable(state, deps, id, controllerId, definition, false, event)) continue;
       found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId: acting, definition }, forced));
@@ -1236,9 +1251,9 @@ function gatherCandidates(
   const inPlayCount = found.length;
   found.push(...spentCardCandidates(state, deps, event, timing, forced));
   found.push(...leftCardCandidates(state, deps, event, timing, forced));
-  found.push(...deckDiscardCandidates(state, deps, event, timing, forced));
-  found.push(...tuckedDiscardCandidates(state, deps, event, timing, forced));
-  found.push(...inHandCandidates(state, deps, event, timing, forced));
+  found.push(...deckDiscardCandidates(state, deps, event, timing, forced, scope));
+  found.push(...tuckedDiscardCandidates(state, deps, event, timing, forced, scope));
+  found.push(...inHandCandidates(state, deps, event, timing, forced, scope));
   // RRG 1.8 "Ability" (p. 4): "Player card abilities cannot resolve during game setup, unless prefaced by a 'Setup'
   // timing trigger" (FAQ "Jennifer Walters (#19B)": no "I Object!" on threat placed during setup). So no interrupt or
   // response on a player card, forced or optional, in play, in hand or out of play, from the first setup step until
@@ -1302,6 +1317,7 @@ function offeredTo(
   definition: AbilityDefinition,
   event: TriggerEvent,
   playerId: PlayerId,
+  scope: GatherScope,
 ): boolean {
   const trigger = definition.trigger;
   if (trigger.kind !== "interrupt" && trigger.kind !== "response") return false;
@@ -1310,7 +1326,7 @@ function offeredTo(
   if (limitReached(state, id, abilityId, definition, event, playerId)) return false;
   if (!matchesPattern(state, trigger.on, event, trigger.kind, id, deps, playerId)) return false;
   if (cancelHasNoTarget(state, deps, definition, event)) return false;
-  if (abilityLacksValidTarget(state, deps, definition, id, playerId, event)) return false;
+  if (leftOutForTarget(scope, state, deps, definition, id, playerId, event)) return false;
   return costPayable(state, deps, id, playerId, definition, false, event);
 }
 
@@ -1333,7 +1349,8 @@ export interface UnofferedAbility {
  * nothing about what is offered.
  *
  * Left out: an "exhaust [this card] →" ability on a card that is exhausted, which a player can see on the table and
- * which would otherwise be reported on every event it hears; an ability that names who may trigger it
+ * which would otherwise be reported on every event it hears; an ability that only readies cards that are already ready,
+ * for the same reason (`lacksOnlyExhaustedCard`); an ability that names who may trigger it
  * (`triggerableBy`), a captive ally's, and one a rule forbids, as `gatherCandidates` gathers none of them for a
  * controller either.
  */
@@ -1384,6 +1401,8 @@ export function unofferedAbilities(
               ? "cannotPay"
               : null;
       if (reason === null) continue;
+      // "Ready [this card]" on a card that is already ready: the table shows why.
+      if (reason === "noTarget" && lacksOnlyExhaustedCard(state, deps, definition, id, controllerId, event)) continue;
       found.push({ instanceId: id, abilityId: ref.id, playerId: controllerId, reason });
     }
   }
@@ -1442,6 +1461,7 @@ function deckDiscardCandidates(
   event: TriggerEvent,
   timing: WindowTiming,
   forced: boolean,
+  scope: GatherScope,
 ): readonly TriggerCandidate[] {
   // A player's deck only: no card answers its own discard from an encounter deck (docs/phase7-wave9.md §3.43 (b)).
   if (event.kind !== "cardDiscardedFromDeck" || event.playerId === null) return [];
@@ -1460,7 +1480,7 @@ function deckDiscardCandidates(
     if (!conditionHolds(state, deps, trigger, id, controllerId, event)) continue;
     if (limitReached(state, id, ref.id, definition, event, controllerId)) continue;
     if (!matchesPattern(state, trigger.on, event, timing, id, deps, controllerId)) continue;
-    if (!forced && abilityLacksValidTarget(state, deps, definition, id, controllerId, event)) continue;
+    if (!forced && leftOutForTarget(scope, state, deps, definition, id, controllerId, event)) continue;
     if (definition.cost) continue;
     found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId, definition }, forced));
   }
@@ -1482,6 +1502,7 @@ function tuckedDiscardCandidates(
   event: TriggerEvent,
   timing: WindowTiming,
   forced: boolean,
+  scope: GatherScope,
 ): readonly TriggerCandidate[] {
   if (event.kind !== "tuckedCardDiscarded") return [];
   const id = event.instanceId;
@@ -1499,7 +1520,7 @@ function tuckedDiscardCandidates(
     if (!conditionHolds(state, deps, trigger, id, controllerId, event)) continue;
     if (limitReached(state, id, ref.id, definition, event, controllerId)) continue;
     if (!matchesPattern(state, trigger.on, event, timing, id, deps, controllerId ?? undefined)) continue;
-    if (!forced && abilityLacksValidTarget(state, deps, definition, id, controllerId, event)) continue;
+    if (!forced && leftOutForTarget(scope, state, deps, definition, id, controllerId, event)) continue;
     if (definition.cost) continue;
     found.push(candidateOf({ instanceId: id, abilityId: ref.id, controllerId, definition }, forced));
   }
@@ -1573,6 +1594,7 @@ function inHandCandidates(
   event: TriggerEvent,
   timing: WindowTiming,
   forced: boolean,
+  scope: GatherScope,
 ): readonly TriggerCandidate[] {
   const found: TriggerCandidate[] = [];
   for (const player of playerOrder(state)) {
@@ -1608,7 +1630,7 @@ function inHandCandidates(
           // The card's "you" is the player whose hand it is in.
           if (!matchesPattern(state, trigger.on, event, timing, id, deps, player.playerId)) continue;
           if (cancelHasNoTarget(state, deps, definition, event)) continue;
-          if (!forced && abilityLacksValidTarget(state, deps, definition, id, player.playerId, event)) continue;
+          if (!forced && leftOutForTarget(scope, state, deps, definition, id, player.playerId, event)) continue;
           // "Play Colossus from your hand (paying his resource cost)": an optional in-hand ability that plays its own
           // card is not offered while the card could not be played or paid for (`ownCardPlayFault`).
           if (!forced && ownCardPlayFault(state, deps, player.playerId, id, definition, event) !== null) continue;
@@ -1636,7 +1658,7 @@ function inHandCandidates(
         if (limitReached(state, id, ref.id, definition, event, player.playerId)) continue;
         if (!matchesPattern(state, trigger.on, event, timing, id, deps)) continue;
         if (cancelHasNoTarget(state, deps, definition, event)) continue;
-        if (abilityLacksValidTarget(state, deps, definition, id, player.playerId, event)) continue;
+        if (leftOutForTarget(scope, state, deps, definition, id, player.playerId, event)) continue;
         // Its printed cost and its ability's cost (Full Blast's "exhaust Cyclops →") must be payable (`costPayable`).
         if (!costPayable(state, deps, id, player.playerId, definition, true, event)) continue;
         found.push({

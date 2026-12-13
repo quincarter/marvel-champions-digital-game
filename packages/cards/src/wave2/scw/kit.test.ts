@@ -199,7 +199,10 @@ describe("Scarlet Witch kit", () => {
   });
 
   it("Chaos Magic does not offer an upgrade that attaches to a minion while no minion is in play", () => {
-    const { state, chaosMagic, tracer } = chaosWithTracer(0);
+    const staged = chaosWithTracer(0);
+    const { chaosMagic, tracer } = staged;
+    // Threat on the main scheme, so the Multitasking in hand has a target and can be played.
+    const state = patchInstance(staged.state, staged.state.mainScheme.instanceId, { threat: 5 });
     const offered: InstanceId[][] = [];
     const pick: Picker = (s) => {
       const choice = s.pendingChoice;

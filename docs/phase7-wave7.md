@@ -2880,12 +2880,9 @@ once per phase.)" Honey Badger (43003): "Hero Response: After Honey Badger takes
 **Verify, one test each.** Honey Badger takes 1 damage and survives: X-23 may be readied (hero form only: "Hero
 Response"). Honey Badger takes lethal damage, consequential included: no response is offered. Damage wholly
 prevented, by a tough status card or otherwise, is not "any amount". Living Weapon answers cost damage (X-23's
-Claws, Grim Resolve), each phase once, the villain phase included; "ready X-23" on an identity that is already ready
-is still a legal trigger and uses the limit, so the client should not prompt for it by default.
-
-Superseded: that reading is overturned by the FFG ruling of March 19, 2026 (Ruling 5, Redwing; RRG 1.8 "Ready", p. 36) and
-owner decision #1016: an ability known to have no effect cannot be triggered, so a ready X-23 is not offered Living
-Weapon.
+Claws, Grim Resolve), each phase once, the villain phase included. While she is already ready it is not offered and its
+limit is not used: she is no valid target for a ready (RRG 1.8 "Target", pp. 42-43; FFG ruling, March 19, 2026,
+Ruling 5, Redwing: an ability known to have no effect cannot be triggered; owner decision #1016; `canBeReadied`, #1461).
 
 ### 3.86 An obligation that holds a card facedown under it
 
