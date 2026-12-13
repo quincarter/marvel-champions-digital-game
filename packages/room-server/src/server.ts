@@ -11,7 +11,8 @@
  *
  * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts) for the game's server check
  * and for container health checks, and `POST /access`, which takes the server's password (`access.ts`). Everything but
- * those two is refused without the token `/access` gives.
+ * those two is refused without the token `/access` gives. The one exception is a LAN game's server (`lan-main.ts`, #956),
+ * made with `access: null`: it has no password, and takes connections from its own network only.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -34,6 +35,7 @@ import type { AdminRoom } from "@mc/room-admin/api";
 import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, type ServerPassword } from "./access.js";
 import { clientAddressOf } from "./client-address.js";
+import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -183,8 +185,12 @@ const ROOMS_ASKED_AT_ONCE = 8;
 export interface RoomServerOptions {
   /** The SQLite file, or ":memory:" (tests). */
   readonly database: string;
-  /** What players type to get in, and the key their tokens are signed with. There is no server without one. */
-  readonly access: Pick<ServerPassword, "password" | "key">;
+  /**
+   * What players type to get in, and the key their tokens are signed with. Null only for a LAN game (`lan-main.ts`): anyone
+   * on the same network may use it, every room is listed, and connections from anywhere else are dropped. A server run from
+   * the command line or the image always has a password.
+   */
+  readonly access: Pick<ServerPassword, "password" | "key"> | null;
   /** Shown by `/health` and in the game's server check. */
   readonly name?: string;
   /** Comma-separated, `*` allowed in a host or as a port; defaults to `DEFAULT_ALLOWED_ORIGINS`. */
@@ -214,7 +220,7 @@ export interface Health {
   readonly version: string;
   readonly protocol: number;
   /** The game asks for the server's password before it saves the server. */
-  readonly password: true;
+  readonly password: boolean;
   readonly rooms: number;
   readonly sockets: number;
 }
@@ -229,7 +235,7 @@ export interface RoomServer {
    * Takes a new name or password while it runs. A password that ends the tokens given out also closes every open socket,
    * as a restart would: each player is asked for the new one, and their rooms and seats wait for them.
    */
-  configure(change: Pick<RoomServerOptions, "name" | "access">): void;
+  configure(change: { readonly name?: string; readonly access: Pick<ServerPassword, "password" | "key"> }): void;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -267,6 +273,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     REPLAYS: NO_BUCKET,
     // Succession is not offered on LAN in v1: the server leaves with the host (docs/host-migration.md section 0).
     HOST_MIGRATION: "false",
+    LIST_ALL_ROOMS: options.access === null ? "true" : "false",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -290,7 +297,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const namespaces = [rooms, codes, directory, limiters];
   for (const ns of namespaces) ns.restoreAlarms();
 
-  const access = new RoomAccess(options.access);
+  const access = options.access && new RoomAccess(options.access);
+  const admits = (token: string | null | undefined): boolean => access === null || access.admits(token);
   let name = nameOf(options.name);
   const health = (): Health => ({
     ok: true,
@@ -298,7 +306,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     name,
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
-    password: true,
+    password: access !== null,
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
   });
@@ -390,6 +398,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_UNITS) {
       return Response.json({ reason: "bad-request" }, { status: 400 });
     }
+    if (!access) return Response.json({ reason: "no-password" }, { status: 404 });
     const answer = access.signIn(password, address, now());
     if (answer.ok) return Response.json({ token: answer.token });
     if (answer.waitMs === 0) return Response.json({ reason: "password" }, { status: 401 });
@@ -430,7 +439,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         return;
       }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
-      if (!signingIn && req.method !== "OPTIONS" && !access.admits(bearerOf(req))) {
+      if (!signingIn && req.method !== "OPTIONS" && !admits(bearerOf(req))) {
         req.resume();
         await send(res, forPage(Response.json({ reason: "password" }, { status: 401 }), origin));
         return;
@@ -480,7 +489,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.once("close", () => clearTimeout(cutOff));
   };
   const knowsPassword = (req: IncomingMessage): boolean =>
-    access.admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]));
+    admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]));
 
   const refuse = (socket: Duplex, status: number): void => {
     const reason = { 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 503: "Service Unavailable" };
@@ -670,6 +679,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   };
 
   const http = createServer((req, res) => void onRequest(req, res));
+  if (access === null) {
+    http.on("connection", (socket) => {
+      const from = (socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+      if (from === "" || hostReach(from) === "anywhere") socket.destroy();
+    });
+  }
   http.on("upgrade", (req, socket, head) => void onUpgrade(req, socket, head));
 
   const heartbeat = setInterval(() => {
@@ -690,7 +705,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
 
   const configure: RoomServer["configure"] = (change) => {
     name = nameOf(change.name);
-    if (!access.change(change.access)) return;
+    if (!access?.change(change.access)) return;
     for (const ws of wss.clients) {
       const hosted = hostedSockets.get(ws);
       // What it sent and is still waiting, or sends while it closes, came from someone without the password.

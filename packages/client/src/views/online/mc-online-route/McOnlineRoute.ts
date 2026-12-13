@@ -7,6 +7,8 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { t } from "../../../i18n/translate.js";
+import { allowLan, watchLanRooms } from "../../../platform/lan.js";
+import { canFindLan } from "../../../platform/lan-support.js";
 import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -103,11 +105,13 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     this.#store = store;
     store.message = data.invalidLink ? t("online.codeInvalid") : null;
     let poll: LiveRoomsPoll | null = null;
+    let lanPoll: LiveRoomsPoll | null = null;
     const flow = new OnlineFlow({
       host,
       store,
       visit,
       serverChanged: () => listenLive(),
+      lanLook: () => void lookForLan(true),
       restoreCode: (text) => this.#page()?.codeField?.restoreValue(text),
     });
     this.#flow = flow;
@@ -162,8 +166,39 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       poll = source;
     };
     listenLive();
-    visit.add(() => poll?.stop());
-    visit.listen(document, "visibilitychange", () => poll?.refresh());
+    // LAN games (#956): where this device can look, the network is asked while the page is up. Where the system must
+    // ask the player first, the list offers to look instead (`store.lanAsk`); never two watches at once.
+    let lanAsking = false;
+    const lookForLan = async (prompt: boolean): Promise<void> => {
+      if (lanPoll || lanAsking || !canFindLan()) return;
+      lanAsking = true;
+      const allowed = await allowLan(prompt).catch(() => false);
+      lanAsking = false;
+      if (!alive() || lanPoll) return;
+      if (!allowed) {
+        if (!store.lanAsk) {
+          store.lanAsk = true;
+          store.changed();
+        }
+        return;
+      }
+      if (store.lanAsk) {
+        store.lanAsk = false;
+        store.changed();
+      }
+      const source = watchLanRooms((rooms) => {
+        if (!alive() || lanPoll !== source || JSON.stringify(rooms) === JSON.stringify(store.lan)) return;
+        store.lan = rooms;
+        store.changed();
+      });
+      lanPoll = source;
+    };
+    void lookForLan(false);
+    visit.add(() => lanPoll?.stop());
+    visit.listen(document, "visibilitychange", () => {
+      poll?.refresh();
+      lanPoll?.refresh();
+    });
     // The "seat in room ABC123" card follows device sync: a sync that brings the beacon in draws the page again, and opening
     // the page asks the sync service for a fresh look (nothing at all on a device without a sync identity).
     visit.add(onSyncApplied(() => store.changed()));
@@ -202,6 +237,8 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       live: store.live,
       pings: store.pings,
       locked: store.locked,
+      lan: store.lan,
+      lanAsk: store.lanAsk,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

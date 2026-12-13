@@ -6,6 +6,8 @@
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { t } from "../../i18n/translate.js";
+import { canFindLan, canHostLan } from "../../platform/lan-support.js";
+import type { LanRoom } from "../../platform/lan.js";
 import { onlineName } from "../../platform/room.js";
 import { canMixLiveServers, mixesLiveServers } from "../../platform/live-servers.js";
 import { recentRooms, recentRoomsOfBoth } from "../../platform/recent-rooms.js";
@@ -15,6 +17,7 @@ import { backdropUrl } from "../../ui/art-backdrop.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { seatOfferRoom } from "./online-seat-offer.js";
 import {
+  liveActionFor,
   liveRowKey,
   liveRowsOf,
   type LiveListEntry,
@@ -27,7 +30,7 @@ import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
 import { liveDetailOf, livePingsText, liveServerWord } from "./live-detail.js";
 
-export type OnlineBusy = null | "host" | "join";
+export type OnlineBusy = null | "host" | "host-lan" | "join";
 
 export interface OnlineModelInput {
   /** The page's box in pixels. */
@@ -43,6 +46,10 @@ export interface OnlineModelInput {
   readonly live: readonly LiveListEntry[];
   /** Each listed server's ping on its Live now socket (#1419). */
   readonly pings?: readonly LivePing[];
+  /** The rooms found on this network (#956), listed where this device can look for them. */
+  readonly lan?: readonly LanRoom[];
+  /** The player has not let the app use their network: the LAN list offers to look instead. */
+  readonly lanAsk?: boolean;
   /** The self-hosted server wants its password: its rooms can't be listed. */
   readonly locked?: boolean;
 }
@@ -61,6 +68,27 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
     ),
     target: row.target,
     server: row.server && { id: row.server, label: liveServerWord(row.server) },
+    disabled: busy,
+  };
+}
+
+/** A LAN room, worded like a public Live now row. Its key holds the server: the same code can be on two. */
+function lanRowModel(room: LanRoom, busy: boolean): OnlineLiveRowModel {
+  const action = liveActionFor(room);
+  return {
+    key: `lan:${room.code}:${action}:${room.url}`,
+    badge: ([...room.host][0] ?? "?").toUpperCase(),
+    title: room.scenario ?? t("online.livePublic", { host: room.host }),
+    detail: liveDetailOf({
+      host: room.host,
+      players: room.seatsTaken,
+      seatsTotal: room.seatsTotal,
+      started: room.started,
+      action,
+    }),
+    actionLabel: t(action === "watch" ? "online.liveWatch" : "online.liveJoin"),
+    target: room.code,
+    url: room.url,
     disabled: busy,
   };
 }
@@ -109,16 +137,37 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       }),
       changeLabel: t("online.roomServerChange"),
     },
-    host: { detail: t("online.hostDetail"), label: busyKind === "host" ? t("online.connecting") : t("online.host") },
+    host: {
+      detail: t("online.hostDetail"),
+      label: busyKind === "host" ? t("online.connecting") : t("online.host"),
+      lan: canHostLan()
+        ? {
+            detail: t("online.lanHostDetail"),
+            label: busyKind === "host-lan" ? t("online.connecting") : t("online.lanHost"),
+          }
+        : null,
+    },
     join: {
       detail: t("online.joinDetail"),
       code,
       placeholder: t("online.codePlaceholder"),
       goLabel: busyKind === "join" ? "…" : t("online.joinGo"),
     },
+    lanSupport: t("online.lanSupport"),
     busy,
     message: busy ? t("online.connecting") : (input.message ?? locked),
     elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
+    lan: canFindLan()
+      ? {
+          heading: t("online.lan").toUpperCase(),
+          rows: input.lanAsk ? [] : (input.lan ?? []).map((room) => lanRowModel(room, busy)),
+          emptyTitle: t("online.lanEmpty"),
+          emptyBody: t("online.lanEmptyBody"),
+          ping: null,
+          both: null,
+          look: input.lanAsk ? { body: t("online.lanLookBody"), label: t("online.lanLook"), disabled: busy } : null,
+        }
+      : null,
     live: {
       heading: t("online.live").toUpperCase(),
       rows,

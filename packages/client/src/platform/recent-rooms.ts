@@ -125,6 +125,12 @@ export function isHostedRoom(code: string, now = Date.now(), server?: string | n
   );
 }
 
+/** Whether this device is still the host of any room on `server`. */
+export function hostsRoomOn(server: string, now = Date.now()): boolean {
+  const scope = scopeFor(server);
+  return allRooms(now).some((r) => r.role === "host" && onCurrentServer(r.server, scope.current, scope.official));
+}
+
 function listRoom(code: string, role: "host" | "guest", now: number, server: string | null | undefined): void {
   const scope = scopeFor(server);
   try {

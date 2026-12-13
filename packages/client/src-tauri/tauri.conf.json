@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "pnpm dev --port 5173 --strictPort",
-    "beforeBuildCommand": "pnpm build"
+    "beforeDevCommand": "node ../../scripts/lan-sidecar.mjs && pnpm dev --port 5173 --strictPort",
+    "beforeBuildCommand": "node ../../scripts/lan-sidecar.mjs && pnpm build"
   },
   "app": {
     "windows": [
@@ -37,6 +37,12 @@
     "category": "CardGame",
     "shortDescription": "A fan-made digital edition of Marvel Champions: The Card Game",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/marvel-champions-node"],
+    "resources": {
+      "../../room-server/dist/lan-server.mjs": "lan-server.mjs",
+      "binaries/node-license.txt": "node-license.txt"
+    },
+    "macOS": { "entitlements": "entitlements.plist" },
     "linux": {
       "deb": { "depends": ["libpulse0"] },
       "rpm": { "compression": { "type": "none" }, "depends": ["pulseaudio-libs"] },

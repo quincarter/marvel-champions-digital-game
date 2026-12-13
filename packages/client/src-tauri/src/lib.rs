@@ -4,6 +4,7 @@ mod discord_presence;
 mod display_mode;
 mod gamepad_bridge;
 mod hang_watchdog;
+mod lan;
 mod native_audio;
 #[cfg(any(target_os = "linux", test))]
 mod native_audio_engine;
@@ -112,6 +113,9 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       discord_presence::discord_status,
       gamepad_bridge::gamepad_bridge_status,
       hang_watchdog::hang_watchdog_beat,
+      lan::lan_host_start,
+      lan::lan_host_stop,
+      lan::lan_probe,
       native_audio::native_audio_available,
       native_audio::native_audio_load,
       native_audio::native_audio_play,
@@ -164,6 +168,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         display_mode::restore(false);
         // Clear the Discord activity so the profile doesn't keep showing the game after it closes.
         discord_presence::on_exit();
+        lan::on_exit();
       }
     });
 }

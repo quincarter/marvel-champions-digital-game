@@ -140,6 +140,12 @@ export function roomServerSaveOf(state: RoomServerDialogState): string | null {
   return roomServerCheckPassed(state) && !roomServerWantsPassword(state) ? state.value.trim() : null;
 }
 
+/** A LAN game's server (#956), which has no password, once it passed its check: the address to use, or null. */
+export function lanServerOf(state: RoomServerDialogState): string | null {
+  const result = state.checked?.result;
+  return state.mode === "custom" && roomServerCheckPassed(state) && result?.ok && result.info.open ? result.url : null;
+}
+
 /** Choosing Official is one tap back to the official server: it saves at once. */
 export const OFFICIAL_ADDRESS = "";
 

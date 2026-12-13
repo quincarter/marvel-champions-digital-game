@@ -6,6 +6,7 @@
 import { encode } from "uqr";
 import type { PopupButton } from "@mc/ui";
 import { t } from "../i18n/translate.js";
+import { isLanRoom } from "../view/lan-room.js";
 import { shareableJoinLink } from "../live/join-link.js";
 import type { RoomState } from "../live/room-state.js";
 import type {
@@ -132,11 +133,43 @@ function noticePage(input: SeatMovePageInput): SeatMovePage {
   };
 }
 
+/** A LAN room's sheet: its code and a QR code of the link Copy link copies; it closes with the room (#956). */
+function lanPage(input: SeatMovePageInput): SeatMovePage {
+  const { room } = input;
+  if (!isLanRoom(room) || room.connection === "ended" || room.link === null || room.code === null)
+    return { kind: "close" };
+  const link = shareableJoinLink(room.link, room.server, input.official);
+  return {
+    kind: "page",
+    sheet: "lan",
+    needsCode: false,
+    dismissOnLeave: false,
+    model: {
+      title: t("room.lanQr.title"),
+      headline: null,
+      lines: [t("room.lanQr.body")],
+      code: {
+        text: room.code,
+        qr: qrRowsOf(link),
+        qrLabel: t("room.lanQr.alt"),
+        until: null,
+        left: () => "",
+        expired: "",
+      },
+      status: null,
+      privateNote: null,
+      syncedNote: null,
+      buttons: [button("close", t("seatMove.close"), "secondary")],
+    },
+  };
+}
+
 /**
  * The sheet for the room now. A code sheet whose seat has moved becomes the notice, or closes when there is none; a notice
  * with nothing left to say closes. A reconnect is no move: the code stays up until the room has shown where the seat is.
  */
 export function seatMovePageOf(input: SeatMovePageInput): SeatMovePage {
+  if (input.sheet === "lan") return lanPage(input);
   if (input.sheet === "code" && (canMoveSeat(input.room) || input.room.seatMove.settling.length > 0))
     return codePage(input);
   return noticePage(input);

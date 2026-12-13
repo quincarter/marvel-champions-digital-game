@@ -1,7 +1,8 @@
 /**
  * Play online's focus: its stops (read off the page's own `data-stop` parts, in viewport pixels), the order they walk (Back,
- * Continue here when a seat is waiting, the name, the room server, Host, the code, Join, "Try another server", "Official
- * rooms too", then the "Live now" rows as they come) and the rules the old scene route carried (Escape
+ * Continue here when a seat is waiting, the name, the room server, Host, "Host on this network", the code, Join, "Try
+ * another server", "Look for LAN games", the "LAN games" rows, "Official rooms too", then the "Live now" rows as they
+ * come) and the rules the old scene route carried (Escape
  * and B back out, the right stick scrolls), now the `FocusService`'s handlers. A field with the caret keeps the keys, and a
  * press of Escape or B takes the caret out first: the service does both.
  */
@@ -21,10 +22,12 @@ export const ONLINE_ORDER: readonly string[] = [
   "name",
   "server",
   "host",
+  "host-lan",
   "code",
   "join",
+  "lan-support",
   "elsewhere",
-  "live-both",
+  "lan-look",
 ];
 
 export interface OnlineStops {
@@ -48,8 +51,10 @@ export function onlineStopsOf(page: ParentNode): OnlineStops {
       },
     });
   }
-  const rows = stops.map((stop) => stop.id).filter((id) => id.startsWith("live:"));
-  return { stops, order: [...ONLINE_ORDER, ...rows] };
+  const ids = stops.map((stop) => stop.id);
+  const lan = ids.filter((id) => id.startsWith("lan:"));
+  const rows = ids.filter((id) => id.startsWith("live:"));
+  return { stops, order: [...ONLINE_ORDER, ...lan, "live-both", ...rows] };
 }
 
 export interface OnlineFocusHooks {

@@ -16,6 +16,8 @@ export interface OnlineLiveRowModel {
   readonly server?: { readonly id: LiveServer; readonly label: string } | undefined;
   /** A room is opening: the button does nothing. */
   readonly disabled: boolean;
+  /** A LAN row (#956): the room server it is on. Its button says `{ type: "lan", target, url }` instead of `live`. */
+  readonly url?: string | undefined;
 }
 
 /** What the "Live now" panel shows. */
@@ -29,4 +31,6 @@ export interface OnlineLiveModel {
   readonly ping: string | null;
   /** The switch that lists the official server's rooms too, on a self-hosted server; null when there is nothing to mix. */
   readonly both: { readonly label: string; readonly on: boolean; readonly disabled: boolean } | null;
+  /** The LAN list where the player has not let the app use their network: this line and a chip replace the rows. */
+  readonly look?: { readonly body: string; readonly label: string; readonly disabled: boolean } | null | undefined;
 }

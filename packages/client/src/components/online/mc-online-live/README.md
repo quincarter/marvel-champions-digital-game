@@ -18,3 +18,9 @@ wears a badge: Official or Self-hosted.
 
 Needs `@mc/ui` defined (`mc-section-header`, `mc-list-row`, `mc-chip`, `mc-empty-state`). The parent imports
 `mc-online-live/mc-online-live` once.
+
+## LAN games (#956)
+
+A second instance, given a second model, is the "LAN games" list. A row with `url` is a LAN row: stop
+`lan:<code>:<action>:<url>`, event `{ type: "lan", target, url }`. A model with `look` shows its line and the chip
+`lan-look` (`{ type: "lan-look" }`) in place of the rows.

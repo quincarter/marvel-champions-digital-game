@@ -9,6 +9,24 @@ const h = vi.hoisted(() => ({
   waiting: [] as ((visit: unknown) => void)[],
   /** Everything `#start` would allocate, counted. */
   allocated: 0,
+  canFind: false,
+  allowed: true,
+  watches: [] as { stop: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> }[],
+  prompts: [] as boolean[],
+  lanLook: null as null | (() => void),
+  stores: [] as { lanAsk: boolean }[],
+}));
+vi.mock("../../../../platform/lan-support.js", () => ({ canFindLan: () => h.canFind }));
+vi.mock("../../../../platform/lan.js", () => ({
+  allowLan: async (prompt: boolean) => {
+    h.prompts.push(prompt);
+    return h.allowed;
+  },
+  watchLanRooms: () => {
+    const watch = { stop: vi.fn(), refresh: vi.fn() };
+    h.watches.push(watch);
+    return watch;
+  },
 }));
 
 // The Phaser-backed neighbours (a canvas context the test DOM has not got) are not what is under test.
@@ -28,8 +46,10 @@ vi.mock("../../../../services/screen-host.js", () => ({
 }));
 vi.mock("../../../../scenes/online/online-flow.js", () => ({
   OnlineFlow: class {
-    constructor() {
+    constructor(deps: { lanLook: () => void; store: { lanAsk: boolean } }) {
       h.allocated++;
+      h.lanLook = deps.lanLook;
+      h.stores.push(deps.store);
     }
     begin(): void {}
   },
@@ -78,6 +98,12 @@ afterEach(() => {
   document.body.replaceChildren();
   h.waiting.length = 0;
   h.allocated = 0;
+  h.canFind = false;
+  h.allowed = true;
+  h.watches.length = 0;
+  h.prompts.length = 0;
+  h.lanLook = null;
+  h.stores.length = 0;
 });
 
 const { McOnlineRoute } = await import("../McOnlineRoute.js");
@@ -120,5 +146,46 @@ describe("McOnlineRoute", () => {
     // The old visit's hand-off started nothing; the new visit waits for its own.
     expect(h.allocated).toBe(0);
     expect(h.waiting).toHaveLength(1);
+  });
+
+  it("looks for no LAN games where the device cannot", async () => {
+    const route = new McOnlineRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    expect(h.prompts).toEqual([]);
+    expect(h.watches).toHaveLength(0);
+  });
+
+  it("watches the network without asking while the page is up, refreshes on return and stops on leaving", async () => {
+    h.canFind = true;
+    const route = new McOnlineRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    expect(h.prompts).toEqual([false]);
+    expect(h.watches).toHaveLength(1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(h.watches[0]!.refresh).toHaveBeenCalledTimes(1);
+    route.remove();
+    expect(h.watches[0]!.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to look when the network is not allowed, and starts one watch when the player lets it", async () => {
+    h.canFind = true;
+    h.allowed = false;
+    const route = new McOnlineRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    expect(h.stores[0]!.lanAsk).toBe(true);
+    expect(h.watches).toHaveLength(0);
+    h.allowed = true;
+    h.lanLook!();
+    h.lanLook!();
+    await flush();
+    expect(h.prompts).toEqual([false, true]);
+    expect(h.stores[0]!.lanAsk).toBe(false);
+    expect(h.watches).toHaveLength(1);
   });
 });

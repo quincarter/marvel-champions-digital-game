@@ -48,4 +48,31 @@ describe("mc-online-host", () => {
     chip(el).click();
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "host" });
   });
+
+  it("draws no LAN button unless it is given its words", async () => {
+    const el = await mount();
+    expect(el.shadowRoot!.querySelectorAll("mc-chip")).toHaveLength(1);
+    expect(el.hostLan()).toBe(false);
+  });
+
+  it("offers Host on this network under the main button, as its own stop and event", async () => {
+    const el = await mount({ lanLabel: "Host on this network", lanDetail: "No internet needed." });
+    const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-chip")];
+    expect(chips.map((c) => (c as unknown as { stop: string }).stop)).toEqual(["host", "host-lan"]);
+    expect(el.shadowRoot!.querySelector("p.lan")!.textContent).toBe("No internet needed.");
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chips[1]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "host-lan" });
+  });
+
+  it("refuses a LAN press the moment it is disabled, before the chip has redrawn", async () => {
+    const el = await mount({ lanLabel: "Host on this network" });
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    el.shadowRoot!.querySelectorAll<HTMLElement>("mc-chip")[1]!.click();
+    el.disabled = true;
+    el.shadowRoot!.querySelectorAll<HTMLElement>("mc-chip")[1]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "host-lan" });
+  });
 });

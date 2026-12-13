@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A LAN game (#956) and a room server at home are reached over plain http:// at whatever address the network gave them,
+     and a domain-config can't name a range of addresses. So http:// is allowed everywhere; every address the game itself
+     uses on the internet is https://. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

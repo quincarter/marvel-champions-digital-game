@@ -18,6 +18,7 @@ import {
   chatOn,
 } from "../../view/room-lobby-model.js";
 import { appSession } from "../../session.js";
+import { isLanRoom, lanRoomReachable } from "../../view/lan-room.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import type { LobbyTable } from "./lobby-table.js";
 
@@ -35,6 +36,7 @@ export function headerModel(
   const settings = room.settings;
   const connection = connectionWords(room);
   const on = settings?.listed === true;
+  const lan = isLanRoom(room);
   return {
     title: t("room.title"),
     backLabel: ctx.phone ? "◂" : `◂ ${t("room.leave").toUpperCase()}`,
@@ -52,7 +54,7 @@ export function headerModel(
     ),
     // The host's "List this room in Live now", up top beside Copy link where it is seen (Quin, 2026-11-23).
     listed:
-      listedInHeader && settings
+      listedInHeader && settings && !lan
         ? keyed(
             ctx,
             "setting",
@@ -62,6 +64,13 @@ export function headerModel(
             () => ctx.api.setLobby({ settings: { listed: !on } }),
             { selected: on, enabled: room.connection !== "ended" },
           )
+        : null,
+    // A LAN room's server lists every room to the network whatever Live now says, so there is no toggle; the QR code is how others join (#956).
+    lanQr:
+      lan && lanRoomReachable(room)
+        ? keyed(ctx, "setting", LOBBY_STOP.lanQr, t("room.lanQr"), "onInk", () => ctx.ops.openLanQr(), {
+            enabled: room.link !== null && room.connection !== "ended",
+          })
         : null,
     connection: connection ? wordsText(connection) : null,
     ping: myPingText(room),

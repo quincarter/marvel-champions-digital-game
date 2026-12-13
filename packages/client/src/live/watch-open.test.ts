@@ -34,7 +34,8 @@ describe("loadLiveWatch", () => {
     });
     const fails = (code: ReplayOpenErrorCode) => () => Promise.reject(new ReplayOpenError(code));
     const down = fails("unreachable");
-    const refused = { ok: false, message: "room.problem.localNetwork" };
+    // This suite runs as a browser page, which no phone setting helps.
+    const refused = { ok: false, message: "room.problem.localNetworkBrowser" };
     expect(await loadLiveWatch("room12345678", deps(down, false))).toEqual(refused);
     const gone = { ok: false, message: "watch.link.gone" };
     expect(await loadLiveWatch("room12345678", deps(down, true))).toEqual(gone);
@@ -63,21 +64,27 @@ describe("loadWatchLink (#1456)", () => {
   const ROOM = "room12345678";
 
   /** `locked`: the server refuses this many times, as one whose password this device has not given. */
-  const setUp = ({ inUse = "", locked = 0, answers = [] as boolean[] } = {}) => {
+  const setUp = ({ inUse = "", locked = 0, answers = [] as boolean[], lan = "" } = {}) => {
     const ask = vi.fn(async (_server: string) => answers.shift() ?? false);
     const open = vi.fn(async () => {
       if (locked-- > 0) throw new ReplayOpenError("password");
       return {} as ReplayHost;
     });
+    const staying = vi.fn(async () => {});
+    const isLan = vi.fn(async (server: string) => {
+      expect(staying, "no server is looked at before the player goes on here").toHaveBeenCalled();
+      return server === lan;
+    });
     const deps: WatchLinkDeps = {
       official: () => OFFICIAL,
       inUse: () => inUse,
+      isLan,
       open,
       packsPending: () => false,
       packsLoaded: async () => {},
     };
     const load = (server: string | null) =>
-      loadWatchLink({ target: ROOM, server }, { ask, onLoadingMods: () => {} }, deps);
+      loadWatchLink({ target: ROOM, server }, { staying, ask, onLoadingMods: () => {} }, deps);
     return { ask, open, load };
   };
 
@@ -101,6 +108,13 @@ describe("loadWatchLink (#1456)", () => {
     const mine = setUp({ inUse: MINE });
     expect(await mine.load(MINE)).toMatchObject({ ok: true });
     expect(mine.ask).not.toHaveBeenCalled();
+  });
+
+  it("opens a LAN game's link on its server, for that game alone, without asking", async () => {
+    const { ask, open, load } = setUp({ inUse: MINE, lan: THEIRS });
+    expect(await load(THEIRS)).toMatchObject({ ok: true });
+    expect(ask).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledExactlyOnceWith(ROOM, THEIRS, undefined);
   });
 
   it("connects nowhere when the player backs out", async () => {

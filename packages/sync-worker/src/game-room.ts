@@ -168,6 +168,8 @@ export interface GameRoomLimits {
    * LAN rooms leave it off and behave as before.
    */
   readonly hostMigration?: boolean;
+  /** Every room is listed in "Live now", whatever its host's `listed` setting says: a LAN game's server (#956). */
+  readonly listAll?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -855,9 +857,14 @@ export class GameRoomLogic {
     }, wait);
   }
 
+  /** Whether the room belongs in "Live now": its host opted in, or its server lists every room. */
+  private isListed(lobby: LobbyRow | null | undefined): boolean {
+    return lobby?.settings.listed === true || (this.limits.listAll === true && lobby != null);
+  }
+
   /** What the directory should show now, or null when the room is not to be listed. */
   private listingEntry(meta: RoomMeta, lobby: LobbyRow): Omit<LiveRoomEntry, "updatedAt"> | null {
-    if (!meta.code || lobby.settings.listed !== true || meta.ended) return null;
+    if (!meta.code || !this.isListed(lobby) || meta.ended) return null;
     const host = [...this.participants.values()].find((p) => p.role === "host");
     if (!host?.name) return null;
     if (this.tables.get(FIRST_TABLE)?.hasHeader) this.startedSeen = true;
@@ -894,11 +901,7 @@ export class GameRoomLogic {
           this.listedKey = key;
           this.absentSent = false;
           await hooks.upsert(entry);
-        } else if (
-          this.listedKey !== null ||
-          this.removalOwed ||
-          (lobby?.settings.listed === true && !this.absentSent)
-        ) {
+        } else if (this.listedKey !== null || this.removalOwed || (this.isListed(lobby) && !this.absentSent)) {
           // The stored setting counts too: a woken room has lost what it published, but a listed room may still be there.
           this.listedKey = null;
           this.listedAt = this.clock();
@@ -2689,7 +2692,7 @@ export class GameRoomLogic {
       createdAt: meta.createdAt,
       lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
       ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
-      listed: lobby?.settings.listed === true,
+      listed: this.isListed(lobby),
       ...(scenarioId !== undefined ? { scenarioId } : {}),
       ...(scenario ? { scenario } : {}),
       state: ended ? "ended" : playing ? "playing" : "lobby",
@@ -5597,7 +5600,7 @@ export class GameRoomLogic {
           // Chat turned off: the stored lines go with it, so a later turn-on starts clean.
           clearChat = true;
         }
-        if (listedWas === true && lobby.settings.listed !== true) this.removalOwed = true;
+        if (listedWas === true && !this.isListed(lobby)) this.removalOwed = true;
         // Asking turned off: pending requests have no one to approve them now. They are dropped, and those guests see
         // Take on the seats that are still open.
         if (askWas === true && lobby.settings.askToSit !== true) this.requests.clear();
@@ -6665,7 +6668,7 @@ export class GameRoomLogic {
     const meta = await this.loadMeta();
     if (this.listingTimer !== null) clearTimeout(this.listingTimer);
     this.listingTimer = null;
-    if (meta?.code && this.directoryHooks && (this.listedKey !== null || (await this.loadLobby())?.settings.listed)) {
+    if (meta?.code && this.directoryHooks && (this.listedKey !== null || this.isListed(await this.loadLobby()))) {
       try {
         await this.directoryHooks.remove(meta.code);
       } catch {

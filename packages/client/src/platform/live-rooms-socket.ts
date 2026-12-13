@@ -23,6 +23,7 @@ import {
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { cutOffFrom } from "../live/own-network.js";
 import { accessArgs, deviceRoomAccess, noRoomAccess, onceEntered, type RoomAccess } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
 import {
@@ -82,7 +83,7 @@ export const liveRoomsSocketDeps = (baseUrl: () => string | null): LiveRoomsSock
     }
   },
   hidden: () => typeof document !== "undefined" && document.hidden,
-  online: () => typeof navigator === "undefined" || navigator.onLine !== false,
+  online: () => !cutOffFrom(baseUrl()),
   now: () => Date.now(),
   listenOnline: (run) => {
     if (typeof window === "undefined") return () => undefined;

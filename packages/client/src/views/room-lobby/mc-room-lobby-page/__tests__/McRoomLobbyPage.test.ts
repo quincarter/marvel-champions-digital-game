@@ -23,6 +23,7 @@ const MODEL: LobbyPageModel = {
     code: "ABCD",
     copy: BUTTON,
     listed: null,
+    lanQr: null,
     connection: null,
     ping: null,
     hidden: false,

@@ -8,6 +8,9 @@
  * stays all there is to run. From the repository root, both in order:
  *
  *   pnpm --filter "@mc/room-server..." build
+ *
+ * It also builds dist/lan-server.mjs, what the desktop app runs when a player hosts on their own network (src/lan-main.ts).
+ * `node scripts/build.mjs --lan` builds only that.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
@@ -49,23 +52,29 @@ function panelFiles() {
   );
 }
 
-await build({
+const shared = {
   absWorkingDir: DIR,
-  entryPoints: ["src/main.ts"],
-  outfile: "dist/room-server.mjs",
   bundle: true,
   platform: "node",
   target: "node24",
   format: "esm",
   // ws loads these native speed-ups only when they are installed; the server runs without them.
   external: ["bufferutil", "utf-8-validate"],
-  define: {
-    __MC_ROOM_SERVER_VERSION__: JSON.stringify(version),
-    __MC_ROOM_ADMIN_PANEL__: JSON.stringify(panelFiles()),
-  },
   // ws is CommonJS: give the bundle a `require` for Node's own modules.
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   legalComments: "linked",
   logLevel: "info",
+};
+const define = { __MC_ROOM_SERVER_VERSION__: JSON.stringify(version) };
+
+// A LAN game's server for the desktop app (#956): no admin panel, so `--lan` builds it alone without one.
+await build({ ...shared, entryPoints: ["src/lan-main.ts"], outfile: "dist/lan-server.mjs", define });
+if (process.argv.includes("--lan")) process.exit(0);
+
+await build({
+  ...shared,
+  entryPoints: ["src/main.ts"],
+  outfile: "dist/room-server.mjs",
+  define: { ...define, __MC_ROOM_ADMIN_PANEL__: JSON.stringify(panelFiles()) },
 });
 console.log(`room server ${version} built`);

@@ -47,6 +47,18 @@ export const McLobbyHeaderStyles = css`
   :host([compact]) .copy {
     width: 120px;
   }
+  .strip.lan {
+    grid-template-areas: "eyebrow copy" "code qr" "ping ping" "line line";
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .qr {
+    grid-area: qr;
+    width: 160px;
+  }
+  :host([compact]) .qr {
+    width: 120px;
+  }
   .listed {
     grid-area: listed;
     width: 210px;

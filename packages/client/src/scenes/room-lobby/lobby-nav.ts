@@ -172,6 +172,14 @@ export class LobbyNav implements LobbyOps {
     host.launch(SCENES.seatMove, { sheet: "code" } satisfies SeatMoveSheetData);
   }
 
+  /** A LAN room's "QR code": the room code and a QR code of its link, over the lobby. The dev preview records it too (`&lan=1` gives the preview room a LAN server, so the sheet stays up). */
+  openLanQr(): void {
+    const { host, st } = this.#d;
+    if (st.preview) recordCall("openLanQr()");
+    if (host.isActive(SCENES.seatMove)) return;
+    host.launch(SCENES.seatMove, { sheet: "lan" } satisfies SeatMoveSheetData);
+  }
+
   /** The host stops the campaign: the room plays no run, with the seats and mods a plain host lobby has. */
   /** True once the room is told to stop; false when the code did not load (the player is told and may try again). */
   async stopCampaign(): Promise<boolean> {

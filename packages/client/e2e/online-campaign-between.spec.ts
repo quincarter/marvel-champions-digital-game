@@ -434,6 +434,12 @@ test("a guest who goes away during its hero's question: the host answers for the
     );
     await clickStop(host.page, pickKey, "CampaignAftermath");
     await clickStop(host.page, "commit", "CampaignAftermath");
+    // The fold takes a moment, and its Commit stays up until then: the walk below must not read it as the next step.
+    await waitFor(
+      async () => !(await stopKeys(host.page, "CampaignAftermath")).includes("commit"),
+      "the committed question to close",
+      30000,
+    );
     await finishAftermath(host.page);
     await waitForScene(host.page, "RoomLobby", 60000);
     const next = await waitFor(() => bannerNext(host.page), "the next issue named in the host's lobby", 60000);

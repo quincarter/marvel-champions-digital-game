@@ -111,4 +111,34 @@ describe("mc-online-live", () => {
     chips(el)[0]!.click();
     expect(heard).not.toHaveBeenCalled();
   });
+
+  it("says a LAN row's room and server, keyed by code, action and server", async () => {
+    const m = model();
+    const key = "lan:XYZ789:join:http://192.168.1.5:8787";
+    const el = await mount({ ...m, rows: [{ ...m.rows[1]!, key, url: "http://192.168.1.5:8787" }] });
+    expect((chips(el)[0] as unknown as { stop: string }).stop).toBe(key);
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chips(el)[0]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({
+      type: "lan",
+      target: "XYZ789",
+      url: "http://192.168.1.5:8787",
+    });
+  });
+
+  it("offers to look in place of the rows, as the lan-look stop", async () => {
+    const el = await mount(
+      model({ look: { body: "Your phone will ask.", label: "Look for LAN games", disabled: false } }),
+    );
+    expect(el.shadowRoot!.querySelector("mc-list-row")).toBeNull();
+    expect(el.shadowRoot!.querySelector<HTMLElement & { message: string }>("mc-empty-state")!.message).toBe(
+      "Your phone will ask.",
+    );
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    expect((chips(el)[0] as unknown as { stop: string }).stop).toBe("lan-look");
+    chips(el)[0]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "lan-look" });
+  });
 });
