@@ -229,9 +229,10 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
 
   /** A socket's message, close or error, delivered to its instance in order with everything else. */
   socketMessage(name: string, ws: HostedSocket, message: string | ArrayBuffer): Promise<void> {
-    // A socket the server already cut off (a flood) has what it still has waiting dropped here.
+    // What a socket still has waiting, or sends while it closes, is dropped once the server cut it off or its object
+    // closed it: someone put out of a room must not get back in by the same socket.
     return this.post(name, "webSocketMessage", (object) =>
-      ws.cutOff ? undefined : object.webSocketMessage?.(ws, message),
+      ws.cutOff || !ws.open ? undefined : object.webSocketMessage?.(ws, message),
     );
   }
 

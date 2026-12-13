@@ -28,12 +28,17 @@ import {
   MAX_SERVER_PASSWORD_UNITS,
   ROOM_ACCESS_CLOSE_CODE,
   ROOM_ACCESS_PATH,
+  ROOM_BLOCKED_CLOSE_CODE,
+  ROOM_BLOCKED_REASON,
+  type RoomBlockScope,
   ROOM_SUBPROTOCOL,
   tokenInSubprotocols,
 } from "@mc/sync-worker/room-access-protocol";
-import type { AdminRoom } from "@mc/room-admin/api";
-import { ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import type { AdminBlock, AdminRoom } from "@mc/room-admin/api";
+import type { RoomPersonRemoved } from "@mc/sync-worker/room-admin-view";
+import { type ChatLine, ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, type ServerPassword } from "./access.js";
+import { Blocks } from "./blocks.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
@@ -56,7 +61,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 ].join(",");
 
 export const DEFAULT_SERVER_NAME = "Room server";
-/** How long a socket without the password has to close its side. */
+/** How long a socket that was turned away has to close its side. */
 const TURNED_AWAY_MS = 2_000;
 /** The largest request body the room routes read (a create carries `{ "lobby": true }`). */
 const MAX_BODY_BYTES = 16 * 1024;
@@ -225,12 +230,36 @@ export interface Health {
   readonly sockets: number;
 }
 
+/** What an admin can see and do in the rooms. Whatever names a room that is gone gets null or false. */
+export interface RoomAdmin {
+  /** Every room there is, oldest first, with who is in it. */
+  rooms(): Promise<AdminRoom[]>;
+  /** What was said in a room, as far back as it keeps it. */
+  chat(room: string): Promise<readonly ChatLine[] | null>;
+  removeChatLine(room: string, line: Pick<ChatLine, "from" | "at" | "text">): Promise<ChatLine | null>;
+  /**
+   * Puts someone out of a room (`GameRoomLogic.adminRemovePerson`). `block` also keeps their address out, of the room or
+   * of the server, and cuts off whoever else is connected from it; those keep their seats, so nothing is lost if it was
+   * the wrong address. `no-address`, changing nothing, when they are not connected: nobody knows what to block then.
+   */
+  removePerson(room: string, person: string, block: Blocking | null): Promise<RoomPersonRemoved | "no-address" | null>;
+  closeRoom(room: string): Promise<boolean>;
+  blocks(): AdminBlock[];
+  unblock(id: number): AdminBlock | null;
+}
+
+export interface Blocking {
+  readonly scope: RoomBlockScope;
+  /** Who blocks them. */
+  readonly by: string;
+}
+
 export interface RoomServer {
   readonly http: Server;
   readonly env: Env;
   health(): Health;
-  /** Every room there is, oldest first, with who is in it: for the admin port only, never for players. */
-  adminRooms(): Promise<AdminRoom[]>;
+  /** For the admin port only, never for players. */
+  readonly admin: RoomAdmin;
   /**
    * Takes a new name or password while it runs. A password that ends the tokens given out also closes every open socket,
    * as a restart would: each player is asked for the new one, and their rooms and seats wait for them.
@@ -274,6 +303,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     // Succession is not offered on LAN in v1: the server leaves with the host (docs/host-migration.md section 0).
     HOST_MIGRATION: "false",
     LIST_ALL_ROOMS: options.access === null ? "true" : "false",
+    // A LAN game has no admin port, and its host sits at the table.
+    ADMIN_READS_CHAT: options.access === null ? "false" : "true",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -298,6 +329,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   for (const ns of namespaces) ns.restoreAlarms();
 
   const access = options.access && new RoomAccess(options.access);
+  const blocks = new Blocks(store.db);
+  const roomExists = (id: string): boolean => ROOM_ID_PATTERN.test(id) && store.exists("GAME_ROOM", id);
   const admits = (token: string | null | undefined): boolean => access === null || access.admits(token);
   let name = nameOf(options.name);
   const health = (): Health => ({
@@ -311,15 +344,21 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     sockets: rooms.socketCount + directory.socketCount,
   });
 
+  /** The address of everyone in a room, by their id in it. */
+  const addressesIn = (sockets: Iterable<HostedSocket>): Map<string, string> => {
+    const addresses = new Map<string, string>();
+    for (const ws of sockets) {
+      const participant = ws.deserializeAttachment() as { id?: string } | null;
+      if (participant?.id && ws.address) addresses.set(participant.id, ws.address);
+    }
+    return addresses;
+  };
+
   const adminRoom = (id: string): Promise<AdminRoom | null> =>
     rooms.look(id, "admin view", async (room, { sockets }) => {
       const view = await room.adminView();
       if (!view) return null;
-      const addresses = new Map<string, string>();
-      for (const ws of sockets) {
-        const participant = ws.deserializeAttachment() as { id?: string } | null;
-        if (participant?.id && ws.address) addresses.set(participant.id, ws.address);
-      }
+      const addresses = addressesIn(sockets);
       return {
         ...view,
         id,
@@ -438,6 +477,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         await send(res, new Response(null, { status: 403 }));
         return;
       }
+      if (req.method !== "OPTIONS" && blocks.on(clientIp(req))) {
+        req.resume();
+        await send(res, forPage(Response.json({ reason: ROOM_BLOCKED_REASON }, { status: 403 }), origin));
+        return;
+      }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
       if (!signingIn && req.method !== "OPTIONS" && !admits(bearerOf(req))) {
         req.resume();
@@ -474,8 +518,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
   });
   /**
-   * Takes a socket only to close it with a code the game can read. Whoever opened it gave no password and counts towards
-   * no limit, so it may send next to nothing, and is cut off soon when it does not close its side.
+   * Takes a socket only to close it with a code the game can read. Whoever opened it gave no password, or is blocked, and
+   * counts towards no limit, so it may send next to nothing, and is cut off soon when it does not close its side.
    */
   const turnedAway = new WebSocketServer({
     noServer: true,
@@ -483,13 +527,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
   });
   const alive = new WeakMap<WebSocket, boolean>();
-  const turnAway = (ws: WebSocket): void => {
-    ws.close(ROOM_ACCESS_CLOSE_CODE, "password");
+  const turnAway = (ws: WebSocket, why: "password" | RoomBlockScope): void => {
+    ws.close(why === "password" ? ROOM_ACCESS_CLOSE_CODE : ROOM_BLOCKED_CLOSE_CODE, why);
     const cutOff = setTimeout(() => ws.terminate(), TURNED_AWAY_MS);
     ws.once("close", () => clearTimeout(cutOff));
   };
-  const knowsPassword = (req: IncomingMessage): boolean =>
-    admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"]));
+  /** Why whoever opens this socket may not have it, if anything: no password, or a block on the server or on `room`. */
+  const keptOut = (req: IncomingMessage, room?: string): "password" | RoomBlockScope | null =>
+    blocks.on(clientIp(req), room) ??
+    (admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"])) ? null : "password");
 
   const refuse = (socket: Duplex, status: number): void => {
     const reason = { 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 503: "Service Unavailable" };
@@ -514,7 +560,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     () => wss.clients,
   );
   const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
-  const hostedSockets = new WeakMap<WebSocket, HostedSocket>();
+  const hostedSockets = new WeakMap<WebSocket, { readonly hosted: HostedSocket; readonly room: string | undefined }>();
   let queuedBytes = 0;
 
   /** Hands an upgraded socket to an object: its messages, close and errors reach it in order with everything else. */
@@ -523,15 +569,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     objectName: string,
     ws: WebSocket,
     hosted: HostedSocket,
-    autoPong: boolean,
+    room: string | undefined,
   ): void => {
     alive.set(ws, true);
-    hostedSockets.set(ws, hosted);
+    hostedSockets.set(ws, { hosted, room });
     ws.on("pong", () => alive.set(ws, true));
     ws.on("message", (data, isBinary) => {
       const message = text(data, isBinary);
       // The directory's ping is answered by the runtime on Cloudflare, without waking it; the same here.
-      if (autoPong && message === LIVE_PING) {
+      if (room === undefined && message === LIVE_PING) {
         sendBudget.send(ws, LIVE_PONG);
         return;
       }
@@ -586,7 +632,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     head: Buffer,
     admit: (object: T) => Promise<number | null> | number | null,
     accept: (object: T, hosted: HostedSocket) => Promise<void> | void,
-    autoPong: boolean,
+    /** The room the socket is for; undefined for the Live now list's. */
+    room: string | undefined,
   ): Promise<void> =>
     ns.post(objectName, "upgrade", async (object) => {
       const refused = await admit(object);
@@ -600,14 +647,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         }
         socket.once("close", () => done());
         wss.handleUpgrade(req, socket, head, (ws) => {
-          // The password changed while this socket waited its turn.
-          if (!knowsPassword(req)) {
+          // The password changed, or the address was blocked, while this socket waited its turn.
+          const why = keptOut(req, room);
+          if (why) {
             ws.on("error", () => ws.terminate());
-            turnAway(ws);
+            turnAway(ws, why);
             return done();
           }
           const hosted = hostedOf(ws, clientIp(req));
-          wire(ns, objectName, ws, hosted, autoPong);
+          wire(ns, objectName, ws, hosted, room);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
             (error: unknown) => {
@@ -630,19 +678,19 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       if (origin && !originAllowed(origin, allowedOrigins)) return refuse(socket, 403);
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
 
-      if (!knowsPassword(req)) {
+      const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
+      const why = keptOut(req, join?.[1]);
+      if (why) {
         turnedAway.handleUpgrade(req, socket, head, (ws) => {
           ws.on("error", () => ws.terminate());
-          turnAway(ws);
+          turnAway(ws, why);
         });
         return;
       }
-
-      const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
       if (join) {
         const id = join[1]!;
         // A room nobody created holds no row: refuse it without making an instance for it.
-        if (!ROOM_ID_PATTERN.test(id) || !store.exists("GAME_ROOM", id)) return refuse(socket, 404);
+        if (!roomExists(id)) return refuse(socket, 404);
         if (req.method !== "GET") return refuse(socket, 404);
         await upgradeInto(
           rooms,
@@ -652,7 +700,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
           head,
           (room) => room.admitSocket(),
           (_room, hosted) => rooms.adopt(id, hosted),
-          false,
+          id,
         );
         return;
       }
@@ -667,7 +715,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
           head,
           (dir) => dir.admitSocket(ip),
           (dir, hosted) => dir.acceptSocket(hosted, ip, now()),
-          true,
+          undefined,
         );
         return;
       }
@@ -700,25 +748,69 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   heartbeat.unref();
   const sweep = setInterval(() => {
     for (const ns of namespaces) ns.sweep();
+    blocks.prune(roomExists);
   }, SWEEP_MS);
   sweep.unref();
 
+  /** Cuts off the open sockets `why` now keeps out. What they sent and is still waiting came from someone turned away. */
+  const cutOff = (
+    why: (socket: { readonly address: string; readonly room?: string }) => ReturnType<typeof keptOut>,
+  ) => {
+    for (const ws of wss.clients) {
+      const { hosted, room } = hostedSockets.get(ws) ?? {};
+      const reason = why({ address: hosted?.address ?? "", ...(room === undefined ? {} : { room }) });
+      if (!reason) continue;
+      if (hosted) hosted.cutOff = true;
+      turnAway(ws, reason);
+    }
+  };
+
   const configure: RoomServer["configure"] = (change) => {
     name = nameOf(change.name);
-    if (!access?.change(change.access)) return;
-    for (const ws of wss.clients) {
-      const hosted = hostedSockets.get(ws);
-      // What it sent and is still waiting, or sends while it closes, came from someone without the password.
-      if (hosted) hosted.cutOff = true;
-      turnAway(ws);
-    }
+    if (access?.change(change.access)) cutOff(() => "password");
+  };
+
+  const removePerson: RoomAdmin["removePerson"] = async (id, person, block) => {
+    if (!roomExists(id)) return null;
+    return rooms.run(id, "admin remove", async (room, { sockets }) => {
+      const ip = addressesIn(sockets).get(person);
+      if (block && ip === undefined) return "no-address";
+      const code = (await room.adminView())?.code;
+      const removed = await room.adminRemovePerson(person);
+      if (!removed || !block || ip === undefined) return removed;
+      // A room that closed with them needs nobody kept out of it.
+      if (block.scope === "server" || !removed.closed) {
+        blocks.add({
+          ip,
+          room: block.scope === "server" ? null : { id, ...(code ? { code } : {}) },
+          by: block.by,
+          at: now(),
+          ...(removed.name ? { name: removed.name } : {}),
+        });
+        cutOff((socket) => blocks.on(socket.address, socket.room));
+      }
+      return removed;
+    });
+  };
+  const admin: RoomAdmin = {
+    rooms: adminRooms,
+    chat: async (id) => (roomExists(id) ? rooms.look(id, "admin chat", (room) => room.adminChat()) : null),
+    removeChatLine: async (id, line) =>
+      roomExists(id) ? rooms.run(id, "admin chat", (room) => room.adminRemoveChatLine(line)) : null,
+    removePerson,
+    closeRoom: async (id) => roomExists(id) && rooms.run(id, "admin close", (room) => room.adminClose()),
+    blocks: () => {
+      blocks.prune(roomExists);
+      return blocks.list();
+    },
+    unblock: (id) => blocks.remove(id),
   };
 
   return {
     http,
     env,
     health,
-    adminRooms,
+    admin,
     configure,
     listen: (port, host) =>
       new Promise((resolve, reject) => {

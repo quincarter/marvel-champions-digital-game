@@ -12,6 +12,7 @@ room logic behind them), so the wire protocol is the same and the game can't tel
 | `src/sqlite-store.ts` | One SQLite file for every object's rows and alarms; `SqliteStorage` is the `KeyValueStorage` the room logic runs over.                     |
 | `src/object-host.ts`  | Plays Cloudflare's runtime: one instance per name, one event at a time per instance, alarms as timers, the Hibernation API's socket calls. |
 | `src/server.ts`       | Plays the edge: Node HTTP requests and WebSocket upgrades into what the Worker's handlers expect, plus `GET /health`.                      |
+| `src/blocks.ts`       | The addresses an admin blocked, from the server or from one room, kept in `rooms.sqlite`.                                                  |
 | `src/settings.ts`     | What an owner sets in the panel, kept in the data folder, and what the environment sets over it.                                           |
 | `src/main.ts`         | The command line and container entry, configured by environment variables.                                                                 |
 | `src/admin/`          | The admin port: the panel, users, sign-in, sessions, the log and the rooms list, kept in `admin.sqlite`.                                   |
@@ -74,8 +75,8 @@ it holds the password, that is without `SERVER_PASSWORD`.
 
 Set `ADMIN_PORT` (8788, say) to open a second port for whoever runs the server
 ([#1454](https://github.com/quincarter/marvel-champions-digital-game/issues/1454)), and open it in a browser. The panel
-shows the server's state, its rooms and who is in them, and has the server's settings, in English or Spanish. Closing a
-room or removing someone comes next. The page is [`@mc/room-admin`](../room-admin), baked into the one-file build
+shows the server's state, its rooms, who is in them and their chat, removes and blocks people, takes out chat lines, closes
+rooms, and has the server's settings, in English or Spanish. The page is [`@mc/room-admin`](../room-admin), baked into the one-file build
 (`src/admin/panel.ts`); `src/admin/server.ts` lists the routes it calls.
 
 - The first start makes the user `admin` and prints a random one-time password in the log. Nothing opens until it is
@@ -84,12 +85,16 @@ room or removing someone comes next. The page is [`@mc/room-admin`](../room-admi
   of it is on the settings page afterwards (`GET` and `PATCH /api/settings`). A change works at once
   (`RoomServer.configure`): a new password closes every socket with 4401, and the game asks each player for it.
 - What the environment sets wins and shows as locked. The address is only for the invitation; the server never uses it.
-- Owners can do everything. Moderators see the rooms and who is in them, but not the users, the log or the settings.
+- Owners can do everything. Moderators see the rooms, act in them and block people, but not the users, the log or the settings.
 - `node room-server.mjs reset-admin [user]` (in Docker: `docker compose exec room-server node room-server.mjs
   reset-admin`) gives an owner a new one-time password, with the server running or not. Run it in the folder the server is
   started from, with the same `DATA_DIR`.
 - Passwords are stored as Argon2id hashes and sessions as SHA-256 hashes, in `admin.sqlite` beside `rooms.sqlite`.
-- The rooms list shows names, devices and network addresses, and never chat, decks or hands.
+- The rooms list shows names, devices and network addresses, and never decks or hands. A room's chat is asked for by itself
+  (`GET /api/rooms/<id>/chat`), and the game tells players that it can be read (the `admin-reads-chat` capability).
+- Each action goes to the running room (`RoomServer.admin`) and into the log. A block is by `clientKey`: an IPv4 address
+  or an IPv6 /64. A blocked socket is closed with 4403 and the reason `server` or `room`; a call gets 403
+  `{"reason":"blocked"}`. A room's blocks go when it closes.
 
 Players never need this port. Keep it off the internet: in Docker publish it as `127.0.0.1:8788:8788`, and reach it from
 elsewhere through a VPN, an SSH tunnel or an HTTPS proxy. A proxy has to pass the `Host` header on as the browser sent
