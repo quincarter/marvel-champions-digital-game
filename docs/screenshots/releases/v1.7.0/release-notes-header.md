@@ -10,30 +10,30 @@ You can run your own room server now: a Docker image with a password, an admin p
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.7.0/index.es.html)**
 
-![The numbers: 85 changes, 6 players who asked and 71 hero dossiers on the new docs site](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-01-the-numbers.jpg)
+![The numbers: 85 changes, 6 players who asked and 71 hero dossiers on the new docs site](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-01-the-numbers.jpg)
 
-![Run your own room server: Live now with rooms from both servers, the admin panel's settings, and the invitation the setup writes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-02-run-your-own-room-server.jpg)
+![Run your own room server: Live now with rooms from both servers, the admin panel's settings, and the invitation the setup writes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-02-run-your-own-room-server.jpg)
 
-![Take a campaign online: picking Campaign in a room, and how a table plays one](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-03-take-a-campaign-online.jpg)
+![Take a campaign online: picking Campaign in a room, and how a table plays one](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-03-take-a-campaign-online.jpg)
 
-![Games that outlive their host: the Host this game bar, and the code that moves your seat to another device](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-04-games-that-outlive-their-host.jpg)
+![Games that outlive their host: the Host this game bar, and the code that moves your seat to another device](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-04-games-that-outlive-their-host.jpg)
 
-![The docs site is open: the card search and Spider-Man's dossier](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-05-the-docs-site-is-open.jpg)
+![The docs site is open: the card search and Spider-Man's dossier](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-05-the-docs-site-is-open.jpg)
 
-![Accounts, if you want one: the Account page with Google, Discord and email sign-in](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-06-accounts-if-you-want-one.jpg)
+![Accounts, if you want one: the Account page with Google, Discord and email sign-in](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-06-accounts-if-you-want-one.jpg)
 
-![Boost cards get their moment: Shocker turned over in the middle of the screen, then its number landing on Rhino's ATK](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-07-boost-cards-get-their-moment.jpg)
+![Boost cards get their moment: Shocker turned over in the middle of the screen, then its number landing on Rhino's ATK](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-07-boost-cards-get-their-moment.jpg)
 
-![Know before you swing: the defend prompt's reminders and the Retaliate warning](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-08-know-before-you-swing.jpg)
+![Know before you swing: the defend prompt's reminders and the Retaliate warning](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-08-know-before-you-swing.jpg)
 
-![Study the villain first: every card Rhino brings, and saved modular sets](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-09-study-the-villain-first.jpg)
+![Study the villain first: every card Rhino brings, and saved modular sets](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-09-study-the-villain-first.jpg)
 
-![Bluefire took notes: linked packs in the Mod Store and new stats in dark mode](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-10-bluefire-took-notes.jpg)
+![Bluefire took notes: linked packs in the Mod Store and new stats in dark mode](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-10-bluefire-took-notes.jpg)
 
-![You asked, we fixed: the Briefing's cards are back, and The Red House says THW or ATK](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-11-you-asked-we-fixed.jpg)
+![You asked, we fixed: the Briefing's cards are back, and The Red House says THW or ATK](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-11-you-asked-we-fixed.jpg)
 
-![Also in v1.7.0: removing finished games, a Built random hero, a faster table and more](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-12-also-in-v1-7-0.jpg)
+![Also in v1.7.0: removing finished games, a Built random hero, a faster table and more](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-12-also-in-v1-7-0.jpg)
 
-![Thank you to @bluefireF5ran, @GarethMagi, @VladsEpitaph, @zackburnley, @ZanVanSer and @javgoro](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-13-thank-you.jpg)
+![Thank you to @bluefireF5ran, @GarethMagi, @VladsEpitaph, @zackburnley, @ZanVanSer and @javgoro](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-13-thank-you.jpg)
 
-![Code shipped since v1.6.0: 51 pull requests, 1,685 files, 137,674 lines added and 5,163 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.7.0/v1-7-0-release-14-code-shipped.jpg)
+![Code shipped since v1.6.0: 51 pull requests, 1,685 files, 137,674 lines added and 5,163 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3624a74cf099780cdea3d7a9b11afbd26613e990/docs/screenshots/releases/v1.7.0/v1-7-0-release-14-code-shipped.jpg)
