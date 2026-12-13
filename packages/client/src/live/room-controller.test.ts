@@ -320,6 +320,27 @@ describe("hosting a room", () => {
     expect(socket.sent.at(-1)).toMatchObject({ ch: "game", kind: "end" });
     expect(t.last().role).toBe("none");
   });
+
+  it("keeps a blocked host's room for when they are unblocked", async () => {
+    const store = new MemoryRoomStore();
+    const t = setup({ store });
+    t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+    await flush();
+    const socket = FakeSocket.all[0]!;
+    socket.welcome("host", { commands: 0, ended: false, hasHeader: false });
+    await flush();
+    const kept = [...store.records.values()];
+    expect(kept).toMatchObject([{ roomId: "room00000001", hostToken: "h".repeat(32) }]);
+    socket.closeWith(4403);
+    expect(t.last()).toMatchObject({ connection: "ended", problem: "blocked" });
+    t.controller.onRoomCommand({ kind: "room-leave", keepRoom: true });
+    await flush();
+    expect([...store.records.values()]).toEqual(kept);
+    t.controller.onRoomCommand({ kind: "room-rejoin", code: "ABC234", name: "Hosty" });
+    await flush();
+    FakeSocket.all[1]!.open();
+    expect(FakeSocket.all[1]!.hello).toMatchObject({ token: "h".repeat(32) });
+  });
 });
 
 describe("joining a room", () => {
@@ -1224,6 +1245,29 @@ describe("closing and resuming a lobby room (#901 review)", () => {
       expect(t.salvaged).toEqual([{ header: { h: 1 }, commands: [{ type: "a" }, { type: "b" }, { type: "c" }] }]);
       expect(t.states.length).toBeGreaterThan(before);
       expect(t.last()).toMatchObject({ connection: "ended", problem: "closed-host" });
+    });
+
+    it.each([
+      ["admin", "closed-admin"],
+      ["removed", "removed"],
+    ])("a room closed with %s by the server's admin hands it over too", async (reason, problem) => {
+      const { t, socket } = await guest();
+      socket.receive(game());
+      socket.receive({ v: 1, ch: "room", kind: "closed", reason });
+      expect(t.salvaged).toHaveLength(1);
+      expect(t.last()).toMatchObject({ connection: "ended", problem });
+    });
+
+    it.each([
+      ["server", "blocked"],
+      ["room", "blocked-room"],
+    ])("a player blocked from the %s keeps the game, and is not tried again", async (reason, problem) => {
+      const { t, socket } = await guest();
+      socket.receive(game());
+      socket.onclose?.({ code: 4403, reason });
+      expect(t.salvaged).toHaveLength(1);
+      expect(t.last()).toMatchObject({ connection: "ended", problem });
+      expect(t.timers.filter((timer) => timer.live)).toEqual([]);
     });
 
     it("hands over nothing when the game is over, still arriving, or there was none", async () => {

@@ -41,9 +41,9 @@ class FakeSocket implements WebSocketLike {
   receive(message: unknown): void {
     this.onmessage?.({ data: typeof message === "string" ? message : JSON.stringify(message) });
   }
-  closeWithCode(code: number): void {
+  closeWithCode(code: number, reason?: string): void {
     this.readyState = 3;
-    this.onclose?.({ code });
+    this.onclose?.({ code, reason });
   }
   drop(): void {
     this.readyState = 3;
@@ -387,6 +387,46 @@ describe("host hand-over messages (#884)", () => {
       const message = { v: 1, ch: "room", kind, slot: "t1", gen: 1 };
       expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
     }
+  });
+});
+
+describe("a player the server's admin blocked (#1454)", () => {
+  it.each([
+    ["server", "server"],
+    ["room", "room"],
+    [undefined, "server"],
+  ])("a socket closed with 4403 %s says so once and is not opened again", (reason, scope) => {
+    const heard: string[] = [];
+    const setTimer = vi.fn();
+    const socket = new RoomSocket({
+      baseUrl: "https://mine.example",
+      roomId: "r1",
+      deps: { WebSocket: FakeSocket, setTimer, clearTimer: () => undefined, random: () => 0.5 },
+      onConnection: () => undefined,
+      onMessage: () => undefined,
+      onGone: () => heard.push("gone"),
+      onBlocked: (scope) => heard.push(scope),
+    });
+    FakeSocket.all = [];
+    socket.connect();
+    FakeSocket.all[0]!.open();
+    FakeSocket.all[0]!.closeWithCode(4403, reason);
+    socket.connect();
+    expect(heard).toEqual([scope]);
+    expect(setTimer).not.toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("is named by a create and a code lookup, apart from any other refusal", async () => {
+    const answers = (reason: string) => ({
+      baseUrl: "https://mine.example",
+      access: new FakeRoomAccess(),
+      fetch: async () => Response.json({ reason }, { status: 403 }),
+    });
+    expect(await createRoom(answers("blocked"))).toEqual({ ok: false, failure: "blocked" });
+    expect(await resolveRoomCode(answers("blocked"), "ABC234")).toEqual({ ok: false, failure: "blocked" });
+    expect(await createRoom(answers("origin"))).toEqual({ ok: false, failure: "rejected" });
+    expect(await resolveRoomCode(answers("origin"), "ABC234")).toEqual({ ok: false, failure: "unavailable" });
   });
 });
 

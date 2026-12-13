@@ -41,6 +41,12 @@ describe("getting into a self-hosted room server", () => {
     });
   });
 
+  it("says it when an admin blocked this player", async () => {
+    const answer = (reason: string) => async () => Response.json({ reason }, { status: 403 });
+    expect(await signInToRoomServer(MINE, "x", answer("blocked"))).toEqual({ ok: false, reason: "blocked" });
+    expect(await signInToRoomServer(MINE, "x", answer("origin"))).toEqual({ ok: false, reason: "unreachable" });
+  });
+
   it("no answer at all is unreachable", async () => {
     const fetch = async () => Promise.reject(new TypeError("offline"));
     expect(await signInToRoomServer(MINE, "x", fetch)).toEqual({ ok: false, reason: "unreachable" });

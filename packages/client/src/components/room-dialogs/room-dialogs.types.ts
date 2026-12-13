@@ -45,6 +45,8 @@ export interface RoomGiveModel {
 /** The in-game chat: the newest lines, the compose row and Close. */
 export interface RoomChatDialogModel {
   readonly heading: string;
+  /** Who else can read the chat, on a server whose owner can; null elsewhere. */
+  readonly notice: string | null;
   readonly lines: ChatLinesModel;
   readonly value: string;
   readonly placeholder: string;

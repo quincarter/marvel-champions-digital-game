@@ -15,7 +15,7 @@ import {
   roomDraft,
 } from "../../view/room-table-setup.js";
 import { clampSeatCount, seatSpecsOf } from "../../view/room-table-setup.js";
-import { dropTable, leaveRoom, setEpic } from "../../platform/room.js";
+import { dropTable, leaveEndedRoom, leaveRoom, setEpic } from "../../platform/room.js";
 import { keepClosedRoomGame } from "../../platform/room-continue.js";
 import { startSealing } from "../../view/competitive-seal.js";
 import { openBuilderOn } from "../../view/civil-war-builder-model.js";
@@ -76,7 +76,7 @@ export class LobbyNav implements LobbyOps {
     this.#d.die();
     // A seated guest whose game was running keeps it (the log is taken before the room is left): the notice offers it.
     const kept = keepClosedRoomGame(st.room, problem);
-    leaveRoom();
+    leaveEndedRoom(problem);
     clearRoomTable();
     void kept.then((continueGameId) =>
       host.leave(SCENES.online, {

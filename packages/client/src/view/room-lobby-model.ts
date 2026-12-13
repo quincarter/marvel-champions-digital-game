@@ -52,6 +52,10 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   "closed-idle": "room.problem.closedIdle",
   "closed-disabled": "room.problem.closedDisabled",
   "closed-host": "room.problem.closedHost",
+  "closed-admin": "room.problem.closedAdmin",
+  removed: "room.problem.removed",
+  blocked: "room.problem.blocked",
+  "blocked-room": "room.problem.blockedRoom",
 };
 
 /**
@@ -80,13 +84,25 @@ export function connectionWords(state: RoomState): Words | null {
   return null;
 }
 
+/** Ends that take a player out of a room they were in, none of which they chose. */
+const CLOSED_UNDER_PLAYER: ReadonlySet<RoomProblem> = new Set([
+  "closed-host",
+  "closed-admin",
+  "closed-idle",
+  "closed-disabled",
+  "removed",
+  "blocked",
+  "blocked-room",
+]);
+
 /**
- * The room was closed under the player (the host closed it, it sat idle, or rooms were switched off): the lobby sends
+ * The room was closed under the player (the host or the server's admin closed it, it sat idle, or rooms were switched
+ * off), or the admin took them out of it or blocked them: the lobby sends
  * them back to Play online with a notice saying so. A finished game ("closed-ended") is not one of these: its room
  * closing is the normal end, and the lobby keeps its own "game is over" line and Back to the title button.
  */
 export const closedUnderPlayer = (problem: RoomProblem | null): boolean =>
-  problem === "closed-host" || problem === "closed-idle" || problem === "closed-disabled";
+  problem !== null && CLOSED_UNDER_PLAYER.has(problem);
 
 /** Words for a problem that kept a room from opening (the Play online screen's own line). */
 export const problemWords = (problem: RoomProblem): Words => ({ key: problemKey(problem) });

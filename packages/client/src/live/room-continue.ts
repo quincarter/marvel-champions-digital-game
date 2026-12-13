@@ -21,8 +21,19 @@ import type { RoomGameSalvage } from "./room-game-mirror.js";
 import type { RoomProblem } from "./room-state.js";
 import { parseLiveHeader } from "./watch-header.js";
 
-/** The room ends that leave a game worth carrying on: the host closed it, it sat idle, or the service switched rooms off. */
-const CLOSES_UNDER_A_GAME: ReadonlySet<RoomProblem> = new Set(["closed-host", "closed-idle", "closed-disabled"]);
+/**
+ * The room ends that leave a game worth carrying on: the host or the server's admin closed it, it sat idle, the service
+ * switched rooms off, or the admin took this player out of it.
+ */
+const CLOSES_UNDER_A_GAME: ReadonlySet<RoomProblem> = new Set([
+  "closed-host",
+  "closed-admin",
+  "closed-idle",
+  "closed-disabled",
+  "removed",
+  "blocked",
+  "blocked-room",
+]);
 
 /** The most commands a saved game may hold (a replay's own cap, `MAX_REPLAY_COMMANDS`). */
 const MAX_COMMANDS = 20_000;

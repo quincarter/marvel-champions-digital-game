@@ -120,13 +120,16 @@ export const IN_GAME_SCENES: ReadonlySet<string> = new Set([
  * The room just closed under a player who is in a game (the host closed it, it sat idle, or rooms were switched off):
  * the problem to show on Play online, else null. The lobby, Play online and the deck picker deal with their own
  * endings, and a game that is over (Game Over up) keeps its own end-of-game screen, so this fires only while a game
- * scene is up and no Game Over is. Only the moment of ending counts (not each later state of an ended room).
+ * scene is up and no Game Over is. Only the moment of ending counts: not each later state of an ended room, nor one the
+ * room's worker had already sent when this device left (it arrives with no room before it). A second answer would find
+ * the game already taken, and Play online would no longer offer to continue it.
  */
 export function roomClosedInGame(
-  before: Pick<RoomState, "connection">,
+  before: Pick<RoomState, "role" | "connection">,
   next: Pick<RoomState, "connection"> & { readonly problem?: RoomState["problem"] },
   activeScenes: readonly string[],
 ): RoomProblem | null {
+  if (before.role === "none") return null;
   if (before.connection === "ended" || next.connection !== "ended" || !closedUnderPlayer(next.problem ?? null))
     return null;
   if (activeScenes.includes("GameOver")) return null;

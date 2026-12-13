@@ -49,7 +49,8 @@ export type ReplayOpenErrorCode =
   | "setup"
   | "missingPacks"
   | "full"
-  | "password";
+  | "password"
+  | "blocked";
 
 export class ReplayOpenError extends Error {
   readonly code: ReplayOpenErrorCode;

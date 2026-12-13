@@ -499,6 +499,8 @@ export interface LobbyChatModel {
   readonly poppedText: string;
   readonly bringBack: LobbyButtonModel;
   readonly popBlocked: string | null;
+  /** Who else can read the chat, on a server whose owner can; null elsewhere. */
+  readonly notice: string | null;
   readonly popout: LobbyButtonModel | null;
   readonly close: LobbyButtonModel | null;
   readonly lines: ChatLinesModel;

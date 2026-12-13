@@ -39,12 +39,14 @@ function room(overrides: Partial<RoomState> = {}): RoomState {
 }
 
 describe("roomClosedInGame", () => {
-  const connected = { connection: "connected" } as const;
-  const closed = { connection: "ended", problem: "closed-host" } as const;
+  const connected = { role: "guest", connection: "connected" } as const;
+  const closed = { role: "guest", connection: "ended", problem: "closed-host" } as const;
   it("sends a player in a game scene to Play online when the host closed the room", () => {
     expect(roomClosedInGame(connected, closed, ["Board", "ChoiceOverlay"])).toBe("closed-host");
     expect(roomClosedInGame(connected, closed, ["SetupDeal"])).toBe("closed-host");
     expect(roomClosedInGame(connected, { connection: "ended", problem: "closed-idle" }, ["Board"])).toBe("closed-idle");
+    for (const problem of ["closed-admin", "removed", "blocked", "blocked-room"] as const)
+      expect(roomClosedInGame(connected, { connection: "ended", problem }, ["Board"])).toBe(problem);
   });
   it("leaves the lobby, a finished game and other endings to their own screens", () => {
     expect(roomClosedInGame(connected, closed, ["RoomLobby"])).toBeNull();
@@ -56,6 +58,8 @@ describe("roomClosedInGame", () => {
   it("fires once, at the moment the room ends", () => {
     expect(roomClosedInGame(closed, closed, ["Board"])).toBeNull();
     expect(roomClosedInGame(connected, connected, ["Board"])).toBeNull();
+    // The worker's second "closed", on its way while the first one was answered by leaving the room.
+    expect(roomClosedInGame(NO_ROOM, closed, ["Board"])).toBeNull();
   });
 });
 

@@ -45,6 +45,12 @@ export const McLobbyChatStyles = css`
     font-size: 12px;
     font-weight: 800;
   }
+  .notice {
+    flex: none;
+    margin: 0 2px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
   .words {
     margin: 4px 2px;
     font-size: 14px;

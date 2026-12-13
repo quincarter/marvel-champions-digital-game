@@ -53,6 +53,7 @@ export class McRoomChatDialog extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<mc-dialog .heading=${m.heading} .width=${520} tall @mc-activate=${this.#press}>
+      ${m.notice ? html`<p slot="intro" class="notice">${m.notice}</p>` : nothing}
       <mc-chat-lines class="lines" .model=${m.lines} list-key="chat-list"></mc-chat-lines>
       <mc-chat-compose
         slot="footer"

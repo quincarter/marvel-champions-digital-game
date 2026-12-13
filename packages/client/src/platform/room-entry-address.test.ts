@@ -81,4 +81,15 @@ describe("?room= follows every way into a room", () => {
     leaveRoom({ closeRoom: true });
     expect(page.url()).toBe("/");
   });
+
+  it("a room that ended is left for good, but a blocked host keeps theirs", async () => {
+    const { leaveEndedRoom } = await import("./room.js");
+    toRoom(room({ role: "host", connection: "ended", problem: "closed-admin" }));
+    leaveEndedRoom("closed-admin");
+    expect(posted.at(-1)).toEqual({ kind: "room-leave" });
+    toRoom(room({ role: "host" }));
+    toRoom(room({ role: "host", connection: "ended", problem: "blocked" }));
+    leaveEndedRoom("blocked");
+    expect(posted.at(-1)).toEqual({ kind: "room-leave", keepRoom: true });
+  });
 });

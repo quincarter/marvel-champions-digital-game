@@ -11,6 +11,8 @@
  *
  * A server that wants its password (closing the socket with 4401, or answering the poll 401) is not asked again until
  * the player has given it: the list is empty meanwhile and `onLocked` says why, as for a room (`live/room-socket.ts`).
+ * One that has blocked this player (4403) is left alone too, with an empty list, until they come back to the page: hosting
+ * or joining says why.
  *
  * Ping (#1419): the keepalive also times its pong, and `onPing` gets the round trip to the service in milliseconds (one
  * ping goes out as the socket opens, so the list shows one at once), or null when the socket is down and the poll runs.
@@ -22,7 +24,7 @@ import {
   parseLiveRoomsMessage,
 } from "@mc/sync-worker/room-directory-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
-import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { ROOM_ACCESS_CLOSE_CODE, ROOM_BLOCKED_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
 import { cutOffFrom } from "../live/own-network.js";
 import { accessArgs, deviceRoomAccess, noRoomAccess, onceEntered, type RoomAccess } from "../live/room-access.js";
 import { roomServiceUrl } from "./room-server.js";
@@ -278,7 +280,10 @@ export function watchLiveRooms(
     next.onclose = (event) => {
       if (socket !== next) return;
       if (event?.code === ROOM_ACCESS_CLOSE_CODE) awaitPassword(base, token);
-      else failed(opened);
+      else if (event?.code === ROOM_BLOCKED_CLOSE_CODE) {
+        pause();
+        onRooms([]);
+      } else failed(opened);
     };
   };
   const pause = (): void => {

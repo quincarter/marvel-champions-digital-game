@@ -46,6 +46,7 @@ export function chatModel(ctx: ModelCtx, mode: LobbyLayoutMode, titled: boolean)
       what: "bring-back",
     }),
     popBlocked: st.popBlocked && titled && !popped ? t("room.chat.popoutBlocked") : null,
+    notice: room.adminReadsChat ? t("room.chat.adminReads") : null,
     // Only the floating panel and the ultrawide column pop out; the tablet-landscape and stacked layouts do not.
     popout:
       canPopOut && enabled && (floating || mode === "triple")

@@ -93,6 +93,7 @@ export class McLobbyChat extends LitElement {
           </header>`
         : nothing
     }
-    ${m.enabled && !m.popped && m.popBlocked ? html`<p class="blocked">${m.popBlocked}</p>` : nothing} ${this.#body(m)}`;
+    ${m.enabled && !m.popped && m.popBlocked ? html`<p class="blocked">${m.popBlocked}</p>` : nothing}
+    ${m.enabled && !m.popped && m.notice ? html`<p class="notice">${m.notice}</p>` : nothing} ${this.#body(m)}`;
   }
 }

@@ -6,7 +6,7 @@
  * Every call is fire-and-forget: its effect arrives as a new `RoomState` through `onRoomState`. A refusal by the room
  * (seat taken, build mismatch, ...) shows as `state.refusal`.
  */
-import { forgetRoom, roomIsOver } from "./recent-rooms.js";
+import { forgetRoom, keepHostedRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
 import { syncRoomAddress } from "./room-address.js";
 import { syncGameAddress } from "./game-address.js";
@@ -37,6 +37,8 @@ import {
   type LobbySettingsPatch,
   type LobbyTableSpec,
   type RemoteTarget,
+  isShutOut,
+  type RoomProblem,
   type RoomState,
   type SeatDeckEntry,
   type SeatOfPlayer,
@@ -993,6 +995,16 @@ export function leaveRoom(options: { readonly closeRoom?: boolean; readonly keep
   persistedPlay.clear();
   deckWorker.destroy();
   publish(NO_ROOM);
+}
+
+/**
+ * Leaves a room that ended under this player. A host the server's admin blocked is still the host: the room stands, so
+ * this device keeps what lets it back in once it is unblocked, with a row in the recent rooms to come back by.
+ */
+export function leaveEndedRoom(problem: RoomProblem): void {
+  const keepRoom = isShutOut(problem);
+  if (keepRoom && state.role === "host" && state.code) keepHostedRoom(state.code, Date.now(), state.server);
+  leaveRoom({ keepRoom });
 }
 
 /** Host only: changes the room's settings and/or replaces the seat list (a kept seat id keeps its holder). */

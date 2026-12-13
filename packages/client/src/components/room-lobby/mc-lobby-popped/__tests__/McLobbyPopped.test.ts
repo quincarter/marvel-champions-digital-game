@@ -26,6 +26,7 @@ const chat = (over: Partial<LobbyChatModel> = {}): LobbyChatModel => ({
   poppedText: "Chat is in its own window.",
   bringBack,
   popBlocked: null,
+  notice: null,
   popout: { stop: "chat-popout", label: "Pop out", kind: "secondary", command: { type: "chat", what: "popout" } },
   close: null,
   lines: { lines: [], empty: "Nobody yet", toEnd: 0 },

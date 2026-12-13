@@ -1205,6 +1205,7 @@ export const en = {
   "online.roomServerEntry.wrong": "That is not the password. Ask whoever runs the server.",
   "online.roomServerEntry.rate-limited":
     "Too many wrong passwords from this connection. Wait 15 minutes and try again.",
+  "online.roomServerEntry.blocked": "Whoever runs the server has blocked you from it.",
   "online.roomServerEntry.unreachable": "The server didn't answer. Check your connection and try again.",
   "online.roomServerEntry.storage": "This browser won't keep the password. Turn off private browsing and try again.",
   "online.roomServerLeaveFirst": "Leave the room first, then change the server.",
@@ -1333,6 +1334,7 @@ export const en = {
   "room.problem.closedEnded": "The game is over and the room has closed.",
   "room.problem.closedIdle": "The room closed after being idle for a long time.",
   "room.closedNotice.title": "Room closed",
+  "room.closedNotice.outTitle": "You're out of the room",
   "room.closedNotice.ok": "OK",
   "room.closedNotice.continue": "Continue in single player",
   "room.closedNotice.continueLead":
@@ -1340,6 +1342,10 @@ export const en = {
   "room.closedNotice.continueFailed": "The saved game could not be opened.",
   "room.problem.closedHost": "The host closed the room.",
   "room.problem.closedDisabled": "The room was closed because rooms were switched off.",
+  "room.problem.closedAdmin": "Whoever runs the server closed the room.",
+  "room.problem.removed": "Whoever runs the server removed you from the room.",
+  "room.problem.blocked": "Whoever runs the server has blocked you from it.",
+  "room.problem.blockedRoom": "Whoever runs the server has blocked you from this room.",
   "room.refusal.buildMismatch":
     "You and the host are on different versions of the game. Use the same version to take a seat.",
   "room.refusal.buildMismatchHost":
@@ -1416,6 +1422,7 @@ export const en = {
   "popout.closeWindow": "Close window",
   "room.chat.empty": "No messages yet.",
   "room.chat.off": "Chat is off in this room.",
+  "room.chat.adminReads": "Whoever runs this server can read this chat.",
   "room.activity.scenario": "The host is picking a scenario",
   "room.activity.table": "The host is setting up the table",
   "room.activity.tableScenario": "{scenario} chosen. The host is setting up the table",

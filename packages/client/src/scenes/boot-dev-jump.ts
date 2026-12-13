@@ -517,7 +517,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
           }
         : lobby;
     // `&lan=1`: a LAN room (#956): its server is on the own network, so the header has the QR code button and no Live now.
-    const preview = params.get("lan") === "1" ? { ...shown, server: "http://192.168.1.20:8787" } : shown;
+    // `&admin=1`: a self-hosted server whose admins can read the chat, which the chat says.
+    const preview =
+      params.get("lan") === "1"
+        ? { ...shown, server: "http://192.168.1.20:8787" }
+        : params.get("admin") === "1"
+          ? { ...shown, server: "https://rooms.example.com", adminReadsChat: true }
+          : shown;
     if (params.get("lan") === "1") (await import("../platform/room.js")).previewRoomState(preview);
     return {
       key: SCENES.roomLobby,
@@ -869,7 +875,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
   // `?screen=online`: Play online.
-  // `&closed=host`: with the "room closed" notice over it (the guest of a room the host closed lands here).
+  // `&closed=host`: with the "room closed" notice over it (the guest of a room the host closed lands here); `admin`,
+  // `removed`, `blocked` or `blocked-room`: what the admin of a self-hosted server did instead.
   // `&continue=1`: the notice also offers "Continue in single player" (for a made-up saved game id; pressing it fails).
   // `&seat=ABC234`: the "You have a seat in room ABC234 / Continue here" card (#886): a made-up sync link and seat beacon.
   if (screen === "online") {
@@ -878,10 +885,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       localStorage.setItem("mcsync.code", "dev-seat-preview");
       localStorage.setItem("mc-online-seat", JSON.stringify({ code: seat.toUpperCase(), at: Date.now() }));
     }
-    const closed = params.get("closed") === "host";
+    const why = params.get("closed");
+    const closed = (
+      {
+        host: "closed-host",
+        admin: "closed-admin",
+        removed: "removed",
+        blocked: "blocked",
+        "blocked-room": "blocked-room",
+      } as const
+    )[why ?? ""];
     const data: OnlineData = closed
       ? {
-          closedNotice: "closed-host",
+          closedNotice: closed,
           ...(params.get("continue") === "1" ? { continueGameId: "dev-closed-room-game" } : {}),
         }
       : {};

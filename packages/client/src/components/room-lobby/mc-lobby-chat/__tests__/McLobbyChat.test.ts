@@ -24,6 +24,7 @@ const model = (over: Partial<LobbyChatModel> = {}): LobbyChatModel => ({
   poppedText: "Chat is in its own window.",
   bringBack: button("chat-bring-back", "bring-back"),
   popBlocked: null,
+  notice: null,
   popout: null,
   close: null,
   lines: { lines: [{ id: "0", who: "Ava", text: "hi", mine: false }], empty: "Nobody yet", toEnd: 1 },
@@ -89,6 +90,14 @@ describe("mc-lobby-chat", () => {
       new CustomEvent("mc-room-chat", { detail: { type: "send", via: "enter" }, bubbles: true, composed: true }),
     );
     expect(seen).toEqual([{ type: "send", via: "enter" }]);
+  });
+
+  it("says who else can read it above the lines, and nothing while there is no chat to read", async () => {
+    const notice = "The owner can read this.";
+    const text = (el: McLobbyChat) => el.shadowRoot!.querySelector(".notice")?.textContent ?? null;
+    expect(text(await mount(model({ notice })))).toBe(notice);
+    expect(text(await mount(model()))).toBeNull();
+    expect(text(await mount(model({ notice, enabled: false })))).toBeNull();
   });
 
   it("shows only the off words when chat is off", async () => {

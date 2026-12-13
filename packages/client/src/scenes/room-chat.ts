@@ -103,6 +103,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     const close = glyphs.glyph("close", ["cancel"], "paper", 44);
     const model: RoomChatDialogModel = {
       heading: t("chat.title"),
+      notice: this.#state.adminReadsChat ? t("room.chat.adminReads") : null,
       lines: {
         lines: chatLineModels(lastChatLines(this.#state.chat, CHAT_LINES_SHOWN)),
         empty: t("chat.empty"),

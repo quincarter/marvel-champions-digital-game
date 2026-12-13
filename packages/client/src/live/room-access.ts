@@ -4,7 +4,12 @@
  * page and its workers each read it when they call or connect. A token is sent only to the server that gave it. The
  * official server has no password: for it nothing is looked up and nothing waits.
  */
-import { accessSubprotocols, isRoomAccessToken, ROOM_ACCESS_PATH } from "@mc/sync-worker/room-access-protocol";
+import {
+  accessSubprotocols,
+  isRoomAccessToken,
+  ROOM_ACCESS_PATH,
+  ROOM_BLOCKED_REASON,
+} from "@mc/sync-worker/room-access-protocol";
 import { DEV_SYNC_URL, syncServiceUrl } from "../save-data/transfer-config.js";
 
 /** What this device may enter: the tokens self-hosted servers gave it. */
@@ -148,8 +153,8 @@ const accessHeaders = (token: string | null): Record<string, string> =>
 export const accessArgs = (token: string | null): [] | [string[]] =>
   token === null ? [] : [accessSubprotocols(token)];
 
-/** `wrong`: not the password. `rate-limited`: too many tries from this network. `unreachable`: no answer, or no sense in it. */
-export type RoomSignInFailure = "wrong" | "rate-limited" | "unreachable";
+/** `wrong`: not the password. `rate-limited`: too many tries from this network. `blocked`: by an admin. `unreachable`: no answer, or no sense in it. */
+export type RoomSignInFailure = "wrong" | "rate-limited" | "blocked" | "unreachable";
 export type RoomSignIn =
   | { readonly ok: true; readonly token: string }
   | { readonly ok: false; readonly reason: RoomSignInFailure };
@@ -167,6 +172,10 @@ export async function signInToRoomServer(server: string, password: string, fetch
     });
     if (response.status === 429) return { ok: false, reason: "rate-limited" };
     if (response.status === 400 || response.status === 401) return { ok: false, reason: "wrong" };
+    if (response.status === 403) {
+      const reason = ((await response.json()) as { reason?: unknown } | null)?.reason;
+      return { ok: false, reason: reason === ROOM_BLOCKED_REASON ? "blocked" : "unreachable" };
+    }
     const token = response.ok ? ((await response.json()) as { token?: unknown } | null)?.token : null;
     return isRoomAccessToken(token) ? { ok: true, token } : { ok: false, reason: "unreachable" };
   } catch {

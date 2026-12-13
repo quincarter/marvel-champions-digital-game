@@ -256,8 +256,15 @@ describe("when the notice offers Continue in single player", () => {
 
   test("a seated guest whose room was closed under a running game, with the whole log held", () => {
     expect(offersContinue(base)).toBe(true);
-    expect(offersContinue({ ...base, problem: "closed-idle" })).toBe(true);
-    expect(offersContinue({ ...base, problem: "closed-disabled" })).toBe(true);
+    for (const problem of [
+      "closed-idle",
+      "closed-disabled",
+      "closed-admin",
+      "removed",
+      "blocked",
+      "blocked-room",
+    ] as const)
+      expect(offersContinue({ ...base, problem }), problem).toBe(true);
   });
 
   test("not for a finished game, a room that was never closed, an unseated watcher, a host or a game never started", () => {

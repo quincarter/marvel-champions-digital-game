@@ -48,7 +48,7 @@ import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } 
 import { seatKeyFor } from "./seat-key.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
-import { NO_ROOM, type RoomState, type SeatDeckEntry } from "./room-state.js";
+import { NO_ROOM, type RoomProblem, type RoomState, type SeatDeckEntry } from "./room-state.js";
 
 type GameMessage = Extract<LiveGameMessage, { kind: "game" }>;
 
@@ -142,7 +142,11 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
   "closed-idle",
   "closed-disabled",
   "closed-host",
+  "closed-admin",
 ]);
+
+/** Problems of this device with a room that goes on without it, so what it saved of the room stays. */
+const KEEPS_RECORDS: ReadonlySet<RoomProblem> = new Set(["replaced", "unavailable", "blocked", "blocked-room"]);
 
 /** Refusals of a host claim that a later try can beat: the room could not save, or its lobby moved first. */
 /** The claim of the organizer's slot names no game, so its stamp is a placeholder the room does not judge. */
@@ -1913,8 +1917,8 @@ export class LiveRoomController {
         live.pod?.onMessage(message);
       },
       // Another tab took the host socket (`replaced`): that tab still depends on the saved records, so they stay. So they do
-      // when the server never answered (`unavailable`): the room is gone back to once it does.
-      onEnded: (problem) => this.#end(live, problem === "replaced" || problem === "unavailable"),
+      // when the server never answered (`unavailable`) or keeps this player out for now: the room is gone back to once it does.
+      onEnded: (problem) => this.#end(live, KEEPS_RECORDS.has(problem)),
       onProposal: (proposal) => this.#deps.onProposal?.({ kind: "proposal", gameKey: live.gameKey, ...proposal }),
     };
     room.attachGame(hooks);
@@ -2059,6 +2063,7 @@ export class LiveRoomController {
         this.#end(live);
       },
       onGone: () => this.#replaceRoom(live),
+      onBlocked: () => this.#end(live, true),
       onLocked: (locked) => this.#lock(live, locked),
     });
     live.socket = socket;
