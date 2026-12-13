@@ -2,9 +2,9 @@ import type { McStampTone } from "../layout/mc-stamp/mc-stamp.types.js";
 
 /**
  * Where a column goes once the table is too narrow for columns: the row's `title`, on the `line` under it, at the row's
- * `end`, or nowhere (`hide`).
+ * `end`, under everything (`foot`, for buttons), or nowhere (`hide`).
  */
-export type DataColumnNarrow = "title" | "line" | "end" | "hide";
+export type DataColumnNarrow = "title" | "line" | "end" | "foot" | "hide";
 
 export interface DataColumn {
   readonly key: string;
@@ -13,9 +13,25 @@ export interface DataColumn {
   readonly narrow: DataColumnNarrow;
 }
 
+/** A button in a cell. */
+export interface DataAction {
+  readonly key: string;
+  readonly label: string;
+  /** What a screen reader says: the label and what it is done to. */
+  readonly name: string;
+}
+
+/** What `mc-row-action` carries: the row's key and the button's. */
+export interface DataActionDetail {
+  readonly row: string;
+  readonly action: string;
+}
+
 /** One cell, every word already translated. */
 export interface DataCell {
   readonly text: string;
+  /** Buttons, in place of the text. */
+  readonly actions?: readonly DataAction[];
   /** A quieter second line. */
   readonly detail?: string;
   /** Makes the text a link; on the title cell of a narrow table the whole row is its target. */
@@ -33,4 +49,10 @@ export interface DataRow {
   readonly key: string;
   /** One cell per column, in the columns' order. */
   readonly cells: readonly DataCell[];
+}
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-row-action": CustomEvent<DataActionDetail>;
+  }
 }

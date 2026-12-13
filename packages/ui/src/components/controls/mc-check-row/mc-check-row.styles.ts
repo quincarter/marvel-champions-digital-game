@@ -48,6 +48,15 @@ export const McCheckRowStyles = [
     .name {
       --name-size: 13px;
     }
+    :host([wrap]) .text {
+      padding: 8px 0;
+    }
+    :host([wrap]) .name {
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
+      line-height: 1.25;
+    }
     .text .label {
       margin-top: 4px;
       white-space: nowrap;

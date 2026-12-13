@@ -38,6 +38,23 @@ export const McDataTableStyles = css`
   a {
     color: inherit;
   }
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+  .actions {
+    --mc-button-size: 11px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .actions mc-button {
+    height: 36px;
+  }
+  @media (pointer: coarse) {
+    .actions mc-button {
+      height: 44px;
+    }
+  }
   a:focus-visible {
     outline: 3px solid var(--mc-line-cost);
     outline-offset: 2px;
@@ -116,6 +133,11 @@ export const McDataTableStyles = css`
       top: 12px;
       right: 0;
       display: block;
+    }
+    td.foot {
+      position: relative;
+      display: block;
+      padding-top: 10px;
     }
     /* The whole card is the title's link. */
     tbody th a::after {

@@ -15,6 +15,7 @@ import { McCheckRowStyles } from "./mc-check-row.styles.js";
  * @attr checked - Ticked.
  * @attr locked - Required: ink fill, never pressable.
  * @attr onink - On an ink ground: no card, paper words and box (a watch toggle in a sidebar).
+ * @attr wrap - A long name goes on over more lines instead of being cut.
  * @prop action - What a tap raises.
  * @prop holdAction - What a hold raises.
  * @slot end - A picture at the row's end.
@@ -30,6 +31,7 @@ export class McCheckRow extends McPress {
     checked: { type: Boolean, reflect: true },
     locked: { type: Boolean, reflect: true },
     onink: { type: Boolean, reflect: true },
+    wrap: { type: Boolean, reflect: true },
   };
 
   declare name: string;
@@ -37,6 +39,7 @@ export class McCheckRow extends McPress {
   declare checked: boolean;
   declare locked: boolean;
   declare onink: boolean;
+  declare wrap: boolean;
 
   constructor() {
     super();
@@ -45,6 +48,7 @@ export class McCheckRow extends McPress {
     this.checked = false;
     this.locked = false;
     this.onink = false;
+    this.wrap = false;
   }
 
   protected override tapAction(): unknown {
