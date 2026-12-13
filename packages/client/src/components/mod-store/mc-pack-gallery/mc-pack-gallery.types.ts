@@ -11,7 +11,6 @@ export interface McPackGalleryProps {
   size: ModStoreSize;
   /** The count line: "CARDS  ·  9 cards" (or "...PREVIEW, NOT INSTALLED"). */
   heading: string;
-  /** What the list shows (`gallery:<pack id>`): its scroll place is kept under this id. */
-  listId: string;
+
   sections: readonly GallerySectionModel[];
 }

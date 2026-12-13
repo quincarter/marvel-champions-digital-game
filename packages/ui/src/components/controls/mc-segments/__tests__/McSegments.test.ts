@@ -21,6 +21,39 @@ describe("mc-segments", () => {
     expect(cells.map((c) => c.hasAttribute("selected"))).toEqual([false, true]);
   });
 
+  it("gives a strip of many cells its own line and a folding grid (the volume steps), and a short strip neither", async () => {
+    const many = document.createElement("mc-segments");
+    many.heading = "Volume";
+    many.options = Array.from({ length: 9 }, (_, i) => ({
+      stop: `s${i}`,
+      label: `${i}%`,
+      selected: i === 2,
+      action: i,
+    }));
+    const few = document.createElement("mc-segments");
+    few.heading = "Size";
+    few.options = options;
+    document.body.append(many, few);
+    await many.updateComplete;
+    await few.updateComplete;
+    expect(many.shadowRoot!.querySelector(".strip")!.classList.contains("many")).toBe(true);
+    expect(few.shadowRoot!.querySelector(".strip")!.classList.contains("many")).toBe(false);
+  });
+
+  it("keeps short labels on one line, and lets a strip of long labels fold in twos and wrap", async () => {
+    const strip = async (labels: string[]) => {
+      const el = document.createElement("mc-segments");
+      el.options = labels.map((label, i) => ({ stop: `s${i}`, label, selected: false, action: i }));
+      document.body.append(el);
+      await el.updateComplete;
+      return el.shadowRoot!.querySelector(".strip")!.classList;
+    };
+    const short = await strip(["Off", "5%", "10%", "20%", "30%", "40%", "100%"]);
+    expect([short.contains("short"), short.contains("long")]).toEqual([true, false]);
+    const long = await strip(["Standard", "Expert", "Heroic one", "Villain", "Nemesis", "Modular", "Campaign"]);
+    expect([long.contains("short"), long.contains("long")]).toEqual([false, true]);
+  });
+
   it("lets a cell's press bubble out with that cell's action", async () => {
     const el = document.createElement("mc-segments");
     el.options = options;

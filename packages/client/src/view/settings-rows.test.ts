@@ -645,16 +645,44 @@ describe("Window mode and Resolution (desktop app)", () => {
 });
 
 describe("the volume rows (#243)", () => {
-  test("offers Off to 100% in quarters, selecting the step nearest the volume", () => {
+  test("offers Off to 100% in finer steps below 50%, selecting the volume set", () => {
     const row = (musicVolume: number) => musicVolumeRowInfoOf({ ...defaultSettings(), musicVolume }, false);
-    expect(row(100).options.map((o) => o.label)).toEqual(["Off", "25%", "50%", "75%", "100%"]);
+    expect(row(100).options.map((o) => o.label)).toEqual([
+      "Off",
+      "5%",
+      "10%",
+      "20%",
+      "30%",
+      "40%",
+      "50%",
+      "75%",
+      "100%",
+    ]);
     expect(row(100).selected).toBe("100");
-    expect(row(43).selected).toBe("50");
+    expect(row(40).selected).toBe("40");
     expect(row(0).selected).toBe("0");
   });
 
+  test("a volume between steps is shown as itself, in its place, and no step is selected", () => {
+    const row = musicVolumeRowInfoOf({ ...defaultSettings(), musicVolume: 35 }, false);
+    expect(row.selected).toBe("35");
+    expect(row.options.map((o) => o.label)).toEqual([
+      "Off",
+      "5%",
+      "10%",
+      "20%",
+      "30%",
+      "35%",
+      "40%",
+      "50%",
+      "75%",
+      "100%",
+    ]);
+    expect(row.options.filter((o) => o.value === row.selected)).toHaveLength(1);
+  });
+
   test("a step sets the volume; anything else changes nothing", () => {
-    expect(nextSettingsAfterMusicVolume(defaultSettings(), "25").musicVolume).toBe(25);
+    expect(nextSettingsAfterMusicVolume(defaultSettings(), "20").musicVolume).toBe(20);
     const settings = defaultSettings();
     expect(nextSettingsAfterMusicVolume(settings, "33" as never)).toBe(settings);
     expect(nextSettingsAfterEffectsVolume(defaultSettings(), "75").effectsVolume).toBe(75);
@@ -662,8 +690,8 @@ describe("the volume rows (#243)", () => {
   });
 
   test("effects and the game's mixer volume read their own values", () => {
-    expect(effectsVolumeRowInfoOf({ ...defaultSettings(), effectsVolume: 30 }).selected).toBe("25");
-    expect(gameVolumeRowInfoOf(64).selected).toBe("75");
+    expect(effectsVolumeRowInfoOf({ ...defaultSettings(), effectsVolume: 36 }).selected).toBe("36");
+    expect(gameVolumeRowInfoOf(64).selected).toBe("64");
     expect(gameVolumeRowInfoOf(64).title).toBe("Game volume");
   });
 });

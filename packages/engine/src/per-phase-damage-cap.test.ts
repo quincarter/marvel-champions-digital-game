@@ -156,6 +156,8 @@ describe("§3.4 a per-phase cap: 'Nimrod cannot take more than 3 damage each pha
         amount: 1,
         sourceInstanceId: expect.anything(),
         frameId: expect.anything(),
+        // The "(attack)" event card, named for stats; the source is the attacking identity.
+        viaInstanceId: expect.anything(),
       },
     ]);
     expect(capped(struck.events)).toEqual([{ type: "damageCapped", targetInstanceId: minionId, amount: 1 }]);
@@ -267,6 +269,8 @@ describe("§3.4 a per-phase cap: 'Nimrod cannot take more than 3 damage each pha
         amount: 2,
         sourceInstanceId: expect.anything(),
         frameId: expect.anything(),
+        // The "(attack)" event card, named for stats; the source is the attacking identity.
+        viaInstanceId: expect.anything(),
       },
     ]);
     expect(capped(result.events)).toEqual([{ type: "damageCapped", targetInstanceId: minionId, amount: 3 }]);

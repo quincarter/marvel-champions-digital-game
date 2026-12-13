@@ -103,6 +103,43 @@ describe("summary", () => {
     expect(describeSaveFileSummary({ ...summary, exportedAt: 0, games: 0, decks: 0 })).toBe("settings");
   });
 
+  test("reads the platform and the mod list, and a file without them still parses (issue #1424)", () => {
+    const old = parse(fileWith());
+    if (!old.ok) throw new Error(old.error);
+    expect(old.file.platform).toBeUndefined();
+    expect(old.file.packs).toBeUndefined();
+    expect(saveFileSummaryOf(old.file).mods).toBe(0);
+
+    const result = parse(
+      fileWith({
+        platform: "android",
+        packs: [
+          { id: "fan-a", version: "1.2.0", name: "Fan A", kind: "hero", fromStore: true },
+          { id: "fan-a", version: "9.9.9" },
+          { version: "1.0.0" },
+          "junk",
+          { id: "fan-b", version: "0.1.0" },
+        ],
+      }),
+    );
+    if (!result.ok) throw new Error(result.error);
+    expect(result.file.platform).toBe("android");
+    expect(result.file.packs).toEqual([
+      { id: "fan-a", version: "1.2.0", name: "Fan A", kind: "hero", fromStore: true },
+      { id: "fan-b", version: "0.1.0", name: "fan-b", kind: "", fromStore: false },
+    ]);
+    const summary = saveFileSummaryOf(result.file);
+    expect(describeSaveFileSummary({ ...summary, exportedAt: 0, games: 0, decks: 0, unlocks: false })).toBe(
+      "a list of 2 installed mods",
+    );
+  });
+
+  test("a platform this build doesn't know reads as unknown, not an error", () => {
+    const result = parse(fileWith({ platform: "toaster" }));
+    if (!result.ok) throw new Error(result.error);
+    expect(result.file.platform).toBeNull();
+  });
+
   test("names the file by date", () => {
     expect(saveFileNameOf(new Date(2026, 0, 5).getTime())).toBe("marvel-champions-save-2026-01-05.json");
   });

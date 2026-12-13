@@ -181,7 +181,7 @@ export const ABSORBING_MAN_SET = defineAbilities({
     { cost: spend({ physical: 1 }) },
     moveCards({ kind: "ref", ref: self }, "encounterDeckShuffle"),
   ),
-  "04084.boost": boost(revealCard(self, firstPlayer)),
+  "04084.boost": boost(revealCard(self)),
 
   // Stall Tactics — When Revealed: place 1 threat per 2 delay counters; if that's 0, gain surge instead. [star]
   // Boost: if 5+ delay counters, take 1 indirect damage.
@@ -273,5 +273,5 @@ export const ABSORBING_MAN_SET = defineAbilities({
     gainsTrait(STONE, query("villain")),
     gainsTrait(WOOD, query("villain")),
   ),
-  "04092.boost": boost(revealCard(self, firstPlayer)),
+  "04092.boost": boost(revealCard(self)),
 });

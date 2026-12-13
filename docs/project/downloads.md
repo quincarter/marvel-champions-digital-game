@@ -13,8 +13,8 @@ latest version and link straight to its installers; they move to a release once 
   `xattr -dr com.apple.quarantine "/Applications/Marvel Champions.app"`.
 - **Linux**: `.deb`, `.rpm` or `.AppImage` (x64). See [Linux launch options](#linux-launch-options) for the
   environment variables the app sets and how to add your own.
-- **Android**: `-Android.apk`.
-- **iPhone and iPad**: `-iOS-unsigned.ipa`, sideloaded with a free Apple ID through SideStore, AltStore or
+- **Android**: `-Android.apk`, for Android 8 or later.
+- **iPhone and iPad**: `-iOS-unsigned.ipa`, for iOS 16 or later, sideloaded with a free Apple ID through SideStore, AltStore or
   Sideloadly. Step by step: [Install the game on an iPhone or iPad](ios-install.md) ([en español](ios-install.es.md)).
 
 Where each app keeps your saves, and how to back them up: [Save data](save-data.md).

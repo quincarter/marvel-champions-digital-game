@@ -7,6 +7,11 @@ export const McPackActionsStyles = css`
     gap: 10px;
     min-height: 44px;
   }
+  mc-icon-button {
+    flex: none;
+    margin-left: auto;
+    --icon-size: 24px;
+  }
   mc-button {
     flex: 0 1 220px;
     height: 44px;

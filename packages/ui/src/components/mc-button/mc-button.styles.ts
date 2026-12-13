@@ -86,6 +86,10 @@ export const McButtonStyles = css`
     line-height: 1.2;
     text-overflow: clip;
   }
+  /* A wrapping label that sets the button's height: a few pixels above and below its lines. */
+  :host([wrap][grow]) button {
+    padding-block: 6px;
+  }
   /*
    * A row button (a call to action with a second line, the Saga's and the Cover's): the title at the left over the
    * subtitle, a chevron at the right. The text takes the button's own ink, so it follows hover and unavailable. A glyph

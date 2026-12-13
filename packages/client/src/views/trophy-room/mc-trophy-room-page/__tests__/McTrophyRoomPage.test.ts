@@ -30,6 +30,9 @@ const model = (over: Partial<TrophyRoomPageModel> = {}): TrophyRoomPageModel => 
     descending: false,
     ascendingLabel: "Ascending ▲",
     descendingLabel: "Descending ▼",
+    hideEarnedLabel: "Hide earned",
+    hideEarned: false,
+    search: { text: "", placeholder: "Search achievements", clearLabel: "Clear search" },
   },
   list: {
     rows: [{ kind: "section", id: "wins", title: "Battles won", count: "0 of 1", expanded: false }],
@@ -46,6 +49,44 @@ async function mount(m: TrophyRoomPageModel): Promise<McTrophyRoomPage> {
   await el.updateComplete;
   return el;
 }
+
+const openFilters = (): TrophyRoomPageModel => {
+  const base = model();
+  return model({ filters: { ...base.filters, open: true } });
+};
+
+describe("mc-trophy-room-page on a short screen", () => {
+  const short = (matches: boolean): void => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("with the filters open the body scrolls, the list flows, and the body is the active scroller", async () => {
+    short(true);
+    const el = await mount(openFilters());
+    expect(el.hasAttribute("flowing")).toBe(true);
+    expect(el.shadowRoot!.querySelector("mc-trophy-list")!.hasAttribute("flow")).toBe(true);
+    expect(el.activeScroller).toBe(el.shadowRoot!.querySelector(".body"));
+    expect(el.activeScroller).not.toBe(el.listScroller);
+  });
+
+  it("with the filters shut, or on a tall screen, the list scrolls itself and stays the active scroller", async () => {
+    short(true);
+    const shut = await mount(model());
+    expect(shut.hasAttribute("flowing")).toBe(false);
+    expect(shut.activeScroller).toBe(shut.listScroller);
+    document.body.replaceChildren();
+    short(false);
+    const tall = await mount(openFilters());
+    expect(tall.hasAttribute("flowing")).toBe(false);
+    expect(tall.shadowRoot!.querySelector("mc-trophy-list")!.hasAttribute("flow")).toBe(false);
+    expect(tall.activeScroller).toBe(tall.listScroller);
+  });
+});
 
 describe("mc-trophy-room-page", () => {
   it("composes the bar with Your stats in its end slot, the rank, the filters and the list", async () => {

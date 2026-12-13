@@ -1,6 +1,9 @@
 package com.quincarter.marvelchampions;
 
+import android.graphics.Color;
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -14,7 +17,13 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceHardwarePlugin.class);
         registerPlugin(BackGesturePlugin.class);
         registerPlugin(SaveFilePlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
         super.onCreate(savedInstanceState);
+        // The window goes under the status and navigation bars on every Android version, not only where the system
+        // insists on it (15 and up). Always the dark style, as `SystemBars` in capacitor.config.ts: the default one
+        // follows the phone's theme and paints Android 8 and 9's navigation bar white under white buttons.
+        SystemBarStyle bars = SystemBarStyle.dark(Color.TRANSPARENT);
+        EdgeToEdge.enable(this, bars, bars);
         // After the bridge: it replaces the insets listener Capacitor's SystemBars set while loading.
         KeyboardOverlay.install(this);
     }

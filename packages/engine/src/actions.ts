@@ -53,7 +53,7 @@ import {
 } from "./effects.js";
 import { engineError, EngineInvariantError, type EngineError, type EngineErrorCode } from "./errors.js";
 import { finishTurn } from "./flow.js";
-import { statBonus } from "./modifiers.js";
+import { consequentialAmountOf } from "./consequential-amount.js";
 import {
   additionalPowerCostFor,
   canDivideBasicPower,
@@ -7090,6 +7090,13 @@ export function repricedPaymentVars(
 }
 
 /**
+ * What a play saved on its card's printed cost (#1424), `taken` being the resources its cost took: reductions, a cost
+ * set to 0, a free play. Overpaid resources are no part of the cost (RRG 1.8 "Cost", p. 13), so `taken` leaves them out.
+ */
+export const savedOnPrintedCost = (state: GameState, cardInstanceId: InstanceId, taken: number): number =>
+  Math.max(0, printedCostOf(state, mustCardOf(state, cardInstanceId), cardInstanceId) - taken);
+
+/**
  * Pays for a priced play and records it; the caller pushes the play frame, then passes the returned spent cards to
  * `announceResourcesSpent`.
  */
@@ -7173,6 +7180,12 @@ export function commitPlay(
   // is played faceup and is itself again: its owner may look at it, and a played card is revealed as it is played.
   if (mustInstance(ctx.state, cardInstanceId).facedownAs !== null)
     updateInstance(ctx, cardInstanceId, (i) => ({ ...i, facedownAs: null, faceup: true }));
+  // As priced; a failed resource ability may change it (`playPaymentSettled.costReduced`).
+  const costReduced = savedOnPrintedCost(
+    ctx.state,
+    cardInstanceId,
+    priced.vars["paid.count"] ?? poolTotal(priced.pool),
+  );
   emit(ctx, {
     type: "cardPlayed",
     playerId,
@@ -7188,6 +7201,7 @@ export function commitPlay(
     ...(asIfInHand?.discardsSource ? { via: asIfInHand.sourceInstanceId } : {}),
     ...(priced.types ? { paidCount: priced.types.paidCount } : {}),
     ...(priced.types?.declared ? { paidAs: priced.types.declared.paidAs } : {}),
+    ...(costReduced > 0 ? { costReduced } : {}),
   });
   // The wilds as declared on the command, or left as they are because no declaration could change a reading
   // (docs/phase7-wave8.md §3.62). A payment with no wild declares nothing; one the player is asked about is logged
@@ -8911,27 +8925,7 @@ export function consequentialAmount(
   kind: "attack" | "thwart",
   column: "attack" | "thwart" = kind,
 ): number | null {
-  const card = cardOf(ctx.state, characterId);
-  const treated = getInstance(ctx.state, characterId)?.treatedAs;
-  // A minion treated as an ally "takes 1 consequential damage after it thwarts or attacks" (§3.29 of wave 4); an ally
-  // treated as a minion takes none.
-  if (treated) {
-    if (treated.kind !== "ally") return null;
-  } else if (card?.type !== "ally") return null;
-  const printed =
-    treated?.kind === "ally"
-      ? treated.consequential
-      : card?.type === "ally"
-        ? column === "attack"
-          ? card.consequentialDamage.attack
-          : card.consequentialDamage.thwart
-        : 0;
-  // "Takes +1 consequential damage after it attacks" (Enraged): a modifier on the printed value.
-  return Math.max(
-    0,
-    printed +
-      statBonus(ctx.state, ctx.deps, characterId, kind === "attack" ? "consequentialAttack" : "consequentialThwart"),
-  );
+  return consequentialAmountOf(ctx.state, ctx.deps, characterId, kind, column);
 }
 
 export const consequentialDamageEvent = (

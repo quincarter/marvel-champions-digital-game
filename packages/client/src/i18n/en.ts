@@ -177,6 +177,11 @@ export const en = {
   "trophies.stats": "Your stats",
   "trophies.statsShort": "Stats",
   "trophies.sortBy": "Sort: {sort}",
+  "trophies.hideEarned": "Hide earned",
+  "trophies.search": "Search achievements by hero, villain or text",
+  "trophies.emptySearch": "No achievements match that search.",
+  // A search whose every match is left out by "Hide earned".
+  "trophies.onlyEarned": "Only earned achievements match, and they are hidden.",
   "trophies.expandAll": "Expand all",
   "trophies.collapseAll": "Collapse all",
   "trophies.ascending": "Ascending ▲",
@@ -285,6 +290,46 @@ export const en = {
   "stats.more.buttonTop": "Show more (top {n})",
   "stats.more.close": "Close",
   "stats.more.summary": "{title}: {n} cards",
+  // The Cards tab's lists from the version 8 summary numbers (#1424): what each card dealt, removed, drew and saved.
+  "stats.cards.eventDamage": "Events: most damage",
+  "stats.cards.eventDamageDetail": "Played {plays}×",
+  "stats.cards.eventDamageNone": "No event has dealt damage to an enemy yet.",
+  "stats.cards.eventThwart": "Events: most threat removed",
+  "stats.cards.eventThwartDetail": "Played {plays}×",
+  "stats.cards.eventThwartNone": "No event has removed threat yet.",
+  "stats.cards.otherDamage": "Damage from everything but events",
+  "stats.cards.otherDamageNone": "No damage from heroes, allies, supports or upgrades yet.",
+  "stats.cards.kind.hero": "Hero: attacks and abilities",
+  "stats.cards.kind.alterEgo": "Alter-ego abilities",
+  "stats.cards.kind.ally": "Ally: attacks and abilities",
+  "stats.cards.kind.support": "Support",
+  "stats.cards.kind.upgrade": "Upgrade",
+  "stats.cards.kind.other": "Other card",
+  "stats.cards.drawn": "Drawn most",
+  "stats.cards.drawnDetail": "Played {plays}×",
+  "stats.cards.drawnNone": "No cards drawn yet.",
+  "stats.cards.saved": "Cheapest plays: resources saved",
+  "stats.cards.savedDetail": "Played {plays}× · {free}× for free",
+  "stats.cards.savedDetailPaid": "Played {plays}×",
+  "stats.cards.savedNone": "No card has been played for less than its printed cost yet.",
+  // A list with cards, all of them left out by "Hide hero cards".
+  "stats.cards.onlyHeroCards": "Only hero cards here, and they are hidden.",
+  // Numbers only newer games recorded: the list says which games it is from, or that none of them has it.
+  "stats.recordedIn": "From {games} of {of} games. The others are older and don't have these numbers.",
+  "stats.notRecorded": "This was not recorded for these games.",
+  "stats.fun.damageDealt": "Damage dealt",
+  "stats.fun.threatRemoved": "Threat removed",
+  "stats.fun.everyHeroEveryGame": "Every hero, every game",
+  "stats.damageBySource": "Damage by source",
+  "stats.damageBySource.detail":
+    "Hero {hero} · Allies {ally} · Events {event} · Supports and upgrades {gear} · Other {other}",
+  "stats.damageBySource.total": "{total} damage in {games} of {of} games",
+  "stats.damageBySource.none": "No damage to enemies counted yet.",
+  "stats.damageBySource.hero": "Your hero",
+  "stats.damageBySource.ally": "Allies",
+  "stats.damageBySource.event": "Events",
+  "stats.damageBySource.gear": "Supports and upgrades",
+  "stats.damageBySource.other": "Other cards",
   "gameOver.watchReplay": "Watch replay",
   "gameOver.backToTitle": "Back to title",
   "gameOver.backToRoom": "Back to the room",
@@ -924,6 +969,14 @@ export const en = {
   "modStore.cardsPreview": "CARDS  ·  PREVIEW, NOT INSTALLED",
   "modStore.starting": "Starting",
   "modStore.clearSearch": "Clear the search",
+  "modStore.links.requires": "Requires",
+  "modStore.links.includes": "Includes",
+  "modStore.links.web": "Links",
+  "modStore.links.refused": "The desktop app can't open this site. Copy the address: {url}",
+  "modStore.more.caption": "More fan packs:",
+  "modStore.settings.gear": "Mod settings",
+  "modStore.more.discord": "Discord",
+  "modStore.more.drive": "Shared Drive",
   "modStore.finders": "Search and filters",
   // A pack's Mod Store page and tile, in the player's language (#1275 follow-up).
   "modStore.kind.hero": "Hero",
@@ -1122,6 +1175,8 @@ export const en = {
   "online.roomServerLeaveFirst": "Leave the room first, then change the server.",
   "online.roomServerError.address": "That is not a web address. Try something like rooms.example.com.",
   "online.roomServerError.insecure": "This page cannot reach an http:// server. Use an https:// address.",
+  "online.roomServerError.local-network":
+    "That server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then check again.",
   "online.roomServerError.unreachable": "No answer from that address. Check it and that the server is running.",
   "online.roomServerError.not-room-server": "That address answered, but it is not a room server.",
   "online.roomServerError.protocol":
@@ -1224,6 +1279,8 @@ export const en = {
   "room.problem.noName": "Choose a name first.",
   "room.problem.noService": "This build has no online service.",
   "room.problem.unavailable": "The online service didn't answer. Check your connection and try again.",
+  "room.problem.localNetwork":
+    "The room server is on your own network, and the app may not use it. Allow Nearby devices for Marvel Champions in your phone's settings, then try again.",
   "room.problem.rateLimited": "Too many tries from this connection. Wait a bit and try again.",
   "room.problem.disabled": "Rooms are switched off right now.",
   "room.problem.notFound": "No open room has that code. Check it, or ask the host for a new one.",
@@ -2883,10 +2940,11 @@ export const en = {
   "settings.threatMeterStyle.outline": "Outlined",
   "settings.randomHeroFrom.title": "Random hero draws from",
   "settings.randomHeroFrom.detail":
-    "Which decks the Random button on Take your seats picks among: Any (every deck the list shows, as it always has), Precons (only preconstructed decks) or Your decks (your own, imported and community decks, no precons). The list's filters and search still apply.",
+    "Which decks the Random button on Take your seats picks among: Any (every deck the list shows, as it always has), Precons (only preconstructed decks), Not precons (your own, imported and community decks) or Built (only the decks on the Your decks list, built and imported, no community or precons). The list's filters and search still apply.",
   "settings.randomHeroFrom.any": "Any",
   "settings.randomHeroFrom.precon": "Precons",
-  "settings.randomHeroFrom.built": "Your decks",
+  "settings.randomHeroFrom.built": "Not precons",
+  "settings.randomHeroFrom.build": "Built",
   "settings.deckListOnOpen.title": "Deck list on open",
   "settings.deckListOnOpen.detail":
     "Which list the Decks screen opens on: all three together (as it always has), only the preconstructed decks (Precons), only your own (Yours, the Your decks chip), only the community decks (Comm., the Community chip), or whichever you had open last. The list chips switch it any time.",
@@ -3398,12 +3456,36 @@ export const en = {
   "sync.status.newerElsewhereText": "Another device has a newer version of the game",
   "sync.checkingText": "Checking your other devices…",
   "saveData.exported": "Exported.",
+  "saveData.noModList":
+    "Your saves are all included, but your list of mods couldn't be read, so importing won't offer to reinstall them. Try again to include the list.",
   "saveData.exportFailed": "Couldn't export: {detail}",
   "saveData.importFailed": "Couldn't import: {detail}",
+  "saveData.importNotKept":
+    "the browser could not keep the file while the game reloads, maybe for lack of space. Nothing was replaced",
+  "saveData.importNoReload":
+    "the game has not reloaded itself, so nothing is replaced yet. Reload it now to finish, or try again later",
+  "saveData.importExpired":
+    "the file waited more than 10 minutes for the game to reload, and you may have played since. Nothing was replaced. Import it again",
+  "saveData.importInterrupted":
+    "it did not finish, maybe for lack of space, so your saved data is incomplete. Import the file again",
+  "saveData.importUnfinished":
+    "The import did not finish, maybe for lack of space or because the game is open in another tab, so your saved data is incomplete. Close any other tab of the game and try again, or start the game as it is.",
+  "saveData.importUnfinished.start": "Start anyway",
+  "saveData.importOtherTabs":
+    "the game is still open in another tab or window. Close the other open tabs of the game, then try again. Nothing was replaced",
+  "saveData.importOffline":
+    "the game reloads from its website to import, and the website can't be reached. Check your connection and try again. Nothing was replaced",
+  "saveData.importNoLocks":
+    "this browser can't tell whether the game is open in another tab, so importing here could damage your saves. Try again, use a window that isn't private, or update the browser. Nothing was replaced",
+  "saveData.restoringElsewhere":
+    "Save data is being restored in another tab. The game starts here when that is done. If that tab is stuck, close it and this one carries on.",
+  "saveData.restoreUnknown":
+    "A save data import did not finish, and this browser can't tell whether another tab is still running it. Close every other tab of the game, then reload. If this message stays, restart the browser.",
+  "saveData.restoringHere": "Restoring your save data…",
   "saveData.replace.title": "Replace everything on this device?",
   "saveData.replace.fileHas": "This file has {what}.",
   "saveData.replace.overwritten":
-    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone.",
+    "Your current saved games, decks, campaigns, unlocks and settings will be overwritten. This can't be undone. Any other open tab of the game will reload and lose unsaved deck edits.",
   "saveData.replace.syncOn":
     "Sync is on: your other devices keep their saves, and anything only there comes back here.",
   "saveData.replace.confirm": "Replace",
@@ -3422,6 +3504,26 @@ export const en = {
   "saveData.summary.campaigns_other": "{count} campaigns",
   "saveData.summary.unlocks": "unlocks and points",
   "saveData.summary.settings": "settings",
+  "saveData.summary.mods_one": "a list of {count} installed mod",
+  "saveData.summary.mods_other": "a list of {count} installed mods",
+  "saveData.mods.title": "Mods missing on this device",
+  "saveData.mods.body":
+    "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.offline":
+    "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
+  "saveData.mods.state.missing": "In the Mod Store",
+  "saveData.mods.state.unavailable": "Can't be reinstalled",
+  "saveData.mods.state.own": "Add it again yourself",
+  "saveData.mods.own":
+    "This save can't tell whether some of these mods came from the Mod Store, so they aren't reinstalled for you. Add your own file again, or install them from the Mod Store.",
+  "saveData.mods.state.installing": "Installing…",
+  "saveData.mods.state.installed": "Installed",
+  "saveData.mods.state.failed": "Couldn't install",
+  "saveData.mods.progress": "Installing {done} of {total}…",
+  "saveData.mods.reinstall": "Reinstall missing mods",
+  "saveData.mods.done": "Done",
+  "saveData.mods.retry": "Try again",
+  "saveData.mods.cached": "The Mod Store couldn't be reached, so this list goes by its last saved copy.",
   "saveData.summary.nothing": "nothing saved",
   "saveData.summary.exported": "{what}, exported {when}",
   "saveData.transfer.unsupported": "This browser can't send saves online. Use Export instead.",
@@ -3807,9 +3909,11 @@ export const en = {
   "houseRules.tag.many": "House rules: {names}",
   "houseRules.short.one": "House rule",
   "houseRules.short.many": "House rules",
-  "settings.houseRulesDefault.row": "{name}: on by default",
+  "settings.houseRulesDefault.row": "On by default",
   "settings.houseRulesDefault.rowDetail":
     "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
+  "settings.houseRulesDefault.rowDetailOff":
+    "{description} New games start with it off; switch it on per game in setup, or turn this on to start every new game with it. A campaign asks at its start.",
   "roster.free": "Free",
   "roster.freeDetail": "Aspects and deck, between issues.",
   "roster.castNote":
@@ -4602,6 +4706,33 @@ export const en = {
   "attached.more": "+{count} attached",
   "attached.owed": "must use",
   "attached.pile": "Attached cards",
+  "attached.inactive": "inactive",
+  "combat.retaliate": "Retaliate {n}",
+  "combat.retaliateShort": "R{n}",
+  "combat.toughShort": "Tough",
+  "combat.overkillShort": "Overkill {n}",
+  // #1424: reminders on the combat prompts.
+  "combat.retaliateHits": "Retaliate {n}: {name} takes {damage} damage",
+  "combat.retaliateMaybe": "Retaliate {n}: {name} may take damage",
+  "combat.retaliateDefeats": "Retaliate {n}: {name} takes {damage} damage and is defeated",
+  "combat.attackedPlain": "Being attacked",
+  "combat.attackedDamage": "Being attacked: {damage} damage",
+  "combat.attackedDefeat": "Being attacked: {damage} damage, defeated",
+  "combat.attackedPrevented": "Being attacked: {damage} damage, prevented",
+  // Shorter forms for a tile too narrow for the words above: each keeps its number with its unit.
+  "combat.attackedPlainShort": "Attacked",
+  "combat.attackedDamageShort": "Attacked: {damage} dmg",
+  "combat.attackedDefeatShort": "Attacked: {damage} dmg, defeat",
+  "combat.attackedPreventedShort": "Attacked: {damage} dmg, prevented",
+  "combat.inHand": "{cards} in hand",
+  "combat.windows": "Defense windows you may have",
+  "combat.windowsShort": "{count} cards may answer this: {names}",
+  "combat.defenseEvents": "Play a defense event: {note}",
+  "combat.nothingPlayable": "Nothing playable in hand right now.",
+  "combat.windowsCount": "{count} cards may answer this",
+  "combat.windowsCountOne": "1 card may answer this",
+  "combat.windowsShortOne": "1 card may answer this: {names}",
+  "combat.saverNote": "{tag} (an interrupt you may play as the damage is dealt)",
   "tucked.pile": "Cards under",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "only {left} threat left, {wasted} wasted",

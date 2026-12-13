@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { settle, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts } from "./wave6-helpers-a.js";
-import { openApp } from "./wave6-helpers-b.js";
+import { openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT, boardUp } from "./x-men-helpers.js";
 
 /**
@@ -62,6 +62,40 @@ test("the defend sheet after Psychic Misdirection names the enemy taking the dam
   };
   const texts = await waitFor(shown, "the defend sheet's redirect note", 30000);
   expect(texts).toContain("DEF 6 comes off the damage Hydra Mercenary takes.");
+
+  // An iPhone SE draws the options as small cards: each still says the health left is the Mercenary's, not Cable's.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await settle(page, { quietMs: 800, maxMs: 4000 });
+  await waitFor(
+    async () => {
+      const named = (await visibleTexts(page)).filter((t) => /HYDRA M\S*: .*LEFT/.test(t.text));
+      return named.length === 2 ? named : null;
+    },
+    "both option cards name who loses the health",
+    15000,
+  );
+
+  // A 390px phone has the full cards: the line that names the Mercenary ends inside its own card's 10px padding.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle(page, { quietMs: 800, maxMs: 4000 });
+  const lines = await waitFor(
+    async () => {
+      const named = (await visibleTexts(page)).filter((t) => /^To Hydra Mercenary: .*left$/.test(t.text));
+      return named.length === 2 ? named : null;
+    },
+    "both full cards name who loses the health",
+    15000,
+  );
+  const cards = await page.evaluate(() =>
+    (window as unknown as { __mcChoiceDebug: { allRects: () => [string, Rect | null][] } }).__mcChoiceDebug
+      .allRects()
+      .flatMap(([key, rect]) => (key.startsWith("option:") && rect ? [rect] : [])),
+  );
+  for (const line of lines) {
+    const card = cards.find((rect) => line.y >= rect.y && line.y <= rect.y + rect.height);
+    expect(card, `"${line.text}" is on a card`).toBeDefined();
+    expect(line.x + line.w / 2, `"${line.text}" right edge`).toBeLessThanOrEqual(card!.x + card!.width - 10 + 0.5);
+  }
 
   if (SHOT) {
     for (const [name, width, height] of SIZES) {

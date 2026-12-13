@@ -1,7 +1,8 @@
-import type { GameState, InstanceId } from "@mc/engine";
+import { cardId } from "@mc/content";
+import { activeEncounterDeck, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { validateDefinition } from "../../dsl/validate.js";
-import { endTurn, firstLegal, P1, playerOf, runWith, settle, toHero } from "../../testing/harness.js";
+import { endTurn, firstLegal, P1, patchInstance, playerOf, runWith, settle, toHero } from "../../testing/harness.js";
 import { driveEvents } from "../../testing/staging.js";
 import { expectResolved, traceAbilities } from "../../testing/trace.js";
 import { WAVE4_DEPS } from "../index.js";
@@ -115,12 +116,22 @@ describe("Universal Church of Truth (21068)", () => {
       { kind: "giveStatus", target: { kind: "identityOf", player: { kind: "eventPlayer" } }, status: "stunned" },
     ]);
   });
+});
 
-  it("21068.boost: reveals this card", () => {
-    valid("21068.boost");
-    expect(ADAM_WARLOCK_OBLIGATION_NEMESIS["21068.boost"]!.effects).toEqual([
-      { kind: "revealCard", cards: { kind: "self" }, player: { kind: "firstPlayer" } },
-    ]);
+describe("Universal Church of Truth's boost (21068)", () => {
+  it("21068.boost: turned up in an attack, it is revealed before the damage and stays in play as a side scheme", () => {
+    const hero = settle(runWith(WAVE4_DEPS, adamVsRhino(), toHero()), firstLegal, undefined, WAVE4_DEPS);
+    // The nemesis set is set aside, so the top encounter card, the attack's boost card, stands in for it.
+    const staged = patchInstance(hero, activeEncounterDeck(hero).deck[0]!, { cardId: cardId("21068") });
+    const { deps, trace } = traceAbilities(WAVE4_DEPS);
+    const { state, events } = driveEvents(deps, staged, endTurn());
+    expectResolved(trace, "21068.boost");
+    const revealedAt = events.findIndex(
+      (e) => e.type === "encounterCardRevealed" && state.instances[e.instanceId]?.cardId === "21068",
+    );
+    expect(events[revealedAt]).toMatchObject({ playerId: P1 });
+    expect(events.findIndex((e) => e.type === "attackResolved")).toBeGreaterThan(revealedAt);
+    expect(state.villainArea.some((id) => state.instances[id]?.cardId === "21068")).toBe(true);
   });
 });
 

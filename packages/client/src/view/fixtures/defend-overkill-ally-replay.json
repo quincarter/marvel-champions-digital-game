@@ -1,0 +1,37 @@
+{
+  "config": {
+    "scenarioId": "rhino",
+    "difficulty": "standard",
+    "players": [{ "starterDeckId": "core-iron-man-aggression" }],
+    "seed": 1,
+    "stack": {
+      "players": { "0": ["01083", "01088", "01089", "01090", "01054", "01054"] },
+      "encounter": ["01104", "01099"]
+    }
+  },
+  "commands": [
+    { "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c1", "selectedOptionIds": [] } },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i33",
+        "payment": [{ "fromHand": "i38" }, { "fromHand": "i39" }],
+        "attachToInstanceId": null
+      }
+    },
+    { "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c2", "selectedOptionIds": [] } },
+    { "command": { "type": "endTurn", "playerId": "p1" } },
+    { "command": { "type": "resolveChoice", "playerId": "p1", "choiceId": "c3", "selectedOptionIds": [] } },
+    { "command": { "type": "changeForm", "playerId": "p1" } },
+    { "command": { "type": "endTurn", "playerId": "p1" } },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c4",
+        "selectedOptionIds": ["i40", "i25", "i26", "i14", "i13"]
+      }
+    }
+  ]
+}

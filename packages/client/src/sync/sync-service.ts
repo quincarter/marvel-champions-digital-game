@@ -1403,6 +1403,9 @@ export class SyncService {
       const current = new Map((await this.#d.local.snapshot()).map((record) => [record.key, record.hash]));
       const restore = undo.records
         .filter((record) => {
+          // Staged by a version that still synced it (the app was updated before this recovery): it is this device's own now,
+          // and refused by `apply`, which would keep every other record from coming back.
+          if (!isSyncedKey(record.key)) return false;
           const now = current.get(record.key);
           const wrote = writes.get(record.key);
           // A protected record was never deleted by the replace: gone, it is put back only if the sync deleted it.

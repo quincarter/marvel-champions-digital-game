@@ -953,6 +953,22 @@ export function setDefender(
 }
 
 /**
+ * The basic defense power being used, as `announceBasicDefense` announces it and the defend prompt's look-ahead asks about
+ * it (`defense-windows.ts`): `using` for "when you use one of your hero's basic powers … DEF" (docs/phase7-wave2.md
+ * §17.4), `used` for "after you use a basic power" (§3.11). Null for an ally, which uses no basic power when it defends
+ * (`announceBasicDefense`).
+ */
+export function basicDefenseEvents(
+  state: GameState,
+  defenderId: InstanceId,
+  defenderPlayer: PlayerId,
+): { readonly using: TriggerEvent; readonly used: TriggerEvent } | null {
+  if (cardOf(state, defenderId)?.type !== "hero_identity") return null;
+  const power = { characterInstanceId: defenderId, power: "defense", stat: "def", playerId: defenderPlayer } as const;
+  return { using: { kind: "basicPowerUsing", ...power }, used: { kind: "basicPowerUsed", ...power } };
+}
+
+/**
  * A character is making a basic defense: declared at the Declare Defender step, or declared the defender by a card
  * ability (`declareDefenderByEffect`; docs/phase7-wave8.md §4.1 Q55, RRG 1.8 "Defend, Defense", p. 15: "When a card
  * ability says to 'declare [a hero] the defender' of an attack, that hero is considered to be making a basic
@@ -965,29 +981,15 @@ export function setDefender(
  * declared by an ability, uses no basic power.
  */
 export function announceBasicDefense(ctx: Ctx, defenderId: InstanceId, defenderPlayer: PlayerId): void {
-  if (cardOf(ctx.state, defenderId)?.type !== "hero_identity") return;
-  // "After you use a basic power" (docs/phase7-wave2.md §3.11): defending is the basic defense power.
-  const used: TriggerEvent = {
-    kind: "basicPowerUsed",
-    characterInstanceId: defenderId,
-    power: "defense",
-    stat: "def",
-    playerId: defenderPlayer,
-  };
-  if (heard(ctx.state, ctx.deps, used)) announce(ctx, used);
-  // "When you use one of your hero's basic powers … DEF" (§17.4), pushed second so it resolves first — before
-  // the attack's own damage step reads the defender's DEF (RRG 1.8 "Attack (Enemy Activation)" step 4, p. 9).
-  const using: TriggerEvent = {
-    kind: "basicPowerUsing",
-    characterInstanceId: defenderId,
-    power: "defense",
-    stat: "def",
-    playerId: defenderPlayer,
-  };
+  const events = basicDefenseEvents(ctx.state, defenderId, defenderPlayer);
+  if (!events) return;
+  if (heard(ctx.state, ctx.deps, events.used)) announce(ctx, events.used);
+  // Pushed second so it resolves first — before the attack's own damage step reads the defender's DEF (RRG 1.8 "Attack
+  // (Enemy Activation)" step 4, p. 9).
   // A villainous hero's basic defense is recorded; its boost card resolves after the enemy's, at the end of step 3, its
   // icons added to its DEF for this attack (docs/phase7-wave11-scenarios.md §S3.7, `resolve/villainous.ts`).
   pushCharacterBoost(ctx, defenderId, "defense", "def", defenderPlayer);
-  if (heard(ctx.state, ctx.deps, using)) announce(ctx, using);
+  if (heard(ctx.state, ctx.deps, events.using)) announce(ctx, events.using);
 }
 
 /**

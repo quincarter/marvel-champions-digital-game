@@ -4,11 +4,12 @@
  * live-room worker when it changes.
  */
 import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
-import { checkRoomServer, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
+import { checkRoomServer, ROOM_SERVER_CHECK_MS, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
 import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
+import { allowLocalNetwork } from "./local-network.js";
 
 /** The base URL rooms use now: the saved custom server, else the official one (null when this build has none). */
 export function roomServiceUrl(): string | null {
@@ -45,11 +46,58 @@ export function setRoomServer(address: string): boolean {
   return true;
 }
 
+/** Questions still up, by server, so two callers at once ask one. */
+const localNetworkAsked = new Map<string, Promise<boolean>>();
+/** Servers the player refused the app since it opened. */
+const localNetworkRefused = new Set<string>();
+
+function askLocalNetwork(url: string, prompt = true): Promise<boolean> {
+  const asked = localNetworkAsked.get(url);
+  if (asked) return asked;
+  const answer = allowLocalNetwork(url, prompt).then((allowed) => {
+    localNetworkAsked.delete(url);
+    if (allowed) localNetworkRefused.delete(url);
+    else localNetworkRefused.add(url);
+    return allowed;
+  });
+  localNetworkAsked.set(url, answer);
+  return answer;
+}
+
+/**
+ * Where online play is about to use `server`: gets the player's leave to reach it where Android needs it, or null when
+ * there is nothing to ask (the official server). False means refused, which explains a server that then doesn't answer;
+ * it may still answer, through a VPN.
+ *
+ * Asked each time, since the phone may have come home, where the server is a local one, or the player may have allowed it
+ * in the phone's settings. A refusal is not followed by the same question until the player checks the address again:
+ * Android shows it only twice.
+ */
+export function roomServerLeave(server: string | null = roomServiceUrl()): Promise<boolean> | null {
+  if (!server || server === syncServiceUrl()) return null;
+  return askLocalNetwork(server, !localNetworkRefused.has(server));
+}
+
+/**
+ * Whether a server answers at all, whatever it says. `no-cors`: the error page of a proxy whose room server is down lets no
+ * page read it, and an ordinary request would fail as if nothing had answered.
+ */
+export async function roomServerAnswers(server: string): Promise<boolean> {
+  try {
+    await fetch(`${server}/health`, { mode: "no-cors", signal: AbortSignal.timeout(ROOM_SERVER_CHECK_MS) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Checks an address before it is saved: the server's name and version, or why it can't be used. */
 export function checkRoomServerAddress(address: string): Promise<RoomServerCheck> {
   return checkRoomServer(address, {
     fetch: (url, init) => fetch(url, init),
     pageProtocol: typeof location === "undefined" ? "https:" : location.protocol,
+    allowed: (url) => askLocalNetwork(url),
+    answers: roomServerAnswers,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
   });
 }

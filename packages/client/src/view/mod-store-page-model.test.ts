@@ -146,6 +146,16 @@ describe("browseModelOf", () => {
     expect(model.caption.heading).toBe("Beta");
   });
 
+  it("shows each footer link only once it has an address, and no footer row while neither does", () => {
+    expect(browseModelOf(input({ driveUrl: "", discordUrl: "" })).more).toBeNull();
+    const discordOnly = browseModelOf(input({ driveUrl: "", discordUrl: "https://discord.example/fans" }));
+    expect(discordOnly.more?.links.map((link) => link.id)).toEqual(["discord"]);
+    const driveOnly = browseModelOf(input({ driveUrl: "https://drive.example/folder", discordUrl: "" }));
+    expect(driveOnly.more?.links.map((link) => link.id)).toEqual(["drive"]);
+    const both = browseModelOf(input({ driveUrl: "https://drive.example/folder", discordUrl: "https://d.example" }));
+    expect(both.more?.links.map((link) => link.id)).toEqual(["discord", "drive"]);
+  });
+
   it("folds a phone's finders behind the magnifier until it is pressed or a search narrows the list", () => {
     expect(browseModelOf(input({ phone: true })).finders).toBeNull();
     expect(browseModelOf(input({ phone: true })).toggle).toMatchObject({ shown: true, open: false });
@@ -277,6 +287,14 @@ describe("modStoreFocusOrder", () => {
       "tile:a",
       "card:x",
       "card:y",
+    ]);
+  });
+
+  it("offers the settings sheet's Close, then its mod rows, and nothing else", () => {
+    expect(modStoreFocusOrder([...keys, "settings-close", "mod:a", "mod:b"], "settings")).toEqual([
+      "settings-close",
+      "mod:a",
+      "mod:b",
     ]);
   });
 

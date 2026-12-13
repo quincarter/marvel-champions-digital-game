@@ -5,6 +5,7 @@ import type { SessionConfig } from "./host.js";
 import { MemoryGameStorage, SAVE_SCHEMA, type SaveMeta } from "./game-storage.js";
 import { backfillSummaries, filledSummary, needsBackfill } from "./summary-backfill.js";
 import { SUMMARY_VERSION, type GameSummary, type SeatSummary } from "./game-summary.js";
+import { playerStatsOf, type StatsNames } from "../view/player-stats-model.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -204,6 +205,30 @@ describe("summary version 2", () => {
     });
   });
 
+  test("a win from before version 8 takes its final blow from the replay: the event, not the hero (PR #1448 review)", () => {
+    const won = (version: number, card: string | null, by = "01001a"): GameSummary => ({
+      ...v1,
+      version,
+      finalBlowBy: by,
+      finalBlowCardId: card,
+    });
+    expect(filledSummary(won(7, "01001a"), won(8, "01005")).finalBlowCardId).toBe("01005");
+    // One that counted it this way already keeps its own, and a replay that does not say changes nothing.
+    expect(filledSummary(won(8, "01001a"), won(9, "01005")).finalBlowCardId).toBe("01001a");
+    expect(filledSummary(won(7, "01001a"), won(8, null)).finalBlowCardId).toBe("01001a");
+    // Another blow than the one that was recorded, in a replay that drifted: an ally's, another seat's, or the live one an
+    // ally's. What was recorded stays.
+    const byAlly: GameSummary = { ...won(8, "01011"), seats: [seat({ allyDamage: { "01011": 2 } })] };
+    expect(filledSummary(won(7, "01001a"), byAlly).finalBlowCardId).toBe("01001a");
+    expect(filledSummary(won(7, "01001a"), won(8, "01005", "01010a")).finalBlowCardId).toBe("01001a");
+    expect(filledSummary(won(7, "01011"), won(8, "01005")).finalBlowCardId).toBe("01011");
+    // Or the same hero's, in a game that went another way: one more card played, or one more damage dealt.
+    for (const drift of [{ plays: { "01010": 1, "01005": 1 } }, { damage: 5 }, { activations: { "01010": 1 } }]) {
+      const other: GameSummary = { ...won(8, "01005"), seats: [seat(drift)] };
+      expect(filledSummary(won(7, "01001a"), other).finalBlowCardId).toBe("01001a");
+    }
+  });
+
   test("a version 2 or 3 summary is replayed again, and takes only its recounted payment numbers from the replay", () => {
     const stale = { physical: 0, mental: 0, energy: 0, wild: 1 };
     const v2: GameSummary = {
@@ -212,7 +237,7 @@ describe("summary version 2", () => {
       seats: [seat({ resources: stale, paidWith: {}, discardedToPay: 0, drawn: 9 })],
       hurtBy: { "01094": 4 },
     };
-    expect(SUMMARY_VERSION).toBe(7);
+    expect(SUMMARY_VERSION).toBe(8);
     expect(needsBackfill(meta(v2), WRITER)).toBe(true);
     expect(needsBackfill(meta({ ...v2, version: 3 }), WRITER)).toBe(true);
     const replayed: GameSummary = {
@@ -243,6 +268,99 @@ describe("summary version 2", () => {
     expect(filled.heroesDefeated).toBe(0);
     // ...and a field it lacks comes from the replay.
     expect(filled.encounterRevealed).toEqual({ "01107": 2 });
+  });
+
+  test("a version 7 summary is replayed again for the version 8 numbers, and keeps its own (#1424)", () => {
+    const v7: GameSummary = { ...v1, version: 7 };
+    expect(needsBackfill(meta(v7), WRITER)).toBe(true);
+    const replayed: GameSummary = {
+      ...v1,
+      version: SUMMARY_VERSION,
+      seats: [
+        seat({
+          drawn: 9,
+          damageBy: { "01001a": 1, "01007": 3 },
+          thwartBy: { "01010": 2 },
+          costSaved: { "01010": 1 },
+          playedFree: {},
+        }),
+      ],
+    };
+    const filled = filledSummary({ ...v7, seats: [seat({ drawn: 7 })] }, replayed);
+    expect(filled.version).toBe(SUMMARY_VERSION);
+    expect(filled.seats![0]).toMatchObject({
+      // The live game's own count stands...
+      drawn: 7,
+      // ...and the new numbers come from the replay.
+      damageBy: { "01001a": 1, "01007": 3 },
+      thwartBy: { "01010": 2 },
+      costSaved: { "01010": 1 },
+    });
+  });
+});
+
+describe("filledSummary: a replay that drifted on its way to the same ending (PR #1448 review)", () => {
+  const seat = (extra: Partial<SeatSummary> = {}): SeatSummary => ({
+    identityCardId: "01001a",
+    aspects: [],
+    deck: [],
+    plays: { "01010": 1 },
+    activations: {},
+    entered: {},
+    damage: 4,
+    thwart: 2,
+    defeated: false,
+    ...extra,
+  });
+  const game = (version: number, only: SeatSummary, extra: Partial<GameSummary> = {}): GameSummary => ({
+    lossReason: null,
+    heroesDefeated: 0,
+    winners: [],
+    alliesPlayed: 0,
+    version,
+    seats: [only],
+    ...extra,
+  });
+  const splits = {
+    damageBy: { "01001a": 4 },
+    thwartBy: { "01010": 2 },
+    costSaved: { "01010": 1 },
+    playedFree: { "01010": 1 },
+  };
+  const filledSeat = (live: SeatSummary, replayed: Partial<SeatSummary>): SeatSummary =>
+    filledSummary(game(7, live), game(8, seat({ ...splits, ...replayed }))).seats![0]!;
+
+  test("a split is taken only beside the live total it adds up to", () => {
+    expect(filledSeat(seat(), {})).toEqual(seat(splits));
+    const { damageBy, thwartBy, ...savings } = splits;
+    expect(filledSeat(seat(), { damage: 9, damageBy: { "01001a": 5, "01007": 4 } })).toEqual(
+      seat({ thwartBy, ...savings }),
+    );
+    expect(filledSeat(seat(), { thwart: 3, thwartBy: { "01010": 3 } })).toEqual(seat({ damageBy, ...savings }));
+    // What was saved goes with what was played.
+    expect(filledSeat(seat(), { plays: { "01010": 2 } })).toEqual(seat({ damageBy, thwartBy }));
+  });
+
+  test("one the live game recorded itself stays, whatever the replay says", () => {
+    const live = seat({ ...splits, damageBy: { "01007": 4 } });
+    expect(filledSeat(live, { damage: 9, thwart: 9, plays: {} })).toEqual(live);
+  });
+
+  test("the final blow's dealer is taken with the card it belongs to, never beside the live game's", () => {
+    const replayed = game(8, seat(), {
+      finalBlowBy: "01001a",
+      finalBlowCardId: "01005",
+      finalBlowDealerCardId: "01001a",
+    });
+    const blowOf = (finalBlowCardId?: string) => {
+      const live = game(7, seat(), { finalBlowBy: "01001a", ...(finalBlowCardId ? { finalBlowCardId } : {}) });
+      const filled = filledSummary(live, replayed);
+      return [filled.finalBlowCardId, filled.finalBlowDealerCardId];
+    };
+    // The ally that recorded it keeps its blow; the hero's is renamed to the event, dealt by the hero.
+    expect(blowOf("01011")).toEqual(["01011", undefined]);
+    expect(blowOf("01001a")).toEqual(["01005", "01001a"]);
+    expect(blowOf()).toEqual(["01005", "01001a"]);
   });
 });
 
@@ -290,6 +408,47 @@ describe("backfillSummaries: what it never writes", () => {
       expect(written).toBe(0);
       expect(row.updatedAt).toBe(10);
       expect(row.summary?.seats).toBeUndefined();
+    }
+  });
+
+  test("a version 7 game whose replay fails keeps no card damage at all: not recorded, never a zero (#1424)", async () => {
+    const seat: SeatSummary = {
+      identityCardId: "01001a",
+      aspects: [],
+      deck: [],
+      plays: { "01005": 2 },
+      activations: {},
+      entered: {},
+      damage: 4,
+      thwart: 0,
+      defeated: false,
+    };
+    const older = base({
+      summary: { lossReason: null, heroesDefeated: 0, winners: [], alliesPlayed: 0, version: 7, seats: [seat] },
+    });
+    const unknown = (): undefined => undefined;
+    const names: StatsNames = {
+      cardName: unknown,
+      cardType: unknown,
+      cardAspect: unknown,
+      scenarioName: unknown,
+      starterDeck: unknown,
+    };
+    // A save this build cannot replay (another schema) is never tried, and reads the same way.
+    for (const meta of [older, { ...older, schema: SAVE_SCHEMA - 1 }]) {
+      const { written, row } = await run(meta, async () => null);
+      expect(written).toBe(0);
+      const kept = row.summary!.seats![0]!;
+      expect([kept.damageBy, kept.thwartBy, kept.costSaved, kept.playedFree]).toEqual(Array(4).fill(undefined));
+      const { allCards, sections } = playerStatsOf([row], names);
+      expect(allCards!.groups.find((g) => g.id === "all:event-damage")).toMatchObject({
+        cards: [],
+        empty: "This was not recorded for these games.",
+      });
+      const records = sections.find((s) => s.id === "records")!.rows;
+      expect(records.find((r) => r.id === "fun:damage-source")).toMatchObject({
+        detail: "This was not recorded for these games.",
+      });
     }
   });
 

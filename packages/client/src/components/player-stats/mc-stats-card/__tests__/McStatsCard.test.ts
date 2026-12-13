@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-stats-card";
 import type { PressDetail } from "@mc/ui";
+import type { StatsCardModel } from "../mc-stats-card.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
-async function card() {
+async function card(overrides: Partial<StatsCardModel> = {}) {
   const el = document.createElement("mc-stats-card");
   el.card = {
     key: "card:all:played:strip:0:01008",
@@ -14,6 +15,7 @@ async function card() {
     value: "12 played",
     detail: "In 5 games",
     picture: { src: "/c.png" },
+    ...overrides,
   };
   document.body.append(el);
   await el.updateComplete;
@@ -47,6 +49,15 @@ describe("mc-stats-card", () => {
       { action: { type: "card", cardId: "01008" }, hold: true },
       { action: { type: "card", cardId: "01008" }, hold: true },
     ]);
+  });
+
+  it("shows and opens another face of the card when it names one", async () => {
+    const el = await card({ cardId: "01001a", face: { kind: "alterEgo" } });
+    const seen = heard(el);
+    el.inspect();
+    expect(seen).toEqual([{ action: { type: "card", cardId: "01001a", face: { kind: "alterEgo" } }, hold: true }]);
+    const tile = el.shadowRoot!.querySelector("mc-picture-tile") as HTMLElement & { cardFace?: unknown };
+    expect(tile.cardFace).toEqual({ kind: "alterEgo" });
   });
 
   it("opens the card on Enter with real focus on it (the focus service's ring), once, and the key goes no further", async () => {

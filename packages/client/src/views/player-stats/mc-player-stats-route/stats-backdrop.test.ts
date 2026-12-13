@@ -48,8 +48,9 @@ describe("StatsBackdropDom", () => {
     expect(img.style.objectFit).toBe("cover");
     expect(img.style.objectPosition).toBe("50% 30%");
     const wash = host.querySelector<HTMLElement>(".mc-stats-backdrop > div")!;
-    expect(wash.getAttribute("style")).toContain("0.76");
-    expect(wash.getAttribute("style")).toContain("0.94");
+    // The paper fill token, so dark mode turns the ground and the wash charcoal with every panel (#1424).
+    expect(wash.getAttribute("style")).toContain("color-mix(in srgb, var(--mc-fill-paper) 76%, transparent)");
+    expect(wash.getAttribute("style")).toContain("color-mix(in srgb, var(--mc-fill-paper) 94%, transparent)");
   });
 
   it("a picture that loads after the page left draws nothing", () => {
@@ -65,6 +66,8 @@ describe("StatsBackdropDom", () => {
   it("with no picture to show, it is the ground alone", () => {
     const backdrop = new StatsBackdropDom(null, visit().listen, vi.fn());
     expect(backdrop.drawn).toBeNull();
-    expect(draw(backdrop).querySelector(".mc-stats-backdrop")).not.toBeNull();
+    const ground = draw(backdrop).querySelector<HTMLElement>(".mc-stats-backdrop");
+    expect(ground).not.toBeNull();
+    expect(ground!.getAttribute("style")).toContain("background:var(--mc-fill-paper)");
   });
 });

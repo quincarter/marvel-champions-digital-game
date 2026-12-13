@@ -13,6 +13,12 @@ export interface ScrollRegionOptions {
   readonly version?: () => unknown;
   /** Called once after every update, after the place is back: the one "rendered" notification the pad's stops wait for. */
   readonly rendered?: () => void;
+  /**
+   * Resolves once what gives the list its height has drawn, for a list whose parts draw after the host does: the list is
+   * still short when the host has updated, and the browser cuts a place put back then. The place is put back again once this
+   * resolves, and nothing is remembered over it until then. Without it the list is taken to be as tall as it will be.
+   */
+  readonly ready?: () => Promise<unknown>;
 }
 
 /** The controller each attached scroller belongs to, so code that moves a scroller can say so through it (`scrollRegionBy`). */
@@ -43,6 +49,7 @@ export function scrollRegionBy(scroller: HTMLElement, delta: { readonly left?: n
 export function revealInRegion(scroller: HTMLElement, item: HTMLElement): boolean {
   const region = REGIONS.get(scroller);
   if (!region) return false;
+  region.placeNow();
   // Scale-aware (`scroll-geometry.ts`): vertical moves are recorded in the region at once, a sideways one just scrolls.
   const { left, top } = revealDeltas(scroller, item);
   if (top !== 0) region.scrollBy(top);
@@ -67,6 +74,8 @@ export class ScrollRegionController implements ReactiveController {
   #memory: ScrollMemory | null = null;
   #version: unknown = undefined;
   #seen = false;
+  /** The place waiting for the list to draw (`ready`): while it is set the scroller's own offset is not the list's place. */
+  #held: { readonly top: number } | null = null;
   /** Whether the host is attached now: an update that finishes after a detach reconciles and notifies nothing. */
   #connected = false;
   /** An update finished while detached and was skipped: the reconnect owes it (the restore and the notification). */
@@ -109,7 +118,7 @@ export class ScrollRegionController implements ReactiveController {
     // or when only a parent was moved) it is kept under the key and memory it was restored against, in case a programmatic
     // scroll has not yet raised its `scroll` event. A browser that has already detached it reads 0 and is skipped (`isConnected`),
     // never written; the scroll events and `hostUpdate` are the guarantee there.
-    if (this.#element?.isConnected) this.#memory?.keep(this.#key, this.#element.scrollTop);
+    if (this.#element?.isConnected) this.#keep();
     this.#connected = false;
     this.#attach(null);
   }
@@ -121,7 +130,7 @@ export class ScrollRegionController implements ReactiveController {
    */
   hostUpdate(): void {
     if (!this.#connected || !this.#element?.isConnected) return;
-    this.#memory?.keep(this.#key, this.#element.scrollTop);
+    this.#keep();
   }
 
   hostUpdated(): void {
@@ -154,13 +163,22 @@ export class ScrollRegionController implements ReactiveController {
   scrollTo(top: number): void {
     const element = this.#element;
     if (!element) return;
+    this.#held = null;
     element.scrollTop = top;
-    this.#memory?.keep(this.#key, element.scrollTop);
+    this.#keep();
   }
 
-  /** Moves the attached scroller by `pixels` (see `scrollTo`). */
+  /** Moves the attached scroller by `pixels` from the list's place, one still waiting for `ready` included (see `scrollTo`). */
   scrollBy(pixels: number): void {
+    this.placeNow();
     if (this.#element) this.scrollTo(this.#element.scrollTop + pixels);
+  }
+
+  /** Puts a place that waits for `ready` back now (as far as the list has drawn) and stops waiting. */
+  placeNow(): void {
+    const held = this.#held;
+    this.#held = null;
+    if (held && this.#element && this.#element.scrollTop !== held.top) this.#element.scrollTop = held.top;
   }
 
   /**
@@ -172,18 +190,34 @@ export class ScrollRegionController implements ReactiveController {
     const key = this.#options.key();
     const memory = this.#options.memory();
     memory.reset(key);
-    if (this.#element && key === this.#key && memory === this.#memory) this.#element.scrollTop = 0;
+    if (this.#element && key === this.#key && memory === this.#memory) {
+      this.#held = null;
+      this.#element.scrollTop = 0;
+    }
+  }
+
+  /** Remembers where the attached scroller stands, unless the list's place still waits to be put back. */
+  #keep(): void {
+    if (this.#element && !this.#held) this.#memory?.keep(this.#key, this.#element.scrollTop);
   }
 
   #restore(scroller: HTMLElement): void {
     const top = this.#memory?.get(this.#key) ?? 0;
+    const ready = this.#options.ready;
+    const held = ready && top > 0 ? { top } : null;
+    this.#held = held;
     if (scroller.scrollTop !== top) scroller.scrollTop = top;
+    if (!ready || !held) return;
+    // Another restore, a move or a detach since has its own say: only the place this one holds is put back.
+    void ready().finally(() => {
+      if (this.#held === held) this.placeNow();
+    });
   }
 
   readonly #scrolled = (): void => {
     // The key and memory captured when this scroller was last restored: a scroll queued from the previous list, after the key
     // changed but before the next update, still lands on that list's own offset.
-    if (this.#element) this.#memory?.keep(this.#key, this.#element.scrollTop);
+    this.#keep();
   };
 
   #attach(scroller: HTMLElement | null): void {
@@ -191,6 +225,7 @@ export class ScrollRegionController implements ReactiveController {
     this.#element?.removeEventListener("scroll", this.#scrolled);
     if (this.#element && REGIONS.get(this.#element) === this) REGIONS.delete(this.#element);
     this.#element = scroller;
+    this.#held = null;
     if (scroller) REGIONS.set(scroller, this);
     scroller?.addEventListener("scroll", this.#scrolled, { passive: true });
   }

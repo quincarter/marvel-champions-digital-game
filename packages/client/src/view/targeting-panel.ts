@@ -37,6 +37,7 @@ import {
 import { artFor, type ArtSource } from "../art/art-source.js";
 import { attackRefusalWording } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
+import { retaliateWarningOf } from "./combat-reminders.js";
 import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
 import { hpFraction } from "./hp-format.js";
@@ -57,6 +58,12 @@ export interface TargetOption {
    * shows them, so the tile does (issue #1277, after the choice sheet's #1243). Absent when it has none.
    */
   readonly statuses?: readonly StatusPip[];
+  /**
+   * A warning the player reads before picking this target: an ally attacking an enemy with Retaliate, "Retaliate 1:
+   * Hawkeye takes 1 damage" (and "and is defeated"), from the engine's preview of that attack (#1424). Absent when
+   * there is nothing to warn of.
+   */
+  readonly warning?: string;
 }
 
 /** A card instance's own scan, face-aware — shared by a target tile and the inspector rail so neither draws a placeholder the rest of the board wouldn't. */
@@ -128,9 +135,12 @@ export function targetingPanelOf(
   deps: EngineDeps,
 ): TargetingPanel {
   const attacker = action.action.kind === "basicAttack" ? action.action.instanceId : null;
-  const options = inTableOrder(state, deps, action.targets).map((instanceId) =>
-    optionOf(state, instanceId, preview(state, buildCommand(instanceId), deps), deps),
-  );
+  const options = inTableOrder(state, deps, action.targets).map((instanceId) => {
+    const result = preview(state, buildCommand(instanceId), deps);
+    const option = optionOf(state, instanceId, result, deps);
+    const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
+    return retaliate ? { ...option, warning: retaliate.text } : option;
+  });
   return {
     title: "Choose a target",
     source: { ...source, art: artOf(state, source.instanceId) },

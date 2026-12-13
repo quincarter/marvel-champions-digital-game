@@ -57,7 +57,6 @@ export type SettingsItemId =
   | "online-name"
   | "room-server"
   | "custom-placement"
-  | `house-rule-default:${string}`
   | "achievement-popup-size";
 
 export type SettingsSectionId =
@@ -119,8 +118,6 @@ export function settingsSectionsOf(input: {
   readonly steamInstall?: boolean;
   /** The desktop app with Steam installed and the game not in it yet: an Add to Steam row under More (#844). */
   readonly steamAdd?: boolean;
-  /** The installed house rules' ids: one "on by default" switch each, under Custom content. */
-  readonly houseRuleIds?: readonly string[];
   /** False for a seated guest in a room game (#904): the Cheats section is left out. Defaults to shown. */
   readonly cheats?: boolean;
 }): readonly SettingsSection[] {
@@ -250,11 +247,7 @@ export function settingsSectionsOf(input: {
     {
       id: "custom",
       title: t("settings.section.custom"),
-      items: [
-        "custom-placement",
-        ...(input.houseRuleIds ?? []).map((id) => `house-rule-default:${id}` as const),
-        "custom-unlocked",
-      ],
+      items: ["custom-placement", "custom-unlocked"],
     },
     // Every setting that can stop a game counting toward stats, achievements and champion points, in one place (#899,
     // the owner, 2026-11-20): off by default, each with a warning before it turns on. A new setting that marks a game

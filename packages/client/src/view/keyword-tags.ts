@@ -21,14 +21,15 @@ export function tagCapacity(width: number): number {
 /**
  * The tag for the keywords a card has right now and does not print, one row: "guard · handspring", or the first with
  * "+N" when the list does not fit `capacity` characters. Keywords in `inactive` are left out (`inactiveKeywordNote`
- * says them). Null when there is nothing to say.
+ * says them), and so is Retaliate, which the tile's badge shows. Null when there is nothing to say.
  */
 export function activeKeywordTag(
   granted: readonly string[],
   inactive: readonly string[],
   capacity: number,
 ): string | null {
-  const tags = granted.filter((name) => !inactive.includes(name));
+  // Retaliate has its own badge on the tile (`combat-badges`), so the strip does not say it a second time.
+  const tags = granted.filter((name) => !inactive.includes(name) && !/^retaliate\b/i.test(name));
   if (tags.length === 0) return null;
   const joined = tags.join(" · ");
   return joined.length <= capacity || tags.length === 1 ? joined : `${tags[0]} +${tags.length - 1}`;

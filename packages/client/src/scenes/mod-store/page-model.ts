@@ -12,6 +12,7 @@ import type {
   ModStorePageModel,
 } from "../../views/mod-store/mc-mod-store-page/mc-mod-store-page.types.js";
 import { buildDetail, type DetailBuild } from "./detail.js";
+import { settingsSheetOf } from "./settings-sheet.js";
 import { noticePortraitsOf } from "./notice-portraits.js";
 import type { StorePictures } from "./pictures.js";
 import type { ModStoreController } from "./store-controller.js";
@@ -32,6 +33,8 @@ export interface ModStorePageInput {
   readonly size: { readonly width: number; readonly height: number };
   readonly ctl: ModStoreController;
   readonly noticeOpen: boolean;
+  /** The pack whose settings sheet is open, or null. */
+  readonly settingsPack?: string | null;
   readonly glyphs: ControlGlyphs;
   readonly pictures: StorePictures;
 }
@@ -71,6 +74,7 @@ export function buildModStorePage(input: ModStorePageInput): ModStorePageBuild {
           thumbOf: (one) => pictures.thumbOf(one),
         }),
     detail: detail?.model ?? null,
+    settings: input.settingsPack ? settingsSheetOf(input.settingsPack) : null,
     notice: input.noticeOpen
       ? noticeModelOf(noticePortraitsOf, glyphs.glyph("notice-close", ["activate"], "paper", NOTICE_BUTTON))
       : null,

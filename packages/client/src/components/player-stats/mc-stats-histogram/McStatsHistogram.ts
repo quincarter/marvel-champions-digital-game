@@ -54,6 +54,7 @@ export class McStatsHistogram extends LitElement implements McStatsHistogramProp
               <mc-picture-tile
                 class="thumb"
                 card-id=${entry.cardId}
+                .cardFace=${entry.face}
                 .picture=${entry.picture ?? { src: null }}
                 ground="parchment"
               ></mc-picture-tile>
