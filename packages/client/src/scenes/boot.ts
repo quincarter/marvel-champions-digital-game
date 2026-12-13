@@ -24,7 +24,8 @@ import { takeReplayLink } from "../replay/replay-link.js";
 import { takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
 import { holdJoinLink, joinAppLinkOf, releaseJoinLink, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
-import { gameLinkOf } from "../platform/game-address.js";
+import { clearGameAddress, gameLinkOf } from "../platform/game-address.js";
+import { appCodeOfHash } from "../sync/account/callback-url.js";
 import type { RejoinData } from "./rejoin.js";
 import type { OnlineData } from "./online.js";
 import type { RoomServerData } from "./room-server.js";
@@ -74,6 +75,10 @@ export class BootScene extends Phaser.Scene {
     if (!roomLink && !joinLink) clearRoomAddress();
     // A reload inside a single-player game (`?game=<saveId>`): the local save resumes straight into the game.
     const gameLink = sharedLink || joinLink || roomLink ? null : gameLinkOf();
+    // Back from signing in on the website (#1482) while a game was open: the Account page first, its code runs out. The
+    // game is saved, and Continue on Title picks it up. A room's seat is held only for a while, so a room still comes first.
+    const signInBack = gameLink !== null && appCodeOfHash(globalThis.location?.hash ?? "") !== null;
+    if (signInBack) clearGameAddress();
     // On the web version on a desktop, the replay can open in the installed app instead (#862).
     const appLink =
       replayLink && replayLink !== "invalid"
@@ -177,7 +182,7 @@ export class BootScene extends Phaser.Scene {
           // A save-data import has just run and has mods to offer, or failed: Title opens Save data on it. The address is
           // still the old session's, and the game it names may not be in the imported data.
           const importNews = hasImportNews();
-          if (gameLink && !importNews) {
+          if (gameLink && !signInBack && !importNews) {
             goToScreen(this, SCENES.rejoin, { kind: "game", gameId: gameLink } satisfies RejoinData);
             return;
           }

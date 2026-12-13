@@ -8,6 +8,7 @@ import { handleRequest } from "./handler.js";
 export {
   Account,
   AccountDirectory,
+  AppGrant,
   GameRoom,
   GlobalStats,
   RateLimiter,

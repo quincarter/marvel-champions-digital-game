@@ -23,6 +23,14 @@ export type AccountEventDetail =
   | { readonly type: "code-input"; readonly value: string }
   /** The code's Sign in (or Enter in the code field). */
   | { readonly type: "code-verify" }
+  /** An installed app: open the website's sign-in in the browser (also "Open the page again"). */
+  | { readonly type: "app-browser" }
+  /** The app code field's text. */
+  | { readonly type: "app-code-input"; readonly value: string }
+  /** The app code's Sign in (or Enter in the field). */
+  | { readonly type: "app-code-submit" }
+  /** The website's "Return to the game": the flow opens the app link on this very press. */
+  | { readonly type: "app-return" }
   /** Leaves the sign-in under way, or the address step. */
   | { readonly type: "cancel" }
   | { readonly type: "rename-start"; readonly id: string }

@@ -92,7 +92,7 @@ class FakeLocks implements LinkLocks {
 function accountOver(storage: MapStorage, sync: AccountSyncLink) {
   const port: ClerkPort = {
     session: { getToken: async () => "clerk-jwt" },
-    startOAuth: async () => undefined,
+    startOAuth: async () => "https://provider.test/sign-in",
     finishRedirect: async () => undefined,
     emailStart: async () => undefined,
     emailVerify: async () => undefined,
@@ -131,6 +131,7 @@ function accountOver(storage: MapStorage, sync: AccountSyncLink) {
     device: () => ({ platform: "web", name: "Test" }),
     currentUrl: () => "https://game.test/account",
     replaceUrl: () => undefined,
+    goTo: () => undefined,
   });
   const revoked = () =>
     fetch.mock.calls

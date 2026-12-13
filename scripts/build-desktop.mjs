@@ -15,7 +15,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectDesktopBundles, defaultReleaseDir, writeChecksumManifest } from "./lib/release-collector.mjs";
+import {
+  clearDesktopBundles,
+  collectDesktopBundles,
+  defaultReleaseDir,
+  writeChecksumManifest,
+} from "./lib/release-collector.mjs";
 import { pnpm } from "./lib/run.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,6 +67,7 @@ function tauriBuild(args, env = process.env) {
 
 clearStaleDmgState();
 clearStaleMsvcState();
+clearDesktopBundles();
 let status = tauriBuild(extraArgs);
 clearStaleMsvcState();
 

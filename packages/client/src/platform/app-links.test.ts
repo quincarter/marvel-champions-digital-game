@@ -1,16 +1,61 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
+  appCodeLinkOf,
   appReplayLinkOf,
   appJoinLinkOf,
   appWatchLinkOf,
   gameFragmentOf,
   hasAppPlugin,
+  noteAppCodeTaken,
   offersDesktopApp,
   reloadIsSafe,
+  returnToApp,
   startAppLinks,
   type AppLinkSource,
   type LaunchLinkMemory,
 } from "./app-links.js";
+
+describe("returning to the app after signing in on the website (#1482)", () => {
+  it("carries the code in a link the app reads", () => {
+    expect(appCodeLinkOf("ABCD2345")).toBe("marvelchampions://account/ABCD2345");
+    expect(gameFragmentOf(appCodeLinkOf("ABCD2345"))).toBe("#account=ABCD2345");
+  });
+
+  it.each([
+    ["Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140 Mobile Safari/537.36", 5, "go"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/604.1", 5, "go"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15", 5, "go"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15", 0, "launch"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Firefox/140.0", 10, "launch"],
+    ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36", 10, "go"],
+    ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36", 0, "launch"],
+    ["Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", 10, "launch"],
+  ])("opens it the way %s can", (userAgent, touchPoints, how) => {
+    const go = vi.fn();
+    const launch = vi.fn();
+    returnToApp("marvelchampions://account/ABCD2345", userAgent, touchPoints, go, launch);
+    expect(go).toHaveBeenCalledTimes(how === "go" ? 1 : 0);
+    expect(launch).toHaveBeenCalledTimes(how === "launch" ? 1 : 0);
+  });
+});
+
+describe("the shells take the links (#1482)", () => {
+  const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+  it("registers the scheme on Android, iOS and desktop", () => {
+    expect(read("android/app/src/main/AndroidManifest.xml")).toContain('<data android:scheme="marvelchampions" />');
+    expect(read("ios/App/App/Info.plist")).toContain("<string>marvelchampions</string>");
+    expect(read("src-tauri/tauri.conf.json")).toContain('"schemes": ["marvelchampions"]');
+  });
+
+  it("leaves the website's Account page to the browser on Android: only the front page is the app's", () => {
+    const claims = read("android/app/src/main/AndroidManifest.xml").match(/<data [^>]*android:host=[^>]*>/g);
+    expect(claims).toEqual([
+      '<data android:scheme="https" android:host="marvel.champions-digital-game.com" android:path="/" />',
+    ]);
+  });
+});
 
 describe("gameFragmentOf (#862)", () => {
   it("reads the desktop app's links", () => {
@@ -120,6 +165,41 @@ describe("startAppLinks (#862)", () => {
     expect(f.location.reload).toHaveBeenCalledTimes(1);
     f.send("https://example.com/");
     expect(f.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't start the page again for a sign-in code it already took (#1482)", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+    vi.useFakeTimers();
+    try {
+      const f = fakes([]);
+      let safe = false;
+      await Promise.all([
+        startAppLinks(Promise.resolve(f.source), f.location, f.history, 10, f.memory, () => safe),
+        vi.advanceTimersByTimeAsync(20),
+      ]);
+      // It arrives on a screen that can't be left yet; the player opens Account, which takes the code itself.
+      f.send("marvelchampions://account/ABCD2345");
+      expect(f.location.hash).toBe("#account=ABCD2345");
+      noteAppCodeTaken("ABCD2345");
+      f.location.hash = "";
+      safe = true;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(f.location.reload).not.toHaveBeenCalled();
+      // The same link again (a second press on the website) is passed over; a new sign-in's is not.
+      f.send("marvelchampions://account/ABCD2345");
+      expect(f.location.hash).toBe("");
+      expect(f.location.reload).not.toHaveBeenCalled();
+      f.send("marvelchampions://account/WXYZ6789");
+      expect(f.location.hash).toBe("#account=WXYZ6789");
+      expect(f.location.reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("does nothing on the web, and never holds the game back for a slow shell", async () => {

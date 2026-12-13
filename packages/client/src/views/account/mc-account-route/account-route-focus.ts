@@ -14,6 +14,8 @@ export interface AccountStops {
   readonly order: readonly string[];
 }
 
+/** The one thing to do on an installed app's sign-in steps: A or Enter with nothing focused, as after a step changed. */
+const PRIMARY = ["app-return", "app-code-field", "app-browser"] as const;
 const QUESTION = ["ok", "cancel"] as const;
 
 export function accountStopsOf(page: ParentNode, confirming: boolean): AccountStops {
@@ -49,6 +51,7 @@ export function accountFocusHandlers(order: readonly string[], hooks: AccountFoc
   const { flow } = hooks;
   return {
     order,
+    primary: () => PRIMARY.find((key) => order.includes(key)) ?? null,
     onCancel: () => flow.cancel(),
     onPage: (direction) => {
       const list = flow.confirming ? null : hooks.scroller();

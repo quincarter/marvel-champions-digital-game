@@ -111,3 +111,16 @@ export async function openExternalChecked(url: string): Promise<boolean> {
       return true;
   }
 }
+
+/**
+ * Opens the website's sign-in page from an installed app (issue #1482). `openExternalChecked`, except on iOS: the page's
+ * address is ready only after an async hash, by when WebKit may no longer count the press and drop a `window.open`.
+ * Capacitor hands a plain navigation off the app's origin to Safari without needing one, and the page stays where it is.
+ */
+export async function openSignInPage(url: string): Promise<boolean> {
+  if (externalOpenerFor(detectPlatform(), globalThis.navigator?.userAgent ?? "") !== "window") {
+    return openExternalChecked(url);
+  }
+  globalThis.location.assign(url);
+  return true;
+}

@@ -4967,6 +4967,25 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.noTabLocks":
     "Este navegador no puede mantener segura la sincronización entre pestañas; actualízalo para usar una cuenta.",
   "account.fail.syncChanged": "La sincronización cambió en otra pestaña. Inténtalo de nuevo.",
+  "account.fail.appCode":
+    "Ese código no funcionó o es demasiado antiguo. Abre la página de inicio de sesión otra vez para obtener uno nuevo.",
+  "account.fail.browserBlocked":
+    "No se pudo abrir tu navegador. Comprueba que este dispositivo tenga uno e inténtalo de nuevo.",
+  "account.app.intro":
+    "Inicia sesión en la web del juego con Google, Discord o correo. Se abre en tu navegador y luego te trae de vuelta aquí.",
+  "account.app.browser": "Iniciar sesión con el navegador",
+  "account.app.waiting": "Termina de iniciar sesión en tu navegador y vuelve al juego.",
+  "account.app.codeLabel": "Código de la web",
+  "account.app.codePlaceholder": "ABCD-EFGH",
+  "account.app.submit": "Iniciar sesión",
+  "account.app.again": "Abrir la página otra vez",
+  "account.app.forAppHeading": "Iniciar sesión en tu app del juego",
+  "account.app.forAppNote": "Continúa solo si acabas de pulsar Iniciar sesión dentro de tu propio juego.",
+  "account.app.done": "Has iniciado sesión",
+  "account.app.return": "Volver al juego",
+  "account.app.typeHint": "Si el juego no se abre, escribe este código en él:",
+  "account.app.warning":
+    "Este código sirve una vez, durante 10 minutos. No se lo des a nadie: inicia sesión en tu cuenta.",
   "sync.accountLinked":
     "Sincronizado con tu cuenta. Cierra sesión desde la página Cuenta, o desvincula este dispositivo aquí.",
   "sync.unlinkAccountBody":

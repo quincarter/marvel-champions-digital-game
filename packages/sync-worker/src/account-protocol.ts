@@ -7,17 +7,20 @@
  *
  * Routes (every error body is an `AccountError`):
  *   POST   /auth/session       { clerkToken, device } -> AccountSession (201)
+ *   POST   /auth/session       { grant: { verifier, code }, device } -> AccountSession (201); an installed app's way in
+ *                              (issue #1482). 401 for a wrong, used or expired code
+ *   POST   /auth/app-grant     { clerkToken, challenge } -> AppGrantIssued (200), from the website an app opened
  *   GET    /auth/devices       -> { devices, currentDeviceId }
  *   PATCH  /auth/devices/:id   { name } -> { devices, currentDeviceId }
  *   DELETE /auth/devices/:id   sign another device out (or this one) -> 204
  *   DELETE /auth/devices?others=1  sign every other device out, keeping this one -> { devices, currentDeviceId }
  *   DELETE /auth/session       sign this device out -> 204
  *   DELETE /auth/account       delete the whole account -> AccountDeleted (200); retry after a 502, 500 or 409
- * All but the first carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
+ * All but the sign-in routes (the first three) carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
  * `/sync/<spaceId>...` for its account's own space, in place of a recovery-code token.
  */
 
-import type { TransferErrorReason } from "./protocol.js";
+import { CODE_ALPHABET, type TransferErrorReason } from "./protocol.js";
 
 /** Where a device runs. Anything else is stored as "other". */
 export const DEVICE_PLATFORMS = ["web", "android", "ios", "windows", "macos", "linux", "other"] as const;
@@ -64,6 +67,42 @@ export interface AccountDevice extends DeviceInfo {
 export interface SessionRequest {
   /** A Clerk session token (a short-lived JWT) from the signed-in player. */
   readonly clerkToken: string;
+  readonly device: DeviceInfo;
+}
+
+/** 32 random bytes the app keeps (and SHA-256 of their text, the challenge), both unpadded base64url. */
+export const APP_VERIFIER_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const APP_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/** The code the website hands the app: short enough to type, from the transfer codes' alphabet (no 0/O, 1/I/L). */
+export const APP_CODE_LENGTH = 8;
+
+/** Whether `code` (through `normalizeCodeInput`) can be an app sign-in's code at all. */
+export const isAppCode = (code: string): boolean =>
+  code.length === APP_CODE_LENGTH && [...code].every((char) => CODE_ALPHABET.includes(char));
+
+/** The challenge of a verifier: what the app puts in the website's address, and what the Worker derives on redeeming. */
+export async function appChallengeOf(verifier: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  let binary = "";
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** `POST /auth/app-grant`: the website, for the app that opened it. Signs nothing in on the website itself. */
+export interface AppGrantRequest {
+  readonly clerkToken: string;
+  readonly challenge: string;
+}
+
+export interface AppGrantIssued {
+  /** Goes back to the app in a `marvelchampions://account/<code>` link, or typed by the player. Works once. */
+  readonly code: string;
+  readonly expiresAt: number;
+}
+
+/** `POST /auth/session` from an installed app, in place of a Clerk token. */
+export interface AppSessionRequest {
+  readonly grant: { readonly verifier: string; readonly code: string };
   readonly device: DeviceInfo;
 }
 

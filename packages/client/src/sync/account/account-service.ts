@@ -11,11 +11,22 @@
  * `SyncService.start`). Signed out, offline, or with no key, the app plays, saves and syncs by recovery code as
  * before.
  *
+ * An installed app (issue #1482, `AccountServiceDeps.app`) never loads Clerk: it opens the website's Account page in the
+ * player's browser, the website (this same service, `#forApp`) signs the player in and gets a one-time code for the app,
+ * and the app trades that code for its session. Everything after the trade is the same on both.
+ *
  * A 401 from any account route means this device was signed out elsewhere: the session is cleared quietly, local saves
  * stay, and the status is `signed-out`. A 409 `deleting` means the account's deletion started and did not finish: the
  * session is kept (it is not a sign-out), the status is `deleting` and the page offers "Finish deleting".
  */
-import type { AccountDevice as WireDevice, DeviceInfo, DevicePlatform } from "@mc/sync-worker/account-protocol";
+import type {
+  AccountDevice as WireDevice,
+  AccountSession,
+  DeviceInfo,
+  DevicePlatform,
+} from "@mc/sync-worker/account-protocol";
+import { isAppCode } from "@mc/sync-worker/account-protocol";
+import { normalizeCodeInput } from "@mc/sync-worker/protocol";
 import type {
   AccountController,
   AccountDevice,
@@ -25,7 +36,7 @@ import type {
 import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
 import type { AccountLinkResult } from "../sync-service.js";
 import * as api from "./account-api.js";
-import type { AccountApiDeps, AccountFailure } from "./account-api.js";
+import type { AccountApiDeps, AccountFailure, AccountResult } from "./account-api.js";
 import {
   accountCredentials,
   clearAccountSession,
@@ -34,7 +45,19 @@ import {
   storedSessionOf,
   type StoredAccountSession,
 } from "./account-session.js";
-import { CALLBACK_MARKER, isClerkCallbackUrl, withCallbackMarker, withoutCallbackMarker } from "./callback-url.js";
+import { appCodeLinkOf, forgetAppCodeTaken, noteAppCodeTaken } from "../../platform/app-links.js";
+import { beginAppSignIn, endAppSignIn, pendingAppVerifier } from "./app-sign-in.js";
+import {
+  appChallengeOfUrl,
+  appCodeOfHash,
+  appSignInUrl,
+  CALLBACK_MARKER,
+  isClerkCallbackUrl,
+  withCallbackMarker,
+  withoutAppChallenge,
+  withoutAppCode,
+  withoutCallbackMarker,
+} from "./callback-url.js";
 import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
 
 /** What the service needs of device sync (`SyncService` implements it). */
@@ -71,13 +94,46 @@ export interface AccountServiceDeps {
   /** The page URL (for the provider-return marker) and a way to drop the marker from it. */
   readonly currentUrl: () => string;
   readonly replaceUrl: (url: string) => void;
+  /** Sends the browser to a provider's sign-in page. */
+  readonly goTo: (url: string) => void;
   /** Where a provider sends the player back to; defaults to the current page. */
   readonly returnUrl?: () => string;
+  /**
+   * Set in an installed app (issue #1482): it signs in on the website, in the player's browser, and never loads Clerk,
+   * so its builds need no publishable key.
+   */
+  readonly app?: AppSignInDeps;
   /** Clears this device's saves when a sign-out says not to keep them (`signOut(false)`). */
   readonly clearLocalData?: () => Promise<void>;
 }
 
+/** What an installed app's sign-in needs of its shell. */
+export interface AppSignInDeps {
+  /** The website whose Account page signs the player in. */
+  readonly site: string;
+  /** Opens the player's browser; false when the shell refused. */
+  readonly openBrowser: (url: string) => Promise<boolean>;
+  readonly now: () => number;
+}
+
 export { CALLBACK_MARKER, isClerkCallbackUrl };
+
+/**
+ * What proves who the player is: a Clerk session (the website) or the website's one-time code (an installed app). The
+ * exchange for a device session, and everything after it, is the same for both.
+ */
+interface SignInProof {
+  /** Trades the proof for a device session, unless `cancelled` by then; null when there was nothing to trade. Throws only what Clerk throws. */
+  trade(cancelled: () => boolean): Promise<AccountResult<{ readonly session: AccountSession }> | null>;
+  /** The proof is done with: kept nowhere, so the next sign-in starts clean. */
+  drop(): void;
+  /** What a 401 to the trade means to the player. */
+  readonly refused: AccountStatus;
+  /** Which of the Worker's limits a 429 to the trade is. */
+  readonly limit: AccountErrorCode;
+  /** The trade ended without using the proof up (no answer, a limit): it may still be good, so Try again can use it. */
+  readonly unused?: () => void;
+}
 
 const messageOf = (error: unknown): string => {
   const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
@@ -153,6 +209,14 @@ export class AccountService implements AccountController {
   #clerkLoading: Promise<ClerkPort> | null = null;
   #opening: Promise<void> | null = null;
   #awaitingRecoveryChoice = false;
+  /** The sign-in the `recovery-link` question holds up. */
+  #askedProof: SignInProof | null = null;
+  /** The installed app this page of the website was opened for (its challenge), or null: see `leavePage`. */
+  #forApp: string | null;
+  /** An installed app's code the service has not used up (no connection, a limit): Try again redeems it. */
+  #unsentCode: string | null = null;
+  /** A provider press has not sent the browser away yet, so leaving the page ends it. */
+  #providerLoading = false;
   /** The recovery code the `recovery-link` question was about: the one "Use my account" agrees to replace. */
   #askedCode: string | null = null;
   /**
@@ -186,11 +250,8 @@ export class AccountService implements AccountController {
   constructor(deps: AccountServiceDeps) {
     this.#d = deps;
     this.#session = loadAccountSession(deps.storage);
-    this.#status = this.#session
-      ? { kind: "signed-in", accountId: this.#session.accountId, devices: [] }
-      : deps.publishableKey
-        ? { kind: "signed-out" }
-        : { kind: "unavailable" };
+    this.#forApp = deps.app ? null : appChallengeOfUrl(deps.currentUrl());
+    this.#status = this.#restingStatus();
   }
 
   status(): AccountStatus {
@@ -230,10 +291,29 @@ export class AccountService implements AccountController {
 
   open(): Promise<void> {
     this.#followStoredSession();
-    this.#opening ??= this.#solo("other", () => this.#open()).finally(() => {
-      this.#opening = null;
-    });
-    return this.#opening;
+    if (this.#opening) return this.#opening;
+    // Finishing a sign-in (a provider's return, the website's code) is one Cancel can let go of; a refresh is not.
+    const opening = this.#solo(this.#session && this.#forApp === null ? "other" : "signin", () => this.#open()).finally(
+      () => {
+        if (this.#opening === opening) this.#opening = null;
+      },
+    );
+    this.#opening = opening;
+    return opening;
+  }
+
+  /** Lets go of the sign-in under way: what it still waits for changes nothing, and a new one need not wait for it. */
+  #endAttempt(): void {
+    this.#attempt++;
+    this.#opening = null;
+    this.#unsentCode = null;
+    this.#providerLoading = false;
+    for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
+  }
+
+  /** A sign-in left while Clerk was still answering: the session it made meanwhile must not stay in this browser. */
+  #dropStale(clerk: ClerkPort): void {
+    void clerk.signOut().catch(() => undefined);
   }
 
   signInWith(method: "google" | "discord"): Promise<void> {
@@ -241,15 +321,24 @@ export class AccountService implements AccountController {
   }
 
   async #signInWith(method: "google" | "discord"): Promise<void> {
-    const clerk = await this.#ready();
-    if (!clerk) return;
     const attempt = ++this.#attempt;
+    this.#providerLoading = true;
+    const clerk = await this.#ready();
+    if (attempt !== this.#attempt) return;
+    if (!clerk) return void (this.#providerLoading = false);
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
-      await clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base));
+      const provider = await clerk.startOAuth(
+        method === "google" ? "oauth_google" : "oauth_discord",
+        withCallbackMarker(base),
+      );
+      if (attempt !== this.#attempt) return;
+      this.#providerLoading = false;
+      this.#d.goTo(provider);
     } catch (error) {
       if (attempt !== this.#attempt) return;
+      this.#providerLoading = false;
       // Clerk still holds a session from an earlier press: trade that one instead of starting over.
       if (alreadySignedIn(error, clerk)) return this.#complete(clerk, attempt);
       this.#fail(error);
@@ -261,10 +350,10 @@ export class AccountService implements AccountController {
   }
 
   async #emailStart(address: string): Promise<void> {
-    const clerk = await this.#ready();
-    if (!clerk) return;
-    const to = address.trim();
     const attempt = ++this.#attempt;
+    const clerk = await this.#ready();
+    if (!clerk || attempt !== this.#attempt) return;
+    const to = address.trim();
     this.#set({ kind: "signing-in", method: "email" });
     try {
       await clerk.emailStart(to);
@@ -288,7 +377,8 @@ export class AccountService implements AccountController {
       if (attempt === this.#attempt) this.#fail(error);
       return;
     }
-    if (attempt === this.#attempt) await this.#complete(clerk, attempt);
+    if (attempt !== this.#attempt) return this.#dropStale(clerk);
+    await this.#complete(clerk, attempt);
   }
 
   recoveryCode(): string | null {
@@ -297,15 +387,91 @@ export class AccountService implements AccountController {
     return this.#d.sync.recoveryCode();
   }
 
+  inApp(): boolean {
+    return this.#d.app !== undefined;
+  }
+
+  forApp(): boolean {
+    return this.#forApp !== null;
+  }
+
+  signInInBrowser(): Promise<void> {
+    return this.#solo("signin", () => this.#signInInBrowser());
+  }
+
+  async #signInInBrowser(): Promise<void> {
+    const app = this.#d.app;
+    if (!app || this.#session) return;
+    if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
+    const attempt = ++this.#attempt;
+    this.#unsentCode = null;
+    this.#set({ kind: "app-waiting" });
+    // A press while one is already waiting starts over: the page opened before can no longer sign this app in.
+    const challenge = await beginAppSignIn(this.#d.storage, app.now());
+    if (attempt !== this.#attempt) return;
+    if (challenge === null) return this.#set(this.#storageBlocked());
+    const opened = await app.openBrowser(appSignInUrl(app.site, challenge));
+    if (opened || attempt !== this.#attempt) return;
+    endAppSignIn(this.#d.storage);
+    this.#set(failed("browser-blocked", "The browser could not be opened."));
+  }
+
+  redeemAppCode(code: string): Promise<void> {
+    return this.#solo("signin", () => this.#redeemAppCode(code));
+  }
+
+  async #redeemAppCode(typed: string): Promise<void> {
+    const app = this.#d.app;
+    if (!app || this.#session) return;
+    const verifier = pendingAppVerifier(this.#d.storage, app.now());
+    const code = normalizeCodeInput(typed);
+    const refused = failed("app-code-refused", "That code didn't work. Open the sign-in page again for a new one.");
+    // No sign-in of this app's is waiting, or no code can look like this: nothing to ask the service.
+    if (verifier === null || !isAppCode(code)) return this.#set(refused);
+    const unused = (): void => {
+      this.#unsentCode = code;
+      // The website's link may be pressed again for it, too.
+      forgetAppCodeTaken();
+    };
+    if (!this.#d.isOnline()) {
+      unused();
+      return this.#set({ kind: "offline" });
+    }
+    this.#set({ kind: "app-waiting" });
+    await this.#prove(
+      {
+        trade: () => api.redeemAppGrant(this.#api(), verifier, code, this.#d.device()),
+        drop: () => endAppSignIn(this.#d.storage),
+        refused,
+        limit: "request-limit",
+        unused,
+      },
+      ++this.#attempt,
+    );
+  }
+
+  leavePage(): void {
+    if (this.#forApp === null) {
+      if (!this.#providerLoading) return;
+      this.#endAttempt();
+      return this.#set(this.#restingStatus());
+    }
+    this.#forApp = null;
+    this.#d.replaceUrl(withoutAppChallenge(withoutCallbackMarker(this.#d.currentUrl())));
+    this.#endAttempt();
+    void this.#clerk?.signOut().catch(() => undefined);
+    this.#set(this.#restingStatus());
+  }
+
   cancelSignIn(): void {
     // `recovery-link` stays shown while "Use my account" trades the session, and Cancel ends that too.
     const { kind } = this.#status;
-    if (kind !== "signing-in" && kind !== "recovery-link" && !this.#awaitingRecoveryChoice) return;
+    if (kind !== "signing-in" && kind !== "app-waiting" && kind !== "recovery-link" && !this.#awaitingRecoveryChoice)
+      return;
     this.#awaitingRecoveryChoice = false;
-    this.#attempt++;
     // The attempt is over: its pending answer changes nothing, so a new sign-in need not wait for it, unless it is
     // changing the sync link. That holds the fence until the link and its undo settle; a network wait alone does not.
-    for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
+    this.#endAttempt();
     const linking = this.#signInLink;
     if (linking) {
       const hold = {};
@@ -317,7 +483,9 @@ export class AccountService implements AccountController {
         });
     }
     void this.#clerk?.signOut().catch(() => undefined);
-    this.#set({ kind: "signed-out" });
+    if (this.#d.app) endAppSignIn(this.#d.storage);
+    this.#askedProof = null;
+    this.#set(this.#signedOutStatus());
   }
 
   /**
@@ -326,9 +494,9 @@ export class AccountService implements AccountController {
    */
   async resolveRecoveryLink(replace: boolean): Promise<void> {
     if (!this.#awaitingRecoveryChoice) return;
-    const clerk = this.#clerk;
-    if (!replace || !clerk) return this.cancelSignIn();
-    await this.#solo("signin", () => this.#exchange(clerk, this.#attempt, this.#askedCode));
+    const proof = this.#askedProof;
+    if (!replace || !proof) return this.cancelSignIn();
+    await this.#solo("signin", () => this.#exchange(proof, this.#attempt, this.#askedCode));
   }
 
   /**
@@ -426,7 +594,17 @@ export class AccountService implements AccountController {
   }
 
   #signedOutStatus(): AccountStatus {
-    return { kind: this.#d.publishableKey ? "signed-out" : "unavailable" };
+    if (!this.#d.publishableKey && !this.#d.app) return { kind: "unavailable" };
+    return { kind: "signed-out" };
+  }
+
+  /** With nothing under way: this device's session, else signed out. A page opened for an app is always the app's. */
+  #restingStatus(): AccountStatus {
+    return this.#session && this.#forApp === null ? this.#signedInStatus() : this.#signedOutStatus();
+  }
+
+  #storageBlocked(): AccountStatus {
+    return failed("storage-blocked", "This browser can't keep the sign-in (storage is blocked).");
   }
 
   #deletingStatus(): AccountStatus {
@@ -443,8 +621,13 @@ export class AccountService implements AccountController {
   }
 
   async #open(): Promise<void> {
+    if (this.#d.app) return this.#openInApp();
+    // An app's code opened on the website by mistake is nothing here; left on the address, every reload would come back
+    // to this page.
+    if (appCodeOfHash(new URL(this.#d.currentUrl()).hash) !== null)
+      this.#d.replaceUrl(withoutAppCode(this.#d.currentUrl()));
     const callback = isClerkCallbackUrl(this.#d.currentUrl());
-    if (this.#session) {
+    if (this.#session && this.#forApp === null) {
       // Signed in on an earlier start: no Clerk, and a leftover return marker has nothing left to finish.
       if (callback) this.#stripCallback();
       // An error over the page (a refused request) goes back to the list.
@@ -462,21 +645,21 @@ export class AccountService implements AccountController {
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     if (!callback) {
       // Opening the page, or Try again after a failure, goes back to the ways in. The SDK waits for a sign-in press.
-      const { kind } = this.#status;
-      if (this.#status.kind === "signed-out" && this.#status.deleted) this.#set({ kind: "signed-out" });
-      if (kind === "error" || kind === "offline" || kind === "unavailable") this.#set({ kind: "signed-out" });
-      return;
+      return this.#clearNotice();
     }
     // The player came back from a provider: finish the redirect, then trade the session. The marker stays until the
     // redirect is processed (an SDK that failed to load leaves it, so Try again can finish it) and goes on success or on
     // a definitive answer from Clerk, so a stale marker can't loop.
+    // The attempt starts before the SDK loads: a page opened for an app and left meanwhile (`leavePage`) must not go on
+    // to sign this browser in. Loading the SDK may have finished the return by itself, so its session goes too.
+    const attempt = ++this.#attempt;
     const clerk = await this.#ready();
     if (!clerk) return;
-    const attempt = ++this.#attempt;
+    if (attempt !== this.#attempt) return this.#dropStale(clerk);
     try {
       await clerk.finishRedirect();
     } catch (error) {
-      if (attempt !== this.#attempt) return;
+      if (attempt !== this.#attempt) return this.#dropStale(clerk);
       // Loading the SDK on the return page can already finish the redirect, and then Clerk answers that the player is
       // signed in: that session is the one to trade.
       if (alreadySignedIn(error, clerk)) {
@@ -488,7 +671,46 @@ export class AccountService implements AccountController {
       return this.#fail(error);
     }
     this.#stripCallback();
-    if (attempt === this.#attempt) await this.#complete(clerk, attempt);
+    if (attempt !== this.#attempt) return this.#dropStale(clerk);
+    await this.#complete(clerk, attempt);
+  }
+
+  /** Puts a page that shows a failure (or the one-time "deleted" notice) back to the ways in. */
+  #clearNotice(): void {
+    const { kind } = this.#status;
+    const deleted = this.#status.kind === "signed-out" && this.#status.deleted;
+    if (deleted || kind === "error" || kind === "offline" || kind === "unavailable") this.#set(this.#signedOutStatus());
+  }
+
+  /**
+   * The page in an installed app: the website's link back carries the code on the address, read once; without one, a
+   * sign-in still under way (the app was closed meanwhile) goes on waiting for the player to type it.
+   */
+  async #openInApp(): Promise<void> {
+    const url = this.#d.currentUrl();
+    const linked = appCodeOfHash(new URL(url).hash);
+    const code = linked ?? this.#unsentCode;
+    const take = (): void => {
+      this.#unsentCode = null;
+      if (linked === null) return;
+      noteAppCodeTaken(linked);
+      this.#d.replaceUrl(withoutAppCode(url));
+    };
+    if (this.#session) {
+      take();
+      if (this.#status.kind === "error") this.#set(this.#signedInStatus());
+      if (this.#d.isOnline()) await this.#refreshDevices();
+      return;
+    }
+    const waiting = pendingAppVerifier(this.#d.storage, this.#d.app!.now()) !== null;
+    take();
+    // A link nobody here asked for (or asked too long ago) signs nothing in, and says so. Offline keeps the code for
+    // Try again, off the address: a reload of a game played meanwhile must open the game.
+    if (code !== null) return this.#redeemAppCode(code);
+    if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
+    if (this.#status.kind === "recovery-link") return;
+    if (waiting) return this.#set({ kind: "app-waiting" });
+    this.#clearNotice();
   }
 
   /**
@@ -498,14 +720,17 @@ export class AccountService implements AccountController {
   #followStoredSession(): void {
     // An operation in flight here (a cancelled sign-in's link and undo among them) settles the session itself.
     if (this.busy()) return;
+    // A page opened for an app shows that app's sign-in, whatever this browser's own session does.
+    if (this.#forApp !== null) return;
     const stored = loadAccountSession(this.#d.storage);
     if (stored?.token === this.#session?.token) return;
     const { kind } = this.#status;
-    if (kind === "signing-in" || kind === "recovery-link" || this.#awaitingRecoveryChoice) return;
+    if (kind === "signing-in" || kind === "app-waiting" || kind === "recovery-link" || this.#awaitingRecoveryChoice)
+      return;
     this.#session = stored;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
-    this.#set(stored ? this.#signedInStatus() : { kind: this.#d.publishableKey ? "signed-out" : "unavailable" });
+    this.#set(this.#restingStatus());
   }
 
   #stripCallback(): void {
@@ -526,7 +751,7 @@ export class AccountService implements AccountController {
     try {
       this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
       this.#clerk = await this.#clerkLoading;
-      if (this.#status.kind === "offline") this.#set({ kind: "signed-out" });
+      if (this.#status.kind === "offline") this.#set(this.#signedOutStatus());
       return this.#clerk;
     } catch {
       // The SDK is fetched on demand: a failed load (no network after all) is the same as offline.
@@ -536,59 +761,100 @@ export class AccountService implements AccountController {
     }
   }
 
-  /**
-   * A completed Clerk sign-in becomes a device session, unless a recovery-code link needs the player's say first. The
-   * link asked about is the stored one, not this tab's sync's view of it: a code another tab joined that this tab has
-   * not caught up with yet is still asked about, rather than replaced unasked (and refused by `linkAccount`).
-   */
+  /** A completed Clerk sign-in: this browser's own, or the installed app's that opened the page. */
   async #complete(clerk: ClerkPort, attempt: number): Promise<void> {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
-    const code = loadSyncCode(this.#d.storage);
-    if (code !== null) {
-      this.#awaitingRecoveryChoice = true;
-      this.#askedCode = code;
-      return this.#set({ kind: "recovery-link" });
-    }
-    await this.#exchange(clerk, attempt, null);
+    if (this.#forApp !== null) return this.#grantApp(clerk, attempt, this.#forApp);
+    await this.#prove(
+      {
+        trade: async (cancelled) => {
+          const token = await clerk.session?.getToken();
+          return token && !cancelled() ? api.createSession(this.#api(), token, this.#d.device()) : null;
+        },
+        drop: () => void clerk.signOut().catch(() => undefined),
+        refused: errorOf({ kind: "unauthorized" }, "sign-in-limit"),
+        limit: "sign-in-limit",
+      },
+      attempt,
+    );
   }
 
-  /** `replacing`: the recovery code the player agreed to replace (null: there was none to ask about). */
-  async #exchange(clerk: ClerkPort, attempt: number, replacing: string | null): Promise<void> {
-    this.#awaitingRecoveryChoice = false;
+  /**
+   * Signed in for an installed app: the Worker gives the code that app signs in with. This browser's own session, sync
+   * and saves are left exactly as they were, and Clerk's session is dropped, so nothing stays signed in here.
+   */
+  async #grantApp(clerk: ClerkPort, attempt: number, challenge: string): Promise<void> {
     const cancelled = () => attempt !== this.#attempt;
-    let clerkToken: string | null;
+    let token: string | null | undefined;
     try {
-      clerkToken = (await clerk.session?.getToken()) ?? null;
+      token = await clerk.session?.getToken();
     } catch (error) {
       if (!cancelled()) this.#fail(error);
       return;
     }
     if (cancelled()) return;
-    if (!clerkToken) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
-    const made = await api.createSession(this.#api(), clerkToken, this.#d.device());
-    if (cancelled()) {
-      // Cancelled while the Worker made the session: it is not kept here, so it is not left open there either.
-      if (made.ok) await api.deleteSession(this.#api(), made.session.sessionToken);
+    if (!token) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
+    const made = await api.issueAppGrant(this.#api(), token, challenge);
+    void clerk.signOut().catch(() => undefined);
+    if (cancelled()) return;
+    if (!made.ok) return this.#set(this.#tradeFailure(made.failure, "sign-in-limit"));
+    const { code } = made.grant;
+    this.#set({ kind: "app-code", code, link: appCodeLinkOf(code) });
+  }
+
+  #tradeFailure(failure: AccountFailure, limit: AccountErrorCode): AccountStatus {
+    if (failure.kind === "unavailable" && !this.#d.isOnline()) return { kind: "offline" };
+    return failure.kind === "disabled" ? { kind: "unavailable" } : errorOf(failure, limit);
+  }
+
+  /**
+   * A proven sign-in becomes a device session, unless a recovery-code link needs the player's say first. The
+   * link asked about is the stored one, not this tab's sync's view of it: a code another tab joined that this tab has
+   * not caught up with yet is still asked about, rather than replaced unasked (and refused by `linkAccount`).
+   */
+  async #prove(proof: SignInProof, attempt: number): Promise<void> {
+    const code = loadSyncCode(this.#d.storage);
+    if (code !== null) {
+      this.#awaitingRecoveryChoice = true;
+      this.#askedProof = proof;
+      this.#askedCode = code;
+      return this.#set({ kind: "recovery-link" });
+    }
+    await this.#exchange(proof, attempt, null);
+  }
+
+  /** `replacing`: the recovery code the player agreed to replace (null: there was none to ask about). */
+  async #exchange(proof: SignInProof, attempt: number, replacing: string | null): Promise<void> {
+    this.#awaitingRecoveryChoice = false;
+    this.#askedProof = null;
+    const cancelled = () => attempt !== this.#attempt;
+    let made: Awaited<ReturnType<SignInProof["trade"]>>;
+    try {
+      made = await proof.trade(cancelled);
+    } catch (error) {
+      if (!cancelled()) this.#fail(error);
       return;
     }
+    if (cancelled()) {
+      // Cancelled while the Worker made the session: it is not kept here, so it is not left open there either.
+      if (made?.ok) await api.deleteSession(this.#api(), made.session.sessionToken);
+      return;
+    }
+    if (!made) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
     if (!made.ok) {
+      if (made.failure.kind === "unauthorized") return this.#set(proof.refused);
       // 410: sign-in finished a deletion that was pending for this identity, so the account is gone.
       if (made.failure.kind === "deleted") {
-        void clerk.signOut().catch(() => undefined);
+        proof.drop();
         return this.#set({ kind: "signed-out", deleted: true });
       }
       if (made.failure.kind === "deleting") {
-        void clerk.signOut().catch(() => undefined);
+        proof.drop();
         return this.#set(failed("sign-in-deleting", "This account's deletion is still finishing. Try again later."));
       }
-      this.#set(
-        made.failure.kind === "unavailable" && !this.#d.isOnline()
-          ? { kind: "offline" }
-          : made.failure.kind === "disabled"
-            ? { kind: "unavailable" }
-            : errorOf(made.failure, "sign-in-limit"),
-      );
-      return;
+      // No answer, or a refusal from before the proof was looked at.
+      if (["unavailable", "rate-limited", "disabled"].includes(made.failure.kind)) proof.unused?.();
+      return this.#set(this.#tradeFailure(made.failure, proof.limit));
     }
     // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
     // a crash between the two is finished at the next start (`reconcileAccountTransition`), only while the code it
@@ -614,7 +880,7 @@ export class AccountService implements AccountController {
     if (!saveAccountSession(this.#d.storage, stored)) {
       // Storage refused it: the sign-in could not be kept, so it is not left open on the server either.
       await api.deleteSession(this.#api(), stored.token);
-      return this.#set(failed("storage-blocked", "This browser can't keep the sign-in (storage is blocked)."));
+      return this.#set(this.#storageBlocked());
     }
     this.#session = stored;
     this.#currentDeviceId = made.session.currentDeviceId;
@@ -635,15 +901,15 @@ export class AccountService implements AccountController {
       await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
       return;
     }
-    if (linked !== "linked") return this.#notLinked(clerk, stored, linked);
+    if (linked !== "linked") return this.#notLinked(proof, stored, linked);
     if (replaced !== null) {
       const { pendingReplace: _pending, replacesCode: _code, ...settled } = stored;
       // Sync has dropped the mark with the code; written again only while the stored session is still this one.
       if (loadAccountSession(this.#d.storage)?.token === stored.token) saveAccountSession(this.#d.storage, settled);
       this.#session = settled;
     }
-    // Our own session is what the device keeps; Clerk's is dropped so the next sign-in starts clean.
-    void clerk.signOut().catch(() => undefined);
+    // Our own session is what the device keeps.
+    proof.drop();
     this.#set(this.#signedIn(made.session.devices, made.session.currentDeviceId));
   }
 
@@ -665,7 +931,7 @@ export class AccountService implements AccountController {
    * the player can sign in again over the link as it is now.
    */
   async #notLinked(
-    clerk: ClerkPort,
+    proof: SignInProof,
     stored: StoredAccountSession,
     result: Exclude<AccountLinkResult, "linked">,
   ): Promise<void> {
@@ -675,7 +941,7 @@ export class AccountService implements AccountController {
       this.#currentDeviceId = null;
       this.#devicesShown = [];
     }
-    void clerk.signOut().catch(() => undefined);
+    proof.drop();
     await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
     if (result === "unavailable") {
       return this.#set(failed("sync-busy", "Device sync is busy in another tab, so the sign-in wasn't kept."));
@@ -747,7 +1013,7 @@ export class AccountService implements AccountController {
     // Answered for a session this service no longer holds (another tab's sign-in taken up, a new sign-in): dropped.
     if (!this.#holds(token)) return;
     if (!got.ok) return this.#sessionFailure(token, got.failure);
-    this.#set(this.#signedIn(got.list.devices, got.list.currentDeviceId));
+    if (this.#forApp === null) this.#set(this.#signedIn(got.list.devices, got.list.currentDeviceId));
   }
 
   /**
@@ -789,6 +1055,8 @@ export class AccountService implements AccountController {
     if (token !== undefined) await this.#linked(() => this.#d.sync.unlinkAccount(token));
     // A session taken up or a sign-in started during the unlink is the page's now: leave its state alone.
     if (this.#session !== null || this.#attempt !== attempt) return;
+    // This browser's own session ending says nothing about the app's sign-in the page is up for.
+    if (this.#forApp !== null) return;
     void this.#clerk?.signOut().catch(() => undefined);
     this.#set(after ?? this.#signedOutStatus());
   }

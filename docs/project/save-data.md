@@ -78,3 +78,23 @@ A household never reaches the sign-in limit; players sharing one public address 
 carrier's shared address) could. Turnstile also gates sign-in when it is configured. Accounts stay off (503) unless
 `ACCOUNTS_ENABLED`, `ACCOUNT_KEY_SECRET`, `CLERK_ISSUER` and `CLERK_AUTHORIZED_PARTIES` are all set; recovery-code sync
 is unaffected either way. The player-facing version is on the docs site's Saves and sync page.
+
+### Signing in from the installed apps (#1482)
+
+The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign
+in on the game's website, in the player's browser, and the website hands the sign-in back:
+
+1. The app keeps a random secret on the device (`mcsync.app-sign-in`, never exported or synced) and opens
+   `https://marvel.champions-digital-game.com/account?app=<SHA-256 of the secret>`
+   ([`app-sign-in.ts`](../../packages/client/src/sync/account/app-sign-in.ts)).
+2. The player signs in there as on the web. The website asks the sync server for a one-time code for that app
+   (`POST /auth/app-grant`). It does not sign the browser itself in, and leaves that browser's saves and sync alone.
+3. "Return to the game" opens `marvelchampions://account/<code>`; the code can also be typed into the app.
+4. The app trades the code and its secret for its device session (`POST /auth/session`), exactly as a web sign-in ends.
+
+A code works once, for 10 minutes, and only together with the secret of the app that asked, so a code or link someone
+else sees opens nothing. Five wrong codes end it. The website's step is the one counted as the sign-in above.
+
+Android opens the website's front page links in the app, but not `/account`, or the app would catch the player's way
+back from Google or Discord. A pull request's app build uses the staging sync server, so it signs in on that pull
+request's own preview site (`scripts/preview-account-site.mjs`, `VITE_ACCOUNT_SITE_URL`).

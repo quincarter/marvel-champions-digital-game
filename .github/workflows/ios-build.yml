@@ -59,6 +59,13 @@ jobs:
         with:
           bundles: card-art music art${{ matrix.lang == 'es' && ' card-art-es' || '' }}
 
+      # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
+      - name: Sign in on the pull request's preview site
+        if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/preview-account-site.mjs
+
       - name: Build the unsigned .ipa
         env:
           # The save-transfer Worker (save-data/transfer-config.ts): staging for a pull request's preview, as the Android

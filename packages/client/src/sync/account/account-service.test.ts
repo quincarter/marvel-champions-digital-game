@@ -61,6 +61,7 @@ interface Harness {
   };
   readonly clearLocalData: ReturnType<typeof vi.fn>;
   readonly replaceUrl: ReturnType<typeof vi.fn>;
+  readonly goTo: ReturnType<typeof vi.fn>;
   online: boolean;
   url: string;
 }
@@ -91,7 +92,7 @@ function harness(
   const getToken = vi.fn(async () => "clerk-jwt");
   const port: ClerkPort = {
     session: { getToken },
-    startOAuth: vi.fn(async () => undefined),
+    startOAuth: vi.fn(async () => "https://provider.test/sign-in"),
     finishRedirect: vi.fn(async () => undefined),
     emailStart: vi.fn(async () => undefined),
     emailVerify: vi.fn(async () => undefined),
@@ -124,6 +125,7 @@ function harness(
   };
   const clearLocalData = vi.fn(async () => undefined);
   const replaceUrl = vi.fn();
+  const goTo = vi.fn();
   const state = { online: true, url: "https://game.test/account" };
   const deps: AccountServiceDeps = {
     storage,
@@ -136,6 +138,7 @@ function harness(
     device: () => ({ platform: "web", name: "Test browser" }),
     currentUrl: () => state.url,
     replaceUrl,
+    goTo,
     clearLocalData,
   };
   const service = new AccountService(deps);
@@ -148,6 +151,7 @@ function harness(
     sync,
     clearLocalData,
     replaceUrl,
+    goTo,
     get online() {
       return state.online;
     },
@@ -164,6 +168,64 @@ function harness(
 }
 
 describe("account service", () => {
+  it("drops the session Clerk makes for a sign-in cancelled while the code is checked", async () => {
+    const h = harness();
+    let checked = (): void => undefined;
+    vi.mocked(h.clerk.port.emailVerify).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (checked = resolve)),
+    );
+    await h.service.emailStart("me@example.com");
+    const verifying = h.service.emailVerify("123456");
+    await vi.waitFor(() => expect(h.clerk.port.emailVerify).toHaveBeenCalled());
+    h.service.cancelSignIn();
+    const before = h.clerk.signOut.mock.calls.length;
+    checked();
+    await verifying;
+    expect(h.clerk.signOut.mock.calls.length).toBe(before + 1);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["left", "cancelled"])("never goes to the provider when the press is %s before it answers", async (how) => {
+    const h = harness();
+    let answer = (_address: string): void => undefined;
+    vi.mocked(h.clerk.port.startOAuth).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const pressed = h.service.signInWith("google");
+    await vi.waitFor(() => expect(h.clerk.port.startOAuth).toHaveBeenCalled());
+    if (how === "left") h.service.leavePage();
+    else h.service.cancelSignIn();
+    expect(h.service.status()).toEqual({ kind: "signed-out" });
+    answer("https://provider.test/sign-in");
+    await pressed;
+    expect(h.goTo).not.toHaveBeenCalled();
+  });
+
+  it("never takes the browser to the provider once the page is left while the SDK loads", async () => {
+    const h = harness();
+    let load = (): void => undefined;
+    h.loadClerk.mockImplementationOnce(() => new Promise((resolve) => (load = () => resolve(h.clerk.port))));
+    const pressed = h.service.signInWith("google");
+    h.service.leavePage();
+    expect(h.service.busy()).toBe(false);
+    load();
+    await pressed;
+    expect(h.clerk.port.startOAuth).not.toHaveBeenCalled();
+    expect(h.service.status()).toEqual({ kind: "signed-out" });
+  });
+
+  it("asks the Worker for nothing when the sign-in is cancelled before Clerk gives its token", async () => {
+    const h = harness();
+    let give = (_token: string): void => undefined;
+    h.clerk.getToken.mockImplementationOnce(() => new Promise<string>((resolve) => (give = resolve)));
+    await h.service.emailStart("me@example.com");
+    const verifying = h.service.emailVerify("123456");
+    await vi.waitFor(() => expect(h.clerk.getToken).toHaveBeenCalled());
+    h.service.cancelSignIn();
+    give("clerk-jwt");
+    await verifying;
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.service.status().kind).toBe("signed-out");
+  });
+
   it("imports nothing and fetches nothing until open(), even with a stored session", () => {
     const h = harness({ stored: true });
     expect(h.loadClerk).not.toHaveBeenCalled();
@@ -528,6 +590,7 @@ describe("account service", () => {
       "oauth_discord",
       "https://game.test/account?mc-account=return",
     );
+    expect(h.goTo).toHaveBeenCalledExactlyOnceWith("https://provider.test/sign-in");
     expect(h.service.status()).toEqual({ kind: "signing-in", method: "discord" });
   });
 
