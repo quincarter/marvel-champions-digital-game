@@ -95,7 +95,13 @@ function packsFolder() {
   // contend for the bare repo's index.lock.
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), "mc-packs-"));
   // On exit, so a failed checkout or copy leaves no copy of the packs behind either.
-  process.on("exit", () => fs.rmSync(tree, { recursive: true, force: true }));
+  process.on("exit", () => {
+    try {
+      fs.rmSync(tree, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`[packs] could not delete ${tree}: ${error.message}`);
+    }
+  });
   const index = { ...process.env, GIT_INDEX_FILE: path.join(tree, ".git-index") };
   git(bare, [`--work-tree=${tree}`, "checkout", "--quiet", pin.commit, "--", "packs"], index);
   return path.join(tree, "packs");

@@ -9,6 +9,9 @@ import { abandonedRunFolders, RUN_FOLDER_PREFIX } from "../src/dev/e2e-run-folde
  */
 const SHARED_TEMP = process.platform === "darwin" ? "/tmp" : tmpdir();
 
+/** What Node, Playwright and the browsers read the system temp folder from, across platforms. */
+const TEMP_VARIABLES = ["TEMP", "TMP", "TMPDIR"];
+
 /** Deletes what it can: a file a browser or a virus scanner still holds must not fail a run that passed. */
 function remove(path: string): void {
   try {
@@ -48,6 +51,14 @@ export default function setup(): () => void {
     process.env.PLAYWRIGHT_TRANSFORM_CACHE_DIR = join(tmpdir(), `playwright-transform-cache${user}`);
   }
   const root = mkdtempSync(join(SHARED_TEMP, RUN_FOLDER_PREFIX));
-  for (const name of ["TEMP", "TMP", "TMPDIR"]) process.env[name] = root;
-  return () => remove(root);
+  const before = TEMP_VARIABLES.map((name) => [name, process.env[name]] as const);
+  for (const name of TEMP_VARIABLES) process.env[name] = root;
+  return () => {
+    // An editor's test server lives on after the teardown, and must not keep a temp folder that is gone.
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    remove(root);
+  };
 }
