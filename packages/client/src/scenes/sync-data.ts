@@ -73,14 +73,11 @@ import { syncNowAvailableAt } from "../view/sync-chip-model.js";
 import { drawBetaTagBeside } from "../ui/beta-tag.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
-import { appRouter } from "../router/app-router.js";
-import { goToScreen } from "../ui/transitions.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { PressGuard } from "./press-guard.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
-import { accountReturnScene } from "./account/return-scene.js";
+import { accountFrom, openAccountFrom } from "./account/open-account.js";
 import { SCENES } from "./keys.js";
-import type { AccountSceneData } from "./account.js";
 import { accountsOffered } from "../sync/account/accounts-offered.js";
 
 const HEADER_HEIGHT = 60;
@@ -767,27 +764,15 @@ export class SyncDataOverlay extends Phaser.Scene {
     );
   }
 
-  /**
-   * The screen Account opens over and returns to: the committed screen, when it is a panel that is up (never the table: a
-   * game in progress is not left for Account). Null hides the button.
-   */
-  #accountFrom(): string | null {
-    return accountReturnScene(appRouter().current, (scene) => this.scene.isActive(scene));
-  }
-
   /** Account is its own screen: the overlays over the screen close, then it opens; its Back returns to that screen. */
   #openAccount(): void {
-    const from = this.#accountFrom();
-    const under = from ? this.scene.get(from) : null;
-    if (!from || !under || this.#working) return;
-    for (const key of [SCENES.syncData, SCENES.saveData, SCENES.settings]) this.scene.stop(key);
-    goToScreen(under, SCENES.account, { from } satisfies AccountSceneData);
+    if (!this.#working) openAccountFrom(this);
   }
 
   /** Hidden when the build has no sign-in service (unless this device is already signed in), and off the table. */
   #accountButton(): ButtonSpec[] {
     if (!accountsOffered() && !syncService().hasAccountLink()) return [];
-    return this.#accountFrom()
+    return accountFrom(this)
       ? [{ id: "sync:account", label: t("sync.account"), onClick: () => this.#openAccount() }]
       : [];
   }

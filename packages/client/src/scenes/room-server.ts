@@ -6,6 +6,9 @@
  * and stays open. Cancel leaves the setting as it was. With `ask` (#1456) it is a step on the way into a room or a live
  * game: it opens on the address the link named, checked at once, and its Save is "Join" or "Watch". Modeled on the online name prompt (`scenes/online-name.ts`).
  *
+ * A server that asks for a recovery code or an account (#1454) has the player get one first, where this device has none:
+ * Cloud sync opens over the dialog, which checks again once it closes; Account is a screen of its own.
+ *
  * The dialog is one element, `mc-room-server-dialog` (`views/online/`), mounted by `OverlayScene`. This scene holds
  * the dialog state (`view/room-server-dialog-model.ts`, where the rules are) and sets the element's model.
  */
@@ -36,8 +39,13 @@ import {
   typeRoomServerText,
   type RoomServerDialogState,
 } from "../view/room-server-dialog-model.js";
-import type { RoomServerEventDetail } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
+import type {
+  RoomServerDialogModel,
+  RoomServerEventDetail,
+} from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
 import type { PasswordFor } from "./room-password.js";
+import { canOpenAccount, openAccountFrom } from "./account/open-account.js";
+import type { SyncDataSceneData } from "./sync-data.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -96,6 +104,7 @@ const SAVE_LABEL = {
 
 const SAVE_BLOCKED = {
   check: "online.roomServerNeedsCheck",
+  join: "online.roomServerNeedsJoin",
   password: "online.roomServerNeedsPassword",
   asking: "online.roomServerChecking",
 } as const;
@@ -127,7 +136,11 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       redraw: () => this.#draw(),
       // A pad that put the caret in the field can take it out again (B, A or Start).
       field: () => this.overlay?.element.field ?? null,
-      route: { onCancel: () => this.#cancel(), primary: () => "save" },
+      route: {
+        onCancel: () => this.#cancel(),
+        primary: () => "save",
+        blocked: () => this.scene.isActive(SCENES.syncData),
+      },
       // It comes up by itself over a game or a link's loading screen, where nothing under it may be pressed meanwhile.
       ...(ask && ask.kind !== "join" ? { silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) } } : {}),
     })!;
@@ -167,6 +180,10 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
         return;
       case "check":
         this.#check();
+        return;
+      case "open":
+        if (detail.where === "account") openAccountFrom(this);
+        else this.#openSync();
         return;
       case "save": {
         if (roomServerWantsPassword(this.#state)) {
@@ -213,6 +230,33 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     });
   }
 
+  /** Cloud sync draws its own full-screen panel: this one steps aside until it closes, then asks the server again. */
+  #openSync(): void {
+    this.input.enabled = false;
+    this.sys.setVisible(false);
+    this.scene.launch(SCENES.syncData, {} satisfies SyncDataSceneData);
+    this.scene.get(SCENES.syncData)?.events.once("shutdown", () => {
+      if (this.#done || !this.sys.isActive()) return;
+      this.input.enabled = true;
+      this.sys.setVisible(true);
+      this.#draw();
+      this.#check();
+    });
+  }
+
+  /** What this player can do about a code or an account they don't have, from here. */
+  #need(lacks: "code" | "account"): NonNullable<RoomServerDialogModel["need"]> {
+    const account = canOpenAccount(this) ? [{ key: "account" as const, label: t("online.roomServerNeed.signIn") }] : [];
+    const code = lacks === "code" ? [{ key: "code" as const, label: t("online.roomServerNeed.useCode") }] : [];
+    const actions = [...account, ...code];
+    const text = t(`online.roomServerNeed.${lacks}`);
+    return {
+      title: t("online.roomServerNeed.title"),
+      text: actions.length > 0 ? text : `${text} ${t("online.roomServerNeed.later")}`,
+      actions,
+    };
+  }
+
   /** Gives the server the typed password; let in, the dialog goes on to what Save was pressed for. */
   #enter(): void {
     const started = startRoomServerEntry(this.#state);
@@ -220,7 +264,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     const { password } = this.#state;
     this.#state = started.state;
     this.#draw();
-    void enterRoomServer(started.url, password).then((failure) => {
+    void enterRoomServer(started.url, password, started.server).then((failure) => {
       if (this.#done) return;
       const before = this.#state;
       this.#set(answerRoomServerEntry(before, started.id, failure));
@@ -297,6 +341,8 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
             }
           : {}),
         notes: view.notes,
+        ...(view.lacks ? { need: this.#need(view.lacks) } : {}),
+        ...(view.privacy ? { privacy: t("online.roomServerPrivacy") } : {}),
         cancelLabel: t("online.roomServerCancel"),
         saveLabel: t(ask ? SAVE_LABEL[ask.kind] : "online.roomServerSave"),
         ...(view.saveBlocked ? { saveDisabled: t(SAVE_BLOCKED[view.saveBlocked]) } : {}),

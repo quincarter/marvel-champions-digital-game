@@ -1216,13 +1216,37 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerStreamLocked":
     "Este servidor pide su contraseña, así que nadie puede ver tu partida. La tiene quien gestiona el servidor. La partida sigue sin ella. Si cancelas, puedes escribirla luego desde el menú de pausa.",
   "online.roomServerWatchLocked":
-    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego con Entrar en la barra de reproducción.",
+    "Este servidor vuelve a pedir su contraseña. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego con Entrar en la barra de reproducción.",
   "online.roomServerGameLocked":
-    "Este servidor tiene una contraseña nueva. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego desde el menú de pausa.",
+    "Este servidor vuelve a pedir su contraseña. La tiene quien gestiona el servidor. La partida sigue cuando la escribas. Si cancelas, puedes escribirla luego desde el menú de pausa.",
   "online.roomServerEntry.wrong": "Esa no es la contraseña. Pídesela a quien gestiona el servidor.",
   "online.roomServerEntry.rate-limited":
     "Demasiadas contraseñas incorrectas desde esta conexión. Espera 15 minutos y vuelve a intentarlo.",
   "online.roomServerEntry.blocked": "Quien gestiona el servidor te ha bloqueado en él.",
+  "online.roomServerEntry.join": "El servidor pide ahora más que cuando lo comprobaste. Vuelve a comprobarlo.",
+  "online.roomServerEntry.pass":
+    "El servidor no ha podido confirmar quién eres. Vuelve a intentarlo. Si sigue pasando, díselo a quien lo gestiona.",
+  "online.roomServerEntry.service":
+    "El servidor no ha podido consultar al servicio oficial para confirmar quién eres. Espera un momento y vuelve a intentarlo.",
+  "online.roomServerEntry.unconfirmed":
+    "El servicio oficial no ha respondido, así que no puede confirmar quién eres. Comprueba tu conexión y vuelve a intentarlo.",
+  "online.roomServerEntry.signed-out":
+    "El servicio oficial ya no reconoce la cuenta ni el código de recuperación de este dispositivo. Abre Sincronizar entre dispositivos en Datos guardados y vuelve a intentarlo.",
+  "online.roomServerAsks.code":
+    "Este servidor comprueba quién entra. El servicio oficial confirma que tienes un código de recuperación.",
+  "online.roomServerAsks.account":
+    "Este servidor comprueba quién entra. El servicio oficial confirma que tienes una cuenta.",
+  "online.roomServerNeed.title": "Este servidor comprueba quién entra",
+  "online.roomServerNeed.code":
+    "Te deja entrar con una cuenta o un código de recuperación. Este dispositivo aún no tiene ninguno de los dos.",
+  "online.roomServerNeed.account": "Te deja entrar con una cuenta. En este dispositivo aún no has iniciado sesión.",
+  "online.roomServerNeed.later": "Puedes iniciar sesión con el botón de perfil de la pantalla de título.",
+  "online.roomServerNeed.signIn": "Iniciar sesión en una cuenta",
+  "online.roomServerNeed.useCode": "Usar un código de recuperación",
+  "online.roomServerNeedsJoin":
+    "Este servidor comprueba quién entra. Antes inicia sesión o usa un código de recuperación.",
+  "online.roomServerPrivacy":
+    "Quien gestiona el servidor ve tu nombre, tu dispositivo y tu dirección IP. Nunca ve tu correo, tu contraseña ni tu código de recuperación.",
   "online.roomServerEntry.unreachable": "El servidor no ha respondido. Comprueba tu conexión y vuelve a intentarlo.",
   "online.roomServerEntry.storage":
     "Este navegador no guarda la contraseña. Desactiva la navegación privada y vuelve a intentarlo.",

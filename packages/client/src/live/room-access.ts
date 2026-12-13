@@ -9,6 +9,7 @@ import {
   isRoomAccessToken,
   ROOM_ACCESS_PATH,
   ROOM_BLOCKED_REASON,
+  ROOM_JOIN_REASON,
 } from "@mc/sync-worker/room-access-protocol";
 import { DEV_SYNC_URL, syncServiceUrl } from "../save-data/transfer-config.js";
 
@@ -153,28 +154,45 @@ const accessHeaders = (token: string | null): Record<string, string> =>
 export const accessArgs = (token: string | null): [] | [string[]] =>
   token === null ? [] : [accessSubprotocols(token)];
 
-/** `wrong`: not the password. `rate-limited`: too many tries from this network. `blocked`: by an admin. `unreachable`: no answer, or no sense in it. */
-export type RoomSignInFailure = "wrong" | "rate-limited" | "blocked" | "unreachable";
+/**
+ * `wrong`: not the password. `rate-limited`: too many tries from this network. `blocked`: by an admin. `join`: it asks for
+ * more than it was given. `pass`: it didn't take the official service's word for this player. `service`: it could not
+ * reach that service. `unreachable`: no answer, or no sense in it.
+ */
+export type RoomSignInFailure = "wrong" | "rate-limited" | "blocked" | "join" | "pass" | "service" | "unreachable";
+
+/** Why a server says no to a right password, by the `reason` in its answer. */
+const REFUSALS: Readonly<Record<string, RoomSignInFailure>> = {
+  [ROOM_BLOCKED_REASON]: "blocked",
+  [ROOM_JOIN_REASON]: "join",
+  pass: "pass",
+  service: "service",
+};
 export type RoomSignIn =
   | { readonly ok: true; readonly token: string }
   | { readonly ok: false; readonly reason: RoomSignInFailure };
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-/** Gives `server` its password for a token. */
-export async function signInToRoomServer(server: string, password: string, fetchFn: Fetch): Promise<RoomSignIn> {
+/** Gives `server` its password for a token, with a `pass` from the official service when it asks for one (`sync/server-pass.ts`). */
+export async function signInToRoomServer(
+  server: string,
+  password: string,
+  fetchFn: Fetch,
+  pass?: string,
+): Promise<RoomSignIn> {
   try {
     const response = await fetchFn(`${server}${ROOM_ACCESS_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, ...(pass === undefined ? {} : { pass }) }),
       signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS),
     });
     if (response.status === 429) return { ok: false, reason: "rate-limited" };
     if (response.status === 400 || response.status === 401) return { ok: false, reason: "wrong" };
-    if (response.status === 403) {
+    if (response.status === 403 || response.status === 503) {
       const reason = ((await response.json()) as { reason?: unknown } | null)?.reason;
-      return { ok: false, reason: reason === ROOM_BLOCKED_REASON ? "blocked" : "unreachable" };
+      return { ok: false, reason: (typeof reason === "string" && REFUSALS[reason]) || "unreachable" };
     }
     const token = response.ok ? ((await response.json()) as { token?: unknown } | null)?.token : null;
     return isRoomAccessToken(token) ? { ok: true, token } : { ok: false, reason: "unreachable" };

@@ -54,6 +54,35 @@ export const McRoomServerDialogStyles = css`
     font-size: 15px;
     font-weight: 700;
   }
+  .need {
+    margin-top: 12px;
+  }
+  .need h3 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .need p {
+    margin: 0 0 8px;
+    font-size: 15px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .actions mc-popup-button {
+    min-height: 44px;
+  }
+  .privacy {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.35;
+    opacity: 0.7;
+    overflow-wrap: anywhere;
+  }
   .buttons {
     display: grid;
     grid-template-columns: 1fr 1fr;

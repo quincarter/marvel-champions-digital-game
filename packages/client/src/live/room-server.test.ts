@@ -47,6 +47,27 @@ describe("checkRoomServer", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("says what the server asks of a player it doesn't know yet, and whether this device has it", async () => {
+    const id = "5e".repeat(16);
+    const asks = async (join: unknown, via: "code" | "account" | null, entered = false, from: unknown = id) => {
+      const body = { ...GOOD, password: true, join, id: from };
+      const result = await checkRoomServer("rooms.example.com", {
+        ...deps(health(body)),
+        entered: async () => entered,
+        via: () => via,
+      });
+      return result.ok ? result.info.asks : result;
+    };
+    expect(await asks("code", "code")).toEqual({ join: "code", id, with: "code" });
+    expect(await asks("code", "account")).toEqual({ join: "code", id, with: "account" });
+    expect(await asks("account", "code")).toEqual({ join: "account", id, with: null });
+    expect(await asks("code", null)).toEqual({ join: "code", id, with: null });
+    expect(await asks("code", null, true), "let in before").toBeUndefined();
+    expect(await asks("name", "code")).toBeUndefined();
+    expect(await asks(undefined, "code")).toBeUndefined();
+    expect(await asks("code", "code", false, "../x")).toBeUndefined();
+  });
+
   it("reads the server's name and version from /health", async () => {
     let asked = "";
     const result = await checkRoomServer("rooms.example.com", {

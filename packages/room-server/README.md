@@ -36,6 +36,8 @@ node packages/room-server/dist/room-server.mjs
 | `DATA_DIR`                     | `./data`                  | Folder for all it keeps.                                                               |
 | `SERVER_NAME`                  | set in the panel          | The name the game shows for this server; `Room server` while nobody named it.          |
 | `SERVER_PASSWORD`              | set in the panel          | What players type to use the server, 8 to 128 characters (below).                      |
+| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` (a recovery code or an account) or `account` (below).                   |
+| `OFFICIAL_SERVICE_URL`         | baked into the release    | The sync Worker that confirms codes and accounts. A build from source has none.        |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
 | `TRUST_PROXY`                  | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run.   |
 | `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                                 |
@@ -70,6 +72,16 @@ good token is closed with code 4401. A new password ends every token. The wire f
 `room-access-protocol.ts`; what the game does with it is in
 [`docs/live-game-rooms.md`](../../docs/live-game-rooms.md), section 8. A damaged `access.json` stops the server only when
 it holds the password, that is without `SERVER_PASSWORD`.
+
+## Who can join
+
+With `WHO_CAN_JOIN` (or the panel's setting) at `code` or `account`, `/health` says so in `join`, with the server's `id`
+(kept in `settings.json`). The game asks the sync Worker for a pass for that id (`POST /sync/<space>/server-pass`) and
+sends it along: `POST /access` with `{ "password": "…", "pass": "…" }`. The server checks the Worker's signature with the
+key from `/sync/server-pass-key`, takes each pass once, and puts who the player is (an id that is different on every
+server) in the token it answers with, so later calls need no pass. Refusals: 403 `join` (no pass, or not enough), 403
+`pass` (not good), 503 `service` (the key could not be fetched). The formats are in `@mc/sync-worker`'s
+`server-pass-protocol.ts`.
 
 ## The admin port
 

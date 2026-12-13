@@ -5,7 +5,12 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { RoomAccess, serverPassword, type ServerPassword } from "../../room-server/src/access.js";
-import { createRoomServer, type RoomAdmin, type RoomServer } from "../../room-server/src/server.js";
+import {
+  createRoomServer,
+  type RoomAdmin,
+  type RoomServer,
+  type RoomServerOptions,
+} from "../../room-server/src/server.js";
 import { activeScenes, waitFor } from "./helpers.js";
 import { copiedText, stubClipboard } from "./live-room-helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
@@ -26,15 +31,25 @@ export interface Hosted {
   stop(): Promise<void>;
 }
 
-/** Starts one for a game served from `origin`. */
-export async function hosted(origin: string, password: string): Promise<Hosted> {
+/** Starts one for a game served from `origin`. `asks`: what it wants of a player besides the password. */
+export async function hosted(
+  origin: string,
+  password: string,
+  asks: Pick<RoomServerOptions, "join" | "passes" | "name"> = {},
+): Promise<Hosted> {
   const dir = mkdtempSync(join(tmpdir(), "mc-room-server-"));
   let server: RoomServer | null = null;
   let port = 0;
   let access: ServerPassword;
   const start = async (password: string): Promise<void> => {
     access = serverPassword(join(dir, "access.json"), password);
-    server = createRoomServer({ access, database: join(dir, "rooms.sqlite"), allowedOrigins: origin, log: () => {} });
+    server = createRoomServer({
+      ...asks,
+      access,
+      database: join(dir, "rooms.sqlite"),
+      allowedOrigins: origin,
+      log: () => {},
+    });
     port = await server.listen(port, "127.0.0.1");
   };
   const down = async (): Promise<void> => {

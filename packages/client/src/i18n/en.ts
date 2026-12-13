@@ -1199,13 +1199,35 @@ export const en = {
   "online.roomServerStreamLocked":
     "This server needs its password, so nobody can watch your game. Whoever runs the server has it. The game goes on without it. If you cancel, you can enter it later from the pause menu.",
   "online.roomServerWatchLocked":
-    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later with Sign in on the playback bar.",
+    "This server asks for its password again. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later with Sign in on the playback bar.",
   "online.roomServerGameLocked":
-    "This server has a new password. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later from the pause menu.",
+    "This server asks for its password again. Whoever runs it has it. The game goes on when you enter it. If you cancel, you can enter it later from the pause menu.",
   "online.roomServerEntry.wrong": "That is not the password. Ask whoever runs the server.",
   "online.roomServerEntry.rate-limited":
     "Too many wrong passwords from this connection. Wait 15 minutes and try again.",
   "online.roomServerEntry.blocked": "Whoever runs the server has blocked you from it.",
+  "online.roomServerEntry.join": "The server asks for more now than when you checked it. Check it again.",
+  "online.roomServerEntry.pass":
+    "The server couldn't confirm who you are. Try again. If it keeps happening, tell whoever runs it.",
+  "online.roomServerEntry.service":
+    "The server couldn't reach the official service to confirm who you are. Wait a moment and try again.",
+  "online.roomServerEntry.unconfirmed":
+    "The official service didn't answer, so it can't confirm who you are. Check your connection and try again.",
+  "online.roomServerEntry.signed-out":
+    "The official service no longer knows this device's account or recovery code. Open Sync across devices under Save data, then try again.",
+  "online.roomServerAsks.code":
+    "This server checks who joins. The official service confirms that you have a recovery code.",
+  "online.roomServerAsks.account":
+    "This server checks who joins. The official service confirms that you have an account.",
+  "online.roomServerNeed.title": "This server checks who joins",
+  "online.roomServerNeed.code": "It lets you in with an account or a recovery code. This device has neither yet.",
+  "online.roomServerNeed.account": "It lets you in with an account. This device isn't signed in to one yet.",
+  "online.roomServerNeed.later": "You can sign in from the profile button on the title screen.",
+  "online.roomServerNeed.signIn": "Sign in to an account",
+  "online.roomServerNeed.useCode": "Use a recovery code",
+  "online.roomServerNeedsJoin": "This server checks who joins. Sign in or use a recovery code first.",
+  "online.roomServerPrivacy":
+    "The server's owner sees your name, device and IP address. They never see your email, password or recovery code.",
   "online.roomServerEntry.unreachable": "The server didn't answer. Check your connection and try again.",
   "online.roomServerEntry.storage": "This browser won't keep the password. Turn off private browsing and try again.",
   "online.roomServerLeaveFirst": "Leave the room first, then change the server.",

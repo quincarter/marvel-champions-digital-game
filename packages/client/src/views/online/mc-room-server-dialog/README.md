@@ -14,11 +14,15 @@ and nothing else: the address is words, and Check shows only until the server an
 | -------- | --------------------- | --------------------------------------------------------------------------------------------- |
 | `model`  | RoomServerDialogModel | words, mode, address value, check and save availability (a string says why not), notes, glyph |
 
-| Event            | Detail                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `mc-room-server` | `choose` (`mode`), `input` (`text`), `password` (`text`), `check`, `save` or `cancel` |
+| Event            | Detail                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `mc-room-server` | `choose` (`mode`), `input` (`text`), `password` (`text`), `check`, `open` (`where`: `account` or `code`), `save` or `cancel` |
 
-Focus stops: `official`, `custom`, `field` and `check` (Custom only), `password` (while the server wants one), `cancel`, `save`. `field` is the address field
+`model.need` (a self-hosted server that asks for an account or a recovery code this device doesn't have) draws a title, text
+and stacked full-width actions after the notes; the first is primary, and pressing one raises `open`. `model.privacy` is a
+small muted paragraph at the end of the body.
+
+Focus stops: `official`, `custom`, `field` and `check` (Custom only), `password` (while the server wants one), `account` and `code` (the need block's actions, when set), `cancel`, `save`. `field` is the address field
 (`restoreValue`, `focusInput`, `blurInput`).
 
 Needs `@mc/ui` defined (`mc-dialog`, `mc-text-field`, `mc-popup-button`).

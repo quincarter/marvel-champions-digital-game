@@ -227,6 +227,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   ],
   [SCENES.online]: [SCENES.onlineName, SCENES.roomServer, SCENES.lanSupport, SCENES.optionNotice, SCENES.rejoin],
   [SCENES.saveData]: [SCENES.syncData],
+  [SCENES.roomServer]: [SCENES.syncData],
   [SCENES.syncSetupPrompt]: [SCENES.syncData],
   [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect],
   [SCENES.setup]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],

@@ -7,6 +7,7 @@ import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { onOwnNetwork } from "../live/own-network.js";
 import { checkRoomServer, ROOM_SERVER_CHECK_MS, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
 import { keepRoomAccess, roomAccessHolds, signInToRoomServer, type RoomSignInFailure } from "../live/room-access.js";
+import { fetchServerPass, serverPassVia, type ServerPassFailure } from "../sync/server-pass.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 import { inLiveRoom, liveStatus, postRoomServerChange } from "./live-watch.js";
@@ -103,6 +104,7 @@ export function checkRoomServerAddress(address: string): Promise<RoomServerCheck
     allowed: (url) => askLocalNetwork(url),
     answers: roomServerAnswers,
     entered: (url) => roomAccessHolds(url, (to, init) => fetch(to, init)),
+    via: () => serverPassVia(localStorage),
   });
 }
 
@@ -117,9 +119,21 @@ export async function lanServerAt(address: string): Promise<"lan" | "other" | "r
   return check.info.open === true ? "lan" : "other";
 }
 
-/** Gives a self-hosted server its password and keeps the token it answers with; why it did not work, or null. */
-export async function enterRoomServer(url: string, password: string): Promise<RoomSignInFailure | "storage" | null> {
-  const answer = await signInToRoomServer(url, password, (to, init) => fetch(to, init));
+/** Why the server was not entered. `storage`: this device could not keep the token. */
+export type RoomEntryFailure = RoomSignInFailure | ServerPassFailure | "storage";
+
+/**
+ * Gives a self-hosted server its password, with a pass when it asks who the player is (`id`), and keeps the token it
+ * answers with; why it did not work, or null.
+ */
+export async function enterRoomServer(url: string, password: string, id?: string): Promise<RoomEntryFailure | null> {
+  const ask = (to: string, init: RequestInit) => fetch(to, init);
+  const given =
+    id === undefined
+      ? null
+      : await fetchServerPass(id, { storage: localStorage, service: syncServiceUrl(), fetch: ask });
+  if (typeof given === "string") return given;
+  const answer = await signInToRoomServer(url, password, ask, given?.pass);
   if (!answer.ok) return answer.reason;
   try {
     await keepRoomAccess(url, answer.token);

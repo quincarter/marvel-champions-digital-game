@@ -127,4 +127,35 @@ describe("a room server's password", () => {
     expect(moved).toMatchObject({ password: "", entry: null });
     expect(answerRoomServerEntry(moved, started.id, null)).toBe(moved);
   });
+
+  it("has the player get a code or an account before the password, where the server asks for one", () => {
+    const id = "5e".repeat(16);
+    const checked = (via: "code" | "account" | null) => {
+      const started = startRoomServerCheck(custom("a.b"))!;
+      const asks = { join: "code", id, with: via } as const;
+      const info = { name: "Friends", version: "1.0.0", password: "needed", asks } as const;
+      return answerRoomServerCheck(started.state, started.id, { ok: true, url: "https://a.b", info });
+    };
+    const without = typeRoomServerPassword(checked(null), "friday night");
+    expect(roomServerDialogViewOf(without, "1.0.0", "")).toMatchObject({
+      saveBlocked: "join",
+      password: false,
+      lacks: "code",
+      privacy: true,
+    });
+    expect(startRoomServerEntry(without)).toBeNull();
+
+    const having = typeRoomServerPassword(checked("account"), "friday night");
+    const view = roomServerDialogViewOf(having, "1.0.0", "");
+    expect(view).toMatchObject({ saveBlocked: null, password: true, lacks: null, privacy: true });
+    expect(view.notes.at(-1)!.text).toContain("an account");
+    const entry = startRoomServerEntry(having)!;
+    expect(entry.server).toBe(id);
+    const entered = answerRoomServerEntry(entry.state, entry.id, null);
+    expect(roomServerDialogViewOf(entered, "1.0.0", "")).toMatchObject({
+      password: false,
+      lacks: null,
+      privacy: false,
+    });
+  });
 });
