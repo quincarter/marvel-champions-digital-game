@@ -230,6 +230,11 @@ working with Claude too.
   session is using. On Windows, delete the folder with Node (`fs.rmSync(dir, { recursive: true, force: true })`) before
   running `git worktree remove <dir>`: git follows folder junctions and empties the folders they point to. A session
   running inside its own worktree cannot delete it; say it is ready to remove, so it goes once the session is closed.
+- **No full copies of the repo (the user, 2026-12-12, standing rule):** a full clone is about 6 GB, and one per helper
+  agent once filled 425 GB of the owner's disk. Agents share the session's worktree; when one needs a checkout of its
+  own, use `git worktree add`, never a clone. Whoever made the checkout deletes it, as the bullet above says, as soon as
+  its work is pushed to GitHub or dropped, without waiting for the PR to merge. The same goes for any other big folder
+  left in a scratchpad or the temp folder.
 - **Sound effects (the user, 2026-10-17):** short game sounds live in `packages/client/src/audio/sfx/`, never in
   `music/` (the jukebox lists everything there). That folder's README says how to add one, give a card its own sound
   (`CARD_SOUNDS`), and trim a long file (`scripts/trim-mp3.mjs`).

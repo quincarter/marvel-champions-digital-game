@@ -94,6 +94,14 @@ function packsFolder() {
   // Every checkout shares the cache, so each extraction gets its own index file: two worktrees fetching at once never
   // contend for the bare repo's index.lock.
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), "mc-packs-"));
+  // On exit, so a failed checkout or copy leaves no copy of the packs behind either.
+  process.on("exit", () => {
+    try {
+      fs.rmSync(tree, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`[packs] could not delete ${tree}: ${error.message}`);
+    }
+  });
   const index = { ...process.env, GIT_INDEX_FILE: path.join(tree, ".git-index") };
   git(bare, [`--work-tree=${tree}`, "checkout", "--quiet", pin.commit, "--", "packs"], index);
   return path.join(tree, "packs");
@@ -109,7 +117,6 @@ const ids = fs
 // without --force: the folder is gitignored, so anything lost there is hard to get back.
 const unowned = ids.filter((id) => !state.ids.includes(id) && fs.existsSync(path.join(DEST, id)));
 if (unowned.length > 0 && !force) {
-  if (!from) fs.rmSync(path.dirname(packs), { recursive: true, force: true });
   console.error(
     `[packs] content-packs/community/ already has ${unowned.join(", ")}, not put there by pnpm packs:fetch. ` +
       "Move them aside (or delete them) and run it again, or pass --force to replace them.",
@@ -132,6 +139,5 @@ for (const id of ids) {
   fs.rmSync(path.join(DEST, id), { recursive: true, force: true });
   fs.cpSync(path.join(packs, id), path.join(DEST, id), { recursive: true });
 }
-if (!from) fs.rmSync(path.dirname(packs), { recursive: true, force: true });
 writeState(true, ids);
 console.log(`[packs] ${ids.length} packs from ${source.slice(0, 12)} → content-packs/community: ${ids.join(", ")}`);

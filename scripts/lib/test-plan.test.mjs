@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -161,7 +161,11 @@ describe("ci-test-plan.mjs", () => {
     const dir = mkdtempSync(join(tmpdir(), "mc-test-plan-"));
     const file = join(dir, "changed.txt");
     writeFileSync(file, lines.join("\n"));
-    return JSON.parse(execFileSync(process.execPath, ["scripts/ci-test-plan.mjs", file], { encoding: "utf8" }));
+    try {
+      return JSON.parse(execFileSync(process.execPath, ["scripts/ci-test-plan.mjs", file], { encoding: "utf8" }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   };
 
   it("plans no job for a docs-only pull request", () => {

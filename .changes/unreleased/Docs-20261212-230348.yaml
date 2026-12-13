@@ -1,0 +1,3 @@
+kind: Docs
+body: 'CLAUDE.md: helper agents never make full copies of the repo, and the e2e suite deletes every temp folder it makes'
+time: 2026-12-12T23:03:47.0000000-05:00
