@@ -131,8 +131,8 @@ interface SignInProof {
   readonly refused: AccountStatus;
   /** Which of the Worker's limits a 429 to the trade is. */
   readonly limit: AccountErrorCode;
-  /** The trade never got an answer: the proof may still be good, so Try again can use it. */
-  readonly unanswered?: () => void;
+  /** The trade ended without using the proof up (no answer, a limit): it may still be good, so Try again can use it. */
+  readonly unused?: () => void;
 }
 
 const messageOf = (error: unknown): string => {
@@ -213,7 +213,7 @@ export class AccountService implements AccountController {
   #askedProof: SignInProof | null = null;
   /** The installed app this page of the website was opened for (its challenge), or null: see `leavePage`. */
   #forApp: string | null;
-  /** An installed app's code that never reached the service (no connection): Try again redeems it. */
+  /** An installed app's code the service has not used up (no connection, a limit): Try again redeems it. */
   #unsentCode: string | null = null;
   /** A provider press has not sent the browser away yet, so leaving the page ends it. */
   #providerLoading = false;
@@ -428,13 +428,13 @@ export class AccountService implements AccountController {
     const refused = failed("app-code-refused", "That code didn't work. Open the sign-in page again for a new one.");
     // No sign-in of this app's is waiting, or no code can look like this: nothing to ask the service.
     if (verifier === null || !isAppCode(code)) return this.#set(refused);
-    const unanswered = (): void => {
+    const unused = (): void => {
       this.#unsentCode = code;
       // The website's link may be pressed again for it, too.
       forgetAppCodeTaken();
     };
     if (!this.#d.isOnline()) {
-      unanswered();
+      unused();
       return this.#set({ kind: "offline" });
     }
     this.#set({ kind: "app-waiting" });
@@ -444,7 +444,7 @@ export class AccountService implements AccountController {
         drop: () => endAppSignIn(this.#d.storage),
         refused,
         limit: "request-limit",
-        unanswered,
+        unused,
       },
       ++this.#attempt,
     );
@@ -622,6 +622,10 @@ export class AccountService implements AccountController {
 
   async #open(): Promise<void> {
     if (this.#d.app) return this.#openInApp();
+    // An app's code opened on the website by mistake is nothing here; left on the address, every reload would come back
+    // to this page.
+    if (appCodeOfHash(new URL(this.#d.currentUrl()).hash) !== null)
+      this.#d.replaceUrl(withoutAppCode(this.#d.currentUrl()));
     const callback = isClerkCallbackUrl(this.#d.currentUrl());
     if (this.#session && this.#forApp === null) {
       // Signed in on an earlier start: no Clerk, and a leftover return marker has nothing left to finish.
@@ -699,11 +703,11 @@ export class AccountService implements AccountController {
       return;
     }
     const waiting = pendingAppVerifier(this.#d.storage, this.#d.app!.now()) !== null;
-    // Offline keeps the code on the address: opening the page again once back online redeems it.
-    if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     take();
-    // A link nobody here asked for (or asked too long ago) signs nothing in, and says so.
+    // A link nobody here asked for (or asked too long ago) signs nothing in, and says so. Offline keeps the code for
+    // Try again, off the address: a reload of a game played meanwhile must open the game.
     if (code !== null) return this.#redeemAppCode(code);
+    if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     if (this.#status.kind === "recovery-link") return;
     if (waiting) return this.#set({ kind: "app-waiting" });
     this.#clearNotice();
@@ -848,7 +852,8 @@ export class AccountService implements AccountController {
         proof.drop();
         return this.#set(failed("sign-in-deleting", "This account's deletion is still finishing. Try again later."));
       }
-      if (made.failure.kind === "unavailable") proof.unanswered?.();
+      // No answer, or a refusal from before the proof was looked at.
+      if (["unavailable", "rate-limited", "disabled"].includes(made.failure.kind)) proof.unused?.();
       return this.#set(this.#tradeFailure(made.failure, proof.limit));
     }
     // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:

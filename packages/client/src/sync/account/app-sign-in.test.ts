@@ -228,9 +228,21 @@ describe("signing in from an installed app", () => {
     app.state.online = false;
     await service.open();
     expect(service.status()).toEqual({ kind: "offline" });
+    // Off the address meanwhile, where a reload of a game would come back to this page for it.
+    expect(app.state.url).toBe("https://localhost/account");
     app.state.online = true;
     await service.open();
     expect(service.status().kind).toBe("signed-in");
+  });
+
+  it("takes an app's code off the website's address, where nothing can use it", async () => {
+    const w = world();
+    const browser = w.device({ url: `${SITE}account#account=ABCD2345` });
+    const service = browser.make();
+    await service.open();
+    expect(browser.state.url).toBe(`${SITE}account`);
+    expect(service.status()).toEqual({ kind: "signed-out" });
+    expect(w.fetchFn).not.toHaveBeenCalled();
   });
 
   it("redeems the same code again when the request never got an answer, by Try again or the link", async () => {
@@ -270,11 +282,15 @@ describe("signing in from an installed app", () => {
     const app = w.app();
     const service = app.make();
     await service.signInInBrowser();
+    const { code } = codeOf((await w.signInOnSite(app.opened[0]!)).status);
     w.fetchFn.mockResolvedValueOnce(
       new Response(JSON.stringify({ reason: "rate-limited", error: "Too many requests." }), { status: 429 }),
     );
-    await service.redeemAppCode("ABCD2345");
+    await service.redeemAppCode(code);
     expect(service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+    // The limit comes before the code is looked at: Try again still has it.
+    await service.open();
+    expect(service.status().kind).toBe("signed-in");
   });
 
   it("lets Cancel go of a link's code being redeemed, so the next sign-in starts at once", async () => {

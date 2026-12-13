@@ -79,7 +79,7 @@ export function noteAppCodeTaken(code: string): void {
   }
 }
 
-/** The code never reached the service, so it may still work: its link opens again. */
+/** The service has not used the code up, so it may still work: its link opens again. */
 export function forgetAppCodeTaken(): void {
   try {
     globalThis.sessionStorage?.removeItem(APP_CODE_TAKEN_KEY);
@@ -109,9 +109,12 @@ export function returnToApp(
   go: (link: string) => void = (to) => globalThis.location.assign(to),
   launch: (link: string) => void = (to) => launchAppLink(to),
 ): void {
-  // iPadOS Safari reads as a Mac; no Mac has a touch screen.
-  const mobile =
-    /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) || (/Macintosh/i.test(userAgent) && touchPoints > 1);
+  // iPadOS Safari reads as a Mac; no Mac has a touch screen. An Android tablet asking for desktop sites (Chrome's
+  // default on a large one) reads as Linux: a real navigation is safe there too, as Chrome stays on the page when no app
+  // answers. Firefox shows an error page instead, so a Linux one keeps the frame.
+  const disguised =
+    touchPoints > 1 && (/Macintosh/i.test(userAgent) || (/X11; Linux/i.test(userAgent) && !/Firefox/i.test(userAgent)));
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) || disguised;
   (mobile ? go : launch)(link);
 }
 
