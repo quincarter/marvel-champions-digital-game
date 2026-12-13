@@ -7,16 +7,17 @@ import type { MessageKey } from "../i18n/translate.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import { ReplayOpenError } from "../replay/replay-core.js";
-import { parseWatchTarget } from "./watch-link.js";
+import { parseWatchTarget, type WatchLink } from "./watch-link.js";
 import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "../platform/room-server.js";
+import { roomServerAnswers, roomServerLeave, roomServerSetting } from "../platform/room-server.js";
+import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 
 export interface WatchOpenDeps {
-  /** The sync service's address, null when this build has none. */
+  /** The address of the server the room is on, null when this build has none. */
   readonly syncUrl: string | null;
   /** `table`: the table the link names (#1021); the first table when absent. */
   readonly open: (roomId: string, syncUrl: string, table?: string) => Promise<ReplayHost>;
@@ -28,11 +29,27 @@ export interface WatchOpenDeps {
   readonly packsLoaded: () => Promise<void>;
 }
 
-const defaultDeps: WatchOpenDeps = {
-  // Read at each use: the room server can change in Settings (#1395).
-  get syncUrl() {
-    return roomServiceUrl();
-  },
+/** What opening a link needs besides: the two servers it can be on without asking. */
+export interface WatchLinkDeps extends Omit<WatchOpenDeps, "syncUrl"> {
+  readonly official: () => string | null;
+  /** The self-hosted server this device's rooms use, "" for the official one. */
+  readonly inUse: () => string;
+}
+
+/** The screen a link is opened on. */
+export interface WatchLinkScreen {
+  /**
+   * Asks about the server a link names: whether to use it, and its password when it wants one. False when the player
+   * backs out; true once the server can be used.
+   */
+  readonly ask: (server: string) => Promise<boolean>;
+  /** The screen is waiting for the installed packs. */
+  readonly onLoadingMods: () => void;
+}
+
+const linkDeps: WatchLinkDeps = {
+  official: syncServiceUrl,
+  inUse: roomServerSetting,
   open: async (roomId, syncUrl, table) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {
@@ -64,17 +81,43 @@ export function watchFailureKey(cause: unknown): MessageKey {
 }
 
 /**
+ * Opens the game a watch link names, on the server it names (#1456), or null when the player backed out of that server.
+ * A self-hosted server other than the one in use is asked about first, and one that wants its password asks for it; then
+ * the game opens without the link being opened again. Never throws.
+ */
+export async function loadWatchLink(
+  link: WatchLink | "invalid",
+  { ask, onLoadingMods }: WatchLinkScreen,
+  deps: WatchLinkDeps = linkDeps,
+): Promise<SharedReplayResult | null> {
+  if (link === "invalid") return { ok: false, message: "replay.link.invalid" };
+  const official = deps.official();
+  const server = link.server ?? official;
+  try {
+    if (server && server !== official && server !== deps.inUse() && !(await ask(server))) return null;
+    for (;;) {
+      const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods);
+      if (!server || result.ok || result.message !== "watch.link.password") return result;
+      if (!(await ask(server))) return null;
+    }
+  } catch {
+    // The question itself could not be shown: its code did not arrive.
+    return { ok: false, message: "replay.link.offline" };
+  }
+}
+
+/**
  * Joins room `id` (`"invalid"`: the link named none; `<roomId>.<table>` names an Epic room's table) and opens its game. Never throws. The game's packs are the
  * viewer's installed ones, so the installed packs are waited for first (`onLoadingMods` says the screen is waiting).
  */
 export async function loadLiveWatch(
   id: string | "invalid",
-  deps: WatchOpenDeps = defaultDeps,
+  deps: WatchOpenDeps,
   onLoadingMods: () => void = () => undefined,
 ): Promise<SharedReplayResult> {
   const target = id === "invalid" ? null : parseWatchTarget(id);
   if (!target) return { ok: false, message: "replay.link.invalid" };
-  // Read once: the room server can change in Settings while the packs load (#1395), and the link is for this one.
+  // Read once: the room server can change in Settings while the packs load (#1395), and the room is on this one.
   const syncUrl = deps.syncUrl;
   if (!syncUrl) return { ok: false, message: "replay.link.offline" };
   if (deps.packsPending()) {

@@ -21,7 +21,7 @@ import {
   type RoomSocketDeps,
 } from "./room-socket.js";
 import { noRoomAccess, onceEntered, type RoomAccess } from "./room-access.js";
-import { gidOfGame, LivePublisher, NO_LIVE_STATUS, type LiveStatus } from "./live-publisher.js";
+import { gidOfGame, LivePublisher, NO_LIVE_STATUS, shareableWatchLink, type LiveStatus } from "./live-publisher.js";
 import {
   FIRST_TABLE,
   ORGANIZER_SLOT,
@@ -1686,7 +1686,9 @@ export class LiveRoomController {
         watchBase: this.#deps.watchBase,
         send: (m) => (live.room ? live.room.send(m) : (live.socket?.send(m) ?? false)),
         onStatus: (status) => {
-          if (this.#live === live) this.#report({ ...status, locked: this.#status.locked });
+          if (this.#live !== live) return;
+          const watchUrl = status.watchUrl && shareableWatchLink(status.watchUrl, live.server, this.#official);
+          this.#report({ ...status, watchUrl, locked: this.#status.locked });
         },
         onResync: () => this.#deps.onResync?.(),
         onAdmitted: (gid) => {

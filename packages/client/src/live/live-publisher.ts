@@ -11,6 +11,7 @@
  * the command that ends the game, with `replayChecksum` on the state it already holds) so no state crosses a port
  * per command; they are keyed by command count, as the room expects, with `"0"` the starting state.
  */
+import { withServer } from "./link-server.js";
 import {
   FIRST_TABLE,
   ROOM_PROTOCOL_VERSION,
@@ -102,6 +103,10 @@ export const NO_LIVE_STATUS: LiveStatus = { ...NO_STREAM, locked: null };
  */
 export const watchLinkOf = (roomId: string, base: string, table: string = FIRST_TABLE): string =>
   `${base}#watch=${roomId}${table === FIRST_TABLE ? "" : `.${table}`}`;
+
+/** The link to share for a game: `link` as the room made it, with the server it is on unless that is the official one. */
+export const shareableWatchLink = (link: string, server: string | null, official: string | null): string =>
+  server && server !== official ? withServer(link, server) : link;
 
 /** A `commands` batch stays well under the room's 64 KiB cap on a message. */
 export const BATCH_BYTES = 48 * 1024;

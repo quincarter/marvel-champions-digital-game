@@ -21,16 +21,17 @@ import type { SeatsData } from "./seats.js";
 import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
 import { takeReplayLink } from "../replay/replay-link.js";
-import { takeWatchLink } from "../live/watch-link.js";
+import { takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
 import { holdJoinLink, joinAppLinkOf, releaseJoinLink, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
 import { gameLinkOf } from "../platform/game-address.js";
 import type { RejoinData } from "./rejoin.js";
 import type { OnlineData } from "./online.js";
-import { loadLiveWatch } from "../live/watch-open.js";
+import type { RoomServerData } from "./room-server.js";
+import { loadWatchLink } from "../live/watch-open.js";
 import { loadSharedReplay, type SharedReplayResult } from "../replay/shared-replay.js";
 import type { ReplayVersusData } from "./replay-versus.js";
-import { appReplayLinkOf, appWatchLinkOf, launchAppLink, offersDesktopApp } from "../platform/app-links.js";
+import { appReplayLinkOf, launchAppLink, offersDesktopApp } from "../platform/app-links.js";
 import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
 import { needed } from "./scene-order.js";
@@ -74,10 +75,13 @@ export class BootScene extends Phaser.Scene {
     // A reload inside a single-player game (`?game=<saveId>`): the local save resumes straight into the game.
     const gameLink = sharedLink || joinLink || roomLink ? null : gameLinkOf();
     // On the web version on a desktop, the replay can open in the installed app instead (#862).
-    const openInApp =
-      sharedLink && sharedLink !== "invalid" && offersDesktopApp()
-        ? () => launchAppLink(replayLink ? appReplayLinkOf(sharedLink) : appWatchLinkOf(sharedLink))
-        : null;
+    const appLink =
+      replayLink && replayLink !== "invalid"
+        ? appReplayLinkOf(replayLink)
+        : watchLink && watchLink !== "invalid"
+          ? watchAppLinkOf(watchLink)
+          : null;
+    const openInApp = appLink && offersDesktopApp() ? () => launchAppLink(appLink) : null;
     // A room's join link on the web version on a desktop (#880): the room may be on the installed app, so the page asks
     // first (the same screen, with "Open in the desktop app" and "Continue in the browser") instead of joining at once.
     const joinAppLink = joinAppLinkOf(joinLink, offersDesktopApp());
@@ -97,12 +101,15 @@ export class BootScene extends Phaser.Scene {
     const replayScreen = sharedLink
       ? new SharedReplayLoading(this, () => goToScreen(this, SCENES.title), openInApp, watchLink !== null)
       : joinAppLink
-        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, goJoin)
+        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, true)
         : null;
     const replay = replayLink
       ? loadSharedReplay(replayLink, undefined, () => replayScreen?.loadingMods())
-      : watchLink
-        ? loadLiveWatch(watchLink, undefined, () => replayScreen?.loadingMods())
+      : watchLink && replayScreen
+        ? loadWatchLink(watchLink, {
+            ask: (server) => this.#askWatchServer(server, replayScreen),
+            onLoadingMods: () => replayScreen.loadingMods(),
+          })
         : null;
     if (sharedLink && sharedLink !== "invalid") this.#preloadBoard();
     // A link screen is Boot's own canvas screen: the first-load loader gives way to it (`ui/boot-loader.ts`).
@@ -149,7 +156,7 @@ export class BootScene extends Phaser.Scene {
           return;
         }
         // A `?screen=` dev jump wins over a replay link: close the replay if it opens.
-        void replay?.then((result) => (result.ok ? result.host.dispose() : undefined));
+        void replay?.then((result) => (result?.ok ? result.host.dispose() : undefined));
         if (!jump) {
           // Boot's own normal hand-off (no `?screen=` dev jump): a plain fade, same as every other
           // screen-to-screen move. The dev jumps below stay hard cuts — they're QA/screenshot entry
@@ -213,13 +220,31 @@ export class BootScene extends Phaser.Scene {
       });
   }
 
+  /**
+   * The server a watch link names, asked about over the loading screen (`scenes/room-server.ts`): whether to use it, and
+   * its password. Where the desktop app could open the link instead, that choice comes first: a page on https can't reach
+   * an http:// server at all. False when the player backs out.
+   */
+  async #askWatchServer(address: string, screen: SharedReplayLoading): Promise<boolean> {
+    await Promise.all([screen.appChoice(), sceneLoader()?.load(SCENES.roomServer)]);
+    if (screen.left || !this.sys.isActive()) return false;
+    return new Promise((resolve) => {
+      this.scene.launch(SCENES.roomServer, {
+        ask: { kind: "watch", address },
+        onDone: () => resolve(true),
+        onCancel: () => resolve(false),
+      } satisfies RoomServerData);
+    });
+  }
+
   /** The shared replay, onto the board once it is open; the loading screen says why when it can't be. */
-  async #openSharedReplay(replay: Promise<SharedReplayResult>, screen: SharedReplayLoading): Promise<void> {
+  async #openSharedReplay(replay: Promise<SharedReplayResult | null>, screen: SharedReplayLoading): Promise<void> {
     const result = await replay;
     if (screen.left || !this.sys.isActive()) {
-      if (result.ok) result.host.dispose();
+      if (result?.ok) result.host.dispose();
       return;
     }
+    if (!result) return screen.leave();
     if (!result.ok) return screen.fail(result.message);
     // On the web version on a desktop, "Open in the desktop app" gets its moment even when the replay loaded fast.
     await screen.appOfferShown();

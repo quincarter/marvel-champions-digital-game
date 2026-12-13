@@ -36,8 +36,8 @@ export function gameFragmentOf(link: string): string | null {
     // `marvelchampions://replay/<id>`: the kind is the host, the value the first path part.
     const kind = url.host;
     const value = url.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
-    // A room on a self-hosted server names it in the query (#1456).
-    const server = kind === "join" ? url.searchParams.get("server") : null;
+    // A room or a live game on a self-hosted server names it in the query (#1456).
+    const server = kind === "join" || kind === "watch" ? url.searchParams.get("server") : null;
     const fragment = `#${kind}=${value}${server !== null ? `&server=${encodeURIComponent(server)}` : ""}`;
     return value && FRAGMENT.test(fragment) ? fragment : null;
   }
@@ -45,15 +45,16 @@ export function gameFragmentOf(link: string): string | null {
   return null;
 }
 
-/** The desktop app's link for a live game (issue #876). */
-export function appWatchLinkOf(roomId: string): string {
-  return `${APP_LINK_SCHEME}://watch/${encodeURIComponent(roomId)}`;
+const serverQuery = (server: string | null): string => (server ? `?server=${encodeURIComponent(server)}` : "");
+
+/** The desktop app's link for a live game (issue #876); `server`: the self-hosted server it is on (#1456). */
+export function appWatchLinkOf(roomId: string, server: string | null = null): string {
+  return `${APP_LINK_SCHEME}://watch/${encodeURIComponent(roomId)}${serverQuery(server)}`;
 }
 
 /** The desktop app's link for a room (#880); `server`: the self-hosted server it is on (#1456). */
 export function appJoinLinkOf(code: string, server: string | null = null): string {
-  const query = server ? `?server=${encodeURIComponent(server)}` : "";
-  return `${APP_LINK_SCHEME}://join/${encodeURIComponent(code)}${query}`;
+  return `${APP_LINK_SCHEME}://join/${encodeURIComponent(code)}${serverQuery(server)}`;
 }
 
 /** The desktop app's link for a shared replay, for the web version's "Open in the desktop app". */
