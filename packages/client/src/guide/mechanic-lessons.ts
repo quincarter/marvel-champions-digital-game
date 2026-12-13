@@ -43,16 +43,27 @@ function phoenixForceOf(observation: LessonObservation) {
   return Object.values(observation.game.instances).find((i) => i.cardId.startsWith("34002"));
 }
 
-/**
- * True once the perspective player holds no Phoenix Firebird any more. The lesson's last counters need one, but a
- * Firebird is also a card that can pay for another (a legal spend the lesson cannot forbid), so a player who paid for
- * the first with the second would otherwise wait forever on a card that is gone (QA playthrough B, QB-11).
- */
-function noFirebirdLeft(observation: LessonObservation): boolean {
+/** True once Phoenix is exhausted and her basic power has fully resolved: Phoenix Firebird can ready her. */
+function phoenixExhausted(observation: LessonObservation): boolean {
   const player = observation.game.players.find((p) => p.playerId === observation.perspectiveId);
-  if (!player) return false;
-  return !player.hand.some((id) => observation.game.instances[id]?.cardId === FIREBIRD);
+  const identity = player && observation.game.instances[player.identity.instanceId];
+  return identity?.exhausted === true && observation.game.pendingChoice === null;
 }
+
+const FIREBIRD = cardId("34013");
+
+/** True once the perspective player no longer holds `code` and no choice is open: whatever took it has resolved. */
+function goneFromHand(code: CardId): LessonPredicate {
+  const held = cardInHand(code);
+  return (observation) => observation.game.pendingChoice === null && !held(observation);
+}
+
+/**
+ * True once the player is out of Phoenix Firebirds and the last one has resolved. The lesson's last counters need one,
+ * but a Firebird is also a card that can pay for another (a legal spend the lesson cannot forbid), and one played while
+ * Phoenix is ready only places counters, so a player can run out early: the steps then move on rather than wait.
+ */
+const outOfFirebirds = goneFromHand(FIREBIRD);
 
 /**
  * Storm: swap the Weather in play, then use its Special. The opening is solo Storm in alter-ego form with Clear
@@ -119,7 +130,6 @@ const STORM_TRYIT: Lesson = {
 };
 
 const DOWN_TIME = cardId("34024");
-const FIREBIRD = cardId("34013");
 const ENERGY = cardId("34025");
 const PSIONIC_BOND = abilityId("34001a.psionic-bond");
 
@@ -128,7 +138,8 @@ const PSIONIC_BOND = abilityId("34001a.psionic-bond");
  * Force Restrained (setup puts it into play with 4 counters, `wave6/phoenix/phoenix/identity.ts`). Round 1 spends two
  * (Psionic Bond paying for Down Time, then Phoenix Firebird's "remove a counter" choice), round 2 spends the last two
  * (Psionic Bond paying for the second Firebird, then its own choice), and removing the last counter flips the card:
- * the lesson reads the flipped card, never a count the client kept itself.
+ * the lesson reads the flipped card, never a count the client kept itself. "Remove a counter to ready Phoenix" is only
+ * on offer while she is exhausted (#1461), so each round she attacks first.
  */
 const PHOENIX_TRYIT: Lesson = {
   id: "mechanic-tryit-phoenix",
@@ -172,7 +183,23 @@ const PHOENIX_TRYIT: Lesson = {
         payWith: [{ kind: "identityAbility", abilityId: PSIONIC_BOND, doThis: "Tap Psionic Bond to spend a counter" }],
       },
       mode: "await",
-      completes: cardPlayed(DOWN_TIME),
+      // Or it is gone another way: it paid for a Firebird, or was discarded at the end of the turn.
+      completes: (observation) => cardPlayed(DOWN_TIME)(observation) || goneFromHand(DOWN_TIME)(observation),
+      gate: FULL_GATE,
+    },
+    {
+      id: "attack",
+      anchor: { kind: "action", id: "attack" },
+      copy: {
+        title: "Attack first",
+        body:
+          "Phoenix Firebird can [[ready|ready]] Phoenix, but only once she is exhausted. Use her basic attack on Rhino: " +
+          "it [[exhausted|exhausts]] her, and Firebird then stands her back up.",
+        doThis: "Attack Rhino with Phoenix",
+      },
+      mode: "await",
+      // Or both Firebirds went before she attacked: placing counters, or as payment.
+      completes: (observation) => phoenixExhausted(observation) || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
@@ -183,7 +210,7 @@ const PHOENIX_TRYIT: Lesson = {
         body:
           "Phoenix Firebird has two choices: remove 1 power counter to ready Phoenix, or place 2 counters on Phoenix " +
           "Force. Energy pays its cost. Choose to remove one.",
-        tip: "Pick Remove 1 power counter.",
+        tip: "Pick Remove 1 power counter. If Phoenix is ready, attack with her first.",
         doThis: "Play Firebird, then choose Remove",
         doThisTabbed: "Tap Firebird, then Play",
         payWith: [{ kind: "handCard", code: ENERGY, doThis: "Tap Energy, then Pay" }],
@@ -191,7 +218,9 @@ const PHOENIX_TRYIT: Lesson = {
       mode: "await",
       completes: (observation) => {
         const force = phoenixForceOf(observation);
-        return force !== undefined && (force.counters.power ?? 0) <= 2 && observation.game.pendingChoice === null;
+        const twoLeft = force !== undefined && (force.counters.power ?? 0) <= 2;
+        // A Firebird played while she is ready can only place counters (#1461): with none left, none can be removed.
+        return (twoLeft && observation.game.pendingChoice === null) || outOfFirebirds(observation);
       },
       gate: FULL_GATE,
     },
@@ -206,7 +235,23 @@ const PHOENIX_TRYIT: Lesson = {
         doThis: "End your turn",
       },
       mode: "await",
-      completes: playerPhaseOfRound(2),
+      // With no Firebird left there is nothing for round 2 to show.
+      completes: (observation) => playerPhaseOfRound(2)(observation) || outOfFirebirds(observation),
+      gate: FULL_GATE,
+    },
+    {
+      // Passes by itself when she is exhausted already (she defended against Rhino).
+      id: "attack-again",
+      anchor: { kind: "action", id: "attack" },
+      copy: {
+        title: "Attack again",
+        body:
+          "Firebird can only remove a counter while Phoenix is exhausted, because that choice readies her. Attack Rhino " +
+          "once more to exhaust her.",
+        doThis: "Attack Rhino with Phoenix",
+      },
+      mode: "await",
+      completes: (observation) => phoenixExhausted(observation) || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
@@ -224,19 +269,19 @@ const PHOENIX_TRYIT: Lesson = {
       },
       mode: "await",
       // Either the flip, or no Firebird left to take the last counters with (it paid for the other one).
-      completes: (observation) => phoenixForceOf(observation)?.flipped === true || noFirebirdLeft(observation),
+      completes: (observation) => phoenixForceOf(observation)?.flipped === true || outOfFirebirds(observation),
       gate: FULL_GATE,
     },
     {
-      // Only shown when the player spent a Firebird as a payment, so the last counters are still on the card: the
+      // Only shown when a Firebird went as a payment or placed counters, so the last counters are still on the card: the
       // lesson says so and carries on to what Unleashed means rather than waiting on a card that is gone. It passes
       // by itself when Phoenix Force did flip.
       id: "firebird-spent",
       copy: {
         title: "Out of Firebirds",
         body:
-          "A Firebird can pay for another card, and the second one went that way, so there is none left to take the " +
-          "last counters. Phoenix Force flips by itself when its last counter goes. Here is what happens then.",
+          "A Firebird can also pay for another card, or place counters instead. Yours are gone, so there is none left to " +
+          "take the last counters. Phoenix Force flips by itself when its last counter goes. Here is what happens then.",
       },
       mode: "acknowledge",
       completes: (observation) => phoenixForceOf(observation)?.flipped === true,
@@ -591,10 +636,10 @@ const COLOSSUS_TRYIT: Lesson = {
       copy: {
         title: "Two at once",
         body:
-          "Bulletproof Protector costs nothing: discard a tough card from your hero, then choose to give him 2. " +
-          "That is one more than he had, and exactly his limit.",
-        tip: "Choose Give your hero 2 tough status cards.",
-        doThis: "Play Bulletproof Protector, then choose 2 tough cards",
+          "Bulletproof Protector costs nothing: discard a tough card from your hero to give him 2. That is one more " +
+          "than he had, and exactly his limit. If he were exhausted, it could ready him instead.",
+        tip: "Discarding one tough card gives him two.",
+        doThis: "Play Bulletproof Protector",
         doThisTabbed: "Tap Bulletproof Protector, then Play",
       },
       mode: "await",

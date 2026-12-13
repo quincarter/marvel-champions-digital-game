@@ -448,7 +448,7 @@ describe("Flying Formation (42031)", () => {
     const life = playCard(exhaustedTeam().state, "42031", 4, accepting(LIFE, choosing()));
     expect(offeredId(life.offered, LIFE)).toBe(true);
     expect(hand(life.state)).toBe(hand(life.before) - 5 + 1);
-    const base = withForm(game(ANGEL, [ANGEL_SEAT, SPIDER_MAN]), ARCHANGEL, P1);
+    const base = withForm(exhaustedTeam().state, ARCHANGEL, P1);
     const death = playCard(base, "42031", 4, accepting(DEATH));
     expect(offeredId(death.offered, DEATH)).toBe(true);
     expect(damageOn(death.state, stryfe(base))).toBe(4);

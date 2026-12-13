@@ -2,6 +2,7 @@ import { trait } from "@mc/content";
 import type { AbilityRegistry } from "@mc/engine";
 import {
   action,
+  anyOf,
   applyRuleUntil,
   aScheme,
   atEndOfPhase,
@@ -88,11 +89,14 @@ export const JJ_BASIC: AbilityRegistry = defineAbilities({
     ),
   ),
 
+  // Each option is "Exhaust A → ready B": the exhaust (two effects) is its cost, which cannot be paid with no exhausted B
+  // (RRG 1.8 "Cost", p. 14). With no A for either, the card cannot be played ("Choose (Option)", p. 12).
   "61026.joys-of-life-action": action(
+    { while: anyOf(exists(EXHAUSTABLE_CIVILIAN_ALTER_EGO), exists(EXHAUSTABLE_HERO_OR_ALLY)) },
     chooseOne(
       option(
         "Exhaust a Civilian alter-ego: ready a hero or ally",
-        { when: exists(EXHAUSTABLE_CIVILIAN_ALTER_EGO) },
+        { when: exists(EXHAUSTABLE_CIVILIAN_ALTER_EGO), costEffects: 2 },
         chooseTarget("exhausted", EXHAUSTABLE_CIVILIAN_ALTER_EGO),
         exhaust(chosen("exhausted")),
         chooseTarget("readied", query(["hero", "ally"], { controller: "any" })),
@@ -100,7 +104,7 @@ export const JJ_BASIC: AbilityRegistry = defineAbilities({
       ),
       option(
         "Exhaust a hero or ally: ready a Civilian alter-ego",
-        { when: exists(EXHAUSTABLE_HERO_OR_ALLY) },
+        { when: exists(EXHAUSTABLE_HERO_OR_ALLY), costEffects: 2 },
         chooseTarget("exhausted", EXHAUSTABLE_HERO_OR_ALLY),
         exhaust(chosen("exhausted")),
         chooseTarget("readied", query("alterEgo", { controller: "any", trait: CIVILIAN })),

@@ -361,7 +361,8 @@ describe("wave 11 fne/daredevil/sense-deck", () => {
     it("an event's defeat (Raising Hell) does offer it, and the discard is paid", () => {
       const engaged = engageMinion(heroGame(), "01102", MINION);
       const worn = withUpgrade(engaged, "60002", MINION);
-      const hurt = patchInstance(worn.state, MINION, { damage: 2 });
+      const tired = patchInstance(worn.state, identityOf(worn.state), { exhausted: true });
+      const hurt = patchInstance(tired, MINION, { damage: 2 });
       const c = counting();
       const played = playFromHand(WAVE11_DEPS, hurt, "60011", 2, (s) => c.pick(s));
       expect(played.state.players.find((p) => p.playerId === P1)!.playArea).not.toContain(MINION);

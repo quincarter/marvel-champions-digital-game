@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SyncFailure } from "./sync-api.js";
 import { deriveCredentials, loadSyncCode, saveSyncCode, type SyncCredentials } from "./sync-credentials.js";
 import type { SyncEngineApi } from "./sync-engine.js";
@@ -136,8 +136,38 @@ function make(
   return { service, storage, local, state, server, api, staging };
 }
 
+/**
+ * How many WebCrypto and gzip calls are still running. They run on worker threads, so on a busy machine one can take
+ * longer than any fixed number of event-loop turns: `settle` waits for them rather than guessing.
+ */
+let running = 0;
+type AsyncMethods = Record<string, (...args: unknown[]) => Promise<unknown>>;
+
+function countCalls(target: object, methods: readonly string[]): void {
+  for (const method of methods) {
+    const original = (target as AsyncMethods)[method]!;
+    vi.spyOn(target as AsyncMethods, method).mockImplementation(function (this: unknown, ...args) {
+      running++;
+      return original.apply(this, args).finally(() => running--);
+    });
+  }
+}
+
+beforeAll(() => {
+  countCalls(crypto.subtle, ["importKey", "deriveBits", "deriveKey", "encrypt", "decrypt", "digest", "sign"]);
+  // The end of every gzip pipe (`sync-records.ts`).
+  countCalls(Response.prototype, ["arrayBuffer"]);
+});
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
+/** Until the sync has gone quiet: 40 event-loop turns in a row with none of those calls running. */
 const settle = async () => {
-  for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let quiet = 0; quiet < 40; quiet++) {
+    await new Promise((r) => setTimeout(r, 0));
+    if (running > 0) quiet = -1;
+  }
 };
 
 describe("setUp", () => {

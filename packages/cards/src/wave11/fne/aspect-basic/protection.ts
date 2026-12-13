@@ -1,6 +1,5 @@
 import type { AbilityRegistry } from "@mc/engine";
 import {
-  allOf,
   attackAnEnemy,
   constant,
   costModifier,
@@ -16,7 +15,6 @@ import {
   on,
   query,
   ready,
-  refMatches,
   rule,
   statOf,
   thwartAScheme,
@@ -28,9 +26,6 @@ import { WAVE10_ABILITIES } from "../../../wave10/index.js";
 /** The allies "you control" (RRG 1.8 "You, Your", p. 49). */
 const YOUR_ALLIES = query("ally", { controller: "you" });
 const NO_ALLIES = not(exists(YOUR_ALLIES));
-// Not offered while your hero is ready: an ability known to have no effect cannot be triggered (FFG ruling, March 19,
-// 2026 - Ruling 5, Redwing; RRG 1.8 "Ready", p. 36; owner decision #1016).
-const HERO_EXHAUSTED = refMatches(yourIdentity, { exhausted: true });
 /** "When an enemy initiates an attack": any enemy's attack as it is initiated (Powerful Punch's shape). */
 const AN_ENEMY_ATTACKS = on.enemyAttacks(query("enemy"));
 /** "Increase the cost to play this card by 1 for each ally you control", read from the hand. */
@@ -55,8 +50,8 @@ const YOUR_DEF = statOf(yourIdentity, "def");
  * **60038.innate-reflexes-constant**: +1 DEF to your hero; Starting is data (engine setup step, spec 3.6).
  *
  * **60048 / 60050 -constant**: the star cost increase, read from the hand (`activeIn: "hand"`), counts the allies you
- * control. **60048.army-of-one-action**: "Hero Action: Ready your hero.", offered only while your hero is exhausted (a
- * ready hero makes it a no-effect ability; #1016).
+ * control. **60048.army-of-one-action**: "Hero Action: Ready your hero.", offered only while your hero is exhausted (the
+ * engine finds no target for a ready on a ready hero, `canBeReadied`; #1016, #1461).
  *
  * **60049.get-their-attention-constant**: "Hero Interrupt (defense/thwart): When an enemy initiates an attack" (any
  * enemy's attack, not only one against you); the removal is a thwart by the labeled ability (RRG 1.8 "Labeled Ability",
@@ -72,14 +67,14 @@ const YOUR_DEF = statOf(yourIdentity, "def");
  *
  * **60054.stand-alone-interrupt**: "When an enemy attacks you (before any defender is declared)" is the attack as it is
  * initiated against you; the no-allies condition is checked when the interrupt is offered, and it is offered only while
- * your hero is exhausted (#1016). The parenthetical is reminder text with no effect (RRG 1.8 "Reminder Text", p. 36),
- * so it stays usable after your own labeled defense. Max 1 per player is data.
+ * your hero is exhausted (`canBeReadied`; #1016, #1461). The parenthetical is reminder text with no effect (RRG 1.8
+ * "Reminder Text", p. 36), so it stays usable after your own labeled defense. Max 1 per player is data.
  */
 export const FNE_ASPECT_BASIC_PROTECTION: AbilityRegistry = defineAbilities({
   "60038.innate-reflexes-constant": constant(gets("def", 1, YOUR_HERO)),
 
   "60048.army-of-one-constant": constant(COST_PER_ALLY),
-  "60048.army-of-one-action": heroAction({ while: HERO_EXHAUSTED }, ready(yourIdentity)),
+  "60048.army-of-one-action": heroAction(ready(yourIdentity)),
 
   "60049.get-their-attention-constant": heroInterrupt(
     AN_ENEMY_ATTACKS,
@@ -108,7 +103,7 @@ export const FNE_ASPECT_BASIC_PROTECTION: AbilityRegistry = defineAbilities({
 
   "60054.stand-alone-interrupt": heroInterrupt(
     on.enemyAttacks(query("enemy"), { againstYou: true }),
-    { while: allOf(NO_ALLIES, HERO_EXHAUSTED), cost: exhaustThis },
+    { while: NO_ALLIES, cost: exhaustThis },
     ready(yourIdentity),
   ),
 });

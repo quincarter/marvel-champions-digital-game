@@ -500,7 +500,8 @@ describe("Colossus supports, upgrades and allies", () => {
     });
 
     it("stun a minion is not offered with no minion in play", () => {
-      const state = hero();
+      const ready = hero();
+      const state = patchInstance(ready, heroId(ready), { exhausted: true }); // so "Ready an X-MEN character" is an option
       const given = moveToHand(stocked(state), P1, "32019");
       const [id] = given.ids as [InstanceId];
       const labels: string[] = [];

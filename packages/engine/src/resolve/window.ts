@@ -76,6 +76,7 @@ import { activeAbilityRefs, cardsInPlay } from "../select.js";
 import { keywordAbilityOf } from "../keyword-abilities.js";
 import {
   candidatesFor,
+  type GatherScope,
   costBranchOf,
   hearerKey,
   payableCostBranches,
@@ -94,6 +95,7 @@ import {
   defeatReplacementStillOffered,
 } from "./damage-defeat-replacement.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
+import { abilityLacksValidTarget, lacksOnlyExhaustedCard } from "./target-validity.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { keywordCostFault } from "../keyword-resources.js";
 import { announceLabeledPowerCost, labeledPowerCostOf, withLabeledPowerCost } from "../labeled-power-cost.js";
@@ -209,9 +211,10 @@ function windowCandidates(
   frame: Frame<"window">,
   forced: boolean,
   would = false,
+  scope: GatherScope = "usable",
 ): readonly TriggerCandidate[] {
   const shared = (frame.alsoEvents ?? []).flatMap((event, index) =>
-    candidatesFor(ctx.state, ctx.deps, event, frame.timing, forced).map((candidate): TriggerCandidate => ({
+    candidatesFor(ctx.state, ctx.deps, event, frame.timing, forced, scope).map((candidate): TriggerCandidate => ({
       ...candidate,
       sharedEvent: { index, event },
     })),
@@ -219,7 +222,7 @@ function windowCandidates(
   return answeredTogether(
     ctx,
     frame,
-    [...shared, ...candidatesFor(ctx.state, ctx.deps, frame.event, frame.timing, forced)].filter(
+    [...shared, ...candidatesFor(ctx.state, ctx.deps, frame.event, frame.timing, forced, scope)].filter(
       (candidate) =>
         isWould(ctx.deps, candidate) === would &&
         stillImminent(ctx, frame, candidate) &&
@@ -276,10 +279,21 @@ function answeredTogether(
 /**
  * The optional candidates of an interrupt window that were listening as it opened (`heardAtOpen`), were not offered
  * then or since (`optionalAtOpen`), and can be initiated now: their condition was completed while the window was open.
- * None for a response window, whose occurrence is over, and none until the window has recorded who was listening.
+ * None until the window has recorded who was listening. A response window's occurrence is over, so there no condition is
+ * completed late: only a response that already answered it, and had nothing to ready as the window opened, is offered
+ * once the window has exhausted such a card (`awaitingExhausted`).
  */
 function lateCandidates(ctx: Ctx, frame: Frame<"window">, would: boolean): readonly TriggerCandidate[] {
-  if (frame.timing !== "interrupt" || !frame.heardAtOpen || frame.heardAtOpen.length === 0) return [];
+  if (frame.timing === "response") {
+    const offered = new Set((frame.optionalAtOpen ?? []).map(useKey));
+    return (frame.awaitingExhausted ?? []).filter(
+      (candidate) =>
+        !offered.has(useKey(candidate)) &&
+        !perilBarred(ctx, candidate) &&
+        stillOffered(ctx.state, ctx.deps, candidate, answered(ctx, frame, candidate).event),
+    );
+  }
+  if (!frame.heardAtOpen || frame.heardAtOpen.length === 0) return [];
   const keyOf = (candidate: TriggerCandidate): string =>
     hearerKey(candidate.instanceId, candidate.abilityId, candidate.sharedEvent?.index);
   const offered = new Set((frame.optionalAtOpen ?? []).map(keyOf));
@@ -323,6 +337,23 @@ function returnedToHandCandidates(
       conditionStillMet(ctx, frame, candidate) &&
       stillOffered(ctx.state, ctx.deps, candidate, answered(ctx, frame, candidate).event),
   );
+}
+
+/**
+ * The responses that answer this window's occurrence as it opens but could only ready cards that are ready now
+ * (`Frame<"window">.awaitingExhausted`). `usable` is what the window offers already.
+ */
+function awaitingExhausted(
+  ctx: Ctx,
+  frame: Frame<"window">,
+  usable: readonly TriggerCandidate[],
+): { readonly awaitingExhausted?: readonly TriggerCandidate[] } {
+  if (frame.timing !== "response") return {};
+  const known = new Set(usable.map(useKey));
+  const awaiting = windowCandidates(ctx, frame, false, false, "awaitingExhausted").filter(
+    (candidate) => !known.has(useKey(candidate)),
+  );
+  return awaiting.length > 0 ? { awaitingExhausted: awaiting } : {};
 }
 
 /** The faceup face of each double-sided card in play: `Frame<"window">.facesAtOpen`. */
@@ -559,6 +590,56 @@ function consumeReturn(frame: Frame<"window">, candidate: TriggerCandidate): Fra
   return { ...frame, eventsPlayed: (frame.eventsPlayed ?? []).filter((id) => id !== candidate.instanceId) };
 }
 
+/**
+ * Whether a picked optional ability could now only ready cards that are ready again (`lacksOnlyExhaustedCard`). One
+ * that lost its target another way is still initiated, and says what it could not do as it resolves.
+ */
+function nothingLeftToReady(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): boolean {
+  const definition = ctx.deps.abilities[candidate.abilityId];
+  if (candidate.forced || !definition) return false;
+  const { event } = answered(ctx, frame, candidate);
+  const judged = [
+    ctx.state,
+    ctx.deps,
+    definition,
+    candidate.instanceId,
+    candidate.controllerId ?? null,
+    event,
+  ] as const;
+  return abilityLacksValidTarget(...judged) && lacksOnlyExhaustedCard(...judged);
+}
+
+/**
+ * `frame` with those of `candidates` that have nothing left to ready waiting again (`awaitingExhausted`), no longer
+ * counted as offered (`optionalAtOpen`): `lateCandidates` offers one once this window has exhausted its card again.
+ */
+function awaitAgain(ctx: Ctx, frame: Frame<"window">, candidates: readonly TriggerCandidate[]): Frame<"window"> {
+  const waiting = candidates.filter((candidate) => nothingLeftToReady(ctx, frame, candidate));
+  if (waiting.length === 0) return frame;
+  const keys = new Set(waiting.map(useKey));
+  return {
+    ...frame,
+    optionalAtOpen: (frame.optionalAtOpen ?? []).filter((candidate) => !keys.has(useKey(candidate))),
+    // An interrupt window finds them by `heardAtOpen`.
+    ...(frame.timing === "response"
+      ? { awaitingExhausted: [...(frame.awaitingExhausted ?? []).filter((c) => !keys.has(useKey(c))), ...waiting] }
+      : {}),
+  };
+}
+
+/** `frame` with a picked candidate that was not initiated among the unpicked ones again, as if it had not been picked. */
+const backToPending = (
+  frame: Frame<"window">,
+  candidate: TriggerCandidate,
+  queue: readonly TriggerCandidate[],
+): Frame<"window"> => ({
+  ...frame,
+  queue,
+  pending: [...frame.pending, candidate],
+  // A pick of the early round left `optionalAtOpen` (`absorbWindowAnswer`), which the later tiers read.
+  ...(frame.earlyOptional === "offering" ? { optionalAtOpen: [...(frame.optionalAtOpen ?? []), candidate] } : {}),
+});
+
 export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   if (frame.answer) return absorbWindowAnswer(ctx, frame, frame.answer);
   // RRG "Interrupt": once an interrupt cancels or replaces the imminent event,
@@ -614,6 +695,9 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Another player defended this attack, or resolved a "(defense)" ability for it, since this one was picked or
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
+    // Picked with others, one of which resolved first and readied the card it would ready (two One-Two Punches): it is not initiated, so its cost is not paid and its limit not used (RRG 1.8 "Initiating
+    // Abilities", p. 24, step 2; #1461). It waits with the ones not picked, offered again if it has a target by then.
+    if (nothingLeftToReady(ctx, frame, next)) return setFrame(ctx, backToPending(picking, next, rest));
     if (askCostBranch(ctx, picking, next, rest)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
@@ -627,7 +711,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   // rest are offered again, to every player with one left (`pickedThisRound`). One that can no longer be initiated
   // (its card is gone, its cost or target is) is dropped, as it is after the forced tier.
   if (frame.pickedThisRound) {
-    const { pickedThisRound: _resolved, ...unpicked } = frame;
+    const { pickedThisRound: _resolved, ...round } = frame;
+    const unpicked = awaitAgain(ctx, round, frame.pending);
     const kept = frame.pending.filter(
       (candidate) =>
         stillImminent(ctx, frame, candidate) &&
@@ -638,10 +723,10 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     const remaining = [...kept, ...returned];
     // A returned event joins `optionalAtOpen` too: declined in the early round, it is offered again after the forced
     // tier, as any early candidate is (picking it there strips it again, `absorbWindowAnswer`).
-    const used = new Set((frame.optionalAtOpen ?? []).map(useKey));
+    const used = new Set((unpicked.optionalAtOpen ?? []).map(useKey));
     const joined = returned.filter((candidate) => !used.has(useKey(candidate)));
     const settled =
-      joined.length > 0 ? { ...unpicked, optionalAtOpen: [...(frame.optionalAtOpen ?? []), ...joined] } : unpicked;
+      joined.length > 0 ? { ...unpicked, optionalAtOpen: [...(unpicked.optionalAtOpen ?? []), ...joined] } : unpicked;
     if (remaining.length === 0) return setFrame(ctx, { ...settled, pending: [] });
     emit(ctx, {
       type: "windowOpened",
@@ -661,6 +746,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   if (forced === undefined) {
     // An optional interrupt that resolved may have completed the condition of another that was listening as the
     // window opened (`heardAtOpen`): those are offered now, in a further optional round, until none is new.
+    // So is a response that had nothing to ready until this window exhausted a card (`awaitingExhausted`).
     // Nothing optional was offered in this window: nothing optional resolved, so no condition was completed since.
     const late = (frame.optionalAtOpen ?? []).length > 0 ? lateCandidates(ctx, frame, would) : [];
     if (late.length > 0) {
@@ -714,7 +800,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   // The window's candidates are those whose triggering condition this occurrence met, read once as it opens, forced
   // and optional together (docs/phase7-wave6.md §3.79). An optional one is still dropped if a forced ability left it
   // unable to be initiated (it left play, lost its text, its cost or target is gone: `stillOffered`), but an ability
-  // the forced tier switched on is not offered for an occurrence it did not hear. The "would" tiers and the ordinary
+  // the forced tier switched on is not offered for an occurrence it did not hear (a response that heard it and only
+  // lacked an exhausted card to ready is: `awaitingExhausted`). The "would" tiers and the ordinary
   // ones are each read as they open. One exception, in an interrupt window only, whose event is still to resolve: an
   // interrupt on the face of a card in play that the forced tier turned faceup (`turnedFaceupCandidates`).
   // Several triggering condition groups: the optional responses to a group no forced response answers may go first.
@@ -745,7 +832,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
           ...hearersOf(ctx.state, ctx.deps, frame.event, frame.timing),
         ]
       : undefined;
-  // A listener the forced tier completed the condition of joins the optional tier's first round.
+  // A listener the forced tier completed the condition of joins the optional tier's first round, as does a response
+  // whose target the forced tier exhausted.
   const late = forced ? [] : lateCandidates(ctx, frame, would);
   // So does an interrupt on a face the forced tier turned faceup (`turnedFaceupCandidates`; interrupt windows only).
   const turnedUp = forced ? [] : turnedFaceupCandidates(ctx, frame, would);
@@ -762,14 +850,16 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
         ...turnedUp,
       ];
   const joined = [...late, ...turnedUp];
+  // One usable as the window opened whose card the forced tier readied waits for it to be exhausted again.
+  const settled = forced ? frame : awaitAgain(ctx, frame, frame.optionalAtOpen ?? []);
   const advanced = {
-    ...frame,
+    ...settled,
     ...(frame.earlyOptional === "offering" ? { earlyOptional: "done" as const } : {}),
     ...stillUnoffered(frame, candidates),
     ...(would ? { wouldTier: tierIndex + 1 } : { tierIndex: tierIndex + 1 }),
     pending: candidates,
-    ...(atOpen ? { optionalAtOpen: atOpen } : {}),
-    ...(joined.length > 0 ? { optionalAtOpen: [...(frame.optionalAtOpen ?? []), ...joined] } : {}),
+    ...(atOpen ? { optionalAtOpen: atOpen, ...awaitingExhausted(ctx, frame, atOpen) } : {}),
+    ...(joined.length > 0 ? { optionalAtOpen: [...(settled.optionalAtOpen ?? []), ...joined] } : {}),
     ...(heard ? { heardAtOpen: heard } : {}),
     // Only a forced interrupt resolving in this window can turn a face up before the optional tier is read.
     ...(heard && forced && candidates.length > 0 ? { facesAtOpen: facesInPlay(ctx.state) } : {}),
@@ -858,6 +948,7 @@ function offerEarlyOptional(ctx: Ctx, frame: Frame<"window">): boolean {
     ...stillUnoffered(frame, early),
     earlyOptional: "offering",
     optionalAtOpen: atOpen,
+    ...awaitingExhausted(ctx, frame, atOpen),
     pending: early,
     askingPlayerIds: controllersToAsk(ctx.state, early),
   });

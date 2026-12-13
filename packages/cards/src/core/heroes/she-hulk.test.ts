@@ -12,6 +12,7 @@ import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
   endTurn,
+  firstLegal,
   identityOf,
   inst,
   moveToHand,
@@ -25,7 +26,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
-import { driveEvents, stageNemesisCardForReveal } from "../../testing/staging.js";
+import { driveEvents, driveEventsPicking, stageNemesisCardForReveal } from "../../testing/staging.js";
 
 const vsRhino = () =>
   startCoreGame(coreScenario("rhino", { players: [{ starterDeckId: "core-she-hulk-aggression" }], seed: 21 }));
@@ -131,5 +132,37 @@ describe("Titania's Fury (01164) and your form", () => {
     // Once as the villain phase activates her, once for Titania's Fury.
     expect(attacksBy(events, titania)).toBe(2);
     expect(inst(after, titania).damage).toBe(before);
+  });
+});
+
+// RRG 1.8 "Initiating Abilities" (p. 24, step 2): a target is checked as each ability is initiated, before its cost.
+describe("One-Two Punch (01024) with two copies in hand", () => {
+  it("both picked after one basic attack: the first readies She-Hulk, the second stays in hand unpaid", () => {
+    const given = moveToHand(vsRhino(), P1, "01024", "01024");
+    expect(new Set(given.ids).size).toBe(2);
+    const hero = settle(run(given.state, toHero()));
+    const payers = payWith(hero, P1, 2, given.ids);
+    const before = playerOf(hero, P1).hand.length;
+    const { state } = driveEventsPicking(
+      CORE_DEPS,
+      hero,
+      (current) => {
+        const choice = current.pendingChoice!;
+        const ids = choice.options.map((o) => String(o.optionId));
+        if (choice.prompt.kind === "chooseTriggers") return ids.filter((id) => id.includes("01024.one-two-punch"));
+        const payer = ids.find((id) => payers.some((card) => id.includes(card)));
+        return payer ? [payer] : firstLegal(current);
+      },
+      {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identityOf(hero),
+        targetInstanceId: activeVillain(hero).instanceId,
+      },
+    );
+    expect(inst(state, identityOf(state)).exhausted).toBe(false);
+    // One copy and the 1 card that paid for it have left the hand.
+    expect(given.ids.map((id) => playerOf(state, P1).hand.includes(id)).sort()).toEqual([false, true]);
+    expect(playerOf(state, P1).hand).toHaveLength(before - 2);
   });
 });

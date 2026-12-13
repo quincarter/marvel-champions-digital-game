@@ -1038,13 +1038,11 @@ describe("Stick-To-Itiveness (44030): Hero Action: spend a [physical] resource a
     const g = tired();
     expect(refused(g.state, use(P1, g.stick, STICK, []))).toBe(true);
   });
-  it("an already-ready hero: the ability can still be used and nothing changes but the cost", () => {
+  it('an already-ready hero: refused, nothing is paid (RRG "Target", p. 43)', () => {
     const g = tired();
     const ready = patchInstance(g.state, identityOf(g.state), { exhausted: false });
     const { given, command } = useWith({ stick: g.stick, state: ready }, "44012");
-    const { state } = drive(given.state, firstLegal, command);
-    expect(exhausted(state, identityOf(state))).toBe(false);
-    expect(exhausted(state, g.stick)).toBe(true);
+    expect(refused(given.state, command)).toBe(true);
   });
   it("an exhausted Stick-To-Itiveness cannot be used", () => {
     const g = tired();

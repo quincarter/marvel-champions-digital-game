@@ -453,6 +453,7 @@ describe("A stunned or confused hero's canceled attack or thwart is not an attac
   it("stunned Psylocke's basic attack: Weapons Training and Upside the Head are not offered, the stun goes", () => {
     let s = game([PSYLOCKE], { faces: ["psylocke"] });
     s = give(attached(s, P1, "41011").state, identityOf(s), "stunned");
+    s = patchInstance(s, bladesOf(s, P1)[0]!, { exhausted: true });
     const training = instancesOf(s, "41011").find((id) => inst(s, id).attachedTo)!;
     expect(training).toBeDefined();
     const given = inHand(s, P1, "41015");
@@ -467,6 +468,8 @@ describe("A stunned or confused hero's canceled attack or thwart is not an attac
   it("control: with no status card the same basic attack offers Weapons Training and Upside the Head", () => {
     let s = game([PSYLOCKE], { faces: ["psylocke"] });
     s = attached(s, P1, "41011").state;
+    // An exhausted Weapon upgrade (a psi-blade) for Weapons Training to ready.
+    s = patchInstance(s, bladesOf(s, P1)[0]!, { exhausted: true });
     const given = inHand(s, P1, "41015");
     const run = driveOffers(given.state, firstLegal, basicAttack(given.state, stryfe(given.state)));
     expect(hasOffer(run.offered, "41011")).toBe(true);

@@ -356,6 +356,12 @@ describe("Honey Badger (43003)", () => {
     const { state } = driveOffers(s, accepting(), basicAttack(s, stryfe(s), id));
     expect(inst(state, identityOf(state)).exhausted).toBe(true);
   });
+  it("with X-23 already ready there is nothing to ready: not offered (RRG 'Target', p. 43)", () => {
+    const { state: s, id } = ally(heroGame());
+    const { state, offered } = driveOffers(s, accepting(HONEY_BADGER_RESPONSE), basicAttack(s, stryfe(s), id));
+    expect(damageOn(state, id)).toBe(1);
+    expect(hasOffer(offered, HONEY_BADGER_RESPONSE)).toBe(false);
+  });
   it("her thwart's consequential damage answers the same way", () => {
     const base = withoutSideSchemes(heroGame());
     const { state: s0, id } = ally(exhaust(base, identityOf(base)));

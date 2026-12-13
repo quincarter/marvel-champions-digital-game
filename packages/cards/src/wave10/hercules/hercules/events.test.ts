@@ -353,7 +353,8 @@ describe("59010 Son of Zeus", () => {
       { attachments: inst(theirs.state, p1Host).attachments.filter((i) => i !== theirs.id) },
     );
     const withHost = patchInstance(moved, p2Host, { attachments: [...inst(moved, p2Host).attachments, theirs.id] });
-    const ready = staged(withHost, SON_OF_ZEUS, [OLYMPUS, LION]);
+    const tired = patchInstance(withHost, p1Host, { exhausted: true });
+    const ready = staged(tired, SON_OF_ZEUS, [OLYMPUS, LION]);
     const seen: string[] = [];
     const { state } = run(ready.state, ready.command(2), (s) => {
       for (const o of s.pendingChoice?.options ?? []) if (o.ref.kind === "card") seen.push(codeOf(s, o.ref.instanceId));

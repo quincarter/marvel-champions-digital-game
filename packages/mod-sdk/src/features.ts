@@ -18,6 +18,7 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  * - `effect:<kind>` and `effect:<kind>.<field>`: an effect, found only in an effect slot (the ability's `effects`, an
  *   `if`'s `then`/`otherwise`, a `chooseOne` option's `effects`, a `sentence`/`forEachCard`/... `effects`, a
  *   `replaceTriggeringEvent`'s `with`, an `enemyScheme`'s `wouldPlaceThreat`);
+ * - `effect:chooseOne.options.costEffects`: a later field of a `chooseOne` option; the released ones are not recorded;
  * - `cost:<key>` and `cost:<key>.<field>`, recursing into `either` and `conditional` branches;
  * - `rule:<kind>` and `rule:<kind>.<field>`: a rule a constant ability installs;
  * - `expr:<kind>` and `expr:<kind>.<field>`: any other discriminated object (a value, predicate, selector, amount);
@@ -660,6 +661,11 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
     found.add(`${slot}:${kind}`);
     recordFields(`${slot}:${kind}`, value, found);
     if (kind === "basicPowerBy" || kind === "canUseBasicPower") recordBasicPowerTerms(`${slot}:${kind}`, value, found);
+    if (kind === "chooseOne" && Array.isArray(value.options)) {
+      // An option's later field (#1461): a build without it would offer the option and take its cost for nothing.
+      if (value.options.some((option) => isRecord(option) && option.costEffects !== undefined))
+        found.add(`${slot}:chooseOne.options.costEffects`);
+    }
     const until = value.until;
     if (typeof until === "string" && ADDED_GRANT_UNTIL_VALUES[kind]?.has(until))
       found.add(`${slot}:${kind}.until.${until}`);

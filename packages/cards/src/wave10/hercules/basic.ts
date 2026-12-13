@@ -92,6 +92,8 @@ export const HERCULES_BASIC: AbilityRegistry = defineAbilities({
     chooseCards("found", zone("discard", you, { filter: query("upgrade", ofClassification("identitySpecific")) }), {
       min: 1,
       max: 1,
+      // A printed search: it needs only a discard pile to look in, so it can be made with both characters ready.
+      search: true,
     }),
     moveCards(cards(chosen("found")), "hand"),
     ready(teamUpCharacters()),

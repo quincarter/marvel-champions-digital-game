@@ -28,6 +28,7 @@ import {
   stackEncounterDeck,
   toHero,
   use,
+  type Picker,
 } from "../../../testing/harness.js";
 import { driveEvents, driveEventsPicking, encounterCardInVillainArea } from "../../../testing/staging.js";
 import { startWave5Game, WAVE5_DEPS } from "../../testing.js";
@@ -226,16 +227,23 @@ describe("Induced Panic (27153)", () => {
     const staged = panic ? inducedPanicAttached(base).state : base;
     const given = moveToHand(staged, P1, "01003");
     const [backflip] = given.ids as [never];
-    const { events } = driveEventsPicking(
+    const pick: Picker = (s) => {
+      const prompt = s.pendingChoice?.prompt;
+      if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return [];
+      return picking(`${backflip}:01003.backflip-interrupt`, `${identityOf(s, P1)}:${REFLEXES}`)(s);
+    };
+    // Dizzying Reflexes has no target while she is ready (#1461), and the player phase ends by readying her: exhaust
+    // her when Backflip is offered.
+    const offeringBackflip = (s: GameState) =>
+      s.pendingChoice!.options.some((o) => o.optionId === `${backflip}:01003.backflip-interrupt`);
+    const attacked = settle(
+      runWith(WAVE5_DEPS, run(given.state, toHero(P1)), endTurn(P1)),
+      pick,
+      offeringBackflip,
       WAVE5_DEPS,
-      run(given.state, toHero(P1)),
-      (s) => {
-        const prompt = s.pendingChoice?.prompt;
-        if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return [];
-        return picking(`${backflip}:01003.backflip-interrupt`, `${identityOf(s, P1)}:${REFLEXES}`)(s);
-      },
-      endTurn(P1),
     );
+    const exhausted = patchInstance(attacked, identityOf(attacked, P1), { exhausted: true });
+    const { events } = driveEventsPicking(WAVE5_DEPS, exhausted, pick);
     const resolved = (ability: string) =>
       events.some((e) => e.type === "abilityResolved" && String(e.abilityId) === ability);
     const offered = events.some(

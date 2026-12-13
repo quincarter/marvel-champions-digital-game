@@ -88,9 +88,7 @@ const WEB_WARRIOR = trait("WEB-WARRIOR");
  * Interface upgrade → draw 1 card." is `[exhaustThis, exhaustCardsCost(query("upgrade", { trait: INTERFACE,
  * controller: "you" }))]` then `draw(1)`. "Exhaust SP//dr Command, choose and discard 1 card from your hand →
  * ready an Interface upgrade." is `[exhaustThis, discardFromHandCost(1, 1)]` (any hand card, no filter printed)
- * then `chooseTarget`/`ready` on an Interface upgrade — the target isn't restricted to an *exhausted* one (the
- * printed text doesn't say "an exhausted Interface upgrade", unlike Host Spider's own "ready SP//dr Suit" which
- * carries no restriction either), so readying an already-ready upgrade is a legal (if pointless) choice.
+ * then `chooseTarget`/`ready` on an Interface upgrade; the engine offers only exhausted ones (`canBeReadied`).
  *
  * **Host Spider (upgrade, 31010, INTERFACE/SPIDER)**: "Hero Action: Exhaust Host Spider → ready SP//dr Suit."
  * `ready(yourIdentity)` — "SP//dr Suit" is the hero-form identity itself (module docblock).

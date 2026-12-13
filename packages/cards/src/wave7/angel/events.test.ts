@@ -588,15 +588,22 @@ describe("Ever Vigilant (42015)", () => {
   });
   it("it is player-card threat removal, so the crisis icon still stops it: the hero is readied, the main scheme stays at 6", () => {
     // RRG "Crisis Icon" (p. 14): threat cannot be removed from the main scheme by player cards, a thwart or not.
-    const base = patchInstance(game(ANGEL), mainId(game(ANGEL)), { threat: 6 });
+    const start = patchInstance(game(ANGEL), mainId(game(ANGEL)), { threat: 6 });
+    const base = patchInstance(start, identityOf(start), { exhausted: true });
     const run = playEvent(base, "42015", 2);
+    expect(inst(run.state, identityOf(run.state)).exhausted).toBe(false);
     expect(threatOn(run.state, mainId(base))).toBe(6);
     expect(discardCodes(run.state)).toContain("42015");
   });
+  it("a ready hero while the crisis icon protects the main scheme: nothing it does can happen, so it is refused", () => {
+    expect(refused(game(ANGEL), "42015", 2)).toBe(true);
+    expect(refused(withoutSideSchemes(game(ANGEL)), "42015", 2)).toBe(false); // the threat can be removed
+  });
   it("Angel of Life draws 1; Angel of Death deals 2", () => {
-    const a = playEvent(game(ANGEL), "42015", 2, accepting(LIFE));
+    const tired = (s: GameState) => patchInstance(s, identityOf(s), { exhausted: true });
+    const a = playEvent(tired(game(ANGEL)), "42015", 2, accepting(LIFE));
     expect(hand(a.state)).toBe(hand(a.before) - 3 + 1);
-    const base = game(ARCHANGEL);
+    const base = tired(game(ARCHANGEL));
     const b = playEvent(base, "42015", 2, accepting(DEATH));
     expect(damageOn(b.state, stryfe(base))).toBe(2);
   });

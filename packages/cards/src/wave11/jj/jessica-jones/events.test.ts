@@ -246,6 +246,17 @@ describe(`${BREAKTHROUGH_R}: after an evidence counter is placed on Alias Invest
     expect(playerOf(after, P1).discard).not.toContain(breakthrough);
   });
 
+  it("is offered to a ready identity too, and goes back to the deck: the card is its own target (RRG FAQ #33)", () => {
+    const g = withAlias(0, SNOOPING, BREAKTHROUGH);
+    const given = moveToHand(g.state, P1, BREAKTHROUGH);
+    const [breakthrough] = given.ids as [InstanceId];
+    expect(inst(given.state, identityOf(given.state)).exhausted).toBe(false);
+    const s = staged(given.state, SNOOPING, 0);
+    const { state: after } = drive(s.state, s.command, picks({ cards: [breakthrough, s.state.mainScheme.instanceId] }));
+    expect(playerOf(after, P1).deck).toContain(breakthrough);
+    expect(playerOf(after, P1).hand).not.toContain(breakthrough);
+  });
+
   it("cannot be played with no placement to answer", () => {
     const g = withAlias(0, BREAKTHROUGH);
     const given = moveToHand(g.state, P1, BREAKTHROUGH);

@@ -3594,8 +3594,7 @@ function executeChooseOne(
     // RRG 1.8 "Choose (Option)" (p. 12): an option that requires a target and has no valid one cannot be chosen
     // ("Remove 2 threat from a scheme" with no threat on any scheme). Read once, before the choice is asked: the
     // answer is checked against the options that were offered.
-    if (frame.answer === null && optionLacksValidTarget(ctx.state, ctx.deps, option.effects, context))
-      return "noTarget";
+    if (frame.answer === null && optionLacksValidTarget(ctx.state, ctx.deps, option, context)) return "noTarget";
     return null;
   };
   const judged = effect.options.map((option, index) => ({ option, index, reason: barredBy(option) }));

@@ -10,7 +10,7 @@
 | ------------------------- | -------------------- | ------------------------------ | -------------------- |
 | deadpool-pool-break-time  | 0W (231 m, 9 d)      | 0W                             | 0W                   |
 | deadpool-aggression       | **5W** (219 m, 16 d) | **1W**                         | 0W                   |
-| spider-man-pool           | 0W (182 m, 58 d)     | **1W** (2026-11-20, see below) | 0W                   |
+| spider-man-pool           | 0W (182 m, 58 d)     | 0W (2026-12-12, see below)     | 0W                   |
 | domino-pool               | 0W (146 m, 94 d)     | 0W (1 game never ends, see F1) | 0W                   |
 | adam-warlock-pool         | 0W (168 m, 72 d)     | 0W                             | 0W                   |
 | cable-leadership-live-d.  | 0W (159 m, 81 d)     | 0W                             | 0W                   |
@@ -38,6 +38,12 @@ explore 0, in 15 rounds), Morlock Siege 0/96 and Mister Sinister 0/96. Re-pinned
 (seed 11, hero-ready, explore 2: all players defeated in 5), and all three long pins (Rhino seed 6 explore 1 main scheme
 in 16; Morlock Siege seed 1 explore 1 main scheme in 11; Mister Sinister seed 12 explore 2 card ability in 9; all
 hero-ready). The Rhino and Mister Sinister fast pins did not change.
+
+**Re-pin 2026-12-12 (#1461):** an ability can no longer ready a card that is already ready, so "I Got This" (44021) does not
+offer a ready ally and the Spider-Man 'Pool / Morlock Siege win is gone: 0/96 (46 main scheme, 50 card ability). Its fast
+pin is the shortest hero-ready loss (seed 4, explore 2, 6 rounds). Eight `LONG_PINS` no longer matched, seven of them
+already before this change (the table runs only under `QA_FULL=1`); all eight are re-pinned from a rescan (both defense
+modes, explore 0-3, 0/96 wins each). The old Spider-Man 'Pool / Rhino long pin (seed 2, explore 8) is now a win.
 
 ## 2. Pinned games (`PINS`, 21, hero-ready unless noted)
 

@@ -246,6 +246,14 @@ describe("X-23 (43001a): Living Weapon", () => {
     expect(damageOn(state, identityOf(state))).toBe(2);
     expect(log.offered).toBe(0);
   });
+  it("damage taken while she is ready does not use the once per phase: exhausted later, she is offered it", () => {
+    const log = { offered: 0 };
+    const one = playEvent(heroGame(), HURT_2, 0, accepting(log));
+    expect(log.offered).toBe(0);
+    const two = playEvent(exhaust(one.state), HURT_2, 0, accepting(log));
+    expect(log.offered).toBe(1);
+    expect(exhausted(two.state)).toBe(false);
+  });
   it("damage a tough status card wholly prevents is not 'any amount': not offered, she stays exhausted", () => {
     const start = heroGame();
     const base = patchInstance(start, identityOf(start), {
