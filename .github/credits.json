@@ -42,6 +42,10 @@
     "v1.3.0": ["kitkat reported #1104 on Discord.", "LordSkrSkr asked for #1150 on Discord."],
     "v1.4.0": [
       "@bluefireF5ran curated the batch 3 packs: every designer's permission, every card in English and Spanish, and packs that are easy to bring in."
+    ],
+    "v1.7.0": [
+      "@ZanVanSer asked for #1388 on Discord.",
+      "@GarethMagi reported #1401, #1468, The Red House offered twice and card names missing their link in the game log on Discord."
     ]
   },
   "exclude": []
