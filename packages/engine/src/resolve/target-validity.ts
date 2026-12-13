@@ -1008,16 +1008,34 @@ function branchesThatCouldRun(
 
 /**
  * An effect that only moves the ability's own card ("return this card to your hand", "remove this card from the
- * game"): where the card goes, not something the ability does to a target, so it is no part of its own. "Hero Action
- * (thwart): Remove 3 threat from the main scheme. If this is the first card you have played this round, return this
- * card to your hand" has one part, the removal (owner decision, 2026-10-03: "returning a card does not affect the
- * scheme"; `attackThreatRemovalInvalid` and `moveThreatLacksSource` read such an effect the same way).
+ * game"). Beside a lost removal of threat it is no part of its own: "Hero Action (thwart): Remove 3 threat from the
+ * main scheme. If this is the first card you have played this round, return this card to your hand" needs a scheme it
+ * can thwart (owner decision, 2026-10-03; RRG 1.8 "Target", p. 43; `attackThreatRemovalInvalid` and
+ * `moveThreatLacksSource` read such an effect the same way). Beside a ready it is a part (`losesOnlyReadies`).
  */
 const movesOnlyItself = (effect: EffectSpec): boolean =>
   effect.kind === "moveCards" &&
   effect.cards.kind === "ref" &&
   effect.cards.ref.kind === "self" &&
   effect.cards.filter === undefined;
+
+/**
+ * Whether every part this list has lost is a ready, so the card's own move still makes the ability usable. RRG 1.8 FAQ,
+ * Images of Ikonn (#33), p. 60: an effect that moves the ability's own card "always has a valid target (the card
+ * itself)"; "Target", pp. 42-43; FFG ruling, November 2, 2023 (#109). So Breakthrough ("ready your identity. Shuffle
+ * this card into your deck") can be played with a ready identity, and Triple Threat with every character ready. The
+ * older Impede ruling (RRG 1.4 era, "you could not play it just to return it to your hand") used the replaced "change
+ * the game state" test.
+ */
+const losesOnlyReadies = (
+  effects: readonly EffectSpec[],
+  dead: readonly string[],
+  spent: readonly EffectSpec[],
+): boolean =>
+  spent.every((effect) => effect.kind === "ready") &&
+  effects.every(
+    (effect) => isChoice(effect) || effect.kind === "ready" || !dead.some((slot) => refersToSlot(effect, slot)),
+  );
 
 /**
  * The parts of an effect list that can affect nothing right now (RRG 1.8 "Target", p. 42; "Choose (Game Element)",
@@ -1134,7 +1152,8 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
  * A choice is not a part by itself: choosing does nothing until an effect uses what was chosen, so "swap a card in
  * your hand with the top card of your deck" has one part, the swap, and it names both choices (RRG 1.8 "'Swap'",
  * p. 42: "you cannot 'swap a card in your hand with the top card of your deck' if you have no cards in hand"). An
- * effect that uses a later choice alone is still a part of its own. Nor is the card's own move (`movesOnlyItself`).
+ * effect that uses a later choice alone is still a part of its own. Nor is the card's own move (`movesOnlyItself`), unless
+ * only readies are lost (`losesOnlyReadies`).
  *
  * An `if` is read by the branch that would run (`branchesThatCouldRun`; owner question 59, default A, not yet
  * answered): a branch whose condition is false now contributes no part, and one that would run is a part of its own
@@ -1155,7 +1174,10 @@ function hasIndependentPart(
   spent: readonly EffectSpec[],
   opening: boolean,
   unboundOutside: readonly string[] = [],
+  readiesOnlyOutside = true,
 ): boolean {
+  // Whether the card's own move counts, here and in a branch: not once a part outside the branch lost more than a ready.
+  const readiesOnly = readiesOnlyOutside && losesOnlyReadies(effects, dead, spent);
   // What a removal of threat with nothing to remove would have bound ("If this removes the last threat …" read from
   // the removal's own `bind`): an effect reading it is part of that removal, not a part of its own.
   const unbound = [
@@ -1172,14 +1194,14 @@ function hasIndependentPart(
     // Nor a var set for later effects (`setVar`): it changes no game element (#928 review).
     if (effect.kind === "then" || effect.kind === "setVar" || isLeadingChoice(effect) || spent.includes(effect))
       return false;
-    if (movesOnlyItself(effect)) return false;
+    if (movesOnlyItself(effect)) return readiesOnly;
     if (effect.kind === "if") {
       const { known, branches } = branchesThatCouldRun(judging, effect);
       const [branch] = branches;
       if (known && branch !== undefined) {
         const opens = opening && index === firstOther;
         const inner = lostParts(judging, branch, opens);
-        return hasIndependentPart(judging, branch, [...dead, ...inner.dead], inner.spent, opens, unbound);
+        return hasIndependentPart(judging, branch, [...dead, ...inner.dead], inner.spent, opens, unbound, readiesOnly);
       }
     }
     return !dead.some((slot) => refersToSlot(effect, slot)) && !readsVarOf(effect, unbound);
