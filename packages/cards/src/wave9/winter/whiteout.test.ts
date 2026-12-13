@@ -460,6 +460,30 @@ describe("Slippery Conditions (54036)", () => {
     expect(inst(state, ally).exhausted).toBe(false);
   });
 
+  it("Captain America (54012), exhausted as he enters, may then ready himself with his own response", () => {
+    const base = encounterCardInVillainArea(table({ [SLIPPERY]: 1 }), SLIPPERY, 3).state;
+    const given = moveToHand(base, P1, "54012");
+    const cap = given.ids[0]!;
+    // Every character is ready as he enters: only the forced response gives him something to ready (RRG 1.8 p. 20).
+    expect(inst(given.state, heroOf(given.state)).exhausted).toBe(false);
+    const hand = playerOf(given.state, P1).hand.filter((id) => id !== cap);
+    const played = (take: boolean) => {
+      let offers = 0;
+      const pick: Picker = (current) => {
+        const offer = current.pendingChoice?.options.find((o) =>
+          String(o.optionId).endsWith("54012.captain-america-response"),
+        );
+        if (!offer) return firstLegal(current);
+        offers++;
+        return take ? [offer.optionId] : [];
+      };
+      const run = driveEventsPicking(WS_DEPS, given.state, pick, play(P1, cap, hand.slice(0, 4)));
+      return { offers, exhausted: inst(run.state, cap).exhausted };
+    };
+    expect(played(true)).toEqual({ offers: 1, exhausted: false });
+    expect(played(false)).toEqual({ offers: 1, exhausted: true });
+  });
+
   it("only allies: an upgrade entering play (Cybernetic Arm) is not exhausted", () => {
     const base = encounterCardInVillainArea(table({ [SLIPPERY]: 1 }), SLIPPERY, 3).state;
     const given = moveToHand(base, P1, ARM);

@@ -6,6 +6,7 @@
 
 import type { CardId } from "@mc/content";
 import { describe, expect, it } from "vitest";
+import type { AbilityDefinition } from "./abilities.js";
 import type { Command, Payment } from "./commands.js";
 import { applyCommand } from "./engine.js";
 import type { InstanceId } from "./ids.js";
@@ -16,7 +17,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
 import { stubAlly, stubSupport } from "./testing/fixtures.js";
-import { defaultPick } from "./testing/scenario.js";
+import { defaultPick, giveCard } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 import { choiceExclusions } from "./why-not.js";
 
@@ -221,5 +222,73 @@ describe("a card that is already ready is no target for a ready (#1461)", () => 
     const tired = exhaust(state, identityOf(state));
     expect(usable(tired, id, use)).toBe(true);
     expect(mustInstance(run(tired, use).state, identityOf(state)).exhausted).toBe(false);
+  });
+});
+
+describe("a response with nothing to ready waits for the rest of its window (RRG 1.8 p. 24, step 2; p. 20 'Forced')", () => {
+  const answering = (id: string, forced: boolean, rest: Partial<AbilityDefinition>) => {
+    const ability = stubAbility(`${id}.response`, {
+      trigger: { kind: "response", forced, on: { on: "cardEntersPlay", targetIs: { categories: ["ally"] } } },
+      effects: [],
+      ...rest,
+    });
+    return { card: stubSupport({ id, cost: 1, abilities: [ability.ref] }), ability };
+  };
+  /** "Forced Response: After an ally enters play, exhaust it." */
+  const TIRES = answering("tires", true, { effects: [{ kind: "exhaust", target: { kind: "eventTarget" } }] });
+  /** "Response: After an ally enters play, ready an ally." */
+  const READIES = answering("readies", false, { effects: [anAlly, ready(slot("ally"))] });
+  /** "Response: After an ally enters play, exhaust this card → draw 1 card." */
+  const DRAWS = answering("draws", false, { cost: { exhaustSelf: true }, effects: [draw] });
+  /** "Response: After an ally enters play, ready each support." */
+  const READIES_SUPPORTS = answering("readies-supports", false, {
+    effects: [ready({ kind: "each", query: { categories: ["support"] } })],
+  });
+  const all = [TIRES, READIES, DRAWS, READIES_SUPPORTS];
+  const responses = depsOf(...all.map((s) => s.ability));
+
+  /** Plays the first ally beside `supports`, all ready, taking every response offered: the rounds asked, by card. */
+  function enters(supports: readonly (typeof all)[number][], take: (cardId: string) => boolean = () => true) {
+    const cards = [...all.map((s) => s.card), FIRST];
+    let state = gameAtFirstTurn({ cards, deps: responses, deck: cards.map((card): CardId => card.id) });
+    for (const used of supports) state = playerCardIntoPlay(state, used.card.id).state;
+    const given = giveCard(state, P1, FIRST.id);
+    const rounds: string[][] = [];
+    const result = runCommandsPicking(
+      given.state,
+      responses,
+      (current) => {
+        const choice = current.pendingChoice;
+        if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(current);
+        const cardOfOption = (optionId: string) =>
+          String(mustInstance(current, optionId.split(":")[0] as InstanceId).cardId);
+        const ids = choice.options.map((o) => String(o.optionId));
+        rounds.push(ids.map(cardOfOption));
+        return ids.filter((id) => take(cardOfOption(id)));
+      },
+      { type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null },
+    );
+    return { state: result.state, rounds, ally: given.id };
+  }
+
+  it("a forced response that exhausts the card first lets it be readied, whatever else is exhausted", () => {
+    const both = enters([TIRES, READIES]);
+    expect(both.rounds).toEqual([["readies"]]);
+    expect(mustInstance(both.state, both.ally).exhausted).toBe(false);
+    const declined = enters([TIRES, READIES], () => false);
+    expect(declined.rounds).toEqual([["readies"]]);
+    expect(mustInstance(declined.state, declined.ally).exhausted).toBe(true);
+  });
+
+  it("with nothing exhausted in the window, it is not offered", () => {
+    expect(enters([READIES]).rounds).toEqual([]);
+    expect(enters([READIES, DRAWS]).rounds).toEqual([["draws"]]);
+  });
+
+  it("another response that exhausts a card as its cost lets it be readied, once", () => {
+    const used = enters([DRAWS, READIES_SUPPORTS]);
+    expect(used.rounds).toEqual([["draws"], ["readies-supports"]]);
+    expect(Object.values(used.state.instances).filter((i) => i.exhausted)).toEqual([]);
+    expect(enters([DRAWS, READIES_SUPPORTS], () => false).rounds).toEqual([["draws"]]);
   });
 });
