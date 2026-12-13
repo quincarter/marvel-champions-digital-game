@@ -239,13 +239,15 @@ export const FALCON_ASPECT_BASIC: AbilityRegistry = defineAbilities({
 
   "53017.hugin-and-munin-response": response(
     after.entersPlay("self"),
+    // The search and the minion are the printed cost: not offered with every character you control ready (#1461).
+    { costEffects: 2 },
     chooseCards("found", encounterCards(["deck"], query("minion"), 10), { min: 1, max: 1 }),
     putIntoPlay(chosen("found")),
     repeatTimes(
       sum(boostIconsOn(chosen("found")), { kind: "starIcons", cards: chosen("found") }),
       // Only an exhausted character is a valid target for a ready (`canBeReadied`; RRG 1.8 "Target", pp. 42-43), so Hugin
       // & Munin, who just entered play ready, are not offered (issue #1135).
-      chooseTarget("character", query("character", { controlledBy: you, exhausted: true })),
+      chooseTarget("character", query("character", { controlledBy: you })),
       ready(chosen("character")),
     ),
   ),

@@ -160,7 +160,9 @@ export const WINTER_ASPECT_BASIC: AbilityRegistry = defineAbilities({
 
   "54015.one-by-one-action": NOVA_EVENTS["28014.one-by-one-action"]!,
 
+  // The discard and the minion are the printed cost: not playable while your hero is ready (#1461).
   "54016.spoiling-for-a-fight-action": heroAction(
+    { costEffects: 2 },
     discardEncounterUntil(query("minion"), "minion"),
     putIntoPlay(chosen("minion")),
     ready(yourIdentity),

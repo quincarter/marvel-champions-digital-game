@@ -1047,7 +1047,8 @@ const losesOnlyReadies = (
  *   resolve, so it is judged as it resolves. A choice that reads what the cost binds (a var, a slot: Shield Toss's X)
  *   is judged only as it resolves;
  * - `spent`: its removals of threat with no threat to take (`spentRemovals`), its readies with no card they can ready
- *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), and each "choose one" none of whose options can be chosen (`noOptionAvailable`).
+ *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), and each "choose one" none of whose options can be chosen (`noOptionAvailable`),
+ *   and each `repeatTimes` whose body is lost.
  */
 function lostParts(
   judging: Judging,
@@ -1094,6 +1095,8 @@ function lostParts(
     const opens = opening && effects.slice(leading, index).every(idle);
     if (effect.kind === "if" && branchLost(judging, effect, opens)) spent.push(effect);
     else if (effect.kind === "chooseOne" && noOptionAvailable(judging, effect)) spent.push(effect);
+    // A repeated instruction ("ready 1 character for each icon") whose first pass can affect nothing: no pass can.
+    else if (effect.kind === "repeatTimes" && listLost(judging, effect.effects, opens)) spent.push(effect);
   });
   return { dead, spent };
 }

@@ -1022,22 +1022,23 @@ describe("54016.spoiling-for-a-fight-action: discard from the top of the encount
     expect(piles(out.state).discard).toHaveLength(before);
   });
   it("only the first minion is taken: a second one below stays in the deck", () => {
-    const stacked = stackEncounterDeck(hero(), BLANK, SANDMAN, SHOCKER);
+    const stacked = stackEncounterDeck(exhaustedHero(hero()), BLANK, SANDMAN, SHOCKER);
     const [, first, second] = piles(stacked).deck.slice(0, 3);
     const out = cast(stacked);
     expect(inst(out.state, first!).engagedWith).toBe(P1);
     expect(piles(out.state).deck).toContain(second);
   });
   it("it is put into play, not revealed: Shocker's When Revealed (1 damage to each hero) does not happen, and no surge", () => {
-    const stacked = stackEncounterDeck(hero(), SHOCKER);
+    const stacked = stackEncounterDeck(exhaustedHero(hero()), SHOCKER);
     const shocker = piles(stacked).deck[0]!;
     const out = cast(stacked);
     expect(damageOn(out.state, identityOf(out.state))).toBe(0);
     expect(inst(out.state, shocker).engagedWith).toBe(P1);
   });
-  it("an already ready hero stays ready", () => {
-    const out = cast(stackEncounterDeck(hero(), SANDMAN));
-    expect(inst(out.state, identityOf(out.state)).exhausted).toBe(false);
+  it("cannot be played while your hero is ready: the minion is the cost, and there is nothing to ready", () => {
+    const given = inHand(stackEncounterDeck(hero(), SANDMAN), SPOILING);
+    expect(refusal(given.state, play(P1, given.id, []))).toBe("this event has no valid target");
+    expect(refusal(exhaustedHero(given.state), play(P1, given.id, []))).toBeUndefined();
   });
   it("Hero Action: refused in alter-ego form", () => {
     const given = inHand(stackEncounterDeck(aspectGame(), SANDMAN), SPOILING);
@@ -1051,7 +1052,8 @@ describe("54017.aggressive-stance-response: after you engage a minion, discard t
   const stage = () => {
     const stance = placed(hero(), STANCE, { attach: true });
     const stacked = stackEncounterDeck(stance.state, SANDMAN);
-    return { state: stacked, stance: stance.id };
+    // Spoiling for a Fight readies the hero, so the hero is exhausted.
+    return { state: patchInstance(stacked, identityOf(stacked), { exhausted: true }), stance: stance.id };
   };
   const spoil = (s: GameState, plan: Plan) => {
     const given = inHand(s, SPOILING);
@@ -1772,7 +1774,9 @@ describe("54032.white-widow-response: after you resolve the ability of a Prepara
     const ww = placed(base, WHITE_WIDOW);
     const hurt = patchInstance(ww.state, ww.id, { damage });
     const stance = placed(hurt, STANCE, { attach: true });
-    return { state: stackEncounterDeck(stance.state, SANDMAN), ww: ww.id, stance: stance.id };
+    // Spoiling for a Fight readies the hero, so the hero is exhausted.
+    const tired = patchInstance(stance.state, identityOf(stance.state), { exhausted: true });
+    return { state: stackEncounterDeck(tired, SANDMAN), ww: ww.id, stance: stance.id };
   };
   const spoil = (s: GameState, plan: Plan) => {
     const given = inHand(s, SPOILING);

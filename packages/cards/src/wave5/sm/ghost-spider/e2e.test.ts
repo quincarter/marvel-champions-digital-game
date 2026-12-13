@@ -165,17 +165,23 @@ test("Rhino (standard), solo: Ghost-Spider — a scripted playthrough of her own
   expect(inst(session.state, villain).damage).toBeGreaterThanOrEqual(0);
 
   // Round 2, still in hero form from round 1 (form persists across rounds): one form change back to alter-ego —
-  // the round's own single voluntary change — then her alter-ego action (27001b, "Gwen Stacy").
+  // the round's own single voluntary change — where her alter-ego action (27001b, "Gwen
+  // Stacy") is refused: no Ticket to the Multiverse in the discard pile, and no George Stacy to ready.
   session = step(session, toHero(P1));
   const player2 = playerOf(session.state, P1);
   expect(player2.identity.form).toBe("alterEgo");
-  session = step(session, {
-    type: "useAbility",
-    playerId: P1,
-    cardInstanceId: identity,
-    abilityId: "27001b.gwen-stacy-action" as never,
-    payment: [],
-  });
+  const gwen = sessionApply(
+    session,
+    {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: identity,
+      abilityId: "27001b.gwen-stacy-action" as never,
+      payment: [],
+    },
+    WAVE5_DEPS,
+  );
+  expect(gwen).toMatchObject({ ok: false, error: { code: "no_valid_target" } });
   session = step(session, { type: "endTurn", playerId: P1 });
   expect(session.state.round).toBeGreaterThanOrEqual(3);
 
