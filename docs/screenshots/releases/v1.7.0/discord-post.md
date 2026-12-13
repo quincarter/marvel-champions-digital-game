@@ -12,7 +12,7 @@ Play a whole campaign in a room. Each player handles their own hero between scen
 
 ## Games that outlive their host
 
-Host gone? Someone else takes over and the game goes on. Your seat can also move from PC to phone mid-game.
+Host gone? Someone else takes over and the game goes on (except in Epic rooms). Your seat can also move from PC to phone mid-game.
 
 ## The docs site is open
 
@@ -51,7 +51,7 @@ Juega una campaña entera en una sala. Cada jugador se ocupa de su héroe entre 
 
 ## Partidas que siguen sin su anfitrión
 
-¿Se fue el anfitrión? Otra persona lo releva y la partida sigue. Tu asiento también puede pasar del PC al teléfono a mitad de partida.
+¿Se fue el anfitrión? Otra persona lo releva y la partida sigue (menos en las salas Épicas). Tu asiento también puede pasar del PC al teléfono a mitad de partida.
 
 ## El sitio de documentación está abierto
 
