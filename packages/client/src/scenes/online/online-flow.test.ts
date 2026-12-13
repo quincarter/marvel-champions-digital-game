@@ -318,6 +318,19 @@ describe("OnlineFlow with LAN games (#956)", () => {
     mix.host = false;
   });
 
+  it("says what works where also while a room is opening, and takes that down on the way into the room", async () => {
+    const { flow, store, host } = setup();
+    flow.heard({ type: "host-lan" });
+    expect(store.busy).toBe("host-lan");
+    flow.heard({ type: "lan-support" });
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith(SCENES.lanSupport);
+    await settled();
+    expect(host.stopOwn).not.toHaveBeenCalledWith(SCENES.lanSupport);
+    room.listener!({ connection: "connected", role: "host", code: "ABC234", server: LAN });
+    expect(host.stopOwn).toHaveBeenCalledWith(SCENES.lanSupport);
+    expect(host.leave).toHaveBeenCalledExactlyOnceWith(SCENES.roomLobby);
+  });
+
   it("looks for LAN games when asked to", () => {
     const { flow, lanLook } = setup();
     flow.heard({ type: "lan-look" });

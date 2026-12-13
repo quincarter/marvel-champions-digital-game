@@ -256,8 +256,10 @@ export class OnlineFlow {
   }
 
   /** Leaves Play online for `screen`. */
-  #goTo(screen: string): void {
-    this.#d.host.leave(screen);
+  #goTo(...to: Parameters<ScreenHost["leave"]>): void {
+    // It can be opened while a room is opening, and would stay up over the next screen.
+    this.#d.host.stopOwn(SCENES.lanSupport);
+    this.#d.host.leave(...to);
   }
 
   back(): void {
@@ -566,7 +568,7 @@ export class OnlineFlow {
     }
     // Back pressed while the run was binding left the room: the lobby is not shown for it.
     if (!this.#alive() || this.#d.store.busy === null) return;
-    if (failed) this.#d.host.leave(SCENES.roomLobby, { bindFailed: failed } satisfies RoomLobbyData);
+    if (failed) this.#goTo(SCENES.roomLobby, { bindFailed: failed } satisfies RoomLobbyData);
     else this.#goTo(SCENES.roomLobby);
   }
 

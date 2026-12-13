@@ -1181,11 +1181,11 @@ export const en = {
   "online.roomServerChange": "Change server",
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
-    "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online.",
+    "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this room only.",
   "online.roomServerWatchLink":
-    "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online.",
+    "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this game only.",
   "online.roomServerJoinAsk":
-    "The room may be on another server. Pick Official, or type the address the host gave you. Your rooms then use that server until you change it on Play online.",
+    "The room may be on another server. Pick Official, or type the address the host gave you. Your rooms then use that server until you change it on Play online. A LAN game's server is used for this room only.",
   "online.roomServerCancel": "Cancel",
   "online.roomServerNeedsCheck": "Check the address first.",
   "online.roomServerNeedsAddress": "Type the server's address first.",

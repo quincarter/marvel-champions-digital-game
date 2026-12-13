@@ -1198,11 +1198,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerChange": "Cambiar servidor",
   "online.roomServerElsewhere": "Probar otro servidor",
   "online.roomServerJoinLink":
-    "Esta sala está en el servidor de otra persona. Únete solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea.",
+    "Esta sala está en el servidor de otra persona. Únete solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta sala.",
   "online.roomServerWatchLink":
-    "Esta partida en directo está en el servidor de otra persona. Mírala solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea.",
+    "Esta partida en directo está en el servidor de otra persona. Mírala solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta partida.",
   "online.roomServerJoinAsk":
-    "Puede que la sala esté en otro servidor. Elige Oficial o escribe la dirección que te ha dado el anfitrión. Tus salas usarán ese servidor hasta que lo cambies en Jugar en línea.",
+    "Puede que la sala esté en otro servidor. Elige Oficial o escribe la dirección que te ha dado el anfitrión. Tus salas usarán ese servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta sala.",
   "online.roomServerCancel": "Cancelar",
   "online.roomServerNeedsCheck": "Comprueba primero la dirección.",
   "online.roomServerNeedsAddress": "Escribe primero la dirección del servidor.",
