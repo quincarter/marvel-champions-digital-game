@@ -3,6 +3,7 @@
  * The signals change only here: from the worker's updates and the address bar.
  */
 import { signal } from "@lit-labs/signals";
+import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import { languageOf, textOf } from "../i18n/index.js";
 import {
   type AdminCommand,
@@ -33,6 +34,7 @@ const user = signal(FIRST_SNAPSHOT.user);
 const form = signal(FIRST_SNAPSHOT.form);
 const setup = signal(FIRST_SNAPSHOT.setup);
 const view = signal(FIRST_SNAPSHOT.view);
+const dialog = signal(FIRST_SNAPSHOT.dialog);
 const offline = signal(FIRST_SNAPSHOT.offline);
 const route = signal<Route>({ page: "overview" });
 
@@ -43,6 +45,7 @@ const parts: { readonly [K in keyof AdminSnapshot]: { set(value: AdminSnapshot[K
   form,
   setup,
   view,
+  dialog,
   offline,
 };
 
@@ -54,6 +57,7 @@ export const adminStore = {
   form: { get: () => form.get() },
   setup: { get: () => setup.get() },
   view: { get: () => view.get() },
+  dialog: { get: () => dialog.get() },
   offline: { get: () => offline.get() },
   route: { get: () => route.get() },
 } as const;
@@ -102,6 +106,12 @@ export function startAdmin(spawn: () => AdminWorkerLike = spawnAdminWorker): () 
 
 export function send(command: AdminCommand): void {
   worker?.postMessage(command);
+}
+
+/** Asks about the person in a row of a people table, whose key (`personKey`) says which room they are in. */
+export function askToRemove(row: string, block: RoomBlockScope): void {
+  const [room = "", person = ""] = row.split(":");
+  send({ type: "ask", question: { kind: "remove", room, person, block } });
 }
 
 function follow(next: Route): void {

@@ -10,12 +10,15 @@ export interface Format {
   duration(ms: number): string;
   /** The weekday and time within a week, the date and time before that. */
   moment(at: number, now: number): string;
+  /** "Mara, Jonas and Noor". */
+  list(names: readonly string[]): string;
 }
 
 export function formatOf(language: Language, text: Text): Format {
   const time: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
   const recent = new Intl.DateTimeFormat(language, { weekday: "long", ...time });
   const older = new Intl.DateTimeFormat(language, { day: "numeric", month: "long", ...time });
+  const names = new Intl.ListFormat(language);
   return {
     language,
     text,
@@ -24,5 +27,6 @@ export function formatOf(language: Language, text: Text): Format {
       return text.duration(Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60);
     },
     moment: (at, now) => (now - at < 6 * 1440 * MINUTE ? recent : older).format(at),
+    list: (all) => names.format(all),
   };
 }

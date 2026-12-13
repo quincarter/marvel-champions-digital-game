@@ -1,7 +1,8 @@
 /** Turns what the server said into each page's finished view. Pure. */
 import { prepareDocuments, rankDocuments } from "@mc/ui/text-search";
-import type { AdminLogEntry, AdminOverview, AdminRoom } from "../../api/admin-api.types.js";
+import type { AdminBlock, AdminChatLine, AdminLogEntry, AdminOverview, AdminRoom } from "../../api/admin-api.types.js";
 import type {
+  ChatLineView,
   OverviewView,
   PeopleFilter,
   PeopleView,
@@ -13,6 +14,7 @@ import type { Format } from "../format.js";
 import {
   isOpen,
   isWatching,
+  awayFrom,
   peopleIn,
   peopleTable,
   personKey,
@@ -103,10 +105,13 @@ export function peopleView(
   rooms: readonly AdminRoom[],
   query: string,
   filter: PeopleFilter,
+  blocks: readonly AdminBlock[] | null,
   format: Format,
+  now: number,
 ): PeopleView {
   const t = format.text.people;
-  const everyone = peopleIn(rooms);
+  const here = peopleIn(rooms);
+  const everyone = [...here, ...awayFrom(rooms)];
   const byKey = new Map(everyone.map((one) => [personKey(one), one]));
   const documents = prepareDocuments(
     everyone.map((one) => ({
@@ -127,7 +132,7 @@ export function peopleView(
   return {
     page: "people",
     title: t.title,
-    subtitle: t.subtitle(everyone.length, new Set(everyone.map(({ room }) => room.id)).size),
+    subtitle: t.subtitle(here.length, new Set(here.map(({ room }) => room.id)).size),
     query,
     filter,
     filters: [
@@ -136,13 +141,77 @@ export function peopleView(
       { key: "watching", label: t.filter.watching(watching.length) },
     ],
     people: peopleTable(shown, format, { empty: everyone.length === 0 ? t.none : t.noMatch }),
+    blocked: blocks && blockedTable(blocks, format, now),
   };
 }
 
-export function roomView(room: AdminRoom | undefined, format: Format, now: number): RoomView {
+function blockedTable(blocks: readonly AdminBlock[], format: Format, now: number): TableView {
+  const { blocked: t, people } = format.text;
+  return {
+    caption: t.title,
+    empty: t.none,
+    columns: [
+      { key: "name", label: t.name, narrow: "title" },
+      { key: "what", label: t.what, narrow: "line" },
+      { key: "by", label: t.by, narrow: "line" },
+      { key: "when", label: t.when, narrow: "line" },
+      { key: "actions", label: people.actions, narrow: "foot" },
+    ],
+    rows: blocks.map((block) => {
+      const name = block.name || people.noName;
+      return {
+        key: String(block.id),
+        cells: [
+          // An IPv6 network is kept by its first half.
+          { text: name, detail: block.address.replace(/^v6:(.*)$/, "$1::/64") },
+          { text: block.room ? t.room(block.room.code ?? format.text.rooms.watchRoom) : t.server },
+          { text: block.by },
+          { text: format.moment(block.at, now) },
+          { text: "", actions: [{ key: "unblock", label: t.unblock, name: t.unblockName(name) }] },
+        ],
+      };
+    }),
+  };
+}
+
+/** Two lines alike, from one person in the same moment, are told apart by which came first. */
+function chatOf(lines: readonly AdminChatLine[], format: Format, now: number): readonly ChatLineView[] {
+  const { chat: t, people } = format.text;
+  const seen = new Map<string, number>();
+  return lines.map(({ from, name = people.noName, text, at, removedBy }) => {
+    const key = `${from}:${at}:${text}`;
+    const before = seen.get(key) ?? 0;
+    seen.set(key, before + 1);
+    return {
+      key: `${key}:${before}`,
+      name,
+      text: removedBy === undefined ? text : t.removedBy(removedBy),
+      time: format.moment(at, now),
+      remove: t.remove(name),
+      line: removedBy === undefined ? { from, at, text } : null,
+    };
+  });
+}
+
+export function roomView(
+  id: string,
+  room: AdminRoom | undefined,
+  lines: readonly AdminChatLine[] | null,
+  format: Format,
+  now: number,
+): RoomView {
   const { room: t, rooms } = format.text;
   if (!room) {
-    return { page: "room", title: rooms.room, subtitle: t.closed, people: null, peopleNote: "", facts: [] };
+    return {
+      page: "room",
+      id,
+      title: rooms.room,
+      subtitle: t.closed,
+      people: null,
+      peopleNote: "",
+      facts: [],
+      chat: null,
+    };
   }
   const here = peopleIn([room]);
   const watching = here.filter(isWatching).length;
@@ -150,9 +219,10 @@ export function roomView(room: AdminRoom | undefined, format: Format, now: numbe
   const quiet = now - room.lastHostAt;
   return {
     page: "room",
+    id,
     title: roomName(room, format),
     subtitle: rooms.states[room.state],
-    people: peopleTable(here, format, { empty: t.noPeople, inRoom: true }),
+    people: peopleTable([...here, ...awayFrom([room])], format, { empty: t.noPeople, inRoom: true }),
     peopleNote: format.text.overview.peopleDetail(here.length - watching, watching),
     facts: [
       { label: rooms.scenario, value: scenarioOf(room, format) },
@@ -163,5 +233,6 @@ export function roomView(room: AdminRoom | undefined, format: Format, now: numbe
       { label: rooms.access, value: room.listed ? rooms.listed : rooms.codeOnly },
       ...(seats ? [{ label: rooms.people, value: [seats.filled, seats.wanted].filter(Boolean).join(". ") }] : []),
     ],
+    chat: lines && chatOf(lines, format, now),
   };
 }

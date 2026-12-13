@@ -7,7 +7,10 @@
  * is then brought up to date. Only the parts of the snapshot that changed are posted, so a poll that brings nothing new
  * redraws nothing.
  */
+import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type {
+  AdminBlock,
+  AdminChatLine,
   AdminLogEntry,
   AdminMe,
   AdminOverview,
@@ -20,10 +23,12 @@ import {
   type AdminCommand,
   type AdminSnapshot,
   type AdminUpdate,
+  type DialogView,
   FIRST_SNAPSHOT,
   type FormState,
   type PageView,
   type PeopleFilter,
+  type Question,
   SETUP_STEPS,
   type SetupStep,
 } from "../protocol/admin-protocol.js";
@@ -31,6 +36,7 @@ import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
+import { dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
 
@@ -63,6 +69,11 @@ export class AdminHost {
   #overview: AdminOverview | null = null;
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
+  /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
+  #removals = Promise.resolve();
+  #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
+  #blocks: readonly AdminBlock[] | null = null;
+  #question: Question | null = null;
   /** Never kept for the next visit: the players' password is in them. */
   #settings: AdminSettings | null = null;
   #step: SetupStep = SETUP_STEPS[0];
@@ -98,6 +109,7 @@ export class AdminHost {
         return this.#refresh();
       case "route":
         this.#route = command.route;
+        this.#ask(null);
         this.#clearForm();
         this.#draw();
         return this.#refresh();
@@ -111,6 +123,20 @@ export class AdminHost {
         this.#filter = command.filter;
         this.#draw();
         return;
+      case "ask":
+        this.#clearForm();
+        this.#ask(command.question);
+        return;
+      case "confirm":
+        return this.#confirm(command.block);
+      case "remove-line":
+        // One after the other: several are often taken out in a row.
+        this.#removals = this.#removals.then(() =>
+          this.#send(() => this.#api.removeChatLine(command.room, command.line)),
+        );
+        return this.#removals;
+      case "unblock":
+        return this.#send(() => this.#api.unblock(command.id));
       case "sign-in":
         return this.#signIn(command.name, command.password);
       case "choose-password":
@@ -207,17 +233,22 @@ export class AdminHost {
 
   /** Asks only for what the page shows. */
   async #load({ name, role }: AdminMe, signal: AbortSignal): Promise<void> {
-    const { page } = this.#route;
+    const route = this.#route;
+    const { page } = route;
     if (page === "more" || page === "missing") return;
     if (page === "settings") return role === "owner" ? this.#loadSettings(signal) : undefined;
-    const [rooms, overview, log] = await Promise.all([
+    const [rooms, overview, log, lines, blocks] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
       page === "overview" && role === "owner" ? this.#api.log(signal) : null,
+      page === "room" ? this.#api.chat(route.id, signal) : null,
+      page === "people" ? this.#api.blocks(signal) : null,
     ]);
     if (signal.aborted) return;
     this.#rooms = rooms;
     this.#recalled = false;
+    this.#chat = page === "room" && lines ? { room: route.id, lines } : null;
+    this.#blocks = blocks ?? this.#blocks;
     if (overview) {
       this.#overview = overview;
       this.#log = log;
@@ -310,11 +341,14 @@ export class AdminHost {
     this.#overview = null;
     this.#rooms = null;
     this.#log = null;
+    this.#chat = null;
+    this.#blocks = null;
+    this.#question = null;
     this.#settings = null;
     this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
-    this.#show({ user: null, setup: null, view: null });
+    this.#show({ user: null, setup: null, view: null, dialog: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
@@ -378,6 +412,10 @@ export class AdminHost {
         return this.#refuse("password", t.tooLong);
       case "owners-only":
         return this.#refuse(null, "");
+      case "not-found":
+        return this.#refuse(null, t.gone);
+      case "no-address":
+        return this.#refuse(null, t.noAddress);
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -409,6 +447,29 @@ export class AdminHost {
     if (length > PASSWORD_LENGTH.max) return this.#refuse("password", error.tooLong);
     if (next !== again) return this.#refuse("again", error.differ);
     return this.#send(async () => this.#admit(await this.#api.choosePassword(next)));
+  }
+
+  // --- what can be done in a room ---------------------------------------------------------------------------------
+
+  #ask(question: Question | null): void {
+    const dialog = this.#dialogOf(question);
+    this.#question = dialog && question;
+    this.#show({ dialog });
+  }
+
+  /** Null when what it is about has gone. */
+  #dialogOf(question: Question | null): DialogView | null {
+    return question && dialogView(question, this.#rooms ?? [], this.#format);
+  }
+
+  async #confirm(block: RoomBlockScope | null): Promise<void> {
+    const question = this.#question;
+    if (!question) return;
+    return this.#send(async () => {
+      if (question.kind === "close") await this.#api.closeRoom(question.room);
+      else await this.#api.removePerson(question.room, { person: question.person, block });
+      if (this.#question === question) this.#ask(null);
+    });
   }
 
   // --- the settings -----------------------------------------------------------------------------------------------
@@ -463,7 +524,12 @@ export class AdminHost {
 
   #draw(): void {
     const { gate } = this.#shown;
-    if (gate === "open") this.#show({ view: this.#viewOf(this.#route) });
+    if (gate === "open") {
+      const view = this.#viewOf(this.#route);
+      // Someone who left meanwhile keeps their dialog as it was: the server then says they are gone.
+      const dialog = this.#dialogOf(this.#question) ?? (this.#question ? this.#shown.dialog : null);
+      this.#show({ view, dialog });
+    }
     if (gate === "setup") this.#show({ setup: this.#settings && setupView(this.#step, this.#settings, this.#format) });
   }
 
@@ -476,12 +542,14 @@ export class AdminHost {
       case "overview":
         return this.#overview && overviewView(this.#overview, rooms, this.#log, this.#format, now);
       case "people":
-        return peopleView(rooms, this.#query, this.#filter, this.#format);
+        return peopleView(rooms, this.#query, this.#filter, this.#blocks, this.#format, now);
       case "rooms":
         return roomsView(rooms, this.#format, now);
       case "room": {
         const room = rooms.find(({ id }) => id === route.id);
-        return !room && this.#recalled ? null : roomView(room, this.#format, now);
+        if (!room && this.#recalled) return null;
+        const lines = this.#chat?.room === route.id ? this.#chat.lines : null;
+        return roomView(route.id, room, lines, this.#format, now);
       }
       default:
         return null;

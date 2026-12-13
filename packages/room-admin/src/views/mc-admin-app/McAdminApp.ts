@@ -1,5 +1,6 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import type { AdminAnswerDetail } from "../../components/mc-admin-dialog/mc-admin-dialog.types.js";
 import type { McAdminShell } from "../../components/mc-admin-shell/McAdminShell.js";
 import type { PageView } from "../../protocol/admin-protocol.js";
 import { ownLinkOf } from "../../shared/links.js";
@@ -44,6 +45,9 @@ export class McAdminApp extends SignalWatcher(LitElement) {
 
   #signOut = (): void => send({ type: "sign-out" });
 
+  #answer = ({ detail }: CustomEvent<AdminAnswerDetail>): void =>
+    send(detail.yes ? { type: "confirm", block: detail.block } : { type: "ask", question: null });
+
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
     const name = adminStore.serverName.get();
@@ -87,15 +91,17 @@ export class McAdminApp extends SignalWatcher(LitElement) {
       </mc-admin-page>`;
     }
     const view = this.#viewFor(route);
+    // The dialog says what was wrong with its own answer.
+    const error = adminStore.dialog.get() ? "" : adminStore.form.get().error;
     switch (view?.page) {
       case "overview":
         return html`<mc-admin-overview-view .view=${view}></mc-admin-overview-view>`;
       case "people":
-        return html`<mc-admin-people-view .view=${view}></mc-admin-people-view>`;
+        return html`<mc-admin-people-view .view=${view} .error=${error}></mc-admin-people-view>`;
       case "rooms":
         return html`<mc-admin-rooms-view .view=${view}></mc-admin-rooms-view>`;
       case "room":
-        return html`<mc-admin-room-view .view=${view}></mc-admin-room-view>`;
+        return html`<mc-admin-room-view .view=${view} .error=${error}></mc-admin-room-view>`;
       case "settings":
         return html`<mc-admin-settings-view .view=${view} .state=${adminStore.form.get()}></mc-admin-settings-view>`;
       default:
@@ -103,6 +109,18 @@ export class McAdminApp extends SignalWatcher(LitElement) {
           <mc-empty-state .message=${text.loading}></mc-empty-state>
         </mc-admin-page>`;
     }
+  }
+
+  #dialog() {
+    const view = adminStore.dialog.get();
+    if (!view) return nothing;
+    const { busy, error } = adminStore.form.get();
+    return html`<mc-admin-dialog
+      .view=${view}
+      .busy=${busy}
+      .error=${error}
+      @mc-admin-answer=${this.#answer}
+    ></mc-admin-dialog>`;
   }
 
   override render() {
@@ -147,15 +165,16 @@ export class McAdminApp extends SignalWatcher(LitElement) {
       }
       case "open":
         return html`<mc-admin-shell
-          .serverName=${serverName}
-          .address=${location.host}
-          .items=${NAV.filter(({ key }) => this.#mayOpen(key))}
-          .current=${navPageOf(route) ?? ""}
-          .offline=${adminStore.offline.get()}
-        >
-          <mc-admin-account slot="account" onink .user=${adminStore.user.get()}></mc-admin-account>
-          ${this.#page(route)}
-        </mc-admin-shell>`;
+            .serverName=${serverName}
+            .address=${location.host}
+            .items=${NAV.filter(({ key }) => this.#mayOpen(key))}
+            .current=${navPageOf(route) ?? ""}
+            .offline=${adminStore.offline.get()}
+          >
+            <mc-admin-account slot="account" onink .user=${adminStore.user.get()}></mc-admin-account>
+            ${this.#page(route)}
+          </mc-admin-shell>
+          ${this.#dialog()}`;
     }
   }
 }
