@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
+import type { AdminLogEntry } from "@mc/room-admin/api";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
-import { ACCESS, ENTERED, PROTOCOLS } from "../test-access.js";
+import { ACCESS, ENTERED, newSettings, PROTOCOLS } from "../test-access.js";
 import { ensureFirstAdmin, resetAdmin } from "./first-admin.js";
 import { createAdminServer, ROOMS_FRESH_MS, type AdminServer } from "./server.js";
+import type { ServerSettings } from "../settings.js";
 import { SIGN_IN_TRIES, SIGN_IN_WINDOW_MS } from "../sign-in-limiter.js";
 import { AdminStore, LOG_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS } from "./store.js";
 
@@ -22,17 +24,21 @@ let admin: AdminServer;
 let base: string;
 let firstPassword: string;
 
+let settings: ServerSettings;
+let remove: () => void;
+
 beforeEach(async () => {
   clock = 1_800_000_000_000;
   store = new AdminStore(":memory:");
   firstPassword = (await ensureFirstAdmin(store, clock))!;
+  ({ settings, remove } = newSettings());
   rooms = createRoomServer({
     access: ACCESS,
     database: ":memory:",
     name: "Game night",
     log: () => {},
   });
-  admin = createAdminServer({ store, rooms, now: () => clock, log: () => {} });
+  admin = createAdminServer({ store, rooms, settings, now: () => clock, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
 
@@ -40,6 +46,7 @@ afterEach(async () => {
   await admin.close();
   store.close();
   await rooms.close();
+  remove();
 });
 
 interface Reply {
@@ -99,10 +106,33 @@ async function added(by: Browser, name: string, role: string): Promise<Browser> 
 }
 
 describe("the first sign-in", () => {
-  it("makes one admin with a random one-time password, once", async () => {
+  it("makes one admin, with a new one-time password at every start until they have chosen their own", async () => {
     expect(firstPassword).toMatch(/^([2-9A-HJKMNP-TV-Z]{5}-){3}[2-9A-HJKMNP-TV-Z]{5}$/);
+    // Signed in, but gone before choosing one.
+    expect((await new Browser().signIn("admin", firstPassword)).status).toBe(200);
+    const missed = firstPassword;
+    firstPassword = (await ensureFirstAdmin(store, clock))!;
+    expect((await new Browser().signIn("admin", missed)).status).toBe(401);
+    await owner();
     expect(await ensureFirstAdmin(store, clock)).toBeNull();
+    expect((await new Browser().signIn("admin", PASSWORD)).status).toBe(200);
     expect(store.users()).toHaveLength(1);
+  });
+
+  it("is never made again for a server with other users", async () => {
+    await added(await owner(), "mara", "owner");
+    store.setPassword("admin", "another hash", true);
+    expect(await ensureFirstAdmin(store, clock)).toBeNull();
+  });
+
+  it("leaves a password from reset-admin alone, whether or not anybody had come in before", async () => {
+    const enters = async (password: string) => (await new Browser().signIn("admin", password)).status;
+    const early = (await resetAdmin(store, clock))!.password;
+    expect([await ensureFirstAdmin(store, clock), await enters(early)]).toEqual([null, 200]);
+    firstPassword = early;
+    await owner();
+    const later = (await resetAdmin(store, clock))!.password;
+    expect([await ensureFirstAdmin(store, clock), await enters(later)]).toEqual([null, 200]);
   });
 
   it("opens nothing until the one-time password is replaced", async () => {
@@ -120,6 +150,55 @@ describe("the first sign-in", () => {
     expect(changed.body.user.mustChange).toBe(false);
     expect((await browser.call("GET", "/api/overview")).status).toBe(200);
     expect((await new Browser().signIn("admin", firstPassword)).status).toBe(401);
+  });
+});
+
+describe("the settings", () => {
+  it("are an owner's to see and change, and work on the running server at once", async () => {
+    const browser = await owner();
+    const before = (await browser.call("GET", "/api/settings")).body;
+    expect(before).toMatchObject({ name: "Room server", reach: null, locked: {}, homeAddresses: [] });
+    const change = { name: "Attic", reach: "home", address: "192.168.1.20:8787", password: "friday night" };
+    const changed = await browser.call("PATCH", "/api/settings", change);
+    expect(changed).toMatchObject({ status: 200, body: { ...change, address: "http://192.168.1.20:8787" } });
+    expect(rooms.health().name).toBe("Attic");
+    const { port } = new URL(`http://x:${await rooms.listen(0, "127.0.0.1")}`);
+    const enter = (password: string) =>
+      fetch(`http://127.0.0.1:${port}/access`, { method: "POST", body: JSON.stringify({ password }) });
+    expect([(await enter("friday night")).status, (await enter(before.password)).status]).toEqual([200, 401]);
+
+    const { entries } = (await browser.call("GET", "/api/log")).body;
+    expect(entries.slice(0, 3).map(({ action, target }: AdminLogEntry) => [action, target])).toEqual([
+      ["change-join-password", undefined],
+      ["change-network", undefined],
+      ["rename-server", "Attic"],
+    ]);
+    expect(JSON.stringify(entries)).not.toContain("friday night");
+
+    const mara = await added(browser, "mara", "moderator");
+    for (const method of ["GET", "PATCH"]) {
+      const body = method === "PATCH" ? { name: "Mine" } : undefined;
+      expect((await mara.call(method, "/api/settings", body)).status, method).toBe(403);
+    }
+  });
+
+  it("refuse a change with its reason, and one that makes no sense", async () => {
+    const browser = await owner();
+    const refused = await browser.call("PATCH", "/api/settings", { name: "Attic", password: "short" });
+    expect(refused).toMatchObject({ status: 400, body: { reason: "password-short" } });
+    expect(rooms.health().name, "nothing of it was taken").not.toBe("Attic");
+    for (const body of [{ name: 5 }, { reach: "moon" }, { setUp: false }]) {
+      expect(await browser.call("PATCH", "/api/settings", body)).toMatchObject({ body: { reason: "bad-request" } });
+    }
+  });
+
+  it("are still to be set up until an owner says it is done, which only owners are told", async () => {
+    const browser = await owner();
+    const asked = async (who: Browser) => (await who.call("GET", "/api/me")).body.user.toSetUp;
+    const mara = await added(browser, "mara", "moderator");
+    expect([await asked(browser), await asked(mara)]).toEqual([true, false]);
+    await browser.call("PATCH", "/api/settings", { setUp: true });
+    expect(await asked(browser)).toBe(false);
   });
 });
 
@@ -158,7 +237,7 @@ describe("sessions", () => {
   it("is one server's alone: another on the same host neither replaces nor ends it", async () => {
     const otherStore = new AdminStore(":memory:");
     const otherPassword = (await ensureFirstAdmin(otherStore, clock))!;
-    const other = createAdminServer({ store: otherStore, rooms, now: () => clock, log: () => {} });
+    const other = createAdminServer({ store: otherStore, rooms, settings, now: () => clock, log: () => {} });
     try {
       const there = `http://127.0.0.1:${await other.listen(0)}`;
       // One browser: a cookie of the same name is replaced whichever port set it, and every cookie goes to both.
@@ -284,7 +363,7 @@ describe("guessing passwords", () => {
         headers: { "Content-Type": "application/json", "X-Forwarded-For": `203.0.113.99, ${address}` },
         body: JSON.stringify({ name: "admin", password: "wrong password" }),
       }).then((res) => res.status);
-    const trusting = createAdminServer({ store, rooms, now: () => clock, log: () => {}, trustProxy: true });
+    const trusting = createAdminServer({ store, rooms, settings, now: () => clock, log: () => {}, trustProxy: true });
     try {
       const behind = `http://127.0.0.1:${await trusting.listen(0)}`;
       for (const at of [behind, base]) {
@@ -360,7 +439,7 @@ describe("something changing while a password is being checked", () => {
     const file = join(folder, "admin.sqlite");
     const shared = new AdminStore(file);
     const password = (await ensureFirstAdmin(shared, clock))!;
-    const there = createAdminServer({ store: shared, rooms, now: () => clock, log: () => {} });
+    const there = createAdminServer({ store: shared, rooms, settings, now: () => clock, log: () => {} });
     const again = new AdminStore(file);
     expect(again.serverId, "the same after a restart").toBe(shared.serverId);
     again.close();
@@ -511,6 +590,8 @@ describe("users", () => {
       ["PATCH", "/api/users/mara"],
       ["DELETE", "/api/users/admin"],
       ["POST", "/api/users/admin/password"],
+      ["GET", "/api/settings"],
+      ["PATCH", "/api/settings"],
     ] as const) {
       const body = method === "GET" ? undefined : { role: "owner" };
       expect(await mara.call(method, path, body)).toMatchObject({ status: 403, body: { reason: "owners-only" } });

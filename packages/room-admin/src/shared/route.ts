@@ -5,12 +5,19 @@ export type Route =
   | { readonly page: "people" }
   | { readonly page: "rooms" }
   | { readonly page: "room"; readonly id: string }
+  | { readonly page: "settings" }
   | { readonly page: "more" }
   | { readonly page: "missing" };
 
-export type NavPage = "overview" | "people" | "rooms" | "more";
+export type NavPage = "overview" | "people" | "rooms" | "settings" | "more";
 
-export const PATHS: Record<NavPage, string> = { overview: "/", people: "/people", rooms: "/rooms", more: "/more" };
+export const PATHS: Record<NavPage, string> = {
+  overview: "/",
+  people: "/people",
+  rooms: "/rooms",
+  settings: "/settings",
+  more: "/more",
+};
 
 export const roomPath = (id: string): string => `/rooms/${encodeURIComponent(id)}`;
 

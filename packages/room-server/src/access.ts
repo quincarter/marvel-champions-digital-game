@@ -1,14 +1,14 @@
 /**
  * Who may use the server: people who know its password (`room-access-protocol.ts`). There is no way to run without one:
- * it is `SERVER_PASSWORD`, or one the server makes at its first start and keeps in the data folder.
+ * it is `SERVER_PASSWORD`, or one its owner chose in the admin panel, or one the server made at its first start.
  *
  * A token is the password signed with a random key that never leaves the server, so nothing has to be stored per player.
  * It can't be used to guess the password without the key. Each password gets its own key, so a new password turns every
  * token away for good: going back to an old password later does not let its old tokens in again.
  */
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { MAX_SERVER_PASSWORD_LENGTH, MIN_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
+import { readKept, writeKept } from "./kept-file.js";
 import { oneTimePassword } from "./one-time-password.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
 
@@ -18,16 +18,19 @@ interface Kept {
   readonly keyFor: string;
   /** The password the server made; kept although `SERVER_PASSWORD` is set, for when it is taken out again. */
   readonly password: string;
+  /** The password its owner chose in the admin panel, used instead of the server's own. */
+  readonly own?: string;
 }
 
 const isKept = (value: unknown): value is Kept => {
-  const { key, keyFor, password } = (value ?? {}) as Partial<Kept>;
+  const { key, keyFor, password, own } = (value ?? {}) as Partial<Kept>;
   return (
     typeof key === "string" &&
     key.length >= 43 &&
     typeof keyFor === "string" &&
     typeof password === "string" &&
-    password !== ""
+    password !== "" &&
+    (own === undefined || typeof own === "string")
   );
 };
 
@@ -36,50 +39,31 @@ const plain = (password: string): string => password.trim().normalize("NFKC");
 
 const hashFor = (password: string, key: string): string => scryptSync(plain(password), key, 32).toString("base64url");
 
-/** A new key for the password in use; `made`: the password the server made. */
-function newKey(inUse: string, made: string): Kept {
+/** A new key for the password in use. `made`: the one the server made; `own`: the one its owner chose in the panel. */
+function newKey(inUse: string, made: string, own?: string): Kept {
   const key = randomBytes(32).toString("base64url");
-  return { key, keyFor: hashFor(inUse, key), password: made };
+  return { key, keyFor: hashFor(inUse, key), password: made, ...(own ? { own } : {}) };
 }
 
-/** Written beside the file, down to the disk, and only then moved over it: a power loss leaves the old one or the new. */
 function keep(file: string, kept: Kept): Kept {
-  const written = openSync(`${file}.new`, "w", 0o600);
-  try {
-    writeFileSync(written, JSON.stringify(kept));
-    fsyncSync(written);
-  } finally {
-    closeSync(written);
-  }
-  renameSync(`${file}.new`, file);
+  writeKept(file, kept);
   return kept;
 }
 
-/** What `file` holds, with a key that belongs to the password in use: `chosen`, or the one the server made. */
-function keptIn(file: string, chosen: string | undefined): Kept {
-  let text: string | null = null;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+/** What `file` holds, with a key that belongs to the password in use: `set`, else the owner's, else the server's own. */
+function keptIn(file: string, set: string | undefined): Kept {
+  const kept = readKept(file);
+  if (kept === undefined) {
+    const made = oneTimePassword();
+    return keep(file, newKey(set || made, made));
   }
-  if (text !== null) {
-    let kept: unknown;
-    try {
-      kept = JSON.parse(text);
-    } catch {
-      // Cut short, by a power loss say.
-    }
-    if (!isKept(kept)) {
-      // Nothing in it is needed when the owner chose the password: players only type that one again.
-      if (chosen) return keep(file, newKey(chosen, oneTimePassword()));
-      throw new Error(`${file} is damaged. Delete it to get a new password, or set SERVER_PASSWORD.`);
-    }
-    const inUse = chosen || kept.password;
-    return kept.keyFor === hashFor(inUse, kept.key) ? kept : keep(file, newKey(inUse, kept.password));
+  if (!isKept(kept)) {
+    // Nothing in it is needed when the environment sets the password: players only type that one again.
+    if (set) return keep(file, newKey(set, oneTimePassword()));
+    throw new Error(`${file} is damaged. Delete it to get a new password, or set SERVER_PASSWORD.`);
   }
-  const made = oneTimePassword();
-  return keep(file, newKey(chosen || made, made));
+  const inUse = set || kept.own || kept.password;
+  return kept.keyFor === hashFor(inUse, kept.key) ? kept : keep(file, newKey(inUse, kept.password, kept.own));
 }
 
 export interface ServerPassword {
@@ -89,19 +73,35 @@ export interface ServerPassword {
   readonly made: boolean;
 }
 
-/** The server's password: the owner's own (`SERVER_PASSWORD`), else the one kept in `file`, made when there is none. */
-export function serverPassword(file: string, own: string | undefined): ServerPassword {
-  const chosen = own?.trim();
-  if (chosen) {
-    const length = [...chosen].length;
-    if (length < MIN_SERVER_PASSWORD_LENGTH || length > MAX_SERVER_PASSWORD_LENGTH) {
-      throw new Error(
-        `SERVER_PASSWORD must have ${MIN_SERVER_PASSWORD_LENGTH} to ${MAX_SERVER_PASSWORD_LENGTH} characters.`,
-      );
-    }
+/** Why a players' password is refused, or null when it is fine. */
+export function serverPasswordProblem(password: string): "password-short" | "password-long" | null {
+  const length = [...password.trim()].length;
+  if (length < MIN_SERVER_PASSWORD_LENGTH) return "password-short";
+  return length > MAX_SERVER_PASSWORD_LENGTH ? "password-long" : null;
+}
+
+/**
+ * The server's password: `SERVER_PASSWORD` (`set`), else the one its owner chose in the panel, else the one the server
+ * made. The last two are kept in `file`, made when there is none.
+ */
+export function serverPassword(file: string, set: string | undefined): ServerPassword {
+  const chosen = set?.trim();
+  if (chosen && serverPasswordProblem(chosen)) {
+    throw new Error(
+      `SERVER_PASSWORD must have ${MIN_SERVER_PASSWORD_LENGTH} to ${MAX_SERVER_PASSWORD_LENGTH} characters.`,
+    );
   }
   const kept = keptIn(file, chosen);
-  return { password: chosen || kept.password, key: kept.key, made: !chosen };
+  return { password: chosen || kept.own || kept.password, key: kept.key, made: !chosen && !kept.own };
+}
+
+/** Keeps the password an owner chose in the panel. The one already in use keeps its key, so nobody has to type it again. */
+export function choosePassword(file: string, password: string): ServerPassword {
+  const now = serverPassword(file, undefined);
+  if (plain(password) === plain(now.password)) return now;
+  const own = password.trim();
+  keep(file, newKey(own, keptIn(file, undefined).password, own));
+  return serverPassword(file, undefined);
 }
 
 export type AccessAnswer =
@@ -109,13 +109,24 @@ export type AccessAnswer =
   | { readonly ok: false; readonly waitMs: number };
 
 export class RoomAccess {
-  readonly #sign: (text: string) => Buffer;
-  readonly #token: Buffer;
+  #key = "";
+  #token: Buffer = Buffer.alloc(0);
   readonly #limiter = new SignInLimiter();
 
-  constructor({ password, key }: Pick<ServerPassword, "password" | "key">) {
-    this.#sign = (text) => createHmac("sha256", key).update(plain(text)).digest();
+  constructor(access: Pick<ServerPassword, "password" | "key">) {
+    this.change(access);
+  }
+
+  #sign(text: string): Buffer {
+    return createHmac("sha256", this.#key).update(plain(text)).digest();
+  }
+
+  /** Takes another password. True when it ended every token given out before, which a new key does. */
+  change({ password, key }: Pick<ServerPassword, "password" | "key">): boolean {
+    const before = this.#token;
+    this.#key = key;
     this.#token = this.#sign(password);
+    return !this.#token.equals(before);
   }
 
   /** A typed password: its token, or a refusal and how long to wait when the address has no tries left. */

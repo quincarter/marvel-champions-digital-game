@@ -10,7 +10,7 @@
  */
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
-import { normalizeRoomServer } from "./live/room-server.js";
+import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import {
   ACHIEVEMENT_POPUP_PLACE_VALUES,
   HERO_ART_VALUES,
