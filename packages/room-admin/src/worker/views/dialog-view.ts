@@ -38,7 +38,9 @@ export function dialogView(question: Question, rooms: readonly AdminRoom[], form
         : {
             // Nobody can come back to a room that is gone, and a block that stops somebody else's game is never the default.
             first:
-              question.block === "room" && (hosts || hostsAt(person, room.people).length > 0) ? null : question.block,
+              question.block === "room" && (hosts || hostsAt(person, room.people).length > 0 || hostIsAway(room))
+                ? null
+                : question.block,
             room: hosts ? null : { label: t.blockRoom(name), others: othersAt(person, room.people, format) },
             server: { label: t.blockServer(name), others: othersAt(person, everyone, format) },
           },
@@ -54,6 +56,10 @@ const hostsAt = (person: AdminPerson, among: readonly AdminPerson[]): readonly A
       other.address !== undefined &&
       clientKey(other.address) === clientKey(person.address ?? ""),
   );
+
+/** A host who dropped out has no address here, so nobody can tell whether a block would keep them from coming back. */
+const hostIsAway = (room: AdminRoom): boolean =>
+  !room.people.some(({ role }) => role === "host") || awayFrom([room]).some(({ person }) => person.role === "host");
 
 /**
  * Who else a block on this person's address keeps out, and whether a game stops with them. Everyone, when a proxy hides

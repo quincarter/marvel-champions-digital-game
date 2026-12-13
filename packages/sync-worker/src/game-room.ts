@@ -4706,7 +4706,8 @@ export class GameRoomLogic {
       this.tellElsewhere(lobby);
     }
     await this.loadBacklog();
-    if (lobby.settings.chat && this.backlog.length > 0) {
+    // An empty one too where an admin can take lines out: someone coming back may still show one that went meanwhile.
+    if (lobby.settings.chat && (this.backlog.length > 0 || this.limits.adminReadsChat)) {
       this.sendSocket(socket, { v: 1, ch: "chat", kind: "backlog", lines: [...this.backlog] });
     }
     if (this.activity) this.sendSocket(socket, { v: 1, ch: "room", kind: "host-activity", ...this.activity });

@@ -69,8 +69,10 @@ export class AdminHost {
   #overview: AdminOverview | null = null;
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
+  /** What the rows' buttons asked for, one after the other, and the request on its way. */
+  #queued = Promise.resolve();
+  #sending = Promise.resolve();
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
-  #removals = Promise.resolve();
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
   #question: Question | null = null;
@@ -130,13 +132,9 @@ export class AdminHost {
       case "confirm":
         return this.#confirm(command.block);
       case "remove-line":
-        // One after the other: several are often taken out in a row.
-        this.#removals = this.#removals.then(() =>
-          this.#send(() => this.#api.removeChatLine(command.room, command.line)),
-        );
-        return this.#removals;
+        return this.#queue(() => this.#api.removeChatLine(command.room, command.line));
       case "unblock":
-        return this.#send(() => this.#api.unblock(command.id));
+        return this.#queue(() => this.#api.unblock(command.id));
       case "sign-in":
         return this.#signIn(command.name, command.password);
       case "choose-password":
@@ -361,9 +359,23 @@ export class AdminHost {
     });
   }
 
+  /** Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other. */
+  #queue(work: () => Promise<void>): Promise<void> {
+    this.#queued = this.#queued.then(async () => {
+      while (this.#shown.form.busy) await this.#sending;
+      if (this.#user) await this.#send(work);
+    });
+    return this.#queued;
+  }
+
   /** Sends a form once; a second press while the first is on its way does nothing. `done` is said when it was taken. */
-  async #send(work: () => Promise<void>, done = ""): Promise<void> {
-    if (this.#shown.form.busy) return;
+  #send(work: () => Promise<void>, done = ""): Promise<void> {
+    if (this.#shown.form.busy) return Promise.resolve();
+    this.#sending = this.#sendNow(work, done);
+    return this.#sending;
+  }
+
+  async #sendNow(work: () => Promise<void>, done: string): Promise<void> {
     this.#show({ form: { ...this.#cleared(), busy: true } });
     // A refresh that was asked before this must not speak for the session that comes after it.
     this.#rest();

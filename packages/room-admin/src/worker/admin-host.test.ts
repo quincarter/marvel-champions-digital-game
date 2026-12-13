@@ -665,6 +665,8 @@ describe("what can be done in a room", () => {
     ];
     state.rooms = [room({ mode: "epic", seats, people: [person("p3", "Noor")] })];
     await start();
+    await host.handle(ask("p3"));
+    expect(shown().dialog, "the block could be their address too").toMatchObject({ blocks: { first: null } });
     await host.handle(ask("p1"));
     expect(shown().dialog!.body).toContain("closes for everyone");
     await host.handle(ask("p2"));
@@ -713,6 +715,21 @@ describe("what can be done in a room", () => {
     const line = (at: number) => ({ type: "remove-line", room: "r1", line: { from: "p1", at, text: "Hi" } }) as const;
     await Promise.all([host.handle(line(1)), host.handle(line(2))]);
     expect(state.sent).toEqual([1, 2].map((at) => ({ from: "p1", at, text: "Hi" })));
+  });
+
+  it("unblocks several people pressed one after the other, also while something else is on its way", async () => {
+    const { start, host, state } = setUp();
+    await start({ page: "room", id: "r1" });
+    const gone = () => new Response(null, { status: 204 });
+    state.answers["POST /api/rooms/r1/chat/remove"] = gone;
+    for (const id of [1, 2]) state.answers[`DELETE /api/blocks/${id}`] = gone;
+    await Promise.all([
+      host.handle({ type: "remove-line", room: "r1", line: { from: "p1", at: 1, text: "Hi" } }),
+      host.handle({ type: "unblock", id: 1 }),
+      host.handle({ type: "unblock", id: 2 }),
+    ]);
+    const asked = state.asked.filter((at) => !at.startsWith("GET"));
+    expect(asked).toEqual(["POST /api/rooms/r1/chat/remove", "DELETE /api/blocks/1", "DELETE /api/blocks/2"]);
   });
 
   it("closes a room", async () => {

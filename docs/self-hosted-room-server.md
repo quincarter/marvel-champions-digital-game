@@ -210,9 +210,10 @@ server's own machine, as the files above do.
 
 **Rooms and chat.** On a room's page you can:
 
-- **Remove** someone. Their seat opens for another player, and they can come back unless you also block them, from the
-  room or from the whole server. Removing the host closes the room. In an Epic room, a table whose host you remove after
-  the game has started can't go on. Someone who lost their connection stays on the list while they hold a seat.
+- **Remove** someone. Their seat opens for another player. The dialog also keeps them out of the room, unless you untick
+  that, and can block them from the whole server. Removing the host closes the room. In an Epic room, a table whose host
+  you remove after the game has started can't go on. Someone who lost their connection stays on the list while they hold
+  a seat.
 - Take out a line of the **chat**, for everyone. The game tells players that whoever runs the server can read
   the chat.
 - **Close** the room. Each player keeps the game as a single-player save.

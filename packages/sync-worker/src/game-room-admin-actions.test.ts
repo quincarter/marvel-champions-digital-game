@@ -219,6 +219,14 @@ describe("an admin and a room's chat", () => {
     expect(await room.adminRemoveChatLine({ from, at, text })).toBeNull();
   });
 
+  it("has no lines left for someone who comes back after the only one was taken out", async () => {
+    const { room, host, join, say } = await setUp({ adminReadsChat: true });
+    await say(host, "nasty");
+    const [line] = (await room.adminChat())!;
+    await room.adminRemoveChatLine(line!);
+    expect((await join("Sam")).last("backlog")?.lines).toEqual([]);
+  });
+
   it("is told to players where admins can read it, and only there", async () => {
     const elsewhere = await setUp();
     expect(elsewhere.host.last("welcome")?.caps).not.toContain("admin-reads-chat");
