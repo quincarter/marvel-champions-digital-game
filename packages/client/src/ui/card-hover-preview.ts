@@ -30,6 +30,7 @@ import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
 import { surface, typeRole } from "../tokens.js";
 import { drawGeneratedFace, faceModelOf } from "./generated-card-face.js";
+import { setChromeCover } from "./chrome-cover.js";
 import { textStyle } from "./theme.js";
 import { McHpPlate, fieldsOf, paintThreatMeter } from "./widgets.js";
 import { schemePanel } from "../view/board-model.js";
@@ -246,6 +247,8 @@ export class HoverPreview {
     input.on(Phaser.Input.Events.GAME_OUT, this.#onOut, this);
     input.on("wheel", this.#onWheel, this);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.#onUpdate, this);
+    // It goes with its scene whoever made it: the chrome buttons it covers outlive the scene (`#coverDom`).
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.destroy, this);
     // A scan that arrives while its popover shows the plain frame replaces it, rather than waiting for the next draw.
     // Every face may have a new source ("all": a language switch, a pack's art installed or changed): a popover that is up
     // is drawn again from the new one, as the page around it is.
@@ -342,7 +345,7 @@ export class HoverPreview {
     }
     if (this.#visual && this.#shownId === target.id) {
       this.#visual.setPosition(...this.#pinnedAt(target));
-      this.#coverFields();
+      this.#coverDom();
       return;
     }
     this.#clear();
@@ -360,7 +363,7 @@ export class HoverPreview {
     this.#visual = built.container;
     this.#size = built.size;
     built.container.setPosition(...this.#pinnedAt(target));
-    this.#coverFields();
+    this.#coverDom();
     if (instant || appSession().settings.reducedMotion) return;
     this.#tweenIn(built.container);
   }
@@ -385,7 +388,7 @@ export class HoverPreview {
     if (this.#visual !== container || !this.#fading) return;
     this.#fading = false;
     container.setAlpha(1);
-    this.#coverFields();
+    this.#coverDom();
     resyncLiveRegions();
   }
 
@@ -441,7 +444,7 @@ export class HoverPreview {
     return keep;
   }
 
-  /** Removes every listener and the popover itself. The Board calls this on shutdown. */
+  /** Removes every listener and the popover itself. Runs by itself when the scene shuts down; safe to call again. */
   destroy(): void {
     if (this.#destroyed) return;
     this.#destroyed = true;
@@ -453,6 +456,7 @@ export class HoverPreview {
     input.off(Phaser.Input.Events.GAME_OUT, this.#onOut, this);
     input.off("wheel", this.#onWheel, this);
     this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.#onUpdate, this);
+    this.scene.events.off(Phaser.Scenes.Events.SHUTDOWN, this.destroy, this);
     this.#pointer = null;
   }
 
@@ -737,11 +741,19 @@ export class HoverPreview {
   #place(pointer: Phaser.Input.Pointer, area: Rect): void {
     const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, area);
     this.#visual?.setPosition(at.x, at.y);
-    this.#coverFields();
+    this.#coverDom();
   }
 
-  /** A DOM text field draws above the canvas, so the popover cuts its own rect out of any field it overlaps (#308, #470). */
-  #coverFields(): void {
+  /**
+   * What is drawn in the DOM sits above the canvas, so the popover cuts its own rect out of any text field it overlaps
+   * (#308, #470) and out of the shared chrome buttons (#1487). The buttons give way from the start of the fade: what is
+   * under them is the screen's own bar, never an empty box.
+   */
+  #coverDom(): void {
+    const visual = this.#visual;
+    setChromeCover(this, visual ? { x: visual.x, y: visual.y, ...this.#size } : null);
+    // A destroyed popover's scene is shutting down, and its fields with it.
+    if (this.#destroyed) return;
     const rect = this.shownRect;
     for (const field of fieldsOf(this.scene)) field.coverWith(rect);
   }
@@ -757,7 +769,7 @@ export class HoverPreview {
     this.#visual = null;
     this.#waitingKey = null;
     this.#fading = false;
-    if (!this.#destroyed) this.#coverFields();
+    this.#coverDom();
     // A Lit panel cuts the popover's box out of itself (`DomRegion.setHoles`) and reads it once a frame: read it now, or a
     // press that follows at once lands in the stale hole, on the canvas, and is lost.
     resyncLiveRegions();
