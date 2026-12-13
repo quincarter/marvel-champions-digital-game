@@ -71,7 +71,11 @@ export class AdminHost {
   #log: readonly AdminLogEntry[] | null = null;
   /** What the rows' buttons asked for, one after the other, and the request on its way. */
   #queued = Promise.resolve();
-  readonly #waiting = new Set<string>();
+  readonly #asked = new Map<string, symbol>();
+  /** How many of them wait for their turn. */
+  #waiting = 0;
+  /** Counts the sign-outs. */
+  #session = 0;
   #sending = Promise.resolve();
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
@@ -336,6 +340,7 @@ export class AdminHost {
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */
   #forget(): void {
+    this.#session += 1;
     this.#kept = undefined;
     void this.#keeper?.clear();
     this.#user = null;
@@ -367,15 +372,25 @@ export class AdminHost {
    * `key` names it, so a double press asks once.
    */
   #queue(key: string, work: () => Promise<void>): Promise<void> {
-    if (this.#waiting.has(key)) return this.#queued;
+    if (this.#asked.has(key)) return this.#queued;
     // What went wrong with the one before it has not been read yet, so it stays.
-    const keepError = this.#waiting.size > 0 || this.#shown.form.busy;
-    this.#waiting.add(key);
+    const keepError = this.#waiting > 0 || this.#shown.form.busy;
+    const press = Symbol(key);
+    const session = this.#session;
+    // Another press of it counts once this one failed, or the page no longer shows the row.
+    const forget = (): void => {
+      if (this.#asked.get(key) === press) this.#asked.delete(key);
+    };
     const run = async (): Promise<void> => {
       while (this.#shown.form.busy) await this.#sending;
-      if (this.#user) await this.#send(work, { keepError });
+      this.#waiting -= 1;
+      // Never in the name of whoever signed in since.
+      if (this.#session !== session) return;
+      await this.#send(() => work().catch((error: unknown) => (forget(), Promise.reject(error))), { keepError });
     };
-    this.#queued = this.#queued.then(run).finally(() => this.#waiting.delete(key));
+    this.#asked.set(key, press);
+    this.#waiting += 1;
+    this.#queued = this.#queued.then(run).finally(forget);
     return this.#queued;
   }
 

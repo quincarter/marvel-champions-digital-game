@@ -668,7 +668,13 @@ describe("what can be done in a room", () => {
     await start();
     await host.handle(ask("p3"));
     expect(shown().dialog, "the block could be their address too").toMatchObject({ blocks: { first: null } });
-    state.rooms = [room({ mode: "epic", seats: [], people: [person("p2", "Jonas", "host"), person("p3", "Noor")] })];
+    state.rooms = [
+      room({
+        mode: "epic",
+        seats: [],
+        people: [at(person("p2", "Jonas", "host"), "203.0.113.7"), person("p3", "Noor")],
+      }),
+    ];
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await host.handle(ask("p3"));
     expect(shown().dialog, "only a table's host is here").toMatchObject({ blocks: { first: null } });
@@ -770,6 +776,44 @@ describe("what can be done in a room", () => {
     answer(new Response(null, { status: 204 }));
     await Promise.all([second, left]);
     expect(shown().form).toMatchObject({ busy: false, error: "" });
+  });
+
+  it("asks again for a row that failed, also while the page is still being asked anew", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    state.answers["DELETE /api/blocks/1"] = () => json({}, 500);
+    let rooms = (_: Response): void => {};
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (rooms = resolve));
+    const first = host.handle({ type: "unblock", id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown().form).toMatchObject({ busy: false, error: expect.stringMatching(/./) });
+    state.answers["DELETE /api/blocks/1"] = () => new Response(null, { status: 204 });
+    const second = host.handle({ type: "unblock", id: 1 });
+    rooms(json({ rooms: state.rooms }));
+    delete state.answers["GET /api/rooms"];
+    await Promise.all([first, second]);
+    expect(state.asked.filter((at) => at.startsWith("DELETE"))).toHaveLength(2);
+    expect(shown().form.error).toBe("");
+  });
+
+  it("never sends what one admin queued in the name of the next", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    let answer = (_: Response): void => {};
+    state.answers["DELETE /api/blocks/1"] = () => new Promise((resolve) => (answer = resolve));
+    const presses = [1, 2].map((id) => host.handle({ type: "unblock", id }));
+    await vi.advanceTimersByTimeAsync(0);
+    await host.handle({ type: "sign-out" });
+    let rooms = (_: Response): void => {};
+    state.answers["GET /api/rooms"] = () => new Promise((resolve) => (rooms = resolve));
+    answer(new Response(null, { status: 204 }));
+    await vi.advanceTimersByTimeAsync(0);
+    delete state.answers["GET /api/rooms"];
+    const signedIn = host.handle({ type: "sign-in", name: "quin", password: "four random words" });
+    rooms(json({ rooms: state.rooms }));
+    await Promise.all([...presses, signedIn]);
+    expect(shown().gate).toBe("open");
+    expect(state.asked.filter((at) => at.startsWith("DELETE /api/blocks"))).toEqual(["DELETE /api/blocks/1"]);
   });
 
   it("asks once for a row pressed twice", async () => {
