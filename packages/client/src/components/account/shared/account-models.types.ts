@@ -2,19 +2,24 @@
 
 /** The sign-in section: which step it shows and its words. */
 export interface AccountSignInModel {
-  /** `choose`: the three ways in; `email-address` and `email-code`: the email steps; `waiting`: a sign-in is under way. */
-  readonly step: "choose" | "email-address" | "email-code" | "waiting";
+  /**
+   * `choose`: the three ways in; `email-address` and `email-code`: the email steps; `waiting`: a sign-in is under way.
+   * Issue #1482: `app-browser` (an installed app, signed out: one button), `app-waiting` (the app waits for the website's
+   * code) and `app-code` (the website: signed in for the app, with the code and "Return to the game").
+   */
+  readonly step: "choose" | "email-address" | "email-code" | "waiting" | "app-browser" | "app-waiting" | "app-code";
   readonly heading: string;
   /** A request is in flight: every control is inert. */
   readonly busy: boolean;
-  /** Google and Discord are offered (false in the native shells until the deep-link return exists). */
-  readonly providers: boolean;
+  /** The website opened by an installed app: this sign-in is for that app. Its framing shows through the `choose` and email steps. */
+  readonly forApp: { readonly heading: string; readonly note: string } | null;
   readonly google: string;
   readonly discord: string;
   readonly email: string;
   /** Under way (`waiting`): the sentence, and Cancel. */
   readonly waiting: string;
   readonly cancel: string;
+  readonly app: AccountAppSignInModel;
   readonly address: {
     readonly label: string;
     readonly placeholder: string;
@@ -30,6 +35,26 @@ export interface AccountSignInModel {
     readonly verify: string;
     readonly cancel: string;
   };
+}
+
+/** The installed-app sign-in's words and what is typed (issue #1482). */
+export interface AccountAppSignInModel {
+  /** `app-browser`: the one line over the button, and the button. */
+  readonly intro: string;
+  readonly signInBrowser: string;
+  /** `app-waiting`: the sentence, the code field, Sign in, "Open the page again" (and the section's Cancel). */
+  readonly waiting: string;
+  readonly codeLabel: string;
+  readonly codePlaceholder: string;
+  readonly codeValue: string;
+  readonly submit: string;
+  readonly again: string;
+  /** `app-code`: "You're signed in", the button, the hint, the code (grouped ABCD-EFGH) and the warning. */
+  readonly doneHeading: string;
+  readonly returnLabel: string;
+  readonly typeHint: string;
+  readonly code: string;
+  readonly warning: string;
 }
 
 export interface AccountDeviceRowModel {

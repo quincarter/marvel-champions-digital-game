@@ -18,6 +18,12 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
     value: ["string"],
   },
   "code-verify": {},
+  "app-browser": {},
+  "app-code-input": {
+    value: ["string"],
+  },
+  "app-code-submit": {},
+  "app-return": {},
   cancel: {},
   "rename-start": {
     id: ["string"],

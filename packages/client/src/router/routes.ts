@@ -16,7 +16,7 @@
  *    Account.
  */
 import { SCENES } from "../scenes/keys.js";
-import { isClerkCallbackSearch } from "../sync/account/callback-url.js";
+import { appCodeOfHash, isClerkCallbackSearch } from "../sync/account/callback-url.js";
 
 /** What a route shows. `table` keeps the canvas up and the loop awake; `panel` is a screen the loop may sleep on. */
 export type RouteKind = "table" | "panel";
@@ -131,12 +131,13 @@ export function addressFor(route: RouteDef, from: Pick<AddressParts, "search" | 
 
 /**
  * The screen a cold load of `pathname` should start, or null for Title (the path is unknown or needs hand-off data).
- * The one exception is the return from a sign-in provider (`search` carries its marker, see
+ * The exception is the return from a sign-in provider (`search` carries its marker, see
  * `sync/account/callback-url.ts`): the sign-in finishes on the Account page, so that load opens it. A normal start
- * never matches and loads nothing of accounts.
+ * never matches and loads nothing of accounts. An installed app's way back from the website is the same exception: its
+ * `hash` carries the sign-in's code.
  */
-export function coldStartRoute(pathname: string, search = ""): RouteDef | null {
-  if (isClerkCallbackSearch(search)) return ACCOUNT_ROUTE;
+export function coldStartRoute(pathname: string, search = "", hash = ""): RouteDef | null {
+  if (isClerkCallbackSearch(search) || appCodeOfHash(hash) !== null) return ACCOUNT_ROUTE;
   const route = routeForPath(pathname);
   return route && route.standalone && route.id !== TITLE_ROUTE.id ? route : null;
 }

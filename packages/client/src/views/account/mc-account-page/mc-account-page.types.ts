@@ -43,7 +43,7 @@ export interface AccountPageModel {
   readonly notice: AccountNoticeModel | null;
   readonly signIn: AccountSignInModel | null;
   readonly devices: AccountDevicesModel | null;
-  /** "Your profile": the hub links, in every state. */
-  readonly profile: AccountProfileLinksModel;
+  /** "Your profile": the hub links, in every state but the website's sign-in for an app (issue #1482), where it is null. */
+  readonly profile: AccountProfileLinksModel | null;
   readonly confirm: AccountConfirmModel | null;
 }

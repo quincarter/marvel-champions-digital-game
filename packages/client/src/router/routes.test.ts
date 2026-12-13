@@ -97,6 +97,13 @@ describe("a cold load of a path", () => {
     expect(coldStartRoute("/account/", "?lang=es")?.scene).toBe(SCENES.account);
   });
 
+  it("opens Account for an installed app's way back from the website, and for no other link (#1482)", () => {
+    for (const path of ["/", "/account", "/decks"])
+      expect(coldStartRoute(path, "", "#account=ABCD2345")?.scene, path).toBe(SCENES.account);
+    for (const hash of ["#account=", "#account=short", "#join=ABCD2345"])
+      expect(coldStartRoute("/", "", hash), hash).toBeNull();
+  });
+
   it("opens Title for /, an unknown path, and a screen that is entered from another", () => {
     for (const path of ["/", "/nowhere", "/seats", "/table", "/campaign/run", "/scenario"])
       expect(coldStartRoute(path), path).toBeNull();

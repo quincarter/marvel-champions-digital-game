@@ -117,6 +117,7 @@ export default defineConfig({
       // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
       // here unchanged.
       testMatch: [
+        "app-sign-in.spec.ts",
         "attack-targets-loading.spec.ts",
         "spdr-recover-undo-1441.spec.ts",
         "loss-callout.spec.ts",

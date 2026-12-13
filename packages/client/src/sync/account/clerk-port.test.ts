@@ -12,10 +12,26 @@ interface LoadOptions {
 
 const windowNavigations: string[] = [];
 
+/** What Clerk answers to a new provider sign-in, and what it was asked. */
+const provider = {
+  asked: [] as unknown[],
+  answer: { status: "unverified" as string, externalVerificationRedirectURL: null as URL | null },
+};
+
 vi.mock("@clerk/clerk-js", () => ({
   Clerk: class {
     session: { getToken(): Promise<string | null> } | null = null;
     #options: LoadOptions = {};
+    client = {
+      signIn: {
+        create: async (params: unknown) => {
+          provider.asked.push(params);
+          return { firstFactorVerification: provider.answer };
+        },
+      },
+    };
+    // A development instance adds its browser token to the address the provider returns to.
+    buildUrlWithAuth = (to: string) => `${to}&__clerk_db_jwt=dev`;
     async load(options?: LoadOptions) {
       this.#options = options ?? {};
     }
@@ -38,6 +54,27 @@ const { loadClerk } = await import("./clerk-port.js");
 describe("loadClerk", () => {
   beforeEach(() => {
     windowNavigations.length = 0;
+    provider.asked.length = 0;
+    provider.answer = {
+      status: "unverified",
+      externalVerificationRedirectURL: new URL("https://accounts.test/o/auth"),
+    };
+  });
+
+  it("answers the provider's address, with Clerk's own return address, and never moves the page", async () => {
+    const clerk = await loadClerk("pk_test_x");
+    const back = "https://game.test/account?mc-account=return";
+    await expect(clerk.startOAuth("oauth_google", back)).resolves.toBe("https://accounts.test/o/auth");
+    expect(provider.asked).toEqual([
+      { strategy: "oauth_google", redirectUrl: `${back}&__clerk_db_jwt=dev`, actionCompleteRedirectUrl: back },
+    ]);
+    expect(windowNavigations).toEqual([]);
+  });
+
+  it("fails when Clerk gives no address to go to", async () => {
+    const clerk = await loadClerk("pk_test_x");
+    provider.answer = { status: "unverified", externalVerificationRedirectURL: null };
+    await expect(clerk.startOAuth("oauth_discord", "https://game.test/account")).rejects.toThrow();
   });
 
   it("finishes a provider's return with an active session and never moves the page (#1439)", async () => {

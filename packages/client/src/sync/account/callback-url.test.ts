@@ -2,9 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   accountReturnUrl,
+  appChallengeOfUrl,
+  appCodeOfHash,
+  appSignInUrl,
   isClerkCallbackSearch,
   isClerkCallbackUrl,
   withCallbackMarker,
+  withoutAppChallenge,
+  withoutAppCode,
   withoutCallbackMarker,
 } from "./callback-url.js";
 
@@ -32,6 +37,27 @@ describe("callback-url", () => {
     expect(withCallbackMarker(accountReturnUrl("https://game.test/?lang=es"))).toBe(
       "https://game.test/account?lang=es&mc-account=return",
     );
+  });
+
+  it("carries an installed app's challenge through a provider's return (#1482)", () => {
+    const challenge = "c".repeat(43);
+    const url = appSignInUrl("https://game.test/", challenge);
+    expect(url).toBe(`https://game.test/account?app=${challenge}`);
+    const back = withoutCallbackMarker(withCallbackMarker(accountReturnUrl(url)));
+    expect(appChallengeOfUrl(back)).toBe(challenge);
+    expect(withoutAppChallenge(`${back}&lang=es`)).toBe("https://game.test/account?lang=es");
+    expect(appChallengeOfUrl("https://game.test/account?app=short")).toBeNull();
+    expect(appChallengeOfUrl("https://game.test/account")).toBeNull();
+  });
+
+  it("reads and drops the code an installed app comes back with (#1482)", () => {
+    expect(appCodeOfHash("#account=ABCD2345")).toBe("ABCD2345");
+    expect(appCodeOfHash("#account=ABCD")).toBeNull();
+    expect(appCodeOfHash("#join=ABCD2345")).toBeNull();
+    expect(withoutAppCode("https://localhost/account?lang=es#account=ABCD2345")).toBe(
+      "https://localhost/account?lang=es",
+    );
+    expect(withoutAppCode("https://localhost/#join=ABC234")).toBe("https://localhost/#join=ABC234");
   });
 
   it("imports nothing: the router reads it on every start and must not pull in accounts or Clerk", () => {

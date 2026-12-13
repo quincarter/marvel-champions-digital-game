@@ -17,8 +17,11 @@ export interface ClerkAttempt {
 export interface ClerkPort {
   /** The active Clerk session, when a sign-in has completed. */
   readonly session: { getToken(): Promise<string | null> } | null | undefined;
-  /** Starts a provider redirect: the browser leaves for the provider and returns to `returnUrl`. */
-  startOAuth(strategy: OAuthStrategy, returnUrl: string): Promise<void>;
+  /**
+   * Starts a provider sign-in that returns to `returnUrl` and answers the provider's address. It never navigates: the
+   * service sends the browser there, unless the player has left the sign-in meanwhile.
+   */
+  startOAuth(strategy: OAuthStrategy, returnUrl: string): Promise<string>;
   /** Completes a provider redirect when the page was opened by one; never navigates. */
   finishRedirect(): Promise<void>;
   /** Sends the sign-in code (an existing account) or the sign-up code (a new address). */
@@ -69,7 +72,15 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
     async startOAuth(strategy, returnUrl) {
       const signIn = clerk.client?.signIn;
       if (!signIn) throw new Error("Sign-in is not ready.");
-      await signIn.authenticateWithRedirect({ strategy, redirectUrl: returnUrl, redirectUrlComplete: returnUrl });
+      // What the SDK's `authenticateWithRedirect` does, short of its navigation.
+      const { firstFactorVerification } = await signIn.create({
+        strategy,
+        redirectUrl: clerk.buildUrlWithAuth(returnUrl),
+        actionCompleteRedirectUrl: returnUrl,
+      });
+      const address = firstFactorVerification.externalVerificationRedirectURL;
+      if (firstFactorVerification.status !== "unverified" || !address) throw new Error("The sign-in did not start.");
+      return address.href;
     },
     async finishRedirect() {
       // A no-op navigator: the page strips the callback marker from the URL itself.

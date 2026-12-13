@@ -13,7 +13,7 @@ import type { AccountPageModel } from "./mc-account-page.types.js";
  * The whole screen as one element that only composes: the ink top bar (Back and the title), the one line saying an
  * account is optional, then what the state needs: a notice (accounts unavailable, offline, an error with Try again), the
  * sign-in section (`mc-account-sign-in`) or the devices (`mc-account-devices`), "Your profile"
- * (`mc-account-profile-links`, in every state: the hub's links, above "Delete my account" when signed in), and, over
+ * (`mc-account-profile-links`, in every state but the website's sign-in for an app: the hub's links, above "Delete my account" when signed in), and, over
  * everything while it is asked,
  * "Keep this device's saves?". It holds no state; the route sets `model` and hears `mc-account` (`AccountEventDetail`).
  *
@@ -54,8 +54,10 @@ export class McAccountPage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const notice = m.notice;
-    // "Your profile" is in every state: under the devices (above "Delete my account") when signed in, else last.
-    const profile = html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`;
+    // "Your profile" (null on the website's sign-in for an app): under the devices (above "Delete my account") when signed in, else last.
+    const profile = m.profile
+      ? html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`
+      : nothing;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}

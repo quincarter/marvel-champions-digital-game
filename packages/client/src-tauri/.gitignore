@@ -2,3 +2,5 @@
 # will have compiled files and executables
 /target/
 /gen/schemas
+# Made by scripts/preview-account-site.mjs for a pull request build, never committed.
+/capabilities/preview-account-site.json

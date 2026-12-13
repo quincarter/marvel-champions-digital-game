@@ -94,6 +94,8 @@ export interface Env {
   ACCOUNT?: DurableObjectNamespaceLike;
   /** One instance per sign-in identity, named by it (`clerk:<user id>`): maps it to an account id. */
   ACCOUNT_DIRECTORY?: DurableObjectNamespaceLike;
+  /** One instance per app sign-in, named by its challenge (issue #1482). Absent: the installed apps can't sign in. */
+  APP_GRANT?: DurableObjectNamespaceLike;
   /** Anything other than "true" turns every /auth route and every account session on /sync off. */
   ACCOUNTS_ENABLED?: string;
   /**

@@ -10,11 +10,11 @@ import type { AccountStatus } from "../../../../shared/stores/account.store.type
 
 afterEach(() => document.body.replaceChildren());
 
-async function mount(status: AccountStatus, edit: (state: AccountState) => void = () => undefined) {
+async function mount(status: AccountStatus, edit: (state: AccountState) => void = () => undefined, forApp = false) {
   const state = new AccountState();
   edit(state);
   const el = document.createElement("mc-account-page");
-  el.model = buildAccountPage({ status, state, size: { width: 1024, height: 768 }, backGlyph: undefined });
+  el.model = buildAccountPage({ status, state, size: { width: 1024, height: 768 }, backGlyph: undefined, forApp });
   const seen: AccountEventDetail[] = [];
   el.addEventListener("mc-account", (event) => seen.push(event.detail));
   document.body.append(el);
@@ -196,7 +196,7 @@ describe("mc-account-page", () => {
     expect(deep(shown.el.shadowRoot!, "recovery-show")).toBeNull();
   });
 
-  it("leaves Google and Discord out when providers are off, keeping email", async () => {
+  it("leaves Google and Discord out in an installed app, with the one browser button", async () => {
     const state = new AccountState();
     const el = document.createElement("mc-account-page");
     el.model = buildAccountPage({
@@ -204,13 +204,63 @@ describe("mc-account-page", () => {
       state,
       size: { width: 1024, height: 768 },
       backGlyph: undefined,
-      providers: false,
+      inApp: true,
     });
     document.body.append(el);
     await el.updateComplete;
     expect(deep(el.shadowRoot!, "google")).toBeNull();
     expect(deep(el.shadowRoot!, "discord")).toBeNull();
-    expect(deep(el.shadowRoot!, "email")).not.toBeNull();
+    expect(deep(el.shadowRoot!, "email")).toBeNull();
+    expect(deep(el.shadowRoot!, "app-browser")).not.toBeNull();
+    expect(deep(el.shadowRoot!, "profile:stats")).not.toBeNull();
+    press(el, "app-browser");
+    expect(text(el)).toMatch(/Sign in on the game's website with Google, Discord or email/);
+  });
+
+  it("frames the website opened for an app, and hides the profile links there and with the code", async () => {
+    const opened = await mount({ kind: "signed-out" }, undefined, true);
+    expect(text(opened.el)).toMatch(/Sign in to your game app/);
+    expect(text(opened.el)).toMatch(/Continue only if you just pressed Sign in inside your own game\./);
+    expect(deep(opened.el.shadowRoot!, "google")).not.toBeNull();
+    expect(deep(opened.el.shadowRoot!, "profile:stats")).toBeNull();
+    const midway = await mount({ kind: "signing-in", method: "google" }, undefined, true);
+    expect(text(midway.el)).toMatch(/Continue only if/);
+    expect(deep(midway.el.shadowRoot!, "profile:stats")).toBeNull();
+    // The SDK could not load: Try again is the way on, still for the app.
+    const offline = await mount({ kind: "offline" }, undefined, true);
+    expect(deep(offline.el.shadowRoot!, "profile:stats")).toBeNull();
+    press(offline.el, "retry");
+    expect(offline.seen).toEqual([{ type: "retry" }]);
+    const done = await mount(
+      { kind: "app-code", code: "abcdefgh", link: "marvelchampions://account/abcdefgh" },
+      undefined,
+      true,
+    );
+    expect(text(done.el)).toMatch(/You're signed in/);
+    expect(text(done.el)).toMatch(/ABCD-EFGH/);
+    expect(text(done.el)).toMatch(/works once, for 10 minutes/);
+    expect(deep(done.el.shadowRoot!, "profile:stats")).toBeNull();
+    press(done.el, "app-return");
+    expect(done.seen).toEqual([{ type: "app-return" }]);
+    const plain = await mount({ kind: "signed-out" });
+    expect(text(plain.el)).not.toMatch(/Continue only if/);
+    expect(deep(plain.el.shadowRoot!, "profile:stats")).not.toBeNull();
+  });
+
+  it("words the app code and browser failures", async () => {
+    const refused = await mount({ kind: "error", message: "x", code: "app-code-refused" });
+    expect(text(refused.el)).toMatch(/That code didn't work or is too old/);
+    const blocked = await mount({ kind: "error", message: "x", code: "browser-blocked" });
+    expect(text(blocked.el)).toMatch(/browser couldn't be opened/);
+  });
+
+  it("draws the waiting-for-code step with its field and buttons", async () => {
+    const { el, seen } = await mount({ kind: "app-waiting" }, (state) => (state.appCode = "ABCD"));
+    expect(text(el)).toMatch(/Finish the sign-in in your browser/);
+    press(el, "app-code-submit");
+    press(el, "app-again");
+    press(el, "cancel");
+    expect(seen).toEqual([{ type: "app-code-submit" }, { type: "app-browser" }, { type: "cancel" }]);
   });
 
   it("answers the recovery-code question with two buttons", async () => {

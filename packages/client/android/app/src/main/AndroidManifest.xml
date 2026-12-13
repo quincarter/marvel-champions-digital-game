@@ -26,12 +26,22 @@
             </intent-filter>
 
             <!-- App Links (#862): the game's own address opens the installed app. Verified by
-                 https://marvel.champions-digital-game.com/.well-known/assetlinks.json (public/.well-known/). -->
+                 https://marvel.champions-digital-game.com/.well-known/assetlinks.json (public/.well-known/).
+                 Only its front page, where every game link points: the Account page must stay in the browser, or the
+                 app would catch the player's way back from Google or Discord (#1482). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="marvel.champions-digital-game.com" />
+                <data android:scheme="https" android:host="marvel.champions-digital-game.com" android:path="/" />
+            </intent-filter>
+
+            <!-- The way back from signing in on the website (#1482): marvelchampions://account/<code>. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="marvelchampions" />
             </intent-filter>
 
         </activity>
