@@ -14,6 +14,7 @@
     "./replay-protocol": "./src/replay-protocol.ts",
     "./room-protocol": "./src/room-protocol.ts",
     "./room-access-protocol": "./src/room-access-protocol.ts",
+    "./server-pass-protocol": "./src/server-pass-protocol.ts",
     "./room-server-address": "./src/room-server-address.ts",
     "./room-admin-view": "./src/room-admin-view.ts",
     "./lan-protocol": "./src/lan-protocol.ts",
