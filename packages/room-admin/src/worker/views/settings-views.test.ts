@@ -8,6 +8,8 @@ const settings: AdminSettings = {
   reach: "home",
   address: "http://192.168.1.20:8787",
   password: "friday night",
+  join: "name",
+  canConfirm: true,
   locked: {},
   homeAddresses: [],
   inContainer: false,

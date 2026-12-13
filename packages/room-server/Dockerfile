@@ -22,8 +22,10 @@ COPY packages/room-server packages/room-server
 # The panel's tsconfig extends the root one, which its build reads.
 COPY tsconfig.base.json ./
 ARG VERSION=dev
+# The service that confirms players' codes and accounts (src/official-service.ts); without it, only a name can be asked for.
+ARG OFFICIAL_SERVICE_URL=
 # The admin panel, then the server with the panel baked in.
-RUN MC_ROOM_SERVER_VERSION="$VERSION" pnpm --filter "@mc/room-server..." build
+RUN MC_ROOM_SERVER_VERSION="$VERSION" MC_OFFICIAL_SERVICE_URL="$OFFICIAL_SERVICE_URL" pnpm --filter "@mc/room-server..." build
 
 FROM node:24-alpine
 ARG VERSION=dev

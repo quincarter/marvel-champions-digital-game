@@ -161,6 +161,7 @@ export const es: Text = {
     "rename-server": (target) => `Llamó al servidor ${target}`,
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
+    "change-who-can-join": () => "Cambió quién puede entrar",
     "remove-person": (target) => `Echó a ${target}`,
     "block-from-room": (target) => `Bloqueó a ${target} en la sala`,
     "block-from-server": (target) => `Bloqueó a ${target} en el servidor`,

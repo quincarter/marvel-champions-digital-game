@@ -71,6 +71,12 @@ jobs:
       TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
       # A release (by call, by hand, or a manual run that asks) pushes; a pull request never does.
       PUSH: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push) }}
+      # The sync Worker, which confirms players' codes and accounts: staging's on a pull request, as in its game preview.
+      # A fork's pull request has neither the variable nor the secret: its image can only ask for a name.
+      OFFICIAL_SERVICE_URL: >-
+        ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
+        github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
+        (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,7 +104,9 @@ jobs:
           context: .
           file: packages/room-server/Dockerfile
           platforms: linux/amd64
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            OFFICIAL_SERVICE_URL=${{ env.OFFICIAL_SERVICE_URL }}
           load: true
           tags: mc-room-server:check
           cache-from: type=gha,scope=room-server
@@ -154,7 +162,9 @@ jobs:
           context: .
           file: packages/room-server/Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            OFFICIAL_SERVICE_URL=${{ env.OFFICIAL_SERVICE_URL }}
           push: true
           tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=room-server

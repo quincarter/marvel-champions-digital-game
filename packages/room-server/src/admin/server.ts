@@ -56,6 +56,7 @@ import {
 import { clientKey } from "@mc/sync-worker/client-key";
 import { CHAT_BACKLOG_LINES, MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
 import { clientAddressOf } from "../client-address.js";
+import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { isReach, type ServerSettings, SettingRefused } from "../settings.js";
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
@@ -133,14 +134,16 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, setUp } = body;
+  const { reach, join, setUp } = body;
   const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
+  if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
     ...(reach ? { reach } : {}),
+    ...(join ? { join } : {}),
     ...(setUp ? { setUp } : {}),
   };
 };
@@ -463,11 +466,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("name")) done("rename-server", settings.name);
       if (changed.includes("reach") || changed.includes("address")) done("change-network");
       if (changed.includes("password")) done("change-join-password");
+      if (changed.includes("join")) done("change-who-can-join");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
     } finally {
       // What was kept is what runs, whatever went wrong after it was.
-      rooms.configure({ name: settings.name, access: settings.access });
+      rooms.configure({ name: settings.name, access: settings.access, join: settings.join });
     }
     return { body: settingsView() };
   };

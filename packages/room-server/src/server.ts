@@ -10,7 +10,8 @@
  * routes answer 503 "turned off", as the Worker's do when their kill switch is off.
  *
  * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts) for the game's server check
- * and for container health checks, and `POST /access`, which takes the server's password (`access.ts`). Everything but
+ * and for container health checks, and `POST /access`, which takes the server's password (`access.ts`), and a pass
+ * from the official service where an admin asks for a recovery code or an account (`server-passes.ts`). Everything but
  * those two is refused without the token `/access` gives. The one exception is a LAN game's server (`lan-main.ts`, #956),
  * made with `access: null`: it has no password, and takes connections from its own network only.
  */
@@ -30,18 +31,21 @@ import {
   ROOM_ACCESS_PATH,
   ROOM_BLOCKED_CLOSE_CODE,
   ROOM_BLOCKED_REASON,
+  ROOM_JOIN_REASON,
   type RoomBlockScope,
   ROOM_SUBPROTOCOL,
   tokenInSubprotocols,
 } from "@mc/sync-worker/room-access-protocol";
+import { MAX_SERVER_PASS_LENGTH, meetsWhoCanJoin, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { AdminBlock, AdminRoom } from "@mc/room-admin/api";
 import type { RoomPersonRemoved } from "@mc/sync-worker/room-admin-view";
 import { type ChatLine, ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
-import { RoomAccess, type ServerPassword } from "./access.js";
+import { type Entered, type KnownPlayer, RoomAccess, type ServerPassword } from "./access.js";
 import { Blocks } from "./blocks.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
+import type { ServerPasses } from "./server-passes.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -196,6 +200,10 @@ export interface RoomServerOptions {
    * the command line or the image always has a password.
    */
   readonly access: Pick<ServerPassword, "password" | "key"> | null;
+  /** What is asked of players besides the password; only a name by default. */
+  readonly join?: WhoCanJoin;
+  /** Checks the passes that show a recovery code or an account. Without it nobody gets in where one is asked for. */
+  readonly passes?: Pick<ServerPasses, "id" | "read">;
   /** Shown by `/health` and in the game's server check. */
   readonly name?: string;
   /** Comma-separated, `*` allowed in a host or as a port; defaults to `DEFAULT_ALLOWED_ORIGINS`. */
@@ -226,6 +234,9 @@ export interface Health {
   readonly protocol: number;
   /** The game asks for the server's password before it saves the server. */
   readonly password: boolean;
+  /** What it asks of players besides, and the id their passes are made for; left out when that is only a name. */
+  readonly join?: Exclude<WhoCanJoin, "name">;
+  readonly id?: string;
   readonly rooms: number;
   readonly sockets: number;
 }
@@ -238,8 +249,8 @@ export interface RoomAdmin {
   chat(room: string): Promise<readonly ChatLine[] | null>;
   removeChatLine(room: string, line: Pick<ChatLine, "from" | "at" | "text">): Promise<ChatLine | null>;
   /**
-   * Puts someone out of a room (`GameRoomLogic.adminRemovePerson`). `block` also keeps their address out, of the room or
-   * of the server, and cuts off whoever else is connected from it; those keep their seats, so nothing is lost if it was
+   * Puts someone out of a room (`GameRoomLogic.adminRemovePerson`). `block` also keeps their address out (and their recovery
+   * code or account, when the server asked for one), of the room or of the server, and cuts off whoever else is connected from it; those keep their seats, so nothing is lost if it was
    * the wrong address. `no-address`, changing nothing, when they are not connected: nobody knows what to block then.
    */
   removePerson(room: string, person: string, block: Blocking | null): Promise<RoomPersonRemoved | "no-address" | null>;
@@ -261,10 +272,14 @@ export interface RoomServer {
   /** For the admin port only, never for players. */
   readonly admin: RoomAdmin;
   /**
-   * Takes a new name or password while it runs. A password that ends the tokens given out also closes every open socket,
-   * as a restart would: each player is asked for the new one, and their rooms and seats wait for them.
+   * Takes a new name, password or answer to who can join while it runs. Whoever could not come in with what they have is
+   * cut off, as by a restart: they are asked for what is missing, and their rooms and seats wait for them.
    */
-  configure(change: { readonly name?: string; readonly access: Pick<ServerPassword, "password" | "key"> }): void;
+  configure(change: {
+    readonly name?: string;
+    readonly access: Pick<ServerPassword, "password" | "key">;
+    readonly join?: WhoCanJoin;
+  }): void;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -328,10 +343,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const namespaces = [rooms, codes, directory, limiters];
   for (const ns of namespaces) ns.restoreAlarms();
 
-  const access = options.access && new RoomAccess(options.access);
+  const access = options.access && new RoomAccess(options.access, options.join);
+  const { passes } = options;
   const blocks = new Blocks(store.db);
   const roomExists = (id: string): boolean => ROOM_ID_PATTERN.test(id) && store.exists("GAME_ROOM", id);
-  const admits = (token: string | null | undefined): boolean => access === null || access.admits(token);
+  const admits = (token: string | null | undefined): Entered | null =>
+    access === null ? { player: null } : access.admits(token);
   let name = nameOf(options.name);
   const health = (): Health => ({
     ok: true,
@@ -340,31 +357,33 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
     password: access !== null,
+    ...(access && access.join !== "name" ? { join: access.join, ...(passes ? { id: passes.id } : {}) } : {}),
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
   });
 
-  /** The address of everyone in a room, by their id in it. */
-  const addressesIn = (sockets: Iterable<HostedSocket>): Map<string, string> => {
-    const addresses = new Map<string, string>();
+  /** Where everyone in a room is connected from, and who they are when that is known, by their id in the room. */
+  const connectedIn = (sockets: Iterable<HostedSocket>) => {
+    const connected = new Map<string, { readonly ip: string; readonly player?: KnownPlayer }>();
     for (const ws of sockets) {
       const participant = ws.deserializeAttachment() as { id?: string } | null;
-      if (participant?.id && ws.address) addresses.set(participant.id, ws.address);
+      if (!participant?.id || !ws.address) continue;
+      connected.set(participant.id, { ip: ws.address, ...(ws.player ? { player: ws.player } : {}) });
     }
-    return addresses;
+    return connected;
   };
 
   const adminRoom = (id: string): Promise<AdminRoom | null> =>
     rooms.look(id, "admin view", async (room, { sockets }) => {
       const view = await room.adminView();
       if (!view) return null;
-      const addresses = addressesIn(sockets);
+      const connected = connectedIn(sockets);
       return {
         ...view,
         id,
         people: view.people.map((person) => {
-          const address = addresses.get(person.id);
-          return address ? { ...person, address } : person;
+          const { ip, player } = connected.get(person.id) ?? {};
+          return ip ? { ...person, address: ip, ...(player ? { via: player.via } : {}) } : person;
         }),
       };
     });
@@ -427,19 +446,47 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     res.end(response.body ? Buffer.from(await response.arrayBuffer()) : undefined);
   };
 
-  const signIn = (body: Uint8Array | undefined, address: string): Response => {
-    let password: unknown;
+  /** Who brings `pass`, where more than a name is asked for; or the refusal. */
+  const playerWith = async (
+    pass: string | undefined,
+    ip: string,
+    join: WhoCanJoin,
+  ): Promise<KnownPlayer | Response> => {
+    const refused = (status: number, reason: string) => Response.json({ reason }, { status });
+    if (pass === undefined) return refused(403, ROOM_JOIN_REASON);
+    const claims = passes ? await passes.read(pass, now()) : "unreachable";
+    if (claims === "unreachable") return refused(503, "service");
+    if (claims === "bad") return refused(403, "pass");
+    if (!meetsWhoCanJoin(claims.via, join)) return refused(403, ROOM_JOIN_REASON);
+    const player = { via: claims.via, player: claims.player };
+    return blocks.on({ ip, player }) ? refused(403, ROOM_BLOCKED_REASON) : player;
+  };
+
+  const signIn = async (body: Uint8Array | undefined, ip: string): Promise<Response> => {
+    const address = clientKey(ip);
+    let given: { readonly password?: unknown; readonly pass?: unknown };
     try {
-      password = (JSON.parse(Buffer.from(body ?? []).toString("utf8")) as { password?: unknown } | null)?.password;
+      given = (JSON.parse(Buffer.from(body ?? []).toString("utf8")) as typeof given | null) ?? {};
     } catch {
-      password = undefined;
+      given = {};
     }
-    if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_UNITS) {
+    const { password, pass } = given;
+    const goodPass = pass === undefined || (typeof pass === "string" && pass.length <= MAX_SERVER_PASS_LENGTH);
+    if (typeof password !== "string" || password.length > MAX_SERVER_PASSWORD_UNITS || !goodPass) {
       return Response.json({ reason: "bad-request" }, { status: 400 });
     }
     if (!access) return Response.json({ reason: "no-password" }, { status: 404 });
     const answer = access.signIn(password, address, now());
-    if (answer.ok) return Response.json({ token: answer.token });
+    if (answer.ok && access.join === "name") return Response.json({ token: answer.token });
+    if (answer.ok) {
+      const player = await playerWith(pass, ip, access.join);
+      if (player instanceof Response) return player;
+      // The password may be another by now, after the wait for the official service.
+      const still = access.signIn(password, address, now()).ok;
+      return still
+        ? Response.json({ token: access.tokenFor(player) })
+        : Response.json({ reason: "password" }, { status: 401 });
+    }
     if (answer.waitMs === 0) return Response.json({ reason: "password" }, { status: 401 });
     const headers = { "Retry-After": String(Math.ceil(answer.waitMs / 1000)) };
     return Response.json({ reason: "rate-limited" }, { status: 429, headers });
@@ -477,13 +524,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         await send(res, new Response(null, { status: 403 }));
         return;
       }
-      if (req.method !== "OPTIONS" && blocks.on(clientIp(req))) {
+      const entered = admits(bearerOf(req));
+      if (req.method !== "OPTIONS" && blocks.on({ ip: clientIp(req), ...entered })) {
         req.resume();
         await send(res, forPage(Response.json({ reason: ROOM_BLOCKED_REASON }, { status: 403 }), origin));
         return;
       }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
-      if (!signingIn && req.method !== "OPTIONS" && !admits(bearerOf(req))) {
+      if (!signingIn && req.method !== "OPTIONS" && !entered) {
         req.resume();
         await send(res, forPage(Response.json({ reason: "password" }, { status: 401 }), origin));
         return;
@@ -495,7 +543,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         return;
       }
       if (signingIn) {
-        await send(res, forPage(signIn(body, clientKey(clientIp(req))), origin));
+        await send(res, forPage(await signIn(body, clientIp(req)), origin));
         return;
       }
       const request = new Request(url, {
@@ -533,9 +581,17 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.once("close", () => clearTimeout(cutOff));
   };
   /** Why whoever opens this socket may not have it, if anything: no password, or a block on the server or on `room`. */
-  const keptOut = (req: IncomingMessage, room?: string): "password" | RoomBlockScope | null =>
-    blocks.on(clientIp(req), room) ??
-    (admits(tokenInSubprotocols(req.headers["sec-websocket-protocol"])) ? null : "password");
+  const keptOut = (
+    { ip, token }: { readonly ip: string; readonly token: string | null },
+    room?: string,
+  ): "password" | RoomBlockScope | null => {
+    const entered = admits(token);
+    return blocks.on({ ip, ...entered }, room) ?? (entered ? null : "password");
+  };
+  const callerOf = (req: IncomingMessage) => ({
+    ip: clientIp(req),
+    token: tokenInSubprotocols(req.headers["sec-websocket-protocol"]),
+  });
 
   const refuse = (socket: Duplex, status: number): void => {
     const reason = { 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 503: "Service Unavailable" };
@@ -560,7 +616,10 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     () => wss.clients,
   );
   const queued = new WeakMap<WebSocket, { count: number; bytes: number }>();
-  const hostedSockets = new WeakMap<WebSocket, { readonly hosted: HostedSocket; readonly room: string | undefined }>();
+  const hostedSockets = new WeakMap<
+    WebSocket,
+    { readonly hosted: HostedSocket; readonly token: string | null; readonly room: string | undefined }
+  >();
   let queuedBytes = 0;
 
   /** Hands an upgraded socket to an object: its messages, close and errors reach it in order with everything else. */
@@ -569,10 +628,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     objectName: string,
     ws: WebSocket,
     hosted: HostedSocket,
+    token: string | null,
     room: string | undefined,
   ): void => {
     alive.set(ws, true);
-    hostedSockets.set(ws, { hosted, room });
+    hostedSockets.set(ws, { hosted, token, room });
     ws.on("pong", () => alive.set(ws, true));
     ws.on("message", (data, isBinary) => {
       const message = text(data, isBinary);
@@ -610,13 +670,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
-  const hostedOf = (ws: WebSocket, address: string): HostedSocket =>
+  const hostedOf = (ws: WebSocket, address: string, player: KnownPlayer | undefined): HostedSocket =>
     new HostedSocket(
       {
         send: (message) => void sendBudget.send(ws, message),
         close: (code, reason) => ws.close(code, reason),
       },
       address,
+      player,
     );
 
   /**
@@ -648,14 +709,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         socket.once("close", () => done());
         wss.handleUpgrade(req, socket, head, (ws) => {
           // The password changed, or the address was blocked, while this socket waited its turn.
-          const why = keptOut(req, room);
+          const caller = callerOf(req);
+          const why = keptOut(caller, room);
           if (why) {
             ws.on("error", () => ws.terminate());
             turnAway(ws, why);
             return done();
           }
-          const hosted = hostedOf(ws, clientIp(req));
-          wire(ns, objectName, ws, hosted, room);
+          const hosted = hostedOf(ws, caller.ip, admits(caller.token)?.player ?? undefined);
+          wire(ns, objectName, ws, hosted, caller.token, room);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
             (error: unknown) => {
@@ -679,7 +741,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
 
       const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
-      const why = keptOut(req, join?.[1]);
+      const why = keptOut(callerOf(req), join?.[1]);
       if (why) {
         turnedAway.handleUpgrade(req, socket, head, (ws) => {
           ws.on("error", () => ws.terminate());
@@ -752,42 +814,42 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   }, SWEEP_MS);
   sweep.unref();
 
-  /** Cuts off the open sockets `why` now keeps out. What they sent and is still waiting came from someone turned away. */
-  const cutOff = (
-    why: (socket: { readonly address: string; readonly room?: string }) => ReturnType<typeof keptOut>,
-  ) => {
+  /** Cuts off the open sockets that could not be opened any more. What they sent and is still waiting came from someone turned away. */
+  const cutOffKeptOut = () => {
     for (const ws of wss.clients) {
-      const { hosted, room } = hostedSockets.get(ws) ?? {};
-      const reason = why({ address: hosted?.address ?? "", ...(room === undefined ? {} : { room }) });
+      const open = hostedSockets.get(ws);
+      const reason = open && keptOut({ ip: open.hosted.address ?? "", token: open.token }, open.room);
       if (!reason) continue;
-      if (hosted) hosted.cutOff = true;
+      open.hosted.cutOff = true;
       turnAway(ws, reason);
     }
   };
 
   const configure: RoomServer["configure"] = (change) => {
     name = nameOf(change.name);
-    if (access?.change(change.access)) cutOff(() => "password");
+    if (!access) return;
+    access.change(change.access, change.join ?? "name");
+    cutOffKeptOut();
   };
 
   const removePerson: RoomAdmin["removePerson"] = async (id, person, block) => {
     if (!roomExists(id)) return null;
     return rooms.run(id, "admin remove", async (room, { sockets }) => {
-      const ip = addressesIn(sockets).get(person);
-      if (block && ip === undefined) return "no-address";
+      const connected = connectedIn(sockets).get(person);
+      if (block && !connected) return "no-address";
       const code = (await room.adminView())?.code;
       const removed = await room.adminRemovePerson(person);
-      if (!removed || !block || ip === undefined) return removed;
+      if (!removed || !block || !connected) return removed;
       // A room that closed with them needs nobody kept out of it.
       if (block.scope === "server" || !removed.closed) {
         blocks.add({
-          ip,
+          ...connected,
           room: block.scope === "server" ? null : { id, ...(code ? { code } : {}) },
           by: block.by,
           at: now(),
           ...(removed.name ? { name: removed.name } : {}),
         });
-        cutOff((socket) => blocks.on(socket.address, socket.room));
+        cutOffKeptOut();
       }
       return removed;
     });

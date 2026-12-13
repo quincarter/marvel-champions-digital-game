@@ -8,6 +8,7 @@ let folder: ReturnType<typeof dataFolder>;
 beforeEach(() => void (folder = dataFolder()));
 afterEach(() => folder.remove());
 const open = (env?: ConstructorParameters<typeof ServerSettings>[1]) => new ServerSettings(folder.dir, env);
+const OFFICIAL = "https://official.test";
 
 describe("the server's settings", () => {
   it("start as the server made them, and keep what an owner sets after a restart", () => {
@@ -22,6 +23,8 @@ describe("the server's settings", () => {
       reach: "internet",
       address: "https://rooms.example.com",
       password: "friday night",
+      join: "name",
+      canConfirm: false,
       locked: {},
     });
     expect([after.access.made, after.setUp]).toEqual([false, true]);
@@ -41,6 +44,30 @@ describe("the server's settings", () => {
     }
     expect(set.view().reach, "nothing of a refused change is kept").toBeNull();
     expect(open().view()).toMatchObject({ name: "Basement", password: "friday night" });
+  });
+
+  it("keep who can join, and the id the server made for itself, after a restart", () => {
+    const at = (env?: { WHO_CAN_JOIN?: string }, service: string | null = OFFICIAL) =>
+      new ServerSettings(folder.dir, env, 8787, service);
+    const settings = at();
+    expect(settings.id).toMatch(/^[0-9a-f]{32}$/);
+    expect(settings.view()).toMatchObject({ join: "name", canConfirm: true });
+    expect(settings.change({ join: "account" })).toEqual(["join"]);
+    const after = at();
+    expect([after.join, after.id]).toEqual(["account", settings.id]);
+
+    const set = at({ WHO_CAN_JOIN: " Code " });
+    expect(set.view()).toMatchObject({ join: "code", locked: { join: "WHO_CAN_JOIN" } });
+    expect(() => set.change({ join: "name" })).toThrow("locked");
+    expect(() => at({ WHO_CAN_JOIN: "friends" })).toThrow("WHO_CAN_JOIN must be one of");
+    expect(() => at({ WHO_CAN_JOIN: "code" }, null)).toThrow("OFFICIAL_SERVICE_URL");
+    expect(at(undefined, null).join, "it does not let everyone in for want of the service").toBe("account");
+  });
+
+  it("ask for no more than a name where nobody could confirm it", () => {
+    const settings = open();
+    expect(() => settings.change({ join: "code" })).toThrow("no-service");
+    expect(settings.change({ join: "name" })).toEqual([]);
   });
 
   it.each<[AdminSettingsChange, string]>([

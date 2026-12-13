@@ -159,6 +159,7 @@ export const en = {
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
     "change-join-password": () => "Changed the password for players",
+    "change-who-can-join": () => "Changed who can join",
     "remove-person": (target) => `Removed ${target}`,
     "block-from-room": (target) => `Blocked ${target} from the room`,
     "block-from-server": (target) => `Blocked ${target} from the server`,

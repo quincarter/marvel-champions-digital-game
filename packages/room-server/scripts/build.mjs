@@ -21,6 +21,9 @@ const DIR = fileURLToPath(new URL("..", import.meta.url));
 const rootPkg = JSON.parse(readFileSync(join(DIR, "..", "..", "package.json"), "utf8"));
 const version = process.env.MC_ROOM_SERVER_VERSION?.trim() || rootPkg.version;
 
+/** Where codes and accounts are confirmed (src/official-service.ts); empty in a build that names none. */
+const service = process.env.MC_OFFICIAL_SERVICE_URL?.trim() ?? "";
+
 const PANEL_DIR = join(DIR, "..", "room-admin", "dist");
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -65,7 +68,10 @@ const shared = {
   legalComments: "linked",
   logLevel: "info",
 };
-const define = { __MC_ROOM_SERVER_VERSION__: JSON.stringify(version) };
+const define = {
+  __MC_ROOM_SERVER_VERSION__: JSON.stringify(version),
+  __MC_OFFICIAL_SERVICE_URL__: JSON.stringify(service),
+};
 
 // A LAN game's server for the desktop app (#956): no admin panel, so `--lan` builds it alone without one.
 await build({ ...shared, entryPoints: ["src/lan-main.ts"], outfile: "dist/lan-server.mjs", define });

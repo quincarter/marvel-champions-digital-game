@@ -33,6 +33,8 @@ const SETTINGS: AdminSettings = {
   reach: null,
   address: "",
   password: "AAAAA-BBBBB",
+  join: "name",
+  canConfirm: true,
   locked: {},
   homeAddresses: [],
   inContainer: false,

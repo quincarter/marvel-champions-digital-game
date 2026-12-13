@@ -8,6 +8,10 @@
  *   SERVER_NAME             name the game shows for this server (default: the one set in the admin panel, or "Room server")
  *   SERVER_PASSWORD         password players type to use this server, 8 to 128 characters (default: the one set in the admin
  *                           panel, or one made at the first start and printed at every start)
+ *   WHO_CAN_JOIN            what is asked of players besides the password: "name" (nothing more), "code" (a recovery code
+ *                           or an account) or "account" (default: the one set in the admin panel, or "name")
+ *   OFFICIAL_SERVICE_URL    the service that confirms codes and accounts (default: the official one; a build from source
+ *                           has none)
  *   ALLOWED_ORIGINS         comma-separated origins allowed to use it (default: the game's sites and apps)
  *   TRUST_PROXY             "true" to read the client address from X-Forwarded-For (only behind your own proxy)
  *   MAX_ROOM_PARTICIPANTS   people one room holds (default 25)
@@ -32,7 +36,9 @@ import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
 import { homeAddresses } from "./home-addresses.js";
+import { officialService } from "./official-service.js";
 import { createRoomServer } from "./server.js";
+import { ServerPasses } from "./server-passes.js";
 import { ServerSettings } from "./settings.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -83,15 +89,18 @@ const sendBytes = positive(env.SEND_BUFFER_BYTES);
 const roomsPerIpPerDay = positive(env.ROOMS_PER_IP_PER_DAY);
 const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 
+const service = officialService();
 let settings: ServerSettings;
 try {
-  settings = new ServerSettings(dataDir, env, inContainer ? null : port);
+  settings = new ServerSettings(dataDir, env, inContainer ? null : port, service);
 } catch (error) {
   console.error("The server did not start:", error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
 const server = createRoomServer({
   access: settings.access,
+  join: settings.join,
+  passes: new ServerPasses({ id: settings.id, service, log: (line) => console.log(line) }),
   name: settings.name,
   database: join(dataDir, "rooms.sqlite"),
   trustProxy: env.TRUST_PROXY === "true",
