@@ -270,7 +270,10 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
   const responses = depsOf(...all.map((s) => s.ability));
 
   /** Plays the first ally beside `supports`, all ready, taking every response offered: the rounds asked, by card. */
-  function enters(supports: readonly (typeof all)[number][], take: (cardId: string) => boolean = () => true) {
+  function enters(
+    supports: readonly (typeof all)[number][],
+    take: (cardId: string, round: number) => boolean = () => true,
+  ) {
     const cards = [...all.map((s) => s.card), FIRST];
     let state = gameAtFirstTurn({ cards, deps: responses, deck: cards.map((card): CardId => card.id) });
     for (const used of supports) state = playerCardIntoPlay(state, used.card.id).state;
@@ -288,7 +291,7 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
         const place = (optionId: string) => supports.findIndex((s) => String(s.card.id) === cardOfOption(optionId));
         const ids = choice.options.map((o) => String(o.optionId)).sort((a, b) => place(a) - place(b));
         rounds.push(ids.map(cardOfOption));
-        return ids.filter((id) => take(cardOfOption(id)));
+        return ids.filter((id) => take(cardOfOption(id), rounds.length));
       },
       { type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null },
     );
@@ -327,6 +330,15 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
   it("one passed over is offered again once its target is exhausted again", () => {
     const used = enters([TIRES, PAID_READY, PAID_READY_TOO, TIRES_AGAIN]);
     expect(used.rounds).toEqual([["paid-ready", "paid-ready-too", "tires-again"], ["paid-ready-too"]]);
+    expect(mustInstance(used.state, used.ally).exhausted).toBe(false);
+  });
+
+  it("also when the round after it was passed over exhausts the card again", () => {
+    const used = enters(
+      [TIRES, PAID_READY, PAID_READY_TOO, TIRES_AGAIN],
+      (card, round) => card !== "tires-again" || round === 2,
+    );
+    expect(used.rounds).toEqual([["paid-ready", "paid-ready-too", "tires-again"], ["tires-again"], ["paid-ready-too"]]);
     expect(mustInstance(used.state, used.ally).exhausted).toBe(false);
   });
 });

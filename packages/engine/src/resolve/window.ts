@@ -609,6 +609,24 @@ function nothingLeftToReady(ctx: Ctx, frame: Frame<"window">, candidate: Trigger
   return abilityLacksValidTarget(...judged) && lacksOnlyExhaustedCard(...judged);
 }
 
+/**
+ * `frame` with those of `candidates` that have nothing left to ready waiting again (`awaitingExhausted`), no longer
+ * counted as offered (`optionalAtOpen`): `lateCandidates` offers one once this window has exhausted its card again.
+ */
+function awaitAgain(ctx: Ctx, frame: Frame<"window">, candidates: readonly TriggerCandidate[]): Frame<"window"> {
+  const waiting = candidates.filter((candidate) => nothingLeftToReady(ctx, frame, candidate));
+  if (waiting.length === 0) return frame;
+  const keys = new Set(waiting.map(useKey));
+  return {
+    ...frame,
+    optionalAtOpen: (frame.optionalAtOpen ?? []).filter((candidate) => !keys.has(useKey(candidate))),
+    // An interrupt window finds them by `heardAtOpen`.
+    ...(frame.timing === "response"
+      ? { awaitingExhausted: [...(frame.awaitingExhausted ?? []).filter((c) => !keys.has(useKey(c))), ...waiting] }
+      : {}),
+  };
+}
+
 /** `frame` with a picked candidate that was not initiated among the unpicked ones again, as if it had not been picked. */
 const backToPending = (
   frame: Frame<"window">,
@@ -693,7 +711,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   // rest are offered again, to every player with one left (`pickedThisRound`). One that can no longer be initiated
   // (its card is gone, its cost or target is) is dropped, as it is after the forced tier.
   if (frame.pickedThisRound) {
-    const { pickedThisRound: _resolved, ...unpicked } = frame;
+    const { pickedThisRound: _resolved, ...round } = frame;
+    const unpicked = awaitAgain(ctx, round, frame.pending);
     const kept = frame.pending.filter(
       (candidate) =>
         stillImminent(ctx, frame, candidate) &&
@@ -704,10 +723,10 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     const remaining = [...kept, ...returned];
     // A returned event joins `optionalAtOpen` too: declined in the early round, it is offered again after the forced
     // tier, as any early candidate is (picking it there strips it again, `absorbWindowAnswer`).
-    const used = new Set((frame.optionalAtOpen ?? []).map(useKey));
+    const used = new Set((unpicked.optionalAtOpen ?? []).map(useKey));
     const joined = returned.filter((candidate) => !used.has(useKey(candidate)));
     const settled =
-      joined.length > 0 ? { ...unpicked, optionalAtOpen: [...(frame.optionalAtOpen ?? []), ...joined] } : unpicked;
+      joined.length > 0 ? { ...unpicked, optionalAtOpen: [...(unpicked.optionalAtOpen ?? []), ...joined] } : unpicked;
     if (remaining.length === 0) return setFrame(ctx, { ...settled, pending: [] });
     emit(ctx, {
       type: "windowOpened",
@@ -831,14 +850,16 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
         ...turnedUp,
       ];
   const joined = [...late, ...turnedUp];
+  // One usable as the window opened whose card the forced tier readied waits for it to be exhausted again.
+  const settled = forced ? frame : awaitAgain(ctx, frame, frame.optionalAtOpen ?? []);
   const advanced = {
-    ...frame,
+    ...settled,
     ...(frame.earlyOptional === "offering" ? { earlyOptional: "done" as const } : {}),
     ...stillUnoffered(frame, candidates),
     ...(would ? { wouldTier: tierIndex + 1 } : { tierIndex: tierIndex + 1 }),
     pending: candidates,
     ...(atOpen ? { optionalAtOpen: atOpen, ...awaitingExhausted(ctx, frame, atOpen) } : {}),
-    ...(joined.length > 0 ? { optionalAtOpen: [...(frame.optionalAtOpen ?? []), ...joined] } : {}),
+    ...(joined.length > 0 ? { optionalAtOpen: [...(settled.optionalAtOpen ?? []), ...joined] } : {}),
     ...(heard ? { heardAtOpen: heard } : {}),
     // Only a forced interrupt resolving in this window can turn a face up before the optional tier is read.
     ...(heard && forced && candidates.length > 0 ? { facesAtOpen: facesInPlay(ctx.state) } : {}),
