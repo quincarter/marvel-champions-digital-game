@@ -22,7 +22,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
-import { roomServiceUrl } from "./room-server.js";
+import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
@@ -832,9 +832,21 @@ let entry = 0;
  * Posts a command that enters a room, after the player's seat master where there is a sync identity (#886): the room is
  * shown the player's key in the first hello. Without one it posts at once.
  */
-async function enterRoom(role: "host" | "guest", message: LiveRoomIn): Promise<void> {
+async function enterRoom(
+  role: "host" | "guest",
+  message: Extract<LiveRoomIn, { kind: "room-host" | "room-join" | "room-rejoin" }>,
+): Promise<void> {
   const mine = ++entry;
   publish({ ...NO_ROOM, role, connection: "connecting" });
+  const server = message.syncUrl ?? null;
+  const leave = roomServerLeave(server);
+  if (leave && server) {
+    // The player refused the app their own network, which the server is on. One reached through a VPN answers all the same;
+    // any other never will, and a host on the way back would be kept trying for minutes.
+    const silent = !(await leave) && !(await roomServerAnswers(server));
+    if (mine !== entry) return;
+    if (silent) return publish({ ...NO_ROOM, role, server, connection: "ended", problem: "local-network" });
+  }
   const pending = seatMaster();
   if (pending) {
     const master = await pending;

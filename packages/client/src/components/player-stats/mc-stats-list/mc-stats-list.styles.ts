@@ -48,8 +48,11 @@ export const McStatsListStyles = [
     mc-stats-card {
       --card-width: 118px;
     }
+    /* A tap target of 44px, not the hugging chip's 12px. */
     .more {
       align-self: flex-start;
+      min-height: 44px;
+      --mc-button-min-height: 44px;
     }
     mc-stats-matchup-tile {
       --tile-width: 112px;

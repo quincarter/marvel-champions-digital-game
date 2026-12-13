@@ -13,7 +13,8 @@
  */
 
 import { GlyphHints } from "../ui/glyph-hints.js";
-import { DEFEND_PICK_RESERVE } from "../ui/villain-defend-panel.js";
+import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
+import { defendSheetNoteLines } from "../view/villain-defend-layout.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
 import { activationTarget } from "../view/primary-activation.js";
 import {
@@ -71,7 +72,7 @@ import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { unavailableOptionReasons } from "../view/ability-refusal.js";
 import { choiceRowsOf } from "../view/choice-option-rows.js";
 import { optionArtInstance, optionArtOf } from "../view/choice-option-art.js";
-import { accent, guideTag, hit, ink, signal, surface, typeRole } from "../tokens.js";
+import { accent, guideTag, hit, ink, minType, signal, surface, typeRole } from "../tokens.js";
 import { caseOf, cssOf, textStyle } from "../ui/theme.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { onTap } from "../ui/tap.js";
@@ -146,9 +147,12 @@ import {
 import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight } from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
-import { boostLabelOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
+import { boostLabelOf, defeatLineOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
+import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
+  DEFEND_MIN_SCALE,
   defendChoiceLayout,
+  defendFullCardNeed,
   defendMatchupLayout,
   defendMiddleLayout,
   defendOptionPicture,
@@ -2082,6 +2086,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const sourcePanel = causeCard
       ? sourceCardPanelFor(game, causeCard, this.#sessionState().perspectiveId ?? choice.playerId, gameDeps())
       : null;
+    // The guide's stamp pushes its card's text down: a line more for that card.
+    const optionLines = view.options.map(
+      (option) => defendSheetNoteLines(option) + (this.#isGuidePick(option) ? 1 : 0),
+    );
     const layout = defendChoiceLayout(
       {
         x: guideRailWidth,
@@ -2091,6 +2099,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       },
       view.options.length,
       sourcePanel !== null,
+      Math.max(0, ...optionLines),
     );
     if (sourcePanel && layout.source) {
       drawSourceCardPanel(this, sourceStripPlacement(layout.source), sourcePanel, () =>
@@ -2283,7 +2292,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const noteLines: { readonly text: string; readonly role: "body" | "label" }[] = [
       ...view.summary.forcedNotes.map((text) => ({ text, role: "body" as const })),
       ...(view.summary.boostAbilityNote ? [{ text: view.summary.boostAbilityNote, role: "body" as const }] : []),
-      { text: `Play a defense event: ${view.defenseEventsNote}`, role: "body" },
+      { text: t("combat.defenseEvents", { note: view.defenseEventsNote }), role: "body" },
       ...(view.rangeCaveat ? [{ text: view.rangeCaveat, role: "label" as const }] : []),
     ];
     let sy = notes.y;
@@ -2303,12 +2312,25 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
 
     // Options.
-    // A row with a long consequence line (Overkill, a defender that would be defeated) is given the height to say it.
-    const weights = view.options.map((option) => 1 + Math.min(0.8, option.consequences.join(" ").length / 120));
-    const slots = defendOptionSlots(layout.options, view.options.length, layout.formFactor, weights);
+    // A row is given the height its own stack needs: its tag, its windows line and its keywords each take a line, so a
+    // plain option beside a noted one does not end up scaled below the phone's smallest text (#1449).
+    const slots = defendOptionSlots(layout, view.options.length, optionLines.map(defendFullCardNeed));
+    // Cards too short for the full shape are all drawn compact (a prompt's cards are one shape), only on a phone: a
+    // tablet's wide cards keep their picture (and with it the hover and the hold to read). The layout says so from the
+    // lines it expects; the words themselves are measured here, since a wrapped line can need more than it expected.
+    const phone = layout.formFactor === "phone" || layout.formFactor === "phoneLandscape";
+    const compact =
+      layout.compact ||
+      (phone &&
+        view.options.some((option, index) => {
+          const text = this.#defendOptionText(slots[index]!, option);
+          for (const object of text.objects) object.destroy();
+          return text.smallest < minType.phoneLabel - 0.01;
+        }));
     view.options.forEach((option, index) => {
-      const slot = slots[index];
-      if (slot) this.#drawDefendOption(slot, option);
+      const slot = slots[index]!;
+      if (compact) this.#drawCompactDefendOption(slot, option);
+      else this.#drawDefendOption(slot, option);
     });
 
     // The stack, "← here" on the open window.
@@ -2712,6 +2734,139 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
+   * One defend option as a compact card, on a phone whose options have no room for the full one: the dock's dense shape
+   * (title and damage on one line, what it exhausts, the HP left, then the notes), at its own readable sizes, with no
+   * picture (#1449).
+   */
+  #drawCompactDefendOption(slot: Rect, option: DefendOptionView): void {
+    const g = this.add.graphics();
+    paintPanel(g, slot, "card", option.selected ? "selected" : "rest");
+    this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), slot);
+    if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, slot);
+    // The guide's stamp straddles the card's top edge, so the text starts below its lower half.
+    const stamped = this.#isGuidePick(option);
+    if (stamped) this.#guideStamp.draw(this, "guidePick", slot, this.#boardScene()?.guideHighlightRect() ?? null);
+    const lift = stamped ? Math.round(guideTag.height / 2) : 0;
+    const tap = (): void => this.#toggle(option.optionId, 1);
+    drawDenseOption(
+      this,
+      { x: slot.x + 8, y: slot.y + 6 + lift, width: slot.width - 16, height: slot.height - 12 - lift },
+      option,
+      option.selected,
+      // The pad's pick glyph hangs on the cost line's free right end, as the dock's does, never on the damage figure.
+      this.#pickGlyphFits(option.optionId)
+        ? (optionId) => this.#registerTilePick(slot, optionId, tap, "row")
+        : undefined,
+    );
+    const zone = this.add
+      .zone(slot.x, slot.y, slot.width, slot.height)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    onTap(zone, tap, `defend:${option.optionId}`);
+  }
+
+  /** Whether the guide named this option's defender (guided mode G5c): its card carries the `GUIDE PICK` stamp. */
+  #isGuidePick(option: DefendOptionView): boolean {
+    return option.defenderInstanceId !== null && option.defenderInstanceId === this.#guidePickInstanceId;
+  }
+
+  /**
+   * The text of a full option card, placed and scaled in its cell, and nothing else of the card: the card is as tall as
+   * its text needs (`defendOptionFit`), so the text is made first. `smallest` is the size its smallest line is drawn at;
+   * a caller that only wants to know that destroys `objects`.
+   */
+  #defendOptionText(fullSlot: Rect, option: DefendOptionView) {
+    const usual: Rect = { ...fullSlot, height: Math.min(fullSlot.height, DEFEND_OPTION_HEIGHT) };
+    const picture = defendOptionPicture(usual);
+    const textX = picture ? picture.x + picture.width + 10 : usual.x + 10;
+    const textWidth = usual.x + usual.width - 10 - textX;
+    const textAt = (words: string, style: Phaser.Types.GameObjects.Text.TextStyle): Phaser.GameObjects.Text =>
+      this.add.text(textX, usual.y, words, style);
+
+    const title = textAt(option.title, textStyle(typeRole.rowTitle, surface.ink.hex));
+    // The combo that picks this option hangs in the card's top-right corner (`#registerTilePick`): the title stops short of it.
+    const pickable = this.#pickGlyphFits(option.optionId);
+    fitText(title, pickable ? textWidth - DEFEND_PICK_RESERVE : textWidth, typeRole.rowTitle.size);
+
+    // Without the label's letter spacing, which Phaser's wrap does not count: a wrapped line would run past the card.
+    const cost = textAt(
+      option.costLine,
+      textStyle({ ...typeRole.label, letterSpacing: 0 }, surface.ink.hex, ink.secondary),
+    ).setWordWrapWidth(textWidth);
+
+    // "Backflip in hand" on No defense: an event in hand that stops the damage instead, as a "prevents" note is (#1424).
+    const tag = option.tag ? drawDefendTag(this, textX, usual.y, textWidth, option.tag, 12) : [];
+
+    const damage = textAt(option.damageHeadline, textStyle(typeRole.stat, accent.heroRed.hex));
+
+    const hp = option.hpLine ? textAt(option.hpLine, textStyle(typeRole.label, surface.ink.hex, ink.secondary)) : null;
+    if (hp) {
+      // Too long for the card (a redirected attack names the enemy first): the short wording, as the docked cards do. Not
+      // wrapped, for its letter spacing.
+      if (hp.width > textWidth && option.hpLineShort) hp.setText(option.hpLineShort);
+      fitText(hp, textWidth, typeRole.label.size);
+    }
+
+    // Consequences (the defeat threshold, Overkill, Tough, Retaliate) are part of the stack too, wrapped to the card: the
+    // card is fitted to them, never drawn past its own edge (#1449 review N3).
+    const consequenceStyle = textStyle(typeRole.body, surface.ink.hex, ink.secondary);
+    let consequences =
+      option.consequences.length > 0
+        ? [textAt(option.consequences.join(" "), consequenceStyle).setWordWrapWidth(textWidth)]
+        : [];
+
+    // The windows' short line is part of the stack the card is fitted to: it is drawn and scaled with the lines above
+    // it, so it never lands on the HP line (#1424). Where the card has room it is swapped for the full list.
+    const windowsShort =
+      option.reminders.length > 0
+        ? makeDefendWindowsShort(this, textX, usual.y, textWidth, option.reminderNames, 11)
+        : null;
+
+    // Each line of the stack, top to bottom, and the gap under it.
+    const lines = () =>
+      [
+        { objects: [title], gap: 4 },
+        { objects: [cost], gap: 6 },
+        { objects: tag, gap: 6 },
+        { objects: [damage], gap: 4 },
+        { objects: hp ? [hp] : [], gap: 4 },
+        ...consequences.map((line) => ({ objects: [line], gap: 4 })),
+        { objects: windowsShort ? [windowsShort] : [], gap: 4 },
+      ].filter((line) => line.objects.length > 0);
+    // The guide's stamp straddles the card's top edge: the title starts clear of its lower half.
+    const top = this.#isGuidePick(option) ? usual.y + guideTag.height / 2 + 6 : usual.y + 8;
+    /** Places the stack at full size and says how tall a card it needs, pads included. */
+    const place = (): number => {
+      let y = top;
+      for (const { objects, gap } of lines()) {
+        for (const object of objects) object.setY(y);
+        y += objects[0]!.height + gap;
+      }
+      return y + 4 - usual.y;
+    };
+
+    // The lines above are the option; the card holds all of them (issue #125).
+    let fit = defendOptionFit(fullSlot.height, place());
+    // The sentences would scale the card's smallest text under the phone minimum: they give way to the threshold and the
+    // keywords alone ("DEFEATED AT 3+", "Tough · Retaliate 1", what the player decides on), a line each (#1449).
+    if (fit.scale < DEFEND_MIN_SCALE && consequences.length > 0) {
+      for (const sentences of consequences) sentences.destroy();
+      const defeat = defeatLineOf(option);
+      const threshold = defeat ? [textAt(defeat, textStyle(typeRole.label, surface.ink.hex, ink.secondary))] : [];
+      const keywords = option.consequencesShort ? [textAt(option.consequencesShort, consequenceStyle)] : [];
+      for (const line of threshold) fitText(line, textWidth, typeRole.label.size);
+      for (const line of keywords) fitText(line, textWidth, typeRole.body.size);
+      consequences = [...threshold, ...keywords];
+      fit = defendOptionFit(fullSlot.height, place());
+    }
+    const objects = lines().flatMap((line) => line.objects);
+    if (fit.scale < 1)
+      for (const object of objects) object.setScale(fit.scale).setY(usual.y + (object.y - usual.y) * fit.scale);
+    const smallest = Math.min(...objects.map((o) => Number.parseFloat(String(o.style.fontSize)) * fit.scale));
+    return { usual, picture, textX, textWidth, objects, windowsShort, fit, smallest };
+  }
+
+  /**
    * One defend option, drawn as a card: title, what it costs, and its consequences — tap to select, Confirm to answer.
    *
    * `defendOptionSlots` reserves a full, non-overlapping cell per option so the layout never depends on how much any
@@ -2720,71 +2875,35 @@ export class ChoiceOverlay extends Phaser.Scene {
    * otherwise draw an oversized card with a large dead-looking blank lower half, which the design canvases never show.
    */
   #drawDefendOption(fullSlot: Rect, option: DefendOptionView): void {
-    // Painted once the text is measured: the card is as tall as its text needs (`defendOptionFit`).
+    // Under the text, and painted once the text is measured.
     const g = this.add.graphics();
-    const usual: Rect = { ...fullSlot, height: Math.min(fullSlot.height, DEFEND_OPTION_HEIGHT) };
-
+    const { usual, picture, textX, textWidth, windowsShort, fit } = this.#defendOptionText(fullSlot, option);
     // The guide's own `GUIDE PICK` stamp (guided mode G5c), when this option's defender is the one it named —
     // drawn fresh every rebuild rather than kept as a persistent widget, since `#rebuild` already tears down and
-    // redraws every child of this scene each time (`#guidePickInstanceId`'s own doc comment). It straddles the
-    // card's own top edge (`McGuideTag#update`'s own contract), so the option's title has to start clear of the
-    // stamp's bottom edge rather than at the card's usual top padding — found in browser verification (G5c fix):
-    // the stamp's bottom half landed right on top of "Black Cat defends" when both used the same 8px top pad.
-    const isGuidePick = option.defenderInstanceId !== null && option.defenderInstanceId === this.#guidePickInstanceId;
-    if (isGuidePick) {
+    // redraws every child of this scene each time (`#guidePickInstanceId`'s own doc comment).
+    if (this.#isGuidePick(option))
       this.#guideStamp.draw(this, "guidePick", usual, this.#boardScene()?.guideHighlightRect() ?? null);
-    }
-
     // The card the option is about: the defender who would exhaust, or for "No defense" the character left to take it.
-    const picture = defendOptionPicture(usual);
     const game = this.#sessionState().game;
     if (picture && game) this.#drawScan(game, option.pictureInstanceId, picture);
-    const textX = picture ? picture.x + picture.width + 10 : usual.x + 10;
-    const textWidth = usual.x + usual.width - 10 - textX;
-
-    let y = isGuidePick ? usual.y + guideTag.height / 2 + 6 : usual.y + 8;
-    const title = this.add.text(textX, y, option.title, textStyle(typeRole.rowTitle, surface.ink.hex));
-    // The combo that picks this option hangs in the card's top-right corner (`#registerTilePick`): the title stops short of it.
-    const pickable = this.#pickGlyphFits(option.optionId);
-    fitText(title, pickable ? textWidth - DEFEND_PICK_RESERVE : textWidth, typeRole.rowTitle.size);
-    y += title.height + 4;
-
-    const costLine = option.costLine;
-    const cost = this.add
-      .text(textX, y, costLine, textStyle(typeRole.label, surface.ink.hex, ink.secondary))
-      .setWordWrapWidth(textWidth);
-    y += cost.height + 6;
-
-    const damage = this.add.text(textX, y, option.damageHeadline, {
-      ...textStyle(typeRole.stat, accent.heroRed.hex),
-    });
-    y += damage.height + 4;
-
-    const hp = option.hpLine
-      ? this.add.text(textX, y, option.hpLine, textStyle(typeRole.label, surface.ink.hex, ink.secondary))
-      : null;
-    if (hp) y += hp.height + 4;
-
-    // The four lines above are the option; the card holds all of them (issue #125), and the consequences take what
-    // room is left under them.
-    const fit = defendOptionFit(fullSlot.height, y + 4 - usual.y);
     const slot: Rect = { ...fullSlot, height: fit.height };
-    if (fit.scale < 1) {
-      cost.setWordWrapWidth(textWidth / fit.scale);
-      for (const line of [title, cost, damage, hp]) {
-        line?.setScale(fit.scale).setY(slot.y + (line.y - slot.y) * fit.scale);
-      }
-      y = slot.y + slot.height;
-    }
     paintPanel(g, slot, "card", option.selected ? "selected" : "rest");
     this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: option.optionId }), slot);
     if (option.defenderInstanceId !== null) this.#guideOptionRects.set(option.defenderInstanceId, slot);
 
-    if (option.consequences.length > 0 && y < slot.y + slot.height - 12) {
-      this.add
-        .text(textX, y, option.consequences.join(" "), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
-        .setWordWrapWidth(textWidth)
-        .setMaxLines(Math.max(1, Math.floor((slot.y + slot.height - y - 8) / 16)));
+    // Where the card has room left under its lines, the full list of windows replaces the short line.
+    const windowsY = windowsShort?.y ?? 0;
+    if (windowsShort && fit.scale >= 1 && windowsY + 28 < slot.y + slot.height - 6) {
+      windowsShort.destroy();
+      drawDefendReminders(
+        this,
+        textX,
+        windowsY,
+        textWidth,
+        slot.y + slot.height - 6,
+        option.reminders,
+        option.reminderNames,
+      );
     }
 
     const zone = this.add
@@ -3685,7 +3804,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (prevents) {
       // Grey is the ink at its quiet opacity: no colour of its own, and the words carry the level too.
       const hue =
-        prevents.level === "all" ? signal.heal.hex : prevents.level === "some" ? signal.caution.hex : surface.ink.hex;
+        prevents.level === "all"
+          ? signal.heal.hex
+          : prevents.level === "some" || prevents.level === "warn"
+            ? signal.caution.hex
+            : surface.ink.hex;
       const hueAlpha = prevents.level === "none" ? ink.meta : 1;
       const row = inner.y + inner.height + statusHeight + engagedHeight + (counters ? 18 : 0);
       const frame = this.add.graphics();
@@ -3697,6 +3820,11 @@ export class ChoiceOverlay extends Phaser.Scene {
           fontSize: "11px",
         })
         .setOrigin(0.5);
+      // A note too wide for the tile says it in its shorter wordings before any letter is cut (#1424).
+      for (const form of prevents.shorter ?? []) {
+        if (words.width <= inner.width - 24) break;
+        words.setText(form);
+      }
       fitText(words, inner.width - 24, 11);
     }
 

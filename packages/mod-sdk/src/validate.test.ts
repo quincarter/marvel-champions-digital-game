@@ -402,6 +402,17 @@ describe("validatePack: pictureCredits", () => {
   });
 });
 
+describe("validatePack: links", () => {
+  it("refuses a link that is not an https address, which the game would leave out without a word", async () => {
+    const withLink = async (url: string): Promise<string> =>
+      messages(await broken((p) => void (p.manifest.links = [{ label: "Forum", url }])));
+    expect(await withLink("https://forum.example/pack")).toBe("");
+    expect(await withLink("http://forum.example/pack")).toMatch(
+      /^pack\.json links: \[0\] url must be an https address/,
+    );
+  });
+});
+
 describe("validatePack: languages, per-language pictures and alternate art", () => {
   const withLanguages = (p: Copy): void => {
     p.manifest.languages = { base: "en", available: ["en", "es"] };

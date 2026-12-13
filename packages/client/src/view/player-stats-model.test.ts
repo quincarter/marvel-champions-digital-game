@@ -956,3 +956,181 @@ describe("the card pool (#1135)", () => {
     expect(topOfSection({ id: "cards:x", title: "", count: "", rows }).rows).toHaveLength(6);
   });
 });
+
+describe("the Cards tab's version 8 lists (#1424)", () => {
+  const v8 = (overrides: Partial<SeatSummary> = {}, extra: Partial<SaveMeta> = {}): SaveMeta =>
+    meta({
+      summary: summary({
+        version: 8,
+        seats: [
+          seat({
+            plays: { tac: 2, aunt: 1 },
+            drawnCards: { tac: 3, aunt: 1, webs: 2 },
+            damageBy: { tac: 7, spidey: 5, aunt: 3, webs: 1 },
+            thwartBy: { tac: 2, spidey: 4 },
+            costSaved: { aunt: 3, tac: 1 },
+            playedFree: { aunt: 1 },
+            ...overrides,
+          }),
+        ],
+      }),
+      ...extra,
+    });
+  const groupsOf = (saves: readonly SaveMeta[], lang: "en" | "es" = "en") =>
+    new Map(playerStatsOf(saves, NAMES, {}, lang).allCards!.groups.map((g) => [g.id, g]));
+
+  test("events by damage and by threat removed; every other card by its damage, with what kind of source it is", () => {
+    const groups = groupsOf([v8(), v8()]);
+    expect(groups.get("all:event-damage")!.cards).toEqual([{ cardId: "tac", value: "14", detail: "Played 4×" }]);
+    expect(groups.get("all:event-thwart")!.cards).toEqual([{ cardId: "tac", value: "4", detail: "Played 4×" }]);
+    expect(groups.get("all:other-damage")!.cards.map((c) => [c.cardId, c.value, c.detail])).toEqual([
+      ["spidey", "10", "Hero: attacks and abilities"],
+      ["aunt", "6", "Ally: attacks and abilities"],
+      ["webs", "2", "Upgrade"],
+    ]);
+  });
+
+  test("a hero and its alter ego that both dealt damage are two cards, and one part of Records' split", () => {
+    const save = v8({ damageBy: { spidey: 5, "spidey#alterEgo": 5, "cap#hero1": 2 } });
+    expect(groupsOf([save]).get("all:other-damage")!.cards).toEqual([
+      { cardId: "spidey", value: "5", detail: "Hero: attacks and abilities" },
+      { cardId: "spidey", face: { kind: "alterEgo" }, value: "5", detail: "Alter-ego abilities" },
+      { cardId: "cap", face: { kind: "heroForm", index: 1 }, value: "2", detail: "Hero: attacks and abilities" },
+    ]);
+    expect(groupsOf([save]).get("all:event-damage")!.cards).toEqual([]);
+    const records = section(playerStatsOf([save], NAMES).sections, "records");
+    expect(row(records, "fun:damage-source")).toMatchObject({
+      detail: "Hero 12 · Allies 0 · Events 0 · Supports and upgrades 0 · Other 0",
+    });
+  });
+
+  test("the cards drawn most, and the resources saved on printed costs with the free plays", () => {
+    const groups = groupsOf([v8(), v8()]);
+    expect(groups.get("all:drawn")!.cards.map((c) => [c.cardId, c.value, c.detail])).toEqual([
+      ["tac", "6×", "Played 4×"],
+      ["webs", "4×", "Played 0×"],
+      ["aunt", "2×", "Played 2×"],
+    ]);
+    // Aunt May is Spider-Man's own card: marked, so "Hide hero cards" can leave her out.
+    expect(groups.get("all:saved")!.cards).toEqual([
+      { cardId: "aunt", value: "6", detail: "Played 2× · 2× for free", signature: true },
+      { cardId: "tac", value: "2", detail: "Played 4×" },
+    ]);
+  });
+
+  // As a build before version 8 left a game: no damage, threat or savings by card (the draws came with version 6).
+  const v7 = (overrides: Partial<SeatSummary> = {}, extra: Partial<SaveMeta> = {}): SaveMeta =>
+    meta({
+      summary: summary({ version: 7, seats: [seat({ plays: { tac: 5 }, drawnCards: { tac: 4 }, ...overrides })] }),
+      ...extra,
+    });
+  const V8_LISTS = ["all:event-damage", "all:event-thwart", "all:other-damage", "all:saved"];
+  const NOT_RECORDED = "This was not recorded for these games.";
+  const ONE_OF_TWO = "From 1 of 2 games. The others are older and don't have these numbers.";
+  const recordsRow = (saves: readonly SaveMeta[], id: string, lang: "en" | "es" = "en") =>
+    row(section(playerStatsOf(saves, NAMES, {}, lang).sections, "records"), id);
+
+  test("older games that never recorded the numbers: each list says so, and none claims a zero", () => {
+    const groups = groupsOf([v7(), v7()]);
+    for (const id of V8_LISTS) {
+      expect(groups.get(id), id).toMatchObject({ cards: [], empty: NOT_RECORDED });
+      expect(groups.get(id)!.coverage, id).toBeUndefined();
+    }
+    // The draws are older than version 8: both games have them, so that list is whole.
+    expect(groups.get("all:drawn")!.cards).toEqual([{ cardId: "tac", value: "8×", detail: "Played 10×" }]);
+    expect(groups.get("all:drawn")!.coverage).toBeUndefined();
+    expect(recordsRow([v7()], "fun:damage-source")).toMatchObject({ value: "–", detail: NOT_RECORDED });
+  });
+
+  test("a mix of both: each list, its play counts and its note come from the games that recorded it", () => {
+    const groups = groupsOf([v8(), v7()]);
+    // The older game's five plays of Tac are in neither list: it has no damage to go with them.
+    expect(groups.get("all:event-damage")).toMatchObject({
+      coverage: ONE_OF_TWO,
+      cards: [{ cardId: "tac", value: "7", detail: "Played 2×" }],
+    });
+    expect(groups.get("all:event-thwart")!.cards[0]!.detail).toBe("Played 2×");
+    expect(groups.get("all:saved")!.cards.map((c) => c.detail)).toEqual(["Played 1× · 1× for free", "Played 2×"]);
+    for (const id of V8_LISTS) expect(groups.get(id)!.coverage, id).toBe(ONE_OF_TWO);
+    expect(groups.get("all:drawn")!.coverage).toBeUndefined();
+    expect(groups.get("all:drawn")!.cards[0]).toMatchObject({ cardId: "tac", value: "7×", detail: "Played 7×" });
+    // Beside every game's "Damage dealt", the split gives the total of the games it covers.
+    expect(recordsRow([v8(), v7()], "fun:damage-source")!.detail).toBe(
+      "16 damage in 1 of 2 games · Hero 5 · Allies 3 · Events 7 · Supports and upgrades 1 · Other 0",
+    );
+    expect(recordsRow([v8(), v7()], "fun:damage-source", "es")!.detail).toMatch(/^16 de daño en 1 de 2 partidas · /);
+  });
+
+  test("a game with no card numbers at all counts as one that never recorded them", () => {
+    const groups = groupsOf([v8(), meta()]);
+    expect(groups.get("all:event-damage")!.coverage).toBe(ONE_OF_TWO);
+    expect(groups.get("all:drawn")!.coverage).toBe(ONE_OF_TWO);
+  });
+
+  test("a recorded zero keeps its own words, with the games it is from when some are older", () => {
+    const zero = v8({ drawnCards: {}, damageBy: {}, thwartBy: {}, costSaved: {}, playedFree: {} });
+    for (const [id, empty] of [
+      ["all:event-damage", "No event has dealt damage to an enemy yet."],
+      ["all:event-thwart", "No event has removed threat yet."],
+      ["all:other-damage", "No damage from heroes, allies, supports or upgrades yet."],
+      ["all:drawn", "No cards drawn yet."],
+      ["all:saved", "No card has been played for less than its printed cost yet."],
+    ] as const) {
+      expect(groupsOf([zero]).get(id), id).toMatchObject({ cards: [], empty });
+      expect(groupsOf([zero]).get(id)!.coverage, id).toBeUndefined();
+    }
+    expect(groupsOf([zero, v7()]).get("all:event-damage")).toMatchObject({
+      empty: "No event has dealt damage to an enemy yet.",
+      coverage: ONE_OF_TWO,
+    });
+    expect(recordsRow([zero], "fun:damage-source")!.detail).toBe("No damage to enemies counted yet.");
+    expect(recordsRow([zero, v7()], "fun:damage-source")!.detail).toBe(
+      `No damage to enemies counted yet. ${ONE_OF_TWO}`,
+    );
+  });
+
+  test("the filter applies to the games counted: one that leaves only older games says they have no numbers", () => {
+    const saves = [v8(), v7({ identityCardId: "cap" }), v7({ identityCardId: "cap" })];
+    const lists = (hero?: string) =>
+      new Map(playerStatsOf(saves, NAMES, hero ? { hero } : {}).allCards!.groups.map((g) => [g.id, g]));
+    expect(lists().get("all:event-damage")!.coverage).toMatch(/^From 1 of 3 games\./);
+    expect(lists("spidey").get("all:event-damage")!.coverage).toBeUndefined();
+    expect(lists("spidey").get("all:event-damage")!.cards).toHaveLength(1);
+    expect(lists("cap").get("all:event-damage")).toMatchObject({ cards: [], empty: NOT_RECORDED });
+    expect(lists("cap").get("all:event-damage")!.coverage).toBeUndefined();
+  });
+
+  test("an adjusted game counts in none of them", () => {
+    const groups = groupsOf([v8(), v8({}, { adjusted: true })]);
+    expect(groups.get("all:event-damage")!.cards[0]!.value).toBe("7");
+  });
+
+  test("in Spanish", () => {
+    const groups = groupsOf([v8()], "es");
+    expect(groups.get("all:event-damage")!.title).toBe("Eventos: más daño");
+    expect(groups.get("all:saved")!.cards[0]!.detail).toBe("Jugada 1× · 1× gratis");
+    expect(groups.get("all:other-damage")!.cards[0]!.detail).toBe("Héroe: ataques y habilidades");
+  });
+
+  test("Records' damage by source splits every hero's damage by the kind of card that dealt it", () => {
+    const records = section(playerStatsOf([v8(), v8({ damageBy: { bot: 20 } })], NAMES).sections, "records");
+    expect(row(records, "fun:damage-source")).toMatchObject({
+      label: "Damage by source",
+      value: "Supports and upgrades",
+      detail: "Hero 5 · Allies 3 · Events 7 · Supports and upgrades 21 · Other 0",
+    });
+  });
+
+  test("the damage and threat totals beside it are worded in the language asked for", () => {
+    const english = section(playerStatsOf([v8()], NAMES).sections, "records");
+    expect(row(english, "fun:damage")).toMatchObject({ label: "Damage dealt", detail: "Every hero, every game" });
+    expect(row(english, "fun:thwart")).toMatchObject({ label: "Threat removed" });
+    const spanish = section(playerStatsOf([v8()], NAMES, {}, "es").sections, "records");
+    expect(row(spanish, "fun:damage")).toMatchObject({
+      label: "Daño infligido",
+      detail: "Todos los héroes, todas las partidas",
+    });
+    expect(row(spanish, "fun:thwart")).toMatchObject({ label: "Amenaza retirada" });
+    expect(row(spanish, "fun:damage-source")).toMatchObject({ label: "Daño por fuente" });
+  });
+});

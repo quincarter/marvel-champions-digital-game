@@ -50,11 +50,12 @@ const YOUR_DEF = statOf(yourIdentity, "def");
  * **60038.innate-reflexes-constant**: +1 DEF to your hero; Starting is data (engine setup step, spec 3.6).
  *
  * **60048 / 60050 -constant**: the star cost increase, read from the hand (`activeIn: "hand"`), counts the allies you
- * control. **60048.army-of-one-action**: "Hero Action: Ready your hero."
+ * control. **60048.army-of-one-action**: "Hero Action: Ready your hero.", offered only while your hero is exhausted (the
+ * engine finds no target for a ready on a ready hero, `canBeReadied`; #1016, #1461).
  *
  * **60049.get-their-attention-constant**: "Hero Interrupt (defense/thwart): When an enemy initiates an attack" (any
- * enemy's attack, not only one against you); the removal is a thwart by the labeled ability (RRG 1.8 "Labeled
- * Ability", p. 26).
+ * enemy's attack, not only one against you); the removal is a thwart by the labeled ability (RRG 1.8 "Labeled Ability",
+ * p. 26).
  *
  * **60050.in-harms-way-constant-2**: "Hero Action (attack/thwart)": the damage is the attack and the removal the
  * thwart, each of X = your DEF.
@@ -65,9 +66,9 @@ const YOUR_DEF = statOf(yourIdentity, "def");
  * **60053.ronin-constant**: +1 DEF and retaliate 1 only while you control no allies.
  *
  * **60054.stand-alone-interrupt**: "When an enemy attacks you (before any defender is declared)" is the attack as it is
- * initiated against you; the no-allies condition is checked when the interrupt is offered. The parenthetical is
- * reminder text with no effect (RRG 1.8 "Reminder Text", p. 36), so it stays usable after your own labeled defense.
- * Max 1 per player is data.
+ * initiated against you; the no-allies condition is checked when the interrupt is offered, and it is offered only while
+ * your hero is exhausted (`canBeReadied`; #1016, #1461). The parenthetical is reminder text with no effect (RRG 1.8
+ * "Reminder Text", p. 36), so it stays usable after your own labeled defense. Max 1 per player is data.
  */
 export const FNE_ASPECT_BASIC_PROTECTION: AbilityRegistry = defineAbilities({
   "60038.innate-reflexes-constant": constant(gets("def", 1, YOUR_HERO)),

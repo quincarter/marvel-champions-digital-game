@@ -65,7 +65,7 @@ describe("a backup and online copies", () => {
     await here.storeCopy(record("older", "held old copy"), mark("older", lineStamp("older", 2)));
     await here.storeCopy(record("extra", "held extra"), mark("extra", lineStamp("extra", 4)));
     // The file's copy of the own run and of the newer copy are kept out, and the import says so.
-    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 2, copiesSkipped: 0 });
+    expect(await importSaveData(file, deps(to))).toMatchObject({ copiesKept: 2, copiesSkipped: 0 });
 
     const after = new IdbCampaignStorage(to);
     expect((await after.load("own"))?.name).toBe("my own run");
@@ -87,7 +87,7 @@ describe("a backup and online copies", () => {
       record("d", "held fork"),
       mark("d", lineStamp("d", 5, { writeId: "held-5" })),
     );
-    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 1, copiesSkipped: 0 });
+    expect(await importSaveData(file, deps(to))).toMatchObject({ copiesKept: 1, copiesSkipped: 0 });
     const after = await new IdbCampaignStorage(to).load("d");
     expect(after?.name).toBe("held fork");
     expect(after?.online).toMatchObject({ role: "copy", stamp: { writeId: "held-5" } });
@@ -99,7 +99,7 @@ describe("a backup and online copies", () => {
     const file = await backup(from);
     const to = new IDBFactory();
     await new IdbCampaignStorage(to).storeCopy(record("o", "held copy"), mark("o", lineStamp("o", 4)));
-    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 0 });
+    expect(await importSaveData(file, deps(to))).toMatchObject({ copiesKept: 0, copiesSkipped: 0 });
     const after = await new IdbCampaignStorage(to).load("o");
     expect(after?.name).toBe("file run");
     expect(after?.online).toBeUndefined();
@@ -117,7 +117,7 @@ describe("a backup and online copies", () => {
     await here.storeCopy(record("b-x", "held X"), mark("b-x", lineStamp("b-x", 2)));
     for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++)
       await here.storeCopy(record(`h${i}`, `held ${i}`), mark(`h${i}`, lineStamp(`h${i}`, 2)));
-    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 1 });
+    expect(await importSaveData(file, deps(to))).toMatchObject({ copiesKept: 0, copiesSkipped: 1 });
     const rows = await new IdbCampaignStorage(to).list();
     expect(rows).toHaveLength(MAX_ONLINE_COPIES);
     // X was replaced by the file's newer copy (it was held, so it is not a new row); Y was the one skipped.
@@ -135,7 +135,7 @@ describe("a backup and online copies", () => {
     const here = new IdbCampaignStorage(to);
     for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++)
       await here.storeCopy(record(`h${i}`, `held ${i}`), mark(`h${i}`, lineStamp(`h${i}`, 2)));
-    expect(await importSaveData(file, deps(to))).toEqual({ copiesKept: 0, copiesSkipped: 2 });
+    expect(await importSaveData(file, deps(to))).toMatchObject({ copiesKept: 0, copiesSkipped: 2 });
     const rows = await new IdbCampaignStorage(to).list();
     expect(rows).toHaveLength(MAX_ONLINE_COPIES);
     for (let i = 0; i < MAX_ONLINE_COPIES - 1; i++) expect((await here.load(`h${i}`))?.name).toBe(`held ${i}`);

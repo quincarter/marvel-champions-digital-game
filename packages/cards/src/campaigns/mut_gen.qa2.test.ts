@@ -308,7 +308,8 @@ describe("Determined Defense 32189 through the campaign (RRG 1.8 p. 9 Attack ste
     // The settle loop runs on past the attack into the villain's scheme step, whose placements are in the events.
     const removed = after.events.filter((e) => e.type === "threatRemoved" && e.schemeInstanceId === scheme);
     expect(removed).toEqual([
-      { type: "threatRemoved", schemeInstanceId: scheme, amount: instead, sourceInstanceId: hero },
+      // The thwart is the hero's, by Determined Defense (`viaInstanceId`, informational).
+      { type: "threatRemoved", schemeInstanceId: scheme, amount: instead, sourceInstanceId: hero, viaInstanceId: card },
     ]);
     const placed = after.events.reduce(
       (sum, e) => (e.type === "threatPlaced" && e.schemeInstanceId === scheme ? sum + e.amount : sum),

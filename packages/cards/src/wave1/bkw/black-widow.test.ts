@@ -87,6 +87,15 @@ describe("Black Widow / Natasha Romanoff kit", () => {
     expect(remainingHitPoints(after, villain)).toBe(hpBefore! - 1); // Widowmaker's 1 damage
     expect(inst(after, identityOf(after)).exhausted).toBe(false); // Synth-Suit readied her
     expect(inst(after, suit).exhausted).toBe(true); // Synth-Suit's own cost
+    // The same attack with her left ready: Synth-Suit has nothing to ready, so it is not offered or exhausted (#1461).
+    const untired = settle(
+      asked,
+      (s) => (s.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : pick(s)),
+      (s) => s.step.kind === "passFirstPlayer",
+      BKW_DEPS,
+    );
+    expect(playerOf(untired, P1).discard).toContain(hook);
+    expect(inst(untired, suit).exhausted).toBe(false);
   });
 
   it("Mission Prep: draws 1 card after playing a Preparation card, limit once per phase", () => {

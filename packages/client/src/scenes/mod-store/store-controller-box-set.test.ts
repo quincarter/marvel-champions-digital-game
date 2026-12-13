@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackIndex, PackIndexEntry } from "@mc/content";
+import type { ActivePackStatus } from "../../packs/active-packs.js";
 import { ModStoreController } from "./store-controller.js";
 import { actionsOf } from "../../view/mod-store-model.js";
 
@@ -20,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   /** What the loader last reported (set by each refresh). */
   staleVersion: null as string | null,
   reloadFails: false,
-  statuses: [] as { id: string; version: string; name: string; loaded: boolean; reason?: string }[],
+  /** How the installed packs loaded before the run, in place of what `installed` and `unloaded` say. */
+  statuses: null as null | ActivePackStatus[],
 }));
 // A bulk run's downloads ahead (issue #1363) never reach the network here: each prefetch is answered "not found", so
 // the (mocked) install fetches as usual.
@@ -46,6 +48,7 @@ vi.mock("../../packs/install-pack.js", () => ({
 }));
 vi.mock("../../packs/active-packs.js", () => ({
   activePackStatuses: () =>
+    mocks.statuses ??
     mocks.installed.map((one) => ({
       id: one.id,
       version: one.version,
@@ -67,6 +70,9 @@ vi.mock("../../packs/active-packs.js", () => ({
       }));
   }),
   sharedPackStore: () => ({
+    remove: async () => {
+      throw new Error("the disk said no");
+    },
     list: async () => mocks.installed.map((one) => ({ ...one, manifest: {}, installedAt: "", withdrawn: false })),
   }),
 }));
@@ -122,7 +128,7 @@ beforeEach(() => {
   mocks.afterInstall = null;
   mocks.unreported = new Set();
   mocks.hold = null;
-  mocks.statuses = [];
+  mocks.statuses = null;
   mocks.staleVersion = null;
   mocks.reloadFails = false;
 });
@@ -154,6 +160,18 @@ describe("ModStoreController: box set installs", () => {
     await press(ctl, "box");
     expect(mocks.order).toEqual(["scen"]);
     expect(ctl.installStateFor("box")?.error).toMatch(/^Could not install Pack scen, which this pack needs\./);
+  });
+
+  it("an install of a pack whose removal failed shows its progress, not the removal's failure", async () => {
+    const ctl = controller();
+    const tile = ctl.tilesOf("all").find((one) => one.id === "hero-a")!;
+    ctl.act(tile, { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true });
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+    expect(ctl.removeErrorFor("hero-a")).not.toBeNull();
+    let during: string | null = "not installed";
+    mocks.afterInstall = () => (during = ctl.removeErrorFor("hero-a"));
+    await press(ctl, "hero-a");
+    expect(during).toBeNull();
   });
 
   it("clears the failure once a retry's check passes", async () => {
@@ -485,7 +503,7 @@ describe("ModStoreController: box set installs", () => {
   it("keeps an installed pack that only waits on a pack it needs, and fetches what it needs", async () => {
     mocks.installed = [{ id: "a", version: "1.0.0" }];
     mocks.statuses = [
-      { id: "a", version: "1.0.0", name: "a", loaded: false, reason: "Needs b to be installed and working" },
+      { id: "a", version: "1.0.0", name: "a", loaded: false, reason: "Waiting for b", waitsFor: "pack" },
     ];
     const ctl = controller();
     ctl.index = { ...index, packs: [entry("box", [], ["a"]), entry("a", ["b"]), entry("b")] };

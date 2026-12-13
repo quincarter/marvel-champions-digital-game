@@ -44,8 +44,8 @@ function step(label, result) {
   }
 }
 
-// Step 1: the web build, copied into the iOS project with the Capacitor config (`cap sync ios`, not `mobile:sync`,
-// which would copy the whole build into the Android project too).
+// Step 1: the web build, copied into the iOS project with the Capacitor config (as the client's
+// `ios:sync` does).
 if (skipWeb) {
   console.log("[build-ios] Step 1: Skipped (--skip-web): using the client build already in the iOS project.");
 } else {

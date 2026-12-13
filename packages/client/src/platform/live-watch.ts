@@ -10,7 +10,7 @@
  */
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
-import { roomServiceUrl } from "./room-server.js";
+import { roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { seatMaster } from "./seat-identity.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
@@ -201,7 +201,10 @@ export function startLiveWatch(): void {
   const host = appSession().host;
   if (host instanceof WorkerEngineHost) {
     host.onGameBegun((config) => {
-      if (config?.watchable) spawn();
+      if (!config?.watchable) return;
+      // The game doesn't wait for the answer, and the worker keeps trying to connect.
+      void roomServerLeave();
+      spawn();
     });
   }
 }

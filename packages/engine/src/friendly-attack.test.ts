@@ -238,6 +238,33 @@ describe("defending against Old Rivals (ruling 102, Oct 26, 2023; owner decision
     return { ...result, prompts, preview: preview as ReturnType<typeof defendPreview> };
   }
 
+  it("the preview lets a tough card stop her attack, but not one with piercing (RRG 1.8 'Piercing', p. 32)", () => {
+    const { state, hero } = heroTable();
+    const tough: GameState = {
+      ...state,
+      instances: {
+        ...state.instances,
+        [hero]: { ...mustInstance(state, hero), statuses: { stunned: 0, confused: 0, tough: 1 } },
+      },
+    };
+    const card = tough.cardPool[GAMORA.id]!;
+    if (card.type !== "ally") throw new Error("Gamora is an ally here");
+    const piercing: GameState = {
+      ...tough,
+      cardPool: { ...tough.cardPool, [GAMORA.id]: { ...card, keywords: [{ name: "piercing" }] } },
+    };
+    for (const [table, taken] of [
+      [tough, 0],
+      [piercing, 3],
+    ] as const) {
+      const { preview, state: after } = reveal(table, "decline");
+      const band = preview!.find((option) => option.defenderInstanceId === null)!.bands[0]!;
+      expect(band).toMatchObject({ damageTaken: taken, toughSpent: taken === 0 });
+      expect(identityDamage(after)).toBe(taken);
+      expect(mustInstance(after, hero).statuses.tough).toBe(0);
+    }
+  });
+
   it("the attacked player is offered a defender declaration before Gamora's ATK is dealt", () => {
     const { state, gamora, hero } = heroTable();
     const { prompts, state: after } = reveal(state, "decline");

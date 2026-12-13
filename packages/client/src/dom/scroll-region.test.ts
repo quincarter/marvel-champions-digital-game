@@ -83,6 +83,122 @@ describe("ScrollRegionController stale scrolls", () => {
   });
 });
 
+/** A list whose content grows only when told (`draw`), in a browser that cuts an offset to what the content allows. */
+class LateProbe extends LitElement {
+  static override properties: PropertyDeclarations = { listId: { type: String }, memory: { attribute: false } };
+  declare listId: string;
+  declare memory: ScrollMemory;
+  region: ScrollRegionController;
+  /** How far the list can scroll now. */
+  max = 0;
+  #draws: (() => void)[] = [];
+
+  constructor() {
+    super();
+    this.listId = "a";
+    this.memory = new ScrollMemory();
+    this.region = new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => this.listId,
+      memory: () => this.memory,
+      ready: () => new Promise<void>((resolve) => this.#draws.push(resolve)),
+    });
+  }
+
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".scroller");
+  }
+
+  protected override firstUpdated(): void {
+    let top = 0;
+    Object.defineProperty(this.scroller!, "scrollTop", {
+      configurable: true,
+      get: () => Math.min(top, this.max),
+      set: (value: number) => {
+        top = Math.min(Math.max(0, value), this.max);
+        this.scroller!.dispatchEvent(new Event("scroll"));
+      },
+    });
+  }
+
+  /** The list's parts have drawn: it is `max` long, and every `ready` asked for so far resolves. */
+  async draw(max: number): Promise<void> {
+    this.max = max;
+    for (const done of this.#draws.splice(0)) done();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  override render() {
+    return html`<div class="scroller"></div>`;
+  }
+}
+if (!customElements.get("late-probe")) customElements.define("late-probe", LateProbe);
+
+describe("ScrollRegionController with a list that draws late (`ready`)", () => {
+  /** A drawn list a, and list b left at 400, which is shown now and has not drawn. */
+  async function waiting(): Promise<LateProbe> {
+    const el = document.createElement("late-probe") as LateProbe;
+    document.body.append(el);
+    await el.updateComplete;
+    el.memory.keep("b", 400);
+    el.listId = "b";
+    await el.updateComplete;
+    return el;
+  }
+
+  it("puts the place back once the list has drawn, and never remembers the cut one", async () => {
+    const el = await waiting();
+    expect(el.scroller!.scrollTop).toBe(0);
+    expect(el.memory.get("b")).toBe(400);
+    // Another update meanwhile does not take the short list's offset for its place either.
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.memory.get("b")).toBe(400);
+    await el.draw(1000);
+    expect(el.scroller!.scrollTop).toBe(400);
+    el.region.scrollBy(50);
+    expect(el.memory.get("b")).toBe(450);
+  });
+
+  it("remembers what the list can show when it has drawn shorter than it was", async () => {
+    const el = await waiting();
+    await el.draw(120);
+    expect(el.scroller!.scrollTop).toBe(120);
+    expect(el.memory.get("b")).toBe(120);
+  });
+
+  it("drops the place when another list comes, the host leaves or the list is sent to its top before it has drawn", async () => {
+    const other = await waiting();
+    other.listId = "c";
+    await other.updateComplete;
+    await other.draw(1000);
+    expect(other.scroller!.scrollTop).toBe(0);
+    expect(other.memory.get("b")).toBe(400);
+
+    const gone = await waiting();
+    gone.remove();
+    expect(gone.memory.get("b")).toBe(400);
+    await gone.draw(1000);
+    expect(gone.scroller!.scrollTop).toBe(0);
+
+    const top = await waiting();
+    top.region.reset();
+    await top.draw(1000);
+    expect(top.scroller!.scrollTop).toBe(0);
+    expect(top.memory.get("b")).toBe(0);
+  });
+
+  it("a move made before `ready` resolves starts from the place, and is not undone when it does", async () => {
+    const el = await waiting();
+    // The parts have drawn, but nobody has said so yet.
+    el.max = 1000;
+    scrollRegionBy(el.scroller!, { top: 30 });
+    expect(el.memory.get("b")).toBe(430);
+    await el.draw(1000);
+    expect(el.scroller!.scrollTop).toBe(430);
+  });
+});
+
 describe("ScrollMemory", () => {
   it("is bounded: the list scrolled least recently is forgotten first", () => {
     const memory = new ScrollMemory(2);

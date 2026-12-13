@@ -6,7 +6,7 @@ import { TOGETHER_COUNTERS } from "../engine/record-together.js";
 import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
 import { SessionStore } from "../store/session-store.js";
 import { mergeRetainedRow, mergerFor } from "../sync/sync-merge.js";
-import { SYNC_EXCLUDED_KEYS } from "../sync/sync-local.js";
+import { isSyncedKey } from "../sync/join-preview.js";
 import { hasProgressKeys } from "../view/sync-setup-prompt.js";
 import { playerStatsOf, type StatsNames } from "../view/player-stats-model.js";
 import { NO_DECK_FEATS } from "./deck-feats.js";
@@ -436,7 +436,7 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
   it("syncs: one record per game, not per-device, merged by the newer reading, and counts as progress for the sync prompt", () => {
     const key = retainedKeyOf("g");
     expect(key.startsWith("mc-")).toBe(true);
-    expect(SYNC_EXCLUDED_KEYS.has(key)).toBe(false);
+    expect(isSyncedKey(`ls:${key}`)).toBe(true);
     expect(mergerFor(`ls:${key}`)).toBe(mergeRetainedRow);
     expect(hasProgressKeys([key])).toBe(true);
   });

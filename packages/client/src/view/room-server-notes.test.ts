@@ -18,7 +18,14 @@ describe("roomServerNotesOf", () => {
   });
 
   it("gives a plain message for each way a check fails", () => {
-    for (const reason of ["address", "insecure", "unreachable", "not-room-server", "protocol"] as const) {
+    for (const reason of [
+      "address",
+      "insecure",
+      "local-network",
+      "unreachable",
+      "not-room-server",
+      "protocol",
+    ] as const) {
       const [note] = roomServerNotesOf({ text: "a.b", result: { ok: false, reason } }, "1.6.0");
       expect(note!.tone).toBe("error");
       expect(note!.text).not.toContain("online.roomServerError");

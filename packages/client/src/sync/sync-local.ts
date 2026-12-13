@@ -3,7 +3,7 @@
  * another device changed are written into the right store, and deletions removed.
  *
  * It reads and writes the same databases an export does (`SAVED_DATABASES`, plus the `mc-*` `localStorage` entries
- * except the per-device ones in `SYNC_EXCLUDED_KEYS`), generically: a store added to the spec list is picked up with
+ * except the per-device ones, `save-data/device-keys.ts`), generically: a store added to the spec list is picked up with
  * no change here, as one record per row under `db:<database>:<store>:<key>`. Only `mc-saves` is special, because a
  * game is too big for one record and its parts change at different rates: per game a `meta` record (the summary row
  * plus `logHash`, so two devices can compare logs without reading them), a `baseline`, and the command log in chunks
@@ -34,26 +34,9 @@ import {
   type DatabaseSpec,
   type StoreSpec,
 } from "../save-data/databases.js";
+import { isSyncExcludedKey } from "../save-data/device-keys.js";
 import { committed, open, savedKeys, settle, type KeyValueStorage } from "../save-data/save-data.js";
 import { LOG_CHUNK, type ApplyResult, type LogicalRecord, type ReplaceableLocalSaveData } from "./sync-types.js";
-
-/**
- * The `mc-*` localStorage keys that describe this device, not the player: an export keeps them (a restore on the same
- * machine wants them) but sync neither sends nor applies them. Verdicts, by key:
- *  - `mc-settings`: window mode, resolution, power and volume choices; wrong on another screen.
- *  - `mc-break-time-start`: a running break timer of this session.
- *  - `mc-update-dismissed`: the release this install's update banner was dismissed for.
- *  - `mc-seats-recommended-collapsed`: a layout choice for this screen.
- * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
- * (progress, preferences about the player, and a campaign's choices).
- */
-export const SYNC_EXCLUDED_KEYS: ReadonlySet<string> = new Set([
-  "mc-settings",
-  "mc-break-time-start",
-  "mc-update-dismissed",
-  "mc-seats-recommended-collapsed",
-]);
 
 export interface LocalSaveDataDeps {
   readonly indexedDB: IDBFactory;
@@ -259,7 +242,7 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     const storage = this.#deps.localStorage;
     if (storage) {
       for (const key of savedKeys(storage).sort()) {
-        if (SYNC_EXCLUDED_KEYS.has(key)) continue;
+        if (isSyncExcludedKey(key)) continue;
         const value = storage.getItem(key);
         if (value !== null) records.push({ key: `ls:${key}`, value, hash: await hashValue(value), stamp: 0 });
       }
@@ -520,7 +503,7 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     const lsName = (key: string): string | null => (key.startsWith("ls:") ? key.slice(3) : null);
     for (const key of [...write.map((w) => w.key), ...deleted]) {
       const name = lsName(key);
-      if (name !== null && (!name.startsWith(SAVED_LOCAL_STORAGE_PREFIX) || SYNC_EXCLUDED_KEYS.has(name))) {
+      if (name !== null && (!name.startsWith(SAVED_LOCAL_STORAGE_PREFIX) || isSyncExcludedKey(name))) {
         throw new Error(`sync does not carry the local setting ${name}`);
       }
       if (key.startsWith(`db:${SAVES_DB}:`)) throw new Error(`saved games sync as game records, not ${key}`);

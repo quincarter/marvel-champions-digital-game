@@ -204,6 +204,27 @@ describe("abilityFirst", () => {
   });
 });
 
+describe("abilityFirst, with the Spanish card text", () => {
+  const first = (text: string, trigger: string) => abilityFirst(text, trigger).split("\n")[0];
+
+  test("finds the ability by its Spanish header, with its form and its label", () => {
+    expect(first("Máximo de 1 por jugador.\nRespuesta: roba 1 carta.", "Response")).toBe("Respuesta: roba 1 carta.");
+    expect(first("Juega esta carta.\nInterrupción de Héroe (defensa): evita todo.", "Hero Interrupt")).toBe(
+      "Interrupción de Héroe (defensa): evita todo.",
+    );
+    expect(first("Preparación: A.\nSentido arácnido — Interrupción: B.", "Interrupt")).toBe(
+      "Sentido arácnido — Interrupción: B.",
+    );
+  });
+
+  test("a forced response is not mistaken for a plain one", () => {
+    const text = "Usos (3).\nRespuesta obligada: A.\n★ Respuesta de Alter ego: B.";
+    expect(first(text, "Response")).toBe("★ Respuesta de Alter ego: B.");
+    expect(first(text, "Forced Response")).toBe("Respuesta obligada: A.");
+    expect(first(text, "Interrupt")).toBe("Usos (3).");
+  });
+});
+
 describe("abilityFirst, with the form printed on the paragraph (issue #571)", () => {
   test("Field Agent's Hero Interrupt comes before its Uses line", () => {
     const text = "Uses (3 backup counters).\nHero Interrupt: When an ally would take damage, prevent 1 of it.";

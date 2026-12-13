@@ -2,6 +2,7 @@
  * Everything Your stats' elements say to the scene: one `mc-player-stats` event (bubbles and composed) whose `detail` is
  * one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the scene is not taking input.
  */
+import type { OtherIdentityFace } from "../../../engine/identity-face-key.js";
 import type { MatchupKind, MatchupView } from "../../../view/matchup-grid.js";
 import type { StatsTab } from "../../../view/player-stats-tabs.js";
 
@@ -39,8 +40,8 @@ export type StatsEventDetail =
   | { readonly type: "hide-signature" }
   /** A record's "View game". */
   | { readonly type: "open-game"; readonly gameId: string }
-  /** A card the stats name, to read large in Inspect (a hold, the route's Inspect, A on its row). */
-  | { readonly type: "card"; readonly cardId: string };
+  /** A card the stats name, to read large in Inspect (a hold, the route's Inspect, A on its row), by the face shown. */
+  | { readonly type: "card"; readonly cardId: string; readonly face?: OtherIdentityFace };
 
 export const STATS_EVENT = "mc-player-stats";
 

@@ -264,6 +264,11 @@ async function handle(request: HostRequest): Promise<void> {
         reply({ kind: "save", id: request.id, save: { initialState: baseline, commands } });
         return;
       }
+      case "flush": {
+        await core.flushed();
+        reply({ kind: "flushed", id: request.id });
+        return;
+      }
       case "latestSave": {
         reply({ kind: "latestSave", id: request.id, meta: await core.latestSave() });
         return;

@@ -331,8 +331,8 @@ export function nextSettingsAfterCustomPlacement(settings: Settings, value: Cust
 }
 
 /**
- * Settings > More > Custom content > one switch per installed house rule (the owner, 2026-12-02): "on by default" for
- * every new game's setup. The setting keeps a rule that is not installed right now, so it is not shown here and not
+ * Extras > Mod settings > a house rule pack's first row (the owner, 2026-12-02; moved from Settings, #1424): "on by
+ * default" for every new game's setup. The setting keeps a rule that is not installed right now, so it is not shown here and not
  * on; reinstalling the rule brings its choice back.
  */
 export function houseRuleDefaultRowInfoOf(
@@ -344,11 +344,14 @@ export function houseRuleDefaultRowInfoOf(
   readonly detail: string;
   readonly on: boolean;
 } {
+  const on = settings.houseRulesDefault.includes(rule.id);
   return {
     id: `house-rule-default:${rule.id}`,
     title: t("settings.houseRulesDefault.row", { name: rule.name }),
-    detail: t("settings.houseRulesDefault.rowDetail", { description: rule.description ?? "" }).trim(),
-    on: settings.houseRulesDefault.includes(rule.id),
+    detail: t(on ? "settings.houseRulesDefault.rowDetail" : "settings.houseRulesDefault.rowDetailOff", {
+      description: rule.description ?? "",
+    }).trim(),
+    on,
   };
 }
 
@@ -846,26 +849,29 @@ export const cardHoverScaleLabels = (): Readonly<Record<CardHoverScale, string>>
 // so either can sit louder than the other.
 // ---------------------------------------------------------------------------
 
-export const VOLUME_STEPS = ["0", "25", "50", "75", "100"] as const;
+export const VOLUME_STEPS = ["0", "5", "10", "20", "30", "40", "50", "75", "100"] as const;
 export type VolumeStep = (typeof VOLUME_STEPS)[number];
 
 export interface VolumeRowInfo {
   readonly title: string;
   readonly detail: string;
-  readonly options: readonly { readonly value: VolumeStep; readonly label: string }[];
-  /** The step nearest the volume set (the music player's slider and the mixer set any whole percent). */
-  readonly selected: VolumeStep;
+  /** The steps, plus the volume itself, in its place, when it is not one of them. */
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** The volume set: a step, or the volume itself when it falls between steps (the music player's slider and the mixer set any whole percent). */
+  readonly selected: string;
 }
 
 function volumeRowInfo(title: string, detail: string, percent: number): VolumeRowInfo {
   const volume = clampMusicVolume(percent);
-  const selected = VOLUME_STEPS.reduce((best, step) =>
-    Math.abs(Number(step) - volume) < Math.abs(Number(best) - volume) ? step : best,
-  );
+  const selected = String(volume);
+  const steps: string[] = [...VOLUME_STEPS];
+  // A volume between steps is shown as itself, in its place, rather than as the step nearest it.
+  if (!steps.includes(selected)) steps.push(selected);
+  steps.sort((a, b) => Number(a) - Number(b));
   return {
     title,
     detail,
-    options: VOLUME_STEPS.map((value) => ({ value, label: value === "0" ? t("settings.optionOff") : `${value}%` })),
+    options: steps.map((value) => ({ value, label: value === "0" ? t("settings.optionOff") : `${value}%` })),
     selected,
   };
 }
@@ -888,13 +894,13 @@ export function effectsVolumeRowInfoOf(settings: Settings): VolumeRowInfo {
 }
 
 /** `settings` with the music volume set to a step; a value that is not a step changes nothing. */
-export function nextSettingsAfterMusicVolume(settings: Settings, value: VolumeStep): Settings {
-  return VOLUME_STEPS.includes(value) ? { ...settings, musicVolume: Number(value) } : settings;
+export function nextSettingsAfterMusicVolume(settings: Settings, value: string): Settings {
+  return (VOLUME_STEPS as readonly string[]).includes(value) ? { ...settings, musicVolume: Number(value) } : settings;
 }
 
 /** `settings` with the effects volume set to a step; a value that is not a step changes nothing. */
-export function nextSettingsAfterEffectsVolume(settings: Settings, value: VolumeStep): Settings {
-  return VOLUME_STEPS.includes(value) ? { ...settings, effectsVolume: Number(value) } : settings;
+export function nextSettingsAfterEffectsVolume(settings: Settings, value: string): Settings {
+  return (VOLUME_STEPS as readonly string[]).includes(value) ? { ...settings, effectsVolume: Number(value) } : settings;
 }
 
 export interface CardHoverRowInfo {

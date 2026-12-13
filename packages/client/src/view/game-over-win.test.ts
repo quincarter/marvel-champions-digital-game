@@ -14,6 +14,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { CORE_DEPS } from "@mc/cards";
 import { remainingHitPoints, type GameState } from "@mc/engine";
+import { summarizeGame } from "../engine/game-summary.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -104,6 +105,20 @@ describe("game over model, won", () => {
     expect(model.finalBlow?.title).toMatch(/landed the last \d+/);
     expect(model.stats[0]!.value).toMatch(/cleared$/);
     expect(model.quickStats.map((stat) => stat.label)).toEqual(["Rounds", "Dmg dealt", "Hero KOs"]);
+  });
+
+  test("a last blow through an event names the event, as Your stats does, and the seat line still names the hero", () => {
+    const { game, record, config } = store.state;
+    const state = game!;
+    const blow = record.lastVillainDamage!;
+    const ownCard = state.instances[blow.sourceInstanceId!]!.cardId as string;
+    const event = Object.values(state.cardPool).find((card) => card.type === "event" && card.id !== ownCard)!;
+    const through = { ...record, lastVillainDamage: { ...blow, sourceCardId: event.id as string } };
+    const model = gameOverModel(state, through, config, CORE_DEPS);
+    expect(model.finalBlow?.title).toBe(`${event.name} landed the last ${blow.amount}`);
+    expect(model.finalBlow?.body).toMatch(/^.+ finished Rhino in round \d+\.$/);
+    // The summary the stats screen reads names the same card.
+    expect(summarizeGame(state, through)?.finalBlowCardId).toBe(event.id);
   });
 
   test("the phone's MVP row names the seat that did the damage", () => {

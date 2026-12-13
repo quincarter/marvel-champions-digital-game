@@ -435,6 +435,27 @@ describe("Anticipation (upgrade, 25035, Protection)", () => {
     expect(inst(state, identity).exhausted).toBe(false);
   });
 
+  it("25035.anticipation-interrupt: not offered while the hero is ready, and stays attached (#1461)", () => {
+    const hero = runWith(WAVE4_DEPS, valkyrieVsRhinoWithExtras(15, "25035"), toHero());
+    const { state: withCard, id } = attachAnticipation(hero);
+    let offered = false;
+    const pick: Picker = (state) => {
+      offered ||= offersAnticipation(state);
+      if (state.pendingChoice?.prompt.kind === "declareDefender") return ["decline"];
+      return accepting("25035.anticipation-interrupt")(state);
+    };
+    // The player phase's ready step has readied the hero before the minion is revealed.
+    const state = settle(
+      runWith(WAVE4_DEPS, stackEncounterDeck(withCard, "01186", "01101"), endTurn()),
+      pick,
+      undefined,
+      WAVE4_DEPS,
+    );
+    expect(instancesOf(state, "01101").some((minion) => playerOf(state, P1).playArea.includes(minion))).toBe(true);
+    expect(offered).toBe(false);
+    expect(inst(state, id).attachedTo).toBe(identityOf(state, P1));
+  });
+
   it("25035.anticipation-interrupt: an engage effect (Angela's Forced Response) also offers it; using it readies the hero", () => {
     const hero = runWith(WAVE4_DEPS, valkyrieVsRhinoWithExtras(17, "25035", "25015"), toHero());
     const { state: withCard, id } = attachAnticipation(hero);

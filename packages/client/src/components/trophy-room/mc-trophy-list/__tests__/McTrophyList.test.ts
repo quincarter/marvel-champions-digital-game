@@ -35,6 +35,32 @@ async function mount(): Promise<McTrophyList> {
   return el;
 }
 
+describe("mc-trophy-list flowing (the page scrolls it)", () => {
+  it("lets touch through: its scroller neither scrolls nor contains, and holds the place it had", async () => {
+    const memory = new ScrollMemory();
+    memory.keep("list", 120);
+    const el = document.createElement("mc-trophy-list");
+    el.model = { rows, groupLabels: {} };
+    el.memory = memory;
+    document.body.append(el);
+    await el.updateComplete;
+    el.flow = true;
+    await el.updateComplete;
+    expect(el.hasAttribute("flow")).toBe(true);
+    const css = (el.constructor as unknown as { elementStyles: { cssText: string }[] }).elementStyles
+      .map((sheet) => sheet.cssText)
+      .join("");
+    expect(css).toMatch(/:host\(\[flow\]\) \.scroller\s*\{[^}]*overflow:\s*visible[^}]*overscroll-behavior:\s*auto/);
+    // Nothing recorded while it flows; the place is as it was when it stops.
+    el.scroller!.scrollTop = 0;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    expect(memory.get("list")).toBe(120);
+    el.flow = false;
+    await el.updateComplete;
+    expect(memory.get("list")).toBe(120);
+  });
+});
+
 describe("mc-trophy-list", () => {
   it("draws a heading per family, a card per achievement and a label per pack, with a stop on the first two only", async () => {
     const el = await mount();
@@ -81,5 +107,28 @@ describe("mc-trophy-list", () => {
     document.body.append(second);
     await second.updateComplete;
     expect(second.scroller!.scrollTop).toBe(66);
+  });
+
+  it("keeps a search's results and the families each at their own place", async () => {
+    const memory = new ScrollMemory();
+    const el = document.createElement("mc-trophy-list");
+    el.model = { rows, groupLabels: {} };
+    el.memory = memory;
+    document.body.append(el);
+    await el.updateComplete;
+    scrollRegionBy(el.scroller!, { top: 40 });
+    // A search starts: the results draw from the top, and the families' place is not touched.
+    el.model = { rows, groupLabels: {}, searching: true };
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(0);
+    expect(memory.get("list")).toBe(40);
+    scrollRegionBy(el.scroller!, { top: 90 });
+    expect(memory.get("search")).toBe(90);
+    expect(memory.get("list")).toBe(40);
+    // The search is cleared: the families are where they were left, not at the results' offset.
+    el.model = { rows, groupLabels: {} };
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(40);
+    expect(memory.get("search")).toBe(90);
   });
 });

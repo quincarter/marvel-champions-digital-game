@@ -12,6 +12,8 @@ export class TrophyRoomState {
   view: TrophyView = trophyRoomView();
   /** The sort chips are showing; folded at each visit. */
   filtersOpen = false;
+  /** The search field's text (#1408): not kept between visits. */
+  query = "";
   /** The achievement whose sheet is open (its id, so a redraw that re-sorts the list keeps it), or null. */
   open: string | null = null;
   /** The row that had focus, to give it back when the sheet closes. */

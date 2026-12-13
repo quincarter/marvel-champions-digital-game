@@ -1,0 +1,3 @@
+kind: Fixed
+body: The game log names a card that was faceup when it was damaged and defeated, such as Dreadpool, instead of "a facedown card" (#1424)
+time: 2026-12-11T14:57:15.6021636-05:00

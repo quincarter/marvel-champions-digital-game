@@ -17,6 +17,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { trophyRoomVisits, type TrophyRoomData } from "../../../scenes/trophy-room.js";
 import { TrophyRoomFlow } from "../../../scenes/trophy-room/flow.js";
+import { TrophySearch } from "../../../scenes/trophy-room/trophy-search.js";
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
@@ -37,6 +38,8 @@ import {
 
 /** Where the list was left: kept across redraws and visits, as the scene kept it. */
 const scrollMemory = new ScrollMemory();
+/** The key a search's results keep their place under in that memory (`mc-trophy-list`'s, apart from the families'). */
+const SEARCH_PLACE = "search";
 
 /**
  * # Trophy Room route
@@ -68,6 +71,8 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
   /** The sheet was up at the last wiring: Close takes the focus once, as the sheet opens. */
   #sheetWired = false;
   #wiring = 0;
+  /** The list drawn last shows a search's results (not the families). */
+  #drawnSearch = false;
 
   constructor() {
     super();
@@ -127,15 +132,34 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
     this.#host = host;
     const store = new TrophyRoomStore();
     this.#store = store;
+    // The search is new at each visit: results scrolled in an earlier one are not put back.
+    scrollMemory.reset(SEARCH_PLACE);
+    this.#drawnSearch = false;
     const changed = (): void => {
       if (visit.alive) store.changed();
     };
     const draws = this.#draws;
+    // The search ranks in a worker; it ends with the visit, and an answer after that draws nothing.
+    const search = new TrophySearch(changed, () => visit.alive);
+    visit.add(() => search.destroy());
     this.#flow = new TrophyRoomFlow({
       host,
       store,
+      search,
       focus: { focused: () => this.#focus.focused, focusKey: (key) => void this.#focus.focus(key) },
       afterDraw: () => draws.next(() => visit.alive),
+      resetScroll: () => {
+        // The results have their own place; the families' (`list`) stays as it was.
+        scrollMemory.reset(SEARCH_PLACE);
+        const page = this.#page();
+        const list = page?.listScroller;
+        // The list's own box moves only while it shows results: the families' box is not the results' to move (its
+        // place would be overwritten); a list drawn for the new search starts at the top by its reset place.
+        if (list && this.#drawnSearch) list.scrollTop = 0;
+        // The page body too, while it is the one that scrolls.
+        const body = page?.activeScroller;
+        if (body && body !== list) body.scrollTop = 0;
+      },
     });
     this.#glyphs = new ControlGlyphs(
       {
@@ -199,6 +223,7 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
     void store.revision;
     glyphs.reset();
     const build = flow.build(this.size, glyphs);
+    this.#drawnSearch = build.model.list?.searching === true;
     return html`<mc-trophy-room-page
       style="position:absolute;inset:0"
       .scrollMemory=${scrollMemory}
@@ -223,7 +248,7 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       const sheetOpen = st.open !== null;
       const stops = trophyRoomStopsOf(page, st.rows, st.filtersOpen, sheetOpen);
       this.#stops = stops;
-      this.#handlers = trophyRoomFocusHandlers(stops.order, { host, flow, scroller: () => page.listScroller });
+      this.#handlers = trophyRoomFocusHandlers(stops.order, { host, flow, scroller: () => page.activeScroller });
       this.#focus.set(stops.stops, this.#handlers);
       // The sheet's Close takes the focus as the sheet opens.
       if (sheetOpen && !this.#sheetWired) this.#focus.focus("close");

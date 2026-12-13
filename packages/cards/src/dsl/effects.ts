@@ -38,9 +38,11 @@ import {
   activatingEnemy,
   amount,
   chosen,
+  controllerOf,
   eachPlayer,
   exists,
   firstPlayer,
+  playerOrElse,
   playersWhere,
   query,
   readsAtkOf,
@@ -1293,6 +1295,17 @@ export const atEndOfActivation = (...effects: readonly EffectArg[]): EffectSpec 
   kind: "atEndOfActivation",
   effects: flatten(effects),
 });
+/**
+ * "[star] Boost: After this activation, reveal this card." (Biogram Image 16074, Staggering Strength 45149, 60073): the
+ * defending player reveals it, the boost ability's "you" (RRG 1.8 "Defend, Defense", p. 16). When that same activation
+ * eliminated them, the first player does. Engine reading (owner decision 2026-12-12): the delayed effect still
+ * resolves by itself ("Delayed Effect", p. 16), an eliminated player takes no further part ("Player Elimination", p. 34),
+ * and the first player acts for an encounter card that does not say who ("First Player", p. 19). No official source
+ * names the revealer. Only for a card that names no player; one that says "you" is not handed on.
+ */
+export const revealAfterActivation = (): EffectSpec =>
+  // `controllerOf` names only players still in the game.
+  atEndOfActivation(revealCard(self, playerOrElse(controllerOf(yourIdentity), firstPlayer)));
 /**
  * "Until the end of the turn, heal 2 damage from Rocket Raccoon **each time** you deal any amount of damage to an
  * enemy." (Schadenfreude, `gmw` 16032; docs/phase7-wave3.md §3.17, §3.30): a lasting "each time …" effect. Every

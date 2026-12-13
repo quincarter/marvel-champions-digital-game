@@ -723,6 +723,7 @@ describe("Determined Defense (32189 Defender): the attack removes threat instead
       schemeInstanceId: scheme,
       amount,
       sourceInstanceId: hero,
+      viaInstanceId: card,
     });
     expect(paidFromHand(defended)).toBe(2);
     expectRemoved(after.state, card, "32189");

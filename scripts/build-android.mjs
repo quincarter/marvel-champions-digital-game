@@ -158,12 +158,13 @@ if (!keystorePass || !keystoreAlias) {
 
 console.log(`[build-android] Using keystore: ${keystorePath} (alias: ${keystoreAlias})`);
 
-// Step 1: Mobile sync (client build + cap sync)
+// Step 1: the client build, synced into the Android project alone: syncing iOS too makes a symbolic link, which Windows
+// refuses without Developer Mode
 console.log("[build-android] Step 1: Syncing mobile assets...");
-const syncResult = pnpm(["mobile:sync"], { cwd: clientDir });
+const syncResult = pnpm(["android:sync"], { cwd: clientDir });
 
 if (syncResult.status !== 0) {
-  console.error("[build-android] ERROR: mobile:sync failed.");
+  console.error("[build-android] ERROR: android:sync failed.");
   process.exit(syncResult.status ?? 1);
 }
 

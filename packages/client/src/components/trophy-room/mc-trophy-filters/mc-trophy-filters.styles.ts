@@ -22,10 +22,21 @@ export const McTrophyFiltersStyles = css`
   .expand {
     flex: 0 0 min(160px, 40%);
   }
+  /* The sorts, the directions and Hide earned share lines, each chip as wide as its whole word, wrapping onto the next line. */
+  .chiprow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   mc-filter-chips {
+    flex: 0 1 auto;
+    max-width: 100%;
     --chip-height: 44px;
     --chip-size: 14px;
-    --chip-min: 0px;
-    --chips-wrap: nowrap;
+    --chip-min: auto;
+    --chip-grow: 0;
+  }
+  mc-filter-chips::part(chip) {
+    min-width: 44px;
   }
 `;

@@ -129,6 +129,8 @@ interface Said {
   plural(base: PluralBase, count: number, params?: Params): string;
   /** A card's name in the language, where the table has it; the English one otherwise (a scheme stage, an alter ego). */
   card(state: GameState, id: InstanceId): string;
+  /** A card's printed name by its card id, in the language; null when the pool does not hold it. */
+  cardById(state: GameState, cardId: string): string | null;
   /** A seat's hero as the table names it, in the language. */
   player(state: GameState, id: PlayerId): string;
 }
@@ -152,6 +154,12 @@ function saidIn(lang: CardLanguage): Said {
     say: (key, params) => t(key, params, lang),
     plural: (base, count, params) => tPlural(base, count, params, lang),
     card: (state, id) => local(state, id, cardName(state, id)),
+    cardById: (state, cardId) => {
+      const card = state.cardPool[cardId];
+      if (!card) return null;
+      if (lang === "en") return card.name;
+      return localizedNameOf(cardId, lang) ?? localizedFaceOf(cardId, lang)?.n ?? card.name;
+    },
     player: (state, id) => {
       const player = state.players.find((seat) => seat.playerId === id);
       return player ? local(state, player.identity.instanceId, playerName(state, id)) : playerName(state, id);
@@ -335,7 +343,13 @@ export function gameOverModel(
           body: say("gameOver.blow.dialBody", { round }),
         };
       } else if (blow) {
-        const source = blow.sourceInstanceId ? said.card(state, blow.sourceInstanceId) : null;
+        // The card the blow is credited to, as Your stats names it (`finalBlowCardId`): an event's "(attack)" names the
+        // event, while the seat line below still comes from the hero who played it. A record from before the mark, or a
+        // blow that is the source's own card, names the source as it stands (an identity by its face up).
+        const sourceCardId = blow.sourceInstanceId ? getInstance(state, blow.sourceInstanceId)?.cardId : undefined;
+        const through =
+          blow.sourceCardId && blow.sourceCardId !== sourceCardId ? said.cardById(state, blow.sourceCardId) : null;
+        const source = through ?? (blow.sourceInstanceId ? said.card(state, blow.sourceInstanceId) : null);
         const seat = seatOf(state, blow.sourceInstanceId);
         finalBlow = source
           ? {
