@@ -234,7 +234,8 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   /** What Account's Back opens Play online with: the room on its way, on this server, so the dialog comes up for it again. */
   #joinAgain(): OnlineData | undefined {
     const ask = this.#data?.ask;
-    return ask?.kind === "join" ? { join: ask.room, joinServer: this.#state.value.trim() } : undefined;
+    const checked = this.#state.checked?.result;
+    return ask?.kind === "join" && checked?.ok ? { join: ask.room, joinServer: checked.url } : undefined;
   }
 
   /** Cloud sync draws its own full-screen panel: this one steps aside until it closes, then asks the server again. */
@@ -247,7 +248,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
       releaseInput([lease]);
     });
     this.sys.setVisible(false);
-    this.scene.launch(SCENES.syncData, {} satisfies SyncDataSceneData);
+    this.scene.launch(SCENES.syncData, { accountBack: this.#joinAgain() } satisfies SyncDataSceneData);
     this.scene.get(SCENES.syncData)?.events.once("shutdown", () => {
       releaseInput([lease], true);
       if (closed || this.#done) return;

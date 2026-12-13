@@ -176,8 +176,8 @@ come in anew. Your server never gets a player's email, password or recovery code
 which is different on every server.
 
 This makes a block harder to get around, not impossible. A block covers the code or account too, from any address, but a
-recovery code is free and somebody can make another. To keep someone out for good, choose **Account only** or change the
-password.
+recovery code is free and somebody can make another. **Account only** makes it harder still. A new password keeps
+them out until somebody tells them.
 
 If you ask for more while people are playing, whoever doesn't have it is asked for it at once. Their rooms and seats wait
 for them. Asking for less never sends anybody out.

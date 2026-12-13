@@ -95,6 +95,8 @@ export interface SyncDataSceneData {
    * recovery code to acknowledge; "join" opens the join field. Back from either lands on the usual first screen.
    */
   readonly start?: "setup" | "join";
+  /** What the screen under it is opened with again when the player comes back from Account. */
+  readonly accountBack?: object | undefined;
 }
 
 interface ButtonSpec {
@@ -122,12 +124,15 @@ export class SyncDataOverlay extends Phaser.Scene {
   #countdown: Phaser.GameObjects.Text | null = null;
   #statusLine: Phaser.GameObjects.Text | null = null;
 
+  #accountBack: object | undefined;
+
   constructor() {
     super(SCENES.syncData);
   }
 
   create(data: SyncDataSceneData = {}): void {
     this.sys.settings.data = {};
+    this.#accountBack = data.accountBack;
     this.#motion = new OverlayMotion();
     this.#step = data.link
       ? { kind: "join-link", link: data.link, phase: "asking" }
@@ -766,7 +771,7 @@ export class SyncDataOverlay extends Phaser.Scene {
 
   /** Account is its own screen: the overlays over the screen close, then it opens; its Back returns to that screen. */
   #openAccount(): void {
-    if (!this.#working) openAccountFrom(this);
+    if (!this.#working) openAccountFrom(this, this.#accountBack);
   }
 
   /** Hidden when the build has no sign-in service (unless this device is already signed in), and off the table. */

@@ -11,6 +11,7 @@ import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { accountVisits, type AccountSceneData } from "../../../scenes/account.js";
+import { openedFrom } from "../../../scenes/account/kept-return.js";
 import { AccountFlow } from "../../../scenes/account/flow.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
@@ -119,7 +120,8 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
   #start(screen: SceneVisit<AccountSceneData>, visit: RouteVisit): void {
     // Nothing is allocated for a visit that is already over (left, or restarted in the same tick).
     if (!visit.alive || !this.isConnected || this.visit !== visit) return;
-    const { scene, data } = screen;
+    const { scene } = screen;
+    const data = openedFrom(screen.data);
     const host = visitScreenHost(hostOfScene(scene), visit);
     const store = new AccountStore();
     this.#store = store;
