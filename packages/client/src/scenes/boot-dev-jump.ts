@@ -551,7 +551,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         ...now,
         chat: [
           ...now.chat,
-          { from: "p2", name: "Ava", text, at: now.chat.length, mine: false, seq: (now.chat.at(-1)?.seq ?? -1) + 1 },
+          {
+            from: "p2",
+            name: "Ava",
+            text,
+            at: now.chat.length,
+            mine: false,
+            seq: (now.chat.at(-1)?.seq ?? -1) + 1,
+            live: now.chatLive + 1,
+          },
         ],
         chatLive: now.chatLive + 1,
       });

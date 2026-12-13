@@ -7,6 +7,7 @@ import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore } from "./live-room-store.js";
 import { LiveRoomController } from "./live-room-controller.js";
 import type { LiveGameMessage, RoomFeedOut } from "./live-room-protocol.js";
+import { unreadChatCount } from "../view/room-notices.js";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import type { RoomState, SeatDeckEntry } from "./room-state.js";
 import { RoomSession, type FeedPort } from "./room-session.js";
@@ -1362,6 +1363,10 @@ describe("live chat count and the host's setup step (issue #880)", () => {
     socket.receive({ v: 1, ch: "chat", kind: "said", from: "host1", name: "Hosty", text: "new", at: 2 });
     expect(t.last().chatLive).toBe(1);
     expect(t.last().chat).toHaveLength(2);
+    expect(unreadChatCount(t.last(), 0)).toBe(1);
+    // Its server's admin takes the new line out: the older one, long read, is not unread for it.
+    socket.receive({ v: 1, ch: "chat", kind: "backlog", lines: [{ from: "host1", text: "old", at: 1 }] });
+    expect(unreadChatCount(t.last(), 0)).toBe(0);
   });
 
   it("a host sends its setup step to the room, a guest never does", async () => {

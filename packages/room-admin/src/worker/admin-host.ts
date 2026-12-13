@@ -71,6 +71,7 @@ export class AdminHost {
   #log: readonly AdminLogEntry[] | null = null;
   /** What the rows' buttons asked for, one after the other, and the request on its way. */
   #queued = Promise.resolve();
+  #waiting = 0;
   #sending = Promise.resolve();
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
@@ -361,10 +362,17 @@ export class AdminHost {
 
   /** Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other. */
   #queue(work: () => Promise<void>): Promise<void> {
-    this.#queued = this.#queued.then(async () => {
+    const follows = this.#waiting > 0;
+    this.#waiting += 1;
+    const run = async (): Promise<void> => {
       while (this.#shown.form.busy) await this.#sending;
-      if (this.#user) await this.#send(work);
-    });
+      if (!this.#user) return;
+      // What went wrong with the one before it was never read, so it stays.
+      const { error } = this.#shown.form;
+      await this.#send(work);
+      if (follows && error && !this.#shown.form.error) this.#refuse(null, error);
+    };
+    this.#queued = this.#queued.then(run).finally(() => (this.#waiting -= 1));
     return this.#queued;
   }
 

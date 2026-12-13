@@ -732,6 +732,18 @@ describe("what can be done in a room", () => {
     expect(asked).toEqual(["POST /api/rooms/r1/chat/remove", "DELETE /api/blocks/1", "DELETE /api/blocks/2"]);
   });
 
+  it("still says that one of several failed when the next one works", async () => {
+    const { start, host, shown, state } = setUp();
+    await start({ page: "people" });
+    state.answers["DELETE /api/blocks/1"] = () => json({}, 500);
+    state.answers["DELETE /api/blocks/2"] = () => new Response(null, { status: 204 });
+    await Promise.all([host.handle({ type: "unblock", id: 1 }), host.handle({ type: "unblock", id: 2 })]);
+    const { error } = shown().form;
+    expect(error).not.toBe("");
+    await host.handle({ type: "unblock", id: 2 });
+    expect(shown().form.error, "a new press starts afresh").toBe("");
+  });
+
   it("closes a room", async () => {
     const { start, host, shown, state } = setUp();
     await start({ page: "room", id: "r1" });

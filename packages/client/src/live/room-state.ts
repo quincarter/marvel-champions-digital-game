@@ -276,6 +276,8 @@ export interface RoomChatLine extends ChatLine {
    * older ones are evicted from the kept window, so a list can key on it and a screen reader hears only the new line.
    */
   readonly seq: number;
+  /** What `RoomState.chatLive` was once it arrived; absent for history (the backlog). An admin can take any line out. */
+  readonly live?: number;
 }
 
 /** The last thing the room turned down, for the UI to word. `seq` rises with each, so the same reason twice still shows. */

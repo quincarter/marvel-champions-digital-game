@@ -24,7 +24,14 @@ const person = (id: string, name: string, me = false): RoomParticipant => ({
   seats: [],
 });
 
-const line = (text: string, mine = false): RoomChatLine => ({ from: mine ? "me" : "x", text, at: 1, mine, seq: 0 });
+const line = (text: string, mine = false, live?: number): RoomChatLine => ({
+  from: mine ? "me" : "x",
+  text,
+  at: 1,
+  mine,
+  seq: 0,
+  ...(live === undefined ? {} : { live }),
+});
 
 function room(overrides: Partial<RoomState> = {}): RoomState {
   return {
@@ -95,7 +102,7 @@ describe("newChatFromOthers", () => {
   it("returns the live lines that are not mine, and none for the backlog", () => {
     const backlog = room({ chat: [line("old"), line("older")], chatLive: 0 });
     expect(newChatFromOthers(room(), backlog)).toEqual([]);
-    const live = room({ chat: [line("old"), line("hi"), line("me too", true)], chatLive: 2 });
+    const live = room({ chat: [line("old"), line("hi", false, 1), line("me too", true, 2)], chatLive: 2 });
     expect(newChatFromOthers(backlog, live).map((l) => l.text)).toEqual(["hi"]);
   });
 });
@@ -127,17 +134,17 @@ describe("windowFocused", () => {
 
 describe("unread chat", () => {
   it("counts the lines from others since the tab was last viewed", () => {
-    const chat = [line("a"), line("b"), line("mine", true), line("c")];
-    expect(unreadChatCount({ chat, chatLive: 4 }, 0)).toBe(3);
-    expect(unreadChatCount({ chat, chatLive: 4 }, 3)).toBe(1);
-    expect(unreadChatCount({ chat, chatLive: 4 }, 4)).toBe(0);
+    const chat = [line("a", false, 1), line("b", false, 2), line("mine", true, 3), line("c", false, 4)];
+    expect(unreadChatCount({ chat }, 0)).toBe(3);
+    expect(unreadChatCount({ chat }, 3)).toBe(1);
+    expect(unreadChatCount({ chat }, 4)).toBe(0);
   });
 
   it("never counts the backlog, my own lines, or more than the lines kept", () => {
     const chat = [line("old"), line("older")];
-    expect(unreadChatCount({ chat, chatLive: 0 }, 0)).toBe(0);
-    expect(unreadChatCount({ chat: [line("x", true)], chatLive: 1 }, 0)).toBe(0);
-    expect(unreadChatCount({ chat: [line("x")], chatLive: 500 }, 0)).toBe(1);
+    expect(unreadChatCount({ chat }, 0)).toBe(0);
+    expect(unreadChatCount({ chat: [line("x", true, 1)] }, 0)).toBe(0);
+    expect(unreadChatCount({ chat: [line("x", false, 500)] }, 0)).toBe(1);
   });
 
   it("clears when the tab is opened and starts over for a new room", () => {

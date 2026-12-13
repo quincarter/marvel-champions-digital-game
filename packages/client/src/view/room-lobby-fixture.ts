@@ -331,7 +331,10 @@ export function roomLobbyFixture(
         : null,
     mySeats: host ? [] : [extras.campaign && extras.resume ? "h1" : "s1"],
     campaignHaves: extras.campaign && extras.resume ? resumeHaves(as, extras.resume) : [],
-    chat,
+    chat: chat.map((line, at) => {
+      const live = at + 1 - chat.length + (extras.unread ?? 0);
+      return live > 0 ? { ...line, live } : line;
+    }),
     chatLive: extras.unread ?? 0,
     hostActivity: extras.hostActivity ?? null,
     tablePlan: extras.tablePlan === undefined ? FIXTURE_TABLE_PLAN : extras.tablePlan,

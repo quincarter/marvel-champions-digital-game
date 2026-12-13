@@ -38,9 +38,7 @@ export function participantChanges(prev: RoomState, next: RoomState): Participan
 
 /** The chat lines that arrived live between two states and are not mine (the backlog on joining is history). */
 export function newChatFromOthers(prev: RoomState, next: RoomState): RoomChatLine[] {
-  const fresh = next.chatLive - prev.chatLive;
-  if (fresh <= 0 || prev.roomId !== next.roomId) return [];
-  return next.chat.slice(-fresh).filter((line) => !line.mine);
+  return prev.roomId === next.roomId ? unreadLines(next.chat, prev.chatLive) : [];
 }
 
 /**
@@ -144,13 +142,14 @@ export function windowFocused(doc: Pick<Document, "hasFocus" | "visibilityState"
 
 /**
  * Chat lines from others since the player last looked at the Chat tab: `seenLive` is `chatLive` at that moment.
- * Lines I said myself never count, and a count past the kept lines is cut to what is kept.
+ * Lines I said myself never count, nor does one that is gone: evicted, or taken out by an admin.
  */
-export function unreadChatCount(state: Pick<RoomState, "chat" | "chatLive">, seenLive: number): number {
-  const fresh = Math.min(Math.max(0, state.chatLive - seenLive), state.chat.length);
-  if (fresh === 0) return 0;
-  return state.chat.slice(-fresh).filter((line) => !line.mine).length;
+export function unreadChatCount(state: Pick<RoomState, "chat">, seenLive: number): number {
+  return unreadLines(state.chat, seenLive).length;
 }
+
+const unreadLines = (chat: readonly RoomChatLine[], seenLive: number): RoomChatLine[] =>
+  chat.filter((line) => !line.mine && line.live !== undefined && line.live > seenLive);
 
 /** What the lobby has seen of the chat: kept across screens for one room, so leaving and returning keeps the count. */
 export class ChatSeen {
