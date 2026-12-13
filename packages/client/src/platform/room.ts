@@ -865,9 +865,12 @@ async function modsHere(): Promise<LobbyMod[]> {
   return loadedPacks().map(({ id, version }) => ({ id, version }));
 }
 
-/** Makes a lobby room and connects as its host. `name` (when given) is saved as the online name; empty: `problem: "no-name"`. */
-export async function hostRoom(name?: string): Promise<void> {
-  await enterRoom("host", { kind: "room-host", name: nameFor(name), syncUrl: roomServiceUrl() });
+/**
+ * Makes a lobby room and connects as its host. `name` (when given) is saved as the online name; empty: `problem: "no-name"`.
+ * `server`: where to make it, when that is not the room server in use (a LAN game's own, #956); the session stays on it.
+ */
+export async function hostRoom(name?: string, server: string | null = roomServiceUrl()): Promise<void> {
+  await enterRoom("host", { kind: "room-host", name: nameFor(name), syncUrl: server });
 }
 
 /**

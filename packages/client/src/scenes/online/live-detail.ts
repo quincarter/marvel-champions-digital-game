@@ -7,7 +7,7 @@ export const liveServerWord = (server: LiveServer): string =>
   t(server === "official" ? "online.roomServerOfficial" : "online.liveSelfHosted");
 
 /** A public row's second line: the host, how many seats are taken, and whether it plays or still needs people. */
-export function liveDetailOf(row: LiveRow): string {
+export function liveDetailOf(row: Pick<LiveRow, "host" | "players" | "seatsTotal" | "started" | "action">): string {
   const open = (row.seatsTotal ?? 0) - (row.players ?? 0);
   return [
     row.host ?? "",

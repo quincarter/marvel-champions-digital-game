@@ -125,6 +125,8 @@ flowchart LR
   (`live/proposal-judge.ts`) and the result reaches everyone through the log.
 - **Host migration** (#884): a hosting row per slot in the lobby, a claim the room judges (one arbiter, one atomic write
   of token and epoch), and a successor that rebuilds the host from its own mirror. See `docs/host-migration.md`.
+- **LAN games** (#956): the desktop app runs the Node room server on the player's computer, found by a UDP question on
+  the network. [LAN games](../lan-games.md) has the platform table and the design.
 - **Epic Multiplayer** (#882): several tables, each with its own host and log, joined by a pod coordinator for the
   shared Loki and Worlds Collide.
 - **Civil War Competitive** (#883): two teams in one engine, with sealed scenarios handed only to the host.

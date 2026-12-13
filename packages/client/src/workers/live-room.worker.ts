@@ -11,6 +11,7 @@ import { LiveRoomController } from "../live/live-room-controller.js";
 import { ChatPopoutRelay } from "../live/chat-popout-protocol.js";
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
 import { TakeoverPacks, importTakeoverGame } from "../live/room-takeover-deps.js";
+import { PageFetch } from "../live/page-fetch.js";
 import { CampaignPreflightBridge } from "../live/campaign-preflight-bridge.js";
 import { lastFinishedResult } from "../engine/previous-game-facts.js";
 import type {
@@ -34,6 +35,12 @@ const takeoverPacks = new TakeoverPacks();
 /** The campaign preflight a claim runs first is main's to do (it holds the campaign store and the packs). */
 const campaignPreflight = new CampaignPreflightBridge(({ id, state }) =>
   worker.postMessage({ kind: "room-campaign-preflight", id, state } satisfies LiveRoomOut),
+);
+
+/** A LAN game's server (#956) answers the page alone, where the page is an https one. */
+const pageFetch = new PageFetch(
+  (request) => worker.postMessage(request satisfies LiveRoomOut),
+  self.origin.startsWith("https:"),
 );
 
 /** The chat's pop-out window talks to this worker over a BroadcastChannel; main only hears whether one is open. */
@@ -61,6 +68,7 @@ worker.addEventListener("message", (event) => {
     controller = new LiveRoomController({
       syncUrl: message.syncUrl,
       officialUrl: syncServiceUrl(),
+      fetch: pageFetch.fetch,
       watchBase: message.watchBase,
       store: new IdbRoomStore(),
       onStatus: (status) => {
@@ -118,6 +126,8 @@ worker.addEventListener("message", (event) => {
     takeoverPacks.set(message.packs);
   } else if (message.kind === "room-campaign-preflight-result") {
     campaignPreflight.answer(message.id, message.check);
+  } else if (message.kind === "page-fetch-answer") {
+    pageFetch.answer(message);
   } else if (message.kind === "chat-popout-recall") {
     popout.recall();
   } else if (message.kind === "chat-popout-arm") {

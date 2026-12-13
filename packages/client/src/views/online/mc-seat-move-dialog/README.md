@@ -11,6 +11,8 @@ the notice a device gets about its seat (moved, playing elsewhere, a problem, mo
 | -------- | ------------------- | ----------------------------------------------------------- |
 | `model`  | SeatMoveDialogModel | title, lines, code, status, notes, buttons and their glyphs |
 
+A code with `until: null` never runs out and has no countdown: a LAN room's code and link (#956, `sheet: "lan"`).
+
 | Event          | Detail                                                                                         |
 | -------------- | ---------------------------------------------------------------------------------------------- |
 | `mc-seat-move` | `{ type: "press", key }` (`copy`, `again`, `close`, `claim`, `watch`) or `{ type: "dismiss" }` |

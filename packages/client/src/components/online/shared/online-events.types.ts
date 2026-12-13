@@ -16,6 +16,14 @@ export type OnlineEventDetail =
   | { readonly type: "elsewhere" }
   /** "Host a room". */
   | { readonly type: "host" }
+  /** "Host on this network" (#956). */
+  | { readonly type: "host-lan" }
+  /** A "LAN games" row's button: that room, on the server at `url`. */
+  | { readonly type: "lan"; readonly target: string; readonly url: string }
+  /** "Look for LAN games", where the system asks the player first. */
+  | { readonly type: "lan-look" }
+  /** "LAN games: what works where": opens the page that says which platforms can host, find and join. */
+  | { readonly type: "lan-support" }
   /** "Join" (the button, or Enter in the code field). */
   | { readonly type: "join" }
   /** The code field's text, as typed: the scene tidies it and puts the field back to what it accepted. */

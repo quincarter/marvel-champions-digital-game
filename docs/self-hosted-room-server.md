@@ -88,11 +88,15 @@ admin panel's line as it is), then run `docker compose up -d`. If the machine ha
 setup, choose **Only people on my home network** and enter the machine's address with the port you published, for example
 `192.168.1.20:8787`.
 
-Players need the desktop app for this: the game's website and phone apps only open secure connections.
+Players need the desktop or Android app for this, or the game's website in Chrome or Edge, which asks to use their local
+network. Firefox and Safari only open secure connections.
+
+To play together now and then on one network, you don't need a server of your own: the desktop app can host a
+[LAN game](lan-games.md).
 
 ### Over the internet, with HTTPS
 
-The game's website and phone apps only open secure connections (`https://`, `wss://`). Give the server a domain name
+Over the internet, the game's website and phone apps only open secure connections (`https://`, `wss://`). Give the server a domain name
 and a certificate with a reverse proxy. With [Caddy](https://caddyserver.com/), which gets the certificate for you,
 the whole compose file becomes:
 

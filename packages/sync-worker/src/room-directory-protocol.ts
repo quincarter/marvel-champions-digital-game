@@ -32,12 +32,16 @@ export interface LiveRoomsMessage {
   readonly rooms: readonly LiveRoomEntry[];
 }
 
+/** Far longer than `LIVE_LIST_MAX` rooms: a LAN game's server (#956) is anyone's, and must not make the game parse for ages. */
+const LIVE_MESSAGE_MAX = 256 * 1024;
+
 export function liveRoomsMessage(rooms: readonly LiveRoomEntry[]): LiveRoomsMessage {
   return { type: "rooms", rooms: rooms.slice(0, LIVE_LIST_MAX) };
 }
 
 /** A server message parsed and validated entry by entry, or null when it is not a `rooms` message. */
 export function parseLiveRoomsMessage(text: string): LiveRoomsMessage | null {
+  if (text.length > LIVE_MESSAGE_MAX) return null;
   let raw: unknown;
   try {
     raw = JSON.parse(text);

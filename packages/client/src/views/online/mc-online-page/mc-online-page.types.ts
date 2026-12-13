@@ -21,18 +21,27 @@ export interface OnlinePageModel {
   readonly name: { readonly label: string; readonly changeLabel: string };
   /** Which server the rooms are on. */
   readonly server: { readonly label: string; readonly changeLabel: string };
-  readonly host: { readonly detail: string; readonly label: string };
+  readonly host: {
+    readonly detail: string;
+    readonly label: string;
+    /** "Host on this network" (#956), where the desktop app can; null draws no LAN button. */
+    readonly lan?: { readonly detail: string; readonly label: string } | null | undefined;
+  };
   readonly join: {
     readonly detail: string;
     readonly code: string;
     readonly placeholder: string;
     readonly goLabel: string;
   };
-  /** A room is opening: every control but Back is inert. */
+  /** "LAN games: what works where", the quiet button at the end of the Host and Join block, on every platform. */
+  readonly lanSupport: string;
+  /** A room is opening: every control but Back and `lanSupport` is inert. */
   readonly busy: boolean;
   /** The line under the controls: why the last try did not open a room, or "Connecting...". */
   readonly message: string | null;
   /** The button under that line after a code that was not found ("Try another server"), or null. */
   readonly elsewhere: string | null;
+  /** The "LAN games" list above "Live now" (#956), where this device can look for them; null elsewhere. */
+  readonly lan?: OnlineLiveModel | null | undefined;
   readonly live: OnlineLiveModel;
 }

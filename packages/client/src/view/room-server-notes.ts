@@ -1,4 +1,5 @@
 import { t } from "../i18n/translate.js";
+import { detectPlatform } from "../platform/platform.js";
 import { sameVersion, type RoomServerCheck } from "../live/room-server.js";
 import type { RoomServerNote } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
 
@@ -13,6 +14,8 @@ export function roomServerNotesOf(checked: CheckedRoomServer | null, gameVersion
   if (!checked) return [];
   const { result } = checked;
   if (!result) return [{ tone: "info", text: t("online.roomServerChecking") }];
+  if (!result.ok && result.reason === "local-network" && detectPlatform() === "web")
+    return [{ tone: "error", text: t("room.problem.localNetworkBrowser") }];
   if (!result.ok) return [{ tone: "error", text: t(`online.roomServerError.${result.reason}`) }];
   const notes: RoomServerNote[] = [
     {

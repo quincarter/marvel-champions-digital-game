@@ -26,6 +26,9 @@ the Windows, macOS, Linux and Android apps, or sideload the iPhone and iPad app 
   - **Play together**: seated players play their heroes from their own devices, with a whose-turn line, requests to the
     host, take-over or hand-off of an absent player's seat, in-game chat, and Show my hand for teaching games. A reload
     rejoins your room, and a guest whose host closes the room keeps the game as a single-player save.
+  - **LAN games** (next release): the desktop apps host a room on your own network with no internet, account or password.
+    Desktop and Android list those rooms; Chrome and Edge join by link or QR code. Firefox and Safari can't, and the
+    iPhone app is untested. [What works where](../lan-games.md).
   - **The host can leave**: hand the room to another player, name co-hosts in order, or after 60 seconds a co-host or
     another player takes over the same game (Epic tables and the organizer included).
   - **Trickster Takeover Epic Multiplayer**: several tables against one shared Loki, God of Lies, with a pod strip,

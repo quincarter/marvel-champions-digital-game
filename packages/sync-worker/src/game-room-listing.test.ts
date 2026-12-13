@@ -22,7 +22,7 @@ class FakeSocket implements RoomSocket {
   }
 }
 
-async function setup() {
+async function setup(extra: { readonly listAll?: boolean } = {}) {
   const storage = new MemoryStorage();
   const clock = { now: 1_000 };
   const calls: string[] = [];
@@ -30,7 +30,7 @@ async function setup() {
     upsert: async (entry) => void calls.push(`upsert ${JSON.stringify(entry)}`),
     remove: async (code) => void calls.push(`remove ${code}`),
   };
-  const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+  const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, ...extra };
   const room = new GameRoomLogic(storage, limits, () => clock.now, undefined, hooks);
   await room.create(await sha256Hex(TOKEN), clock.now, { code: CODE, roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: unknown) => room.message(s, JSON.stringify({ v: 1, ...(m as object) }));
@@ -64,6 +64,19 @@ describe("the Live now listing", () => {
     await lobbySet(h, { settings: { chat: true } });
     await settle(60_000);
     expect(calls).toEqual([]);
+  });
+
+  it("on a server that lists every room, the host's setting changes nothing: turning it off keeps the room listed", async () => {
+    const { host, lobbySet, settle, calls, clock } = await setup({ listAll: true });
+    const h = await host();
+    await lobbySet(h, { seats: [{ id: "s1" }] });
+    await settle();
+    expect(upserts(calls)).toHaveLength(1);
+    await lobbySet(h, { settings: { listed: true } });
+    await lobbySet(h, { settings: { listed: false } });
+    clock.now += LIVE_PUBLISH_MIN_MS;
+    await settle(LIVE_PUBLISH_MIN_MS);
+    expect(calls.filter((c) => c.startsWith("remove"))).toEqual([]);
   });
 
   it("the setting is a boolean the host alone may set", async () => {

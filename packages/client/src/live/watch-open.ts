@@ -12,7 +12,8 @@ import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { roomServerAnswers, roomServerLeave, roomServerSetting } from "../platform/room-server.js";
+import { detectPlatform } from "../platform/platform.js";
+import { lanServerAt, roomServerAnswers, roomServerLeave, roomServerSetting } from "../platform/room-server.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 
@@ -34,10 +35,14 @@ export interface WatchLinkDeps extends Omit<WatchOpenDeps, "syncUrl"> {
   readonly official: () => string | null;
   /** The self-hosted server this device's rooms use, "" for the official one. */
   readonly inUse: () => string;
+  /** Whether a LAN game's server (#956) is at this address: it is there for that game alone, with nothing to ask. */
+  readonly isLan: (server: string) => Promise<boolean>;
 }
 
 /** The screen a link is opened on. */
 export interface WatchLinkScreen {
+  /** The player goes on here, rather than in the app the screen offers: nothing is asked of them, or of a server, before. */
+  readonly staying: () => Promise<unknown>;
   /**
    * Asks about the server a link names: whether to use it, and its password when it wants one. False when the player
    * backs out; true once the server can be used.
@@ -50,6 +55,7 @@ export interface WatchLinkScreen {
 const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,
   inUse: roomServerSetting,
+  isLan: async (server) => (await lanServerAt(server)) === "lan",
   open: async (roomId, syncUrl, table) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {
@@ -87,14 +93,17 @@ export function watchFailureKey(cause: unknown): MessageKey {
  */
 export async function loadWatchLink(
   link: WatchLink | "invalid",
-  { ask, onLoadingMods }: WatchLinkScreen,
+  { staying, ask, onLoadingMods }: WatchLinkScreen,
   deps: WatchLinkDeps = linkDeps,
 ): Promise<SharedReplayResult | null> {
   if (link === "invalid") return { ok: false, message: "replay.link.invalid" };
   const official = deps.official();
   const server = link.server ?? official;
   try {
-    if (server && server !== official && server !== deps.inUse() && !(await ask(server))) return null;
+    if (server && server !== official && server !== deps.inUse()) {
+      await staying();
+      if (!(await deps.isLan(server)) && !(await ask(server))) return null;
+    }
     for (;;) {
       const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods);
       if (!server || result.ok || result.message !== "watch.link.password") return result;
@@ -132,7 +141,11 @@ export async function loadLiveWatch(
     // A room the server does not know reads as `unreachable` too (`RoomSocket`'s `onGone`), and a server may be reached
     // without the player's leave, through a VPN: only one that does not answer at all needs it.
     const silent = refused && cause instanceof ReplayOpenError && cause.code === "unreachable";
-    if (silent && !(await deps.answers?.(syncUrl))) return { ok: false, message: "room.problem.localNetwork" };
+    if (silent && !(await deps.answers?.(syncUrl))) {
+      // In a browser it is the page that may not use the network, and no phone setting helps (#956).
+      const browser = detectPlatform() === "web";
+      return { ok: false, message: browser ? "room.problem.localNetworkBrowser" : "room.problem.localNetwork" };
+    }
     return { ok: false, message: watchFailureKey(cause) };
   }
 }

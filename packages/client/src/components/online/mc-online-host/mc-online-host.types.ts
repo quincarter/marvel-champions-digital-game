@@ -5,4 +5,8 @@ export interface McOnlineHostProps {
   readonly label: string;
   /** A room is opening: the button does nothing. */
   readonly disabled: boolean;
+  /** "Host on this network" (#956): its one-line detail; empty with the label where this device can't host on a LAN. */
+  readonly lanDetail: string;
+  /** "Host on this network", or "Connecting..." while it opens; empty draws no LAN button. */
+  readonly lanLabel: string;
 }

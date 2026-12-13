@@ -22,6 +22,7 @@ import {
   answerRoomServerCheck,
   answerRoomServerEntry,
   chooseRoomServerMode,
+  lanServerOf,
   OFFICIAL_ADDRESS,
   openRoomServerDialog,
   openRoomServerJoin,
@@ -53,8 +54,11 @@ export type RoomServerAsk =
   | { readonly kind: "locked"; readonly address: string; readonly waiting: PasswordFor };
 
 export interface RoomServerData {
-  /** Called once the setting is saved, or the password it asked for was right. */
-  readonly onDone: () => void;
+  /**
+   * Called once the setting is saved, or the password it asked for was right. `lan`: on the way into a room or a live
+   * game, the player chose a LAN game's server (#956). It is there for that game alone, so it was not saved.
+   */
+  readonly onDone: (lan?: string) => void;
   readonly onCancel?: () => void;
   readonly ask?: RoomServerAsk;
 }
@@ -227,9 +231,15 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
   }
 
   #save(address: string): void {
+    const kind = this.#data?.ask?.kind;
+    const lan = kind === "join" || kind === "watch" ? lanServerOf(this.#state) : null;
+    if (lan !== null && address !== OFFICIAL_ADDRESS) {
+      if (this.#close()) this.#data?.onDone(lan);
+      return;
+    }
     // A room's own server may not be the one in use (a reload after another tab changed it), and stays the room's alone.
     // Entered in another tab since: what waits for it is told all the same.
-    if (this.#data?.ask?.kind === "locked") announceRoomAccess(address);
+    if (kind === "locked") announceRoomAccess(address);
     else if (!setRoomServer(address)) {
       this.#set(refuseRoomServerSave(this.#state));
       return;

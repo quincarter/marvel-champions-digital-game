@@ -40,7 +40,7 @@ export class McSeatMoveDialog extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.#timer = setInterval(() => {
-      if (this.model?.code) this._now = Date.now();
+      if (this.model?.code?.until != null) this._now = Date.now();
     }, 1000);
   }
 
@@ -68,13 +68,13 @@ export class McSeatMoveDialog extends LitElement {
   #code(m: SeatMoveDialogModel) {
     const code = m.code;
     if (!code) return nothing;
-    const remaining = (code.until - Math.max(this._now, Date.now())) / 1000;
+    const remaining = code.until === null ? Infinity : (code.until - Math.max(this._now, Date.now())) / 1000;
     if (remaining <= 0) return html`<p class="status problem" role="status" data-key="expired">${code.expired}</p>`;
     return html`<div class="claim">
         <p class="code" data-key="code">${code.text}</p>
         ${code.qr ? html`<mc-qr-code .rows=${code.qr} .label=${code.qrLabel}></mc-qr-code>` : nothing}
       </div>
-      <p class="countdown" data-key="countdown">${code.left(clock(Math.ceil(remaining)))}</p>
+      ${code.until === null ? nothing : html`<p class="countdown" data-key="countdown">${code.left(clock(Math.ceil(remaining)))}</p>`}
       ${m.privateNote ? html`<p class="note">${m.privateNote}</p>` : nothing}
       ${m.syncedNote ? html`<p class="note" data-key="synced">${m.syncedNote}</p>` : nothing}`;
   }
