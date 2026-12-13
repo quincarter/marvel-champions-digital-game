@@ -194,7 +194,9 @@ already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all 
 On a server that can be reached from the internet, keep the password the server made, or
 choose a long one, such as four or five words.
 
-**When all players count as one address.** Some Docker setups hide where a connection came from: Docker Desktop on
+### When all players count as one address
+
+Some Docker setups hide where a connection came from: Docker Desktop on
 Windows and macOS, rootless Docker, and Docker's own port proxy (which it uses for `localhost`, for example). The server
 then sees Docker's address for everyone, so ten wrong passwords make everybody wait who still has to enter it, and the
 room limits are shared: raise them as for a game night. `TRUST_PROXY` alone does not help, as nothing in between passes
@@ -205,6 +207,21 @@ the address on. Docker Engine on Linux shows the real addresses, and so does a r
 Besides the settings, the panel shows the open rooms, who is in them, their devices, pings and IP addresses, and how
 long the server has been running. It is there when `ADMIN_PORT` is set. Players never need it, so publish it only on the
 server's own machine, as the files above do.
+
+**Rooms and chat.** On a room's page you can:
+
+- **Remove** someone. Their seat opens for another player, and they can come back unless you also block them, from the
+  room or from the whole server. Removing the host closes the room. In an Epic room, a table whose host you remove after
+  the game has started can't go on. Someone who lost their connection stays on the list while they hold a seat.
+- Take out a line of the **chat**, for everyone. The game tells players that whoever runs the server can read
+  the chat.
+- **Close** the room. Each player keeps the game as a single-player save.
+
+A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
+the rest of a household. If one of them hosts a room, its game stops until you unblock the address; the panel says so
+first. **People** lists who is blocked, with **Unblock**. Don't block while
+[all players count as one address](#when-all-players-count-as-one-address), or you block everybody. If players reach
+your server through a reverse proxy, set `TRUST_PROXY` for the same reason.
 
 If you lose your password, this prints a new one-time password for `admin`:
 
