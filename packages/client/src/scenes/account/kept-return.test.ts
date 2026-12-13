@@ -43,6 +43,24 @@ describe("Account after a sign-in that left the page", () => {
   });
 });
 
+it("opens and leaves Account in a browser that blocks storage", () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get: () => {
+      throw new DOMException("blocked", "SecurityError");
+    },
+  });
+  try {
+    expect(openedFrom({})).toEqual({});
+    expect(openedFrom(join)).toBe(join);
+    expect(() => forgetReturn()).not.toThrow();
+  } finally {
+    if (had) Object.defineProperty(globalThis, "sessionStorage", had);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
+});
+
 function fail(): never {
   throw new DOMException("full", "QuotaExceededError");
 }

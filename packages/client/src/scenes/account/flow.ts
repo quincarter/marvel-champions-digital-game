@@ -250,6 +250,7 @@ export class AccountFlow {
         return host.leave(SCENES.pastGames, { from: SCENES.account, backData: here } satisfies PastGamesSceneData);
       case "trophies":
         controller?.leavePage();
+        forgetReturn();
         return host.leave(SCENES.trophyRoom, {});
     }
   }
