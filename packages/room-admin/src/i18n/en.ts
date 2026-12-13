@@ -98,7 +98,7 @@ export const en = {
         name: { label: "Anyone with a name", detail: "Simplest for friends. Nothing but the password is checked." },
         code: {
           label: "Account or recovery code",
-          detail: "Players prove they have one or the other. A block then follows the player, not just their address.",
+          detail: "Players prove they have one or the other. A block then covers it too, not just their address.",
         },
         account: { label: "Account only", detail: "Players must sign in to an account." },
       } satisfies Record<WhoCanJoin, { label: string; detail: string }>,
@@ -255,9 +255,9 @@ export const en = {
     blockRoom: (name: string) => `Keep ${name} out of this room`,
     blockServer: (name: string) => `Also block ${name} from this server`,
     viaCode: (name: string) =>
-      `${name} came in with a recovery code, so the block also keeps them out from another address.`,
+      `${name} came in with a recovery code. The block covers that code too, from any address.`,
     viaAccount: (name: string) =>
-      `${name} came in with an account, so the block also keeps them out from another address.`,
+      `${name} came in with an account. The block covers that account too, from any address.`,
     shared: (others: number) =>
       `This also keeps out ${count(others, "other person", "other people")} at the same address.`,
     sharedHosts: (names: string, hosts: number) =>
@@ -272,7 +272,7 @@ export const en = {
   blocked: {
     title: "Blocked people",
     none: "Nobody is blocked.",
-    note: "Blocking an address also blocks everyone else on that network, such as the rest of a household. A block with an account or a recovery code also keeps that player out from another address.",
+    note: "Blocking an address also blocks everyone else on that network, such as the rest of a household. A block also covers the account or recovery code the player came in with. They could still make a new one and come in from another address; a new password stops that.",
     via: { code: "Recovery code", account: "Account" } satisfies Record<ServerPassVia, string>,
     name: "Name",
     what: "Blocked from",

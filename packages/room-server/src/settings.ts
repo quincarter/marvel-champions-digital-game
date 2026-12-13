@@ -174,7 +174,9 @@ export class ServerSettings {
     }
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
-    if (join !== undefined && join !== "name" && this.service === null) throw new SettingRefused("no-service");
+    // What is kept already may stay: the panel sends it along with any other change.
+    if (join !== undefined && join !== "name" && join !== before.join && this.service === null)
+      throw new SettingRefused("no-service");
 
     this.#keep(
       keptFrom({

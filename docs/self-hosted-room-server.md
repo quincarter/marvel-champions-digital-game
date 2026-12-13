@@ -171,8 +171,13 @@ Everyone needs the server's password. Under **Settings** in the admin panel you 
 
 With the last two, the official service confirms the player. Their game asks it for a pass that is good for your server
 only, once, for a few minutes, and your server checks the pass. So your server needs the internet when somebody new comes
-in; players it let in before don't need the official service again. Your server never gets a player's email, password or
-recovery code. It gets an ID that is different on every server, so a block holds when they come back from another address.
+in. Players it let in before don't need the official service again until you change the password, which asks everyone to
+come in anew. Your server never gets a player's email, password or recovery code. It gets an ID for that code or account,
+which is different on every server.
+
+This makes a block harder to get around, not impossible. A block covers the code or account too, from any address, but a
+recovery code is free and somebody can make another. To keep someone out for good, choose **Account only** or change the
+password.
 
 If you ask for more while people are playing, whoever doesn't have it is asked for it at once. Their rooms and seats wait
 for them. Asking for less never sends anybody out.
@@ -238,8 +243,8 @@ server's own machine, as the files above do.
 - **Close** the room. Each player keeps the game as a single-player save.
 
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
-the rest of a household. If the server asked the player for a recovery code or an account, the block is on that too, and
-they stay out from another address. If one of them hosts a room, its game stops until you unblock the address; the panel says so
+the rest of a household. If the server asked the player for a recovery code or an account, the block covers that too, from any
+address (see [Who can join](#who-can-join) for what it can't stop). If one of them hosts a room, its game stops until you unblock the address; the panel says so
 first. **People** lists who is blocked, with **Unblock**. Don't block while
 [all players count as one address](#when-all-players-count-as-one-address), or you block everybody. If players reach
 your server through a reverse proxy, set `TRUST_PROXY` for the same reason.
@@ -265,13 +270,16 @@ save.
 ## Back up and update
 
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name and address (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server
 docker run --rm -v <project>_room-data:/data -v "$PWD/room-backup":/backup alpine cp -a /data/. /backup/
 docker compose start room-server
 ```
+
+Players get their IDs from the server's ID. If `settings.json` is lost, the server makes a new one, and blocks then cover
+addresses only.
 
 Keep the copy private, since it holds the password. A server that starts without `access.json` makes a new key, and a new
 password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.

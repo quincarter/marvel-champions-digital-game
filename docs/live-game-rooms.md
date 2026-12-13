@@ -285,6 +285,9 @@ Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the
 
 - **The token:** the player types the password once per device and server. `live/room-access.ts` trades it for a token,
   keeps that in IndexedDB and puts it on every call and socket. Nothing is looked up or sent for the official server.
+- **Who can join (#1454):** a server may also ask for a recovery code or an account, which `/health` says in `join`.
+  The game then gets a pass for that server from the sync Worker and sends it with the password
+  (`packages/room-server/README.md`, "Who can join"). A player who has too little after a change is refused as below.
 - **A refusal is a dropped connection that waits for the player, never the end of a room.** A call answered 401 or a
   socket closed with 4401 (a server that just got a password, or a new one) sets `RoomState.locked` (or
   `LiveStatus.locked` for a game others can watch). The room, its seats, the host's token and the game stay as they are,

@@ -115,6 +115,11 @@ const server = createRoomServer({
 
 const bound = await server.listen(port, host);
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
+if (settings.join !== "name" && service === null) {
+  console.log(
+    "Players need a recovery code or an account, but OFFICIAL_SERVICE_URL is not set, so nobody new can be let in.",
+  );
+}
 if (settings.access.made) {
   console.log(
     `Password for players: ${settings.access.password} (choose your own in the admin panel or SERVER_PASSWORD)`,

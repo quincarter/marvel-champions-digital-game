@@ -14,6 +14,8 @@ import {
 const KEY_TIMEOUT_MS = 5_000;
 /** The service is asked for its key at most this often, whatever players send. */
 export const KEY_RETRY_MS = 30_000;
+/** The log says at most this often that a pass had run out. */
+const LATE_LOG_MS = 10 * 60_000;
 
 /** `unreachable`: the service did not give its key, so nobody can be checked. `bad`: not for this server, used, or run out. */
 export type PassAnswer = ServerPassClaims | "unreachable" | "bad";
@@ -32,6 +34,7 @@ export class ServerPasses {
   #key: CryptoKey | null = null;
   #asking: Promise<void> | null = null;
   #askedAt = Number.NEGATIVE_INFINITY;
+  #saidLateAt = Number.NEGATIVE_INFINITY;
   /** The passes taken, until they run out by themselves. */
   readonly #used = new Map<string, number>();
 
@@ -47,7 +50,10 @@ export class ServerPasses {
       if (!this.#key) return "unreachable";
       if (this.#key !== before) claims = await this.#check(pass, now);
     }
-    if (!claims) return "bad";
+    if (!claims) {
+      await this.#sayIfLate(pass, now);
+      return "bad";
+    }
     for (const [id, until] of this.#used) if (until <= now) this.#used.delete(id);
     if (this.#used.has(claims.id)) return "bad";
     this.#used.set(claims.id, claims.expiresAt + SERVER_PASS_CLOCK_SLACK_MS);
@@ -56,6 +62,16 @@ export class ServerPasses {
 
   async #check(pass: string, now: number): Promise<ServerPassClaims | null> {
     return this.#key && readServerPass(pass, { key: this.#key, server: this.id, now });
+  }
+
+  /** A good pass that ran out may mean that this machine's clock is wrong, which nothing else would show. */
+  async #sayIfLate(pass: string, now: number): Promise<void> {
+    if (!this.options.log || now - this.#saidLateAt < LATE_LOG_MS) return;
+    const claims = await this.#check(pass, 0);
+    if (!claims || claims.expiresAt + SERVER_PASS_CLOCK_SLACK_MS > now) return;
+    this.#saidLateAt = now;
+    const minutes = Math.round((now - claims.expiresAt) / 60_000);
+    this.options.log(`A player's pass ran out ${minutes} minutes ago by this machine's clock. Is its clock right?`);
   }
 
   /** Players who come together wait for the same answer. The key that was there stays when there is no new one. */

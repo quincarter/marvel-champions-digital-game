@@ -61,7 +61,10 @@ describe("the server's settings", () => {
     expect(() => set.change({ join: "name" })).toThrow("locked");
     expect(() => at({ WHO_CAN_JOIN: "friends" })).toThrow("WHO_CAN_JOIN must be one of");
     expect(() => at({ WHO_CAN_JOIN: "code" }, null)).toThrow("OFFICIAL_SERVICE_URL");
-    expect(at(undefined, null).join, "it does not let everyone in for want of the service").toBe("account");
+    const without = at(undefined, null);
+    expect(without.join, "it does not let everyone in for want of the service").toBe("account");
+    expect(without.change({ name: "Attic", join: "account" }), "kept along with another change").toEqual(["name"]);
+    expect(() => without.change({ join: "code" })).toThrow("no-service");
   });
 
   it("ask for no more than a name where nobody could confirm it", () => {

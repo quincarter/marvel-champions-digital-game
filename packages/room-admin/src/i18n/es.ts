@@ -103,7 +103,7 @@ export const es: Text = {
         code: {
           label: "Cuenta o código de recuperación",
           detail:
-            "Los jugadores demuestran que tienen una cosa o la otra. Así, un bloqueo sigue al jugador, no solo a su dirección.",
+            "Los jugadores demuestran que tienen una cosa o la otra. Así, un bloqueo también la cubre, no solo su dirección.",
         },
         account: { label: "Solo cuenta", detail: "Los jugadores tienen que iniciar sesión en una cuenta." },
       },
@@ -262,9 +262,9 @@ export const es: Text = {
     blockRoom: (name) => `No dejar que ${name} vuelva a esta sala`,
     blockServer: (name) => `Bloquear también a ${name} en este servidor`,
     viaCode: (name) =>
-      `${name} entró con un código de recuperación, así que el bloqueo también le impide entrar desde otra dirección.`,
+      `${name} entró con un código de recuperación. El bloqueo también cubre ese código, desde cualquier dirección.`,
     viaAccount: (name) =>
-      `${name} entró con una cuenta, así que el bloqueo también le impide entrar desde otra dirección.`,
+      `${name} entró con una cuenta. El bloqueo también cubre esa cuenta, desde cualquier dirección.`,
     shared: (others) =>
       `Esto también deja fuera a ${count(others, "persona más", "personas más")} con la misma dirección.`,
     sharedHosts: (names, hosts) =>
@@ -281,7 +281,7 @@ export const es: Text = {
   blocked: {
     title: "Personas bloqueadas",
     none: "No hay nadie bloqueado.",
-    note: "Bloquear una dirección también bloquea a todos los demás de esa red, como el resto de una casa. Un bloqueo con una cuenta o un código de recuperación también deja fuera al jugador desde otra dirección.",
+    note: "Bloquear una dirección también bloquea a todos los demás de esa red, como el resto de una casa. Un bloqueo también cubre la cuenta o el código de recuperación con el que entró el jugador. Aun así podría crear otro y entrar desde otra dirección; una contraseña nueva lo impide.",
     via: { code: "Código de recuperación", account: "Cuenta" },
     name: "Nombre",
     what: "Bloqueo",

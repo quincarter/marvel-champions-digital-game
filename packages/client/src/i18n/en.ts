@@ -1225,7 +1225,8 @@ export const en = {
   "online.roomServerNeed.later": "You can sign in from the profile button on the title screen.",
   "online.roomServerNeed.signIn": "Sign in to an account",
   "online.roomServerNeed.useCode": "Use a recovery code",
-  "online.roomServerNeedsJoin": "This server checks who joins. Sign in or use a recovery code first.",
+  "online.roomServerNeedsJoin.code": "This server checks who joins. Sign in or use a recovery code first.",
+  "online.roomServerNeedsJoin.account": "This server checks who joins. Sign in to an account first.",
   "online.roomServerPrivacy":
     "The server's owner sees your name, device and IP address. They never see your email, password or recovery code.",
   "online.roomServerEntry.unreachable": "The server didn't answer. Check your connection and try again.",

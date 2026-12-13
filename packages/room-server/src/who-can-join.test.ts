@@ -65,7 +65,9 @@ beforeEach(async () => {
       if (!service.up) throw new TypeError("fetch failed");
       return official(new Request(input as string));
     },
+    log: (line) => logged.push(line),
   });
+  logged.length = 0;
   folder = dataFolder();
   server = createRoomServer({
     access: ACCESS,
@@ -82,6 +84,8 @@ afterEach(async () => {
   await server.close();
   folder.remove();
 });
+
+const logged: string[] = [];
 
 const passFor = async (token = CODE_TOKEN, space = SPACE, id = ID): Promise<string> =>
   ((await (await ask("POST", serverPassPath(space), token, { server: id })).json()) as { pass: string }).pass;
@@ -158,7 +162,10 @@ describe("a server that asks for a recovery code or an account", () => {
     expect(await enter(await passFor(CODE_TOKEN, SPACE, "0f".repeat(16)))).toEqual({ status: 403, reason: "pass" });
     const late = await passFor();
     clock += SERVER_PASS_TTL_MS + SERVER_PASS_CLOCK_SLACK_MS;
+    expect(logged).toEqual([]);
     expect(await enter(late)).toEqual({ status: 403, reason: "pass" });
+    expect(await enter(late)).toEqual({ status: 403, reason: "pass" });
+    expect(logged, "said once").toEqual([expect.stringContaining("Is its clock right?")]);
     for (const pass of [5, "x".repeat(600)]) expect((await enter(pass)).status).toBe(400);
     expect(await enter("nonsense")).toEqual({ status: 403, reason: "pass" });
   });

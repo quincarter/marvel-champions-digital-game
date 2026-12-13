@@ -550,7 +550,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     flow.begin({ join: "ABC234", joinServer: THERE });
     expect(joinRoom).not.toHaveBeenCalled();
     const data = prompt(host)!;
-    expect(data.ask).toEqual({ kind: "join", address: THERE });
+    expect(data.ask).toEqual({ kind: "join", address: THERE, room: "ABC234" });
     save(data, THERE);
     expect(serverChanged).toHaveBeenCalledOnce();
     expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
@@ -571,7 +571,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     prompt(host)!.onCancel?.();
     host.launch.mockClear();
     flow.heard({ type: "join" });
-    expect(prompt(host)!.ask).toEqual({ kind: "join", address: THERE });
+    expect(prompt(host)!.ask).toEqual({ kind: "join", address: THERE, room: "ABC234" });
     expect(joinRoom).not.toHaveBeenCalled();
     prompt(host)!.onCancel?.();
     host.launch.mockClear();
@@ -638,7 +638,7 @@ describe("OnlineFlow and the room server (#1456)", () => {
     joinRoom.mockClear();
     flow.heard({ type: "elsewhere" });
     const data = prompt(host)!;
-    expect(data.ask).toEqual({ kind: "join" });
+    expect(data.ask).toEqual({ kind: "join", room: "ABC234" });
     save(data, THERE);
     expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
   });

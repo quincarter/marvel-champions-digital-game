@@ -1243,7 +1243,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerNeed.later": "Puedes iniciar sesión con el botón de perfil de la pantalla de título.",
   "online.roomServerNeed.signIn": "Iniciar sesión en una cuenta",
   "online.roomServerNeed.useCode": "Usar un código de recuperación",
-  "online.roomServerNeedsJoin":
+  "online.roomServerNeedsJoin.account": "Este servidor comprueba quién entra. Antes inicia sesión en una cuenta.",
+  "online.roomServerNeedsJoin.code":
     "Este servidor comprueba quién entra. Antes inicia sesión o usa un código de recuperación.",
   "online.roomServerPrivacy":
     "Quien gestiona el servidor ve tu nombre, tu dispositivo y tu dirección IP. Nunca ve tu correo, tu contraseña ni tu código de recuperación.",

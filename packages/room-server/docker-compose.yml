@@ -18,11 +18,12 @@ services:
     environment:
       # The admin panel, where you set the server up.
       ADMIN_PORT: 8788
-      # The name and password below can be set in the panel instead. What is set here can't be changed there.
+      # The name, the password and who can join can be set in the panel instead. What is set here can't be changed there.
       # SERVER_NAME: "My room server"
       # What players type to use this server, 8 to 128 characters. Left out, the server makes one and prints it in its log.
       # Write a $ in it as $$: Compose reads a single one as the start of a variable's name.
       # SERVER_PASSWORD: ""
+      # WHO_CAN_JOIN: "code"   # ask for a recovery code or an account too ("account": only an account; "name": neither)
       # TRUST_PROXY: "true"   # only when a reverse proxy you run is the ONLY way in (see the guide)
       # Many players on one network share one address: raise these for a game night or a tournament.
       # ROOMS_PER_IP_PER_DAY: "200"            # default 20

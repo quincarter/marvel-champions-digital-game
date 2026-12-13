@@ -47,13 +47,14 @@ import type { PasswordFor } from "./room-password.js";
 import { canOpenAccount, openAccountFrom } from "./account/open-account.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import type { OnlineData } from "./online.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { lockInput, releaseInput } from "./overlay/silenced-input.js";
 
 /** Why the dialog came up by itself, rather than from the setting. */
 export type RoomServerAsk =
-  /** On the way into a room. `address`: the server its link named; without one, the code was not found and the player may know another server. */
-  | { readonly kind: "join"; readonly address?: string }
+  /** On the way into a room. `address`: the server its link named; without one, the code was not found and the player may know another server. `room`: what is being joined, to come back to from Account. */
+  | { readonly kind: "join"; readonly address?: string; readonly room: string }
   /** On the way into a live game from its watch link. */
   | { readonly kind: "watch"; readonly address: string }
   /**
@@ -105,7 +106,6 @@ const SAVE_LABEL = {
 
 const SAVE_BLOCKED = {
   check: "online.roomServerNeedsCheck",
-  join: "online.roomServerNeedsJoin",
   password: "online.roomServerNeedsPassword",
   asking: "online.roomServerChecking",
 } as const;
@@ -183,7 +183,7 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
         this.#check();
         return;
       case "open":
-        if (detail.where === "account") openAccountFrom(this);
+        if (detail.where === "account") openAccountFrom(this, this.#joinAgain());
         else this.#openSync();
         return;
       case "save": {
@@ -231,14 +231,26 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
     });
   }
 
+  /** What Account's Back opens Play online with: the room on its way, on this server, so the dialog comes up for it again. */
+  #joinAgain(): OnlineData | undefined {
+    const ask = this.#data?.ask;
+    return ask?.kind === "join" ? { join: ask.room, joinServer: this.#state.value.trim() } : undefined;
+  }
+
   /** Cloud sync draws its own full-screen panel: this one steps aside until it closes, then asks the server again. */
   #openSync(): void {
     const lease = lockInput(this);
+    let closed = false;
+    // Closed under it (the password was entered in another tab): the next dialog starts with its input on.
+    this.events.once("shutdown", () => {
+      closed = true;
+      releaseInput([lease]);
+    });
     this.sys.setVisible(false);
     this.scene.launch(SCENES.syncData, {} satisfies SyncDataSceneData);
     this.scene.get(SCENES.syncData)?.events.once("shutdown", () => {
       releaseInput([lease], true);
-      if (this.#done || !this.sys.isActive()) return;
+      if (closed || this.#done) return;
       this.sys.setVisible(true);
       this.#draw();
       this.#check();
@@ -346,7 +358,11 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
         ...(view.privacy ? { privacy: t("online.roomServerPrivacy") } : {}),
         cancelLabel: t("online.roomServerCancel"),
         saveLabel: t(ask ? SAVE_LABEL[ask.kind] : "online.roomServerSave"),
-        ...(view.saveBlocked ? { saveDisabled: t(SAVE_BLOCKED[view.saveBlocked]) } : {}),
+        ...(view.saveBlocked === "join"
+          ? { saveDisabled: t(`online.roomServerNeedsJoin.${view.lacks ?? "code"}`) }
+          : view.saveBlocked
+            ? { saveDisabled: t(SAVE_BLOCKED[view.saveBlocked]) }
+            : {}),
         cancelGlyph: glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
       };
       glyphs.settled();

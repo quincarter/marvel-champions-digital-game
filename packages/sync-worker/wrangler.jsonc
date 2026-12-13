@@ -227,6 +227,8 @@
 // sign-in or sync; no one is signed out and no data key changes. (4) Once the accounts you care about have been used,
 // `wrangler secret delete ACCOUNT_KEY_SECRET_PREVIOUS`; an account never used before that is locked until the previous
 // secret is put back. Do not change ACCOUNT_KEY_SECRET without setting the previous one first.
+// Room server passes (`src/server-pass.ts`) use the new secret at once. Room servers fetch the new key by themselves, but
+// every player then has another id on them, so blocks made before cover addresses only.
 //
 // Optional bot check: `wrangler secret put TURNSTILE_SECRET` (add `--env staging` for staging). It is a secret, not a
 // var, so it is not listed below; when it is set, a transfer upload, a replay upload and a sync space creation must

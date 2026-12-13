@@ -14,10 +14,11 @@ export const accountFrom = (overlay: Phaser.Scene): string | null =>
 /** Whether a player could sign in from this overlay. */
 export const canOpenAccount = (overlay: Phaser.Scene): boolean => accountsOffered() && accountFrom(overlay) !== null;
 
-export function openAccountFrom(overlay: Phaser.Scene): void {
+/** `backData`: what the screen is opened with when the player comes back. */
+export function openAccountFrom(overlay: Phaser.Scene, backData?: object): void {
   const from = accountFrom(overlay);
   const under = from ? overlay.scene.get(from) : null;
   if (!from || !under) return;
   for (const key of [SCENES.roomServer, SCENES.syncData, SCENES.saveData, SCENES.settings]) overlay.scene.stop(key);
-  goToScreen(under, SCENES.account, { from } satisfies AccountSceneData);
+  goToScreen(under, SCENES.account, { from, ...(backData ? { backData } : {}) } satisfies AccountSceneData);
 }

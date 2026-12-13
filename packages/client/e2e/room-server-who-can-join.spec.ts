@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { defaultDeps, handleRequest } from "@mc/sync-worker/handler";
 import { makeEnv } from "@mc/sync-worker/test-support";
+import { deriveCredentials } from "../src/sync/sync-credentials.js";
 import { ServerPasses } from "../../room-server/src/server-passes.js";
 import { activeScenes, clickText, pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { dialog, hosted, player, typePassword, useServer } from "./room-server-helpers.js";
@@ -106,9 +107,13 @@ test("a player without a recovery code sets one up on the way in, and the server
     const sent = page.waitForRequest((request) => request.url() === `${server.address}/access`);
     await stop(page, "password").locator("input").fill(PASSWORD);
     await stop(page, "password").locator("input").press("Enter");
-    const { pass } = (await sent).postDataJSON() as { pass: string };
-    const code = (await storedSyncCode(page))!;
-    expect(Buffer.from(pass.split(".")[0]!, "base64url").toString(), "what the server is told").not.toContain(code);
+    const { pass, ...rest } = (await sent).postDataJSON() as { pass: string; password: string };
+    expect(rest).toEqual({ password: PASSWORD });
+    const said = JSON.parse(Buffer.from(pass.split(".")[1]!, "base64url").toString()) as object;
+    expect(Object.keys(said).sort(), "what the server is told").toEqual(["expiresAt", "id", "player", "server", "via"]);
+    const { spaceId, token } = await deriveCredentials((await storedSyncCode(page))!);
+    for (const secret of [await storedSyncCode(page), spaceId, token])
+      expect(JSON.stringify(said)).not.toContain(secret);
     await expect(dialog(page)).toHaveCount(0);
     expect(official.seen).toContain("POST /sync/<space>/server-pass");
 
