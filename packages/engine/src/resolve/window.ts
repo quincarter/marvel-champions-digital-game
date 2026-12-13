@@ -95,6 +95,7 @@ import {
   defeatReplacementStillOffered,
 } from "./damage-defeat-replacement.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
+import { abilityLacksValidTarget, lacksOnlyExhaustedCard } from "./target-validity.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 import { keywordCostFault } from "../keyword-resources.js";
 import { announceLabeledPowerCost, labeledPowerCostOf, withLabeledPowerCost } from "../labeled-power-cost.js";
@@ -589,6 +590,38 @@ function consumeReturn(frame: Frame<"window">, candidate: TriggerCandidate): Fra
   return { ...frame, eventsPlayed: (frame.eventsPlayed ?? []).filter((id) => id !== candidate.instanceId) };
 }
 
+/**
+ * Whether a picked optional ability could now only ready cards that are ready again (`lacksOnlyExhaustedCard`). One
+ * that lost its target another way is still initiated, and says what it could not do as it resolves.
+ */
+function nothingLeftToReady(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): boolean {
+  const definition = ctx.deps.abilities[candidate.abilityId];
+  if (candidate.forced || !definition) return false;
+  const { event } = answered(ctx, frame, candidate);
+  const judged = [
+    ctx.state,
+    ctx.deps,
+    definition,
+    candidate.instanceId,
+    candidate.controllerId ?? null,
+    event,
+  ] as const;
+  return abilityLacksValidTarget(...judged) && lacksOnlyExhaustedCard(...judged);
+}
+
+/** `frame` with a picked candidate that was not initiated among the unpicked ones again, as if it had not been picked. */
+const backToPending = (
+  frame: Frame<"window">,
+  candidate: TriggerCandidate,
+  queue: readonly TriggerCandidate[],
+): Frame<"window"> => ({
+  ...frame,
+  queue,
+  pending: [...frame.pending, candidate],
+  // A pick of the early round left `optionalAtOpen` (`absorbWindowAnswer`), which the later tiers read.
+  ...(frame.earlyOptional === "offering" ? { optionalAtOpen: [...(frame.optionalAtOpen ?? []), candidate] } : {}),
+});
+
 export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   if (frame.answer) return absorbWindowAnswer(ctx, frame, frame.answer);
   // RRG "Interrupt": once an interrupt cancels or replaces the imminent event,
@@ -644,6 +677,9 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Another player defended this attack, or resolved a "(defense)" ability for it, since this one was picked or
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
+    // Picked with others, one of which resolved first and readied the card it would ready (two One-Two Punches): it is not initiated, so its cost is not paid and its limit not used (RRG 1.8 "Initiating
+    // Abilities", p. 24, step 2; #1461). It waits with the ones not picked, offered again if it has a target by then.
+    if (nothingLeftToReady(ctx, frame, next)) return setFrame(ctx, backToPending(picking, next, rest));
     if (askCostBranch(ctx, picking, next, rest)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;

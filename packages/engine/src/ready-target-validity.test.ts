@@ -258,7 +258,15 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
   const READIES_SUPPORTS = answering("readies-supports", false, {
     effects: [ready({ kind: "each", query: { categories: ["support"] } })],
   });
-  const all = [TIRES, READIES, DRAWS, READIES_SUPPORTS];
+  /** "Response: After an ally enters play, exhaust this card → ready an ally." Two of them. */
+  const paidReady = { cost: { exhaustSelf: true }, effects: [anAlly, ready(slot("ally"))] } as const;
+  const PAID_READY = answering("paid-ready", false, paidReady);
+  const PAID_READY_TOO = answering("paid-ready-too", false, paidReady);
+  /** "Response: After an ally enters play, exhaust it." */
+  const TIRES_AGAIN = answering("tires-again", false, {
+    effects: [{ kind: "exhaust", target: { kind: "eventTarget" } }],
+  });
+  const all = [TIRES, READIES, DRAWS, READIES_SUPPORTS, PAID_READY, PAID_READY_TOO, TIRES_AGAIN];
   const responses = depsOf(...all.map((s) => s.ability));
 
   /** Plays the first ally beside `supports`, all ready, taking every response offered: the rounds asked, by card. */
@@ -276,7 +284,9 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
         if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(current);
         const cardOfOption = (optionId: string) =>
           String(mustInstance(current, optionId.split(":")[0] as InstanceId).cardId);
-        const ids = choice.options.map((o) => String(o.optionId));
+        // Answered in the order `supports` names them.
+        const place = (optionId: string) => supports.findIndex((s) => String(s.card.id) === cardOfOption(optionId));
+        const ids = choice.options.map((o) => String(o.optionId)).sort((a, b) => place(a) - place(b));
         rounds.push(ids.map(cardOfOption));
         return ids.filter((id) => take(cardOfOption(id)));
       },
@@ -304,5 +314,19 @@ describe("a response with nothing to ready waits for the rest of its window (RRG
     expect(used.rounds).toEqual([["draws"], ["readies-supports"]]);
     expect(Object.values(used.state.instances).filter((i) => i.exhausted)).toEqual([]);
     expect(enters([DRAWS, READIES_SUPPORTS], () => false).rounds).toEqual([["draws"]]);
+  });
+
+  it("of two picked together for one exhausted card, the second is not initiated and pays nothing", () => {
+    const used = enters([TIRES, PAID_READY, PAID_READY_TOO]);
+    expect(used.rounds).toEqual([["paid-ready", "paid-ready-too"]]);
+    expect(mustInstance(used.state, used.ally).exhausted).toBe(false);
+    const tired = Object.values(used.state.instances).filter((i) => i.exhausted);
+    expect(tired.map((i) => String(i.cardId))).toEqual(["paid-ready"]);
+  });
+
+  it("one passed over is offered again once its target is exhausted again", () => {
+    const used = enters([TIRES, PAID_READY, PAID_READY_TOO, TIRES_AGAIN]);
+    expect(used.rounds).toEqual([["paid-ready", "paid-ready-too", "tires-again"], ["paid-ready-too"]]);
+    expect(mustInstance(used.state, used.ally).exhausted).toBe(false);
   });
 });
