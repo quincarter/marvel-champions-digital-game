@@ -106,6 +106,48 @@ const upperTableCard = (page: Page): Promise<{ id: string; rect: Rect } | null> 
     return best;
   });
 
+/** The table card drawn lowest on screen that is not in the hand: on the phone's Me tab, one in the play area. */
+const lowestTableCard = (page: Page): Promise<{ id: string; rect: Rect } | null> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: { state: { game?: { instances: Record<string, unknown>; players: { hand: string[] }[] } } };
+      };
+    };
+    const game = appSession().store.state.game;
+    const hand = new Set(game?.players[0]?.hand ?? []);
+    const dbg = (window as unknown as { __mcBoardDebug?: { hitRect(id: string): Rect | null } }).__mcBoardDebug;
+    let best: { id: string; rect: Rect } | null = null;
+    for (const id of Object.keys(game?.instances ?? {})) {
+      if (hand.has(id)) continue;
+      const rect = dbg?.hitRect(id) ?? null;
+      if (rect && rect.width > 60 && (!best || rect.y + rect.height > best.rect.y + best.rect.height))
+        best = { id, rect };
+    }
+    return best;
+  });
+
+/** The middle of each part of a top bar button (theme, language, music, report) that lies under `rect`. */
+const chromeUnder = (page: Page, rect: Rect): Promise<{ key: string; x: number; y: number }[]> =>
+  page.evaluate((r) => {
+    const layer = document.querySelector("mc-chrome-layer");
+    const out: { key: string; x: number; y: number }[] = [];
+    for (const button of layer?.shadowRoot?.querySelectorAll("[data-stop]") ?? []) {
+      const box = button.getBoundingClientRect();
+      const left = Math.max(box.left, r.x);
+      const right = Math.min(box.right, r.x + r.width);
+      const top = Math.max(box.top, r.y);
+      const bottom = Math.min(box.bottom, r.y + r.height);
+      if (right - left > 4 && bottom - top > 4)
+        out.push({ key: button.getAttribute("data-stop") ?? "", x: (left + right) / 2, y: (top + bottom) / 2 });
+    }
+    return out;
+  }, rect);
+
+/** Whether the top bar's buttons are what is on top at a point: the browser's own answer, which leaves out what is cut away. */
+const chromeOnTopAt = (page: Page, at: { x: number; y: number }): Promise<boolean> =>
+  page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.localName === "mc-chrome-layer", at);
+
 /** The popover is wholly on screen and clear of the finger's pad around `at` (`fingerZone`: 28px each side, 36 up, 32 down). */
 async function expectClearOfFinger(page: Page, at: { x: number; y: number }): Promise<Rect> {
   const peek = (await debug(page, "hoverRect")) as Rect;
@@ -184,6 +226,37 @@ test.describe("long press on a card", () => {
     expect(await activeScenes(page)).not.toContain("InspectOverlay");
     // Chrome's own note that a touchcancel cannot be prevented (Phaser tries): the browser's, not the game's.
     expect(errors.filter((e) => !e.includes("touchcancel"))).toEqual([]);
+  });
+
+  test("#1487: the peeked card is drawn over the top bar's buttons, which are back once the finger lifts", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "a long press with a finger is a touch screen's");
+    test.setTimeout(150_000);
+    const errors = trackErrors(page);
+    await installWave6Helpers(page);
+    await page.addInitScript(() =>
+      localStorage.setItem("mc-settings", JSON.stringify({ version: 1, longPressCard: "peek" })),
+    );
+    // As reported: a card in the play area, held, grows up over the buttons at the top of the screen.
+    await page.goto("/?screen=board&fixture=crowded");
+    await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 90_000);
+    await settle(page, { quietMs: 600, maxMs: 6000 });
+    const card = await waitFor(() => lowestTableCard(page), "a card in the play area", 20_000);
+    const at = { x: card.rect.x + card.rect.width / 2, y: card.rect.y + card.rect.height * 0.6 };
+
+    let covered: { key: string; x: number; y: number }[] = [];
+    await hold(page, at, 900, async () => {
+      await waitFor(async () => ((await debug(page, "hoverShown")) as string | null) ?? null, "the peek", 5_000);
+      const peek = await expectClearOfFinger(page, at);
+      covered = await chromeUnder(page, peek);
+      expect(covered.length, "the card reaches the top bar's buttons").toBeGreaterThan(0);
+      for (const spot of covered) expect(await chromeOnTopAt(page, spot), `${spot.key} is under the card`).toBe(false);
+      if (SHOT) await page.screenshot({ path: `${SHOT}/long-press-peek-top-bar.png` });
+    });
+    await waitFor(async () => ((await debug(page, "hoverShown")) === null ? true : null), "the peek put away", 5_000);
+    for (const spot of covered) expect(await chromeOnTopAt(page, spot), `${spot.key} is back`).toBe(true);
+    expect(errors).toEqual([]);
   });
 
   test("with Peek on, a quick tap peeks at nothing", async ({ page }, info) => {
