@@ -657,6 +657,20 @@ describe("what can be done in a room", () => {
     expect(shown().dialog!.body).toContain("hosts one of this room's tables");
   });
 
+  it("says the same about a host who dropped out", async () => {
+    const { start, host, shown, state } = setUp();
+    const seats = [
+      { id: "s1", holder: "p1", holderName: "Mara", hosts: "room" as const },
+      { id: "s2", holder: "p2", holderName: "Jonas", hosts: "table" as const },
+    ];
+    state.rooms = [room({ mode: "epic", seats, people: [person("p3", "Noor")] })];
+    await start();
+    await host.handle(ask("p1"));
+    expect(shown().dialog!.body).toContain("closes for everyone");
+    await host.handle(ask("p2"));
+    expect(shown().dialog!.body).toContain("hosts one of this room's tables");
+  });
+
   it("counts who else a block would keep out, here and on the whole server", async () => {
     const { start, host, shown, state } = setUp();
     const [mara, jonas, noor] = room().people as [AdminPerson, AdminPerson, AdminPerson];

@@ -60,7 +60,9 @@ async function setUp(limits: Partial<ConstructorParameters<typeof GameRoomLogic>
     await send(socket, { ch: "chat", kind: "say", text });
   };
   const seats = async () => (await room.adminView())?.seats;
-  return { room, storage, host, join, send, lobby, sit, say, seats };
+  /** The same room after the server restarted. */
+  const restarted = () => new GameRoomLogic(storage, { ...LIMITS, ...limits }, () => now);
+  return { room, storage, host, join, send, lobby, sit, say, seats, restarted };
 }
 
 describe("an admin removing someone from a room", () => {
@@ -121,6 +123,40 @@ describe("an admin removing someone from a room", () => {
     expect(storage.map.size).toBe(0);
   });
 
+  it("closes the room for a host who dropped out, unless they are back as somebody new", async () => {
+    const { room, storage, host, join, sit, seats } = await setUp();
+    await sit(host, "s1");
+    const sam = await join("Sam");
+    expect(sam.last("lobby")?.seats[0]).not.toHaveProperty("hostGen");
+    const { id } = host;
+    await room.close(host);
+    expect((await seats())?.[0]).toMatchObject({ holder: id, hosts: "room" });
+    const back = await join("Hosty", { token: TOKEN });
+    expect((await seats())?.[0]).not.toHaveProperty("hosts");
+    expect(await room.adminRemovePerson(id)).toEqual({ name: "Hosty", closed: false });
+    await sit(back, "s1");
+    const again = back.id;
+    await room.close(back);
+    expect(await room.adminRemovePerson(again)).toEqual({ name: "Hosty", closed: true });
+    expect(sam.last("closed")?.reason).toBe("admin");
+    expect(storage.map.size).toBe(0);
+  });
+
+  it("still knows a dropped host after a reconnect, a change to the seats and a restart of the server", async () => {
+    const { room, storage, host, join, send, sit, restarted } = await setUp();
+    await sit(host, "s1");
+    const { token } = host.last("seat-token")!;
+    await room.close(host);
+    const back = await join("Hosty", { token: TOKEN, seatTokens: [token] });
+    const seats = ["s1", "s2", "s3"].map((id, at) => ({ id, label: id, player: `p${at + 1}` }));
+    await send(back, { ch: "room", kind: "lobby-set", seats });
+    await room.close(back);
+    const woken = restarted();
+    expect((await woken.adminView())?.seats[0]).toMatchObject({ holder: back.id, hosts: "room" });
+    expect(await woken.adminRemovePerson(back.id)).toEqual({ name: "Hosty", closed: true });
+    expect(storage.map.size).toBe(0);
+  });
+
   it("takes an Epic table from its host, whose token no longer opens it", async () => {
     const { room, host, join, lobby, send } = await setUp();
     const sam = await join("Sam");
@@ -140,7 +176,12 @@ describe("an admin removing someone from a room", () => {
     await send(host, { ch: "room", kind: "seat-assign", seat: "s2", participant: sam.id });
     await lobby({ tables: [tables[0], { ...tables[1], host: sam.id }] });
     const { token } = sam.last("table-host-token")!;
-    expect(await room.adminRemovePerson(sam.id)).toEqual({ name: "Sam", closed: false });
+    const { id } = sam;
+    await room.close(sam);
+    expect((await room.adminView())?.seats[1], "dropped out, and still the table's host").toMatchObject({
+      hosts: "table",
+    });
+    expect(await room.adminRemovePerson(id)).toEqual({ name: "Sam", closed: false });
     const back = await join("Sam", { tableTokens: [token] });
     expect(back.attachment?.role).toBe("watcher");
     expect(host.closed).toBeNull();

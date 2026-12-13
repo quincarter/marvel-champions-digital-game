@@ -257,6 +257,11 @@ interface StoredSeat extends LobbySeatSpec {
   team?: TeamId;
   holder?: string;
   holderName?: string;
+  /**
+   * The holder hosted the room (its organizer, in an Epic one) when the seat became theirs, so the room still knows it when
+   * they drop out: the generation of the host's slot then, which a hand-over of the room moves past. Never leaves the room.
+   */
+  hostGen?: number;
   tokenHash?: string;
   takenOver?: boolean;
   showsHand?: boolean;
@@ -2439,6 +2444,27 @@ export class GameRoomLogic {
     return undefined;
   }
 
+  /** Puts `who` in the seat. What opens it again (the token, the seat key) is the caller's to set. */
+  private seatHolder(seat: StoredSeat, who: Participant): void {
+    seat.holder = who.id;
+    seat.holderName = who.name ?? "";
+    if (this.isOrganizer(who)) seat.hostGen = this.rootGen();
+    else delete seat.hostGen;
+  }
+
+  private rootGen(): number {
+    return this.lobby?.hosting?.[this.rootSlot()]?.gen ?? 0;
+  }
+
+  /** What `id` hosts, connected or dropped out: the whole room, one table of an Epic room, or nothing. */
+  private hosting(lobby: LobbyRow | null, id: string): "room" | "table" | undefined {
+    const organizer = this.organizerOf();
+    // A seat the organizer left behind by coming back as somebody new is an ordinary one.
+    const left = () => lobby?.seats.some((seat) => seat.holder === id && seat.hostGen === this.rootGen());
+    if (organizer ? organizer.id === id : left()) return "room";
+    return lobby?.tables?.some((table) => table.host === id) ? "table" : undefined;
+  }
+
   private seatTable(seat: { table?: string }): string {
     return seat.table ?? FIRST_TABLE;
   }
@@ -2558,6 +2584,7 @@ export class GameRoomLogic {
         ident: _ident,
         gen: _gen,
         moveCode: _code,
+        hostGen: _hostGen,
         ...seat
       }) => {
         const requested = this.requests.get(seat.id);
@@ -2702,12 +2729,16 @@ export class GameRoomLogic {
       ...(scenarioId !== undefined ? { scenarioId } : {}),
       ...(scenario ? { scenario } : {}),
       state: ended ? "ended" : playing ? "playing" : "lobby",
-      seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => ({
-        id,
-        ...(table !== undefined ? { table } : {}),
-        ...(holder !== undefined ? { holder } : {}),
-        ...(holderName !== undefined ? { holderName } : {}),
-      })),
+      seats: (lobby?.seats ?? []).map(({ id, table, holder, holderName }) => {
+        const hosts = holder === undefined ? undefined : this.hosting(lobby, holder);
+        return {
+          id,
+          ...(table !== undefined ? { table } : {}),
+          ...(holder !== undefined ? { holder } : {}),
+          ...(holderName !== undefined ? { holderName } : {}),
+          ...(hosts !== undefined ? { hosts } : {}),
+        };
+      }),
       people: [...this.participants.values()].map((person) => {
         const { id, name, role, table, device, build, ping } = person;
         return {
@@ -2760,7 +2791,7 @@ export class GameRoomLogic {
     const lobby = await this.loadLobby();
     const person = this.participants.get(id);
     const name = person?.name ?? lobby?.seats.find((seat) => seat.holder === id)?.holderName;
-    if (person && this.isOrganizer(person)) {
+    if (this.hosting(lobby, id) === "room") {
       await this.shutdown("admin");
       return { ...(name ? { name } : {}), closed: true };
     }
@@ -4497,6 +4528,7 @@ export class GameRoomLogic {
     this.resultLedger.delete(seat.id);
     delete seat.holder;
     delete seat.holderName;
+    delete seat.hostGen;
     delete seat.tokenHash;
     delete seat.ident;
     delete seat.moveCode;
@@ -4573,8 +4605,7 @@ export class GameRoomLogic {
       delete seat.factReq;
     }
     if (seat.holder !== who.id) this.seatChangedHands(seat, who);
-    seat.holder = who.id;
-    seat.holderName = who.name ?? "";
+    this.seatHolder(seat, who);
     delete seat.takenOver;
     this.dropRequest(seat.id, who.id);
     seat.tokenHash = await sha256Hex(token);
@@ -4647,8 +4678,7 @@ export class GameRoomLogic {
         while (this.successors.size > 64) this.successors.delete(this.successors.keys().next().value as string);
       }
       opened.push({ seat: seat.id, token: seatTokens[seatHashes.indexOf(seat.tokenHash)]! });
-      seat.holder = you.id;
-      seat.holderName = you.name ?? "";
+      this.seatHolder(seat, you);
       // The token proves the holder, so the key this device now has becomes the seat's (signed in since, or in to another
       // account). A device with none leaves the old one: the player's other devices still find the seat.
       if (you.seatIdent !== undefined) seat.ident = you.seatIdent;
@@ -6118,8 +6148,7 @@ export class GameRoomLogic {
       this.seatChangedHands(seat, who);
       // Moved by code to a device with no key of its own: the player's other devices can still take the seat back.
       if (who.seatIdent === undefined && kept !== undefined) seat.ident = kept;
-      seat.holder = who.id;
-      seat.holderName = who.name ?? "";
+      this.seatHolder(seat, who);
       seat.tokenHash = tokenHash;
       delete seat.left;
       for (const slot of [this.seatTable(seat), ORGANIZER_SLOT]) {

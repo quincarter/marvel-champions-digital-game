@@ -110,10 +110,15 @@ export const awayFrom = (rooms: readonly AdminRoom[]): readonly PersonIn[] =>
   rooms.flatMap((room) => {
     const here = new Set(room.people.map(({ id }) => id));
     const away = new Map<string, PersonIn>();
-    for (const { holder, holderName } of room.seats) {
+    for (const { holder, holderName, hosts } of room.seats) {
       if (holder === undefined || here.has(holder)) continue;
-      const name = holderName === undefined ? {} : { name: holderName };
-      away.set(holder, { person: { id: holder, role: "watcher", ...name }, room, away: true });
+      const person: AdminPerson = {
+        id: holder,
+        role: hosts ? "host" : "watcher",
+        ...(hosts === "room" ? { organizer: true } : {}),
+        ...(holderName === undefined ? {} : { name: holderName }),
+      };
+      away.set(holder, { person, room, away: true });
     }
     return [...away.values()];
   });

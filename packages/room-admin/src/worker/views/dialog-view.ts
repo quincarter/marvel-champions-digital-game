@@ -22,12 +22,12 @@ export function dialogView(question: Question, rooms: readonly AdminRoom[], form
   const everyone = rooms.flatMap((one) => one.people);
   return {
     title: t.removeTitle(name),
-    body: one.away
-      ? t.removeAway(name, seat)
-      : hosts
-        ? t.removeHost(name)
-        : person.role === "host"
-          ? t.removeTableHost(name)
+    body: hosts
+      ? t.removeHost(name)
+      : person.role === "host"
+        ? t.removeTableHost(name)
+        : one.away
+          ? t.removeAway(name, seat)
           : seat > 0
             ? t.removeSeated(name, seat)
             : t.removeWatching(name),

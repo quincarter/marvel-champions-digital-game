@@ -25,6 +25,8 @@ export interface RoomAdminSeat {
   /** The holder's participant id; someone who dropped out is not among `people` but still holds their seat. */
   readonly holder?: string;
   readonly holderName?: string;
+  /** What stops without the holder, who may have dropped out: the whole room, or one table of an Epic room. */
+  readonly hosts?: "room" | "table";
 }
 
 /** Someone an admin put out of the room. */
