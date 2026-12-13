@@ -48,6 +48,7 @@ import { canOpenAccount, openAccountFrom } from "./account/open-account.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
+import { lockInput, releaseInput } from "./overlay/silenced-input.js";
 
 /** Why the dialog came up by itself, rather than from the setting. */
 export type RoomServerAsk =
@@ -232,12 +233,12 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
 
   /** Cloud sync draws its own full-screen panel: this one steps aside until it closes, then asks the server again. */
   #openSync(): void {
-    this.input.enabled = false;
+    const lease = lockInput(this);
     this.sys.setVisible(false);
     this.scene.launch(SCENES.syncData, {} satisfies SyncDataSceneData);
     this.scene.get(SCENES.syncData)?.events.once("shutdown", () => {
+      releaseInput([lease], true);
       if (this.#done || !this.sys.isActive()) return;
-      this.input.enabled = true;
       this.sys.setVisible(true);
       this.#draw();
       this.#check();

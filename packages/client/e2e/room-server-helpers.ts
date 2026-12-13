@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
+import type { WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { RoomAccess, serverPassword, type ServerPassword } from "../../room-server/src/access.js";
 import {
   createRoomServer,
@@ -21,6 +22,8 @@ export interface Hosted {
   readonly address: string;
   /** What its admin panel does in the rooms. */
   admin(): RoomAdmin;
+  /** Changes who can join, as Settings in its panel does. */
+  asksFor(join: WhoCanJoin): void;
   restart(password: string): Promise<void>;
   /** Starts again with no rooms, as after every one of them has closed; the password and players' access stay. */
   restartEmpty(): Promise<void>;
@@ -61,6 +64,7 @@ export async function hosted(
   return {
     address,
     admin: () => server!.admin,
+    asksFor: (join) => server!.configure({ access, join }),
     down,
     listRoom: async (name) => {
       const entered = new RoomAccess(access).signIn(access.password, "e2e", 0);

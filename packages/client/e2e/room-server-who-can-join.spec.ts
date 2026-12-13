@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { defaultDeps, handleRequest } from "@mc/sync-worker/handler";
 import { makeEnv } from "@mc/sync-worker/test-support";
 import { ServerPasses } from "../../room-server/src/server-passes.js";
-import { pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { dialog, hosted, player } from "./room-server-helpers.js";
+import { activeScenes, clickText, pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { dialog, hosted, player, typePassword, useServer } from "./room-server-helpers.js";
 import { shotAtSizes } from "./shot-sizes.js";
 import { storedSyncCode, SYNC, SYNC_DATA, syncStop, waitForSyncText } from "./sync-ui-helpers.js";
 import { clickStop, waitForScene } from "./wave6-helpers-a.js";
@@ -49,6 +49,23 @@ function officialService() {
 
 const stop = (page: Page, key: string) => dialog(page).locator(`[data-stop="${key}"]`);
 
+/** From the dialog to Cloud sync, through setting it up, and back. */
+async function setUpCode(page: Page): Promise<void> {
+  await stop(page, "code").click();
+  await waitForScene(page, SYNC_DATA, 30_000);
+  await expect(dialog(page)).toBeHidden();
+  await syncStop(page, SYNC_DATA, "sync:setup");
+  await clickStop(page, "sync:setup", SYNC_DATA);
+  await waitForSyncText(page, "Your recovery code");
+  await waitFor(async () => storedSyncCode(page), "the code is saved");
+  await syncStop(page, SYNC_DATA, "ack");
+  await clickStop(page, "ack", SYNC_DATA);
+  await waitForSyncText(page, "Status: Synced");
+  // The screen takes no press in its first half second.
+  await settle(page, { quietMs: 700, maxMs: 4000 });
+  await pressKey(page, "Escape");
+}
+
 async function checkServer(page: Page, address: string): Promise<void> {
   await page.goto("/?screen=online");
   await waitForScene(page, "Online", 30_000);
@@ -78,19 +95,7 @@ test("a player without a recovery code sets one up on the way in, and the server
     await expect(stop(page, "password"), "nothing to type before that").toHaveCount(0);
     await shotAtSizes(page, SHOTS, "who-can-join-needs-code");
 
-    await stop(page, "code").click();
-    await waitForScene(page, SYNC_DATA, 30_000);
-    await expect(dialog(page)).toBeHidden();
-    await syncStop(page, SYNC_DATA, "sync:setup");
-    await clickStop(page, "sync:setup", SYNC_DATA);
-    await waitForSyncText(page, "Your recovery code");
-    await waitFor(async () => storedSyncCode(page), "the code is saved");
-    await syncStop(page, SYNC_DATA, "ack");
-    await clickStop(page, "ack", SYNC_DATA);
-    await waitForSyncText(page, "Status: Synced");
-    // The screen takes no press in its first half second.
-    await settle(page, { quietMs: 700, maxMs: 4000 });
-    await pressKey(page, "Escape");
+    await setUpCode(page);
 
     // Back on the dialog, which asked the server again by itself.
     await expect(stop(page, "password")).toBeVisible({ timeout: 30_000 });
@@ -140,6 +145,64 @@ test("a server that wants an account does not take a recovery code for one", asy
     await shotAtSizes(page, SHOTS, "who-can-join-needs-account");
   } finally {
     await page.context().close();
+    await server.stop();
+  }
+});
+
+test("a server that starts asking in the middle of a game has both players prove it, and the game goes on", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const official = officialService();
+  const server = await hosted(new URL(baseURL!).origin, PASSWORD, { join: "name", passes: official.passes });
+  const host = await player(browser, baseURL!, "Mara");
+  const guest = await player(browser, baseURL!, "Ava");
+  const pages = [host, guest];
+  try {
+    for (const page of pages) {
+      await page.addInitScript(() => localStorage.setItem("mcsync.prompted", "1"));
+      await official.install(page);
+      await useServer(page, server.address, PASSWORD);
+    }
+    await host.goto("/?screen=room-play-host&name=Mara&setup=1");
+    const code = await waitFor(
+      async () => (await host.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
+      "the room code",
+      60_000,
+    );
+    await guest.goto(`/?screen=room-play-guest&code=${code}&name=Ava`);
+    for (const page of pages) {
+      await waitForScene(page, "SetupDeal", 60_000);
+      await clickText(page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45_000 });
+    }
+    for (const page of pages) await waitForScene(page, "Board", 60_000);
+
+    server.asksFor("code");
+    for (const page of pages) {
+      await expect(dialog(page)).toContainText("This server checks who joins", { timeout: 60_000 });
+      await setUpCode(page);
+      await typePassword(page, PASSWORD);
+      expect(await activeScenes(page)).toContain("Board");
+    }
+    await waitFor(
+      async () => {
+        const people = (await server.admin().rooms())[0]?.people ?? [];
+        return people.length === 2 && people.every((each) => each.via === "code") ? true : null;
+      },
+      "both are back in the room, vouched for",
+      60_000,
+    );
+
+    const [room] = await server.admin().rooms();
+    const ava = room!.people.find((each) => each.name === "Ava")!;
+    await server.admin().removePerson(room!.id, ava.id, { scope: "server", by: "quin" });
+    await expect(guest.locator('[data-scene="OptionNoticeOverlay"]')).toContainText("removed you from the room", {
+      timeout: 30_000,
+    });
+  } finally {
+    for (const page of pages) await page.context().close();
     await server.stop();
   }
 });
