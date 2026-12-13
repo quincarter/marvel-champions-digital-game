@@ -219,10 +219,17 @@ describe("Phoenix events (34010-34013, 34017-34019, 34023, 34032-34035)", () => 
       expect(inst(after, forceOf(after)).flipped).toBe(false);
     });
     it("removing the last counter flips Restrained to Unleashed", () => {
-      const state = staged(false, 1);
+      const base = staged(false, 1);
+      const state = patchInstance(base, identityOf(base), { exhausted: true });
       const after = cast(state, "34013", 1, choosing("Remove 1 power counter"));
       expect(powerOf(after)).toBe(0);
       expect(inst(after, forceOf(after)).flipped).toBe(true);
+    });
+    it("the removal option is not offered while Phoenix is ready: its counter is a cost (RRG 1.8 'Cost', p. 14; #1461)", () => {
+      const state = staged(false, 2);
+      expect(inst(state, identityOf(state)).exhausted).toBe(false);
+      const after = cast(state, "34013", 1, choosing("Remove 1 power counter"));
+      expect(powerOf(after)).toBe(4); // the one option left
     });
     it("the removal option is not offered with no counters on Phoenix Force", () => {
       const state = staged(true, 0);

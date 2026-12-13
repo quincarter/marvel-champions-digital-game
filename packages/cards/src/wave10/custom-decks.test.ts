@@ -748,6 +748,8 @@ const UPGRADE = "01081"; // Core protection upgrade Armored Vest, cost 1
 const ALLY = "01066"; // Core leadership ally Hawkeye (AVENGER)
 
 const engaged = (st: GameState): GameState => engageMinion(st, MINION, "m1");
+/** The identity exhausted: a "ready your identity" card has no valid target while it is ready (#1461). */
+const exhaustedIdentity = (st: GameState): GameState => patchInstance(st, seatIdentity(st, P1), { exhausted: true });
 const minionIn = (state: GameState): boolean => state.players.some((p) => p.playArea.includes("m1" as InstanceId));
 
 /**
@@ -769,8 +771,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "59023": { alterEgo: true },
   // Attach to an ally.
   "59024": { stage: (st) => inPlayArea(st, ALLY).state },
-  // Team-Up (Hercules and Thor): in Hercules' own deck, with Thor (the ally) in play.
-  "59026": { deck: () => seat("hercules-leadership", "59026"), stage: (st) => inPlayArea(st, "59020").state },
+  // Team-Up (Hercules and Thor): in Hercules' own deck, with Thor (the ally) in play; Hercules exhausted, so it readies him.
+  "59026": {
+    deck: () => seat("hercules-leadership", "59026"),
+    stage: (st) => exhaustedIdentity(inPlayArea(st, "59020").state),
+  },
 };
 
 /** What a played card did, beyond landing where its type goes. */
@@ -801,8 +806,8 @@ const GATED: Readonly<Record<string, { readonly why: string; readonly plain: Spe
   },
   "59027": {
     why: "Play only if your identity has at least 14 printed hit points.",
-    plain: {},
-    playable: { hero: "core-she-hulk-aggression" },
+    plain: { stage: exhaustedIdentity },
+    playable: { hero: "core-she-hulk-aggression", stage: exhaustedIdentity },
   },
 };
 /** Resource cards with text: spent to pay for another card, tested below. */

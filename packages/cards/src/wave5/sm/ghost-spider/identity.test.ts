@@ -15,6 +15,7 @@ import {
   stackEncounterDeck,
   toHero,
   use,
+  type Picker,
 } from "../../../testing/harness.js";
 import { moveToDiscard } from "../../../testing/staging.js";
 import { WAVE5_DEPS } from "../../index.js";
@@ -40,18 +41,21 @@ describe("Ghost-Spider (identity, 27001a/b)", () => {
     const given = moveToHand(stacked, P1, "01003");
     const [backflip] = given.ids as [never];
     const identity = identityOf(given.state, P1);
-    const exhausted = patchInstance(run(given.state, toHero(P1)), identity, { exhausted: true });
     const option = `${backflip}:01003.backflip-interrupt`;
-    const after = settle(
-      runWith(WAVE5_DEPS, exhausted, endTurn(P1)),
-      (s) => {
-        const prompt = s.pendingChoice?.prompt;
-        if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return []; // Backflip costs 0.
-        return picking(option)(s);
-      },
-      undefined,
+    const pick: Picker = (s) => {
+      const prompt = s.pendingChoice?.prompt;
+      if (prompt?.kind === "payForCard" && prompt.instanceId === backflip) return []; // Backflip costs 0.
+      return picking(option, `${identity}:27001a.ghost-spider-constant`)(s);
+    };
+    // The player phase ends by readying her, so she is exhausted once the attack offers Backflip.
+    const attacked = settle(
+      runWith(WAVE5_DEPS, run(given.state, toHero(P1)), endTurn(P1)),
+      pick,
+      (s) => s.pendingChoice!.options.some((o) => o.optionId === option),
       WAVE5_DEPS,
     );
+    const exhausted = patchInstance(attacked, identity, { exhausted: true });
+    const after = settle(exhausted, pick, (s) => s.step.phase === "player", WAVE5_DEPS);
     expect(inst(after, identity).damage).toBe(0); // Backflip's own effect: all damage prevented.
     expect(inst(after, identity).exhausted).toBe(false); // Dizzying Reflexes readied her.
   });
@@ -71,7 +75,8 @@ describe("Ghost-Spider (identity, 27001a/b)", () => {
     );
     expect(inst(after, stacy).exhausted).toBe(false);
     // Limit once per round: using it again this round is refused outright.
-    expect(() => runWith(WAVE5_DEPS, after, use(P1, identity, "27001b.gwen-stacy-action"))).toThrow(/limit_reached/);
+    const again = patchInstance(after, stacy, { exhausted: true });
+    expect(() => runWith(WAVE5_DEPS, again, use(P1, identity, "27001b.gwen-stacy-action"))).toThrow(/limit_reached/);
   });
 
   it("27001b.gwen-stacy-action: shuffles Ticket to the Multiverse from the discard pile into the deck", () => {
@@ -91,16 +96,14 @@ describe("Ghost-Spider (identity, 27001a/b)", () => {
     expect(after.players[0]!.discard.length).toBe(before.discard - 1);
   });
 
-  it("27001b.gwen-stacy-action: choosing to shuffle when Ticket isn't in the discard pile is a legal no-op", () => {
+  it("27001b.gwen-stacy-action: refused with no Ticket in the discard pile and George Stacy ready", () => {
     const state = ghostSpiderVsRhino(4);
-    const identity = identityOf(state, P1);
-    const before = state.players[0]!.deck.length;
-    const after = settle(
-      runWith(WAVE5_DEPS, state, use(P1, identity, "27001b.gwen-stacy-action")),
-      picking("0"),
-      undefined,
-      WAVE5_DEPS,
+    const given = moveToHand(state, P1, "27007"); // George Stacy.
+    const withStacy = run(given.state, play(P1, given.ids[0]!, payWith(given.state, P1, 1, given.ids)));
+    expect(inst(withStacy, given.ids[0]!).exhausted).toBe(false);
+    const identity = identityOf(withStacy, P1);
+    expect(() => runWith(WAVE5_DEPS, withStacy, use(P1, identity, "27001b.gwen-stacy-action"))).toThrow(
+      /no_valid_target/,
     );
-    expect(after.players[0]!.deck.length).toBe(before); // Nothing found to shuffle: `chooseCards` picked 0.
   });
 });

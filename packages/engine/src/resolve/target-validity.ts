@@ -59,12 +59,25 @@
  * is one of the listed effects on a target (p. 42), and moving damage off a character heals it (ruling, Dec 8, 2023,
  * Ruling 125: "you cannot target him with Tic-Tac-Toe while Protect the Senator is in play").
  *
- * A card that cannot ready is no target for a ready (`canBeReadied`; #568): RRG 1.8 "Target" (p. 43), "a character with
- * an attachment that says 'attached character cannot ready' is not a valid target for a card that readies a character".
- * "Hero Action: Exhaust Cloak of Levitation → ready Doctor Strange" is therefore not offered and pays nothing under
- * Unnatural Storm ("Cost", p. 14; the cost is not considered, "Target", p. 43). FFG's ruling on Unnatural Storm and What
- * Doesn't Kill Me reads it the same way (docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md). A card that
- * is simply ready already is not judged yet, and a ready beside a part of its own stays initiable.
+ * **A card that is already ready, or cannot ready, is no target for a ready** (`canBeReadied`; #1461, #568). "Readying
+ * the target" is one of the listed effects on a target (p. 42), and only an exhausted card is readied (RRG 1.8 "Ready",
+ * p. 36); ruling Mar 19, 2026 (5): an ability known to have no effect cannot be triggered. So "Response: After X-23
+ * takes any amount of damage, ready X-23" is not offered while she is ready, and its limit is not used. "Target"
+ * (p. 43) says the same of "a character with an attachment that says 'attached character cannot ready'": "Hero Action:
+ * Exhaust Cloak of Levitation → ready Doctor Strange" pays nothing under Unnatural Storm (FFG's ruling on it and What
+ * Doesn't Kill Me, docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md).
+ *
+ * - The target must exist before costs are paid ("Initiating Abilities", p. 24, step 2; "Cost", p. 14; ruling Dec 8,
+ *   2023, #128): a Tech upgrade exhausted to pay for "Ready each Tech upgrade you control" does not make it playable.
+ *   An option is chosen after the payment (ruling May 10, 2024, #175), so it does count for All Systems Go!'s.
+ * - A ready beside a part of its own stays initiable, and "Ready an ally. That ally gets +2 THW" may name a ready ally:
+ *   the "multiple effects" bullet (p. 43) and ruling Apr 30, 2026 (1), which withdrew the older reading of "that
+ *   [target]", supersede the earlier answers on Psychic Kicker (docs/rulings/rrg-1-0-to-1-4/
+ *   10-expansion-card-questions-part-6.md; June 15, 2023, #29).
+ * - An undamaged character still counts as a target for a heal, so "ready a character and heal 1 damage from it" stays
+ *   usable on a ready, undamaged one: whether a heal could heal anything is not judged yet.
+ * - Forced abilities are not judged here, for a ready as for every other effect: one that only readies a ready card
+ *   resolves to nothing (`readyOrAnnounce`), where RRG 1.8 "Forced" (p. 20) says it does not initiate.
  *
  * An effect that names the chosen slot and is not one of the judged kinds (`thwart`, `removeThreat`, `dealDamage`,
  * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it,
@@ -105,10 +118,10 @@ import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
 import { landingCounterType } from "../counter-types.js";
 import {
+  canBeReadied,
   cannotBeHealed,
   cannotFlip,
   cannotLeavePlay,
-  cannotReady,
   cannotBeDealtDamage,
   cannotTakeDamage,
   type DamageAttackInfo,
@@ -196,14 +209,6 @@ export const canRemoveThreatFrom = (
     false,
     abilityId,
   ) === null;
-
-/**
- * Whether a ready by `source` is allowed on this card: no `cannotReady` rule stops it (the check `readyOrAnnounce` makes
- * as it applies). An additional cost to ready and a "would ready" replacement leave it a target: the player may decline
- * the cost, and the ready is what the replacement answers (RRG 1.8 "Ready", p. 36).
- */
-export const canBeReadied = (state: GameState, deps: EngineDeps, id: InstanceId, source: InstanceId | null): boolean =>
-  !cannotReady(state, deps, id, source);
 
 /**
  * Whether threat can be moved off this scheme by an effect of `source`: it holds threat, and that threat can be
@@ -799,7 +804,7 @@ function partCanAffect(
 /**
  * Whether anything in play could make a judged effect unable to affect its target right now: a patrol minion engaged
  * with `playerId`, a crisis icon in their game area, a `threatCannotBeRemoved`, `cannotThwart`, `cannotTakeDamage`,
- * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed`, `cannotReady` or `counterLimit` rule, a Permanent card in play,
+ * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed` or `counterLimit` rule, a Permanent card in play,
  * or a defeated card still in play for its When Defeated abilities. The common case (none of them) skips judging each
  * candidate, which the offer paths (`legalActions`, every trigger window) ask about constantly.
  */
@@ -814,7 +819,6 @@ function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: Playe
     activeRules(state, deps, "cannotLeavePlay").length > 0 ||
     activeRules(state, deps, "cannotFlip").length > 0 ||
     activeRules(state, deps, "cannotBeHealed").length > 0 ||
-    activeRules(state, deps, "cannotReady").length > 0 ||
     activeRules(state, deps, "counterLimit").length > 0 ||
     anyAlreadyDefeated(state) ||
     cardsInPlay(state).some((id) => isPermanent(state, id, deps))
@@ -857,29 +861,34 @@ export function namesTopCardOfDeck(selector: CardSelector): boolean {
 /** Whether a `chooseCards` looks through a deck's cards for its candidates: a search, or a look at its top cards. */
 const choosesAmongDeck = (from: CardSelector): boolean => readsDeck(from) && !namesTopCardOfDeck(from);
 
+/** Whether a `chooseCards` is a search: among a deck's cards, or one the card prints as a search (`search`). */
+const isSearch = (effect: Extract<EffectSpec, { kind: "chooseCards" }>): boolean =>
+  effect.search === true || choosesAmongDeck(effect.from);
+
 /**
  * A choice the ability cannot resolve without (RRG 1.8 "Choose (Game Element)", p. 12): a `chooseTarget` of a fixed
  * count that is neither "up to" nor a printed "may", or a `chooseCards` with a minimum of at least 1. Not a choice
  * among a deck's cards: "An ability with a search effect requires only a searchable game area in order to initiate"
  * ("Target", p. 43); "the top card of your deck" is a card named by its place, not a search (`namesTopCardOfDeck`).
- * "Any number" (`min: 0`), "up to" and "may" choices never require a target.
+ * Nor a printed search of another area (`chooseCards.search`: "Search your discard pile for …", Ancient Rivalry; FFG
+ * ruling, May 2025: a search is "exempt from 'valid target' rules", a discard pile's included). "Any number" (`min: 0`), "up to" and "may" choices never require a target.
  */
 export function isRequiredChoice(effect: EffectSpec): effect is Choice {
   if (effect.kind === "chooseTarget") {
     if (effect.optional || effect.upTo) return false;
     return effect.count === undefined || (typeof effect.count === "number" && effect.count >= 1);
   }
-  return effect.kind === "chooseCards" && effect.min >= 1 && !choosesAmongDeck(effect.from);
+  return effect.kind === "chooseCards" && effect.min >= 1 && !isSearch(effect);
 }
 
 /**
  * A search that must find a card for its text to fully resolve (RRG 1.8 "'Then'", p. 44): a `chooseCards` with a
- * minimum of at least 1 among a deck's cards. It never blocks initiation ("An ability with a search effect requires
+ * minimum of at least 1 that is a search (`isSearch`). It never blocks initiation ("An ability with a search effect requires
  * only a searchable game area in order to initiate", RRG 1.8 "Target", p. 43), but finding nothing leaves the text
  * before a "then" not fully resolved.
  */
 export function isRequiredSearch(effect: EffectSpec): boolean {
-  return effect.kind === "chooseCards" && effect.min >= 1 && choosesAmongDeck(effect.from);
+  return effect.kind === "chooseCards" && effect.min >= 1 && isSearch(effect);
 }
 
 /**
@@ -927,6 +936,28 @@ function readsBindings(value: unknown): boolean {
   if (record.kind === "var" || record.kind === "slot") return true;
   if (record.inSlot !== undefined || record.excludeSlots !== undefined) return true;
   return Object.values(record).some(readsBindings);
+}
+
+/**
+ * "Choose an AVENGER character and a GUARDIAN character": the second choice's `excludeSlots` only narrows its
+ * candidates, so with none in the wider set there is none in the narrower one either (issue #330). The choice is judged
+ * without it.
+ */
+function withoutExclusions(choice: Choice): Choice {
+  if (choice.kind !== "chooseTarget" || choice.query.excludeSlots === undefined) return choice;
+  const { excludeSlots: _narrows, ...query } = choice.query;
+  return { ...choice, query };
+}
+
+/**
+ * "Ready up to 3 characters": an "up to" choice that nothing but readies use. With no card to ready the sentence has no
+ * target and cannot be resolved (RRG 1.8 "Target", p. 42; ruling May 22, 2023, #9, answers 3-4, on "up to" 2 allies).
+ * An "up to" choice another effect uses is not judged (`isRequiredChoice`).
+ */
+function readiesUpTo(choice: Choice, rest: readonly EffectSpec[]): boolean {
+  if (choice.kind !== "chooseTarget" || !choice.upTo || choice.optional) return false;
+  const uses = rest.filter((effect) => refersToSlot(effect, choice.slot));
+  return uses.length > 0 && uses.every((effect) => effect.kind === "ready");
 }
 
 const isChoice = (effect: EffectSpec): effect is Choice =>
@@ -982,10 +1013,10 @@ function branchesThatCouldRun(
 
 /**
  * An effect that only moves the ability's own card ("return this card to your hand", "remove this card from the
- * game"): where the card goes, not something the ability does to a target, so it is no part of its own. "Hero Action
- * (thwart): Remove 3 threat from the main scheme. If this is the first card you have played this round, return this
- * card to your hand" has one part, the removal (owner decision, 2026-10-03: "returning a card does not affect the
- * scheme"; `attackThreatRemovalInvalid` and `moveThreatLacksSource` read such an effect the same way).
+ * game"). Beside a lost removal of threat it is no part of its own: "Hero Action (thwart): Remove 3 threat from the
+ * main scheme. If this is the first card you have played this round, return this card to your hand" needs a scheme it
+ * can thwart (owner decision, 2026-10-03; RRG 1.8 "Target", p. 43; `attackThreatRemovalInvalid` and
+ * `moveThreatLacksSource` read such an effect the same way). Beside a ready it is a part (`losesOnlyReadies`).
  */
 const movesOnlyItself = (effect: EffectSpec): boolean =>
   effect.kind === "moveCards" &&
@@ -994,16 +1025,35 @@ const movesOnlyItself = (effect: EffectSpec): boolean =>
   effect.cards.filter === undefined;
 
 /**
+ * Whether every part this list has lost is a ready, so the card's own move still makes the ability usable. RRG 1.8 FAQ,
+ * Images of Ikonn (#33), p. 60: an effect that moves the ability's own card "always has a valid target (the card
+ * itself)"; "Target", pp. 42-43; FFG ruling, November 2, 2023 (#109). So Breakthrough ("ready your identity. Shuffle
+ * this card into your deck") can be played with a ready identity, and Triple Threat with every character ready. The
+ * older Impede ruling (RRG 1.4 era, "you could not play it just to return it to your hand") used the replaced "change
+ * the game state" test.
+ */
+const losesOnlyReadies = (
+  effects: readonly EffectSpec[],
+  dead: readonly string[],
+  spent: readonly EffectSpec[],
+): boolean =>
+  spent.every((effect) => effect.kind === "ready") &&
+  effects.every(
+    (effect) => isChoice(effect) || effect.kind === "ready" || !dead.some((slot) => refersToSlot(effect, slot)),
+  );
+
+/**
  * The parts of an effect list that can affect nothing right now (RRG 1.8 "Target", p. 42; "Choose (Game Element)",
  * p. 12):
  *
  * - `dead`: the slots of its opening required choices with no valid candidate. Only the choices before the list's
- *   first other effect are read, and only when the list itself opens its ability (`opening`): a later one chooses
+ *   first other effect that can do something are read, and only when the list itself opens its ability (`opening`): a later one chooses
  *   among what the effects before it leave (a card one of them drew or discarded), which cannot be known until they
  *   resolve, so it is judged as it resolves. A choice that reads what the cost binds (a var, a slot: Shield Toss's X)
  *   is judged only as it resolves;
  * - `spent`: its removals of threat with no threat to take (`spentRemovals`), its readies with no card they can ready
- *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), and each "choose one" none of whose options can be chosen (`noOptionAvailable`).
+ *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), each "choose one" none of
+ *   whose options can be chosen (`noOptionAvailable`), and each `repeatTimes` whose body is lost.
  */
 function lostParts(
   judging: Judging,
@@ -1012,9 +1062,15 @@ function lostParts(
 ): { readonly dead: readonly string[]; readonly spent: readonly EffectSpec[] } {
   const { state, deps, context, judge } = judging;
   const dead: string[] = [];
+  const spent: EffectSpec[] = judge
+    ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
+    : [];
   let leading = opening ? effects.length : 0;
   for (let index = 0; index < leading; index++) {
     const effect = effects[index];
+    // A part that can affect nothing leaves the game as it stands, so a choice after it is still an opening one:
+    // "Ready your hero. Choose a Magik card in your discard pile …" with a ready hero (Stepping Disc, #1461).
+    if (effect !== undefined && spent.includes(effect)) continue;
     if (!isLeadingChoice(effect)) {
       leading = index;
       break;
@@ -1033,13 +1089,12 @@ function lostParts(
       continue;
     }
     if (effect?.kind !== "chooseTarget" && effect?.kind !== "chooseCards") continue;
-    if (!isRequiredChoice(effect) || readsBindings(effect)) continue;
     const rest = effects.slice(index + 1);
-    if (choiceCandidates(state, deps, effect, rest, context, judge).length === 0) dead.push(effect.slot);
+    if (!isRequiredChoice(effect) && !readiesUpTo(effect, rest)) continue;
+    const judged = withoutExclusions(effect);
+    if (readsBindings(judged)) continue;
+    if (choiceCandidates(state, deps, judged, rest, context, judge).length === 0) dead.push(effect.slot);
   }
-  const spent: EffectSpec[] = judge
-    ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
-    : [];
   // A branch opens its ability when nothing comes before it but choices and parts that can affect nothing: the game
   // is then as it stands now when the branch runs, so its own opening choices can be judged now ("Remove 3 threat
   // from a scheme. If you paid …, remove 3 threat from a scheme" with no threat anywhere: Rapid Deployment).
@@ -1048,6 +1103,8 @@ function lostParts(
     const opens = opening && effects.slice(leading, index).every(idle);
     if (effect.kind === "if" && branchLost(judging, effect, opens)) spent.push(effect);
     else if (effect.kind === "chooseOne" && noOptionAvailable(judging, effect)) spent.push(effect);
+    // A repeated instruction ("ready 1 character for each icon") whose first pass can affect nothing: no pass can.
+    else if (effect.kind === "repeatTimes" && listLost(judging, effect.effects, opens)) spent.push(effect);
   });
   return { dead, spent };
 }
@@ -1090,7 +1147,7 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
     if (condition && !readsBindings(condition) && !readsPayment(condition)) {
       if (!evaluate(judging.state, condition, judging.context)) continue;
     }
-    if (!optionLacksValidTarget(judging.state, judging.deps, option.effects, judging.context)) return false;
+    if (!optionLacksValidTarget(judging.state, judging.deps, option, judging.context)) return false;
     targetless = true;
   }
   return targetless;
@@ -1106,7 +1163,8 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
  * A choice is not a part by itself: choosing does nothing until an effect uses what was chosen, so "swap a card in
  * your hand with the top card of your deck" has one part, the swap, and it names both choices (RRG 1.8 "'Swap'",
  * p. 42: "you cannot 'swap a card in your hand with the top card of your deck' if you have no cards in hand"). An
- * effect that uses a later choice alone is still a part of its own. Nor is the card's own move (`movesOnlyItself`).
+ * effect that uses a later choice alone is still a part of its own. Nor is the card's own move (`movesOnlyItself`), unless
+ * only readies are lost (`losesOnlyReadies`).
  *
  * An `if` is read by the branch that would run (`branchesThatCouldRun`; owner question 59, default A, not yet
  * answered): a branch whose condition is false now contributes no part, and one that would run is a part of its own
@@ -1127,7 +1185,10 @@ function hasIndependentPart(
   spent: readonly EffectSpec[],
   opening: boolean,
   unboundOutside: readonly string[] = [],
+  readiesOnlyOutside = true,
 ): boolean {
+  // Whether the card's own move counts, here and in a branch: not once a part outside the branch lost more than a ready.
+  const readiesOnly = readiesOnlyOutside && losesOnlyReadies(effects, dead, spent);
   // What a removal of threat with nothing to remove would have bound ("If this removes the last threat …" read from
   // the removal's own `bind`): an effect reading it is part of that removal, not a part of its own.
   const unbound = [
@@ -1139,19 +1200,19 @@ function hasIndependentPart(
       return lost && effect.bind !== undefined ? [effect.bind] : [];
     }),
   ];
-  const firstOther = effects.findIndex((effect) => !isLeadingChoice(effect));
+  const firstOther = effects.findIndex((effect) => !isLeadingChoice(effect) && !spent.includes(effect));
   return effects.some((effect, index) => {
     // Nor a var set for later effects (`setVar`): it changes no game element (#928 review).
     if (effect.kind === "then" || effect.kind === "setVar" || isLeadingChoice(effect) || spent.includes(effect))
       return false;
-    if (movesOnlyItself(effect)) return false;
+    if (movesOnlyItself(effect)) return readiesOnly;
     if (effect.kind === "if") {
       const { known, branches } = branchesThatCouldRun(judging, effect);
       const [branch] = branches;
       if (known && branch !== undefined) {
         const opens = opening && index === firstOther;
         const inner = lostParts(judging, branch, opens);
-        return hasIndependentPart(judging, branch, [...dead, ...inner.dead], inner.spent, opens, unbound);
+        return hasIndependentPart(judging, branch, [...dead, ...inner.dead], inner.spent, opens, unbound, readiesOnly);
       }
     }
     return !dead.some((slot) => refersToSlot(effect, slot)) && !readsVarOf(effect, unbound);
@@ -1219,7 +1280,9 @@ function spentRemovals(
 /**
  * The ability's own readies that name their cards and can ready none of them right now (`canBeReadied`): each is a part
  * of the ability that can affect no target, read as `spentRemovals` reads a removal. A ready aimed at a slot is its
- * choice's to judge, one that reads a binding is judged as it resolves, and a ref that names nothing is left alone.
+ * choice's to judge, and one that reads a binding is judged as it resolves. One that names no card at all ("ready each
+ * TECH upgrade you control" with none) has no target either (RRG 1.8 "Target", p. 43); an effect before it that would
+ * bring one into play is a part of its own (`hasIndependentPart`), so nothing is refused on a guess.
  */
 function spentReadies(
   state: GameState,
@@ -1230,7 +1293,7 @@ function spentReadies(
   return effects.filter((effect) => {
     if (effect.kind !== "ready" || effect.target.kind === "slot" || readsBindings(effect.target)) return false;
     const named = resolveRef(state, effect.target, context);
-    return named.length > 0 && !named.some((id) => canBeReadied(state, deps, id, context.selfInstanceId));
+    return !named.some((id) => canBeReadied(state, deps, id, context.selfInstanceId));
   });
 }
 
@@ -1566,6 +1629,8 @@ function inlinedTargetFault(
     flat.some(isReplaceStatus) ||
     // An "(to a maximum of X)" placement on a chosen card is judged whatever is in play: a card at X takes none.
     flat.some(isCappedSlotPlacement) ||
+    // So is a ready: a card that is already ready is no target for it (`canBeReadied`).
+    flat.some((effect) => effect.kind === "ready") ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that
@@ -1587,6 +1652,8 @@ function inlinedTargetFault(
   return judge && fixedTargetsAllInvalid(state, deps, effects, context) ? "target" : null;
 }
 
+type ChoiceOption = Extract<EffectSpec, { kind: "chooseOne" }>["options"][number];
+
 /**
  * Whether one option of a "choose one" cannot be chosen for want of a valid target, read as the option would resolve
  * (`context`: the resolving ability's, with what it has bound so far). RRG 1.8 "Choose (Option)" (p. 12): "When a
@@ -1596,7 +1663,8 @@ function inlinedTargetFault(
  * if there are no valid targets for that option." So "Remove 2 threat from a scheme" is no option while no scheme
  * holds threat (`holdsThreat`).
  *
- * The option's effects are judged as a whole ability's are (`abilityTargetFault`): an option with a part of its own
+ * The option's effects are judged as a whole ability's are (`abilityTargetFault`), its printed cost (`costEffects`) left
+ * out of them: an option with a part of its own
  * can be partially resolved and stays, for an encounter card as for a player card (the encounter sentence does not
  * say "partially"; an option that still does something is kept rather than hidden on that silence). Nothing is hidden
  * on a guess: an effect this module cannot judge counts as able, and so does a choice that reads what the ability has
@@ -1605,10 +1673,11 @@ function inlinedTargetFault(
 export function optionLacksValidTarget(
   state: GameState,
   deps: EngineDeps,
-  effects: readonly EffectSpec[],
+  option: ChoiceOption,
   context: EffectContext,
 ): boolean {
-  return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null) !== null;
+  const { effects, costEffects = 0 } = option;
+  return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null, costEffects) !== null;
 }
 
 /** Whether this player-initiated ability cannot be initiated for want of a valid target (`abilityTargetFault`). */
@@ -1620,6 +1689,25 @@ export const abilityLacksValidTarget = (
   playerId: PlayerId | null,
   event: TriggerEvent | null = null,
 ): boolean => abilityTargetFault(state, deps, definition, sourceId, playerId, event) !== null;
+
+/**
+ * Whether an ability that readies cards lacks a valid target (`abilityLacksValidTarget`) only because those cards are
+ * already ready: with every card in play exhausted it would have one. The table shows a ready card, so `unofferedAbilities`
+ * says nothing of it. One stopped by a "cannot ready" rule, or with no card to ready, still lacks a target then.
+ */
+export function lacksOnlyExhaustedCard(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId | null,
+  event: TriggerEvent | null,
+): boolean {
+  if (!flattenEffects(definition.effects).some((effect) => effect.kind === "ready")) return false;
+  const instances = { ...state.instances };
+  for (const id of cardsInPlay(state)) instances[id] = { ...instances[id]!, exhausted: true };
+  return !abilityLacksValidTarget({ ...state, instances }, deps, definition, sourceId, playerId, event);
+}
 
 /** What a refused ability is told (`EngineError.message`, `legalActions`' "Why illegal?"), per fault. */
 export const TARGET_FAULT_MESSAGE: Readonly<Record<TargetFault, string>> = {

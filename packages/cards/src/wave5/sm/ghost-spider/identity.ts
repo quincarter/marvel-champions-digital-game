@@ -39,10 +39,8 @@ import {
  * the identity's alter-ego face prints no "Alter-Ego" prefix on this one (Core precedent: Spider-Man's `01001b`
  * "Rechannel", Iron Man's `01029b` "Futurist" and Captain Marvel's `01010b` "Commander" are all plain `action()`
  * on an alter-ego face). Ticket to the Multiverse (27008) is unique and `deckLimit: 1`, so "shuffle it from your
- * discard pile" is a `chooseCards` with `min: 0, max: 1` (not gated by a `when`, since the engine's `exists()`
- * predicate only reads cards *in play* — `packages/engine/src/select.ts`'s `selectTargets` is `cardsInPlay(state)
- * .filter(...)` — and has nothing to check a discard pile with); choosing nothing when it isn't there is a no-op,
- * the same forgiving shape zero-target effects already take elsewhere. George Stacy (27007) is unique, so
+ * discard pile" is a required `chooseCards`: with no Ticket there the option has no valid target and is not offered (RRG
+ * 1.8 "Choose (Option)", p. 12), and with George Stacy ready too the action cannot be used (#1461). George Stacy (27007) is unique, so
  * `named()` finds him without a choice.
  */
 
@@ -84,7 +82,7 @@ export const GHOST_SPIDER_IDENTITY = defineAbilities({
         chooseCards(
           "ticket",
           zone("discard", you, { filter: query("upgrade", { name: "Ticket to the Multiverse" }) }),
-          { min: 0, max: 1 },
+          { min: 1, max: 1 },
         ),
         moveCards(cards(chosen("ticket")), "deckShuffle"),
       ),

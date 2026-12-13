@@ -62,6 +62,7 @@ import {
   identityOf as seatIdentity,
   inst,
   moveToHand,
+  patchInstance,
   playerOf,
   runWith,
   settle,
@@ -780,6 +781,8 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "53024": { stage: (st) => inPlayArea(st, "53015").state },
   // Hero Action: exhaust up to 3 Weapon upgrades you control (Core's Energy Daggers is a Weapon).
   "54014": { stage: (st) => attached(st, "01046").state },
+  // Hero Action: ready your hero, so the hero is exhausted.
+  "54016": { stage: (st) => patchInstance(st, seatIdentity(st), { exhausted: true }) },
   // Attach to a S.H.I.E.L.D. character (Dum Dum Dugan).
   "54018": { stage: (st) => inPlayArea(st, "50021").state },
   "54020": { stage: (st) => inPlayArea(st, "50021").state },

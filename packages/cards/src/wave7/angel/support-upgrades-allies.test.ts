@@ -626,7 +626,8 @@ describe("Techno-Organic Wings (42010)", () => {
   });
   it("as Angel it does not reduce a cost: the next AERIAL event costs its full 2", () => {
     const { state: s0, id } = withWings(ANGEL_FACE);
-    const { state: s } = driveEventsPicking(DEPS, s0, firstLegal, use(P1, id, WINGS));
+    const tired = patchInstance(s0, identityOf(s0), { exhausted: true });
+    const { state: s } = driveEventsPicking(DEPS, tired, firstLegal, use(P1, id, WINGS));
     const given = moveToHand(s, P1, VIGILANT);
     expect(rejected(given.state, play(P1, given.ids[0]!, []))).toBe(true);
   });

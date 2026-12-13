@@ -1,4 +1,12 @@
-import { cardsInPlay, excessDamageBonus, maxHitPoints, traitsOf, type GameState, type InstanceId } from "@mc/engine";
+import {
+  applyCommand,
+  cardsInPlay,
+  excessDamageBonus,
+  maxHitPoints,
+  traitsOf,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import {
   answer,
   endTurn,
@@ -9,6 +17,7 @@ import {
   moveToHand,
   P1,
   patchInstance,
+  payWith,
   play,
   playerOf,
   settle,
@@ -161,6 +170,18 @@ describe("Rocket Raccoon kit", () => {
     const exhausted = patchInstance(withBattery, battery, { exhausted: true });
     const { state: used } = playFromHand(exhausted, "16031", 1);
     expect(inst(used, battery).exhausted).toBe(false);
+  });
+
+  it("Reload: not playable with no tech upgrade in play, or only ready ones", () => {
+    const refusedIn = (state: GameState) => {
+      const given = moveToHand(state, P1, "16031");
+      const id = given.ids[0]!;
+      const result = applyCommand(given.state, play(P1, id, payWith(given.state, P1, 1, [id])), WAVE3_DEPS);
+      return !result.ok && result.error.code === "no_valid_target";
+    };
+    const hero = runWave3(rocketVsRhino(), toHero());
+    expect(refusedIn(hero)).toBe(true);
+    expect(refusedIn(playFromHand(hero, "16034", 1).state)).toBe(true);
   });
 
   it("Battery Pack: enters play with 2 charge counters; Action moves one to another tech upgrade you control (16034.battery-pack-constant)", () => {
@@ -412,7 +433,11 @@ describe("Rocket Raccoon kit", () => {
   });
 
   it("Salvage: after you spend this card, puts a tech upgrade from your discard pile on top of your deck (16033.salvage-response)", () => {
-    const hero = runWave3(rocketVsRhino(), toHero());
+    const start = runWave3(rocketVsRhino(), toHero());
+    // Another [TECH] upgrade in play, exhausted, so Reload has something to ready.
+    const { state: withBattery } = playFromHand(start, "16034", 1);
+    const inPlay = instancesOf(withBattery, "16034").find((id) => cardsInPlay(withBattery).includes(id))!;
+    const hero = patchInstance(withBattery, inPlay, { exhausted: true });
     const { state: withDiscard, id: batteryPack } = moveToDiscard(hero, P1, "16034"); // Battery Pack, a [TECH] upgrade
     const given = moveToHand(withDiscard, P1, "16033", "16031"); // Salvage, Reload (cost 1, an energy icon)
     const [salvage, reload] = given.ids as [InstanceId, InstanceId];

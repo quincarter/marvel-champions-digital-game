@@ -340,11 +340,19 @@ describe("defending against Old Rivals (ruling 102, Oct 26, 2023; owner decision
 
   it("a '(defense)' damage prevention answers her attack and makes the hero the defender, an enemy one does not", () => {
     const { state, gamora, hero } = heroTable();
+    // Exhausted already, so Indomitable has a hero to ready (a "(defense)" event does not exhaust him).
+    const tired: GameState = {
+      ...state,
+      instances: { ...state.instances, [hero]: { ...mustInstance(state, hero), exhausted: true } },
+    };
     const {
       prompts,
       state: after,
       events,
-    } = reveal(inHand(state, BACKFLIP.card.id, REDIRECT.card.id, INDOMITABLE.card.id), "decline", ["backflip"]);
+    } = reveal(inHand(tired, BACKFLIP.card.id, REDIRECT.card.id, INDOMITABLE.card.id), "decline", [
+      "backflip",
+      "indomitable",
+    ]);
     expect(offered(prompts, "backflip")).toBe(true);
     expect(offered(prompts, "redirect")).toBe(false);
     expect(identityDamage(after)).toBe(0);

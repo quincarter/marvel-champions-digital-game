@@ -166,6 +166,9 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
       next.target.slot === effect.slot
     );
   });
+  const readies = rest.some(
+    (next) => next.kind === "ready" && next.target.kind === "slot" && next.target.slot === effect.slot,
+  );
   const exclusions: ChoiceExclusion[] = [];
   for (const id of cardsInPlay(state)) {
     if (offered.has(id)) continue;
@@ -180,6 +183,15 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
       (getInstance(state, id)?.threat ?? 0) > 0
     ) {
       exclusions.push({ instanceId: id, reason: "cannotRemoveThreat" });
+    }
+    // A card the query matches that is already ready, where all the choice would do is ready it (`canBeReadied`): the
+    // code an `exhausted: true` query gives.
+    else if (
+      readies &&
+      getInstance(state, id)?.exhausted === false &&
+      !slotTargetValid(state, deps, rest, effect.slot, id, context)
+    ) {
+      exclusions.push({ instanceId: id, reason: "ready" });
     }
     // An enemy an "(attack)" ability's choice would target that its attacker may not attack (guard), whatever the
     // ability then does to it (ruling 197; owner ruling Q49, `attackTargetAllowed`): the code an `attackableBy` query

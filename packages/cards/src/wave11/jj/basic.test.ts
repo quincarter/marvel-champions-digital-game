@@ -228,12 +228,16 @@ describe(`${JOYS_REF}: exhaust a Civilian alter-ego to ready a hero or ally, or 
     expect(inst(after, luke.id).exhausted).toBe(true);
   });
 
-  it("offers neither option in hero form with the hero exhausted and no ally: there is nothing to exhaust", () => {
+  it("cannot be played in hero form with the hero exhausted and no ally: there is nothing to exhaust", () => {
     const hero = withForm(jjGame(), { heroForm: 0 });
     const { state, command } = staged(exhausted(hero, identityOf(hero)));
-    const opened = sessionApply(startSession(state), command, WAVE11_DEPS);
-    const labels = opened.ok ? (opened.session.state.pendingChoice?.options.map((o) => o.label) ?? []) : [];
-    expect(labels.filter((l) => l.startsWith("Exhaust"))).toEqual([]);
+    expect(refused(state, command)).toBe(true);
+  });
+
+  it("cannot be played with everyone ready: the exhaust is a cost, and there is nothing to ready (RRG p. 14)", () => {
+    const luke = stagedInPlay(jjGame(), LUKE_ALLY);
+    const { state, command } = staged(luke.state);
+    expect(refused(state, command)).toBe(true);
   });
 });
 

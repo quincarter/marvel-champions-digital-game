@@ -15,7 +15,7 @@ import type { InstanceId, PlayerId } from "./ids.js";
 import { getInstance } from "./query.js";
 import { type Frame } from "./resolve/frames.js";
 import { combineRequirements, type ResolvedRequirement } from "./resources.js";
-import { cannotReady, readyCostFor } from "./rules.js";
+import { canBeReadied, readyCostFor } from "./rules.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 
@@ -25,8 +25,7 @@ import type { GameState } from "./state.js";
  * cannot ready, or cannot be readied by that card (RRG 1.8 "'Cannot'", p. 11).
  */
 export function canPayReadyCost(state: GameState, deps: EngineDeps, id: InstanceId, sourceId: InstanceId): boolean {
-  const instance = getInstance(state, id);
-  return instance !== undefined && instance.exhausted && !cannotReady(state, deps, id, sourceId);
+  return canBeReadied(state, deps, id, sourceId);
 }
 
 /**

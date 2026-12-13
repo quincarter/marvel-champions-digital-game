@@ -6187,6 +6187,9 @@ function eventActionFault(
     return { code: "no_valid_target", message: "this event's condition is not met", note: "its condition is not met" };
   // RRG 1.8 "Target" (pp. 42–43): no valid target, no play (the main scheme, for a "(thwart)" while patrolled; §3.5).
   const fault = abilityTargetFault(ctx.state, ctx.deps, action.definition, id, playerId);
+  // The card's own printed restriction ("Team-Up needs Thor in play") says more than "no valid target": report it first.
+  const restricted = fault && playRestrictionFault(ctx.state, ctx.deps, playerId, mustCardOf(ctx.state, id), id);
+  if (restricted) return { ...restricted, note: "its play restriction is not met" };
   if (fault === "moveSource")
     return { code: "no_valid_target", message: TARGET_FAULT_MESSAGE.moveSource, note: "it has no threat to move" };
   if (fault === "period")

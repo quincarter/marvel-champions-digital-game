@@ -24,7 +24,7 @@ vi.setConfig({ testTimeout: 600_000 });
  * mode, the recommended modular sets (Cops and Drive).
  *
  * - The loss is a plain seeded game: the chase speeds up and either the main scheme (target 9 per hero, accelerating
- *   2 per hero a round) completes (two players, seed 2) or the lone hero is defeated first (seed 1).
+ *   2 per hero a round) completes (two players, seed 4) or the lone hero is defeated first (seed 1).
  * - The win starts the same game with Hammerhead already on his last stage, one hit point from defeat, no tough card,
  *   and the main scheme at no threat with Out Front flipped to Alongside: the heroes are Alongside him, so a hit is
  *   dealt to him and the greedy driver's first attack ends the game. (With Out Front on him a hit removes threat from
@@ -95,7 +95,7 @@ describe("The Getaway against Hammerhead (standard), greedy driver", () => {
 
   for (const [seed, players, reason] of [
     [1, 1, "allPlayersDefeated"],
-    [2, 2, "mainSchemeCompleted"],
+    [4, 2, "mainSchemeCompleted"],
   ] as const) {
     it(`a loss, seed ${seed}, ${players} player(s): ${reason}; replays deep-equal and the same seed ends the same`, () => {
       const first = playGame(opening(seed, players));

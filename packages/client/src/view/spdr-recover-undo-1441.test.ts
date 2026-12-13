@@ -7,7 +7,15 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { applyCommands, getInstance, legalActions, type Command, type GameState, type PlayerId } from "@mc/engine";
+import {
+  applyCommands,
+  getInstance,
+  legalActions,
+  type Command,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+} from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
@@ -21,13 +29,22 @@ const replay = JSON.parse(readFileSync(new URL("./fixtures/issue-1441-replay.jso
 };
 
 const PENI = "p2" as PlayerId;
+const SPIDER_MAN_ALLY = "i30" as InstanceId;
 
 /** The reporter's game at the start of their round 8 turn, before they changed form (the last two commands). */
 async function atTheTurnStart(): Promise<GameState> {
   const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
   await core.start(replay.config);
   let state = core.save().initialState;
-  for (const { command } of replay.commands.slice(0, -2)) {
+  for (const [at, { command }] of replay.commands.slice(0, -2).entries()) {
+    // The reporter played Spider-Man (31022) and readied an upgrade that was already ready. That response now needs an
+    // exhausted upgrade (#1461), so the one they picked is exhausted first: it ends ready, as it did in their game.
+    if (command.type === "playCard" && command.cardInstanceId === SPIDER_MAN_ALLY) {
+      const pick = replay.commands[at + 2]!.command;
+      const upgrade = (pick.type === "resolveChoice" ? pick.selectedOptionIds[0] : undefined) as InstanceId;
+      const instances = { ...state.instances, [upgrade]: { ...state.instances[upgrade]!, exhausted: true } };
+      state = { ...state, instances };
+    }
     const result = applyCommands(state, [command], POOL_DEPS);
     if (!result.ok) throw new Error(result.error.message);
     state = result.state;

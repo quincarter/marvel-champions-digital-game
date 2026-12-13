@@ -320,6 +320,16 @@ describe("59026 Ancient Rivalry: search the discard pile for an identity-specifi
     expect(inst(out.state, thor).exhausted).toBe(false);
   });
 
+  it("can be played to search with both ready and no such upgrade there (RRG 1.8 'Target', p. 43; ruling May 2025)", () => {
+    const { state, id, payers } = staged(RIVALRY, 1);
+    const { state: withThor, thor } = withThorInPlay(state, true);
+    const rested = patchInstance(withThor, thor, { exhausted: false });
+    expect(inst(rested, identityOf(rested)).exhausted).toBe(false);
+    expect(playerOf(rested, P1).discard.some((card) => codeOf(rested, card) === GAUNTLETS)).toBe(false);
+    const out = run(rested, play(P1, id, payers));
+    expect(playerOf(out.state, P1).discard).toContain(id);
+  });
+
   it("cannot be played without Thor in play (Team-Up needs both characters)", () => {
     const { state, id, payers } = staged(RIVALRY, 1);
     expect(refused(state, play(P1, id, payers))).toBe("no_valid_target");

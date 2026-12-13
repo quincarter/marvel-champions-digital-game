@@ -26,6 +26,7 @@ import {
   playerOf,
   runWith,
   settle,
+  settleUntil,
   stackEncounterDeck,
   toHero,
   use,
@@ -598,13 +599,22 @@ describe("Valkyrie protection card, from Black Panther (Protection)'s own deck",
     const opened = openHandFor("25035", BLACK_PANTHER);
     const hero = identityOf(opened.state);
     const { state: attached } = playOpened(opened, firstLegal, hero);
-    const tired = patchInstance(attached, hero, { exhausted: true });
+    // The player phase's ready step has readied the hero by then, so it is exhausted again as the attack asks for a
+    // defender: the interrupt is offered only while there is a hero to ready (RRG "Target", p. 43).
+    const asked = settleUntil(
+      runWith(PLAYABLE_DEPS, stackEncounterDeck(attached, "01186", "01101"), endTurn(P1)),
+      "declareDefender",
+      firstLegal,
+      PLAYABLE_DEPS,
+    );
+    const pick = accepting("25035.anticipation-interrupt");
     const after = settle(
-      runWith(PLAYABLE_DEPS, stackEncounterDeck(tired, "01186", "01101"), endTurn(P1)),
-      accepting("25035.anticipation-interrupt"),
+      patchInstance(asked, hero, { exhausted: true }),
+      (s) => (s.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : pick(s)),
       undefined,
       PLAYABLE_DEPS,
     );
     expect(playerOf(after, P1).discard).toContain(opened.id);
+    expect(inst(after, hero).exhausted).toBe(false);
   });
 });
