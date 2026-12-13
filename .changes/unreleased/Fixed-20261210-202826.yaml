@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Accounts: a pending sign-in only replaces the recovery code it was agreed for, sync and lock errors on sign-in are worded, and a recovery code that couldn''t be put back stays shown'
-time: 2026-12-10T20:28:26.6230989-05:00

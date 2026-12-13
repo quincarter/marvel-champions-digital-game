@@ -1,3 +1,0 @@
-kind: Added
-body: 'Self-hosted room server: the first sign-in to the admin panel sets the server up (your password, its name, how players reach it, their password, and an invitation to send), and a Settings page changes all of it later without a restart. Until you have chosen your own password, every start prints a new one-time password.'
-time: 2026-12-12T17:44:05.2830599-05:00
