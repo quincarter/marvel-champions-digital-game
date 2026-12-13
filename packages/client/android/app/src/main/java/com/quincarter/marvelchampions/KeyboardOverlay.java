@@ -2,7 +2,6 @@ package com.quincarter.marvelchampions;
 
 import android.app.Activity;
 import android.content.pm.PackageInfo;
-import android.os.Build;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.webkit.WebView;
@@ -68,9 +67,7 @@ final class KeyboardOverlay {
         web.post(() -> web.evaluateJavascript("window.__mcKeyboard&&window.__mcKeyboard(" + css + ")", null));
     }
 
-    /** 0 before Android 8, which can't say: those WebViews are far older than 140 anyway. */
     private static int webViewMajorVersion() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0;
         PackageInfo info = WebView.getCurrentWebViewPackage();
         if (info == null || info.versionName == null) return 0;
         try {

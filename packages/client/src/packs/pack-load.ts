@@ -19,7 +19,13 @@ import type { PackRuntime } from "./pack-runtime.js";
 
 export type PackLoadResult =
   | { readonly ok: true; readonly runtime: PackRuntime }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly reason: string; readonly waitsFor?: PackWait };
+
+/**
+ * What a pack with nothing wrong in itself waits for: another pack that is not installed or does not load, or a newer
+ * game. Its installed copy is good, so no install fetches it again (`brokenPackIdsOf`, `install-plan-run.ts`).
+ */
+export type PackWait = "pack" | "game";
 
 /** The most issues a skip reason spells out; the rest are counted. */
 const REASON_ISSUES = 3;
@@ -46,11 +52,12 @@ export function loadPackRuntime(
   try {
     const range = manifest.requires?.app;
     if (range && !satisfiesApp(range, CLIENT_VERSION))
-      return { ok: false, reason: `Needs app ${range} (this is ${CLIENT_VERSION})` };
+      return { ok: false, reason: `Needs app ${range} (this is ${CLIENT_VERSION})`, waitsFor: "game" };
     const missing = (manifest.requires?.dslFeatures ?? []).filter(
       (feature) => !SUPPORTED_DSL_FEATURES.includes(feature),
     );
-    if (missing.length > 0) return { ok: false, reason: `Needs newer app features: ${missing.join(", ")}` };
+    if (missing.length > 0)
+      return { ok: false, reason: `Needs newer app features: ${missing.join(", ")}`, waitsFor: "game" };
     if (!PLAYABLE_PACK_KINDS.includes(manifest.kind))
       return { ok: false, reason: `This game can't play ${manifest.kind} packs yet` };
     const input = readPackInput(manifest, files);

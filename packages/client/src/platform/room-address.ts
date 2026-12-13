@@ -29,14 +29,35 @@ export function writeRoomAddress(
   setPlaceParam("room", code, location, history);
 }
 
-/** Which server the addressed room is on, in this tab's storage: a reload goes back there, not to the one in use (#1456). */
+/**
+ * Which server the addressed room is on, and whether this device is its host, in this tab's storage: a reload goes back
+ * there, not to the one in use (#1456), and knows the room is its own before the worker has looked.
+ */
 const SERVER_KEY = "mc-room-address-server";
 
-function keepRoomServer(code: string, server: string | null): void {
-  // Every room state comes through here; only a new room or server is written.
-  if (server !== null && roomAddressServer(code) === server) return;
+interface KeptRoom {
+  readonly code: string;
+  readonly server: string | null;
+  readonly host: boolean;
+}
+
+function keptRoom(code: string): KeptRoom | null {
   try {
-    globalThis.sessionStorage?.setItem(SERVER_KEY, JSON.stringify({ code, server }));
+    const kept: unknown = JSON.parse(globalThis.sessionStorage?.getItem(SERVER_KEY) ?? "null");
+    if (typeof kept !== "object" || kept === null) return null;
+    const { code: of, server, host } = kept as { code?: unknown; server?: unknown; host?: unknown };
+    return of === code ? { code, server: typeof server === "string" ? server : null, host: host === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepRoom(room: KeptRoom): void {
+  // Every room state comes through here; only a change is written.
+  const kept = keptRoom(room.code);
+  if (kept && kept.server === room.server && kept.host === room.host) return;
+  try {
+    globalThis.sessionStorage?.setItem(SERVER_KEY, JSON.stringify(room));
   } catch {
     // Storage blocked: a reload asks the server in use.
   }
@@ -44,14 +65,12 @@ function keepRoomServer(code: string, server: string | null): void {
 
 /** The server the room `code` was on before a reload, or undefined when this tab does not know. */
 export function roomAddressServer(code: string): string | undefined {
-  try {
-    const kept: unknown = JSON.parse(globalThis.sessionStorage?.getItem(SERVER_KEY) ?? "null");
-    if (typeof kept !== "object" || kept === null) return undefined;
-    const { code: of, server } = kept as { code?: unknown; server?: unknown };
-    return of === code && typeof server === "string" ? server : undefined;
-  } catch {
-    return undefined;
-  }
+  return keptRoom(code)?.server ?? undefined;
+}
+
+/** Whether this device was the host of the room `code` before a reload, as far as this tab knows. */
+export function roomAddressHost(code: string): boolean {
+  return keptRoom(code)?.host ?? false;
 }
 
 /** Takes `?room=` out of the address (no new history entry); everything else stays. */
@@ -76,6 +95,6 @@ export function syncRoomAddress(
     clearRoomAddress(location, history);
   } else if (state.code) {
     writeRoomAddress(state.code, location, history);
-    if (state.server !== undefined) keepRoomServer(state.code, state.server);
+    if (state.server !== undefined) keepRoom({ code: state.code, server: state.server, host: state.role === "host" });
   }
 }

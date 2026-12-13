@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.DocumentsContract;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
@@ -62,9 +61,7 @@ public class SaveFilePlugin extends Plugin {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(call.getString("mimeType", "application/octet-stream"))
             .putExtra(Intent.EXTRA_TITLE, fileName);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS);
-        }
+        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS);
         try {
             startActivityForResult(call, intent, "picked");
         } catch (ActivityNotFoundException e) {

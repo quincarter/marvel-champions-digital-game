@@ -38,8 +38,18 @@ export type ReplayOpenSource =
       readonly packs?: readonly PackRuntime[];
     };
 
-/** Why a replay could not be opened: the file's own reasons, a saved game that is gone, or a scenario that can't be set up. */
-export type ReplayOpenErrorCode = ReplayParseError | "missing" | "setup" | "missingPacks" | "full" | "password";
+/**
+ * Why a replay could not be opened: the file's own reasons, a saved game that is gone, or a scenario that can't be set up.
+ * `unreachable`: a live game whose room server never answered, which is also all a page learns of a room it does not know.
+ */
+export type ReplayOpenErrorCode =
+  | ReplayParseError
+  | "missing"
+  | "unreachable"
+  | "setup"
+  | "missingPacks"
+  | "full"
+  | "password";
 
 export class ReplayOpenError extends Error {
   readonly code: ReplayOpenErrorCode;

@@ -52,14 +52,22 @@ export type RoomServerCheck =
    * `address`: not an address. `insecure`: an `http://` server from a secure page (the browser blocks it), other than
    * this computer. `unreachable`: no answer, or not in time. `not-room-server`: an answer, but not a room server's.
    * `protocol`: a room server that speaks another room protocol than this game: the build does not match.
+   * `local-network`: no answer, and it is on the player's own network, which they have not let the Android app use.
    */
-  | { readonly ok: false; readonly reason: "address" | "insecure" | "unreachable" | "not-room-server" | "protocol" };
+  | {
+      readonly ok: false;
+      readonly reason: "address" | "insecure" | "local-network" | "unreachable" | "not-room-server" | "protocol";
+    };
 
 export interface RoomServerCheckDeps {
   readonly fetch: (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>;
   /** The page's own origin: an `https:` page cannot reach an `http:` server (mixed content). */
   readonly pageProtocol: string;
   readonly timeoutMs?: number;
+  /** Whether the app may connect to the server: asks the player first where the system needs their leave. */
+  readonly allowed?: (url: string) => Promise<boolean>;
+  /** Whether the server answers at all, if only with something the page may not read: asked before a refusal is blamed. */
+  readonly answers?: (url: string) => Promise<boolean>;
   /** Whether this device already gave the server's password. */
   readonly entered?: (url: string) => Promise<boolean>;
 }
@@ -75,6 +83,9 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   if (deps.pageProtocol === "https:" && protocol === "http:" && !isLocalHost(hostname)) {
     return { ok: false, reason: "insecure" };
   }
+  // Before the clock starts: the player may take a while to answer. A refusal does not end the check: a home address
+  // reached through a VPN answers without the permission.
+  const refused = (await deps.allowed?.(url)) === false;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? ROOM_SERVER_CHECK_MS);
   let body: unknown;
@@ -90,7 +101,7 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
       return { ok: false, reason: "not-room-server" };
     }
   } catch {
-    return { ok: false, reason: "unreachable" };
+    return { ok: false, reason: refused && !(await deps.answers?.(url)) ? "local-network" : "unreachable" };
   } finally {
     clearTimeout(timer);
   }

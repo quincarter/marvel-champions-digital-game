@@ -19,6 +19,7 @@ import {
   exportRowTitle,
   importRowDetail,
   importRowTitle,
+  modsInputOf,
   replaceConfirmOf,
   type SaveDataStatus,
   type SaveDataStep,
@@ -140,6 +141,14 @@ export function composeStep(step: SaveDataStep, context: StepContext): ComposedS
         },
       },
       order: fetching ? [] : ["code", "receive", "back-menu"],
+      qr: context.qr,
+    };
+  }
+  if (step.kind === "mods") {
+    const mods = modsInputOf(step);
+    return {
+      input: { kind: "mods", mods },
+      order: mods.busy ? [] : [...(mods.reinstallLabel ? ["reinstall"] : []), "done"],
       qr: context.qr,
     };
   }

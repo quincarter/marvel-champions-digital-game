@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_ROOM, type RoomState } from "../live/room-state.js";
 import { fakePage } from "./address-page.js";
-import { clearRoomAddress, roomAddressServer, roomLinkOf, syncRoomAddress, writeRoomAddress } from "./room-address.js";
+import {
+  clearRoomAddress,
+  roomAddressHost,
+  roomAddressServer,
+  roomLinkOf,
+  syncRoomAddress,
+  writeRoomAddress,
+} from "./room-address.js";
 
 const inRoom = (over: Partial<RoomState>): RoomState => ({
   ...NO_ROOM,
@@ -69,6 +76,22 @@ describe("the room in the address", () => {
     syncRoomAddress(inRoom({ code: "ABC234", server: "https://official.example" }), p.location, p.history);
     expect(roomAddressServer("ABC234")).toBe("https://official.example");
     expect(roomAddressServer("XYZ789")).toBeUndefined();
+    syncRoomAddress(
+      inRoom({ code: "ABC234", role: "guest", server: "https://official.example" }),
+      p.location,
+      p.history,
+    );
+    expect(roomAddressHost("ABC234")).toBe(false);
+    syncRoomAddress(
+      inRoom({ code: "ABC234", role: "host", server: "https://official.example" }),
+      p.location,
+      p.history,
+    );
+    expect(roomAddressHost("ABC234"), "a guest who took over as host").toBe(true);
+    expect(roomAddressHost("XYZ789")).toBe(false);
+    // A reload on its way back, stopped before the room answered, changes nothing of it.
+    syncRoomAddress({ ...NO_ROOM, role: "guest", connection: "ended" }, p.location, p.history);
+    expect(roomAddressHost("ABC234")).toBe(true);
     vi.stubGlobal("sessionStorage", undefined);
     syncRoomAddress(inRoom({ code: "ABC234", server: "https://official.example" }), p.location, p.history);
     expect(roomAddressServer("ABC234")).toBeUndefined();

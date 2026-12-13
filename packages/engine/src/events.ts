@@ -344,6 +344,13 @@ export type GameEvent =
        */
       readonly paidCount?: number;
       readonly paidAs?: ResourcePool;
+      /**
+       * Present only when the play's resource cost came in under the card's printed cost (#1424, the stats' "cheapest
+       * plays"): the printed cost less the resources the cost took (`paid.count`, overpaid ones left out), so a card
+       * played for free carries its whole printed cost. As priced: a `playPaymentSettled` that follows carries what was
+       * saved in the end. Informational only: nothing in the engine reads it back.
+       */
+      readonly costReduced?: number;
     }
   /**
    * The wilds of the payment for `instanceId` were declared (docs/phase7-wave8.md §3.62, §4.1 Q33 = B): `declared` is
@@ -763,6 +770,12 @@ export type GameEvent =
       readonly instanceId: InstanceId;
       readonly paid: ResourcePool;
       readonly overpaid: ResourcePool;
+      /**
+       * What the play saved on its printed cost in the end (#1424), in place of `cardPlayed.costReduced`: a keyword's
+       * reduction can go, or come, with the sources that finally pay. 0: nothing saved. Absent only from a log written
+       * before the field existed. Informational only.
+       */
+      readonly costReduced?: number;
     }
   /**
    * A payment left short by a resource ability's unpaid cost (`resourceCostNotPaid`) was settled: the payer covered the
@@ -995,6 +1008,13 @@ export type GameEvent =
        * nothing in the engine reads it back.
        */
       readonly excess?: number;
+      /**
+       * The card the damage came through when it is not its source (`damageSourceCard`: the event, support or upgrade
+       * whose "(attack)" ability dealt it, the attacking identity being the source). Absent when it is the source or
+       * there is none, and on events from older logs. Informational only (player stats); nothing in the engine reads it
+       * back.
+       */
+      readonly viaInstanceId?: InstanceId;
     }
   | {
       readonly type: "damagePrevented";
@@ -1118,6 +1138,13 @@ export type GameEvent =
       readonly sourceInstanceId: InstanceId | null;
       /** No player removed it although a player controls its source (`TriggerEvent removeThreat.noPlayer`). */
       readonly noPlayer?: true;
+      /**
+       * The card whose thwart this removal belongs to when it is not the removal's source (a "(thwart)" event or
+       * support, the thwarting identity being the source; `played-event-results.ts` reads the same card). Absent when
+       * it is the source or there is none, and on events from older logs. Informational only (player stats); nothing in
+       * the engine reads it back.
+       */
+      readonly viaInstanceId?: InstanceId;
     }
   | {
       readonly type: "enemyActivated";

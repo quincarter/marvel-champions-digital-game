@@ -61,7 +61,8 @@ export const McModStorePageStyles = css`
   .browse > mc-mod-tabs,
   .browse > mc-mod-message[kind="offline"],
   .browse > mc-mod-update-bar,
-  .browse > mc-mod-finders {
+  .browse > mc-mod-finders,
+  .browse > mc-mod-more-links {
     flex: none;
   }
   .browse > mc-mod-tabs {

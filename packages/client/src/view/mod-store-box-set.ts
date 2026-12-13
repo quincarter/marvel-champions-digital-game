@@ -258,20 +258,37 @@ export function installPlanOf(
   // The pressed pack last, as it installs.
   const ordered = [...members.values()].filter((one) => one.id !== rootId);
   return {
-    items: settledOrderOf(linked, rootId),
+    items: [
+      ...settledOrderOf(linked.filter((item) => item.id !== rootId)),
+      ...linked.filter((item) => item.id === rootId),
+    ],
     unavailable,
     members: [...ordered, { id: rootId, name: root.name, role: "self" }],
   };
 }
 
 /**
- * The plan's items in an order where each comes after the packs it needs and after every box that brings it (so a pack
- * only failed boxes bring is known to be lost before its turn), keeping the planned order otherwise; the pressed pack
- * stays last.
+ * Several plans as one run: each pack once, in the plans' order, after what it needs and every box that brings it. A pack
+ * any plan brings unconditionally (its own pressed pack, a need, what the pressed box itself includes) is no longer only its
+ * nested boxes' to bring; one that every plan leaves to nested boxes comes by any of their ways.
  */
-function settledOrderOf(items: readonly InstallPlanItem[], rootId: string): InstallPlanItem[] {
-  const rest = items.filter((item) => item.id !== rootId);
-  const root = items.filter((item) => item.id === rootId);
+export function mergedPlanItemsOf(plans: readonly (readonly InstallPlanItem[])[]): InstallPlanItem[] {
+  const merged = new Map<string, InstallPlanItem>();
+  for (const item of plans.flat()) {
+    const seen = merged.get(item.id);
+    const { carriers, ...known } = seen ?? item;
+    const ways = seen ? carriers && item.carriers && [...carriers, ...item.carriers] : carriers;
+    merged.set(item.id, { ...known, ...(ways ? { carriers: ways } : {}) });
+  }
+  return settledOrderOf([...merged.values()]);
+}
+
+/**
+ * `items` in an order where each comes after the packs it needs and after every box that brings it (so a pack only failed
+ * boxes bring is known to be lost before its turn), keeping the given order otherwise.
+ */
+function settledOrderOf(items: readonly InstallPlanItem[]): InstallPlanItem[] {
+  const rest = [...items];
   const waitsOn = (item: InstallPlanItem): string[] =>
     [...item.needs, ...(item.carriers ?? []).flat()].filter((id) => id !== item.id);
   const inPlan = new Set(rest.map((item) => item.id));
@@ -284,7 +301,7 @@ function settledOrderOf(items: readonly InstallPlanItem[], rootId: string): Inst
     done.add(next!.id);
     out.push(next!);
   }
-  return [...out, ...root];
+  return out;
 }
 
 /** The extra packs a plan installs before the pressed one. */

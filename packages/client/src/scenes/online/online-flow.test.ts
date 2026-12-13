@@ -54,6 +54,7 @@ vi.mock("../../platform/game-address.js", () => ({ clearGameAddress: vi.fn(), su
 vi.mock("../../platform/room-address.js", () => ({
   clearRoomAddress: vi.fn(),
   roomAddressServer: () => mix.kept,
+  roomAddressHost: () => mix.host,
 }));
 vi.mock("../../platform/seat-play.js", () => ({ leaveSeatGame: vi.fn() }));
 vi.mock("../../guide/guide-store.js", () => ({ setGuideRunLevelOverride: vi.fn() }));
@@ -63,7 +64,7 @@ vi.mock("../../platform/room-server.js", () => ({
   roomServiceUrl: () => server.saved || "https://sync.example",
   roomServerSetting: () => server.saved,
 }));
-const mix = vi.hoisted(() => ({ set: vi.fn(), kept: undefined as string | undefined }));
+const mix = vi.hoisted(() => ({ set: vi.fn(), kept: undefined as string | undefined, host: false }));
 vi.mock("../../platform/live-servers.js", () => ({
   liveServerUrl: (of: string) => (of === "official" ? "https://sync.example" : server.saved),
   setMixLiveServers: mix.set,
@@ -491,6 +492,10 @@ describe("OnlineFlow and the room server (#1456)", () => {
     flow.startJoin("ABC234");
     room.listener!({ connection: "ended", problem: "unavailable", server: THERE });
     expect(store.elsewhere).toBe("ABC234");
+    flow.startJoin("ABC234");
+    expect(store.elsewhere).toBeNull();
+    room.listener!({ connection: "ended", problem: "local-network", server: THERE });
+    expect(store.elsewhere).toBe("ABC234");
   });
 
   it("changes the server from the page without joining anything", () => {
@@ -568,6 +573,26 @@ describe("OnlineFlow on a server that wants its password", () => {
     server.saved = locked.server;
     flow.startJoin("ABC234-7K4PQ2");
     expect(joinRoom, "a claim code asks for someone's seat").toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a host's way back when the rejoin stops before the room worker looked, and gives a guest none", () => {
+    const { flow, store } = setup();
+    // The local network question is up (Android 17), or was refused: the state doesn't say whose room it is.
+    const asking = { connection: "connecting", locked: false, role: "guest", code: null };
+    const refused = { ...asking, connection: "ended", problem: "local-network", server: locked.server };
+    mix.kept = locked.server;
+    for (const mine of [true, false]) {
+      mix.host = mine;
+      for (const stop of [() => flow.back(), () => room.listener!((room.state = refused))]) {
+        hostedRows.clear();
+        flow.begin({ rejoin: "ABC234" });
+        room.state = asking;
+        stop();
+        expect(store.busy).toBeNull();
+        expect([...hostedRows]).toEqual(mine ? [`ABC234 ${locked.server}`] : []);
+      }
+    }
+    mix.kept = undefined;
   });
 
   it("keeps a host's way back when the server doesn't answer: Cancel on the sheet, Back, and giving up", () => {

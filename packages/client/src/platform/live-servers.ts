@@ -9,7 +9,7 @@ import { appSession } from "../session.js";
 import type { LiveListEntry, LivePing, LiveServer } from "../view/online-model.js";
 import { liveRoomsSocketDeps, watchLiveRooms } from "./live-rooms-socket.js";
 import { fetchLiveRooms, type LiveRoomsPoll } from "./live-rooms.js";
-import { roomServiceUrl, usesCustomRoomServer } from "./room-server.js";
+import { roomServerLeave, roomServiceUrl, usesCustomRoomServer } from "./room-server.js";
 
 /** Whether there are two servers to mix: a self-hosted one in use, and an official one in this build that is another. */
 export function canMixLiveServers(): boolean {
@@ -60,7 +60,8 @@ export function fetchListedRooms(onRooms: (rooms: LiveListEntry[]) => void): voi
 
 /**
  * Watches every listed server over its own socket (`live-rooms-socket.ts`). Each keeps its own fallback and retries, so
- * one server that is down leaves the other's rooms on the list.
+ * one server that is down leaves the other's rooms on the list. A server at home that the app may not reach yet is asked
+ * about here, as Play online opens or its server changes, and connected to once the player has answered.
  */
 export function watchListedRooms(
   onRooms: (rooms: LiveListEntry[]) => void,
@@ -73,18 +74,25 @@ export function watchListedRooms(
   const pings: (number | null)[] = servers.map(() => null);
   const sources = servers.map((server, i) => {
     const url = liveServerUrl(server);
-    return watchLiveRooms(
+    const leave = roomServerLeave(url);
+    let asking = leave !== null;
+    const source = watchLiveRooms(
       (rooms) => {
         lists[i] = placed(rooms, server);
         onRooms(mixLiveRooms(lists));
       },
-      liveRoomsSocketDeps(() => url),
+      liveRoomsSocketDeps(() => (asking ? null : url)),
       (ms) => {
         pings[i] = ms;
         onPings(servers.flatMap((of, n) => (pings[n] == null ? [] : [{ server: of, ms: pings[n] }])));
       },
       server === "official" ? undefined : onLocked,
     );
+    void leave?.then(() => {
+      asking = false;
+      source.refresh();
+    });
+    return source;
   });
   return {
     stop: () => sources.forEach((source) => source.stop()),

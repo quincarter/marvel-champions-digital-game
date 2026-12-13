@@ -8,13 +8,23 @@
  */
 import type { EngineDeps, GameState, PendingChoice } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { attackedEnemyNotesOf } from "./combat-reminders.js";
 import { preventionAmountOf } from "./interrupt-prevention.js";
 
-export type PreventionLevel = "all" | "some" | "none";
+/**
+ * `warn`: not a prevention but a note the player should read first (the enemy a "when you attack" pick is about,
+ * #1424).
+ */
+export type PreventionLevel = "all" | "some" | "none" | "warn";
 
 export interface OptionPrevention {
   readonly level: PreventionLevel;
   readonly note: string;
+  /**
+   * Shorter wordings of `note`, longest first, for a tile too narrow for it: the tile takes the first that fits, so a
+   * number is never cut from its unit by an ellipsis (#1424). Absent for notes that have none.
+   */
+  readonly shorter?: readonly string[];
 }
 
 export function preventionNoteOf(prevented: number, incoming: number): OptionPrevention {
@@ -28,7 +38,8 @@ export function optionPreventionsOf(
   choice: PendingChoice,
   deps: EngineDeps,
 ): ReadonlyMap<string, OptionPrevention> {
-  const notes = new Map<string, OptionPrevention>();
+  // The enemy under attack, on a pick made in the attack's interrupt window (`attackedEnemyNotesOf`).
+  const notes = new Map<string, OptionPrevention>(attackedEnemyNotesOf(state, choice, deps));
   if (choice.prompt.kind !== "chooseTriggers" || choice.prompt.event.kind !== "dealDamage") return notes;
   for (const option of choice.options) {
     if (option.ref.kind !== "card" && option.ref.kind !== "ability") continue;

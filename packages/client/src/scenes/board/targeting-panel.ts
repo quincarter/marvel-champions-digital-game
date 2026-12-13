@@ -16,7 +16,7 @@ import { glyphSetOf } from "../../view/input-mode.js";
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
-import { accent, border, hit, ink, surface, typeRole } from "../../tokens.js";
+import { accent, border, hit, ink, signal, surface, typeRole } from "../../tokens.js";
 import { onTap } from "../../ui/tap.js";
 import { drawStatusTags } from "../../ui/status-tags.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
@@ -322,6 +322,17 @@ function drawTargetTile(
   const showConfirmLine = active && !multi;
   const confirmReserve = showConfirmLine ? 30 : 0;
   const bodyBottom = rect.y + rect.height - pad - confirmReserve;
+  // The Retaliate warning (#1424): caution-coloured block with a "!" so it never rests on colour alone, above the
+  // outcome.
+  if (option.warning && bodyBottom > bodyTop + 14) {
+    const warning = scene.add
+      .text(rect.x + pad, bodyTop, `! ${option.warning}`, textStyle(typeRole.label, surface.ink.hex))
+      .setWordWrapWidth(rect.width - pad * 2 - 8)
+      .setPadding(4, 2, 4, 2)
+      .setBackgroundColor(cssOf(signal.caution.hex))
+      .setMaxLines(Math.max(1, Math.floor((bodyBottom - bodyTop) / 14)));
+    bodyTop += warning.height + 4;
+  }
   if (option.lines.length > 0 && bodyBottom > bodyTop) {
     scene.add
       .text(rect.x + pad, bodyTop, option.lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
@@ -645,6 +656,14 @@ function measureTileText(
       .setMaxLines(2);
     let height = name.height + 6 + (option.statuses ? STATUS_ROW + STATUS_GAP : 0);
     name.destroy();
+    if (option.warning) {
+      const warning = scene.add
+        .text(0, 0, `! ${option.warning}`, textStyle(typeRole.label, surface.ink.hex))
+        .setWordWrapWidth(tileWidth - pad * 2 - 8)
+        .setPadding(4, 2, 4, 2);
+      height += warning.height + 4;
+      warning.destroy();
+    }
     if (option.lines.length > 0) {
       const body = scene.add
         .text(0, 0, option.lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.secondary))

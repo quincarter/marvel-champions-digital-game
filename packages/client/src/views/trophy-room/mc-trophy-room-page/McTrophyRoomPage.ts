@@ -11,6 +11,9 @@ import "../../../components/trophy-room/mc-trophy-sheet/mc-trophy-sheet.js";
 import { McTrophyRoomPageStyles } from "./mc-trophy-room-page.styles.js";
 import type { TrophyRoomPageModel } from "./mc-trophy-room-page.types.js";
 
+/** Below this height the filters take the body (a phone held sideways). */
+export const SHORT_SCREEN = "(max-height: 480px)";
+
 /**
  * # Trophy Room (page)
  * The whole screen as one element that only composes sections and holds no state: the ink top bar (Back, the title and
@@ -23,6 +26,7 @@ import type { TrophyRoomPageModel } from "./mc-trophy-room-page.types.js";
  * @element mc-trophy-room-page
  * @prop model - `TrophyRoomPageModel`.
  * @attr phone - Set from the model: the phone's bar, gutters and cards.
+ * @attr flowing - Set while the body, not the list, scrolls the achievements (filters open on a short screen).
  * @fires mc-trophy-room - Any section's `TrophyRoomEventDetail`.
  */
 export class McTrophyRoomPage extends LitElement {
@@ -46,11 +50,37 @@ export class McTrophyRoomPage extends LitElement {
     this.scrollMemory = new ScrollMemory();
   }
 
-  protected override willUpdate(): void {
-    this.phone = this.model?.phone ?? false;
+  // A short screen (a phone held sideways) with the filters open has no room for the list under them: the page's body
+  // scrolls as one, the rank header and the filters going up with the achievements, and the list does not scroll itself.
+  readonly #short = typeof matchMedia === "function" ? matchMedia(SHORT_SCREEN) : null;
+  readonly #reflow = (): void => this.requestUpdate();
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#short?.addEventListener("change", this.#reflow);
   }
 
-  /** The list's scrolling box. */
+  override disconnectedCallback(): void {
+    this.#short?.removeEventListener("change", this.#reflow);
+    super.disconnectedCallback();
+  }
+
+  /** Whether the page body, not the list, is what scrolls now. */
+  get flowing(): boolean {
+    return this.model?.filters.open === true && this.#short?.matches === true;
+  }
+
+  protected override willUpdate(): void {
+    this.phone = this.model?.phone ?? false;
+    this.toggleAttribute("flowing", this.flowing);
+  }
+
+  /** The box that scrolls the achievements now: the page body while flowing, else the list's own. The stick, paging and reveals use it. */
+  get activeScroller(): HTMLElement | null {
+    return this.flowing ? this.renderRoot.querySelector<HTMLElement>(".body") : this.listScroller;
+  }
+
+  /** The list's own scrolling box. */
   get listScroller(): HTMLElement | null {
     return this.renderRoot.querySelector<McTrophyList>("mc-trophy-list")?.scroller ?? null;
   }
@@ -85,7 +115,13 @@ export class McTrophyRoomPage extends LitElement {
       <div class="body">
         <mc-trophy-rank ?phone=${m.phone} .model=${m.header}></mc-trophy-rank>
         <mc-trophy-filters .model=${m.filters}></mc-trophy-filters>
-        <mc-trophy-list class="list" ?phone=${m.phone} .model=${m.list} .memory=${this.scrollMemory}></mc-trophy-list>
+        <mc-trophy-list
+          class="list"
+          ?phone=${m.phone}
+          ?flow=${this.flowing}
+          .model=${m.list}
+          .memory=${this.scrollMemory}
+        ></mc-trophy-list>
       </div>
       ${m.sheet ? html`<mc-trophy-sheet .model=${m.sheet}></mc-trophy-sheet>` : nothing}
     `;

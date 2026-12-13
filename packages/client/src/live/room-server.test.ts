@@ -42,6 +42,34 @@ describe("roomServiceUrlOf", () => {
 describe("checkRoomServer", () => {
   const deps = (fetch: () => Promise<Response>, pageProtocol = "https:") => ({ fetch, pageProtocol, timeoutMs: 50 });
 
+  it("blames a refused local network only when the server doesn't answer", async () => {
+    const refused = { allowed: async () => false };
+    const down = () => Promise.reject(new TypeError("Failed to fetch"));
+    expect(await checkRoomServer("rooms.example.com", { ...deps(down), ...refused })).toEqual({
+      ok: false,
+      reason: "local-network",
+    });
+    // Reached through a VPN, which needs no permission: a proxy's error page, then the server itself.
+    const proxy = { ...deps(down), ...refused, answers: async () => true };
+    expect(await checkRoomServer("rooms.example.com", proxy)).toEqual({ ok: false, reason: "unreachable" });
+    expect((await checkRoomServer("rooms.example.com", { ...deps(health(GOOD)), ...refused })).ok).toBe(true);
+  });
+
+  it("does not count the player's answer to the question as part of the time-out", async () => {
+    const fetch = async (_url: string, { signal }: { signal: AbortSignal }) => {
+      signal.throwIfAborted();
+      return new Response(JSON.stringify(GOOD));
+    };
+    const allowed = () => new Promise<boolean>((done) => setTimeout(() => done(true), 80));
+    const result = await checkRoomServer("rooms.example.com", {
+      fetch,
+      pageProtocol: "https:",
+      timeoutMs: 50,
+      allowed,
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("reads the server's name and version from /health", async () => {
     let asked = "";
     const result = await checkRoomServer("rooms.example.com", {

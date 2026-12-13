@@ -203,7 +203,7 @@ describe("LiveWatcher", () => {
     w.dispose();
   });
 
-  test("a room that closes before it has a game, or never answers, is gone", async () => {
+  test("a room that closes before it has a game, or is not known, is gone; one that never answers is unreachable", async () => {
     const closed = watcher();
     const a = closed.w.open();
     closed.socket().onopen?.({});
@@ -214,7 +214,22 @@ describe("LiveWatcher", () => {
     const silent = watcher(50);
     const b = silent.w.open();
     silent.timers[0]!();
-    await expect(b).rejects.toMatchObject({ code: "missing" });
+    await expect(b).rejects.toMatchObject({ code: "unreachable" });
+
+    const unknown = watcher();
+    const c = unknown.w.open();
+    unknown.socket().onopen?.({});
+    unknown.socket().onclose?.({ code: 1011, reason: "no such room" });
+    await expect(c).rejects.toMatchObject({ code: "missing" });
+
+    // It answered, then its game never came.
+    const slow = watcher();
+    const d = slow.w.open();
+    slow.socket().onopen?.({});
+    slow.socket().say(welcome);
+    await flush();
+    for (const run of [...slow.timers]) run();
+    await expect(d).rejects.toMatchObject({ code: "missing" });
   });
 
   test("a damaged header fails the open", async () => {

@@ -786,7 +786,7 @@ describe("Ghost Maker (65006)", () => {
     expect(damageOf(r.state)).toBe(damageOf(w.state));
   });
 
-  it("Boost: revealed (after the activation) when an ally defends against the attack", () => {
+  it("Boost: revealed when an ally defends against the attack", () => {
     const t = newGame([SPIDER], [GHOST_MAKER]);
     const ally = allyInPlay(t.state, ORDINARY_ALLY, "defending-ally");
     const defendWithAlly: Picker = (s) => {

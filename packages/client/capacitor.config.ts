@@ -24,6 +24,11 @@ const config: CapacitorConfig = {
     },
   },
   plugins: {
+    SystemBars: {
+      // Light clock and battery icons: the game is dark under the bars whatever theme the phone is in. On iOS the
+      // app's own dark style (Info.plist) does it: SwiftUI doesn't ask Capacitor's view for a status bar style.
+      style: "DARK",
+    },
     App: {
       // `@capacitor/app` (App Links, #863) adds its own handler to Android's back dispatcher. Capacitor loads it after
       // the app's own plugins, so it sits on top and takes every back, which then only steps back the webview's

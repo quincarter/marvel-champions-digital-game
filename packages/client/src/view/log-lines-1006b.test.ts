@@ -411,6 +411,52 @@ describe("cards in play may be facedown (review)", () => {
   });
 });
 
+describe("a card faceup when it was hit and defeated keeps its name though its When Defeated hides it (#1424 section 8)", () => {
+  const hit = (id: InstanceId): GameEvent =>
+    ({ type: "damageDealt", targetInstanceId: id, amount: 2, sourceInstanceId: villain }) as GameEvent;
+  const defeated = (id: InstanceId, extra: object = {}): GameEvent =>
+    ({ type: "characterDefeated", instanceId: id, cardId: cardIdOf(id), ...extra }) as GameEvent;
+  const toDealt = (id: InstanceId): GameEvent => ({
+    type: "cardMoved",
+    instanceId: id,
+    cardId: cardIdOf(id),
+    from: { kind: "playArea", playerId: p1 },
+    to: { kind: "dealtEncounter", playerId: p1 },
+  });
+  // What the engine emits between a defeat and the When Defeated move it causes (Dreadpool, 44038: five events).
+  const bookkeeping = (): GameEvent[] =>
+    [
+      { type: "framePushed" },
+      { type: "framePushed" },
+      { type: "framePopped" },
+      { type: "abilityResolved" },
+      { type: "framePushed" },
+    ] as unknown as GameEvent[];
+
+  test("Dreadpool, defeated and then dealt facedown to the player, is named by his face in the damage and defeat lines", () => {
+    const id = deckCards[7]!;
+    const name = state.cardPool[cardIdOf(id)]!.name;
+    const out = lines([hit(id), defeated(id), ...bookkeeping(), toDealt(id)]);
+    expect(out.length).toBeGreaterThan(0);
+    for (const line of out) expect(line).not.toMatch(/a facedown card/i);
+    expect(out.join("\n")).toContain(name);
+  });
+
+  test("a card that was facedown in play stays a facedown card: no defeat, however long the gap", () => {
+    const id = deckCards[8]!;
+    const out = lines([hit(id), ...bookkeeping(), toDealt(id)]);
+    expect(out[0]).toMatch(/^a facedown card took 2 damage/);
+  });
+
+  test("a card defeated facedown in play (an Ultron Drone) is never named by its face", () => {
+    const id = deckCards[9]!;
+    const name = state.cardPool[cardIdOf(id)]!.name;
+    const role = { kind: "minion", traits: ["DRONE"] };
+    const out = lines([hit(id), defeated(id, { facedownAs: role }), ...bookkeeping(), toDealt(id)]);
+    expect(out.join("\n")).not.toContain(name);
+  });
+});
+
 describe("attacks that no activation announces (review)", () => {
   test("an effect's attack in another step gets an attacks line, without again", () => {
     const initiated: GameEvent = {

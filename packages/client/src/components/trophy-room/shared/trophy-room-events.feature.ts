@@ -14,6 +14,10 @@ export const TROPHY_ROOM_FEATURE = defineFeature<TrophyRoomEventDetail>(TROPHY_R
   direction: {
     descending: ["boolean"],
   },
+  "hide-earned": {},
+  search: {
+    text: ["string"],
+  },
   family: {
     id: oneOfAt<TrophyRoomEventDetail, "family", "id">()([
       "heroes",

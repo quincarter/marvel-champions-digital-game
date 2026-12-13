@@ -211,7 +211,7 @@ export function drawNowPlayingPanel(
 
 /**
  * Pause (Play while paused), then − , the slider and + with the percent. A press anywhere on the track sets the volume
- * there and a drag moves it, heard as it goes; letting go saves it. − and + step it by `MUSIC_VOLUME_STEP`
+ * there and a drag moves it, heard as it goes; letting go saves it. − and + step it to the next of `MUSIC_VOLUME_MARKS`
  * (`steppedVolume`), and are the keyboard's way to it. Without the slider (off a desktop form factor), Pause alone
  * takes the row.
  */

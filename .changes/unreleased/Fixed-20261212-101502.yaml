@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Save files and device sync no longer carry another device''s crash marks, and sync no longer carries its graphics notice (#1424)'
+time: 2026-12-12T10:15:02.0000000-05:00

@@ -5,7 +5,6 @@
  * before a cheat, move the window, open another screen). Nothing here draws.
  */
 import type Phaser from "phaser";
-import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import { syncDiscordPresence } from "../../platform/discord-presence.js";
 import { applyTextResolution, drawnDensity } from "../../platform/screen-settings.js";
 import { applyDesktopWindow } from "../../platform/desktop-window.js";
@@ -34,8 +33,6 @@ import {
   cardSizeRowInfoOf,
   couchModeRowInfoOf,
   customPlacementRowInfoOf,
-  houseRuleDefaultRowInfoOf,
-  nextSettingsAfterHouseRuleDefault,
   customUnlockedRowInfoOf,
   deckCopyLimitsRowInfoOf,
   deckListOnOpenRowInfoOf,
@@ -326,14 +323,6 @@ export class SettingsItems {
     choice("custom-placement", customPlacementRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCustomPlacement(appSession().settings, v)),
     );
-    // House rules on by default: one switch per installed rule, like the roster's.
-    const installedRules = installedSetupHouseRules();
-    for (const rule of installedRules) {
-      const row = houseRuleDefaultRowInfoOf(settings, rule);
-      switchItem(row.id, row, () =>
-        this.#set(nextSettingsAfterHouseRuleDefault(appSession().settings, rule.id, installedRules)),
-      );
-    }
     // The achievement popup: picking a time or a position shows a sample there (`scenes/achievement-toast.ts`).
     const setPopup = (next: Settings): void => {
       this.#set(next);

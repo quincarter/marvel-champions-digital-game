@@ -9,6 +9,8 @@ import type { DeckInsights } from "./deck-insights.js";
 import type { PlayerStats, StatsFilter } from "./player-stats-model.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackDesigners } from "./player-stats-names.js";
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
 
 export interface StatsRequest {
   readonly saves: readonly SaveMeta[];
@@ -18,6 +20,8 @@ export interface StatsRequest {
   readonly filter?: StatsFilter;
   /** The installed packs' designers, for a saved pack that predates keeping its authors (issue #937). */
   readonly designers?: PackDesigners;
+  /** The language the translated lists are worded in (the worker has no setting of its own); absent: English. */
+  readonly lang?: CardLanguage;
 }
 
 export type StatsResponse = { readonly stats: PlayerStats } | { readonly insights: DeckInsights };
@@ -48,12 +52,13 @@ async function statsHere(
   saves: readonly SaveMeta[],
   filter: StatsFilter = {},
   designers: PackDesigners = {},
+  lang: CardLanguage = "en",
 ): Promise<PlayerStats> {
   const [{ playerStatsOf }, { statsNamesForSaves }] = await Promise.all([
     import("./player-stats-model.js"),
     import("./player-stats-names.js"),
   ]);
-  return playerStatsOf(saves, statsNamesForSaves(saves, undefined, designers), filter);
+  return playerStatsOf(saves, statsNamesForSaves(saves, undefined, designers), filter, lang);
 }
 
 /** The installed packs' designers by pack id (`designersOfPacks`, kept here so this module stays light). */
@@ -107,10 +112,11 @@ export function loadPlayerStats(
   filter: StatsFilter = {},
 ): Promise<PlayerStats> {
   const designers = installedDesigners();
+  const lang = artLanguageNow();
   return ask(
-    { saves, filter, designers },
+    { saves, filter, designers, lang },
     (response) => ("stats" in response ? response.stats : undefined),
-    () => statsHere(saves, filter, designers),
+    () => statsHere(saves, filter, designers, lang),
     factory,
   );
 }

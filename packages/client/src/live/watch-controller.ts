@@ -75,6 +75,8 @@ export class LiveWatcher {
   #opening: { resolve: (opened: ReplayOpened) => void; reject: (error: Error) => void } | null = null;
   #timer: unknown = null;
   #disposed = false;
+  /** The room has answered: an open that fails from then on is not the server's silence. */
+  #answered = false;
   /** The newest presence the room reported, held while the game is still being opened. */
   #presence: LiveWatchEvent | null = null;
 
@@ -83,7 +85,7 @@ export class LiveWatcher {
     this.#feed = new WatchFeed(options.table);
   }
 
-  /** Connects and settles once the game has arrived and is open; rejects with `missing` when the room is not there. */
+  /** Connects and settles once the game has arrived and is open; rejects with `missing` when the room is not there, `unreachable` when nothing answered. */
   open(): Promise<ReplayOpened> {
     return new Promise((resolve, reject) => {
       this.#opening = { resolve, reject };
@@ -111,7 +113,11 @@ export class LiveWatcher {
   #arm(ms: number): void {
     this.#clearTimer();
     const setTimer = this.#o.deps?.setTimer ?? ((run, ms) => setTimeout(run, ms));
-    this.#timer = setTimer(() => this.#failOpening(new ReplayOpenError("missing")), ms);
+    this.#timer = setTimer(() => this.#failOpening(this.#unopened()), ms);
+  }
+
+  #unopened(): ReplayOpenError {
+    return new ReplayOpenError(this.#answered ? "missing" : "unreachable");
   }
 
   #connect(): void {
@@ -124,6 +130,7 @@ export class LiveWatcher {
       }
       feed.onmessage = (event) => {
         const data = event.data as RoomFeedOut;
+        this.#answered = true;
         if (data.kind === "server") this.#queue(this.#feed.onMessage(data.message));
         else if (data.kind === "gone") this.#failFollowing();
         else if (!data.connected) this.#queue(this.#feed.onDisconnected());
@@ -140,9 +147,9 @@ export class LiveWatcher {
       ...(this.#o.name ? { name: this.#o.name } : {}),
       ...(this.#o.table ? { follow: [this.#o.table] } : {}),
       ...(this.#o.deps ? { deps: this.#o.deps } : {}),
-      onGone: () => {
-        // The room cannot be reached for good: before the game opened that is "gone", after it the feed is lost.
-        if (this.#opening) this.#failOpening(new ReplayOpenError("missing"));
+      onGone: (why) => {
+        // The room cannot be reached for good: before the game opened the open fails, after it the feed is lost.
+        if (this.#opening) this.#failOpening(why === "no-room" ? new ReplayOpenError("missing") : this.#unopened());
         else this.#failFollowing();
       },
       onLocked: (locked) => {
@@ -150,7 +157,8 @@ export class LiveWatcher {
         else this.#o.emit({ type: "locked", locked });
       },
       onConnection: (connected) => {
-        if (!connected) this.#queue(this.#feed.onDisconnected());
+        if (connected) this.#answered = true;
+        else this.#queue(this.#feed.onDisconnected());
       },
       onMessage: (message: ServerMessage) => this.#queue(this.#feed.onMessage(message)),
     });
