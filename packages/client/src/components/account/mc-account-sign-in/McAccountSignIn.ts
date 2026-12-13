@@ -74,6 +74,7 @@ export class McAccountSignIn extends LitElement {
 
   #field(
     stop: string,
+    label: string,
     hints: { readonly type: string; readonly autocomplete: string; readonly inputmode?: string; readonly max: number },
     value: string,
     placeholder: string,
@@ -89,6 +90,7 @@ export class McAccountSignIn extends LitElement {
       maxlength=${hints.max}
       ?disabled=${this.model?.busy ?? false}
       .value=${value}
+      .label=${label}
       .placeholder=${placeholder}
       @mc-input=${(event: CustomEvent<McInputDetail>) => {
         event.stopPropagation();
@@ -119,10 +121,11 @@ export class McAccountSignIn extends LitElement {
           ${this.#button("app-browser", app.signInBrowser, { type: "app-browser" }, "primary")}`;
       case "app-waiting":
         return html`<h2>${m.heading}</h2>
-          <p>${app.waiting}</p>
+          <p role="status">${app.waiting}</p>
           <p class="label">${app.codeLabel}</p>
           ${this.#field(
             "app-code-field",
+            app.codeLabel,
             { type: "text", autocomplete: "off", max: APP_CODE_MAX },
             app.codeValue,
             app.codePlaceholder,
@@ -153,8 +156,10 @@ export class McAccountSignIn extends LitElement {
               this.dispatchEvent(accountEvent({ type: "app-return" }));
             }}
           ></mc-button>
-          <p>${app.typeHint}</p>
-          <p class="app-code" part="app-code">${app.code}</p>
+          <div role="status">
+            <p>${app.typeHint}</p>
+            <p class="app-code" part="app-code">${app.code}</p>
+          </div>
           <p class="warn" role="note">${app.warning}</p>`;
     }
   }
@@ -177,6 +182,7 @@ export class McAccountSignIn extends LitElement {
           <p class="label">${m.address.label}</p>
           ${this.#field(
             "email-field",
+            m.address.label,
             { type: "email", autocomplete: "email", max: EMAIL_MAX },
             m.address.value,
             m.address.placeholder,
@@ -191,6 +197,7 @@ export class McAccountSignIn extends LitElement {
           <p class="label">${m.code.label}</p>
           ${this.#field(
             "code-field",
+            m.code.label,
             { type: "text", autocomplete: "one-time-code", inputmode: "numeric", max: CODE_MAX },
             m.code.value,
             m.code.placeholder,

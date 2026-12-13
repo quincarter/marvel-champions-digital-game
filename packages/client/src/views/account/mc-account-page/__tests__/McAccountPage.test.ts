@@ -10,11 +10,11 @@ import type { AccountStatus } from "../../../../shared/stores/account.store.type
 
 afterEach(() => document.body.replaceChildren());
 
-async function mount(status: AccountStatus, edit: (state: AccountState) => void = () => undefined) {
+async function mount(status: AccountStatus, edit: (state: AccountState) => void = () => undefined, forApp = false) {
   const state = new AccountState();
   edit(state);
   const el = document.createElement("mc-account-page");
-  el.model = buildAccountPage({ status, state, size: { width: 1024, height: 768 }, backGlyph: undefined });
+  el.model = buildAccountPage({ status, state, size: { width: 1024, height: 768 }, backGlyph: undefined, forApp });
   const seen: AccountEventDetail[] = [];
   el.addEventListener("mc-account", (event) => seen.push(event.detail));
   document.body.append(el);
@@ -218,15 +218,24 @@ describe("mc-account-page", () => {
   });
 
   it("frames the website opened for an app, and hides the profile links there and with the code", async () => {
-    const opened = await mount({ kind: "signed-out", forApp: true });
+    const opened = await mount({ kind: "signed-out" }, undefined, true);
     expect(text(opened.el)).toMatch(/Sign in to your game app/);
     expect(text(opened.el)).toMatch(/Continue only if you just pressed Sign in inside your own game\./);
     expect(deep(opened.el.shadowRoot!, "google")).not.toBeNull();
     expect(deep(opened.el.shadowRoot!, "profile:stats")).toBeNull();
-    const midway = await mount({ kind: "signing-in", method: "google" }, (state) => (state.forApp = true));
+    const midway = await mount({ kind: "signing-in", method: "google" }, undefined, true);
     expect(text(midway.el)).toMatch(/Continue only if/);
     expect(deep(midway.el.shadowRoot!, "profile:stats")).toBeNull();
-    const done = await mount({ kind: "app-code", code: "abcdefgh", link: "marvelchampions://account/abcdefgh" });
+    // The SDK could not load: Try again is the way on, still for the app.
+    const offline = await mount({ kind: "offline" }, undefined, true);
+    expect(deep(offline.el.shadowRoot!, "profile:stats")).toBeNull();
+    press(offline.el, "retry");
+    expect(offline.seen).toEqual([{ type: "retry" }]);
+    const done = await mount(
+      { kind: "app-code", code: "abcdefgh", link: "marvelchampions://account/abcdefgh" },
+      undefined,
+      true,
+    );
     expect(text(done.el)).toMatch(/You're signed in/);
     expect(text(done.el)).toMatch(/ABCD-EFGH/);
     expect(text(done.el)).toMatch(/works once, for 10 minutes/);

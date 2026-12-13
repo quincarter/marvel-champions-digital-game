@@ -79,6 +79,15 @@ export function noteAppCodeTaken(code: string): void {
   }
 }
 
+/** The code never reached the service, so it may still work: its link opens again. */
+export function forgetAppCodeTaken(): void {
+  try {
+    globalThis.sessionStorage?.removeItem(APP_CODE_TAKEN_KEY);
+  } catch {
+    // Without storage nothing was noted.
+  }
+}
+
 function appCodeTaken(fragment: string): boolean {
   if (!fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
   try {

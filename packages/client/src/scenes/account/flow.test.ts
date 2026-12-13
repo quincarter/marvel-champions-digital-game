@@ -22,6 +22,7 @@ function fake(initial: AccountStatus, inApp = false) {
   const calls: string[] = [];
   // The service's own busy flag: it outlives a page, so a test sets it from outside any flow.
   const busy = state(false);
+  const forApp = state(false);
   const log =
     (name: string) =>
     async (...args: unknown[]) => {
@@ -39,7 +40,8 @@ function fake(initial: AccountStatus, inApp = false) {
     inApp: () => inApp,
     signInInBrowser: log("signInInBrowser"),
     redeemAppCode: log("redeemAppCode"),
-    endForApp: () => void calls.push("endForApp"),
+    forApp: () => forApp.get(),
+    leavePage: () => void calls.push("leavePage"),
     recoveryCode: () => "ABCDEFGHJKMNPQRSTUVWXYZ23",
     signOut: log("signOut"),
     renameDevice: log("renameDevice"),
@@ -48,7 +50,7 @@ function fake(initial: AccountStatus, inApp = false) {
     refreshDevices: log("refreshDevices"),
     deleteAccount: log("deleteAccount"),
   };
-  return { controller, calls, status, busy };
+  return { controller, calls, status, busy, forApp };
 }
 
 function setup(initial: AccountStatus, from?: string, inApp = false) {
@@ -275,6 +277,27 @@ describe("AccountFlow", () => {
     expect(t.leave).not.toHaveBeenCalled();
   });
 
+  it("works again as soon as a sign-in is cancelled, whenever the cancelled request ends", async () => {
+    const t = setup({ kind: "app-waiting" }, undefined, true);
+    const ends: (() => void)[] = [];
+    const hang = () => new Promise<void>((resolve) => ends.push(resolve));
+    t.controller.redeemAppCode = hang;
+    t.controller.signInInBrowser = hang;
+    t.flow.heard({ type: "app-code-input", value: "ABCD-EFGH" });
+    t.flow.heard({ type: "app-code-submit" });
+    expect(t.store.st.busy).toBe(true);
+    t.flow.heard({ type: "cancel" });
+    expect(t.store.st.busy).toBe(false);
+    t.flow.heard({ type: "app-browser" });
+    expect(ends).toHaveLength(2);
+    // The cancelled one ends late: the new one is still running.
+    ends[0]!();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(t.store.st.busy).toBe(true);
+    ends[1]!();
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+  });
+
   it("returns to the game from the press, with the status's link, even while busy", () => {
     returned.mockClear();
     const t = setup({ kind: "app-code", code: "ABCDEFGH", link: "marvelchampions://account/ABCDEFGH" });
@@ -287,12 +310,16 @@ describe("AccountFlow", () => {
   });
 
   it("keeps the app framing through the provider step and drops it after", () => {
-    const t = setup({ kind: "signed-out", forApp: true });
+    const t = setup({ kind: "signed-out" });
+    t.forApp.set(true);
     expect(t.flow.build(size, glyphs).signIn?.forApp).not.toBeNull();
     expect(t.flow.build(size, glyphs).profile).toBeNull();
     t.status.set({ kind: "signing-in", method: "google" });
     expect(t.flow.build(size, glyphs).signIn?.forApp).not.toBeNull();
+    t.status.set({ kind: "offline" });
+    expect(t.flow.build(size, glyphs).profile).toBeNull();
     t.status.set({ kind: "signed-out" });
+    t.forApp.set(false);
     expect(t.flow.build(size, glyphs).signIn?.forApp).toBeNull();
     expect(t.flow.build(size, glyphs).profile).not.toBeNull();
     t.status.set({ kind: "signing-in", method: "google" });
@@ -302,7 +329,7 @@ describe("AccountFlow", () => {
   it("ends the app sign-in when Back leaves the page", () => {
     const t = setup({ kind: "app-code", code: "ABCDEFGH", link: "l" });
     t.flow.heard({ type: "back" });
-    expect(t.calls).toEqual(["endForApp"]);
+    expect(t.calls).toEqual(["leavePage"]);
     expect(t.leave).toHaveBeenCalledOnce();
   });
 

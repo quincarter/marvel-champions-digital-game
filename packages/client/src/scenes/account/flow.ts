@@ -32,6 +32,8 @@ export interface AccountFlowDeps {
 
 export class AccountFlow {
   readonly #deps: AccountFlowDeps;
+  /** The action `st.busy` stands for. */
+  #running: object | null = null;
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
@@ -57,9 +59,6 @@ export class AccountFlow {
     if (status.kind !== "signing-in") st.code = "";
     // The code the website gave is typed only while the app waits for it.
     if (status.kind !== "app-waiting") st.appCode = "";
-    // A page the website opened for an installed app keeps that framing through the provider and email steps.
-    if (status.kind === "signed-out") st.forApp = status.forApp === true;
-    else if (status.kind !== "signing-in") st.forApp = false;
     // The recovery code shows only while the question that asked for it is up (never kept past it).
     if (status.kind !== "recovery-link") st.recoveryCode = null;
     // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
@@ -76,6 +75,7 @@ export class AccountFlow {
       backGlyph: glyphs.glyph("back", ["cancel"], "ink", 44),
       // No controller yet: an installed app must not flash Google and Discord before it loads.
       inApp: accountController()?.inApp() ?? isNativeShell(),
+      forApp: accountController()?.forApp() ?? false,
     });
   }
 
@@ -88,7 +88,7 @@ export class AccountFlow {
   }
 
   back(): void {
-    accountController()?.endForApp();
+    accountController()?.leavePage();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
   }
 
@@ -98,7 +98,7 @@ export class AccountFlow {
     if (st.confirmSignOut || st.confirmDelete) {
       st.confirmSignOut = false;
       st.confirmDelete = false;
-    } else if (accountStatus().kind === "app-waiting") accountController()?.cancelSignIn();
+    } else if (accountStatus().kind === "app-waiting") this.#cancelSignIn();
     else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
@@ -147,7 +147,7 @@ export class AccountFlow {
       case "cancel": {
         // Leaves the sign-in under way, or the address step before one began.
         const kind = accountStatus().kind;
-        if (kind === "signing-in" || kind === "app-waiting") controller?.cancelSignIn();
+        if (kind === "signing-in" || kind === "app-waiting") this.#cancelSignIn();
         st.emailOpen = false;
         st.code = "";
         st.appCode = "";
@@ -241,13 +241,13 @@ export class AccountFlow {
         if (!host.isActive(SCENES.saveData)) host.launch(SCENES.saveData, {} satisfies SaveDataSceneData);
         return;
       case "stats":
-        controller?.endForApp();
+        controller?.leavePage();
         return host.leave(SCENES.playerStats, { from: SCENES.account, backData: here } satisfies PlayerStatsData);
       case "past-games":
-        controller?.endForApp();
+        controller?.leavePage();
         return host.leave(SCENES.pastGames, { from: SCENES.account, backData: here } satisfies PastGamesSceneData);
       case "trophies":
-        controller?.endForApp();
+        controller?.leavePage();
         return host.leave(SCENES.trophyRoom, {});
     }
   }
@@ -261,17 +261,30 @@ export class AccountFlow {
     return status.kind === "signed-in" ? status.devices : [];
   }
 
+  /** The service lets go of the sign-in at once, so this page does too: its other buttons work again straight away. */
+  #cancelSignIn(): void {
+    accountController()?.cancelSignIn();
+    this.#running = null;
+    this.#st.busy = false;
+  }
+
   /** One action at a time: its buttons are inert until it answers (a failure lands in the controller's status). */
   async #run(action: () => Promise<void>): Promise<void> {
     const st = this.#st;
     if (st.busy) return;
+    const run = {};
+    this.#running = run;
     st.busy = true;
     this.#deps.store.changed();
     try {
       await action();
     } finally {
-      st.busy = false;
-      this.#deps.store.changed();
+      // Not for an action Cancel let go of: another one may be running by now.
+      if (this.#running === run) {
+        this.#running = null;
+        st.busy = false;
+        this.#deps.store.changed();
+      }
     }
   }
 }

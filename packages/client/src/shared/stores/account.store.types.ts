@@ -68,8 +68,6 @@ export type AccountStatus =
   | {
       readonly kind: "signed-out";
       readonly deleted?: true;
-      /** The website, opened by an installed app to sign in there (issue #1482): this sign-in is for that app. */
-      readonly forApp?: true;
     }
   /**
    * The account's deletion started on the service and did not finish (a 409 `deleting` from any account route, or a failed
@@ -122,8 +120,13 @@ export interface AccountController {
   signInInBrowser(): Promise<void>;
   /** An installed app: signs in with the code the website showed, typed by the player. */
   redeemAppCode(code: string): Promise<void>;
-  /** The website, leaving a page opened for an app: the next visit is the website's own again. */
-  endForApp(): void;
+  /** True while this page of the website is the one an installed app opened, whatever its status. */
+  forApp(): boolean;
+  /**
+   * The player leaves the page: one opened for an app is the website's own again on the next visit, and a Google or
+   * Discord press that is still loading is dropped, so it can't take the browser away from a game started meanwhile.
+   */
+  leavePage(): void;
   /** Answers the `recovery-link` status: true swaps this device's recovery code for the account, false keeps the code. */
   resolveRecoveryLink(replace: boolean): Promise<void>;
   cancelSignIn(): void;

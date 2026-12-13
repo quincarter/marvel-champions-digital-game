@@ -160,7 +160,7 @@ describe("signing in from an installed app", () => {
     expect(site.linkAccount).not.toHaveBeenCalled();
     expect(site.clerkSignOut).toHaveBeenCalled();
 
-    site.service.endForApp();
+    site.service.leavePage();
     expect(site.state.url).toBe("https://game.test/account");
     expect(site.service.status()).toEqual({ kind: "signed-out" });
   });
@@ -232,6 +232,66 @@ describe("signing in from an installed app", () => {
     expect(service.status().kind).toBe("signed-in");
   });
 
+  it("redeems the same code again when the request never got an answer, by Try again or the link", async () => {
+    const w = world();
+    const taken = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => taken.get(key) ?? null,
+      setItem: (key: string, value: string) => void taken.set(key, value),
+      removeItem: (key: string) => void taken.delete(key),
+    });
+    try {
+      const app = w.app();
+      const service = app.make();
+      await service.signInInBrowser();
+      const { code } = codeOf((await w.signInOnSite(app.opened[0]!)).status);
+      app.state.url = `https://localhost/account#account=${code}`;
+      let drop = (_reason: Error): void => undefined;
+      w.fetchFn.mockImplementationOnce(() => new Promise((_, reject) => (drop = reject)));
+      const opening = service.open();
+      await vi.waitFor(() => expect(service.busy()).toBe(true));
+      // While it is being redeemed, the same link is passed over; once it failed, the link works again.
+      await vi.waitFor(() => expect([...taken.values()]).toEqual([code]));
+      drop(new TypeError("no network"));
+      await opening;
+      expect(service.status()).toMatchObject({ kind: "error", code: "unreachable" });
+      expect(taken.size).toBe(0);
+      expect(app.state.url).toBe("https://localhost/account");
+      await service.open();
+      expect(service.status().kind).toBe("signed-in");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says a refused code's limit is the hourly one, not tomorrow's", async () => {
+    const w = world();
+    const app = w.app();
+    const service = app.make();
+    await service.signInInBrowser();
+    w.fetchFn.mockResolvedValueOnce(
+      new Response(JSON.stringify({ reason: "rate-limited", error: "Too many requests." }), { status: 429 }),
+    );
+    await service.redeemAppCode("ABCD2345");
+    expect(service.status()).toMatchObject({ kind: "error", code: "request-limit" });
+  });
+
+  it("lets Cancel go of a link's code being redeemed, so the next sign-in starts at once", async () => {
+    const w = world();
+    const app = w.app();
+    const service = app.make();
+    await service.signInInBrowser();
+    app.state.url = "https://localhost/account#account=ABCD2345";
+    w.fetchFn.mockImplementationOnce(() => new Promise(() => undefined));
+    void service.open();
+    await vi.waitFor(() => expect(w.fetchFn).toHaveBeenCalled());
+    service.cancelSignIn();
+    expect(service.busy()).toBe(false);
+    await service.signInInBrowser();
+    expect(app.opened).toHaveLength(2);
+    expect(service.status()).toEqual({ kind: "app-waiting" });
+  });
+
   it("stops waiting on Cancel: the code no longer signs this app in", async () => {
     const w = world();
     const app = w.app();
@@ -284,7 +344,7 @@ describe("signing in from an installed app", () => {
         : how === "an email"
           ? service.emailStart("me@example.com")
           : service.signInWith("google");
-      service.endForApp();
+      service.leavePage();
       load();
       await work;
       expect(service.status()).toEqual({ kind: "signed-out" });
@@ -309,12 +369,13 @@ describe("signing in from an installed app", () => {
     first.state.url = app.opened[0]!;
     const forApp = first.make();
     await forApp.open();
-    expect(forApp.status()).toEqual({ kind: "signed-out", forApp: true });
+    expect(forApp.status()).toEqual({ kind: "signed-out" });
+    expect(forApp.forApp()).toBe(true);
     // Its own session ending meanwhile (signed out elsewhere) leaves the app's sign-in on the page.
     await forApp.signInWith("google");
     await forApp.signOut(true, loadAccountSession(first.storage)!.token);
     expect(forApp.status()).toEqual({ kind: "signing-in", method: "google" });
-    forApp.endForApp();
+    forApp.leavePage();
     expect(forApp.status()).toEqual({ kind: "signed-out" });
   });
 });

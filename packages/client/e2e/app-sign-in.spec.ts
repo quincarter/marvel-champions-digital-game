@@ -129,6 +129,16 @@ test("the website's link back signs the app in, also after the app was closed", 
   expect(errors).toEqual([]);
 });
 
+test("a link back while a game is on the address opens Account, not the game", async ({ page, context }) => {
+  const grants = await installApp(context);
+  await openAccount(page);
+  await signInInBrowser(page, context);
+  await openAccount(page, `/?game=some-game#account=${CODE}`);
+  await expect(page.locator(PAGE)).toContainText("App on Android");
+  expect(grants).toHaveLength(1);
+  expect(new URL(page.url()).searchParams.has("game")).toBe(false);
+});
+
 test("a link back that this app never asked for signs nothing in", async ({ page, context }) => {
   const grants = await installApp(context);
   await openAccount(page, `/#account=${CODE}`);

@@ -65,8 +65,6 @@ export class AccountState {
   code = "";
   /** An installed app's code typed from the website (`app-waiting`). */
   appCode = "";
-  /** The sign-in under way began on the website opened for an installed app: its framing stays through the steps. */
-  forApp = false;
   /** The device being renamed, and the name typed so far. */
   renaming: { readonly id: string; name: string } | null = null;
   /** "Sign out of this device" was pressed: the "Sign out of this device?" question is up. */

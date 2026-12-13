@@ -28,6 +28,8 @@ export interface AccountPageInput {
    * button instead of Google, Discord and email. Default false.
    */
   readonly inApp?: boolean;
+  /** The website opened by an installed app, to sign in there: the page keeps to that in every state. Default false. */
+  readonly forApp?: boolean;
 }
 
 const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> = {
@@ -113,7 +115,7 @@ function appWords(state: AccountState, code: string): AccountAppSignInModel {
 }
 
 export function buildAccountPage(input: AccountPageInput): AccountPageModel {
-  const { status, state, size } = input;
+  const { status, state, size, forApp = false } = input;
   const { phone } = campaignFrameOf(size);
   const confirm =
     status.kind === "signed-in" && state.confirmSignOut
@@ -149,24 +151,27 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     notice: null,
     signIn: null,
     devices: null,
-    profile: {
-      heading: t("account.profile.heading"),
-      busy: state.busy,
-      links: [
-        { target: "cloud-sync", label: t("account.profile.cloudSync") },
-        { target: "save-data", label: t("settings.saveData.title") },
-        { target: "stats", label: t("stats.title") },
-        { target: "trophies", label: t("title.trophyRoom") },
-        { target: "past-games", label: t("title.pastGames") },
-      ],
-    },
+    // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
+    profile: forApp
+      ? null
+      : {
+          heading: t("account.profile.heading"),
+          busy: state.busy,
+          links: [
+            { target: "cloud-sync", label: t("account.profile.cloudSync") },
+            { target: "save-data", label: t("settings.saveData.title") },
+            { target: "stats", label: t("stats.title") },
+            { target: "trophies", label: t("title.trophyRoom") },
+            { target: "past-games", label: t("title.pastGames") },
+          ],
+        },
     confirm: confirm ?? deleting,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":
       return { ...base, notice: { tone: "info", text: t("account.unavailable"), action: null } };
     case "offline":
-      return { ...base, notice: { tone: "info", text: t("account.offline"), action: null } };
+      return { ...base, notice: { tone: "info", text: t("account.offline"), action: t("account.tryAgain") } };
     case "error":
       if (status.code)
         return { ...base, notice: { tone: "error", text: t(ERROR_KEYS[status.code]), action: t("account.tryAgain") } };
@@ -216,10 +221,6 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         },
       };
     default: {
-      // The website opened by an installed app: the framing holds through the provider and email steps (the status then
-      // says only "signing in", so the page remembers it in `state.forApp`).
-      const forApp =
-        (status.kind === "signed-out" && status.forApp === true) || (status.kind === "signing-in" && state.forApp);
       const notice =
         status.kind === "signed-out" && status.deleted
           ? { tone: "info" as const, text: t("account.deleted"), action: null }
@@ -244,8 +245,6 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       return {
         ...base,
         notice,
-        // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
-        profile: forApp || status.kind === "app-code" ? null : base.profile,
         signIn: {
           step,
           heading: t("account.signIn.heading"),

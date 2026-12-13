@@ -164,6 +164,36 @@ function harness(
 }
 
 describe("account service", () => {
+  it("drops the session Clerk makes for a sign-in cancelled while the code is checked", async () => {
+    const h = harness();
+    let checked = (): void => undefined;
+    vi.mocked(h.clerk.port.emailVerify).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (checked = resolve)),
+    );
+    await h.service.emailStart("me@example.com");
+    const verifying = h.service.emailVerify("123456");
+    await vi.waitFor(() => expect(h.clerk.port.emailVerify).toHaveBeenCalled());
+    h.service.cancelSignIn();
+    const before = h.clerk.signOut.mock.calls.length;
+    checked();
+    await verifying;
+    expect(h.clerk.signOut.mock.calls.length).toBe(before + 1);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("never takes the browser to the provider once the page is left while the SDK loads", async () => {
+    const h = harness();
+    let load = (): void => undefined;
+    h.loadClerk.mockImplementationOnce(() => new Promise((resolve) => (load = () => resolve(h.clerk.port))));
+    const pressed = h.service.signInWith("google");
+    h.service.leavePage();
+    expect(h.service.busy()).toBe(false);
+    load();
+    await pressed;
+    expect(h.clerk.port.startOAuth).not.toHaveBeenCalled();
+    expect(h.service.status()).toEqual({ kind: "signed-out" });
+  });
+
   it("asks the Worker for nothing when the sign-in is cancelled before Clerk gives its token", async () => {
     const h = harness();
     let give = (_token: string): void => undefined;

@@ -76,7 +76,7 @@ export class BootScene extends Phaser.Scene {
     // A reload inside a single-player game (`?game=<saveId>`): the local save resumes straight into the game.
     const gameLink = sharedLink || joinLink || roomLink ? null : gameLinkOf();
     // Back from signing in on the website (#1482) while a game was open: the Account page first, its code runs out. The
-    // game is saved, and Continue on Title picks it up.
+    // game is saved, and Continue on Title picks it up. A room's seat is held only for a while, so a room still comes first.
     const signInBack = gameLink !== null && appCodeOfHash(globalThis.location?.hash ?? "") !== null;
     if (signInBack) clearGameAddress();
     // On the web version on a desktop, the replay can open in the installed app instead (#862).
