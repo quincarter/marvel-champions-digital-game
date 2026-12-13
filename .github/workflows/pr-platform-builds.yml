@@ -414,7 +414,8 @@ jobs:
             echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7} to ${current:0:7}; not publishing this build."
             exit 0
           fi
-          built=$(find packages/client/src-tauri/target -path "*bundle/appimage/*.AppImage" | head -n 1)
+          # Only the game's own AppImage, right in the folder: Tauri's build tools are AppImages too, in its tools/.
+          built=$(find packages/client/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name "*.AppImage" || true)
           if [ ! -f "$built" ]; then
             echo "::error::The AppImage was not found under src-tauri/target."
             exit 1
