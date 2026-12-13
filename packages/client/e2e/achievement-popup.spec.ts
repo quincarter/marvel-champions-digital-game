@@ -150,10 +150,15 @@ test("the popup position changes on a tap, never on a swipe's lift, and shows a 
   expect(state.rect!.y, "the sample sits along the bottom edge").toBeGreaterThan(viewport.height / 2);
 
   // Popup size: Large on a tap draws the sample taller than the medium one. Its row can sit under the fold on a phone
-  // (More lists Your stats above it), so the body scrolls it into view first.
-  await touchSwipe(page, x, Math.min(y, viewport.height - 120), Math.max(160, y - 260));
-  await settle(page, { quietMs: 400, maxMs: 2000 });
-  const large = await stopRect(page, "row:achievement-popup-size:large");
+  // (More lists Your stats above it), so short swipes bring it into view, clear of the sample along the bottom edge and
+  // never so far that it slides under the pinned tabs.
+  const LARGE = "row:achievement-popup-size:large";
+  let large = await stopRect(page, LARGE);
+  for (let i = 0; i < 12 && large.y + large.height > state.rect!.y - 20; i++) {
+    await touchSwipe(page, viewport.width / 2, viewport.height - 220, viewport.height - 320);
+    await settle(page, { quietMs: 400, maxMs: 2000 });
+    large = await stopRect(page, LARGE);
+  }
   await page.touchscreen.tap(large.x + large.width / 2, large.y + large.height / 2);
   await settle(page, { quietMs: 400, maxMs: 2000 });
   const larger = await toastState(page);
