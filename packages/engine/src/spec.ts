@@ -3542,6 +3542,8 @@ export type EffectSpec =
        * the top X cards of their deck for a card" (X-Bunker, `psylocke` 41023). Without it such a choice is a look at
        * the top cards ("look at the top 2 cards of your deck"), which searches nothing, so an optional one that finds
        * no card logs no `searchFoundNothing` (`isOptionalSearch`). A filtered or whole-deck choice is a search anyway.
+       * A printed search of another area needs it too ("Search your discard pile for an identity-specific upgrade",
+       * Ancient Rivalry 59026): a search with a minimum never stops its ability from being initiated (`isRequiredChoice`).
        */
       readonly search?: true;
       /**

@@ -66,6 +66,13 @@ const TWO_DIFFERENT = support(
   ready(slot("ally")),
   ready(slot("other")),
 );
+/** "Ready your identity. Choose an upgrade; exhaust it." */
+const READY_THEN_CHOOSE = support(
+  "ready-then-choose",
+  ready(yourIdentity),
+  { kind: "chooseTarget", slot: "upgrade", query: { categories: ["upgrade"] }, chooser: you },
+  { kind: "exhaust", target: slot("upgrade") },
+);
 const NAMES_NOTHING = support("names-nothing", ready({ kind: "each", query: { categories: ["upgrade"] } }));
 const OPTIONS = support("options", {
   kind: "chooseOne",
@@ -90,6 +97,7 @@ const SUPPORTS = [
   EACH_SUPPORT,
   UP_TO_TWO,
   TWO_DIFFERENT,
+  READY_THEN_CHOOSE,
   NAMES_NOTHING,
   OPTIONS,
   PAID_OPTION,
@@ -192,6 +200,12 @@ describe("a card that is already ready is no target for a ready (#1461)", () => 
       expect(usable(state, id, use)).toBe(false);
       for (const ally of [first, second]) expect(usable(exhaust(state, ally), id, use)).toBe(true);
     }
+  });
+
+  it("a choice after a ready with nothing to ready is judged as an opening one", () => {
+    const { state, id, use } = table(READY_THEN_CHOOSE);
+    expect(usable(state, id, use)).toBe(false);
+    expect(usable(exhaust(state, identityOf(state)), id, use)).toBe(true);
   });
 
   it("'ready each upgrade' with no upgrade in play has no target", () => {

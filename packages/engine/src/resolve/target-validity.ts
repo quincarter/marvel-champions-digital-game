@@ -861,29 +861,34 @@ export function namesTopCardOfDeck(selector: CardSelector): boolean {
 /** Whether a `chooseCards` looks through a deck's cards for its candidates: a search, or a look at its top cards. */
 const choosesAmongDeck = (from: CardSelector): boolean => readsDeck(from) && !namesTopCardOfDeck(from);
 
+/** Whether a `chooseCards` is a search: among a deck's cards, or one the card prints as a search (`search`). */
+const isSearch = (effect: Extract<EffectSpec, { kind: "chooseCards" }>): boolean =>
+  effect.search === true || choosesAmongDeck(effect.from);
+
 /**
  * A choice the ability cannot resolve without (RRG 1.8 "Choose (Game Element)", p. 12): a `chooseTarget` of a fixed
  * count that is neither "up to" nor a printed "may", or a `chooseCards` with a minimum of at least 1. Not a choice
  * among a deck's cards: "An ability with a search effect requires only a searchable game area in order to initiate"
  * ("Target", p. 43); "the top card of your deck" is a card named by its place, not a search (`namesTopCardOfDeck`).
- * "Any number" (`min: 0`), "up to" and "may" choices never require a target.
+ * Nor a printed search of another area (`chooseCards.search`: "Search your discard pile for …", Ancient Rivalry; FFG
+ * ruling, May 2025: a search is "exempt from 'valid target' rules", a discard pile's included). "Any number" (`min: 0`), "up to" and "may" choices never require a target.
  */
 export function isRequiredChoice(effect: EffectSpec): effect is Choice {
   if (effect.kind === "chooseTarget") {
     if (effect.optional || effect.upTo) return false;
     return effect.count === undefined || (typeof effect.count === "number" && effect.count >= 1);
   }
-  return effect.kind === "chooseCards" && effect.min >= 1 && !choosesAmongDeck(effect.from);
+  return effect.kind === "chooseCards" && effect.min >= 1 && !isSearch(effect);
 }
 
 /**
  * A search that must find a card for its text to fully resolve (RRG 1.8 "'Then'", p. 44): a `chooseCards` with a
- * minimum of at least 1 among a deck's cards. It never blocks initiation ("An ability with a search effect requires
+ * minimum of at least 1 that is a search (`isSearch`). It never blocks initiation ("An ability with a search effect requires
  * only a searchable game area in order to initiate", RRG 1.8 "Target", p. 43), but finding nothing leaves the text
  * before a "then" not fully resolved.
  */
 export function isRequiredSearch(effect: EffectSpec): boolean {
-  return effect.kind === "chooseCards" && effect.min >= 1 && choosesAmongDeck(effect.from);
+  return effect.kind === "chooseCards" && effect.min >= 1 && isSearch(effect);
 }
 
 /**
@@ -1042,13 +1047,13 @@ const losesOnlyReadies = (
  * p. 12):
  *
  * - `dead`: the slots of its opening required choices with no valid candidate. Only the choices before the list's
- *   first other effect are read, and only when the list itself opens its ability (`opening`): a later one chooses
+ *   first other effect that can do something are read, and only when the list itself opens its ability (`opening`): a later one chooses
  *   among what the effects before it leave (a card one of them drew or discarded), which cannot be known until they
  *   resolve, so it is judged as it resolves. A choice that reads what the cost binds (a var, a slot: Shield Toss's X)
  *   is judged only as it resolves;
  * - `spent`: its removals of threat with no threat to take (`spentRemovals`), its readies with no card they can ready
- *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), and each "choose one" none of whose options can be chosen (`noOptionAvailable`),
- *   and each `repeatTimes` whose body is lost.
+ *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), each "choose one" none of
+ *   whose options can be chosen (`noOptionAvailable`), and each `repeatTimes` whose body is lost.
  */
 function lostParts(
   judging: Judging,
@@ -1057,9 +1062,15 @@ function lostParts(
 ): { readonly dead: readonly string[]; readonly spent: readonly EffectSpec[] } {
   const { state, deps, context, judge } = judging;
   const dead: string[] = [];
+  const spent: EffectSpec[] = judge
+    ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
+    : [];
   let leading = opening ? effects.length : 0;
   for (let index = 0; index < leading; index++) {
     const effect = effects[index];
+    // A part that can affect nothing leaves the game as it stands, so a choice after it is still an opening one:
+    // "Ready your hero. Choose a Magik card in your discard pile …" with a ready hero (Stepping Disc, #1461).
+    if (effect !== undefined && spent.includes(effect)) continue;
     if (!isLeadingChoice(effect)) {
       leading = index;
       break;
@@ -1084,9 +1095,6 @@ function lostParts(
     if (readsBindings(judged)) continue;
     if (choiceCandidates(state, deps, judged, rest, context, judge).length === 0) dead.push(effect.slot);
   }
-  const spent: EffectSpec[] = judge
-    ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
-    : [];
   // A branch opens its ability when nothing comes before it but choices and parts that can affect nothing: the game
   // is then as it stands now when the branch runs, so its own opening choices can be judged now ("Remove 3 threat
   // from a scheme. If you paid …, remove 3 threat from a scheme" with no threat anywhere: Rapid Deployment).
@@ -1192,7 +1200,7 @@ function hasIndependentPart(
       return lost && effect.bind !== undefined ? [effect.bind] : [];
     }),
   ];
-  const firstOther = effects.findIndex((effect) => !isLeadingChoice(effect));
+  const firstOther = effects.findIndex((effect) => !isLeadingChoice(effect) && !spent.includes(effect));
   return effects.some((effect, index) => {
     // Nor a var set for later effects (`setVar`): it changes no game element (#928 review).
     if (effect.kind === "then" || effect.kind === "setVar" || isLeadingChoice(effect) || spent.includes(effect))
