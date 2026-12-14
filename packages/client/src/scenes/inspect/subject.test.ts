@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { CardId } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
 import { setArtLanguage } from "../../art/art-source.js";
+import { loadCardText } from "../../view/card-text.js";
 import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { startEnchantressGame } from "../../store/dev-enchantress-game.js";
@@ -90,7 +91,7 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     session.store.state = { config: null, game: null };
   });
 
-  test("words the button in the card language", () => {
+  test("words the button in the card language", async () => {
     const scheme = [...currentCardsById().values()].find((card) => card.type === "main_scheme")!;
     const sheet = {
       instanceId: null,
@@ -106,6 +107,13 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
       const antMan = { ...sheet, card: { cardId: "12001a" as CardId, face: { kind: "alterEgo" } as const } };
       expect(sideToggleOf(antMan)?.label).toBe("Ver Giant Ant-Man");
       expect(sideToggleOf({ ...antMan, sideStep: 1 })?.label).toBe("Ver Tiny Ant-Man");
+      // Any other face is named as the sheet names it in the card language (Norman Osborn's other side).
+      await loadCardText("es");
+      const norman = {
+        ...sheet,
+        card: { cardId: "02001a" as CardId, face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } as const },
+      };
+      expect(sideToggleOf(norman)?.label).toBe("Ver Duende Verde");
     } finally {
       setArtLanguage("en");
       vi.unstubAllGlobals();
