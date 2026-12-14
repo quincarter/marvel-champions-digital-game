@@ -50,6 +50,14 @@ import {
 export const ROOM_CALL_TIMEOUT_MS = 20_000;
 export const RECONNECT_BASE_MS = 1_000;
 export const RECONNECT_CAP_MS = 30_000;
+/**
+ * After a `room-busy` refusal the next hello waits at least this long (#1454). Each refusal costs this address a try at
+ * the server's password bucket, which gives one back every 10 s (`PASSWORD_GUESS_REFILL_SECONDS` in the room), so a
+ * faster retry would spend the tries a player needs for the right password and end in `rate-limited`.
+ */
+export const ROOM_BUSY_RETRY_MIN_MS = 10_000;
+/** Jitter added on top of `ROOM_BUSY_RETRY_MIN_MS`, so players kept out together do not retry together. */
+export const ROOM_BUSY_RETRY_JITTER_MS = 5_000;
 
 /** The slice of a browser `WebSocket` this uses. */
 export interface WebSocketLike {
@@ -242,6 +250,8 @@ export class RoomSocket {
   #socket: WebSocketLike | null = null;
   #timer: unknown = null;
   #attempt = 0;
+  /** The least the next reconnect waits, set by `delayNextReconnect` and spent by the next one scheduled. */
+  #minNextDelay = 0;
   /** The server's token is being looked up for the next connection. */
   #lookingUp = false;
   /** The server's password is being waited for; calling it stops that. */
@@ -492,6 +502,16 @@ export class RoomSocket {
     this.#reported = null;
   }
 
+  /** The next reconnect waits at least `ms` (the backoff still applies if it is longer), for that one reconnect only. */
+  delayNextReconnect(ms: number): void {
+    this.#minNextDelay = Math.max(this.#minNextDelay, ms);
+  }
+
+  /** `delayNextReconnect` for a `room-busy` refusal: the address's password tries need `ROOM_BUSY_RETRY_MIN_MS` to refill. */
+  delayAfterRoomBusy(): void {
+    this.delayNextReconnect(ROOM_BUSY_RETRY_MIN_MS + Math.round(ROOM_BUSY_RETRY_JITTER_MS * this.#deps.random()));
+  }
+
   #scheduleReconnect(): void {
     if (this.#stopped || this.#timer !== null) return;
     if (this.#attempt >= MAX_FAILED_ATTEMPTS) {
@@ -500,7 +520,8 @@ export class RoomSocket {
       return;
     }
     this.#options.onRetry?.();
-    const delay = reconnectDelay(this.#attempt++, this.#deps.random);
+    const delay = Math.max(reconnectDelay(this.#attempt++, this.#deps.random), this.#minNextDelay);
+    this.#minNextDelay = 0;
     this.#timer = this.#deps.setTimer(() => {
       this.#timer = null;
       this.connect();

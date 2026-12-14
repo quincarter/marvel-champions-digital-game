@@ -280,6 +280,30 @@ describe("room passwords", () => {
     expect((await join({ roomPassword: "pw" }, "6.6.6.6")).of("refused")[0]).toMatchObject({ reason: "rate-limited" });
   });
 
+  it("never limits a guest who typed two wrong tries and then the right one while the room is busy, when the retries come at the client's busy pace (#1454)", async () => {
+    const { room, host, join, advance } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    const guest = "6.6.6.6";
+    for (let i = 0; i < 2; i++) await join({ roomPassword: `wrong ${i}` }, guest);
+    // Other addresses empty the room's thirty tries, and keep spending what it gets back each second.
+    let other = 0;
+    const drain = async (n: number) => {
+      for (let i = 0; i < n; i++) await join({ roomPassword: "no" }, `4.4.${Math.floor(other / 200)}.${other++ % 200}`);
+    };
+    await drain(28);
+    // The client waits 10 to 15 s after each busy answer (ROOM_BUSY_RETRY_MIN_MS and the jitter on it in the client).
+    for (const wait of [10_000, 10_000, 12_000, 15_000, 10_000, 10_000, 10_000, 10_000]) {
+      advance(wait);
+      await drain(Math.floor(wait / 1_000) + 2);
+      const answer = (await join({ roomPassword: "pw" }, guest)).of("refused")[0];
+      expect(answer).toMatchObject({ reason: "room-busy" });
+    }
+    // Once the room has its tries back, the same guest gets in with the right password.
+    advance(40_000);
+    expect((await join({ roomPassword: "pw" }, guest)).of("welcome")).toHaveLength(1);
+  });
+
   it("refuses a lone-surrogate password as a wrong one and takes none as a new password", async () => {
     const { room, host, join } = await setup();
     await host();

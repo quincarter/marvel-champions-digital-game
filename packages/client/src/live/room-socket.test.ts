@@ -3,6 +3,8 @@ import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { noRoomAccess } from "./room-access.js";
 import {
   MAX_FAILED_ATTEMPTS,
+  ROOM_BUSY_RETRY_JITTER_MS,
+  ROOM_BUSY_RETRY_MIN_MS,
   RECONNECT_CAP_MS,
   RoomSocket,
   createRoom,
@@ -160,6 +162,35 @@ describe("room socket", () => {
     FakeSocket.all[2]!.receive(welcome);
     FakeSocket.all[2]!.drop();
     expect(timers[2]!.ms).toBe(timers[0]!.ms);
+  });
+
+  it("waits at least the minimum set for the next reconnect, once, and keeps the backoff when it is longer (#1454)", () => {
+    const { socket, timers } = setup();
+    socket.connect();
+    FakeSocket.all[0]!.drop();
+    const plain = timers[0]!.ms;
+    timers[0]!.run();
+    socket.delayNextReconnect(12_000);
+    FakeSocket.all[1]!.drop();
+    expect(timers[1]!.ms).toBe(12_000);
+    timers[1]!.run();
+    // Spent: the third wait is the backoff again.
+    FakeSocket.all[2]!.drop();
+    expect(timers[2]!.ms).toBeLessThan(12_000);
+    expect(timers[2]!.ms).toBeGreaterThan(plain);
+    timers[2]!.run();
+    socket.delayNextReconnect(10);
+    FakeSocket.all[3]!.drop();
+    expect(timers[3]!.ms).toBeGreaterThan(10);
+  });
+
+  it("delays after a busy room by the address refill plus jitter (#1454)", () => {
+    const { socket, timers } = setup();
+    socket.connect();
+    socket.delayAfterRoomBusy();
+    FakeSocket.all[0]!.drop();
+    // random is 0.5 in setup.
+    expect(timers[0]!.ms).toBe(ROOM_BUSY_RETRY_MIN_MS + ROOM_BUSY_RETRY_JITTER_MS / 2);
   });
 
   it("caps the delay and jitters it", () => {

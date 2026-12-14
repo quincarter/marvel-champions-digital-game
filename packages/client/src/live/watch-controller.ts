@@ -76,6 +76,8 @@ export interface LiveWatcherOptions {
 export const WATCH_OPEN_TIMEOUT_MS = 15_000;
 /** A room that exists but whose host has not started the game yet is waited for this long instead. */
 export const WATCH_WAIT_TIMEOUT_MS = 45_000;
+/** A busy room is retried every 10 to 15 s, so its wait covers several tries before the opening says it is busy. */
+export const WATCH_BUSY_TIMEOUT_MS = 75_000;
 const WATCH_CAPS: readonly RoomCapability[] = ["watch"];
 const SELF_HOSTED_CAPS: readonly RoomCapability[] = ["watch", "room-password"];
 
@@ -192,13 +194,15 @@ export class LiveWatcher {
           return;
         }
         if (message.ch === "room" && message.kind === "refused" && message.reason === "room-busy") {
+          // The next try waits for the address's password tries to refill, or it would spend the ones a right guess needs.
+          this.#socket?.delayAfterRoomBusy();
           // The room's own tries are spent by everyone's guesses: it closes the socket, which tries again with its backoff,
           // and the line says why it takes a while. The wait is the longer one, and past it the opening says the room is busy.
           // A watcher already following only waits: its socket's next try is the room's to take.
           if (this.#opening && !this.#busy) {
             this.#busy = true;
             this.#answered = true;
-            this.#arm(this.#o.waitTimeoutMs ?? WATCH_WAIT_TIMEOUT_MS);
+            this.#arm(this.#o.waitTimeoutMs ?? WATCH_BUSY_TIMEOUT_MS);
             this.#o.onBusy?.(true);
           }
           return;

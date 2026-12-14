@@ -5,7 +5,13 @@ import type { ReplayOpened, ReplayOpenSource } from "../replay/replay-core.js";
 import type { WebSocketLike } from "./room-socket.js";
 import type { RoomAccess } from "./room-access.js";
 import { FakeRoomAccess } from "./test-support/fake-room-access.js";
-import { LiveWatcher, WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS, type LiveWatchCore } from "./watch-controller.js";
+import {
+  LiveWatcher,
+  WATCH_BUSY_TIMEOUT_MS,
+  WATCH_OPEN_TIMEOUT_MS,
+  WATCH_WAIT_TIMEOUT_MS,
+  type LiveWatchCore,
+} from "./watch-controller.js";
 import type { LiveWatchEvent } from "./watch-events.js";
 
 class FakeSocket implements WebSocketLike {
@@ -82,6 +88,7 @@ function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: str
   const { core, calls } = fakeCore();
   const events: LiveWatchEvent[] = [];
   const timers: (() => void)[] = [];
+  const delays: number[] = [];
   const w = new LiveWatcher({
     core,
     baseUrl: "http://sync",
@@ -93,14 +100,14 @@ function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: str
     ...(onBusy ? { onBusy } : {}),
     deps: {
       WebSocket: FakeSocket as never,
-      setTimer: (run) => timers.push(run),
+      setTimer: (run, ms) => (delays.push(ms), timers.push(run)),
       clearTimer: () => undefined,
       random: () => 0.5,
       ...(access ? { access } : {}),
     },
   });
   const socket = () => FakeSocket.all.at(-1)!;
-  return { w, calls, events, socket, timers };
+  return { w, calls, events, socket, timers, delays };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -179,6 +186,21 @@ describe("LiveWatcher", () => {
     expect((await opening).info.length).toBe(2);
     expect(busy).toEqual([true, false]);
     expect(timers.length).toBeGreaterThan(0);
+  });
+
+  test("after a busy answer the next hello waits for the address's tries to refill, and the wait covers a few such tries (#1454)", () => {
+    const { w, socket, delays } = watcher(undefined, undefined, "guess", () => undefined);
+    void w.open().catch(() => undefined);
+    socket().onopen?.({});
+    socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
+    const before = delays.length;
+    socket().onclose?.({ code: 1008 });
+    expect(delays.length).toBe(before + 1);
+    expect(delays.at(-1)!).toBeGreaterThanOrEqual(10_000);
+    expect(delays.at(-1)!).toBeLessThanOrEqual(15_000);
+    // The busy wait (the clock armed by the busy answer) outlasts at least three of those tries.
+    expect(delays.some((ms) => ms === WATCH_BUSY_TIMEOUT_MS)).toBe(true);
+    expect(WATCH_BUSY_TIMEOUT_MS).toBeGreaterThanOrEqual(3 * 15_000);
   });
 
   test("an open that ran out its wait while the room said busy fails as a busy room, not as a missing room or the watcher's own too many tries (#1454)", async () => {

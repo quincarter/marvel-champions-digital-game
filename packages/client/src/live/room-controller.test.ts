@@ -604,6 +604,21 @@ describe("joining a room", () => {
       expect(t.last().roomBusy).toBeUndefined();
     });
 
+    it("waits for the address's password tries to refill before the next hello after a busy refusal (#1454)", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
+      const second = FakeSocket.all[1]!;
+      second.open();
+      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
+      second.closeWith(1008);
+      const live = t.timers.filter((x) => x.live);
+      expect(live.at(-1)!.ms).toBeGreaterThanOrEqual(10_000);
+      expect(live.at(-1)!.ms).toBeLessThanOrEqual(15_000);
+    });
+
     it("ends as a busy room, not a missing one, when every try was refused as busy until the socket gave up", async () => {
       const t = setup();
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });

@@ -2099,6 +2099,7 @@ export class RoomSession {
       // The room's own tries are spent by everyone's guesses, not this player's: the socket reconnects with its backoff
       // (a try still costs this address one), and the line says why it takes a while.
       this.#busyHello = true;
+      this.#socket?.delayAfterRoomBusy();
       this.#model.setBusy(true);
       this.#publish();
       return;
