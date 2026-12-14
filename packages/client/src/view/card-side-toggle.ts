@@ -17,6 +17,7 @@
  */
 
 import type { AnyCard, HeroIdentityCard, VillainCard } from "@mc/content";
+import { separatedSideOf } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { heroFaceNameAt } from "./hero-names.js";
 
@@ -108,9 +109,6 @@ function otherCardToggle(card: AnyCard, face: CardFace, step: number, lookup: Ca
   return flipped ? { face: other.face, cardId: other.card.id as string, label: named } : { face, label: named };
 }
 
-/** The separated identity side a card in play is (`${identityId}:heroCardOtherSide`, engine `separatedSideCardId`). */
-const SEPARATED_SIDE = /^(.+):(heroCardOtherSide|alterEgoCardOtherSide)$/;
-
 function otherFaceOf(
   card: AnyCard,
   lookup: CardLookup,
@@ -121,11 +119,11 @@ function otherFaceOf(
       return null;
     return { card: other, face: { kind: "front" }, name: other.name };
   }
-  const separated = SEPARATED_SIDE.exec(card.id as string);
-  const identity = separated ? lookup(separated[1]!) : undefined;
+  const separated = separatedSideOf(card.id);
+  const identity = separated ? lookup(separated.identityId as string) : undefined;
   if (!separated || identity?.type !== "hero_identity" || !identity.separatedIdentity) return null;
   // The SP//dr Suit's support side is the back of its hero side; Peni Parker's upgrade side is the back of her alter-ego.
-  return separated[2] === "heroCardOtherSide"
+  return separated.side === "heroCardOtherSide"
     ? { card: identity, face: { kind: "hero" }, name: heroFaceNameAt(identity, 0) ?? identity.name }
     : { card: identity, face: { kind: "alterEgo" }, name: identity.alterEgo.faceName };
 }

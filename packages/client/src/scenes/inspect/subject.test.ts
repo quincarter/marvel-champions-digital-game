@@ -66,5 +66,15 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     const subject = { instanceId: gaze.instanceId, card: undefined, reference: undefined, sideStep: 0 };
     expect(sideToggleOf(subject)).toBeNull();
     expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe("Hypnotic Gaze");
+
+    // Nor when its name in the log opens it as a printed card (the stand-in's front, or any Gaze's).
+    for (const cardId of ["55007a", "55009a"]) {
+      const logged = { cardId: cardId as CardId, face: { kind: "front" } as const, fromGame: true as const };
+      expect(sideToggleOf({ ...subject, instanceId: null, card: logged })).toBeNull();
+      // Outside the game the card's other side is printed card data, as in any card list.
+      const { fromGame: _, ...picked } = logged;
+      expect(sideToggleOf({ ...subject, instanceId: null, card: picked })).not.toBeNull();
+    }
+    session.store.state = { config: null, game: null };
   });
 });

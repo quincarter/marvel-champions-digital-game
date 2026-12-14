@@ -69,7 +69,7 @@ import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
 import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
-import { modelOf, playSubjectOf, sideToggleOf, type Subject } from "./inspect/subject.js";
+import { modelOf, playSubjectOf, showsPrintedSide, sideToggleOf, type Subject } from "./inspect/subject.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
@@ -423,12 +423,15 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #context(model: NonNullable<ReturnType<typeof modelOf>>): InspectContext {
     const { game, perspectiveId, legal } = appSession().store.state;
     const instanceId = this.#subject.instanceId;
+    // Another side read as printed (#1493) is not the card in hand: its resource icons and play are not this card's.
+    const printedSide = showsPrintedSide(this.#subject);
     const isHandCard =
-      instanceId !== null && game !== null && perspectiveId !== null
+      !printedSide && instanceId !== null && game !== null && perspectiveId !== null
         ? (game.players.find((player) => player.playerId === perspectiveId)?.hand.includes(instanceId) ?? false)
         : false;
     // A card tucked under a host that lets it be spent as if in hand (Resource Reserve) and the open payment can spend it (#922).
     const spendableTucked =
+      !printedSide &&
       instanceId !== null &&
       game !== null &&
       model.canPayAsResource &&

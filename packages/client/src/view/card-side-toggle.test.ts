@@ -201,6 +201,18 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
     const environment = POOL_CARDS.find(
       (c) => c.otherFaceId !== undefined && lookup(c.otherFaceId as string)?.type === "main_scheme",
     );
-    if (environment) expect(cardSideToggle(environment, { kind: "front" }, 0, lookup)).toBeNull();
+    expect(environment).toBeDefined();
+    expect(cardSideToggle(environment, { kind: "front" }, 0, lookup)).toBeNull();
+  });
+
+  it("shows the identity face behind a separated identity's support and upgrade sides (SP//dr)", () => {
+    const side = (id: string, type: "support" | "upgrade") => ({ ...byId("31001a"), id, type }) as unknown as AnyCard;
+    const suit = cardSideToggle(side("31001a:heroCardOtherSide", "support"), { kind: "front" }, 1, lookup);
+    expect(suit).toMatchObject({ cardId: "31001a", face: { kind: "hero" } });
+    const peni = cardSideToggle(side("31001a:alterEgoCardOtherSide", "upgrade"), { kind: "front" }, 1, lookup);
+    expect(peni).toMatchObject({ cardId: "31001a", face: { kind: "alterEgo" }, label: "Show SP//dr Suit" });
+    expect(cardSideToggle(side("31001a:alterEgoCardOtherSide", "upgrade"), { kind: "front" }, 0, lookup)?.label).toBe(
+      "Show Peni Parker",
+    );
   });
 });

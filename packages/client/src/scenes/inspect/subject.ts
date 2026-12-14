@@ -50,11 +50,50 @@ export interface BoardReads {
  */
 export function sideToggleOf(subject: Subject): CardSideToggle | null {
   if (subject.reference) return null;
-  if (subject.card)
-    return cardSideToggle(cardById(subject.card.cardId as string), subject.card.face, subject.sideStep, cardById);
   const game = tableGame(appSession().store.state.game);
+  if (subject.card) {
+    const card = cardById(subject.card.cardId as string);
+    if (subject.card.fromGame && game && card && reverseHiddenInGame(game, card)) return null;
+    return cardSideToggle(card, subject.card.face, subject.sideStep, cardById);
+  }
   if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
-  return cardSideToggle(cardOf(game, subject.instanceId), faceOf(game, subject.instanceId), subject.sideStep, cardById);
+  return cardSideToggle(
+    cardOf(game, subject.instanceId),
+    faceOf(game, subject.instanceId),
+    subject.sideStep,
+    poolOf(game),
+  );
+}
+
+/** Whether `subject` is stepped to a side read as printed, not the live one: its hand and tucked actions are not this side's. */
+export function showsPrintedSide(subject: Subject): boolean {
+  if (subject.sideStep === 0 || subject.card || subject.reference || !subject.instanceId) return false;
+  const game = tableGame(appSession().store.state.game);
+  if (!game) return false;
+  const card = cardOf(game, subject.instanceId);
+  return printedSideOf(card, faceOf(game, subject.instanceId), sideToggleOf(subject), poolOf(game)) !== null;
+}
+
+/** A game's own cards by id (the pool it was built from), then the installed packs'. */
+const poolOf =
+  (game: { readonly cardPool: Readonly<Record<string, AnyCard>> }) =>
+  (id: string): AnyCard | undefined =>
+    game.cardPool[id] ?? cardById(id);
+
+/**
+ * A card named in the log of a game where a card with the same front still has its reverse hidden (the Hypnotic Gaze,
+ * MC55 p. 7): the log names it by its front or by the stand-in, and neither one's other side is the hidden card's.
+ */
+function reverseHiddenInGame(
+  game: { readonly instances: Readonly<Record<string, { readonly cardId: CardId; readonly reverseHidden?: boolean }>> },
+  card: AnyCard,
+): boolean {
+  if (!("flipSide" in card) || !card.flipSide) return false;
+  return Object.values(game.instances).some((instance) => {
+    if (instance.reverseHidden !== true) return false;
+    const hidden = cardById(instance.cardId as string);
+    return hidden !== undefined && hidden.type === card.type && hidden.name === card.name;
+  });
 }
 
 /** The payment the open payment mode says about this card, or null when none is open. */
@@ -96,7 +135,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
     cardOf(game, subject.instanceId),
     faceOf(game, subject.instanceId),
     toggle,
-    cardById,
+    poolOf(game),
   );
   if (printedSide) return cardInspectModel(printedSide.card, printedSide.face);
   // "A legal target for" reads targets, so only from kinds with nothing pending (#1365).

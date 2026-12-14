@@ -74,6 +74,14 @@ export const separatedSideIn = (form: Form): SeparatedSide =>
  */
 export const separatedSideCardId = (identityId: CardId, side: SeparatedSide): CardId => cardId(`${identityId}:${side}`);
 
+/** `separatedSideCardId` read back: the identity and side a pool id names, or null for any other card id. */
+export function separatedSideOf(
+  id: CardId | string,
+): { readonly identityId: CardId; readonly side: SeparatedSide } | null {
+  const match = /^(.+):(heroCardOtherSide|alterEgoCardOtherSide)$/.exec(id as string);
+  return match ? { identityId: cardId(match[1]!), side: match[2] as SeparatedSide } : null;
+}
+
 /**
  * A separated identity's non-identity side as a card of its own type (docs/phase7-wave5.md §3.24). It is never in a
  * deck: its cost is "—" (so no play rule can play it), its aspect is none, and it is unique as the identity is (both
