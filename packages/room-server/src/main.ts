@@ -29,7 +29,8 @@
  *
  * The admin panel's own settings (name, password, who can join, Live now, Behind a proxy, the public address) are kept in
  * DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The panel's Network page tests the
- * saved address (`address-test.ts`).
+ * saved address (`address-test.ts`). The logo and background an owner uploads are the files branding-logo and
+ * branding-background in DATA_DIR (`branding.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -41,6 +42,7 @@ import { ensureFirstAdmin, FIRST_ADMIN, resetAdmin } from "./admin/first-admin.j
 import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
+import { Branding } from "./branding.js";
 import { homeAddresses } from "./home-addresses.js";
 import { officialService } from "./official-service.js";
 import { createRoomServer } from "./server.js";
@@ -109,6 +111,7 @@ const server = createRoomServer({
   passes: new ServerPasses({ id: settings.id, service, log: (line) => console.log(line) }),
   name: settings.name,
   database: join(dataDir, "rooms.sqlite"),
+  branding: new Branding(dataDir),
   trustProxy: settings.proxy,
   liveList: settings.liveList,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),

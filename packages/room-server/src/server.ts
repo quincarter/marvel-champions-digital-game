@@ -9,8 +9,9 @@
  * Only rooms run here. Save transfers, device sync, global stats and replay links stay on the official server; their
  * routes answer 503 "turned off", as the Worker's do when their kill switch is off.
  *
- * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts) for the game's server check
- * and for container health checks, and `POST /access`, which takes the server's password (`access.ts`), and a pass
+ * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts, the ids of its logo and
+ * background) for the game's server check and for container health checks, `GET /branding/<picture>/<id>` for those
+ * two pictures (`branding.ts`), asked of no password, and `POST /access`, which takes the server's password (`access.ts`), and a pass
  * from the official service where an admin asks for a recovery code or an account (`server-passes.ts`). Everything but
  * those two is refused without the token `/access` gives. The one exception is a LAN game's server (`lan-main.ts`, #956),
  * made with `access: null`: it has no password, and takes connections from its own network only.
@@ -38,6 +39,7 @@ import {
   ROOM_SUBPROTOCOL,
   tokenInSubprotocols,
 } from "@mc/sync-worker/room-access-protocol";
+import { roomPictureAt, type RoomBranding } from "@mc/sync-worker/room-branding";
 import { MAX_SERVER_PASS_LENGTH, meetsWhoCanJoin, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { AdminBlock, AdminRoom } from "@mc/room-admin/api";
 import type { RoomPersonRemoved } from "@mc/sync-worker/room-admin-view";
@@ -45,6 +47,7 @@ import { type ChatLine, ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-
 import { type Entered, type KnownPlayer, RoomAccess, type ServerPassword } from "./access.js";
 import { type NetworkProbe, PROBE_OPEN_MS, PROBE_PATH, PROBE_QUERY, type ProbeArrival } from "./address-test.js";
 import { Blocks } from "./blocks.js";
+import { Branding } from "./branding.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
@@ -207,6 +210,8 @@ export interface RoomServerOptions {
   readonly join?: WhoCanJoin;
   /** Checks the passes that show a recovery code or an account. Without it nobody gets in where one is asked for. */
   readonly passes?: Pick<ServerPasses, "id" | "read">;
+  /** The logo and background, which `/health` names and the players' port serves; none by default (a LAN game, tests). */
+  readonly branding?: Branding;
   /** Shown by `/health` and in the game's server check. */
   readonly name?: string;
   /** Comma-separated, `*` allowed in a host or as a port; defaults to `DEFAULT_ALLOWED_ORIGINS`. */
@@ -244,6 +249,8 @@ export interface Health {
   readonly id?: string;
   readonly rooms: number;
   readonly sockets: number;
+  /** The pictures the server has, by their ids. */
+  readonly branding: RoomBranding;
 }
 
 /** What an admin can see and do in the rooms. Whatever names a room that is gone gets null or false. */
@@ -274,6 +281,8 @@ export interface RoomServer {
   readonly http: Server;
   readonly env: Env;
   health(): Health;
+  /** The logo and background; the admin port changes them. */
+  readonly branding: Branding;
   /** For the admin port only, never for players. */
   readonly admin: RoomAdmin;
   /**
@@ -365,6 +374,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const roomExists = (id: string): boolean => ROOM_ID_PATTERN.test(id) && store.exists("GAME_ROOM", id);
   const admits = (token: string | null | undefined): Entered | null =>
     access === null ? { player: null } : access.admits(token);
+  const branding = options.branding ?? new Branding();
   let name = nameOf(options.name);
   const health = (): Health => ({
     ok: true,
@@ -376,6 +386,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ...(access && access.join !== "name" ? { join: access.join, ...(passes ? { id: passes.id } : {}) } : {}),
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
+    branding: branding.ids,
   });
 
   /** Where everyone in a room is connected from, and who they are when that is known, by their id in the room. */
@@ -514,6 +525,29 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     response.headers.set("Cache-Control", "no-store");
     return response;
   };
+  /**
+   * A picture, for anyone who asks, as `/health` is. A block still applies (an address an owner blocked can not pull
+   * these either), but no password is asked: they are no more secret than the server's name. The id is in the address, so a
+   * cache keeps each for good; `Vary: Origin` because the answer carries CORS headers only for an allowed origin.
+   */
+  const pictureAnswer = (req: IncomingMessage, wanted: ReturnType<typeof roomPictureAt>, origin: string | null) => {
+    const picture = wanted && branding.get(wanted.picture, wanted.id);
+    if (!picture) return forPage(new Response(null, { status: 404 }), origin);
+    const etag = `"${picture.id}"`;
+    const headers = {
+      ...corsHeaders(origin, allowedOrigins),
+      "Content-Type": picture.type,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      ETag: etag,
+      Vary: "Origin",
+    };
+    if (req.headers["if-none-match"] === etag) return new Response(null, { status: 304, headers });
+    return new Response(req.method === "HEAD" ? null : new Uint8Array(picture.bytes), {
+      headers: { ...headers, "Content-Length": String(picture.bytes.length) },
+    });
+  };
   const bearerOf = (req: IncomingMessage): string | null =>
     /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? null;
 
@@ -545,6 +579,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       if (req.method !== "OPTIONS" && blocks.on({ ip: clientIp(req), ...entered })) {
         req.resume();
         await send(res, forPage(Response.json({ reason: ROOM_BLOCKED_REASON }, { status: 403 }), origin));
+        return;
+      }
+      const wantedPicture = req.method === "GET" || req.method === "HEAD" ? roomPictureAt(url.pathname) : null;
+      if (wantedPicture) {
+        await send(res, pictureAnswer(req, wantedPicture, origin));
         return;
       }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
@@ -936,6 +975,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     env,
     health,
     admin,
+    branding,
     configure,
     probe,
     listen: (port, host) =>
