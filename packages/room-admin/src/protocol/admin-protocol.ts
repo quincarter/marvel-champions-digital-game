@@ -200,7 +200,12 @@ export interface RoomView extends PageHead {
   /** Null until the server has said. */
   readonly chat: readonly ChatLineView[] | null;
   /** What an admin can set on the room: null for a watch room, which has no code to name or lock. */
-  readonly access: { readonly name: string; readonly locked: boolean } | null;
+  readonly access: {
+    readonly name: string;
+    readonly locked: boolean;
+    /** What an unnamed room shows as its name ("<host>'s room"), or "" when nobody hosts it. */
+    readonly fallback: string;
+  } | null;
 }
 
 /** Owners only. */

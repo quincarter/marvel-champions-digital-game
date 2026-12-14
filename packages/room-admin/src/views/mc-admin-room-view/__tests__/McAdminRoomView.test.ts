@@ -16,7 +16,7 @@ const VIEW: RoomView = {
   peopleNote: "",
   facts: [],
   chat: null,
-  access: { name: "Friday", locked: true },
+  access: { name: "Friday", locked: true, fallback: "Mara's room" },
 };
 
 async function page(view: RoomView) {

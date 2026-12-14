@@ -87,6 +87,7 @@ export class McAdminRoomView extends LitElement {
           access
             ? html`<mc-admin-room-access
                 .name=${access.name}
+                .fallback=${access.fallback}
                 .locked=${access.locked}
                 .state=${this.state}
                 @mc-admin-room-change=${this.#change}

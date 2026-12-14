@@ -60,20 +60,24 @@ export class McAdminRoomRules extends LitElement {
     const { busy, field, error, done } = this.state;
     const shown = this.draft ?? on;
     const mine = field === "roomRules";
-    return html`<mc-switch-row
-        tabindex="0"
-        onpaper
-        .titleText=${label}
-        .state=${shown ? text.network.on : text.network.off}
-        .on=${shown}
-        .action=${"roomsNeedPassword"}
-        @mc-pressed=${this.#press}
-      ></mc-switch-row>
-      <p class="detail">${detail}</p>
+    // The row's own title is a small grey caption; here the label is a sentence, so it is drawn beside the switch.
+    return html`<div class="row">
+        <div class="words">
+          <span class="label">${label}</span>
+          <span class="detail">${detail}</span>
+        </div>
+        <mc-switch-row
+          tabindex="0"
+          onpaper
+          aria-label=${label}
+          .state=${shown ? text.network.on : text.network.off}
+          .on=${shown}
+          .action=${"roomsNeedPassword"}
+          @mc-pressed=${this.#press}
+        ></mc-switch-row>
+      </div>
       <p class="error" role="alert">${mine ? error : ""}</p>
       <p class="done" role="status">${mine && this.draft === null ? done : ""}</p>
-      <div class="actions">
-        <mc-button kind="primary" tabbable .label=${save} .disabled=${busy} @mc-press=${this.#save}></mc-button>
-      </div>`;
+      <mc-button kind="primary" tabbable .label=${save} .disabled=${busy} @mc-press=${this.#save}></mc-button>`;
   }
 }

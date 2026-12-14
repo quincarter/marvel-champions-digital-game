@@ -12,6 +12,7 @@ A visible label over an `mc-text-field`, with one line under it: the help, or th
 | `value`        | The text; the owner keeps it                      |
 | `type`         | `text`, `email` or `password`                     |
 | `autocomplete` | The browser's autofill hint                       |
+| `placeholder`  | Faint text in the empty field                     |
 | `help`         | The line under the field                          |
 | `error`        | Why the text was refused, shown instead of `help` |
 | `disabled`     | Inert while its form is being sent                |

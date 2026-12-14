@@ -245,6 +245,7 @@ export function roomView(
   const watching = here.filter(isWatching).length;
   const seats = seatsOf(room, format);
   const quiet = now - room.lastHostAt;
+  const host = room.people.find((person) => person.role === "host")?.name;
   return {
     page: "room",
     id,
@@ -262,6 +263,9 @@ export function roomView(
       ...(seats ? [{ label: rooms.people, value: [seats.filled, seats.wanted].filter(Boolean).join(". ") }] : []),
     ],
     chat: lines && chatOf(lines, format, now),
-    access: room.code === undefined ? null : { name: room.name ?? "", locked: room.locked },
+    access:
+      room.code === undefined
+        ? null
+        : { name: room.name ?? "", locked: room.locked, fallback: host ? rooms.hostsRoom(host) : "" },
   };
 }

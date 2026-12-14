@@ -18,6 +18,7 @@ type Which = "roomName" | "roomPassword";
  *
  * @element mc-admin-room-access
  * @attr name - The room's name, or "".
+ * @attr fallback - What an unnamed room shows as its name; the empty field says it.
  * @attr locked - Joining asks for the room's password.
  * @fires mc-admin-room-change - `AdminRoomChangeDetail`.
  */
@@ -26,11 +27,13 @@ export class McAdminRoomAccess extends LitElement {
 
   static override properties: PropertyDeclarations = {
     name: { type: String },
+    fallback: { type: String },
     locked: { type: Boolean },
     state: { attribute: false },
   };
 
   declare name: string;
+  declare fallback: string;
   declare locked: boolean;
   declare state: FormState;
   /** The form that was sent last: only it says what became of the answer. */
@@ -39,6 +42,7 @@ export class McAdminRoomAccess extends LitElement {
   constructor() {
     super();
     this.name = "";
+    this.fallback = "";
     this.locked = false;
     this.state = NO_FORM;
   }
@@ -85,6 +89,7 @@ export class McAdminRoomAccess extends LitElement {
               type: "text",
               autocomplete: "off",
               value: this.name,
+              placeholder: this.fallback,
               help: t.nameHelp,
             },
           ]}

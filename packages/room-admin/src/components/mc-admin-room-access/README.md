@@ -5,11 +5,12 @@ the worker checks it, sends `PATCH /api/rooms/<id>` and says what came of it thr
 
 ## Properties
 
-| Property | Attribute | Type        | Meaning                                                                                 |
-| -------- | --------- | ----------- | --------------------------------------------------------------------------------------- |
-| `name`   | `name`    | `string`    | The room's name, or `""`.                                                               |
-| `locked` | `locked`  | `boolean`   | Joining asks for the room's password.                                                   |
-| `state`  |           | `FormState` | `busy` turns the buttons off; `field`, `error` and `done` speak for the form last sent. |
+| Property   | Attribute  | Type        | Meaning                                                                                 |
+| ---------- | ---------- | ----------- | --------------------------------------------------------------------------------------- |
+| `name`     | `name`     | `string`    | The room's name, or `""`.                                                               |
+| `fallback` | `fallback` | `string`    | What an unnamed room shows as its name ("Priya's room"); the empty name field says it.  |
+| `locked`   | `locked`   | `boolean`   | Joining asks for the room's password.                                                   |
+| `state`    |            | `FormState` | `busy` turns the buttons off; `field`, `error` and `done` speak for the form last sent. |
 
 ## Events
 

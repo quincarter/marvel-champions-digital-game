@@ -498,8 +498,7 @@ export const es: Text = {
     passwordHeading: "Contraseña",
     passwordOpen: "Entra cualquiera que tenga el código",
     passwordAsked: "Para entrar hay que escribir una contraseña",
-    passwordNote:
-      "El anfitrión también puede ponerla o cambiarla en la sala de espera. Quien ya está en la sala se queda, y el anfitrión y quien tenga un asiento vuelven sin ella. Quien entre de nuevo, a jugar o a mirar, la escribe después de la contraseña del servidor.",
+    passwordNote: "El anfitrión también puede cambiarla en la sala de espera. Quien ya está en la sala se queda.",
     passwordLabel: "Contraseña de la sala",
     passwordHelp: "Hasta 64 caracteres. Dísela tú a tus jugadores.",
     setPassword: "Poner contraseña",

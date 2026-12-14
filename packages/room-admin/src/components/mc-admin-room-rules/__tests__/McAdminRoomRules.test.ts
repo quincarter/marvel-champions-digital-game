@@ -37,7 +37,9 @@ async function make(view: RoomRulesView = VIEW, state: FormState = NO_FORM) {
 describe("mc-admin-room-rules", () => {
   it("shows the rule by name with what it means, off or on as the server holds it", async () => {
     const { row, text } = await make();
-    expect(row()).toMatchObject({ titleText: "Every room needs a password", on: false, state: "Off" });
+    expect(row()).toMatchObject({ on: false, state: "Off" });
+    expect(row().getAttribute("aria-label")).toBe("Every room needs a password");
+    expect(text(".label")).toBe("Every room needs a password");
     expect(text(".detail")).toBe("Hosts choose the password when they open a room.");
   });
 

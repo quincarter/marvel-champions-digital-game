@@ -484,8 +484,7 @@ export const en = {
     passwordHeading: "Password",
     passwordOpen: "Anyone with the code can join",
     passwordAsked: "Joining asks for a password",
-    passwordNote:
-      "The host can set or change it in the lobby too. People already in the room stay in, and the host and anyone holding a seat come back without it. New players and watchers type it after the server's password.",
+    passwordNote: "The host can change it in the lobby too. People already in the room stay in.",
     passwordLabel: "Room password",
     passwordHelp: "Up to 64 characters. Share it with your players yourself.",
     setPassword: "Set password",

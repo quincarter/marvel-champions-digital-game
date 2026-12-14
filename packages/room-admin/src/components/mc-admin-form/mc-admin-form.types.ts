@@ -7,6 +7,8 @@ interface FieldBase {
   /** What is in it before anybody types. */
   readonly value?: string;
   readonly help?: string;
+  /** What a text field says while empty. */
+  readonly placeholder?: string;
 }
 
 export interface AdminTextField extends FieldBase {

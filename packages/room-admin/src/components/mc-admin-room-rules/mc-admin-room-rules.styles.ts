@@ -4,9 +4,31 @@ export const McAdminRoomRulesStyles = css`
   :host {
     display: block;
   }
-  /* The row's words are small by design; on this page they are for reading, so each step up is a size larger. */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .words {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .label {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .detail {
+    font-size: 14px;
+    line-height: 1.45;
+    opacity: 0.75;
+  }
+  /* The row is only the switch here: its words are beside it. */
   mc-switch-row {
-    --mc-small-12: 14px;
+    flex: none;
     --mc-small-9: 13px;
     cursor: pointer;
   }
@@ -19,10 +41,13 @@ export const McAdminRoomRulesStyles = css`
     font-size: 14px;
     line-height: 1.45;
   }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
+  mc-button {
+    --mc-button-size: 13px;
+    height: 44px;
     margin-top: 16px;
+    display: block;
+    width: 220px;
+    max-width: 100%;
   }
   .error {
     color: var(--mc-text-red);
