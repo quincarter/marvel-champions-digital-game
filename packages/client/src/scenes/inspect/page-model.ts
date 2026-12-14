@@ -4,7 +4,11 @@
  */
 import type { PictureSource } from "@mc/ui";
 import { t } from "../../i18n/translate.js";
-import type { InspectPageInput, InspectRulesInput } from "../../components/inspect/shared/inspect.types.js";
+import type {
+  InspectPageInput,
+  InspectRulesInput,
+  InspectStepperInput,
+} from "../../components/inspect/shared/inspect.types.js";
 import {
   panelArtAspect,
   rulesPanelMode,
@@ -38,8 +42,26 @@ export interface BuiltPage {
   readonly primary: string | null;
 }
 
+/**
+ * The stepper over the list the sheet was opened from (the hand, a pile, a host's tucked cards), when it holds more than
+ * one card and the card shown is one of them (#1498). A linked card opened from a chip is not, and gets none.
+ */
+function stepperOf(ctx: InspectContext): InspectStepperInput | null {
+  if (ctx.siblingCount < 2 || ctx.siblingIndex < 0) return null;
+  return {
+    position: t("inspect.stepper.position", { at: ctx.siblingIndex + 1, count: ctx.siblingCount }),
+    swipeHint: ctx.touchWording ? t("inspect.stepper.swipe") : null,
+    previousLabel: t("inspect.stepper.previous"),
+    nextLabel: t("inspect.stepper.next"),
+    entered: ctx.stepped.direction,
+    turn: ctx.stepped.turn,
+    motion: !ctx.reducedMotion,
+  };
+}
+
 function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
-  const stepper = ctx.siblingCount > 1 ? t("inspect.hint.stepper") : "";
+  const stepper =
+    ctx.siblingCount > 1 ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper") : "";
   // A controller closes with B: the glyph stands where "click anywhere" was, after the card stepper's words.
   if (ctx.padWording && ctx.glyphs.hint)
     return { lead: stepper.trimEnd(), close: t("inspect.hint.toClose"), glyph: ctx.glyphs.hint };
@@ -67,6 +89,7 @@ function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
 
 export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOptions): BuiltPage {
   const largeText = ctx.largeCardText;
+  const stepper = stepperOf(ctx);
   if (options.mode === "sheet") {
     const built = sheetActions(ctx, ops);
     const card = cardFaceOf(ctx.model, {
@@ -91,9 +114,11 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
           closeLabel: t("inspect.close"),
           closeGlyph: null,
           hidden: ctx.model.hidden,
+          stepper,
         },
         hint: hintOf(ctx),
         stripHeight: options.stripHeight,
+        stepper,
       },
       runs: built.runs,
       primary: built.primary,
@@ -112,6 +137,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
       sheet: null,
       hint: hintOf(ctx),
       stripHeight: options.stripHeight,
+      stepper,
     },
     runs: built.runs,
     primary: built.primary,

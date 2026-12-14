@@ -12,6 +12,8 @@ export type InspectEventDetail =
   | { readonly type: "dismiss" }
   /** The side toggle (a scheme's other side, an identity's forms). */
   | { readonly type: "side" }
+  /** The next (1) or previous (-1) card of the list the sheet was opened from: a swipe or the stepper's arrows (#1498). */
+  | { readonly type: "step"; readonly direction: 1 | -1 }
   /** The phone sheet's Full rules text / Collapse. */
   | { readonly type: "expand" }
   /** One of the action buttons (`InspectActionInput.id`): Play it, Use as resource, a choice, an ability. */

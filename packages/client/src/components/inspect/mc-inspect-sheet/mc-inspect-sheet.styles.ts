@@ -37,6 +37,26 @@ export const McInspectSheetStyles = [
       flex: none;
       height: 18px;
     }
+    .steps {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      padding: 6px 10px 8px;
+    }
+    .steps mc-stepper {
+      --arrow-width: 56px;
+    }
+    .swipe {
+      margin: 0;
+      text-align: center;
+      font-size: var(--mc-small-10, 10px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.6;
+    }
     .pill {
       width: 44px;
       height: 4px;

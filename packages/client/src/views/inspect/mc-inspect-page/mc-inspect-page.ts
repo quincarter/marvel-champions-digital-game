@@ -5,6 +5,7 @@ import "../../../components/inspect/mc-inspect-rules/mc-inspect-rules.js";
 import "../../../components/inspect/mc-inspect-sheet/mc-inspect-sheet.js";
 import { sayInspect } from "../../../components/inspect/shared/inspect-events.types.js";
 import type { InspectPageInput } from "../../../components/inspect/shared/inspect.types.js";
+import { SwipeStepController } from "../../../dom/swipe-step.controller.js";
 import { McInspectPageStyles } from "./mc-inspect-page.styles.js";
 
 /**
@@ -12,6 +13,8 @@ import { McInspectPageStyles } from "./mc-inspect-page.styles.js";
  * beside the ink Rules & state panel with the hint row under them (every form factor but a phone), or the bottom sheet
  * (a phone). The card's picture is an image in the card or sheet (`artArea`), so it shows over a routed page whose
  * canvas is hidden; the guide's strip, when one is up, is the canvas's, at `stripArea`. A tap on the scrim dismisses.
+ * When the sheet was opened on a list (the hand, a pile), a sideways swipe of a finger anywhere on the page steps it
+ * (#1498), and the card that comes in slides in from that side.
  * The scene mounts it in an overlay `DomRegion` (`dom/element-popup.ts`), sets `input` and listens for
  * `mc-inspect-page`.
  *
@@ -30,11 +33,17 @@ export class McInspectPage extends LitElement {
 
   declare input: InspectPageInput | null;
   declare mode: "panels" | "sheet";
+  /** The step whose card last slid in, so a redraw for anything else (a store update) never slides it again. */
+  #slid = 0;
 
   constructor() {
     super();
     this.input = null;
     this.mode = "panels";
+    new SwipeStepController(this, {
+      enabled: () => this.input?.stepper != null,
+      onStep: (direction) => sayInspect(this, { type: "step", direction }),
+    });
   }
 
   /** The picture's box, in whichever shape is up. */
@@ -58,6 +67,23 @@ export class McInspectPage extends LitElement {
     if (!this.input) return;
     this.mode = this.input.mode;
     this.style.setProperty("--strip", `${this.input.stripHeight}px`);
+  }
+
+  protected override updated(): void {
+    const stepper = this.input?.stepper;
+    if (!stepper || stepper.turn === this.#slid) return;
+    this.#slid = stepper.turn;
+    if (stepper.entered === 0 || !stepper.motion) return;
+    // The new card comes in from the side the finger pulled it from: the next one from the right.
+    const root = this.renderRoot;
+    const part = root.querySelector("mc-inspect-sheet")?.scroller ?? root.querySelector("mc-inspect-card");
+    part?.animate(
+      [
+        { transform: `translateX(${stepper.entered * 28}px)`, opacity: 0.35 },
+        { transform: "translateX(0)", opacity: 1 },
+      ],
+      { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+    );
   }
 
   #hint(input: InspectPageInput) {

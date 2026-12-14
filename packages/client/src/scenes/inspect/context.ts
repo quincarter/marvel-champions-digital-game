@@ -41,6 +41,13 @@ export interface InspectContext {
   readonly largeCardText: boolean;
   /** Cards stepped through with the arrows. */
   readonly siblingCount: number;
+  /** Where the card shown stands among them, from 0 (-1: not one of them). */
+  readonly siblingIndex: number;
+  /** The last step (#1498): which way it went (0 for the card the sheet opened on) and how many steps there have been. */
+  readonly stepped: { readonly direction: -1 | 0 | 1; readonly turn: number };
+  /** The last input was a touch: the hints name the swipe, not the arrow keys. */
+  readonly touchWording: boolean;
+  readonly reducedMotion: boolean;
   /** A controller is the input in use: Close says Close and wears the B glyph, not Esc. */
   readonly padWording: boolean;
   readonly glyphs: InspectGlyphs;
