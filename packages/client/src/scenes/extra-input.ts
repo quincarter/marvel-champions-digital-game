@@ -10,7 +10,7 @@
 import type Phaser from "phaser";
 import { eventOnce } from "../view/event-once.js";
 import type { GamepadIntent } from "../view/gamepad.js";
-import { shortcutsFor } from "../view/input-shortcuts.js";
+import { shortcutsFor, type ShortcutId } from "../view/input-shortcuts.js";
 import { peekExpandOf, typingInTextField } from "../view/keyboard-intent.js";
 import { bindGamepad, currentKeyboardHand, inputOwnedElsewhere } from "./board/input.js";
 import { SCENES } from "./keys.js";
@@ -22,6 +22,12 @@ export interface ExtraInput {
   readonly keys?: Readonly<Record<string, () => void>>;
   /** A held key's auto-repeat does nothing for `keys`: one physical press is one action (a spotlight's Continue). */
   readonly keysOncePerPress?: boolean;
+  /**
+   * Shortcuts of the one table (`view/input-shortcuts.ts`) by id, matched on the physical key for the hand in use, one
+   * press one action (no auto-repeat). A press that does one of these is consumed: `preventDefault`, and no other
+   * handler of this binding runs for it.
+   */
+  readonly shortcuts?: Readonly<Partial<Record<ShortcutId, () => void>>>;
   /**
    * The decision popup's Peek and Expand keys, by physical key for the keyboard hand in use (R / F under the left,
    * P / ; under the right: `view/input-shortcuts.ts`). Matched on `event.code`, unlike `keys`.
@@ -52,6 +58,19 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
       if (!action) return;
       event.preventDefault();
       action();
+    });
+  }
+  const shortcuts = input.shortcuts;
+  if (shortcuts) {
+    const firstDelivery = eventOnce();
+    scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
+      if (!firstDelivery(event)) return;
+      if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+      if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
+      const id = shortcutsFor(event, currentKeyboardHand()).find((candidate) => shortcuts[candidate]);
+      if (id === undefined) return;
+      event.preventDefault();
+      shortcuts[id]!();
     });
   }
   const peekExpand = input.peekExpand;

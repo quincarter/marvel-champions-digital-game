@@ -13,7 +13,13 @@ vi.mock("../../../platform/room.js", async (importOriginal) => ({
   startReadyCheck: send.startReadyCheck,
 }));
 
-import { pauseRoomAvailable, pauseRoomHostOf, pauseRoomHostPress, pauseRoomStops } from "../pause-room-host";
+import {
+  pauseRoomAvailable,
+  pauseRoomHostOf,
+  pauseRoomKey,
+  pauseRoomHostPress,
+  pauseRoomStops,
+} from "../pause-room-host";
 
 const person = (id: string, over: Partial<RoomParticipant> = {}): RoomParticipant => ({
   id,
@@ -75,6 +81,14 @@ describe("Pause's Room section, Ready check row", () => {
     expect(running.ready!.row.detail).toMatch(/^2 of 3 ready · \d+ s left$/);
     const alone = pauseRoomHostOf(room({ seats: [seat("s1", "h")] }), none, 0)!;
     expect(alone.ready!.row).toMatchObject({ disabled: true, detail: "Nobody else is seated to ask." });
+  });
+
+  it("its key changes each second while a check runs, so Pause's tick redraws the countdown", () => {
+    const at = 1_000_000;
+    const r = room({ readyCheck: { check, receivedAt: at } });
+    const key = (now: number): string => pauseRoomKey(r, none, now);
+    expect(key(at + 1000)).not.toBe(key(at + 2000));
+    expect(key(at + 2000)).toBe(key(at + 2000));
   });
 
   it("a press sends the ready check and changes nothing Pause remembers", () => {

@@ -62,6 +62,13 @@ export type ShortcutId =
   | "discard"
   /** Lists the cards left in your decks from the table (R3 on a pad, which Expand only uses on a popup). */
   | "deckLeft"
+  /**
+   * The room ready check's three keys (#1490): the toast's first button (Ready, Cancel, Ask again), its second (Not yet,
+   * Close) and the bar's x. In the table so no board, chrome or room-toast key shares one under either hand.
+   */
+  | "readyFirst"
+  | "readySecond"
+  | "readyClose"
   /** The team rail's View on seat 1 to 4, by seat order (LB + A / B / X / Y on a pad, `view/seat-peek.ts`). */
   | SeatShortcutId<"viewSeat">
   /** The team rail's Act on seat 1 to 4, by seat order (RB + A / B / X / Y on a pad). */
@@ -189,6 +196,13 @@ function bindingsFor(hand: KeyboardHand): Readonly<Record<ShortcutId, readonly K
     // Every left-hand letter is taken, so the digit row's spare 5 (6 under the right hand: 7-0 are its abilities).
     discard: [chord(left ? "Digit5" : "Digit6")],
     deckLeft: [chord(left ? "Digit6" : "Digit5")],
+    // The ready check (#1490). No letter is free under both hands (every one is the board's), so each hand has the
+    // ones its own map leaves: Y / N / H under the left (the right hand's Team-Up, recap and guide), R / T / V under the
+    // right (the left hand's Peek, Team-Up and Change form). Never X: the joined / left toast's dismiss key. Physical
+    // positions, like everything here, so a QWERTZ or Dvorak board never also fires a shortcut.
+    readyFirst: [chord(left ? "KeyY" : "KeyR")],
+    readySecond: [chord(left ? "KeyN" : "KeyT")],
+    readyClose: [chord(left ? "KeyH" : "KeyV")],
     // The team rail's seats on F1 to F4, the party keys of many games, under either hand (#1079): F views a seat's
     // side, Shift+F acts for it. The digits stay the abilities and the direct picks, and the glyphs stay short enough
     // for both to sit beside the rail's two buttons.
@@ -536,6 +550,30 @@ export const SHORTCUTS: readonly Shortcut[] = [
     padIntent: "expand",
     get label() {
       return t("controls.shortcut.deckLeft");
+    },
+  },
+  {
+    id: "readyFirst",
+    keys: shortcutCaps("readyFirst", "left"),
+    padIntent: null,
+    get label() {
+      return t("controls.shortcut.readyFirst");
+    },
+  },
+  {
+    id: "readySecond",
+    keys: shortcutCaps("readySecond", "left"),
+    padIntent: null,
+    get label() {
+      return t("controls.shortcut.readySecond");
+    },
+  },
+  {
+    id: "readyClose",
+    keys: shortcutCaps("readyClose", "left"),
+    padIntent: null,
+    get label() {
+      return t("controls.shortcut.readyClose");
     },
   },
   ...seatShortcuts("viewSeat", "controls.shortcut.viewSeat"),

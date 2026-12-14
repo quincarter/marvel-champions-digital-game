@@ -13,10 +13,10 @@
  * `scenes/room-notice-watch.ts` only once a room that offers ready checks is up, so single player and offline play never
  * fetch it) starts it and plays its sound.
  *
- * Input, picked to collide with nothing on the lobby, the deck picker or the board while a check shows (no letter is free
- * under both keyboard hands, so each hand has its pair, `READY_KEYS`): left hand Y / N, right hand R / T, for the first
- * and second button (Ready / Not yet; Cancel; Ask again / Close), and H / X for the bar's x. A pad answers with X
- * (Ready) and R3 (Not yet, Close),
+ * Input: three shortcuts of the one table (`readyFirst` / `readySecond` / `readyClose`, `view/input-shortcuts.ts`), matched by
+ * physical key and picked to collide with no board, chrome or room-toast key under either hand: left hand Y / N / H,
+ * right hand R / T / V, for the first and second button (Ready / Not yet; Cancel; Ask again / Close) and the toast's x,
+ * which the Controls screen lists. A pad answers with X (Ready) and R3 (Not yet, Close),
  * the guide's focus toggle and a decision popup's Expand, which are rare beside a ready check; while the toast shows it
  * claims both buttons (`view/pad-claim.ts`), so a press answers here and never also does what it means on the screen
  * under it (a host's R3 never cancels the check by expanding a popup). Cancel and Ask again act on everyone and have no
@@ -36,12 +36,11 @@ import { padGlyphOf, resolvePadFamily } from "../view/pad-family.js";
 import { readyCheckView, type ReadyCheckView } from "../view/ready-check-model.js";
 import { readyBarSlot } from "../view/ready-bar-slot.js";
 import {
-  READY_KEYS,
   READY_PAD_BUTTON,
   READY_TOAST_KEY,
   ReadyCheckSoundGate,
   ReadyToastTracker,
-  readyKeySlot,
+  readyKeyGlyph,
   readyPadActionOf,
   readyPadClaims,
   readyToastContent,
@@ -65,7 +64,7 @@ function glyphNow(action: ReadyAction, slot: 0 | 1): string | null {
   const settings = appSession().settings;
   const device = inputDevice();
   const set = glyphSetOf(device, settings.inputGlyphs, settings.glyphSource);
-  if (set === "keyboard") return READY_KEYS[currentKeyboardHand()][slot].toUpperCase();
+  if (set === "keyboard") return readyKeyGlyph(slot, currentKeyboardHand());
   if (set === "pad") {
     const button = READY_PAD_BUTTON[action];
     if (button === undefined) return null;
@@ -118,20 +117,9 @@ export class RoomReadyToastScene extends Phaser.Scene {
     };
     const press = (slot: 0 | 1 | 2): void =>
       perform1(slot === 2 ? (this.#closeName === null ? null : "close") : (this.#buttons[slot]?.action as ReadyAction));
-    const keys: Record<string, () => void> = {};
-    for (const hand of ["left", "right"] as const) {
-      for (const key of READY_KEYS[hand]) {
-        // Each hand answers with its own pair only: the other hand's letters are the board's.
-        keys[key] = () => {
-          const slot = readyKeySlot(key, currentKeyboardHand());
-          if (slot !== null) press(slot);
-        };
-      }
-    }
-    // X and R3 are claimed while the toast shows (`update`), so nothing else hears them; only the buttons it has answer.
+    // Physical keys of the shortcut table, each hand's own (`view/input-shortcuts.ts`); a press is consumed here.
     bindExtraInput(this, {
-      keys,
-      keysOncePerPress: true,
+      shortcuts: { readyFirst: () => press(0), readySecond: () => press(1), readyClose: () => press(2) },
       intents: {
         toggleGuide: () => perform1(readyPadActionOf("toggleGuide", this.#content())),
         expand: () => perform1(readyPadActionOf("expand", this.#content())),
@@ -144,7 +132,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
     const now = performance.now();
     const state = roomState();
     const view = readyCheckView(state, Date.now());
-    tracker.update(view, now);
+    tracker.update(view, now, state.roomId);
     const say = t;
     if (!view || !tracker.shows(view, now, say)) {
       this.scene.stop();
@@ -243,7 +231,7 @@ export function startReadyCheckFeed(game: Phaser.Game): () => void {
     const state = roomState();
     if (gate.take(state, Date.now())) appSession().music?.playEffect("room-enter");
     const view = readyCheckView(state, Date.now());
-    tracker.update(view, performance.now());
+    tracker.update(view, performance.now(), state.roomId);
     if (!tracker.shows(view, performance.now(), t) || game.scene.isActive(SCENES.roomReadyToast)) return;
     const loader = sceneLoader();
     if (loader) void loader.load(SCENES.roomReadyToast).then(start);
@@ -252,7 +240,7 @@ export function startReadyCheckFeed(game: Phaser.Game): () => void {
   const off = onRoomState(react);
   return () => {
     off();
-    tracker.update(null, performance.now());
+    tracker.reset();
     if (game.scene.isActive(SCENES.roomReadyToast)) game.scene.stop(SCENES.roomReadyToast);
   };
 }

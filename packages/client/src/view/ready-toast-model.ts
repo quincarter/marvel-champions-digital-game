@@ -11,7 +11,7 @@ import type { ReadyCheckStatus, RoomState } from "../live/room-state.js";
 import { GAMEPAD_BUTTON, type GamepadIntent } from "./gamepad.js";
 import type { Rect } from "./layout.js";
 import { readyCheckView, type ReadyCheckView } from "./ready-check-model.js";
-import type { KeyboardHand } from "./input-shortcuts.js";
+import { shortcutCaps, shortcutsFor, type KeyboardHand, type ShortcutId } from "./input-shortcuts.js";
 import { ROOM_TOAST_IN_MS, roomToastRects } from "./room-toast.js";
 
 export type Say = (key: MessageKey, params?: Params) => string;
@@ -38,23 +38,24 @@ export interface ReadyGlyphs {
 export const NO_GLYPHS: ReadyGlyphs = { first: null, second: null };
 
 /**
- * The keys. No letter is free under both keyboard hands (the board's shortcuts take them all, `view/input-shortcuts.ts`),
- * so each hand has its own pair, the pair that hand's board leaves alone: the left hand's Y / N (its T and B are Team
- * Up and the recap), the right hand's R / T (its Y and N are those). They answer the first and the second button.
+ * The keys: three shortcuts of the one table (`readyFirst`, `readySecond`, `readyClose` in `view/input-shortcuts.ts`),
+ * matched by physical key like every other, each hand with the ones its own map leaves free, so a press never also does
+ * something on the board, the chrome or the joined / left toast. The first and the second answer the first and the second
+ * button; the third is the bar's x.
  */
-export const READY_KEYS: Readonly<Record<KeyboardHand, readonly [string, string, string]>> = {
-  left: ["y", "n", "h"],
-  right: ["r", "t", "x"],
-};
+const READY_SHORTCUTS = ["readyFirst", "readySecond", "readyClose"] as const satisfies readonly ShortcutId[];
+export type ReadyKeySlot = 0 | 1 | 2;
 
-/**
- * Which button a lowercase `event.key` presses under `hand`, or null: 0 the first, 1 the second, 2 the close (x) the
- * prompt in a game carries once it has been answered (the third key, H under the left hand and X under the right: each
- * the one letter that hand's board leaves free beside its pair).
- */
-export function readyKeySlot(key: string, hand: KeyboardHand): 0 | 1 | 2 | null {
-  const keys = READY_KEYS[hand];
-  return key === keys[0] ? 0 : key === keys[1] ? 1 : key === keys[2] ? 2 : null;
+/** Which button a keydown presses under `hand`, or null: 0 the first, 1 the second, 2 the close (x) the bar carries. */
+export function readyKeySlot(event: Parameters<typeof shortcutsFor>[0], hand: KeyboardHand): ReadyKeySlot | null {
+  const ids = shortcutsFor(event, hand);
+  const slot = READY_SHORTCUTS.findIndex((id) => ids.includes(id));
+  return slot < 0 ? null : (slot as ReadyKeySlot);
+}
+
+/** The caps drawn beside the first or the second button under `hand`: its key's label. */
+export function readyKeyGlyph(slot: 0 | 1, hand: KeyboardHand): string {
+  return shortcutCaps(READY_SHORTCUTS[slot], hand).join("+");
 }
 
 /**
@@ -164,10 +165,7 @@ function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): 
       detail = [countOf(view, say), ...notYet].join(" · ");
     }
   }
-  // Put away: the host's bar while the check runs, a guest's once they have answered (the check keeps running, a new
-  // check brings the bar back); an ended check already carries its own Close.
-  const away = view.running && (mine.asker || mine.answer !== null);
-  return { ...content, detail, rows: [], closeName: away ? say("room.ready.close") : content.closeName };
+  return { ...content, detail, rows: [] };
 }
 
 /**
@@ -203,7 +201,8 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
         fraction: fractionOf(view),
         rows: rowsOf(view, say),
         buttons: [button("cancel", say("room.ready.cancel"), false, glyphs.first)],
-        closeName: null,
+        // Put away while the check runs (it keeps running; a new check brings the toast back), in a game or out of one.
+        closeName: close,
       };
     }
     if (readyLingerMs(view) === null) return null;
@@ -257,7 +256,8 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
         button("ready", say("room.ready.yes"), true, glyphs.first, mine.answer === "ready"),
         button("not-yet", say("room.ready.notYet"), false, glyphs.second, mine.answer === "not-yet"),
       ],
-      closeName: null,
+      // A guest may put it away once they have answered; before that it stays up to be answered.
+      closeName: mine.answer === null ? null : close,
     };
   }
   if (readyLingerMs(view) === null) return null;
@@ -318,37 +318,55 @@ export function readyToastFrame(
 
 /**
  * What this device has done with the check on screen: when it first showed, when it was seen to end, and whether the
- * player closed it. Times are on whatever clock the caller passes (`performance.now`). A new check id starts over.
+ * player put it away. Times are on whatever clock the caller passes (`performance.now`). A different check id, or the
+ * same id in another room, starts over; no check at all (a dropped line that resends the same running check on
+ * reconnect) keeps everything, so a bar put away stays away.
+ *
+ * Putting it away hides the running bar only: when the check ends, its outcome (Everyone is ready, no answer from ...)
+ * shows for its linger anyway, and closing that outcome closes it for good.
  */
 export class ReadyToastTracker {
   #id: number | null = null;
+  #room: string | null = null;
   #shownAt = 0;
   #endedAt: number | null = null;
-  #closed = false;
+  #closedRunning = false;
+  #closedEnded = false;
 
-  /** Syncs with the view at `now`; null (no check) forgets everything. */
-  update(view: ReadyCheckView | null, now: number): void {
-    if (!view) {
-      this.#id = null;
-      return;
-    }
-    if (view.id !== this.#id) {
+  /** Syncs with the view at `now` in room `room`; null (no check right now) changes nothing. */
+  update(view: ReadyCheckView | null, now: number, room: string | null = null): void {
+    if (!view) return;
+    if (view.id !== this.#id || room !== this.#room) {
       this.#id = view.id;
+      this.#room = room;
       this.#shownAt = now;
       this.#endedAt = null;
-      this.#closed = false;
+      this.#closedRunning = false;
+      this.#closedEnded = false;
     }
     if (view.ended !== null && this.#endedAt === null) this.#endedAt = now;
   }
 
-  /** The player closed the toast (its close button, or the Close key). */
-  close(): void {
-    this.#closed = true;
+  /** Forgets everything: the player left the room. */
+  reset(): void {
+    this.#id = null;
+    this.#room = null;
+    this.#endedAt = null;
+    this.#closedRunning = false;
+    this.#closedEnded = false;
   }
 
-  /** Whether the toast is up for `view` at `now`: not closed, with content, and an ended check still within its linger. */
+  /** The player closed the toast (its close button, or the Close key): the running bar, or once it ended, its outcome. */
+  close(): void {
+    if (this.#endedAt === null) this.#closedRunning = true;
+    else this.#closedEnded = true;
+  }
+
+  /** Whether the toast is up for `view` at `now`: not closed in this phase, with content, and an ended check within its linger. */
   shows(view: ReadyCheckView | null, now: number, say: Say): boolean {
-    return view !== null && this.#id === view.id && !this.#closed && this.#contentUp(view, now, say);
+    if (view === null || this.#id !== view.id) return false;
+    if (view.ended === null ? this.#closedRunning : this.#closedEnded) return false;
+    return this.#contentUp(view, now, say);
   }
 
   #contentUp(view: ReadyCheckView, now: number, say: Say): boolean {

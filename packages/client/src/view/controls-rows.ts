@@ -473,6 +473,12 @@ export function keyboardGroupsOf(hand: KeyboardHand = "left"): readonly Keyboard
         shortcutRow("confirm", hand, t("controls.kb.confirm")),
         shortcutRow("teamUp", hand, t("controls.kb.teamUp")),
         shortcutRow("evidence", hand, t("controls.kb.evidence")),
+        {
+          id: "ready",
+          glyphs: capsOf(["readyFirst", "readySecond", "readyClose"], hand),
+          action: t("controls.kb.ready.action"),
+          note: t("controls.kb.ready.note"),
+        },
         shortcutRow("discard", hand, t("controls.kb.discard")),
         shortcutRow("deckLeft", hand, t("controls.kb.deckLeft")),
         seatRow("viewSeat", hand),

@@ -34,6 +34,7 @@ import { guideRowInfoOf, cardSizeRowInfoOf, settingsRowInfoOf } from "../view/se
 import { guidePrefs, onGuidePrefsChange } from "../guide/guide-store.js";
 import { appSession } from "../session.js";
 import { onRoomState, roomState } from "../platform/room.js";
+import { readyCheckView } from "../view/ready-check-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { OverlayMotion } from "../ui/transitions.js";
@@ -130,14 +131,35 @@ export class PauseOverlay extends Phaser.Scene {
     });
     const hostKey = (): string => this.#actions.roomHost?.pauseRoomKey(roomState(), this.#actions, Date.now()) ?? "";
     this.#loadRoomHost();
-    let handKey = showHandKey() + roomConnectionKey() + hostKey() + seatMoveKey();
-    const roomOff = onRoomState(() => {
-      this.#loadRoomHost();
-      const key = showHandKey() + roomConnectionKey() + hostKey() + seatMoveKey();
+    const roomKey = (): string => showHandKey() + roomConnectionKey() + hostKey() + seatMoveKey();
+    let handKey = roomKey();
+    const redrawIfRoomChanged = (): void => {
+      const key = roomKey();
       if (key === handKey) return;
       handKey = key;
       if (this.sys.isActive()) this.#draw();
+    };
+    // The Room row's "18 s left" ticks each second while a ready check runs or lingers (#1490), like the lobby's: Pause
+    // otherwise redraws only on room messages. Stopped when Pause closes.
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
+    const watchReady = (): void => {
+      if (readyTimer !== null || readyCheckView(roomState(), Date.now()) === null) return;
+      readyTimer = setTimeout(() => {
+        readyTimer = null;
+        redrawIfRoomChanged();
+        watchReady();
+      }, 1000);
+    };
+    this.#stopReadyTick = () => {
+      if (readyTimer !== null) clearTimeout(readyTimer);
+      readyTimer = null;
+    };
+    const roomOff = onRoomState(() => {
+      this.#loadRoomHost();
+      redrawIfRoomChanged();
+      watchReady();
     });
+    watchReady();
     const passwordOff = onPasswordWait(() => {
       if (this.sys.isActive()) this.#draw();
     });
@@ -185,6 +207,8 @@ export class PauseOverlay extends Phaser.Scene {
       liveOff();
       passwordOff();
       roomOff();
+      this.#stopReadyTick();
+      this.#stopReadyTick = () => {};
       storeOff();
       guideOff();
       unbind();
@@ -255,6 +279,9 @@ export class PauseOverlay extends Phaser.Scene {
    * Host hand-over code (the Room section and its presses) loads only for a room that offers `succession`, so single
    * player and offline never fetch it (#884, docs/host-migration.md section 0). The section stays hidden until it is in.
    */
+  /** Cancels the ready-check countdown redraw; set up in `create`. */
+  #stopReadyTick: () => void = () => {};
+
   #loadRoomHost(): void {
     if (this.#actions.roomHost || !(roomState().succession || roomState().readyCheckOffered)) return;
     void import("./pause/pause-room-host.js").then((module) => {

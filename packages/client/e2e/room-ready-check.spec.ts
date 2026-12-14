@@ -103,6 +103,8 @@ async function openRoom(
 
 const lobby = (page: Page): Locator => page.locator(`[data-scene="${SCENE}"] mc-room-lobby-page`);
 const stop = (page: Page, key: string): Locator => lobby(page).locator(`[data-key="${key}"]`).first();
+/** The ready word on the guest's seat row (seat 2); the host's own row (seat 1) reads Ready from the start. */
+const guestSeatReady = (page: Page): Locator => lobby(page).locator(`[data-seat="s2"] .ready`).first();
 
 /**
  * The host takes seat 1 and the guest seat 2. The host is asked only through the seats it holds (it counts as ready),
@@ -139,10 +141,13 @@ test("the host asks, a seated guest answers Ready, and the host sees it in words
     // The host sees the check running on its footer.
     await expect(lobby(host.page).locator('[data-key="footer-words"]')).toContainText("1 of 2 ready");
 
+    // The guest's seat row still waits (the host's own row reads Ready from the start, so it proves nothing).
+    await expect(guestSeatReady(host.page)).toContainText("Waiting", { timeout: 30000 });
+
     await answerButton(guest.page, "ready").click();
 
-    // The guest's answer reaches the host in words on the seat rows, and the toast ends with everyone ready.
-    await expect(lobby(host.page)).toContainText("Ready", { timeout: 30000 });
+    // The guest's answer reaches the host in words on the guest's seat row, and the toast ends with everyone ready.
+    await expect(guestSeatReady(host.page)).toContainText("Ready", { timeout: 30000 });
     await expect(lobby(host.page).locator('[data-key="footer-words"]')).toContainText("2 of 2 ready");
     await waitFor(
       async () => ((await toastState(host.page))?.heading ?? "").includes("Everyone is ready") || null,
@@ -165,7 +170,7 @@ test("a guest who is not yet ready says so, and the host cancels the check", asy
     await expect(answerButton(guest.page, "not-yet")).toBeVisible({ timeout: 30000 });
 
     await answerButton(guest.page, "not-yet").click();
-    await expect(lobby(host.page)).toContainText("Not yet", { timeout: 30000 });
+    await expect(guestSeatReady(host.page)).toContainText("Not yet", { timeout: 30000 });
     // The host's status toast offers Cancel; pressing it ends the check for everyone.
     await expect(answerButton(host.page, "cancel")).toBeVisible({ timeout: 30000 });
     await answerButton(host.page, "cancel").click();

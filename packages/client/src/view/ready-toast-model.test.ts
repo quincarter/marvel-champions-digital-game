@@ -7,6 +7,7 @@ import {
   type RoomState,
 } from "../live/room-state.js";
 import { GAMEPAD_BUTTON } from "./gamepad.js";
+import { KEYBOARD_HAND_VALUES, SHORTCUTS, shortcutKeys, type KeyboardHand } from "./input-shortcuts.js";
 import { readyCheckView } from "./ready-check-model.js";
 import {
   READY_LINGER_CANCELLED_MS,
@@ -16,6 +17,7 @@ import {
   ReadyToastTracker,
   NO_GLYPHS,
   READY_PAD_BUTTON,
+  readyKeyGlyph,
   readyKeySlot,
   readyPadAction,
   readyPadActionOf,
@@ -82,6 +84,7 @@ describe("a seated guest's toast", () => {
       ["ready", "room.ready.yes", true, false],
       ["not-yet", "room.ready.notYet", false, false],
     ]);
+    // Not answered yet: nothing to put away.
     expect(content.closeName).toBeNull();
   });
 
@@ -210,24 +213,48 @@ describe("the host's toast", () => {
 });
 
 describe("keys", () => {
-  it("each hand answers with its own pair, and never the other hand's letters", () => {
-    expect(readyKeySlot("y", "left")).toBe(0);
-    expect(readyKeySlot("n", "left")).toBe(1);
-    expect(readyKeySlot("r", "right")).toBe(0);
-    expect(readyKeySlot("t", "right")).toBe(1);
-    // Right hand's Y / N are Team Up and the recap on the board; left hand's R / T are Peek and Team Up.
-    expect(readyKeySlot("y", "right")).toBeNull();
-    expect(readyKeySlot("n", "right")).toBeNull();
-    expect(readyKeySlot("r", "left")).toBeNull();
-    expect(readyKeySlot("t", "left")).toBeNull();
+  const press = (code: string) => ({ code, shiftKey: false, ctrlKey: false });
+  const CODES: Record<KeyboardHand, readonly [string, string, string]> = {
+    left: ["KeyY", "KeyN", "KeyH"],
+    right: ["KeyR", "KeyT", "KeyV"],
+  };
+
+  it("each hand answers with its own physical keys, by position and never by the printed letter", () => {
+    for (const hand of KEYBOARD_HAND_VALUES) {
+      CODES[hand].forEach((code, slot) => expect(readyKeySlot(press(code), hand)).toBe(slot));
+    }
+    // A key printed Y on a QWERTZ board is the physical KeyZ: the left hand's Attack, never an answer.
+    expect(readyKeySlot({ ...press("KeyZ"), key: "y" }, "left")).toBeNull();
+    // The other hand's keys are the board's.
+    expect(readyKeySlot(press("KeyY"), "right")).toBeNull();
+    expect(readyKeySlot(press("KeyR"), "left")).toBeNull();
+    expect(readyKeySlot(press("KeyX"), "right")).toBeNull();
+    expect(readyKeySlot({ ...press("KeyY"), shiftKey: true }, "left")).toBeNull();
   });
 
-  it("each hand has one more key for the bar's x, the letter its board leaves free", () => {
-    expect(readyKeySlot("h", "left")).toBe(2);
-    expect(readyKeySlot("x", "right")).toBe(2);
-    // Right hand's H is the guide, left hand's X is Thwart.
-    expect(readyKeySlot("h", "right")).toBeNull();
-    expect(readyKeySlot("x", "left")).toBeNull();
+  it("draws the key's cap beside the buttons", () => {
+    expect([readyKeyGlyph(0, "left"), readyKeyGlyph(1, "left")]).toEqual(["Y", "N"]);
+    expect([readyKeyGlyph(0, "right"), readyKeyGlyph(1, "right")]).toEqual(["R", "T"]);
+  });
+
+  it("every ready key is unique against every other shortcut of its hand, and is not the joined / left toast's X", () => {
+    const ready = new Set(["readyFirst", "readySecond", "readyClose"]);
+    for (const hand of KEYBOARD_HAND_VALUES) {
+      const taken = new Map<string, string>();
+      for (const { id } of SHORTCUTS) {
+        if (ready.has(id)) continue;
+        for (const chord of shortcutKeys(id, hand)) taken.set(chord.code, id);
+      }
+      for (const id of ready) {
+        for (const chord of shortcutKeys(id as never, hand)) {
+          expect(
+            taken.get(chord.code),
+            `${hand}: ${id} shares ${chord.code} with ${taken.get(chord.code)}`,
+          ).toBeUndefined();
+          expect(chord.code).not.toBe("KeyX");
+        }
+      }
+    }
   });
 });
 
@@ -240,8 +267,10 @@ describe("putting the bar away during a game", () => {
     expect(open.closeName).toBeNull();
     const answered = readyToastContent(view("a", check({ answers: { s2: "ready" } })), say, undefined, true)!;
     expect(answered.closeName).toBe("room.ready.close");
-    // The column (lobby, deck picker) keeps its panel.
-    expect(readyToastContent(view("h", check()), say)!.closeName).toBeNull();
+    // The column (lobby, deck picker) puts it away the same way.
+    expect(readyToastContent(view("h", check()), say)!.closeName).toBe("room.ready.close");
+    expect(readyToastContent(view("a", check()), say)!.closeName).toBeNull();
+    expect(readyToastContent(view("a", check({ answers: { s2: "ready" } })), say)!.closeName).toBe("room.ready.close");
   });
 
   it("takes R3 for the host, whose bar has no Not yet, and leaves a guest's R3 to Not yet", () => {
@@ -371,7 +400,7 @@ describe("the tracker", () => {
     expect(tracker.shows(done, 5000 + READY_LINGER_GUEST_MS, say)).toBe(false);
   });
 
-  it("stays closed once closed, until a new check id arrives", () => {
+  it("stays closed once its outcome is closed, until a new check id arrives", () => {
     const tracker = new ReadyToastTracker();
     const ended = view("h", check({ ended: "timeout", leftMs: 0 }));
     tracker.update(ended, 0);
@@ -382,6 +411,39 @@ describe("the tracker", () => {
     tracker.update(next, 30);
     expect(tracker.shows(next, 40, say)).toBe(true);
     expect(tracker.shownMs(70)).toBe(40);
+  });
+
+  it("a bar put away still shows the outcome when the check ends", () => {
+    const tracker = new ReadyToastTracker();
+    const running = view("h", check());
+    tracker.update(running, 0, "ROOM");
+    tracker.close();
+    expect(tracker.shows(running, 10, say)).toBe(false);
+    const done = view("h", check({ ended: "all-ready", leftMs: 0 }));
+    tracker.update(done, 20, "ROOM");
+    expect(tracker.shows(done, 30, say)).toBe(true);
+    tracker.close();
+    expect(tracker.shows(done, 40, say)).toBe(false);
+  });
+
+  it("a reconnect that resends the same running check keeps it put away; a new id or another room brings it back", () => {
+    const tracker = new ReadyToastTracker();
+    const running = view("h", check());
+    tracker.update(running, 0, "ROOM");
+    tracker.close();
+    tracker.update(null, 10, "ROOM");
+    tracker.update(running, 20, "ROOM");
+    expect(tracker.shows(running, 30, say)).toBe(false);
+    const other = view("h", check({ id: 2 }));
+    tracker.update(other, 40, "ROOM");
+    expect(tracker.shows(other, 50, say)).toBe(true);
+    tracker.close();
+    tracker.update(other, 60, "OTHER");
+    expect(tracker.shows(other, 70, say)).toBe(true);
+    tracker.close();
+    tracker.reset();
+    tracker.update(other, 80, "OTHER");
+    expect(tracker.shows(other, 90, say)).toBe(true);
   });
 
   it("shows nothing for a view it has not been told about", () => {
