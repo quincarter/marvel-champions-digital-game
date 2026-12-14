@@ -44,6 +44,42 @@ describe("mc-chrome-layer", () => {
     expect(music.hasAttribute("lit")).toBe(true);
   });
 
+  it("anchors a top toast by its top edge, as tall as its words and no taller than its box", async () => {
+    const el = document.createElement("mc-chrome-layer");
+    el.input = {
+      theme: null,
+      language: null,
+      music: null,
+      report: null,
+      toasts: [
+        {
+          key: "ready-check",
+          variant: "ready",
+          anchor: "top",
+          box: { x: 20, y: 76, width: 340, height: 500 },
+          alpha: 1,
+          dx: 0,
+          dy: 0,
+          heading: "Ready check",
+          detail: null,
+          time: null,
+          fraction: null,
+          rows: [],
+          buttons: [],
+          closeName: null,
+        },
+      ],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const toast = el.shadowRoot!.querySelector("mc-toast")!;
+    expect(toast.style.top).toBe("76px");
+    expect(toast.style.left).toBe("20px");
+    expect(toast.style.width).toBe("340px");
+    expect(toast.style.height).toBe("auto");
+    expect(toast.style.maxHeight).toBe("500px");
+  });
+
   it("draws nothing without an input", async () => {
     const el = await layer(null);
     expect(el.shadowRoot!.querySelector("mc-icon-button")).toBeNull();

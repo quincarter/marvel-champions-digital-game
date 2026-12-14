@@ -19,6 +19,7 @@ import {
   setCompetitive,
   setLobby,
   setRoomDetails,
+  startReadyCheck,
   setServerBranding,
   setTeam,
   setTeamReady,
@@ -42,6 +43,8 @@ export interface RoomApi {
   readonly setCompetitive: typeof setCompetitive;
   readonly setTeam: typeof setTeam;
   readonly setTeamReady: typeof setTeamReady;
+  /** The host asks the table if it is ready (#1490). */
+  readonly startReadyCheck: typeof startReadyCheck;
   /** Host hand-over (#884). */
   readonly orderHosts: typeof orderHosts;
   readonly handOffHost: typeof handOffHost;
@@ -67,6 +70,7 @@ export const REAL_API: RoomApi = {
   setCompetitive,
   setTeam,
   setTeamReady,
+  startReadyCheck,
   orderHosts,
   handOffHost,
   claimHost,

@@ -16,6 +16,7 @@ import { notePadInput } from "../../platform/input-device.js";
 import { appSession } from "../../session.js";
 import { GAMEPAD_AXIS, GAMEPAD_BUTTON, gamepadIntentFor, type GamepadIntent } from "../../view/gamepad.js";
 import { padIdentityOf, physicalIndexOf, resolvePadFamily, usesNintendoSwap } from "../../view/pad-family.js";
+import { padButtonClaimedElsewhere } from "../../view/pad-claim.js";
 import { padLayoutUsableHere, rightStickReadable } from "../../view/pad-mapping.js";
 import { createPressGuard } from "../../view/pad-press-guard.js";
 import { createPadRepeater, scrollDelta, stickDirection } from "../../view/pad-repeat.js";
@@ -172,7 +173,10 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
           options.onTrigger?.(index === GAMEPAD_BUTTON.l2 ? "lt" : "rt");
           continue;
         }
-        const intent = gamepadIntentFor(physicalIndexOf(index, swapOf(identity)));
+        const meaning = physicalIndexOf(index, swapOf(identity));
+        // A button a scene has claimed (the ready check toast's answers) is that scene's: no page is a scene, so any claim holds it.
+        if (padButtonClaimedElsewhere("", meaning)) continue;
+        const intent = gamepadIntentFor(meaning);
         if (intent) options.onIntent(intent, { pad: pad.index, button: index });
       }
       for (const index of before) {

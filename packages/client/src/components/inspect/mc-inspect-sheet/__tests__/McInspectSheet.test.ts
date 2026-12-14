@@ -49,8 +49,19 @@ const input = (over: Partial<InspectSheetInput> = {}): InspectSheetInput => ({
   closeLabel: "Close",
   closeGlyph: null,
   hidden: false,
+  stepper: null,
   ...over,
 });
+
+const stepper = {
+  position: "Card 2 of 5",
+  swipeHint: "Swipe left or right for the other cards",
+  previousLabel: "Previous card",
+  nextLabel: "Next card",
+  entered: 0,
+  turn: 0,
+  motion: false,
+} as const;
 
 async function sheet(i: InspectSheetInput) {
   const el = document.createElement("mc-inspect-sheet");
@@ -137,5 +148,40 @@ describe("mc-inspect-sheet", () => {
         new CustomEvent("mc-press", { bubbles: true, composed: true }),
       );
     expect(seen).toEqual([{ type: "expand" }, { type: "close" }]);
+  });
+
+  it("keeps the grab handle when the sheet steps through nothing", async () => {
+    const el = await sheet(input());
+    expect(el.shadowRoot!.querySelector(".handle")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-stepper")).toBeNull();
+  });
+
+  it("puts the card stepper and the swipe line where the handle was, and its arrows step the list (#1498)", async () => {
+    const el = await sheet(input({ stepper }));
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".handle")).toBeNull();
+    const control = root.querySelector("mc-stepper")!;
+    expect(control.label).toBe("Card 2 of 5");
+    expect(root.querySelector(".swipe")!.textContent).toBe("Swipe left or right for the other cards");
+    const seen: InspectEventDetail[] = [];
+    el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+    await control.updateComplete;
+    // A real tap on each arrow the stepper draws: next, then previous.
+    for (const key of ["step:next", "step:previous"]) {
+      const arrow = control.shadowRoot!.querySelector(`[data-stop="${key}"]`)!;
+      const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+      arrow.dispatchEvent(new PointerEvent("pointerdown", at));
+      arrow.dispatchEvent(new PointerEvent("pointerup", at));
+    }
+    expect(seen).toEqual([
+      { type: "step", direction: 1 },
+      { type: "step", direction: -1 },
+    ]);
+  });
+
+  it("leaves the swipe line out when the last input was not a touch", async () => {
+    const el = await sheet(input({ stepper: { ...stepper, swipeHint: null } }));
+    expect(el.shadowRoot!.querySelector("mc-stepper")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".swipe")).toBeNull();
   });
 });

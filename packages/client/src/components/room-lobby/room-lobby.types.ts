@@ -71,7 +71,10 @@ export type LobbyEvent =
   /** The chat's window buttons: open the floating chat, shut it, pop it out, bring it back. */
   | { readonly type: "chat"; readonly what: "open" | "close" | "popout" | "bring-back" }
   /** The footer's buttons. */
-  | { readonly type: "footer"; readonly action: "start" | "stay" | "close-room" | "back-title" | "enter-password" }
+  | {
+      readonly type: "footer";
+      readonly action: "start" | "ready-check" | "stay" | "close-room" | "back-title" | "enter-password";
+    }
   /**
    * A campaign room's banner: the host stops the campaign, anyone reads the campaign log; a guest whose copy is another line
    * than the table's replaces it with the table's or keeps it and leaves (the conflict prompt). Replace carries the stamp
@@ -243,6 +246,8 @@ export interface LobbySeatRowModel {
   readonly holdingUp?: string | null;
   /** "Different build", boxed. */
   readonly mismatch: string | null;
+  /** Their answer to the host's ready check in words ("Ready", "Not yet", "Waiting"...), while one runs or just ended (#1490). */
+  readonly ready?: string | null;
   readonly action: LobbyButtonModel | null;
   readonly play: LobbyButtonModel | null;
   /** The host's "Give to..." with its open list. */
@@ -280,6 +285,8 @@ export interface LobbyPersonModel {
   readonly pingQuality: "good" | "fair" | "poor" | null;
   /** The one-line form the Epic and Competitive panels show: "Ana (you) · Host · Seat 1". */
   readonly line: string;
+  /** Their answer to the host's ready check in words, while one runs or just ended (#1490); `line` already carries it. */
+  readonly ready?: string | null;
 }
 
 export interface LobbyPeopleModel {

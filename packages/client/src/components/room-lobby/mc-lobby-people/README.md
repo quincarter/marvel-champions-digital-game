@@ -17,3 +17,4 @@ bars follow `pingQuality` (`data-quality` = good, fair, poor or none) and the wo
 already end with the ping.
 
 The heading is `mc-section-heading` (`import "@mc/ui"`).
+A person model may carry `ready` (their ready-check answer in words): a boxed `.ready` line on the full card; the compact `line` already ends with it (#1490).

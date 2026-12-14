@@ -18,6 +18,7 @@ import type {
   HostActivityStep,
   VillainCursorState,
   TablePlan,
+  ReadyCheckAnswer,
   RoomBuild,
   RoomDeck,
   RoomDevice,
@@ -186,6 +187,12 @@ export type LiveRoomIn =
     }
   /** Host only: the table the host picked, as ids (`null` clears it), shown to everyone in the lobby. */
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
+  /** Host only (the organizer in an Epic room), rooms with `ready-check` (#1490): asks everyone seated if they are ready. */
+  | { readonly kind: "room-ready-check-start" }
+  /** A seat holder's answer to the running ready check `id`, for every seat they hold. */
+  | { readonly kind: "room-ready-check-answer"; readonly id: number; readonly answer: ReadyCheckAnswer }
+  /** Host only: ends the running ready check `id`. */
+  | { readonly kind: "room-ready-check-cancel"; readonly id: number }
   /** Host only: the campaign run as JSON at revision `rev`, for the room to keep and relay to everyone. */
   | { readonly kind: "room-campaign-copy"; readonly runId: string; readonly rev: number; readonly record: string }
   /**

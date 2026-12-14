@@ -16,7 +16,7 @@ import type { CampaignStamp, HostActivityStep, LobbyMod, VillainCursorState } fr
 import { roomDraft, setRoomDraftListener } from "../view/room-table-setup.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { tablePlanOf } from "../view/room-table-plan.js";
-import type { TablePlan } from "../live/room-state.js";
+import type { ReadyCheckAnswer, TablePlan } from "../live/room-state.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { currentScenarios } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
@@ -565,6 +565,24 @@ export function reportTablePlan(plan: TablePlan | null): void {
   if (state.role !== "host" || state.connection === "idle") return;
   if (JSON.stringify(plan) === JSON.stringify(lastPlan)) return;
   if (postRoomCommand({ kind: "room-table-plan", plan })) lastPlan = plan;
+}
+
+/** Host only (the organizer in an Epic room): asks everyone seated whether they are ready (#1490). Advice, never a gate. */
+export function startReadyCheck(): void {
+  if (state.role !== "host" || state.connection !== "connected") return;
+  postRoomCommand({ kind: "room-ready-check-start" });
+}
+
+/** A seat holder's answer to the running ready check `id`; they may change it until it ends. */
+export function answerReadyCheck(id: number, answer: ReadyCheckAnswer): void {
+  if (state.connection !== "connected") return;
+  postRoomCommand({ kind: "room-ready-check-answer", id, answer });
+}
+
+/** Host only: ends the running ready check `id`. */
+export function cancelReadyCheck(id: number): void {
+  if (state.role !== "host" || state.connection !== "connected") return;
+  postRoomCommand({ kind: "room-ready-check-cancel", id });
 }
 
 /** Host only: sends the campaign run (JSON) at revision `rev`; the room keeps the newest and relays it to everyone. */

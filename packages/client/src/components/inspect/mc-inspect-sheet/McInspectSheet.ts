@@ -3,7 +3,9 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import "../mc-inspect-sections/mc-inspect-sections.js";
 import "../mc-inspect-actions/mc-inspect-actions.js";
-import { sayInspect } from "../shared/inspect-events.types.js";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { INSPECT_FEATURE } from "../shared/inspect-events.feature.js";
+import { sayInspect, type InspectEventDetail } from "../shared/inspect-events.types.js";
 import type { InspectSheetInput } from "../shared/inspect.types.js";
 import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
 
@@ -14,14 +16,16 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
  * name, type line and live stats, the notes and chips, the card's words, then Team-Up, campaign and Right now callouts,
  * the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a choice, or the
  * abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text grows the sheet to
- * the whole screen. The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
+ * the whole screen. Opened on a list of cards (the hand, a pile), a stepper takes the grab handle's place: the arrows
+ * either side of "Card 2 of 5" step the list, and on a touch screen a line under it says a swipe does too (#1498).
+ * The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
  * with the body; the pad's stick scrolls the body through `scroller`.
  *
  * @element mc-inspect-sheet
  * @prop input - `InspectSheetInput`.
  * @attr expanded - Reflected from the input: the sheet fills the screen.
  * @attr stacked - Reflected from the input: the scan spans the sheet.
- * @fires mc-inspect-page - `{ type: "close" | "side" | "expand" }`; the sections and actions raise the rest.
+ * @fires mc-inspect-page - `{ type: "close" | "side" | "expand" | "step" }`; the sections and actions raise the rest.
  */
 export class McInspectSheet extends LitElement {
   static override styles = McInspectSheetStyles;
@@ -35,12 +39,15 @@ export class McInspectSheet extends LitElement {
   declare input: InspectSheetInput | null;
   declare expanded: boolean;
   declare stacked: boolean;
+  /** The stepper's arrows raise their step as the one `mc-inspect-page` event. */
+  readonly #relay = new FeatureRelay<InspectEventDetail>(this, INSPECT_FEATURE);
 
   constructor() {
     super();
     this.input = null;
     this.expanded = false;
     this.stacked = false;
+    void this.#relay;
   }
 
   /** The body's scroller: the pad's stick scrolls it. */
@@ -60,6 +67,25 @@ export class McInspectSheet extends LitElement {
     this.stacked = input.stacked;
     this.style.setProperty("--art-aspect", String(input.card.artAspect));
     this.style.setProperty("--sheet-body", input.card.largeText ? "16px" : "13px");
+  }
+
+  /** The grab handle, or the stepper in its place when the sheet steps through a list. */
+  #top(input: InspectSheetInput) {
+    const stepper = input.stepper;
+    if (!stepper) return html`<div class="handle"><span class="pill"></span></div>`;
+    return html`<div class="steps">
+      <mc-stepper
+        plain
+        label=${stepper.position}
+        prev-stop="step:previous"
+        next-stop="step:next"
+        .prevAction=${{ type: "step", direction: -1 }}
+        .nextAction=${{ type: "step", direction: 1 }}
+        prev-aria-label=${stepper.previousLabel}
+        next-aria-label=${stepper.nextLabel}
+      ></mc-stepper>
+      ${stepper.swipeHint ? html`<p class="swipe">${stepper.swipeHint}</p>` : nothing}
+    </div>`;
   }
 
   #quiet(input: InspectSheetInput) {
@@ -113,7 +139,7 @@ export class McInspectSheet extends LitElement {
     if (!input) return nothing;
     const card = input.card;
     return html`<section class="sheet">
-      <div class="handle"><span class="pill"></span></div>
+      ${this.#top(input)}
       <div class="body scroller">
         <div class="top">
           <div class="art" role="img" aria-label=${card.name}>

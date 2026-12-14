@@ -11,7 +11,9 @@ import { McPauseRoomStyles } from "./mc-pause-room.styles.js";
  * answer is a focus stop; a press raises `mc-pause` as `{ type: "room-host", id }`. The confirm opens under the rows once a
  * player is picked, so no control sits over another.
  *
- * Focus stops: `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
+ * The Ready check row (#1490) leads the section when the room offers it, and stands alone in a room without hand-over.
+ *
+ * Focus stops: `room:ready`, `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
  *
  * @element mc-pause-room
  * @prop input - The groups (`PauseRoomInput`).
@@ -63,7 +65,17 @@ export class McPauseRoom extends PauseElement {
     const { coHosts, handOver } = input;
     const kind = this.tone === "ink" ? "onInk" : "secondary";
     const confirm = handOver.confirm;
-    return html`<section class="co-hosts">
+    const ready = input.ready ?? null;
+    const readySection = ready
+      ? html`<section class="ready">
+          <p class="label">${ready.heading}</p>
+          <p class="note">${ready.note}</p>
+          ${this.#rows([ready.row])}
+        </section>`
+      : nothing;
+    if (input.hosting === false) return readySection;
+    return html`${readySection}
+      <section class="co-hosts">
         <p class="label">${coHosts.heading}</p>
         <p class="note">${coHosts.note}</p>
         ${this.#rows(coHosts.rows)}

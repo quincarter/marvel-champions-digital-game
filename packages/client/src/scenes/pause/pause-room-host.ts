@@ -5,10 +5,12 @@
  * offers hand-over). Single player and offline never load this file: Pause `import()`s it only once the room advertises `succession`
  * (docs/host-migration.md section 0).
  */
-import type { PauseRoomInput, PauseRoomRowInput } from "../../components/pause/pause.types.js";
+import type { PauseRoomInput, PauseRoomReadyInput, PauseRoomRowInput } from "../../components/pause/pause.types.js";
 import { t } from "../../i18n/translate.js";
 import type { RoomState } from "../../live/room-state.js";
-import { handOffHost, orderHosts } from "../../platform/room.js";
+import { handOffHost, orderHosts, startReadyCheck } from "../../platform/room.js";
+import { mayAskReadyCheck } from "../../view/ready-check-model.js";
+import { isReadyAsker, readyCountWords, readyViewOf } from "../room-lobby/lobby-ready.js";
 import {
   canArrangeHosts,
   coHostChange,
@@ -29,11 +31,32 @@ export interface PauseRoomHostState {
 }
 
 /** The Room button and section exist only for the host of a room that offers hand-over. */
-export const pauseRoomAvailable = (room: RoomState): boolean => canArrangeHosts(room);
+export const pauseRoomAvailable = (room: RoomState): boolean => canArrangeHosts(room) || isReadyAsker(room);
+
+/** The Ready check row (#1490): asks the table, or asks again while a check runs; off, with why, when nobody else is seated. */
+function readyOf(room: RoomState, now: number): PauseRoomReadyInput | null {
+  if (!isReadyAsker(room)) return null;
+  const running = readyViewOf(room, now)?.running === true;
+  const may = mayAskReadyCheck(room);
+  return {
+    heading: t("room.ready.heading"),
+    note: t("room.ready.noteGame"),
+    row: {
+      stop: "room:ready",
+      title: t(running ? "room.ready.askAgain" : "room.ready.button"),
+      detail: may ? (readyCountWords(room, now) ?? "") : t("room.ready.nobody"),
+      selected: running,
+      disabled: !may,
+      action: { type: "room-host", id: "ready-check" },
+    },
+  };
+}
 
 export function pauseRoomHostOf(room: RoomState, st: PauseRoomHostState, now: number): PauseRoomInput | null {
-  if (!canArrangeHosts(room)) return null;
-  const candidates = hostCandidates(room);
+  const hosting = canArrangeHosts(room);
+  const ready = readyOf(room, now);
+  if (!hosting && !ready) return null;
+  const candidates = hosting ? hostCandidates(room) : [];
   const present = presentOrder(shownCoHostOrder(room, st.coHostsSent, now), candidates);
   const handing = hostSlotOf(room)?.state === "handing-over";
   const picked = candidates.find((who) => who.seat === st.handOverTo) ?? null;
@@ -59,6 +82,8 @@ export function pauseRoomHostOf(room: RoomState, st: PauseRoomHostState, now: nu
   }));
   return {
     heading: t("pause.room"),
+    hosting,
+    ready,
     coHosts: {
       heading: t("room.host.coHosts.heading"),
       note: candidates.length === 0 ? t("room.host.coHosts.none") : t("room.host.coHosts.note"),
@@ -106,6 +131,10 @@ export function pauseRoomHostPress(
   id: string,
   now: number,
 ): PauseRoomHostState {
+  if (id === "ready-check") {
+    startReadyCheck();
+    return { coHostsSent: st.coHostsSent, handOverTo: st.handOverTo };
+  }
   const [kind, seat] = id.split(/:(.*)/s);
   if (kind === "cohost" && seat) {
     const change = coHostChange(room, st.coHostsSent, seat, now);

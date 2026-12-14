@@ -37,6 +37,26 @@ export const McInspectSheetStyles = [
       flex: none;
       height: 18px;
     }
+    .steps {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      padding: 6px 10px 8px;
+    }
+    .steps mc-stepper {
+      --arrow-width: 56px;
+    }
+    .swipe {
+      margin: 0;
+      text-align: center;
+      font-size: var(--mc-small-10, 10px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.6;
+    }
     .pill {
       width: 44px;
       height: 4px;
@@ -45,6 +65,10 @@ export const McInspectSheetStyles = [
     .body {
       flex: 1 1 auto;
       min-height: 0;
+      /* A scroller sets its own panning: up and down only, so a sideways finger reaches the page's swipe (#1498). */
+      /* Older WebKit drops a pan-y pinch-zoom it cannot read; pan-y alone still leaves the sideways move to the swipe. */
+      touch-action: pan-y;
+      touch-action: pan-y pinch-zoom;
       padding: 0 14px 12px;
       display: flex;
       flex-direction: column;

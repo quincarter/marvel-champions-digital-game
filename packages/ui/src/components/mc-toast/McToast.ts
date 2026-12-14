@@ -2,9 +2,11 @@ import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResu
 import { onTap } from "../../shared/tap.js";
 import { ChromeToastStyles } from "./chrome-toast.styles.js";
 import { McToastStyles } from "./mc-toast.styles.js";
+import { ReadyToastStyles } from "./ready.styles.js";
 import type { ChromeToast, ToastActionDetail } from "./mc-toast.types.js";
 import { achievementListTemplate, achievementMotionTemplate, achievementTemplate } from "./templates/achievement.js";
 import { nowPlayingTemplate } from "./templates/now-playing.js";
+import { readyTemplate } from "./templates/ready.js";
 import {
   backfillTemplate,
   lineTemplate,
@@ -27,13 +29,13 @@ import {
  *
  * @element mc-toast
  * @attr text - What it says, already translated.
- * @attr variant - note | pad | room | backfill | notice | line | achievement | achievement-motion | achievement-list | now-playing.
+ * @attr variant - note | pad | room | ready | backfill | notice | line | achievement | achievement-motion | achievement-list | now-playing.
  * @prop model - The chrome toast's content (`ChromeToast`).
  * @cssprop --mc-toast-bottom - How far it floats above the parent's bottom edge (16px).
  * @fires mc-toast-action - `ToastActionDetail`.
  */
 export class McToast extends LitElement {
-  static override styles = [McToastStyles, ChromeToastStyles];
+  static override styles = [McToastStyles, ChromeToastStyles, ReadyToastStyles];
 
   static override properties: PropertyDeclarations = {
     text: { type: String },
@@ -96,6 +98,8 @@ export class McToast extends LitElement {
 
   #chrome(model: ChromeToast): TemplateResult {
     switch (model.variant) {
+      case "ready":
+        return readyTemplate(model, this.#say);
       case "pad":
         return padTemplate(model, this.#say);
       case "room":

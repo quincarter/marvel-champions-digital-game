@@ -166,6 +166,7 @@ import {
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
+import { readyBarRect, setReadyBarSlot } from "../view/ready-bar-slot.js";
 import type { MusicButtonScene } from "./music-button.js";
 import type { ThemeButtonScene } from "./theme-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -449,6 +450,8 @@ export class BoardScene extends Phaser.Scene {
   #logRect: Rect | null = null;
   /** Where the title bar's log line was drawn last, for the e2e specs. */
   #logTickerRect: Rect | null = null;
+  /** Where the whose-turn row's free band was drawn last (the ready check bar's slot), or null with no such row. */
+  #turnBandRect: Rect | null = null;
   /**
    * Which surface keyboard/pad focus is currently in (§3.10, §7 accessibility fix — guided mode's rail/callout
    * and opportunistic tip toast were unreachable by keyboard/pad). "G"/the pad's X toggles between them
@@ -2408,6 +2411,7 @@ export class BoardScene extends Phaser.Scene {
 
     const { zones } = layout;
     const drawTopBand = (): void => {
+      this.#turnBandRect = null;
       drawChrome(this, zones.chrome!, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
@@ -2504,8 +2508,13 @@ export class BoardScene extends Phaser.Scene {
         onLogRect: (rect) => {
           this.#logTickerRect = rect;
         },
+        onTurnBand: (rect) => {
+          this.#turnBandRect = rect;
+        },
       });
       if (zones.tabs) this.#drawTabs(zones.tabs, model);
+      // Where the room's ready check prompt stands over this layout: a strip of chrome, never a card (#1490).
+      setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, this.#turnBandRect, this.#logTickerRect));
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
       // Where the note is drawn now; on the board's first draw it has not been placed yet, so its slot stands in.
       // A replay's bar hides the row (`view/report-button.ts`), so there only a drawn note is a stop.
@@ -4347,11 +4356,16 @@ export class BoardScene extends Phaser.Scene {
    * given (your discard pile), else through the hand when the card came from there.
    */
   #inspect(id: InstanceId, siblings?: readonly InstanceId[]): void {
-    const list = siblings ?? this.#model?.hand.map((card) => card.instanceId) ?? [];
+    const list = siblings ?? this.handRowIds();
     this.scene.launch(SCENES.inspect, {
       instanceId: id,
-      ...(list.includes(id) ? { siblings: list } : {}),
+      ...(list.includes(id) ? { siblings: list, handRow: siblings === undefined } : {}),
     });
+  }
+
+  /** The cards in the hand row as drawn now (with any playable from elsewhere, an Arrow on the Quiver): Inspect steps it. */
+  handRowIds(): readonly InstanceId[] {
+    return this.#model?.hand.map((card) => card.instanceId) ?? [];
   }
 
   /**

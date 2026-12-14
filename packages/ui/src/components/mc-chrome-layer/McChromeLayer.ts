@@ -68,22 +68,32 @@ export class McChromeLayer extends LitElement {
     const where =
       anchor === "box"
         ? { ...place(box), transform: `translate(${dx}px, ${dy}px)` }
-        : anchor === "bottom"
+        : anchor === "top"
           ? {
+              // From `box.y` down, as tall as its words, never past the box's height.
               left: `${box.x}px`,
               width: `${box.width}px`,
-              bottom: `${toast.bottom ?? 0}px`,
-              top: "auto",
+              top: `${box.y}px`,
               height: "auto",
+              maxHeight: `${box.height}px`,
+              transform: `translate(${dx}px, ${dy}px)`,
             }
-          : {
-              left: "50%",
-              bottom: `${toast.bottom ?? 0}px`,
-              top: "auto",
-              width: "auto",
-              height: "auto",
-              transform: `translate(calc(-50% + ${dx}px), ${dy}px)`,
-            };
+          : anchor === "bottom"
+            ? {
+                left: `${box.x}px`,
+                width: `${box.width}px`,
+                bottom: `${toast.bottom ?? 0}px`,
+                top: "auto",
+                height: "auto",
+              }
+            : {
+                left: "50%",
+                bottom: `${toast.bottom ?? 0}px`,
+                top: "auto",
+                width: "auto",
+                height: "auto",
+                transform: `translate(calc(-50% + ${dx}px), ${dy}px)`,
+              };
     const slid = anchor === "bottom" ? { ...where, transform: `translate(${dx}px, ${dy}px)` } : where;
     return html`<mc-toast
       variant=${toast.variant}

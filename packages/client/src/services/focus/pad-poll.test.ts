@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GAMEPAD_BUTTON } from "../../view/gamepad.js";
+import { claimPadButtons, releasePadButtons } from "../../view/pad-claim.js";
 import { pollPad, PAD_POLL_MS } from "./pad-poll.js";
 
 const input = vi.hoisted(() => ({ noted: 0, nintendoLayout: false }));
@@ -63,6 +64,24 @@ describe("pollPad", () => {
     r.tick();
     expect(r.intents).toEqual(["activate"]);
     expect(input.noted).toBeGreaterThan(0);
+    r.stop();
+  });
+
+  it("leaves a button another scene has claimed to that scene, and fires it again once released", () => {
+    const pad = makePad();
+    const r = rig([pad]);
+    r.tick();
+    claimPadButtons("RoomReadyToast", [GAMEPAD_BUTTON.a]);
+    pad.buttons[GAMEPAD_BUTTON.a]!.pressed = true;
+    r.tick();
+    r.tick();
+    expect(r.intents).toEqual([]);
+    pad.buttons[GAMEPAD_BUTTON.a]!.pressed = false;
+    r.tick();
+    releasePadButtons("RoomReadyToast");
+    pad.buttons[GAMEPAD_BUTTON.a]!.pressed = true;
+    r.tick();
+    expect(r.intents).toEqual(["activate"]);
     r.stop();
   });
 

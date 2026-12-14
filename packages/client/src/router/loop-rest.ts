@@ -11,7 +11,12 @@ import { routeForScene } from "./routes.js";
 const QUIET: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 
 /** Toast scenes that animate and place themselves in `update()`, with no tween or timer: while one is up, the loop runs. */
-const ANIMATING: ReadonlySet<string> = new Set([SCENES.padToast, SCENES.roomToast, SCENES.backfillToast]);
+const ANIMATING: ReadonlySet<string> = new Set([
+  SCENES.padToast,
+  SCENES.roomToast,
+  SCENES.roomReadyToast,
+  SCENES.backfillToast,
+]);
 
 /** A scene that is always launched but only moves while it shows something says so (the achievement popup). */
 interface KeepsLoopAwake {

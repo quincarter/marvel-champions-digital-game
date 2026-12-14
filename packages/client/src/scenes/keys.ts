@@ -237,6 +237,8 @@ export const SCENES = {
   padToast: "PadToast",
   /** The room's "joined" / "left" toasts (#880, `scenes/room-toast.ts`): runs only while one shows. */
   roomToast: "RoomToast",
+  /** The room's ready check toast (#1490, `scenes/room-ready-toast.ts`): runs only while one shows. */
+  roomReadyToast: "RoomReadyToast",
   /** The "Building your stats" toast (`scenes/backfill-toast.ts`, #529): runs only while older games are filled in. */
   backfillToast: "BackfillToast",
 } as const;
@@ -251,6 +253,7 @@ export const CHROME_SCENES: ReadonlySet<string> = new Set([
   SCENES.achievementToast,
   SCENES.padToast,
   SCENES.roomToast,
+  SCENES.roomReadyToast,
   SCENES.backfillToast,
   SCENES.syncPrompt,
   SCENES.syncSetupNotice,
