@@ -140,6 +140,16 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
   await swipe(page, mid, { x: mid.x - 40, y: mid.y - 160 });
   expect(await position(page), "a vertical drag does not step").toBe(`Card 1 of ${hand.length}`);
 
+  // A card read part-way down: the next one still opens at its top, picture first.
+  const bodyAt = page.locator(`${PAGE} mc-inspect-sheet .body`);
+  await bodyAt.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  expect(await bodyAt.evaluate((el) => el.scrollTop), "the sheet scrolled down").toBeGreaterThan(0);
+  await swipe(page, close, expand);
+  expect(await position(page)).toBe(`Card 2 of ${hand.length}`);
+  expect(await bodyAt.evaluate((el) => el.scrollTop), "the next card opens at its top").toBe(0);
+  await swipe(page, expand, close);
+  expect(await position(page)).toBe(`Card 1 of ${hand.length}`);
+
   // Wrapping: a swipe right from the first card shows the last.
   await swipe(page, expand, close);
   expect(await position(page)).toBe(`Card ${hand.length} of ${hand.length}`);

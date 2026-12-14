@@ -73,9 +73,11 @@ export class McInspectPage extends LitElement {
     const stepper = this.input?.stepper;
     if (!stepper || stepper.turn === this.#slid) return;
     this.#slid = stepper.turn;
+    const root = this.renderRoot;
+    // Each card is read from its top: the last one's scroll stays on the same scrollers, and would hide the new picture.
+    for (const scroller of [this.scroller, root.querySelector("mc-inspect-card")?.scroller]) scroller?.scrollTo(0, 0);
     if (stepper.entered === 0 || !stepper.motion) return;
     // The new card comes in from the side the finger pulled it from: the next one from the right.
-    const root = this.renderRoot;
     const part = root.querySelector("mc-inspect-sheet")?.scroller ?? root.querySelector("mc-inspect-card");
     part?.animate(
       [

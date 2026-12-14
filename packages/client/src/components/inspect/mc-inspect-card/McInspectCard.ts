@@ -34,6 +34,11 @@ export class McInspectCard extends LitElement {
     return this.renderRoot.querySelector<HTMLElement>(".art");
   }
 
+  /** The card's words, which scroll on their own when long. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".text");
+  }
+
   override willUpdate(): void {
     if (this.card) {
       this.style.setProperty("--art-aspect", String(this.card.artAspect));
