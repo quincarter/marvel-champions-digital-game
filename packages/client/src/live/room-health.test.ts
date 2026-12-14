@@ -82,4 +82,15 @@ describe("whether a watch hello may carry the room-password cap (#1454)", () => 
     expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn)).toBe(false);
     expect(d.urls).toHaveLength(1);
   });
+
+  it("is sent when a proxy in front of the server answers with an error, and nothing is kept from it", async () => {
+    const urls: string[] = [];
+    const proxy = (async (url: string) => {
+      urls.push(url);
+      return new Response("Bad gateway", { status: 502 });
+    }) as unknown as typeof fetch;
+    expect(await serverKnowsRoomPasswords("https://behind.example", OFFICIAL, proxy)).toBe(true);
+    expect(await serverKnowsRoomPasswords("https://behind.example", OFFICIAL, proxy)).toBe(true);
+    expect(urls).toHaveLength(2);
+  });
 });

@@ -30,7 +30,8 @@ export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: stri
       credentials: "omit",
       redirect: "error",
     });
-    if (!response.ok) return { ...NOTHING, answered: true };
+    // The room server always answers 200: anything else is a proxy in front of it, and says nothing about the server.
+    if (!response.ok) return NOTHING;
     const bytes = await readCapped(response, HEALTH_BYTES);
     if (!bytes) return NOTHING;
     const health = JSON.parse(new TextDecoder().decode(bytes)) as {
