@@ -114,4 +114,48 @@ describe("RoomBrandingFeed", () => {
     await settle();
     expect(posted).toEqual([{ kind: "room-branding", server: OWN, pictures: null }]);
   });
+
+  it("drops a read in flight when the lobby closes, and starts it again when a lobby asks again", async () => {
+    const { feed, load, posted } = setup();
+    feed.setWanted(true);
+    feed.onRoom(room(), OWN);
+    feed.setWanted(false);
+    await settle();
+    expect(posted).toEqual([]);
+    feed.setWanted(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(posted).toHaveLength(1);
+  });
+
+  it("keeps a finished read when the lobby closes: the same room's lobby does not read again", async () => {
+    const { feed, load } = setup();
+    feed.setWanted(true);
+    feed.onRoom(room(), OWN);
+    await settle();
+    feed.setWanted(false);
+    feed.setWanted(true);
+    feed.onRoom(room({ connection: "reconnecting" }), OWN);
+    feed.onRoom(room(), OWN);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("reads again after the player turned it off and on, though the room is the same", async () => {
+    const { feed, load } = setup();
+    feed.setWanted(true);
+    feed.onRoom(room(), OWN);
+    await settle();
+    feed.setWanted(false, true);
+    feed.setWanted(true);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads nothing in a room entered while no lobby is open", async () => {
+    const { feed, load } = setup();
+    feed.setWanted(true);
+    feed.setWanted(false);
+    feed.onRoom(room({ roomId: "room-9" }), OWN);
+    await settle();
+    expect(load).not.toHaveBeenCalled();
+  });
 });

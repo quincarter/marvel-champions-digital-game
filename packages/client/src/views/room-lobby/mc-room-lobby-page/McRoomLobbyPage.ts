@@ -21,11 +21,11 @@ import { McRoomLobbyPageStyles } from "./mc-room-lobby-page.styles.js";
  * floating panel above a Chat pill) and **triple** (seats, settings, chat side by side); the Start footer last. Which panels
  * show is the model's: `active` picks the one a tab layout shows, `chat` and `pill` are null where there is none.
  *
- * @element mc-room-lobby-page
- * @prop model - What the page shows (`LobbyPageModel`).
  * A room server's own background (`model.background`, #1454) fills the page behind the panels once decoded; the panels keep
  * their own solid backgrounds, so what is drawn over it reads on any picture.
  *
+ * @element mc-room-lobby-page
+ * @prop model - What the page shows (`LobbyPageModel`).
  * @attr mode - Mirrors `model.mode` for the stylesheet.
  * @fires mc-room-lobby - every section's event, as it bubbles.
  */

@@ -124,7 +124,7 @@ worker.addEventListener("message", (event) => {
   } else if (message.kind === "server") {
     controller?.setSyncUrl(message.syncUrl);
   } else if (message.kind === "room-branding") {
-    controller?.setBrandingWanted(message.on);
+    controller?.setBrandingWanted(message.on, message.forget === true);
   } else if (message.kind === "room-packs") {
     takeoverPacks.set(message.packs);
   } else if (message.kind === "room-campaign-preflight-result") {

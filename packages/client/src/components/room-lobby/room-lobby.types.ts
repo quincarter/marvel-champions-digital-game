@@ -118,17 +118,21 @@ export type LobbyButtonRow = readonly LobbyButtonModel[];
 
 /**
  * A self-hosted room server's own mark in the header (#1454): its logo and name, and the button that hides them (or, with the
- * branding turned off, brings it back: then `name` is empty and `logo` null).
+ * branding turned off, brings it back: then `name` is empty and `logo` null). On a short screen (a phone held sideways) the
+ * mark is a small logo and a one-line name and takes no row of its own, and where the strip has no room for the button it
+ * lives in the settings panel instead (`toggle` null).
  */
 export interface LobbyBrandingModel {
   /** The server's name, already clipped; empty when there is none to show. */
   readonly name: string;
   /** An object URL of the logo, or null. A decorative picture next to the name: it has no words of its own. */
   readonly logo: string | null;
-  /** "Hide branding" / "Show server branding". */
-  readonly toggle: LobbyButtonModel;
+  /** "Hide branding" / "Show server branding"; null where the settings panel has it instead. */
+  readonly toggle: LobbyButtonModel | null;
   /** Reduced motion: the logo appears with no fade. */
   readonly still: boolean;
+  /** A short screen: a small logo and a one-line name, no button. */
+  readonly short: boolean;
 }
 
 /** The top bar (Leave, the title, the role) and the code strip under it. */
@@ -499,6 +503,8 @@ export interface LobbySettingsModel {
   readonly loading: string | null;
   /** "Only the host changes these." */
   readonly readOnly: string | null;
+  /** What is this player's alone to choose, above the note that the rest is the host's. */
+  readonly own?: LobbySettingsItem | null;
   readonly groups: readonly LobbySettingsGroup[];
 }
 

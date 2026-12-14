@@ -518,7 +518,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         : lobby;
     // `&lan=1`: a LAN room (#956): its server is on the own network, so the header has the QR code button and no Live now.
     // `&admin=1`: a self-hosted server whose admins can read the chat, which the chat says.
-    // `&branding=dark|light|busy|long`: a self-hosted server with its own logo, name and background (#1454).
+    // `&branding=dark|light|busy|long|off`: a self-hosted server with its own logo, name and background (#1454).
     const preview =
       params.get("lan") === "1"
         ? { ...shown, server: "http://192.168.1.20:8787" }

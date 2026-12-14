@@ -1,8 +1,9 @@
 /**
- * Dev only (`?screen=room-lobby&branding=dark|light|busy|long`): a self-hosted server's branding over the made-up room, drawn
+ * Dev only (`?screen=room-lobby&branding=dark|light|busy|long|off`): a self-hosted server's branding over the made-up room, drawn
  * here as gradients, so the lobby can be looked at on a plain or a busy picture and with a long name. Nothing is asked of a server.
  */
 import { receiveRoomBranding } from "../../platform/room-branding.js";
+import { appSession } from "../../session.js";
 
 const blobOf = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) =>
@@ -18,6 +19,11 @@ function draw(width: number, height: number, paint: (g: CanvasRenderingContext2D
 }
 
 export async function previewBranding(kind: string, server: string): Promise<void> {
+  // `off`: the player has hidden it, so the lobby offers to show it again.
+  if (kind === "off") {
+    appSession().settings = { ...appSession().settings, serverBranding: false };
+    return;
+  }
   const logo = await draw(128, 128, (g) => {
     const fill = g.createLinearGradient(0, 0, 128, 128);
     fill.addColorStop(0, "#c8102e");

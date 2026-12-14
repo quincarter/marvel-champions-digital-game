@@ -32,6 +32,11 @@ function set(next: RoomBrandingNow | null): void {
   const old = current;
   current = next;
   revoke(old);
+  notifyRoomBranding();
+}
+
+/** Tells the listeners to look again (the player's choice changed what the lobby shows, though no picture did). */
+export function notifyRoomBranding(): void {
   for (const listener of [...listeners]) listener();
 }
 

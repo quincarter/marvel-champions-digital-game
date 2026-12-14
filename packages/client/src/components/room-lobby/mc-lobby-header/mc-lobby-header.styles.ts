@@ -111,12 +111,23 @@ export const McLobbyHeaderStyles = css`
       --mc-lobby-logo-size: 44px;
     }
   }
-  /* A phone held sideways has no height to spare. */
-  @media (max-height: 480px) {
-    .brand {
-      --mc-lobby-logo-size: 48px;
-      --mc-lobby-name-size: 18px;
-    }
+  /*
+   * A phone held sideways has no height to spare: the mark keeps the strip's one row, a small logo and a one-line name in the
+   * column beside the code, taking what width is left; the button is in the settings panel.
+   */
+  .strip.short {
+    grid-template-columns: minmax(36px, 1fr) auto auto auto;
+    grid-template-areas: "brand eyebrow listed copy" "brand code listed copy" "brand ping ping ping" "brand line line line";
+    column-gap: 12px;
+  }
+  .strip.short .brand {
+    max-width: none;
+    margin-bottom: 0;
+    overflow: hidden;
+    --mc-lobby-name-grow: 0;
+    --mc-lobby-logo-size: 36px;
+    --mc-lobby-name-size: 16px;
+    --mc-lobby-name-lines: 1;
   }
   .connection {
     grid-area: line;

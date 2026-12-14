@@ -95,6 +95,7 @@ describe("mc-lobby-header", () => {
       name: "Own rooms",
       logo: "blob:logo",
       still: false,
+      short: false,
       toggle: {
         stop: "branding",
         label: "Hide branding",
@@ -105,6 +106,11 @@ describe("mc-lobby-header", () => {
     const element = await mount({ ...MODEL, branding });
     expect(element.shadowRoot!.querySelector(".strip")!.classList.contains("branded")).toBe(true);
     expect(element.shadowRoot!.querySelector("mc-lobby-brand")).not.toBeNull();
+    expect(element.shadowRoot!.querySelector(".strip")!.classList.contains("short")).toBe(false);
+    // A short screen keeps the strip's one row: the mark is flagged for the stylesheet.
+    const short = await mount({ ...MODEL, branding: { ...branding!, toggle: null, short: true } });
+    expect(short.shadowRoot!.querySelector(".strip")!.classList.contains("short")).toBe(true);
+    expect(short.shadowRoot!.querySelector("mc-lobby-brand")!.shadowRoot!.querySelector("mc-lobby-button")).toBeNull();
     const plain = await mount(MODEL);
     expect(plain.shadowRoot!.querySelector("mc-lobby-brand")).toBeNull();
     expect(plain.shadowRoot!.querySelector(".strip")!.classList.contains("branded")).toBe(false);

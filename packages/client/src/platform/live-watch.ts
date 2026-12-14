@@ -8,7 +8,7 @@
  * Hook points for the UI: `liveStatus()` / `onLiveStatus(listener)` (the watch link, the watcher count, whether the
  * host's socket is up), and `liveWatchDefault()` for the setup toggle.
  */
-import { answerPageFetch } from "../live/page-fetch.js";
+import { abortPageFetch, answerPageFetch } from "../live/page-fetch.js";
 import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
@@ -235,6 +235,10 @@ function spawn(): boolean {
           answerCampaignPreflight(request, campaignHostPreflightRecorded, (message) => next.postMessage(message)),
         )
         .catch(() => {});
+      return;
+    }
+    if (event.data.kind === "page-fetch-abort") {
+      abortPageFetch(event.data.id);
       return;
     }
     if (event.data.kind === "page-fetch") {

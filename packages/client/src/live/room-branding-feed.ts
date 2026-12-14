@@ -40,13 +40,18 @@ export class RoomBrandingFeed {
     this.#d = deps;
   }
 
-  /** The page asks for the branding (the setting is on and a lobby is open) or no longer does. */
-  setWanted(on: boolean): void {
-    if (on === this.#wanted) return;
+  /**
+   * The page asks for the branding (the setting is on and a lobby is open) or no longer does (the lobby closed, or the
+   * setting went off). A read that was in flight is dropped and may start again; one that finished stays done, so the same
+   * room's lobby opened again shows what was read without another request. `forget`: the player turned it off, so the
+   * finished read is dropped too, and turning it on reads again.
+   */
+  setWanted(on: boolean, forget = false): void {
+    if (on === this.#wanted && !forget) return;
     this.#wanted = on;
     if (on) return this.#start();
     this.#serial++;
-    this.#read = "idle";
+    if (forget || this.#read === "reading") this.#read = "idle";
   }
 
   /** Every state of the room session, with the server it is on. */

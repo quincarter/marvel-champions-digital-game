@@ -133,6 +133,20 @@ describe("loadRoomBranding", () => {
     ).toBeNull();
   });
 
+  it("asks for each picture with its own cap, for a fetch that can stop reading there", async () => {
+    const d = deps({
+      "/health": () => json({ name: "x", branding: { logo: LOGO, background: BACKGROUND } }),
+      [`/branding/logo/${LOGO}`]: () => new Response(png(8, 8)),
+      [`/branding/background/${BACKGROUND}`]: () => new Response(png(8, 8)),
+    });
+    await loadRoomBranding("https://rooms.example.com", d);
+    const caps = (d.fetch as unknown as { mock: { calls: [string, { maxBytes: number }][] } }).mock.calls.map(
+      ([url, init]) => [url.split("/").slice(3, 5).join("/"), init.maxBytes],
+    );
+    expect(caps).toContainEqual(["branding/logo", ROOM_PICTURE_BYTES.logo]);
+    expect(caps).toContainEqual(["branding/background", ROOM_PICTURE_BYTES.background]);
+  });
+
   it("asks without credentials and with the time limit", async () => {
     const d = deps({ "/health": () => json({}) });
     const signal = new AbortController().signal;
@@ -143,6 +157,7 @@ describe("loadRoomBranding", () => {
       signal,
       credentials: "omit",
       redirect: "error",
+      maxBytes: 16 * 1024,
     });
   });
 });

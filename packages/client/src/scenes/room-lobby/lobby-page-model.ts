@@ -40,7 +40,7 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
   const titled = mode !== "tabs";
   const listedInHeader =
     st.isHost() && room.settings !== null && view.width - ctx.gutter * 2 >= LISTED_HEADER_MIN_WIDTH;
-  const branding = brandingModel(ctx);
+  const branding = brandingModel(ctx, view);
   const tabIds: readonly LobbyPanelId[] = mode === "tabs" ? ["seats", "settings", "chat"] : ["settings", "chat"];
   return {
     backdrop: backdropUrl(view.width, view.height),
@@ -58,7 +58,7 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
       : room.competitive
         ? competitiveModel(ctx, titled)
         : seatsModel(ctx, titled),
-    settings: settingsModel(ctx, titled, listedInHeader),
+    settings: settingsModel(ctx, titled, listedInHeader, branding.settingsItem),
     chat: showChat ? chatModel(ctx, mode, titled) : null,
     pill: pill ? pillModel(ctx, unread) : null,
     footer: footerModel(ctx, table, view.now, compact),

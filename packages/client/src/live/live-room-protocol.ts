@@ -3,7 +3,7 @@
  * socket and the publisher (`live-publisher.ts`); the main thread posts events and reads status, and the engine worker
  * streams the game over a port, as it does for Discord presence.
  */
-import type { PageFetchAnswer, PageFetchRequest } from "./page-fetch.js";
+import type { PageFetchAbort, PageFetchAnswer, PageFetchRequest } from "./page-fetch.js";
 import type { HandoverCheck } from "./campaign-handover.js";
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
 import type {
@@ -272,8 +272,11 @@ export type LiveRoomIn =
   | { readonly kind: "chat-popout-recall" }
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
   | { readonly kind: "chat-popout-arm"; readonly token: string }
-  /** The lobby is open and the player has "Server branding" on (or no longer does): the worker may read the server's (#1454). */
-  | { readonly kind: "room-branding"; readonly on: boolean }
+  /**
+   * The lobby is open and the player has "Server branding" on, or is not (closed, or off): whether the worker may read the
+   * server's (#1454). `forget`: the player turned it off, so what was read is dropped and the next `on` reads again.
+   */
+  | { readonly kind: "room-branding"; readonly on: boolean; readonly forget?: true }
   /** Host hand-over (#884): the installed packs a takeover of this room may need; sent only while the room has `succession`. */
   | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] }
   /** Host hand-over (#884): main's answer to a `room-campaign-preflight`: the check, or null (not a campaign room). */
@@ -331,6 +334,7 @@ export type LiveRoomOut =
   | { readonly kind: "room-campaign-preflight"; readonly id: number; readonly state: RoomState }
   /** A request only the page can make: to a server on the player's own network, from an https page (#956). */
   | PageFetchRequest
+  | PageFetchAbort
   /** The room server's logo, name and background, read once per room (#1454); `server` null: the room changed, drop them. */
   | RoomBrandingOut;
 

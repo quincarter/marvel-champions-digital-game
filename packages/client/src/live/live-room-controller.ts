@@ -336,9 +336,9 @@ export class LiveRoomController {
     this.#deps = { ...this.#deps, syncUrl };
   }
 
-  /** The lobby is open and the player has server branding on (or no longer does): the page says so (#1454). */
-  setBrandingWanted(on: boolean): void {
-    this.#branding.setWanted(on);
+  /** The lobby is open and the player has server branding on, or not: the page says so (#1454). */
+  setBrandingWanted(on: boolean, forget = false): void {
+    this.#branding.setWanted(on, forget);
   }
 
   /** The record store of `server`: its keys and stamps only. */

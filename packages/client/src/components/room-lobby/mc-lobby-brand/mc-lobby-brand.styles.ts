@@ -12,9 +12,9 @@ export const McLobbyBrandStyles = css`
     box-sizing: border-box;
     width: var(--mc-lobby-logo-size, 72px);
     height: var(--mc-lobby-logo-size, 72px);
-    /* Paper behind it, so a logo that is dark or see-through reads on the dark bar. */
-    background: var(--mc-fill-paper);
-    border: 2px solid var(--mc-line-ink);
+    /* A light tile in either theme (the paper line colour is fixed), so a dark or see-through logo reads on the dark bar. */
+    background: var(--mc-line-paper);
+    border: 2px solid var(--mc-fill-ink);
     overflow: hidden;
   }
   .logo {
@@ -40,7 +40,7 @@ export const McLobbyBrandStyles = css`
   .name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: var(--mc-lobby-name-lines, 2);
     flex: var(--mc-lobby-name-grow, 0) 1 auto;
     min-width: 0;
     font-family: var(--mc-font-display);
@@ -54,9 +54,10 @@ export const McLobbyBrandStyles = css`
   .toggle {
     flex: none;
     width: 140px;
-    --mc-lobby-button-height: 32px;
+    /* The button draws 44px whatever it is given, so the host says so. */
+    --mc-lobby-button-height: 44px;
   }
   .toggle.alone {
-    width: 230px;
+    width: 190px;
   }
 `;

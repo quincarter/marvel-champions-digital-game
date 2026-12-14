@@ -97,7 +97,8 @@ export class McLobbySettings extends LitElement {
         ${
           m.loading !== null
             ? html`<p class="loading">${m.loading}</p>`
-            : html`${m.readOnly ? html`<p class="note">${m.readOnly}</p>` : nothing}
+            : html`${m.own ? this.#item(m.own) : nothing}
+              ${m.readOnly ? html`<p class="note">${m.readOnly}</p>` : nothing}
               ${repeat(
                 m.groups,
                 (group) => group.id,

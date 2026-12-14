@@ -14,6 +14,11 @@ vi.mock("../title.js", () => ({ newGameDraft: vi.fn() }));
 vi.mock("../replay-entry.js", () => ({ introReplay: vi.fn() }));
 vi.mock("../../ui/campaign-chrome.js", () => ({ campaignFrameOf: vi.fn() }));
 vi.mock("../../ui/report-export.js", () => ({ copyText: vi.fn() }));
+const branding = vi.hoisted(() => ({ want: vi.fn() }));
+vi.mock("../../platform/room.js", async (original) => ({
+  ...(await original<object>()),
+  wantServerBranding: branding.want,
+}));
 
 function setup(alive = { up: true }, store = new RoomLobbyStore()) {
   // `alive` is the scene behind the page; the visit is the page's own.
@@ -169,5 +174,25 @@ describe("lobbyStateFor", () => {
     const other = lobbyStateFor({ code: "BBB222" } as never);
     expect(other).not.toBe(first);
     expect(other.hostPick).toBeNull();
+  });
+
+  it("asks for the server's branding while the lobby is open and withdraws the request when it closes", () => {
+    branding.want.mockClear();
+    const { screen } = setup();
+    const undo = screen.attach();
+    expect(branding.want).toHaveBeenCalledOnce();
+    expect(branding.want).toHaveBeenLastCalledWith();
+    for (const end of undo) end();
+    expect(branding.want).toHaveBeenLastCalledWith(false);
+  });
+
+  it("redraws when the branding changes", async () => {
+    const { screen, store } = setup();
+    const undo = screen.attach();
+    const { notifyRoomBranding } = await import("../../platform/room-branding.js");
+    const before = store.revision;
+    notifyRoomBranding();
+    expect(store.revision).toBeGreaterThan(before);
+    for (const end of undo) end();
   });
 });

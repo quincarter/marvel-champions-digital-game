@@ -11,6 +11,7 @@ const MODEL: LobbyBrandingModel = {
   name: "Rooms of the Neighbourhood",
   logo: "blob:logo-1",
   still: false,
+  short: false,
   toggle: {
     stop: "branding",
     label: "Hide branding",
@@ -60,6 +61,12 @@ describe("mc-lobby-brand", () => {
     expect(element.shadowRoot!.querySelector(".tile")).toBeNull();
     expect(element.shadowRoot!.querySelector(".name")).toBeNull();
     expect(element.shadowRoot!.querySelector("mc-lobby-button")).not.toBeNull();
+  });
+
+  it("has no button where the settings panel has it instead", async () => {
+    const element = await mount({ ...MODEL, toggle: null, short: true });
+    expect(element.shadowRoot!.querySelector("mc-lobby-button")).toBeNull();
+    expect(element.shadowRoot!.querySelector(".name")).not.toBeNull();
   });
 
   it("raises the button's setting event", async () => {

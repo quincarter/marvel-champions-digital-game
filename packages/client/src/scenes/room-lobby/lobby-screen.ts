@@ -262,6 +262,8 @@ export class LobbyScreen {
       // A self-hosted server's own logo and background (#1454): the worker reads them once the lobby asks, and says when they are in.
       undo.push(onRoomBranding(() => this.#redraw()));
       wantServerBranding();
+      // Closing the lobby withdraws the request: a room entered later reads nothing until a lobby asks again.
+      undo.push(() => wantServerBranding(false));
       // The host changed hands (#884): a few seconds of "[Name] is hosting now".
       undo.push(
         onRoomHostEvent((event) => {

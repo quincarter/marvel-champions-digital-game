@@ -6,6 +6,7 @@
  */
 import type Phaser from "phaser";
 import { syncDiscordPresence } from "../../platform/discord-presence.js";
+import { serverBrandingChanged } from "../../platform/room.js";
 import { applyTextResolution, drawnDensity } from "../../platform/screen-settings.js";
 import { applyDesktopWindow } from "../../platform/desktop-window.js";
 import { applyEarnedItems } from "../../progression/progression.js";
@@ -166,6 +167,7 @@ export class SettingsItems {
     this.#host.afterWarning(next, (applied) => {
       if (row.id === "sharper-text") applyTextResolution(applied);
       if (row.id === "discord-presence") syncDiscordPresence(applied.discordPresence);
+      if (row.id === "server-branding") serverBrandingChanged(applied.serverBranding);
       if (row.id === "sound" || row.id === "music-shuffle") appSession().music?.syncSettings(applied);
       appSession().settings = applied;
       applyEarnedItems();

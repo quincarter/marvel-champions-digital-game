@@ -12,7 +12,8 @@ import { McLobbyHeaderStyles } from "./mc-lobby-header.styles.js";
  * # Lobby header
  * The shared top bar (Leave, the title, the player's role) and, under it, the ink code strip: the room code, Copy link, the
  * host's Live now toggle (when the strip has room), the connection line and, on a self-hosted server with its own
- * branding, the server's logo and name with the button that hides them (`mc-lobby-brand`). Stops: `back`, `copy`, `lan-qr` (a LAN room), `listed`, `branding`.
+ * branding, the server's logo and name with the button that hides them (`mc-lobby-brand`). Stops, in DOM order: `back`, `branding`,
+ * `copy`, `lan-qr` (a LAN room), `listed`.
  *
  * @element mc-lobby-header
  * @prop model - What it shows (`LobbyHeaderModel`).
@@ -55,7 +56,9 @@ export class McLobbyHeader extends LitElement {
         }}
       ></mc-top-bar>
       <!-- Copy before Live now in the DOM keeps the key order back, copy, listed; the grid puts Live now to its left -->
-      <div class=${[m.lanQr ? "strip lan" : "strip", m.branding ? "branded" : ""].join(" ").trim()}>
+      <div
+        class=${[m.lanQr ? "strip lan" : "strip", m.branding ? "branded" : "", m.branding?.short ? "short" : ""].join(" ").trim()}
+      >
         ${m.branding ? html`<mc-lobby-brand class="brand" .model=${m.branding}></mc-lobby-brand>` : nothing}
         <span class="eyebrow">${m.eyebrow}</span>
         <span class="code" data-key="room-code">${m.code}</span>

@@ -19,6 +19,7 @@ import { McLobbyBrandStyles } from "./mc-lobby-brand.styles.js";
  * @fires mc-room-lobby - `{ type: "setting", key }` from the button.
  * @cssprop --mc-lobby-logo-size - The logo tile's side (72px).
  * @cssprop --mc-lobby-name-size - The name's font size (24px).
+ * @cssprop --mc-lobby-name-lines - How many lines the name takes before it is clipped (2).
  * @cssprop --mc-lobby-name-grow - 1 to push the button to the far edge (0).
  */
 export class McLobbyBrand extends LitElement {
@@ -54,21 +55,25 @@ export class McLobbyBrand extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`${
-        m.logo && !this.broken
-          ? html`<span class="tile"
-              ><img
-                class="logo"
-                src=${m.logo}
-                alt=""
-                decoding="async"
-                ?data-ready=${this.ready}
-                ?data-still=${m.still}
-                @load=${() => (this.ready = true)}
-                @error=${() => (this.broken = true)}
-            /></span>`
-          : nothing
-      }
-      ${m.name ? html`<span class="name" title=${m.name}>${m.name}</span>` : nothing}
-      <mc-lobby-button class=${m.name ? "toggle" : "toggle alone"} .model=${m.toggle}></mc-lobby-button>`;
+      m.logo && !this.broken
+        ? html`<span class="tile"
+            ><img
+              class="logo"
+              src=${m.logo}
+              alt=""
+              decoding="async"
+              ?data-ready=${this.ready}
+              ?data-still=${m.still}
+              @load=${() => (this.ready = true)}
+              @error=${() => (this.broken = true)}
+          /></span>`
+        : nothing
+    }
+    ${m.name ? html`<span class="name" title=${m.name}>${m.name}</span>` : nothing}
+    ${
+      m.toggle
+        ? html`<mc-lobby-button class=${m.name ? "toggle" : "toggle alone"} .model=${m.toggle}></mc-lobby-button>`
+        : nothing
+    }`;
   }
 }
