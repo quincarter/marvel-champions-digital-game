@@ -165,13 +165,14 @@ describe("mc-inspect-sheet", () => {
     expect(root.querySelector(".swipe")!.textContent).toBe("Swipe left or right for the other cards");
     const seen: InspectEventDetail[] = [];
     el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
-    for (const action of [
-      { type: "step", direction: 1 },
-      { type: "step", direction: -1 },
-    ])
-      control.dispatchEvent(
-        new CustomEvent("mc-pressed", { detail: { action, hold: false }, bubbles: true, composed: true }),
-      );
+    await control.updateComplete;
+    // A real tap on each arrow the stepper draws: next, then previous.
+    for (const key of ["step:next", "step:previous"]) {
+      const arrow = control.shadowRoot!.querySelector(`[data-stop="${key}"]`)!;
+      const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+      arrow.dispatchEvent(new PointerEvent("pointerdown", at));
+      arrow.dispatchEvent(new PointerEvent("pointerup", at));
+    }
     expect(seen).toEqual([
       { type: "step", direction: 1 },
       { type: "step", direction: -1 },

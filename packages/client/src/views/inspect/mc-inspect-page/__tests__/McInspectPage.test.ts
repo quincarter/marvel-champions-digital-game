@@ -185,12 +185,13 @@ describe("mc-inspect-page", () => {
       expect(seen).toEqual([{ type: "step", direction: 1 }]);
     });
 
-    it("a vertical drag (scrolling the text) never steps, however far it drifts sideways after", async () => {
+    it("a drag that starts vertical (scrolling the text) never steps, however far it goes sideways after", async () => {
       const { seen, card } = await steps({ stepper });
+      // It locks vertical on its first move, then ends 150px left and only 50px up: judged whole, that would be a swipe.
       drag(card, [
         [200, 300],
-        [202, 260],
-        [120, 200],
+        [202, 280],
+        [50, 250],
       ]);
       expect(seen).toEqual([]);
     });

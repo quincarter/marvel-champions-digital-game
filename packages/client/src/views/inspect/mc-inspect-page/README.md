@@ -5,6 +5,11 @@ under them (every form factor but a phone), or the bottom sheet (a phone). The c
 sheet (`artArea`), so it shows over a routed page whose canvas is hidden (#1148); the guide's strip is the canvas's, shown
 through a hole the scene leaves at `stripArea` (only in a game, where the canvas is up).
 
+A sideways swipe of a finger or pen anywhere on the page (`dom/swipe-step.controller.ts`) raises `{ type: "step" }`
+when `input.stepper` is set: the card view steps through the list it was opened from, and the card that comes in slides
+in from that side (#1498). The page and its scrollers pan up and down only, so the browser leaves sideways moves to the
+swipe.
+
 ## Properties
 
 | Name    | Type               | Meaning                                                     |

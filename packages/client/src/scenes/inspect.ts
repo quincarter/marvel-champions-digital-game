@@ -294,11 +294,12 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     );
   }
 
-  /** Whether the hints are the controller's right now (the close wording says B, not Esc or click). */
+  /** Whether the last input was a touch (the stepper's hints name the swipe, not the arrow keys). */
   #touchInUse(): boolean {
     return inputDevice().mode === "touch";
   }
 
+  /** Whether the hints are the controller's right now (the close wording says B, not Esc or click). */
   #padInUse(): boolean {
     const settings = appSession().settings;
     return glyphSetOf(inputDevice(), settings.inputGlyphs, settings.glyphSource) === "pad";
