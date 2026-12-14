@@ -565,6 +565,15 @@ export class LiveRoomController {
       case "room-table-plan":
         this.#session?.tablePlan(message.plan);
         return;
+      case "room-ready-check-start":
+        this.#session?.readyCheckStart();
+        return;
+      case "room-ready-check-answer":
+        this.#session?.readyCheckAnswer(message.id, message.answer);
+        return;
+      case "room-ready-check-cancel":
+        this.#session?.readyCheckCancel(message.id);
+        return;
       case "room-campaign-copy":
         this.#session?.campaignCopy(message.runId, message.rev, message.record);
         return;

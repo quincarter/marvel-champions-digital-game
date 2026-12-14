@@ -96,6 +96,118 @@ export const MAX_PLAN_ID_CHARS = 64;
 export const MAX_PLAN_HEROIC_LEVEL = 9;
 /** Table plan messages: a burst of this many, then one every two seconds. */
 export const TABLE_PLAN_BURST = 4;
+/**
+ * Ready checks (#1490): how long one runs, in milliseconds. The host asks; every other seated person answers until then.
+ * Advice only: Start never waits on one, and the game never starts by itself when everyone is ready.
+ */
+export const READY_CHECK_MS = 30_000;
+/** Ready check starts per host: a burst of this many, then one every `READY_CHECK_REFILL_MS`. */
+export const READY_CHECK_BURST = 3;
+export const READY_CHECK_REFILL_MS = 10_000;
+/** A person's answer to a ready check: `ready` (pressed Ready) or `not-yet` (pressed Not yet). */
+export const READY_CHECK_ANSWERS = ["ready", "not-yet"] as const;
+export type ReadyCheckAnswer = (typeof READY_CHECK_ANSWERS)[number];
+/**
+ * Why a ready check ended: everyone seated was ready (`all-ready`), its time ran out (`timeout`), the host cancelled it
+ * (`cancelled`), the host started the game (`started`), or the host role moved to someone else (`host-changed`).
+ */
+export const READY_CHECK_ENDS = ["all-ready", "timeout", "cancelled", "started", "host-changed"] as const;
+export type ReadyCheckEnd = (typeof READY_CHECK_ENDS)[number];
+
+/**
+ * A ready check as the room sends it (`ready-check`, #1490). Who is asked is not listed: it is everyone holding a seat in
+ * the lobby now (once per person, however many seats they hold), so a seat taken or left while it runs adds or drops
+ * that person without a message of its own. The host's own seats (the organizer's in an Epic room) count as ready.
+ */
+export interface ReadyCheckState {
+  /** Rises with every check the room starts, so an answer to an older one is dropped. */
+  readonly id: number;
+  /** How long it runs in all, in ms (`READY_CHECK_MS`). */
+  readonly durationMs: number;
+  /** Time left when the room sent this, in ms; 0 once it has ended. A device counts down from when it received it. */
+  readonly leftMs: number;
+  /**
+   * Each seat's answer, by seat id. A person's answer is on every seat they hold. A seat that changed hands, or whose
+   * holder changed deck after answering, has none (Waiting again).
+   */
+  readonly answers: Readonly<Record<string, ReadyCheckAnswer>>;
+  /** Set once it has ended, and why. */
+  readonly ended?: ReadyCheckEnd;
+}
+
+/**
+ * Where one person stands in a ready check (#1490): `waiting` (asked, no answer yet), `ready`, `not-yet`, `no-answer`
+ * (time ran out), `away` (disconnected; back to their answer, or Waiting, when they reconnect) or `cannot-answer` (their
+ * build is older than ready checks).
+ */
+export type ReadyCheckStatus = "waiting" | "ready" | "not-yet" | "no-answer" | "away" | "cannot-answer";
+
+/** One person a ready check asks: everyone holding a seat, once however many seats they hold. */
+export interface ReadyCheckPerson {
+  /** The participant id holding their seats (absent from the roster when they are away). */
+  readonly holder: string;
+  readonly name: string;
+  /** Their seats, in the lobby's order. */
+  readonly seats: readonly string[];
+  readonly status: ReadyCheckStatus;
+  /** The host who asked (the organizer in an Epic room): ready by asking. */
+  readonly asker: boolean;
+}
+
+/** Whether `p` may start or cancel a ready check: the host, or in an Epic room only the organizer. */
+export const mayAskReady = (p: Pick<Participant, "role" | "organizer">, epic: boolean): boolean =>
+  p.role === "host" && (!epic || p.organizer === true);
+
+/**
+ * The people a ready check asks and where each stands, read from the lobby's seats and the roster: the one reading the
+ * room and every client use it, so they agree. Empty seats are skipped; a seat's holder who is not in the roster is
+ * away. A person with a Not yet on any of their seats is Not yet; one with Ready on any is Ready.
+ */
+export function readyCheckPeople(
+  check: Pick<ReadyCheckState, "answers" | "ended">,
+  seats: readonly Pick<LobbySeat, "id" | "holder" | "holderName">[],
+  participants: readonly Pick<Participant, "id" | "role" | "organizer" | "name" | "readyCheck">[],
+  epic: boolean,
+): ReadyCheckPerson[] {
+  const byId = new Map(participants.map((p) => [p.id, p]));
+  const order: string[] = [];
+  const held = new Map<string, { name: string; seats: string[] }>();
+  for (const seat of seats) {
+    if (seat.holder === undefined) continue;
+    let entry = held.get(seat.holder);
+    if (!entry) {
+      entry = { name: byId.get(seat.holder)?.name ?? seat.holderName ?? "", seats: [] };
+      held.set(seat.holder, entry);
+      order.push(seat.holder);
+    }
+    entry.seats.push(seat.id);
+  }
+  return order.map((holder) => {
+    const { name, seats: own } = held.get(holder)!;
+    const who = byId.get(holder);
+    const asker = who !== undefined && mayAskReady(who, epic);
+    const answers = own.map((seat) => check.answers[seat]);
+    const status: ReadyCheckStatus = asker
+      ? "ready"
+      : who === undefined
+        ? "away"
+        : !who.readyCheck
+          ? "cannot-answer"
+          : answers.includes("not-yet")
+            ? "not-yet"
+            : answers.includes("ready")
+              ? "ready"
+              : check.ended === "timeout"
+                ? "no-answer"
+                : "waiting";
+    return { holder, name, seats: own, status, asker };
+  });
+}
+
+/** Whether everyone a ready check asks is ready, and someone besides the asker was asked. */
+export function everyoneReady(people: readonly ReadyCheckPerson[]): boolean {
+  return people.some((p) => !p.asker) && people.every((p) => p.status === "ready");
+}
 
 /**
  * What the host has picked for the table, as ids (each client names them from its own content). `modularSetIds` is the
@@ -262,7 +374,13 @@ export type RoomCapability =
   /** The people who run this server can read the chat (a self-hosted one, #1454): the game says so beside it. */
   | "admin-reads-chat"
   /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
-  | "no-live-list";
+  | "no-live-list"
+  /**
+   * Ready checks (#1490): the host may ask everyone seated whether they are ready (`ready-check-start`). A client lists
+   * it in `hello` when it can answer one, and the room marks that participant `readyCheck`; a host gets the Ready check
+   * button only from a room that lists it in `welcome`.
+   */
+  | "ready-check";
 
 /**
  * Why the room closed, or closed to one person: its games are over, nobody played for 12 hours, rooms were switched off,
@@ -433,6 +551,11 @@ export interface Participant {
    * follows. Chat, seats and every other lobby message are refused. Kept on the socket, so it survives hibernation.
    */
   readonly watchOnly?: true;
+  /**
+   * Their `hello` listed `ready-check` (#1490): they can answer a ready check. A seated person without it runs an older
+   * build, and the lobby says they cannot answer rather than that they are ignoring it.
+   */
+  readonly readyCheck?: true;
   /**
    * Internal, never sent to clients (the roster strips it): the participant's newest `campaign-have`, kept in the
    * socket attachment so it survives hibernation (docs/online-campaigns.md section 6.3). The stamp's `ancestry` may be
@@ -1061,6 +1184,25 @@ export type ClientMessage =
   /** Competitive rooms: a team says it is ready (needs its scenario submitted) or takes it back. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "team-ready"; readonly team: TeamId; readonly ready: boolean }
   /**
+   * Rooms with `ready-check` (#1490), the host only (the organizer in an Epic room): ask everyone seated whether they are
+   * ready. A check already running is replaced by a new one with fresh answers ("Ask again"). Rate limited
+   * (`READY_CHECK_BURST`). The room stores it with its deadline, so it outlives the room going to sleep.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "ready-check-start" }
+  /**
+   * Rooms with `ready-check`: a seat holder's answer to the running check `id`, for every seat they hold. They may
+   * change it until the check ends; an answer to an ended or older check is ignored.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "ready-check-answer";
+      readonly id: number;
+      readonly answer: ReadyCheckAnswer;
+    }
+  /** Rooms with `ready-check`, the host only: end the running check `id` (`cancelled`). */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "ready-check-cancel"; readonly id: number }
+  /**
    * Host only, Competitive rooms: ask for both teams' sealed scenarios, to start the game. Refused `team-size` unless the
    * seats make a 1v1 or a 2v2 (every seat on a team), `not-ready` unless both teams have submitted and are ready.
    * The room then sends `sealed` to the host alone; a `start` is refused until this has been answered, and a reload of the
@@ -1622,6 +1764,11 @@ export type ServerMessage =
     }
   /** The host's table plan to everyone when it changes and to a joiner; `null` means none. Its own storage row; no lobby revision. */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table-plan"; readonly plan: TablePlan | null }
+  /**
+   * Rooms with `ready-check` (#1490): the ready check, to everyone when it starts, an answer changes, a seat changes or it
+   * ends, and to a joiner while one runs. `check: null` means none. Its own storage row; no lobby revision.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "ready-check"; readonly check: ReadyCheckState | null }
   /** The host's campaign run copy to everyone when it changes and to a joiner after `welcome`. Its own storage row. */
   | {
       readonly v: 1;
@@ -2420,6 +2567,12 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(isSeatId(m.seat) && isTeam(m.team));
     case "room:team-ready":
       return ok(isTeam(m.team) && typeof m.ready === "boolean");
+    case "room:ready-check-start":
+      return ok(true);
+    case "room:ready-check-answer":
+      return ok(isCount(m.id) && READY_CHECK_ANSWERS.some((x) => x === m.answer));
+    case "room:ready-check-cancel":
+      return ok(isCount(m.id));
     case "room:scenario-submit":
       return ok(isTeam(m.team) && "scenario" in m && sealedBytes(m.scenario) <= MAX_SEALED_SCENARIO_BYTES);
     case "room:sealed-reveal":
