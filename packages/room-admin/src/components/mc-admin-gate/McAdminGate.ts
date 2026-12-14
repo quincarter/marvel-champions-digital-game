@@ -11,6 +11,8 @@ import { McAdminGateStyles } from "./mc-admin-gate.styles.js";
  * @attr heading - The card's heading.
  * @attr intro - The line under it.
  * @attr wide - Room for more than a short form: a step of the setup.
+ * @attr logo - The address of the server's logo, shown above the heading; a logo that does not load is left out.
+ * @attr background - The address of the server's background, shown behind the card; likewise.
  * @slot - The form.
  * @slot top - In place of the address: where someone is in the setup.
  */
@@ -22,12 +24,19 @@ export class McAdminGate extends LitElement {
     heading: { type: String },
     intro: { type: String },
     wide: { type: Boolean, reflect: true },
+    logo: { type: String },
+    background: { type: String },
+    failed: { state: true },
   };
 
   declare address: string;
   declare heading: string;
   declare intro: string;
   declare wide: boolean;
+  declare logo: string;
+  declare background: string;
+  /** The addresses that did not load. */
+  declare failed: ReadonlySet<string>;
 
   constructor() {
     super();
@@ -35,6 +44,17 @@ export class McAdminGate extends LitElement {
     this.heading = "";
     this.intro = "";
     this.wide = false;
+    this.logo = "";
+    this.background = "";
+    this.failed = new Set();
+  }
+
+  #fail = (address: string): void => void (this.failed = new Set([...this.failed, address]));
+
+  #picture(address: string, className: string) {
+    return address === "" || this.failed.has(address)
+      ? nothing
+      : html`<img class=${className} src=${address} alt="" @error=${() => this.#fail(address)} />`;
   }
 
   /** Puts a reader at the heading, as a new page would. */
@@ -43,13 +63,15 @@ export class McAdminGate extends LitElement {
   }
 
   override render() {
-    return html`<main>
-      <slot name="top"><p class="host">${this.address}</p></slot>
-      <div>
-        <h1 class="display" tabindex="-1">${this.heading}</h1>
-        ${this.intro ? html`<p class="intro">${this.intro}</p>` : nothing}
-      </div>
-      <slot></slot>
-    </main>`;
+    return html`${this.#picture(this.background, "backdrop")}${this.background && !this.failed.has(this.background) ? html`<div class="veil"></div>` : nothing}
+      <main>
+        <slot name="top"><p class="host">${this.address}</p></slot>
+        <div>
+          ${this.#picture(this.logo, "logo")}
+          <h1 class="display" tabindex="-1">${this.heading}</h1>
+          ${this.intro ? html`<p class="intro">${this.intro}</p>` : nothing}
+        </div>
+        <slot></slot>
+      </main>`;
   }
 }

@@ -8,6 +8,8 @@ export const LOBBY_STOP = {
   listed: "listed",
   /** A LAN room's "QR code" button, after Copy link (#956). */
   lanQr: "lan-qr",
+  /** A self-hosted server's Hide / Show server branding, in the header (#1454). */
+  branding: "branding",
   tab: (id: string): string => `tab:${id}`,
   setup: "setup",
   seatsLess: "seats:less",

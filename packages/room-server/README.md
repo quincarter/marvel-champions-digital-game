@@ -12,6 +12,7 @@ room logic behind them), so the wire protocol is the same and the game can't tel
 | `src/sqlite-store.ts` | One SQLite file for every object's rows and alarms; `SqliteStorage` is the `KeyValueStorage` the room logic runs over.                     |
 | `src/object-host.ts`  | Plays Cloudflare's runtime: one instance per name, one event at a time per instance, alarms as timers, the Hibernation API's socket calls. |
 | `src/server.ts`       | Plays the edge: Node HTTP requests and WebSocket upgrades into what the Worker's handlers expect, plus `GET /health`.                      |
+| `src/branding.ts`     | The logo and background an owner uploads: two files in the data folder, served by `/branding/<picture>/<id>`.                              |
 | `src/blocks.ts`       | The addresses an admin blocked, from the server or from one room, kept in `rooms.sqlite`.                                                  |
 | `src/settings.ts`     | What an owner sets in the panel, kept in the data folder, and what the environment sets over it.                                           |
 | `src/main.ts`         | The command line and container entry, configured by environment variables.                                                                 |
@@ -52,7 +53,7 @@ node packages/room-server/dist/room-server.mjs
 
 One process runs many rooms at once, one object per room.
 
-`GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, password, rooms, sockets }`. The version is the
+`GET /health` answers `{ ok, server: "mc-room-server", name, version, protocol, password, rooms, sockets, branding }`. The version is the
 game release the server was built from.
 
 A failed event (a room message, an alarm) is logged and fails alone, as on Cloudflare; a failed alarm is retried with

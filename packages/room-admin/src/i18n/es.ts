@@ -52,7 +52,15 @@ export const es: Text = {
   },
   setup: {
     steps: "Pasos de la configuración",
-    step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", join: "Quién entra", invite: "Invitar" },
+    step: {
+      own: "Cuenta",
+      name: "Nombre",
+      network: "Red",
+      password: "Acceso",
+      join: "Quién entra",
+      branding: "Hazlo tuyo",
+      invite: "Invitar",
+    },
     name: { title: "Ponle nombre al servidor", intro: "Los jugadores ven este nombre cuando añaden tu servidor." },
     network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Red." },
     password: {
@@ -60,6 +68,10 @@ export const es: Text = {
       intro: "Nadie entra sin ella. Quédate con la que creó el servidor o escribe la tuya.",
     },
     join: { title: "Quién puede entrar", intro: "Elige qué necesitan los jugadores además de la contraseña." },
+    branding: {
+      title: "Hazlo tuyo",
+      intro: "Opcional. Los jugadores ven tu logotipo y tu fondo en el vestíbulo. La mesa de juego se queda como está.",
+    },
     invite: { title: "Invita a tus amigos", intro: "Envíales esto. Lo encontrarás de nuevo en Ajustes." },
     back: "Atrás",
     skip: "Omitir",
@@ -117,6 +129,42 @@ export const es: Text = {
     saved: "Guardado.",
     networkNote: "Cómo llegan los jugadores a este servidor y quién puede encontrarlo está en Red.",
     networkLink: "Abrir Red",
+  },
+  branding: {
+    title: "Personalización",
+    logo: {
+      title: "Logotipo",
+      noun: "logotipo",
+      help: "PNG, JPEG o WebP cuadrado, de hasta 20 MB. Se reduce para caber en 512 por 512.",
+    },
+    background: {
+      title: "Fondo",
+      noun: "fondo",
+      help: "PNG, JPEG o WebP de hasta 20 MB. Se ve mejor a 1920 por 1080; uno mayor se reduce a ese tamaño.",
+    },
+    choose: "Elegir",
+    replace: "Cambiar",
+    remove: "Quitar",
+    chooseNamed: (noun) => `Elegir ${noun}`,
+    replaceNamed: (noun) => `Cambiar ${noun}`,
+    removeNamed: (noun) => `Quitar ${noun}`,
+    none: "Ninguno",
+    saving: { logo: "Guardando el logotipo...", background: "Guardando el fondo..." },
+    removing: { logo: "Quitando el logotipo...", background: "Quitando el fondo..." },
+    saved: { logo: "Logotipo guardado.", background: "Fondo guardado." },
+    removed: { logo: "Logotipo quitado.", background: "Fondo quitado." },
+    note: "Sube solo imágenes que puedas usar. Cualquiera que llegue a este servidor puede verlas, haya iniciado sesión o no. Los jugadores pueden ocultar la imagen del servidor en sus propios ajustes.",
+    problem: {
+      "not-picture": "Eso no es una imagen PNG, JPEG o WebP.",
+      "too-big": "Esa imagen es demasiado grande. Usa una de hasta 20 MB y unos 8000 por 6000 píxeles.",
+      unreadable: "No se pudo leer la imagen. Prueba con otro archivo.",
+      unsupported:
+        "Este navegador no puede preparar imágenes. Usa una versión actual de Chrome, Edge, Firefox o Safari.",
+      "still-too-large": "Esa imagen sigue siendo demasiado grande incluso reducida. Prueba con una más sencilla.",
+      "upload-failed":
+        "La imagen no llegó. Puede que el servidor la rechazara o que dejara de responder. Prueba con una más pequeña.",
+      "server-too-large": "El servidor no acepta una imagen tan grande. Prueba con una más pequeña.",
+    },
   },
   network: {
     title: "Red",
@@ -368,6 +416,10 @@ export const es: Text = {
     unblock: (target) => `Desbloqueó a ${target}`,
     "remove-chat-line": (target) => `Quitó un mensaje de ${target}`,
     "close-room": (target) => `Cerró la sala ${target}`,
+    "set-logo": () => "Cambió el logotipo",
+    "set-background": () => "Cambió el fondo",
+    "remove-logo": () => "Quitó el logotipo",
+    "remove-background": () => "Quitó el fondo",
   },
   rooms: {
     title: "Salas",

@@ -92,6 +92,7 @@ const BOOLEAN_FIELDS = [
   "discordPresence",
   "liveWatch",
   "liveBothServers",
+  "serverBranding",
 ] as const;
 
 export function parseSettingsOverrides(raw: string | null): SettingsOverrides {

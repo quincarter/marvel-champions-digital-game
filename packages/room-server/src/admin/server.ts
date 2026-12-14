@@ -3,10 +3,14 @@
  * server. Players never reach it: it listens on its own port, on this machine only unless told otherwise.
  *
  * It serves the admin panel (`@mc/room-admin`, built into this server: `panel.ts`) and the JSON under `/api` the panel
- * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name and signing in needs a session
- * cookie:
+ * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name, its pictures and signing in needs a
+ * session cookie:
  *
- *   GET    /api/server                          200 {name}, as the game shows it
+ *   GET    /api/server                          200 {name, branding}, as the game shows it
+ *   GET    /api/branding/<logo|background>/<id> 200 the picture, also without a session, as the players' port serves it
+ *   PUT    /api/branding/<logo|background>      200 {branding}: the body is the picture, PNG, JPEG or WebP (owners only);
+ *                                               400 bad-picture, 413 too-large
+ *   DELETE /api/branding/<logo|background>      200 {branding}                                  (owners only)
  *   POST   /api/sign-in {name, password}        200 {user: AdminMe}, and the cookie; 401; 429 with Retry-After
  *   POST   /api/sign-out                        204
  *   GET    /api/me                              200 {user: AdminMe}
@@ -34,7 +38,7 @@
  * `me`, `password` and `sign-out`.
  *
  * Against other web pages open in the same browser: the cookie is `SameSite=Strict` and unreadable to scripts, no CORS
- * header is ever sent, and a change must be JSON and, when the browser names an origin, come from this one.
+ * header is ever sent, and a change must be JSON or a picture and, when the browser names an origin, come from this one.
  */
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -54,6 +58,13 @@ import {
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
+import {
+  isRoomPicture,
+  ROOM_PICTURE_BYTES,
+  ROOM_PICTURE_TYPES,
+  roomPictureAt,
+  type RoomPicture,
+} from "@mc/sync-worker/room-branding";
 import { clientKey } from "@mc/sync-worker/client-key";
 import { CHAT_BACKLOG_LINES, MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
 import { type AddressTestInput, testAddress } from "../address-test.js";
@@ -83,7 +94,7 @@ const MAX_HASHES_AT_ONCE = 4;
 export interface AdminServerOptions {
   readonly store: AdminStore;
   /** The running room server, asked for its rooms and told its new settings. */
-  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure" | "probe">;
+  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure" | "probe" | "branding">;
   readonly settings: ServerSettings;
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
@@ -119,6 +130,8 @@ interface Call {
   readonly req: IncomingMessage;
   readonly url: URL;
   readonly body: Record<string, unknown>;
+  /** Reads the picture a PUT carries, once the route has checked who sent it. */
+  readonly picture: (max: number) => Promise<Buffer>;
   readonly token: string | null;
 }
 
@@ -126,6 +139,8 @@ interface Answer {
   readonly status?: number;
   readonly body?: unknown;
   readonly headers?: Record<string, string | string[]>;
+  /** Sent as it is, with the type in `headers`, instead of `body` as JSON. */
+  readonly bytes?: Buffer;
 }
 
 const text = (value: unknown, max: number): string => {
@@ -172,11 +187,15 @@ const tokenOf = (cookie: string, req: IncomingMessage): string | null => {
   return null;
 };
 
-/** Refuses a change another web page could have sent with this browser's cookie. */
-const refuseOtherSites = (req: IncomingMessage): void => {
-  if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
-    throw new Refused(415, "json-only");
-  }
+/**
+ * Refuses a change another web page could have sent with this browser's cookie. A plain form can send neither JSON nor an
+ * image, and a page that sets either type needs a preflight this port never answers; the origin is checked as well.
+ */
+const refuseOtherSites = (req: IncomingMessage, sends: "json" | "image"): void => {
+  const type = req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (sends === "json" && type !== "application/json") throw new Refused(415, "json-only");
+  if (sends === "image" && !ROOM_PICTURE_TYPES.some((allowed) => allowed === type))
+    throw new Refused(415, "image-only");
   const { origin, host } = req.headers;
   if (origin !== undefined && (!URL.canParse(origin) || new URL(origin).host !== host)) {
     throw new Refused(403, "other-site");
@@ -200,6 +219,20 @@ const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> 
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Refused(400, "bad-request");
   return parsed as Record<string, unknown>;
+};
+
+/** What a picture's request body says, read only up to `max` bytes: a longer one stops being read. */
+const readPicture = async (req: IncomingMessage, max: number): Promise<Buffer> => {
+  const tooLarge = new Refused(413, "too-large", { Connection: "close" });
+  if (Number(req.headers["content-length"]) > max) throw tooLarge;
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > max) throw tooLarge;
+    parts.push(chunk);
+  }
+  return Buffer.concat(parts);
 };
 
 export function createAdminServer(options: AdminServerOptions): AdminServer {
@@ -282,6 +315,35 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
       return change();
     });
+
+  const brandingAction = (verb: "set" | "remove", picture: RoomPicture): AdminAction => `${verb}-${picture}`;
+
+  /** Takes the body, which needs time to arrive, only from an owner, and keeps it if they still are one when it is here. */
+  const setPicture = async (call: Call, actor: AdminUser, picture: RoomPicture): Promise<Answer> => {
+    asOwner(call, actor, () => ({}));
+    const bytes = await call.picture(ROOM_PICTURE_BYTES[picture]);
+    return asOwner(call, actor, () => {
+      const problem = rooms.branding.set(picture, bytes);
+      if (problem) throw new Refused(problem === "too-large" ? 413 : 400, problem);
+      store.log(actor.name, brandingAction("set", picture), now());
+      return { body: { branding: rooms.branding.ids } };
+    });
+  };
+
+  const removePicture = (actor: AdminUser, picture: RoomPicture): Answer => {
+    rooms.branding.remove(picture);
+    store.log(actor.name, brandingAction("remove", picture), now());
+    return { body: { branding: rooms.branding.ids } };
+  };
+
+  /** A picture by its address, for anyone: the game shows it before a visitor can sign in. */
+  const pictureAt = (path: string): Answer => {
+    const wanted = roomPictureAt(path.slice("/api".length));
+    const picture = wanted && rooms.branding.get(wanted.picture, wanted.id);
+    if (!picture) throw new Refused(404, "not-found");
+    const headers = { "Content-Type": picture.type, "Cache-Control": "public, max-age=31536000, immutable" };
+    return { bytes: picture.bytes, headers };
+  };
 
   const me = (user: AdminUser): AdminMe => ({ ...user, toSetUp: user.role === "owner" && !settings.setUp });
 
@@ -564,7 +626,11 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const route = async (call: Call): Promise<Answer> => {
     const { req, url, token } = call;
     const at = `${req.method} ${url.pathname}`;
-    if (at === "GET /api/server") return { body: { name: rooms.health().name } satisfies AdminServerName };
+    if (at === "GET /api/server") {
+      const { name, branding } = rooms.health();
+      return { body: { name, branding } satisfies AdminServerName };
+    }
+    if (req.method === "GET" && url.pathname.startsWith("/api/branding/")) return pictureAt(url.pathname);
     if (at === "POST /api/sign-in") return signIn(call);
     const user = token ? store.session(token, now(), req.headers[UNATTENDED_HEADER] === undefined) : null;
     if (!user) throw new Refused(401, "signed-out");
@@ -590,6 +656,15 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/blocks") return { body: { blocks: rooms.admin.blocks() } };
     const block = /^\/api\/blocks\/(\d+)$/.exec(url.pathname)?.[1];
     if (block && req.method === "DELETE") return unblock(user, block);
+
+    const picture = /^\/api\/branding\/([^/]+)$/.exec(url.pathname)?.[1];
+    if (picture !== undefined) {
+      if (!isRoomPicture(picture)) throw new Refused(404, "not-found");
+      if (user.role !== "owner") throw new Refused(403, "owners-only");
+      if (req.method === "PUT") return setPicture(call, user, picture);
+      if (req.method === "DELETE") return asOwner(call, user, () => removePicture(user, picture));
+      throw new Refused(405, "method-not-allowed");
+    }
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
     const owners = ["/api/users", "/api/log", "/api/settings", "/api/network/test"];
@@ -622,11 +697,15 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (!URL.canParse(req.url ?? "/", base)) throw new Refused(400, "bad-request");
       const url = new URL(req.url ?? "/", base);
       const reads = req.method === "GET";
-      if (!reads) refuseOtherSites(req);
-      return await route({ req, url, body: reads ? {} : await readBody(req), token: tokenOf(cookieName, req) });
+      const sendsPicture = req.method === "PUT" && url.pathname.startsWith("/api/branding/");
+      if (!reads) refuseOtherSites(req, sendsPicture ? "image" : "json");
+      const body = reads || sendsPicture ? {} : await readBody(req);
+      return await route({ req, url, body, picture: (max) => readPicture(req, max), token: tokenOf(cookieName, req) });
     } catch (error) {
       if (error instanceof Refused) {
-        return { status: error.status, body: { reason: error.reason }, headers: error.headers };
+        // A picture that is refused may still be on its way: the connection is closed on it, not read to the end.
+        const headers = req.method === "PUT" ? { Connection: "close", ...error.headers } : error.headers;
+        return { status: error.status, body: { reason: error.reason }, headers };
       }
       // Whoever asked hung up part way through: nothing went wrong here, and there is nobody to answer.
       if (!(req.destroyed && !req.complete)) log(`error in admin request: ${String(error)}`);
@@ -641,7 +720,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       res.end(file.body);
       return;
     }
-    void answer(req).then(({ status = 200, body, headers }) => {
+    void answer(req).then(({ status = 200, body, bytes, headers }) => {
       if (res.destroyed) return;
       res.writeHead(status, {
         "Cache-Control": "no-store",
@@ -651,7 +730,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         ...(body === undefined ? {} : { "Content-Type": "application/json; charset=utf-8" }),
         ...headers,
       });
-      res.end(body === undefined ? undefined : JSON.stringify(body));
+      res.end(bytes ?? (body === undefined ? undefined : JSON.stringify(body)));
     });
   });
 

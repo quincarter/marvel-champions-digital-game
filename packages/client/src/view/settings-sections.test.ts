@@ -21,6 +21,7 @@ describe("settingsSectionsOf", () => {
       "hero-art",
       "online-name",
       "room-server",
+      "server-branding",
       "card-hover",
       "music-volume",
       "effects-volume",

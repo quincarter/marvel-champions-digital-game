@@ -9,6 +9,7 @@
 import { forgetRoom, keepHostedRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
 import { syncRoomAddress } from "./room-address.js";
+import { clearRoomBranding, notifyRoomBranding } from "./room-branding.js";
 import { syncGameAddress } from "./game-address.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
 import type { CampaignStamp, HostActivityStep, LobbyMod, VillainCursorState } from "@mc/sync-worker/room-protocol";
@@ -77,6 +78,7 @@ import type { DeckOption } from "../view/deck-list-model.js";
 import {
   onCampaignRelay,
   postRoomCommand,
+  postToRunningRoomWorker,
   setRoomHostListener,
   setRoomResumeGameListener,
   setChatPopoutListener,
@@ -1020,6 +1022,33 @@ export function setLobby(change: {
   postRoomCommand({ kind: "room-lobby", ...sent });
   // The host's own choice: what the room makes of it (normalized, or refused) is kept once it comes back (`publish`).
   if (state.role === "host" && keep !== false) hostEdited = true;
+}
+
+/**
+ * The lobby says whether the room worker may read the room server's branding (#1454): when it opens, with the setting as it
+ * is, and `false` when it closes, so a room entered later never reads with no lobby open. Pictures already read stay for
+ * the same room's lobby.
+ */
+export function wantServerBranding(on: boolean = appSession().settings.serverBranding): void {
+  postRoomCommand({ kind: "room-branding", on });
+}
+
+/** The setting changed outside the lobby (Settings): off drops what was read and withdraws the request. */
+export function serverBrandingChanged(on: boolean): void {
+  if (!on) {
+    clearRoomBranding();
+    postToRunningRoomWorker({ kind: "room-branding", on: false, forget: true });
+  }
+}
+
+/** The lobby's Hide / Show server branding: saves the setting and lets the lobby redraw at once, whatever then comes. */
+export function setServerBranding(on: boolean): void {
+  const session = appSession();
+  session.settings = { ...session.settings, serverBranding: on };
+  if (on) postRoomCommand({ kind: "room-branding", on: true });
+  else serverBrandingChanged(false);
+  // Off has cleared the pictures (which tells the listeners); on has nothing to show until they are read: redraw either way.
+  notifyRoomBranding();
 }
 
 /** Asks for a seat (the host's own request is granted at once). */

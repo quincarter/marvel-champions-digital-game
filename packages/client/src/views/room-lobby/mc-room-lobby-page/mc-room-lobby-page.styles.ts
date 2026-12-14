@@ -37,6 +37,26 @@ export const McRoomLobbyPageStyles = [
       inset: 0;
       background: color-mix(in srgb, var(--mc-fill-paper) 72%, transparent);
     }
+    /* A room server's own background (#1454): over the title picture, under every panel, once it has decoded. */
+    .server-background {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--lobby-server-background, none) 50% 50% / cover no-repeat;
+      opacity: 0;
+      transition: opacity 0.3s ease-out;
+    }
+    :host([branded]) .server-background {
+      opacity: 1;
+    }
+    :host([still]) .server-background {
+      transition: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .server-background {
+        transition: none;
+      }
+    }
     .header {
       grid-area: header;
     }
@@ -84,6 +104,12 @@ export const McRoomLobbyPageStyles = [
     }
 
     /* tabs: the one chosen panel fills the body (the model leaves the others out). */
+    @media (max-height: 480px) {
+      /* A phone held sideways: the panel gets what the gaps can spare. */
+      :host([mode="tabs"]) {
+        gap: 6px;
+      }
+    }
 
     /* stack: seats across the top, the tab strip, then settings or chat. */
     :host([mode="stack"]) {

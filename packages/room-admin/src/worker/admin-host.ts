@@ -8,6 +8,7 @@
  * redraws nothing.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
+import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import type {
   AdminBlock,
   AdminChatLine,
@@ -16,6 +17,7 @@ import type {
   AdminOverview,
   AdminRoom,
   AdminSettings,
+  AdminServerName,
   AdminSettingsChange,
 } from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
@@ -36,6 +38,7 @@ import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
+import { browserDrawing, PictureRefused, type PictureDrawing, preparePicture } from "./picture-prepare.js";
 import { dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 import { type AddressTestState, networkView } from "./views/network-views.js";
@@ -60,6 +63,8 @@ export interface AdminHostDeps {
   /** Where the last answers wait for the next visit; without one, nothing is kept. */
   readonly keeper?: AnswerKeeper;
   readonly now?: () => number;
+  /** How a picture is read and drawn again; the browser's own where not given. */
+  readonly drawing?: PictureDrawing;
 }
 
 /** The one switch a change is about, when it is only that. */
@@ -72,6 +77,7 @@ export class AdminHost {
   readonly #api: AdminApi;
   readonly #post: (update: AdminUpdate) => void;
   readonly #keeper: AnswerKeeper | undefined;
+  readonly #drawing: PictureDrawing;
   #kept: Promise<KeptAnswers | null> | undefined;
   #shown: AdminSnapshot = FIRST_SNAPSHOT;
   #format: Format = formatOf("en", textOf("en"));
@@ -91,6 +97,8 @@ export class AdminHost {
   /** Counts the sign-outs. */
   #session = 0;
   #sending = Promise.resolve();
+  /** The picture on its way, ended by whoever signs out. */
+  #uploading: AbortController | null = null;
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
@@ -113,8 +121,9 @@ export class AdminHost {
   /** The refresh under way; replaced, and so ended, by whatever makes its answer stale. */
   #asking: AbortController | null = null;
 
-  constructor({ fetch, post, keeper, now = Date.now }: AdminHostDeps) {
+  constructor({ fetch, post, keeper, now = Date.now, drawing }: AdminHostDeps) {
     this.#keeper = keeper;
+    this.#drawing = drawing ?? browserDrawing();
     this.#api = new AdminApi(fetch, now);
     this.#post = post;
   }
@@ -133,6 +142,8 @@ export class AdminHost {
         this.#kept = this.#keeper?.read();
         return this.#refresh();
       case "route":
+        // What became of a picture waits for the page that says it, and goes when that page does.
+        if (this.#route.page === "settings") this.#show({ pictured: null });
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
         this.#ask(null);
@@ -169,6 +180,10 @@ export class AdminHost {
         return this.#saveSettings(command.change);
       case "test-address":
         return this.#testAddress();
+      case "set-picture":
+        return this.#changePicture(command.picture, command.file);
+      case "remove-picture":
+        return this.#changePicture(command.picture, null);
       case "setup-back":
         this.#clearForm();
         this.#goToStep(-1);
@@ -222,16 +237,16 @@ export class AdminHost {
     this.#api.unattended = !this.#used;
     try {
       if (this.#shown.serverName === "") {
-        const { name } = await this.#api.server(signal);
+        const server = await this.#api.server(signal);
         if (signal.aborted) return;
-        this.#show({ serverName: name });
+        this.#show({ serverName: server.name, branding: roomBrandingOf(server.branding) });
       }
       // Asked every time: another tab, or another owner, may have changed who this is or what they may see.
       const user = await this.#api.me(signal);
       if (signal.aborted) return;
       this.#used = false;
       this.#admit(user);
-      if (this.#shown.gate === "setup") await this.#loadSettings(signal);
+      if (this.#shown.gate === "setup") await this.#loadSettings(signal, true);
       else if (!user.mustChange) {
         void this.#recall(user);
         await this.#load(user, signal);
@@ -263,7 +278,9 @@ export class AdminHost {
     const route = this.#route;
     const { page } = route;
     if (page === "more" || page === "missing") return;
-    if (page === "settings" || page === "network") return role === "owner" ? this.#loadSettings(signal) : undefined;
+    if (page === "settings" || page === "network") {
+      return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
+    }
     const [rooms, overview, log, lines, blocks] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
@@ -284,9 +301,28 @@ export class AdminHost {
     void this.#keeper?.write({ user: { name, role }, rooms, overview: this.#overview, log: this.#log });
   }
 
-  async #loadSettings(signal: AbortSignal): Promise<void> {
-    const settings = await this.#api.settings(signal);
-    if (!signal.aborted) this.#take(settings);
+  /** `pictures`: the page shows them, so they are asked for too: another owner may have changed them. */
+  async #loadSettings(signal: AbortSignal, pictures = false): Promise<void> {
+    const [settings, server] = await Promise.all([
+      this.#api.settings(signal),
+      pictures ? this.#api.server(signal) : null,
+    ]);
+    if (signal.aborted) return;
+    this.#take(settings);
+    if (server) this.#show({ branding: roomBrandingOf(server.branding) });
+  }
+
+  /** What the sign-in page shows of the server, asked again as it comes up: the pictures may have changed meanwhile. */
+  async #askServer(): Promise<void> {
+    let server: AdminServerName;
+    try {
+      server = await this.#api.server(AbortSignal.timeout(15_000));
+    } catch {
+      return;
+    }
+    // Someone signed in meanwhile, and their own refreshes keep these.
+    if (this.#shown.gate === "sign-in")
+      this.#show({ serverName: server.name, branding: roomBrandingOf(server.branding) });
   }
 
   #take(settings: AdminSettings): void {
@@ -349,6 +385,7 @@ export class AdminHost {
     this.#rest();
     this.#forget();
     this.#show({ ...this.#gate("sign-in"), offline: false });
+    void this.#askServer();
   }
 
   /** A new gate starts with nothing refused. `busy` stays: a form still being sent lets itself go. */
@@ -370,6 +407,8 @@ export class AdminHost {
     this.#session += 1;
     this.#kept = undefined;
     void this.#keeper?.clear();
+    this.#uploading?.abort();
+    this.#uploading = null;
     this.#user = null;
     this.#overview = null;
     this.#rooms = null;
@@ -382,7 +421,7 @@ export class AdminHost {
     this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
-    this.#show({ user: null, setup: null, view: null, dialog: null });
+    this.#show({ user: null, setup: null, view: null, dialog: null, picturing: null, pictured: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
@@ -414,7 +453,9 @@ export class AdminHost {
       this.#waiting -= 1;
       // Never in the name of whoever signed in since.
       if (this.#session !== session) return;
-      await this.#send(() => work().catch((error: unknown) => (forget(), Promise.reject(error))), { keepError });
+      await this.#send(() => work().catch((error: unknown) => (forget(), Promise.reject(error))), {
+        keepError,
+      });
     };
     this.#asked.set(key, press);
     this.#waiting += 1;
@@ -565,6 +606,68 @@ export class AdminHost {
     );
   }
 
+  /**
+   * Sends the picked file, shrunk, or takes the picture off (`file` null). One at a time, and it holds nothing else up:
+   * the forms, the pages and signing in carry on meanwhile, and only the branding rows wait (`picturing`). Signing out, or
+   * in as someone else, ends it, and then nothing it came to is said.
+   */
+  async #changePicture(picture: RoomPicture, file: Blob | null): Promise<void> {
+    if (this.#uploading) return;
+    const t = this.#format.text.branding;
+    const session = this.#session;
+    const control = new AbortController();
+    const { signal } = control;
+    this.#uploading = control;
+    this.#show({ picturing: { picture, remove: file === null }, pictured: null });
+    // Still this one, signed in as the same person.
+    const current = (): boolean => !signal.aborted && this.#session === session;
+    let result = { picture, done: file ? t.saved[picture] : t.removed[picture], error: "" };
+    try {
+      const prepared = file ? await preparePicture(picture, file, this.#drawing) : null;
+      if (!current()) return;
+      const branding = prepared
+        ? await this.#api.setPicture(picture, prepared.bytes, prepared.type, signal)
+        : await this.#api.removePicture(picture, signal);
+      if (!current()) return;
+      this.#show({ branding });
+    } catch (error) {
+      if (!current()) return;
+      result = { picture, done: "", error: this.#pictureError(error, file !== null) };
+    } finally {
+      if (this.#uploading === control) {
+        this.#uploading = null;
+        this.#show({ picturing: null });
+      }
+    }
+    if (!current()) return;
+    // Only the picture's own row says it, so another page open by now shows nothing.
+    this.#show({ pictured: result });
+    await this.#refresh();
+  }
+
+  /** What went wrong with a picture, in words; a refusal of the session turns the person away. */
+  #pictureError(error: unknown, upload: boolean): string {
+    const { error: e, branding } = this.#format.text;
+    if (error instanceof PictureRefused) return branding.problem[error.problem];
+    // A server that refuses a picture may close the connection before the body is sent: not a server that is gone.
+    if (error instanceof NoAnswer) return upload ? branding.problem["upload-failed"] : e.offline;
+    if (!(error instanceof Refusal)) return e.server;
+    switch (error.reason) {
+      case "too-large":
+        return branding.problem["server-too-large"];
+      case "image-only":
+      case "bad-picture":
+        return branding.problem["not-picture"];
+      case "owners-only":
+        return "";
+      case "signed-out":
+        this.#turnAway();
+        return "";
+      default:
+        return e.server;
+    }
+  }
+
   /** Tries the saved address from the server, once at a time. */
   async #testAddress(): Promise<void> {
     const address = this.#settings?.address ?? "";
@@ -609,11 +712,13 @@ export class AdminHost {
   async #finishSetup(): Promise<void> {
     return this.#send(async () => {
       await this.#api.changeSettings({ setUp: true });
+      this.#show({ pictured: null });
       if (this.#user) this.#admit({ ...this.#user, toSetUp: false });
     });
   }
 
   #goToStep(by: 1 | -1): void {
+    this.#show({ pictured: null });
     this.#step = SETUP_STEPS[SETUP_STEPS.indexOf(this.#step) + by] ?? this.#step;
   }
 

@@ -18,6 +18,7 @@ import {
   say,
   setCompetitive,
   setLobby,
+  setServerBranding,
   setTeam,
   setTeamReady,
   takeOverSeat,
@@ -33,6 +34,8 @@ export interface RoomApi {
   /** Posts the line to the room worker: false when it was not even posted (local acceptance, not delivery). */
   readonly say: (text: string) => boolean | void;
   readonly setLobby: typeof setLobby;
+  /** Hide or show the room server's own branding (#1454). */
+  readonly setServerBranding: typeof setServerBranding;
   readonly setCompetitive: typeof setCompetitive;
   readonly setTeam: typeof setTeam;
   readonly setTeamReady: typeof setTeamReady;
@@ -56,6 +59,7 @@ export const REAL_API: RoomApi = {
   giveBackSeat,
   say,
   setLobby,
+  setServerBranding,
   setCompetitive,
   setTeam,
   setTeamReady,

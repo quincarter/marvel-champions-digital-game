@@ -1,7 +1,8 @@
 import { css } from "lit";
 
 export const McAdminSetupViewStyles = css`
-  .invite {
+  .invite,
+  .stack {
     display: flex;
     flex-direction: column;
     gap: 20px;

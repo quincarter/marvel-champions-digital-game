@@ -8,7 +8,8 @@
  * Hook points for the UI: `liveStatus()` / `onLiveStatus(listener)` (the watch link, the watcher count, whether the
  * host's socket is up), and `liveWatchDefault()` for the setup toggle.
  */
-import { answerPageFetch } from "../live/page-fetch.js";
+import { abortPageFetch, answerPageFetch } from "../live/page-fetch.js";
+import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServerLeave, roomServiceUrl } from "./room-server.js";
@@ -178,9 +179,14 @@ export function postRoomCommand(message: LiveRoomIn, transfer: Transferable[] = 
   return true;
 }
 
+/** Posts to the worker only if there is one: for what a worker not yet spawned has no need to hear. */
+export function postToRunningRoomWorker(message: LiveRoomIn): void {
+  worker?.postMessage(message);
+}
+
 /** Tells a running worker the room server changed (#1395); a worker spawned later reads the setting at init. */
 export function postRoomServerChange(syncUrl: string | null): void {
-  worker?.postMessage({ kind: "server", syncUrl } satisfies LiveRoomIn);
+  postToRunningRoomWorker({ kind: "server", syncUrl });
 }
 
 export const liveStatus = (): LiveStatus => status;
@@ -236,8 +242,16 @@ function spawn(): boolean {
         .catch(() => {});
       return;
     }
+    if (event.data.kind === "page-fetch-abort") {
+      abortPageFetch(event.data.id);
+      return;
+    }
     if (event.data.kind === "page-fetch") {
-      void answerPageFetch(event.data).then((answer) => next.postMessage(answer satisfies LiveRoomIn));
+      void answerPageFetch(event.data).then((answer) => next.postMessage(answer satisfies LiveRoomIn, [answer.body]));
+      return;
+    }
+    if (event.data.kind === "room-branding") {
+      receiveRoomBranding(event.data);
       return;
     }
     if (event.data.kind === "room-campaign") {

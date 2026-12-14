@@ -33,7 +33,13 @@ import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 type SettingsPatch = NonNullable<Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]>;
 type Settings = NonNullable<ModelCtx["st"]["room"]["settings"]>;
 
-export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: boolean): LobbySettingsModel {
+export function settingsModel(
+  ctx: ModelCtx,
+  titled: boolean,
+  listedInHeader: boolean,
+  /** A server's branding switch, where the header has no room for its button (#1454). */
+  branding: LobbySettingsItem | null = null,
+): LobbySettingsModel {
   const { st, api, ops } = ctx;
   const state = st.room;
   const settings = state.settings;
@@ -268,7 +274,7 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
       ...(host || lan ? [] : [listed()]),
     ],
   });
-  return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), groups };
+  return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), own: branding, groups };
 }
 
 function modItems(

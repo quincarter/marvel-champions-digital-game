@@ -518,12 +518,20 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         : lobby;
     // `&lan=1`: a LAN room (#956): its server is on the own network, so the header has the QR code button and no Live now.
     // `&admin=1`: a self-hosted server whose admins can read the chat, which the chat says.
+    // `&branding=dark|light|busy|long|off`: a self-hosted server with its own logo, name and background (#1454).
     const preview =
       params.get("lan") === "1"
         ? { ...shown, server: "http://192.168.1.20:8787" }
         : params.get("admin") === "1"
           ? { ...shown, server: "https://rooms.example.com", adminReadsChat: true }
-          : shown;
+          : params.get("branding")
+            ? { ...shown, server: "https://rooms.example.com" }
+            : shown;
+    if (params.get("branding") && __MC_TEST_HOOKS__) {
+      await (
+        await import("./room-lobby/lobby-branding-preview.js")
+      ).previewBranding(params.get("branding")!, "https://rooms.example.com");
+    }
     if (params.get("lan") === "1") (await import("../platform/room.js")).previewRoomState(preview);
     return {
       key: SCENES.roomLobby,

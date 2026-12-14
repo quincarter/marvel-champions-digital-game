@@ -3,6 +3,7 @@
  * views, every word in the page's language, so an element only draws what it is given.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
+import type { RoomBranding, RoomPicture } from "@mc/sync-worker/room-branding";
 import type { DataColumn, DataRow } from "@mc/ui/panel";
 import type {
   AdminAddressResult,
@@ -38,6 +39,9 @@ export type AdminCommand =
   | { readonly type: "save-settings"; readonly change: AdminSettingsChange }
   /** On the network page: tries the saved address from the server. Does nothing while a test runs. */
   | { readonly type: "test-address" }
+  /** The logo or the background, as picked: the worker checks it, shrinks it and sends it. */
+  | { readonly type: "set-picture"; readonly picture: RoomPicture; readonly file: Blob }
+  | { readonly type: "remove-picture"; readonly picture: RoomPicture }
   | { readonly type: "setup-back" }
   /** Done with the setup, or skipping the rest of it. */
   | { readonly type: "finish-setup" }
@@ -55,7 +59,7 @@ export interface SignedIn {
 }
 
 /** The setup after the owner's own password, in order. */
-export const SETUP_STEPS = ["name", "network", "password", "join", "invite"] as const;
+export const SETUP_STEPS = ["name", "network", "password", "join", "branding", "invite"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** What an owner sends their players. */
@@ -254,10 +258,29 @@ export interface NetworkView extends PageHead {
 
 export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView;
 
+/** The picture being prepared, sent or taken off. */
+export interface PictureWork {
+  readonly picture: RoomPicture;
+  readonly remove: boolean;
+}
+
+/** What became of the last picture change: `error` is "" when it went through, and `done` then says so. */
+export interface PictureResult {
+  readonly picture: RoomPicture;
+  readonly done: string;
+  readonly error: string;
+}
+
 export interface AdminSnapshot {
   readonly gate: Gate;
   /** The server's name, once it has answered. */
   readonly serverName: string;
+  /** Which pictures the server has; also known before signing in. */
+  readonly branding: RoomBranding;
+  /** Set while a picture is on its way, which the form's own `busy` doesn't say. */
+  readonly picturing: PictureWork | null;
+  /** Cleared when a picture change starts, when the page or setup step that says it is left, and on signing out. */
+  readonly pictured: PictureResult | null;
   readonly user: SignedIn | null;
   readonly form: FormState;
   /** The step of the setup shown, or null while its first answer is on the way. */
@@ -280,6 +303,9 @@ export const NO_FORM: FormState = { busy: false, field: null, error: "", done: "
 export const FIRST_SNAPSHOT: AdminSnapshot = {
   gate: "loading",
   serverName: "",
+  branding: {},
+  picturing: null,
+  pictured: null,
   user: null,
   form: NO_FORM,
   setup: null,

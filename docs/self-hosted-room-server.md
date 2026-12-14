@@ -330,7 +330,26 @@ To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 878
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
 `true`, so that wrong passwords are counted for each visitor rather than for the proxy. The proxy has to pass on the
 `Host` header as the browser sent it, port included (Caddy does; nginx needs `proxy_set_header Host $http_host`), or
-signing in is refused.
+signing in is refused. The proxy must also let a 5 MB body through (the background, below): nginx refuses anything over
+1 MB unless you set `client_max_body_size 5m;` for the panel.
+
+## Logo and background
+
+An owner can give the server a logo and a background in the admin panel. The game shows them with this server in the
+lobby, and the panel's own sign-in page shows them too.
+
+- **Anyone who can reach the server can see them**, with no password, as they can its name: the panel's sign-in
+  page shows them before anyone has signed in. Choose pictures you are happy to show anyone. Players' port:
+  `/branding/logo/<id>` and `/branding/background/<id>`; the panel's sign-in page gets them from the admin port.
+- Pick a PNG, JPEG or WebP of **up to 20 MB**, under Settings or during the setup. The panel shrinks it in your browser
+  (the logo to fit 512 by 512, the background 1920 by 1080) and takes out what a camera wrote in it, such as where a
+  photo was taken. The server itself takes up to 1 MB for the logo and 5 MB for the background.
+- They are two files in the data folder, `branding-logo` and `branding-background`, and nothing else records them. A change
+  works at once and survives a restart. A file that is not a PNG, JPEG or WebP, is animated or is too large is ignored
+  rather than stopping the server.
+- Only owners can change or remove them, and each change is in the panel's log.
+
+A LAN game's server and the official service have none.
 
 ## Not on a self-hosted server yet
 
@@ -341,7 +360,7 @@ save.
 ## Back up and update
 
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server

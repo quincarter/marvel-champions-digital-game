@@ -1169,6 +1169,10 @@ export const en = {
   "online.roomServerSettingDetail":
     "Which server hosts your online rooms. Leave it on Official unless you or a friend run a room server.",
   "online.roomServerOfficial": "Official",
+  "online.serverBranding": "Server branding",
+  "online.serverBrandingDetail": "Shows a room server's own logo, name and background in the lobby of its rooms.",
+  "room.branding.hide": "Hide branding",
+  "room.branding.show": "Show server branding",
   "online.roomServerCustom": "Custom",
   "online.roomServerTitle": "Room server",
   "online.roomServerBody":

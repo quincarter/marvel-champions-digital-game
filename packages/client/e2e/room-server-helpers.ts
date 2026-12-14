@@ -22,6 +22,8 @@ export interface Hosted {
   readonly address: string;
   /** What its admin panel does in the rooms. */
   admin(): RoomAdmin;
+  /** Its logo and background, which the admin panel's pictures page sets (the spec sets them where that page would). */
+  branding(): RoomServer["branding"];
   /** Changes who can join, as Settings in its panel does. */
   asksFor(join: WhoCanJoin): void;
   /** Turns its Live now list on or off, as Network in its panel does. */
@@ -66,6 +68,7 @@ export async function hosted(
   return {
     address,
     admin: () => server!.admin,
+    branding: () => server!.branding,
     asksFor: (join) => server!.configure({ access, join }),
     listsRooms: (liveList) => server!.configure({ access, liveList }),
     down,
@@ -191,3 +194,11 @@ export async function reachWatchedBoard(page: Page): Promise<void> {
     60_000,
   );
 }
+
+/** A player's own address has no dev jump in it, and a reload would follow the jump instead of the room. */
+export const dropDevJump = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const params = new URLSearchParams(location.search);
+    for (const key of ["screen", "name", "setup", "code"]) params.delete(key);
+    history.replaceState(null, "", `${location.pathname}?${params}`);
+  });

@@ -3,7 +3,7 @@ import "@mc/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-lobby-settings.js";
 import type { McLobbySettings } from "../McLobbySettings.js";
-import type { LobbyButtonModel, LobbyEvent, LobbySettingsModel } from "../../room-lobby.types.js";
+import type { LobbyButtonModel, LobbyEvent, LobbySettingsItem, LobbySettingsModel } from "../../room-lobby.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -201,6 +201,14 @@ describe("mc-lobby-settings", () => {
     expect(loading.shadowRoot!.querySelector("mc-switch-row")).toBeNull();
     const note = await mount(model({ readOnly: "Only the host changes these." }));
     expect(note.shadowRoot!.querySelector(".note")!.textContent).toBe("Only the host changes these.");
+  });
+
+  it("puts what is the player's own above the note that the rest is the host's", async () => {
+    const own = { ...model().groups[0]!.items[0]!, stop: "branding" } as LobbySettingsItem;
+    const element = await mount(model({ readOnly: "Only the host changes these.", own }));
+    const [first, second] = element.shadowRoot!.querySelector(".list")!.children;
+    expect(first!.tagName).toBe("MC-SWITCH-ROW");
+    expect(second!.className).toBe("note");
   });
 
   it("draws nothing without a model", async () => {

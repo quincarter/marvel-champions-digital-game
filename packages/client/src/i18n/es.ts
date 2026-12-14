@@ -1186,6 +1186,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerSettingDetail":
     "El servidor que aloja tus salas en línea. Déjalo en Oficial a menos que tú o un amigo tengáis un servidor de salas.",
   "online.roomServerOfficial": "Oficial",
+  "online.serverBranding": "Imagen del servidor",
+  "online.serverBrandingDetail":
+    "Muestra el logotipo, el nombre y el fondo propios de un servidor de salas antes de la partida, en sus salas.",
+  "room.branding.hide": "Ocultar imagen",
+  "room.branding.show": "Mostrar imagen del servidor",
   "online.roomServerCustom": "Personalizado",
   "online.roomServerTitle": "Servidor de salas",
   "online.roomServerBody":

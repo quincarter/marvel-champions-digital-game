@@ -16,3 +16,5 @@ field ends above it (`dom/keyboard-avoid.ts`), so the page is simply laid out in
 
 Sections: `mc-lobby-header`, `mc-lobby-tabs`, `mc-lobby-frame`, `mc-lobby-seats` / `mc-lobby-epic` / `mc-lobby-competitive`,
 `mc-lobby-settings`, `mc-lobby-chat`, `mc-lobby-chat-pill`, `mc-lobby-footer`.
+
+A room server's own background (`model.background`, #1454) is drawn behind the panels once it has decoded (attribute `branded`; `still` turns the fade off).

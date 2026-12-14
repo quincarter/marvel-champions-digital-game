@@ -52,4 +52,13 @@ export const McLobbyFooterStyles = css`
       width: 240px;
     }
   }
+  @media (max-height: 480px) {
+    :host {
+      margin: 0 16px 6px;
+      padding: 6px 10px;
+    }
+    .buttons mc-lobby-button {
+      --mc-lobby-button-height: 44px;
+    }
+  }
 `;

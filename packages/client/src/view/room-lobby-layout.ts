@@ -9,7 +9,7 @@
  * - **triple** (an ultrawide, 2.2:1 and 1800 wide or more): seats, settings and chat as three columns.
  * - **stack** (a portrait tablet, 700 to 899): people and seats across the top, a tab strip under them choosing
  *   Settings or Chat for the rest.
- * - **tabs** (a phone): one tab strip choosing People and seats, Settings or Chat; one panel at a time.
+ * - **tabs** (a phone, held either way): one tab strip choosing People and seats, Settings or Chat; one panel at a time.
  */
 export type LobbyPanelId = "seats" | "settings" | "chat";
 export type LobbyLayoutMode = "wide" | "float" | "triple" | "stack" | "tabs";
@@ -19,11 +19,16 @@ export const TRIPLE_MIN_WIDTH = 1800;
 export const TRIPLE_MIN_ASPECT = 2.2;
 export const WIDE_MIN_WIDTH = 900;
 export const STACK_MIN_WIDTH = 700;
+/** A phone held sideways, up to this height: room for one panel, and the header keeps its one row. */
+export const SHORT_LOBBY_HEIGHT = 480;
+/** From this width a short screen is a tablet with its keyboard up, whose layout must not change under a message being typed. */
+export const TABLET_MIN_WIDTH = 1000;
 
 /** Which arrangement a screen of this size gets. */
 export function modeOf(width: number, height: number): LobbyLayoutMode {
   if (width >= TRIPLE_MIN_WIDTH && width / height >= TRIPLE_MIN_ASPECT) return "triple";
   if (width >= FLOAT_MIN_WIDTH) return "float";
+  if (height <= SHORT_LOBBY_HEIGHT && width < TABLET_MIN_WIDTH) return "tabs";
   if (width >= WIDE_MIN_WIDTH) return "wide";
   if (width >= STACK_MIN_WIDTH) return "stack";
   return "tabs";

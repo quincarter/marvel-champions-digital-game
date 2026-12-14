@@ -21,6 +21,9 @@ import { McRoomLobbyPageStyles } from "./mc-room-lobby-page.styles.js";
  * floating panel above a Chat pill) and **triple** (seats, settings, chat side by side); the Start footer last. Which panels
  * show is the model's: `active` picks the one a tab layout shows, `chat` and `pill` are null where there is none.
  *
+ * A room server's own background (`model.background`, #1454) fills the page behind the panels once decoded; the panels keep
+ * their own solid backgrounds, so what is drawn over it reads on any picture.
+ *
  * @element mc-room-lobby-page
  * @prop model - What the page shows (`LobbyPageModel`).
  * @attr mode - Mirrors `model.mode` for the stylesheet.
@@ -34,6 +37,7 @@ export class McRoomLobbyPage extends LitElement {
     mode: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
     banner: { type: Boolean, reflect: true },
+    still: { type: Boolean, reflect: true },
   };
 
   declare model: LobbyPageModel | null;
@@ -41,6 +45,8 @@ export class McRoomLobbyPage extends LitElement {
   declare compact: boolean;
   /** A host hand-over or seat line is up (mirrors `model.hostBanner` / `seatBanner`, so the compact layout keeps a row for it). */
   declare banner: boolean;
+  /** Reduced motion (mirrors `model.still`): a server's background appears with no fade. */
+  declare still: boolean;
 
   constructor() {
     super();
@@ -48,6 +54,7 @@ export class McRoomLobbyPage extends LitElement {
     this.mode = "tabs";
     this.compact = false;
     this.banner = false;
+    this.still = false;
   }
 
   /** The scroll region of a panel, from the section's own typed `scroller`; null while the panel is not drawn. */
@@ -77,10 +84,35 @@ export class McRoomLobbyPage extends LitElement {
       this.mode = this.model.mode;
       this.compact = this.model.compact;
       this.banner = Boolean(this.model.hostBanner) || Boolean(this.model.seatBanner);
+      this.still = this.model.still === true;
     }
     const art = this.model?.backdrop;
     if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);
     else this.style.removeProperty("--lobby-backdrop");
+    this.#followBackground(this.model?.background ?? null);
+  }
+
+  #wanted: string | null = null;
+
+  /** A room server's own background (#1454) shows once it has decoded, so it never half-draws and nothing moves under it. */
+  #followBackground(url: string | null): void {
+    if (url === this.#wanted) return;
+    this.#wanted = url;
+    if (url === null) {
+      this.style.removeProperty("--lobby-server-background");
+      this.toggleAttribute("branded", false);
+      return;
+    }
+    const picture = new Image();
+    picture.src = url;
+    picture.decode().then(
+      () => {
+        if (this.#wanted !== url) return;
+        this.style.setProperty("--lobby-server-background", `url("${url}")`);
+        this.toggleAttribute("branded", true);
+      },
+      () => undefined,
+    );
   }
 
   #seats(panel: LobbySeatsPanelModel) {
@@ -105,6 +137,7 @@ export class McRoomLobbyPage extends LitElement {
     const seatsTitle = m.seats.kind === "seats" ? "" : (m.seats.title ?? "");
     return html`
       <div class="backdrop"></div>
+      <div class="server-background"></div>
       <div class="header">
         <mc-lobby-header ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
         ${m.hostBanner ? html`<mc-lobby-host-banner class="host" .model=${m.hostBanner}></mc-lobby-host-banner>` : nothing}

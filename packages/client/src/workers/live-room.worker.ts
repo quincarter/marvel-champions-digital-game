@@ -95,6 +95,7 @@ worker.addEventListener("message", (event) => {
               epicStore: new IdbEpicLogStore(),
               // Git Gud (wave 7 Q48): this device's own last finished game, read from its saves in this worker.
               previousGameWon: async () => lastFinishedResult(await new IdbGameStorage(indexedDB).list()) === "won",
+              onBranding: (branding) => worker.postMessage(branding satisfies LiveRoomOut),
               onState: (state) => {
                 popout.onState(state);
                 worker.postMessage({ kind: "room", state });
@@ -122,6 +123,8 @@ worker.addEventListener("message", (event) => {
     controller?.setEnabled(message.on);
   } else if (message.kind === "server") {
     controller?.setSyncUrl(message.syncUrl);
+  } else if (message.kind === "room-branding") {
+    controller?.setBrandingWanted(message.on, message.forget === true);
   } else if (message.kind === "room-packs") {
     takeoverPacks.set(message.packs);
   } else if (message.kind === "room-campaign-preflight-result") {
