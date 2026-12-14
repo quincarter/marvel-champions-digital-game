@@ -9,6 +9,7 @@ const CODE = "K7M2PQ";
 
 class FakeSocket implements RoomSocket {
   attachment: Participant | null = null;
+  address: string | undefined;
   sent: Record<string, unknown>[] = [];
   closed: { code: number | undefined; reason: string | undefined } | null = null;
   send(data: string) {
@@ -32,6 +33,7 @@ class FakeSocket implements RoomSocket {
 }
 
 async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNeedPassword?: boolean } = {}) {
+  let clockNow = 1_000;
   const storage = new MemoryStorage();
   const calls: Omit<Record<string, unknown>, never>[] = [];
   const hooks: RoomDirectoryHooks = {
@@ -46,12 +48,20 @@ async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNee
     roomPasswords: true,
     ...rules,
   };
-  const room = new GameRoomLogic(storage, limits, () => 1_000, undefined, hooks);
+  const room = new GameRoomLogic(storage, limits, () => clockNow, undefined, hooks);
   await room.create(await sha256Hex(TOKEN), 1_000, withCode ? { code: CODE, roomId: "AAAAAAAAAAAA" } : undefined);
   const send = (s: RoomSocket, m: object) => room.message(s, JSON.stringify({ v: 1, ...m }));
-  const join = async (hello: object = {}) => {
+  const join = async (hello: object = {}, address?: string) => {
     const s = new FakeSocket();
-    await send(s, { ch: "room", kind: "hello", caps: ["watch", "chat", "seats"], build: BUILD, name: "Pat", ...hello });
+    s.address = address;
+    await send(s, {
+      ch: "room",
+      kind: "hello",
+      caps: ["watch", "chat", "seats", "room-password"],
+      build: BUILD,
+      name: "Pat",
+      ...hello,
+    });
     return s;
   };
   const host = () => join({ token: TOKEN, name: "Hosty" });
@@ -59,7 +69,7 @@ async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNee
     await vi.advanceTimersByTimeAsync(LIVE_PUBLISH_MIN_MS);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { room, calls, host, join, send, settle, storage };
+  return { room, calls, host, join, send, settle, storage, advance: (ms: number) => void (clockNow += ms) };
 }
 
 const lobbyOf = (s: FakeSocket) => s.of("lobby").at(-1) as { name?: string; locked?: true } | undefined;
@@ -105,8 +115,9 @@ describe("room passwords", () => {
       expect(s.closed).toEqual({ code: 1008, reason: "room password" });
       expect(s.attachment).toBeNull();
     }
+    // A watch link (`caps: ["watch"]`, no name) cannot bring a password and is turned away like any build that cannot ask.
     const watcher = await join({ name: undefined, caps: ["watch"] });
-    expect(watcher.of("refused")[0]).toMatchObject({ reason: "room-password" });
+    expect(watcher.of("refused")[0]).toMatchObject({ reason: "full" });
     const ok = await join({ roomPassword: "  open sesame " });
     expect(ok.of("welcome")).toHaveLength(1);
     expect(ok.closed).toBeNull();
@@ -157,6 +168,62 @@ describe("room passwords", () => {
   it("advertises the capability only when switched on", async () => {
     const { join } = await setup();
     expect((await join()).of("welcome")[0]?.caps).toContain("room-password");
+    const off = await setup(true, { roomPasswords: false });
+    expect((await off.join()).of("welcome")[0]?.caps).not.toContain("room-password");
+  });
+
+  it("turns a build that cannot ask for the password away with the refusal every build treats as final", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    // Older builds end on `full` and `name-required` only; `room-password` would make them reconnect forever.
+    const old = await join({ caps: ["watch", "chat", "seats"], roomPassword: "pw" });
+    expect(old.of("refused")).toEqual([expect.objectContaining({ reason: "full" })]);
+    expect(old.closed?.code).toBe(1013);
+    expect(old.attachment).toBeNull();
+    // An unlocked room still takes it, and the host's token is let in whatever it says.
+    expect((await join({ token: TOKEN, name: "Hosty", caps: ["watch"] })).of("welcome")).toHaveLength(1);
+  });
+
+  it("spends from the address's tries, then refuses without hashing again", async () => {
+    const { room, host, join, advance } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    const derive = vi.spyOn(crypto.subtle, "deriveBits");
+    for (let i = 0; i < 5; i++) {
+      expect((await join({ roomPassword: `guess ${i}` }, "9.9.9.9")).of("refused")[0]).toMatchObject({
+        reason: "room-password",
+      });
+    }
+    const hashed = derive.mock.calls.length;
+    const blocked = await join({ roomPassword: "pw" }, "9.9.9.9");
+    expect(blocked.of("refused")[0]).toMatchObject({ reason: "rate-limited" });
+    expect(blocked.closed?.code).toBe(1008);
+    expect(derive.mock.calls.length).toBe(hashed);
+    // Another address is untouched, and the first one gets a try back as time passes.
+    expect((await join({ roomPassword: "pw" }, "8.8.8.8")).of("welcome")).toHaveLength(1);
+    advance(10_000);
+    expect((await join({ roomPassword: "pw" }, "9.9.9.9")).of("welcome")).toHaveLength(1);
+    derive.mockRestore();
+  });
+
+  it("limits the whole room when no address is known, and a hello with no password is not a try", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    for (let i = 0; i < 40; i++) await join({}, undefined);
+    for (let i = 0; i < 30; i++) {
+      expect((await join({ roomPassword: "no" })).of("refused")[0]).toMatchObject({ reason: "room-password" });
+    }
+    expect((await join({ roomPassword: "pw" })).of("refused")[0]).toMatchObject({ reason: "rate-limited" });
+  });
+
+  it("refuses a lone-surrogate password as a wrong one and takes none as a new password", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    expect(await room.adminSetPassword("\ud800")).toBe(false);
+    await room.adminSetPassword("pw");
+    expect((await join({ roomPassword: "\ud800" })).attachment).toBeNull();
   });
 });
 
@@ -246,7 +313,14 @@ describe("the host naming and locking its own room (room-set)", () => {
     const guest = new FakeSocket();
     await room.message(
       guest,
-      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat"], build: BUILD, name: "Pat" }),
+      JSON.stringify({
+        v: 1,
+        ch: "room",
+        kind: "hello",
+        caps: ["watch", "chat", "room-password"],
+        build: BUILD,
+        name: "Pat",
+      }),
     );
     expect(guest.of("refused")[0]).toMatchObject({ reason: "room-password" });
     expect(JSON.stringify(await storage.get("meta"))).not.toContain("from the start");

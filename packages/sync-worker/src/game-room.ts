@@ -125,7 +125,8 @@ import {
   cleanDevice,
   parseClientMessage,
   cleanRoomName,
-  MAX_ROOM_PASSWORD_UNITS,
+  normalizeRoomPassword,
+  roomPasswordUsable,
   type ChatLine,
   type RoomClosedReason,
   type ClientMessage,
@@ -159,6 +160,11 @@ export interface RoomSocket {
   setParticipant(participant: Participant): void;
   /** Forgets the participant on the socket, so a wake does not bring a replaced host back. */
   clearParticipant(): void;
+  /**
+   * Where the connection came from, when the host of the socket knows (the self-hosted room server does; a Cloudflare
+   * Durable Object is not told, and the room then judges password guesses by the room's share alone).
+   */
+  readonly address?: string | undefined;
 }
 
 export interface GameRoomLimits {
@@ -284,19 +290,15 @@ interface StoredPassword {
 /** Cloudflare's Workers allow at most this many PBKDF2 iterations. */
 const PASSWORD_ITERATIONS = 100_000;
 
-/** A password as typed, made comparable: the same trim and NFKC the room server's own password gets. */
-const normalizePassword = (password: string): string => password.trim().normalize("NFKC");
-
-/** Whether a room password has something visible in it and is within the protocol's length. */
-export const roomPasswordUsable = (password: string): boolean =>
-  normalizePassword(password) !== "" && password.length <= MAX_ROOM_PASSWORD_UNITS;
+/** The protocol's own rule for a room password (something visible, well-formed, 64 code points at most). */
+export { roomPasswordUsable };
 
 const toHex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function derivePassword(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(normalizePassword(password)),
+    new TextEncoder().encode(normalizeRoomPassword(password)),
     "PBKDF2",
     false,
     ["deriveBits"],
@@ -381,6 +383,16 @@ const SEAT_GUESS_BURST = 5;
 const SEAT_GUESS_REFILL_SECONDS = 10;
 const ROOM_GUESS_BURST = 60;
 const ROOM_GUESS_REFILL_SECONDS = 0.2;
+/**
+ * Tries at a locked room's password in `hello` (#1454), each one a PBKDF2 run inside the room's serial queue: a burst per
+ * address, then one every this many seconds, and the room's own share on top (the address may be unknown, or many).
+ */
+const PASSWORD_GUESS_BURST = 5;
+const PASSWORD_GUESS_REFILL_SECONDS = 10;
+const ROOM_PASSWORD_GUESS_BURST = 30;
+const ROOM_PASSWORD_GUESS_REFILL_SECONDS = 1;
+/** The address buckets kept at most; past it the full ones (nothing to remember) are dropped. */
+const PASSWORD_GUESS_ADDRESSES = 512;
 /** Seats moved in the whole room: each writes the lobby row, and a player's two devices could pass one back and forth. */
 const SEAT_MOVE_BURST = 8;
 const SEAT_MOVE_REFILL_SECONDS = 10;
@@ -842,6 +854,8 @@ export class GameRoomLogic {
   /** Moving a seat (#886): codes asked for, and tries at one (per participant, and `room` for everyone). Memory only. */
   private readonly seatCodeBuckets = new Map<string, { tokens: number; at: number }>();
   private readonly seatGuessBuckets = new Map<string, { tokens: number; at: number }>();
+  /** Tries at the room's password: one bucket per address, and `"room"` for the whole room (#1454). */
+  private readonly passwordGuessBuckets = new Map<string, { tokens: number; at: number }>();
   /** The `seat-elsewhere` each participant was last sent, so it goes out only when it changes. Memory only. */
   private readonly elsewhereSent = new Map<string, string>();
   private readonly seatMoveBucket = new Map<string, { tokens: number; at: number }>();
@@ -2942,7 +2956,7 @@ export class GameRoomLogic {
     if (!meta?.code) return false;
     let stored: StoredPassword | undefined;
     if (typeof change.password === "string") {
-      if (normalizePassword(change.password) === "" || change.password.length > MAX_ROOM_PASSWORD_UNITS) return false;
+      if (!roomPasswordUsable(change.password)) return false;
       stored = await hashPassword(change.password);
     }
     let next: RoomMeta = this.meta ?? meta;
@@ -3021,9 +3035,7 @@ export class GameRoomLogic {
     // The host's own password (#1454): only a lobby room on a server with room passwords takes one, and one that is blank
     // or too long is not kept (the front door refuses those first when the server asks for a password).
     const stored =
-      lobby && this.limits.roomPasswords && password !== undefined && roomPasswordUsable(password)
-        ? await hashPassword(password)
-        : undefined;
+      lobby && this.limits.roomPasswords && roomPasswordUsable(password) ? await hashPassword(password) : undefined;
     const meta: RoomMeta = {
       hostTokenHash,
       createdAt: now,
@@ -3786,6 +3798,67 @@ export class GameRoomLogic {
     return holder !== "bad-code" && holder !== "rate-limited";
   }
 
+  /**
+   * Whether a hello that holds no place in a locked room brings its password, answering the socket when it does not.
+   * A client that never says `room-password` cannot ask for it and would reconnect forever on that refusal, so it gets
+   * the `full` one, which every build treats as final. A try at the password is paid for from the address's bucket and
+   * the room's before any hashing, and past either it is refused `rate-limited` (the address is unknown on a Durable
+   * Object, where the room's bucket is the only one).
+   */
+  private async passwordAdmits(
+    socket: RoomSocket,
+    stored: StoredPassword,
+    message: Extract<ClientMessage, { kind: "hello" }>,
+  ): Promise<boolean> {
+    if (!message.caps.includes("room-password")) {
+      this.refuse(socket, "full");
+      socket.close(1013, "full");
+      return false;
+    }
+    if (message.roomPassword === undefined) {
+      this.refuse(socket, "room-password");
+      socket.close(1008, "room password");
+      return false;
+    }
+    const now = this.clock();
+    if (this.passwordGuessBuckets.size > PASSWORD_GUESS_ADDRESSES) {
+      for (const [id, bucket] of this.passwordGuessBuckets) {
+        if (
+          id !== "room" &&
+          bucket.tokens + (now - bucket.at) / 1000 / PASSWORD_GUESS_REFILL_SECONDS >= PASSWORD_GUESS_BURST
+        ) {
+          this.passwordGuessBuckets.delete(id);
+        }
+      }
+    }
+    const address = socket.address;
+    const mine =
+      address === undefined ||
+      takeToken(
+        this.passwordGuessBuckets,
+        `ip:${address}`,
+        PASSWORD_GUESS_BURST,
+        1 / PASSWORD_GUESS_REFILL_SECONDS,
+        now,
+      );
+    const room = takeToken(
+      this.passwordGuessBuckets,
+      "room",
+      ROOM_PASSWORD_GUESS_BURST,
+      1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS,
+      now,
+    );
+    if (!mine || !room) {
+      this.refuse(socket, "rate-limited");
+      socket.close(1008, "too many tries");
+      return false;
+    }
+    if (await passwordMatches(stored, message.roomPassword)) return true;
+    this.refuse(socket, "room-password");
+    socket.close(1008, "room password");
+    return false;
+  }
+
   private async hello(socket: RoomSocket, message: Extract<ClientMessage, { kind: "hello" }>): Promise<void> {
     if (socket.getParticipant()) return this.refuse(socket, "bad-message");
     const meta = await this.loadMeta();
@@ -3834,16 +3907,8 @@ export class GameRoomLogic {
       tokenTable = lobby.tables.find((t) => t.hostTokenHash !== undefined && hashes.includes(t.hostTokenHash))?.id;
     }
     // A locked room asks its password of anyone who holds no place in it, before any room is made for them (#1454).
-    if (
-      meta.password &&
-      !isRoomToken &&
-      tokenTable === undefined &&
-      !this.holdsSeat(lobby, seatHashes, seatIdent) &&
-      !(message.roomPassword !== undefined && (await passwordMatches(meta.password, message.roomPassword)))
-    ) {
-      this.refuse(socket, "room-password");
-      socket.close(1008, "room password");
-      return;
+    if (meta.password && !isRoomToken && tokenTable === undefined && !this.holdsSeat(lobby, seatHashes, seatIdent)) {
+      if (!(await this.passwordAdmits(socket, meta.password, message))) return;
     }
     for (const table of this.tables.values()) await this.ensureLoaded(table);
     // A latched adjusted whose header write failed is retried before anyone is welcomed with the table.
@@ -3897,6 +3962,7 @@ export class GameRoomLogic {
       this.participants.set(you.id, you);
       this.joining.add(you.id);
     };
+    let turnedAway = false;
     if (isRoomToken && this.limits.hostMigration && lobbyRoom) {
       // Host succession (#884): the hash was judged before the awaits above, and a hand-over may have committed since
       // (even the first one, when there was no row to see). It is judged again inside a lobby turn, together with the
@@ -3904,6 +3970,15 @@ export class GameRoomLogic {
       // socket; it is let in as a plain participant (and meets the `full` check) instead.
       await this.lobbyLock(async () => {
         isRoomToken = tokenOpensSlot(this.lobby?.hosting?.[this.rootSlot()], meta.hostTokenHash, presentedHash!);
+        // The token no longer counts (a hand-over revoked it since the password was judged): this joiner holds no place
+        // in the room, so a locked room asks its password now, by the room's current word and seats.
+        const current = this.meta ?? meta;
+        if (!isRoomToken && current.password && !this.holdsSeat(this.lobby ?? lobby, seatHashes, seatIdent)) {
+          if (!(await this.passwordAdmits(socket, current.password, message))) {
+            turnedAway = true;
+            return;
+          }
+        }
         await admit();
         // The host is back (inside the grace) or arrived (after a hand-over): the vacancy and the reattach window end.
         if (isRoomToken && this.lobby && !full)
@@ -3912,6 +3987,7 @@ export class GameRoomLogic {
     } else {
       await admit();
     }
+    if (turnedAway) return;
     if (full) {
       this.refuse(socket, "full");
       socket.close(1013, "full");
@@ -7061,6 +7137,7 @@ export class GameRoomLogic {
       this.deckBuckets.clear();
       this.seatCodeBuckets.clear();
       this.seatGuessBuckets.clear();
+      this.passwordGuessBuckets.clear();
       this.seatMoveBucket.clear();
       this.elsewhereSent.clear();
       this.joining.clear();

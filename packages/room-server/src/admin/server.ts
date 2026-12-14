@@ -74,7 +74,7 @@ import {
   cleanRoomName,
   MAX_CHAT_LENGTH,
   MAX_ROOM_NAME_LENGTH,
-  MAX_ROOM_PASSWORD_UNITS,
+  roomPasswordUsable,
 } from "@mc/sync-worker/room-protocol";
 import { type AddressTestInput, testAddress } from "../address-test.js";
 import { clientAddressOf } from "../client-address.js";
@@ -494,8 +494,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (name !== undefined && name !== null && (typeof name !== "string" || name.length > MAX_ROOM_NAME_LENGTH * 4)) {
       throw new Refused(400, "bad-request");
     }
-    // A password of nothing but spaces is as good as none, and the room refuses it too.
-    if (password !== undefined && password !== null && text(password, MAX_ROOM_PASSWORD_UNITS).trim() === "") {
+    // The protocol's own rule, the one the room applies: nothing but spaces, a lone surrogate or past 64 characters is refused.
+    if (password !== undefined && password !== null && !roomPasswordUsable(password)) {
       throw new Refused(400, "bad-request");
     }
     // A name with nothing visible in it takes the name away, as the room itself would keep it.

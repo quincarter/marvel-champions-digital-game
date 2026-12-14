@@ -48,7 +48,7 @@ const sums = (from: number, to: number): Record<string, string> =>
 const GRACE = 60_000;
 const OFFER = 20_000;
 const HOST_REATTACH = 30_000;
-const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024 };
+const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, roomPasswords: true };
 
 /** A started lobby game: the host (s1), Ann (s2) and Bea (s3) seated, `count` commands held, Ann the co-host. */
 async function table({
@@ -63,16 +63,17 @@ async function table({
   let room = new GameRoomLogic(storage, limits, () => clock.now, codeHooks);
   await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: unknown) => room.message(s, JSON.stringify({ v: 1, ...(m as object) }));
-  const join = async (name: string, extra: { token?: string; seatTokens?: string[] } = {}) => {
+  const join = async (name: string, extra: { token?: string; seatTokens?: string[]; roomPassword?: string } = {}) => {
     const s = new FakeSocket();
     await send(s, {
       ch: "room",
       kind: "hello",
-      caps: ["watch", "chat", "seats", "succession"],
+      caps: ["watch", "chat", "seats", "succession", "room-password"],
       name,
       build: BUILD,
       ...(extra.token ? { token: extra.token } : {}),
       ...(extra.seatTokens ? { seatTokens: extra.seatTokens } : {}),
+      ...(extra.roomPassword ? { roomPassword: extra.roomPassword } : {}),
     });
     return s;
   };
@@ -358,6 +359,24 @@ describe("the hand-over's reattach window and a planned offer's end", () => {
     await t.at(60_000);
     expect(await t.row()).toMatchObject({ gen: 1 });
     expect(await t.row()).not.toHaveProperty("vacantAt");
+  });
+
+  it("a locked room asks the revoked original host token for its password, and lets the new root token in without it", async () => {
+    const t = await table();
+    await t.room.adminSetPassword("pw");
+    await t.dropHost();
+    await t.at(GRACE);
+    await t.claim(t.ann);
+    const token = t.ann.of("host-token")[0]!.token;
+    const seatToken = t.ann.of("seat-token").at(-1)!.token;
+    // The hand-over's new root token is the host's: no password.
+    const fresh = await t.join("Ann", { token, seatTokens: [seatToken] });
+    expect(fresh.attachment).toMatchObject({ role: "host" });
+    // The original token is revoked: whoever holds it is a stranger to the room and is asked.
+    const revoked = await t.join("Hosty", { token: TOKEN });
+    expect(revoked.attachment).toBeNull();
+    expect(revoked.refusals).toEqual(["room-password"]);
+    expect((await t.join("Hosty", { token: TOKEN, roomPassword: "pw" })).attachment).toMatchObject({ role: "watcher" });
   });
 
   it("a planned offer that runs out ends: host-state is present again and the host is asked to resend", async () => {

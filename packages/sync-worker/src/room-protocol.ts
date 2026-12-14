@@ -280,15 +280,42 @@ export type RoomCapability =
 
 /** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
 export const MAX_ROOM_NAME_LENGTH = 40;
-/** A room's password (#1454): what a player types, at most this many characters (twice that in UTF-16 units). */
+/** A room's password (#1454): what a player types, at most this many code points (an emoji counts once). */
 export const MAX_ROOM_PASSWORD_LENGTH = 64;
+/** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
 export const MAX_ROOM_PASSWORD_UNITS = MAX_ROOM_PASSWORD_LENGTH * 2;
+
+/** A lone surrogate: not text a URL or a hash can take. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+/** Whether a string holds no lone surrogate (so `encodeURIComponent` and a TextEncoder take it as it is). */
+export const isWellFormedText = (text: string): boolean => !LONE_SURROGATE.test(text);
+
+/** Whether a password is over `MAX_ROOM_PASSWORD_LENGTH` code points: the one length rule the panel and the game share. */
+export const roomPasswordTooLong = (text: string): boolean => [...text].length > MAX_ROOM_PASSWORD_LENGTH;
+
+/** A password as typed, made comparable: the same trim and NFKC on both sides of a match. */
+export const normalizeRoomPassword = (password: string): string => password.trim().normalize("NFKC");
+
+/** Whether a password can be carried and compared at all: well-formed text within the limit (it may still be empty). */
+export const roomPasswordInRange = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= MAX_ROOM_PASSWORD_UNITS &&
+  !roomPasswordTooLong(value) &&
+  isWellFormedText(value);
+
+/** Whether a password can be set on a room: in range, and something visible is left after the trim. The one rule everywhere. */
+export const roomPasswordUsable = (value: unknown): value is string =>
+  roomPasswordInRange(value) && normalizeRoomPassword(value) !== "";
 
 /** A room's name as it is kept and shown: spaces run together, trimmed, cut; null when nothing visible is left. */
 export function cleanRoomName(value: unknown): string | null {
   if (typeof value !== "string" || value.length > MAX_ROOM_NAME_LENGTH * 4) return null;
   const name = [
     ...value
+      .normalize("NFC")
+      // Format characters (zero-width, bidi overrides) vanish, as they do from a player's name.
+      .replace(/\p{Cf}/gu, "")
       .replace(/\s+/g, " ")
       .replace(/\p{Cc}/gu, "")
       .trim(),
@@ -369,7 +396,7 @@ export interface RoomCreated {
 export interface RoomCreateRequest {
   readonly lobby?: boolean;
   /**
-   * A lobby room's password, chosen by its host as it opens (#1454): at most `MAX_ROOM_PASSWORD_UNITS`, and something
+   * A lobby room's password, chosen by its host as it opens (#1454): at most `MAX_ROOM_PASSWORD_LENGTH` code points, and something
    * visible. A self-hosted server whose admin asks for one in every room refuses a lobby room without it, 400
    * `password-required`; a server without room passwords (the official one, a LAN game) ignores it.
    */
@@ -1058,7 +1085,7 @@ export type ClientMessage =
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
       /**
-       * The room's password, when an admin locked it (#1454): at most `MAX_ROOM_PASSWORD_UNITS`. Only someone who brings
+       * The room's password, when an admin locked it (#1454): at most `MAX_ROOM_PASSWORD_LENGTH` code points. Only someone who brings
        * nothing that already holds a place in the room needs it: the host's or a table's token, a seat token or a seat key
        * of a seat they hold, come in without it.
        */
@@ -2431,8 +2458,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
-          (m.roomPassword === undefined ||
-            (typeof m.roomPassword === "string" && m.roomPassword.length <= MAX_ROOM_PASSWORD_UNITS)) &&
+          (m.roomPassword === undefined || roomPasswordInRange(m.roomPassword)) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":
@@ -2594,9 +2620,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return ok(
         (m.name !== undefined || m.password !== undefined) &&
           (m.name === undefined || m.name === null || shortString(m.name, MAX_ROOM_NAME_LENGTH * 4)) &&
-          (m.password === undefined ||
-            m.password === null ||
-            (typeof m.password === "string" && m.password.length <= MAX_ROOM_PASSWORD_UNITS)),
+          (m.password === undefined || m.password === null || roomPasswordInRange(m.password)),
       );
     case "room:deck-refused":
       return ok(

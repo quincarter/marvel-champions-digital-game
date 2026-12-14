@@ -300,6 +300,35 @@ describe("POST /room { lobby: true, password } (#1454)", () => {
     expect(watch.status).toBe(201);
   });
 
+  it("judges the password rule before the create allowance, so a refused create uses none up", async () => {
+    const { call } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true", ROOMS_NEED_PASSWORD: "true" });
+    const headers = { Origin: ORIGIN, "CF-Connecting-IP": "203.0.113.55" };
+    const asked = (password?: string) =>
+      new Request("https://sync.test/room", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ lobby: true, ...(password === undefined ? {} : { password }) }),
+      });
+    for (let i = 0; i < DEFAULT_ROOMS_PER_IP_PER_DAY + 3; i++) expect((await call(asked())).status).toBe(400);
+    for (let i = 0; i < DEFAULT_ROOMS_PER_IP_PER_DAY; i++) expect((await call(asked("tesseract"))).status).toBe(201);
+    expect((await call(asked("tesseract"))).status).toBe(429);
+  });
+
+  it("refuses a password with a lone surrogate before anything is claimed", async () => {
+    for (const rules of [{}, { ROOMS_NEED_PASSWORD: "true" }]) {
+      const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true", ...rules });
+      const res = await call(
+        new Request("https://sync.test/room", {
+          method: "POST",
+          headers: { Origin: ORIGIN },
+          body: JSON.stringify({ lobby: true, password: "ab\ud800" }),
+        }),
+      );
+      expect(res.status).toBe(400);
+      expect(env.GAME_ROOM.instances.size).toBe(0);
+    }
+  });
+
   it("does not apply the rule on a server without room passwords", async () => {
     const { call } = setup({ ROOMS_ENABLED: "true", ROOMS_NEED_PASSWORD: "true" });
     expect((await call(withPassword())).status).toBe(201);

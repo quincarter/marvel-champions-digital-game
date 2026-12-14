@@ -546,6 +546,10 @@ export class GameRoom {
         getParticipant: () => (ws.deserializeAttachment() as Participant | null) ?? null,
         setParticipant: (participant) => ws.serializeAttachment(participant),
         clearParticipant: () => ws.serializeAttachment(null),
+        // Only the self-hosted room server's sockets know where they came from; a Durable Object's do not.
+        get address() {
+          return (ws as { address?: string }).address;
+        },
       };
       this.adapted.set(ws, socket);
     }

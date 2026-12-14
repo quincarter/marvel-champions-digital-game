@@ -279,7 +279,8 @@ describe("the panel's worker against a real admin port", () => {
       await vi.waitFor(async () => {
         await panel.handle({ type: "route", route: { page: "room", id: made.roomId } });
         const { view } = shown();
-        expect(view?.title).toBe(made.code);
+        // An unnamed room goes by its host's name, with its code.
+        expect(view?.title).toBe(`Mara's room (${made.code})`);
         expect(view?.page === "room" && view.people?.rows[0]?.cells[0]).toEqual({ text: "Mara", detail: "Host" });
       }, 3_000);
       const mara = { room: made.roomId, person: await personOf(made), block: "server" } as const;

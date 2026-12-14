@@ -1,7 +1,12 @@
 import { WebSocket } from "ws";
 import type { AdminLogEntry } from "@mc/room-admin/api";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
-import { LIVE_PUBLISH_MIN_MS, MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_UNITS } from "@mc/sync-worker/room-protocol";
+import {
+  LIVE_PUBLISH_MIN_MS,
+  MAX_ROOM_NAME_LENGTH,
+  MAX_ROOM_PASSWORD_LENGTH,
+  MAX_ROOM_PASSWORD_UNITS,
+} from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
 import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
 import { RoomAccess } from "../access.js";
@@ -191,6 +196,9 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
       { password: "   " },
       { password: 7 },
       { password: "x".repeat(MAX_ROOM_PASSWORD_UNITS + 1) },
+      // Past 64 characters, though within the raw cap, and text that cannot be sent on.
+      { password: "x".repeat(MAX_ROOM_PASSWORD_LENGTH + 1) },
+      { password: "ab\ud800" },
     ]) {
       expect((await ask("PATCH", path, body)).status, JSON.stringify(body).slice(0, 40)).toBe(400);
     }
