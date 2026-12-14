@@ -53,7 +53,10 @@ const identity = (id: string): HeroIdentityCard =>
 const lookup: CardLookup = (id) => POOL_CARDS.find((card) => card.id === id);
 
 const walk = (card: AnyCard, face: Parameters<typeof cardSideToggle>[1], presses: number) =>
-  Array.from({ length: presses }, (_, step) => cardSideToggle(card, face, step));
+  Array.from({ length: presses }, (_, step) => {
+    const toggle = cardSideToggle(card, face, step);
+    return toggle && { face: toggle.face, label: toggle.label };
+  });
 
 describe("cardSideToggle on a hero identity (issue #532)", () => {
   it("steps a two-sided identity between its hero and alter-ego sides", () => {
@@ -67,7 +70,7 @@ describe("cardSideToggle on a hero identity (issue #532)", () => {
 
   it("starts from the side the sheet opened on", () => {
     const spiderMan = identity("01001a");
-    expect(cardSideToggle(spiderMan, { kind: "alterEgo" }, 0)).toEqual({
+    expect(cardSideToggle(spiderMan, { kind: "alterEgo" }, 0)).toMatchObject({
       face: { kind: "alterEgo" },
       label: "Show Hero",
     });
@@ -134,11 +137,11 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
   it("steps a card printed as two cards between them, naming the side a press shows", () => {
     // Chief Tactical Officer (50183a) flips to Tactical Officer's Aid (50183b).
     const chief = byId("50183a");
-    expect(cardSideToggle(chief, { kind: "front" }, 0, lookup)).toEqual({
+    expect(cardSideToggle(chief, { kind: "front" }, 0, lookup)).toMatchObject({
       face: { kind: "front" },
       label: "Show Tactical Officer's Aid",
     });
-    expect(cardSideToggle(chief, { kind: "front" }, 1, lookup)).toEqual({
+    expect(cardSideToggle(chief, { kind: "front" }, 1, lookup)).toMatchObject({
       face: { kind: "front" },
       cardId: "50183b",
       label: "Show Chief Tactical Officer",
@@ -153,8 +156,11 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
   it("steps a card with a flip side between its front and that side, from the face it opened on", () => {
     const card = POOL_CARDS.find((c) => "flipSide" in c && c.flipSide && c.flipSide.name !== c.name)!;
     const flipName = (card as { flipSide: { name: string } }).flipSide.name;
-    expect(cardSideToggle(card, { kind: "front" }, 0)).toEqual({ face: { kind: "front" }, label: `Show ${flipName}` });
-    expect(cardSideToggle(card, { kind: "front" }, 1)).toEqual({
+    expect(cardSideToggle(card, { kind: "front" }, 0)).toMatchObject({
+      face: { kind: "front" },
+      label: `Show ${flipName}`,
+    });
+    expect(cardSideToggle(card, { kind: "front" }, 1)).toMatchObject({
       face: { kind: "flipSide" },
       label: `Show ${card.name}`,
     });
@@ -167,9 +173,9 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
       (c): c is VillainCard => c.type === "villain" && c.sides.length === 2 && c.sides[0].name !== c.sides[1]!.name,
     )!;
     const live = { kind: "villainStage", sideIndex: 0, stageIndex: 1 } as const;
-    expect(cardSideToggle(villain, live, 0)).toEqual({ face: live, label: `Show ${villain.sides[1]!.name}` });
+    expect(cardSideToggle(villain, live, 0)).toMatchObject({ face: live, label: `Show ${villain.sides[1]!.name}` });
     const other = cardSideToggle(villain, live, 1)!;
-    expect(other).toEqual({
+    expect(other).toMatchObject({
       face: { kind: "villainStage", sideIndex: 1, stageIndex: 1 },
       label: `Show ${villain.sides[0].name}`,
     });
@@ -214,5 +220,20 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
     expect(cardSideToggle(side("31001a:alterEgoCardOtherSide", "upgrade"), { kind: "front" }, 0, lookup)?.label).toBe(
       "Show Peni Parker",
     );
+  });
+});
+
+describe("SideLabel (issue #1493)", () => {
+  it("says what the label names, so the sheet can word it in the card language", () => {
+    const chief = lookup("50183a")!;
+    expect(cardSideToggle(chief, { kind: "front" }, 0, lookup)?.says).toEqual({
+      kind: "name",
+      name: "Tactical Officer's Aid",
+      cardId: "50183b",
+      face: { kind: "front" },
+    });
+    expect(cardSideToggle(scheme, stageB, 0)?.says).toEqual({ kind: "letter", letter: "A" });
+    expect(cardSideToggle(identity("01001a"), { kind: "hero" }, 0)?.says).toEqual({ kind: "alterEgo" });
+    expect(cardSideToggle(identity("01001a"), { kind: "hero" }, 1)?.says).toEqual({ kind: "hero" });
   });
 });

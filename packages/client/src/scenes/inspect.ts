@@ -361,7 +361,14 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const home = this.#home?.card.cardId === card.id ? this.#home : null;
     this.#subject = {
       instanceId: null,
-      card: home ? home.card : { cardId: card.id, face: defaultFaceFor(card) },
+      // A card linked from a sheet the game opened is the game's too (its hidden reverses stay hidden, #1493).
+      card: home
+        ? home.card
+        : {
+            cardId: card.id,
+            face: defaultFaceFor(card),
+            ...(this.#subject.instanceId !== null || this.#subject.card?.fromGame ? { fromGame: true as const } : {}),
+          },
       reference: undefined,
       sideStep: 0,
     };

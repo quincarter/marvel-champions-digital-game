@@ -35,6 +35,19 @@ export const sameFront = (a: AnyCard, b: AnyCard): boolean =>
   a.text.printed === b.text.printed;
 
 /**
+ * Whether a card in this game with `card`'s front (`sameFront`, or the card itself) still has its reverse hidden. A view
+ * that shows a printed card while the game runs (a name in the log, a search) offers no other face then: the card it
+ * names may be a stand-in, and stepping through the look-alikes' backs would say which reverses are left.
+ */
+export function frontHiddenInPlay(state: Pick<GameState, "instances" | "cardPool">, card: AnyCard): boolean {
+  return Object.values(state.instances).some((instance) => {
+    if (instance.reverseHidden !== true) return false;
+    const hidden = state.cardPool[instance.cardId as string];
+    return hidden !== undefined && (hidden.id === card.id || sameFront(hidden, card));
+  });
+}
+
+/**
  * The card a hidden-reverse card is shown as: the first card of the game's pool, by card id, with the same front
  * (`sameFront`). Every card of a look-alike group has the same stand-in, so the stand-in says which front a card has
  * and nothing about its other face.

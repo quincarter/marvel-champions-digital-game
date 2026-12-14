@@ -6,6 +6,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { CardId } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
+import { setArtLanguage } from "../../art/art-source.js";
 import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { startEnchantressGame } from "../../store/dev-enchantress-game.js";
@@ -14,7 +15,7 @@ import { SessionStore } from "../../store/session-store.js";
 const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 
-const { modelOf, sideToggleOf } = await import("./subject.js");
+const { modelOf, showsPrintedSide, sideToggleOf } = await import("./subject.js");
 
 describe("Inspect's printed-card subject", () => {
   const scheme = [...currentCardsById().values()].find(
@@ -73,12 +74,35 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
       instanceId: null,
       card: { cardId: cardId as CardId, face: { kind: "front" } as const, ...(fromGame ? { fromGame } : {}) },
     });
-    for (const cardId of ["55007a", "55009a"]) {
-      expect(sideToggleOf(printed(cardId, true))).toBeNull();
-      expect(sideToggleOf(printed(cardId))).toBeNull();
-    }
-    // With no game running, the card's other side is printed card data, as in any card list.
+    for (const cardId of ["55007a", "55009a"]) expect(sideToggleOf(printed(cardId, true))).toBeNull();
+    // A picker's sheet is not the game's, even while the store still holds the last game: the card's other side is
+    // printed card data there, as in any card list.
+    expect(sideToggleOf(printed("55009a"))?.label).toBe("Show Trance of Pride");
+
+    // A printed other side is not the card in play: the sheet drops the hand and tucked actions for it.
+    const hero = { ...subject, instanceId: identity.instanceId };
+    expect(showsPrintedSide(hero)).toBe(false);
+    expect(showsPrintedSide({ ...hero, sideStep: 1 })).toBe(true);
+    expect(showsPrintedSide({ ...hero, sideStep: 2 })).toBe(false);
     session.store.state = { config: null, game: null };
-    expect(sideToggleOf(printed("55009a"))).not.toBeNull();
+  });
+
+  test("words the button in the card language", () => {
+    const scheme = [...currentCardsById().values()].find((card) => card.type === "main_scheme")!;
+    const sheet = {
+      instanceId: null,
+      card: { cardId: scheme.id as CardId, face: { kind: "mainSchemeStage", stageIndex: 0, side: "B" } as const },
+      reference: undefined,
+      sideStep: 0,
+    };
+    vi.stubGlobal("__CARD_LANGS__", "en,es");
+    setArtLanguage("es");
+    try {
+      expect(sideToggleOf(sheet)?.label).toBe("Ver cara A");
+    } finally {
+      setArtLanguage("en");
+      vi.unstubAllGlobals();
+    }
+    expect(sideToggleOf(sheet)?.label).toBe("Show A side");
   });
 });

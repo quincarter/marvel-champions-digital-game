@@ -3,7 +3,7 @@
  * content alone (the Title screen's pickers), or for a scenario's printed rules card; the side toggle; and which card
  * "Your play" is about. Nothing here draws: the scene asks and the page model words the answer.
  */
-import { cardOf, getInstance, otherFaceVisible, type InstanceId } from "@mc/engine";
+import { cardOf, frontHiddenInPlay, getInstance, otherFaceVisible, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
@@ -14,6 +14,8 @@ import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-histor
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
 import { cardSideToggle, printedSideOf, type CardSideToggle } from "../../view/card-side-toggle.js";
+import { t } from "../../i18n/translate.js";
+import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
   inspectModel,
@@ -49,11 +51,18 @@ export interface BoardReads {
  * Gaze's Trance side): the sealed state names such a card by a stand-in, whose other side is not the card's.
  */
 export function sideToggleOf(subject: Subject): CardSideToggle | null {
+  const toggle = rawSideToggleOf(subject);
+  return toggle && { ...toggle, label: sideLabelOf(toggle, subject) };
+}
+
+function rawSideToggleOf(subject: Subject): CardSideToggle | null {
   if (subject.reference) return null;
   const game = tableGame(appSession().store.state.game);
   if (subject.card) {
     const card = cardById(subject.card.cardId as string);
-    if (game && card && reverseHiddenInGame(game, card)) return null;
+    // Opened by the game (its log, a search, a choice): a look-alike of a card whose reverse is hidden offers no back.
+    // The store keeps the last game after it ends, so a picker's sheet (no `fromGame`) never asks it.
+    if (subject.card.fromGame && game && card && frontHiddenInPlay(game, card)) return null;
     return cardSideToggle(card, subject.card.face, subject.sideStep, cardById);
   }
   if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
@@ -65,13 +74,34 @@ export function sideToggleOf(subject: Subject): CardSideToggle | null {
   );
 }
 
+/** The button's words in the card language: a face named by its printed name reads that name in the language too. */
+function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
+  const says = toggle.says;
+  switch (says.kind) {
+    case "letter":
+      return t("inspect.side.letter", { letter: says.letter });
+    case "other":
+      return t("inspect.side.other");
+    case "hero":
+      return t("inspect.side.hero");
+    case "alterEgo":
+      return t("inspect.side.alterEgo");
+    case "name": {
+      if (artLanguageNow() === "en") return t("inspect.side.named", { name: says.name });
+      const game = subject.card ? null : tableGame(appSession().store.state.game);
+      const card = (game ? poolOf(game) : cardById)(says.cardId);
+      return t("inspect.side.named", { name: card ? cardInspectModel(card, says.face).name : says.name });
+    }
+  }
+}
+
 /** Whether `subject` is stepped to a side read as printed, not the live one: its hand and tucked actions are not this side's. */
 export function showsPrintedSide(subject: Subject): boolean {
   if (subject.sideStep === 0 || subject.card || subject.reference || !subject.instanceId) return false;
   const game = tableGame(appSession().store.state.game);
   if (!game) return false;
   const card = cardOf(game, subject.instanceId);
-  return printedSideOf(card, faceOf(game, subject.instanceId), sideToggleOf(subject), poolOf(game)) !== null;
+  return printedSideOf(card, faceOf(game, subject.instanceId), rawSideToggleOf(subject), poolOf(game)) !== null;
 }
 
 /** A game's own cards by id (the pool it was built from), then the installed packs'. */
@@ -79,23 +109,6 @@ const poolOf =
   (game: { readonly cardPool: Readonly<Record<string, AnyCard>> }) =>
   (id: string): AnyCard | undefined =>
     game.cardPool[id] ?? cardById(id);
-
-/**
- * A printed card opened while a game is running (its name in the log, a search, a choice) whose front is shared by a
- * card in the game with its reverse still hidden (the Hypnotic Gaze, MC55 p. 7): the sheet names it by its front or by
- * the stand-in, and stepping through the others' backs would say which reverses are left.
- */
-function reverseHiddenInGame(
-  game: { readonly instances: Readonly<Record<string, { readonly cardId: CardId; readonly reverseHidden?: boolean }>> },
-  card: AnyCard,
-): boolean {
-  if (!("flipSide" in card) || !card.flipSide) return false;
-  return Object.values(game.instances).some((instance) => {
-    if (instance.reverseHidden !== true) return false;
-    const hidden = cardById(instance.cardId as string);
-    return hidden !== undefined && hidden.type === card.type && hidden.name === card.name;
-  });
-}
 
 /** The payment the open payment mode says about this card, or null when none is open. */
 function paymentOf(view: PaymentView | null): InspectPayment | null {
@@ -117,7 +130,7 @@ function paymentOf(view: PaymentView | null): InspectPayment | null {
 export function modelOf(subject: Subject, board: BoardReads | null): InspectModel | null {
   if (subject.reference) return referenceInspectModel(subject.reference);
   if (subject.card) {
-    const toggle = sideToggleOf(subject);
+    const toggle = rawSideToggleOf(subject);
     const face = toggle?.face ?? subject.card.face;
     // Opened from a game played blind (a game log name), the stages not yet reached stay masked. Only then: the store
     // keeps the last game's config after it ends, and a builder's picker must not read it.
@@ -131,7 +144,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
   const game = tableGame(state.game)!;
   // A card stepped to a side it is not on reads that side as printed (issues #532, #1493): the live sheet's stats,
   // traits and "Use" buttons are the side in play's, and would read as the other side's.
-  const toggle = subject.sideStep > 0 ? sideToggleOf(subject) : null;
+  const toggle = subject.sideStep > 0 ? rawSideToggleOf(subject) : null;
   const printedSide = printedSideOf(
     cardOf(game, subject.instanceId),
     faceOf(game, subject.instanceId),

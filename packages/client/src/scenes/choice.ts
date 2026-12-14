@@ -2403,7 +2403,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const view = accuseSheetOf(choice, this.#selected, lookup);
     if (!view) return;
     const inspectCard = (cardId: string): void => {
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+      this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" }, fromGame: true } });
       this.scene.bringToTop(SCENES.inspect);
     };
 
@@ -3580,7 +3580,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #inspectCollection(row: CollectionRow, picked: boolean): void {
     this.scene.launch(SCENES.inspect, {
-      card: { cardId: row.cardId, face: row.face },
+      card: { cardId: row.cardId, face: row.face, fromGame: true },
       choice: { optionId: row.optionId, label: picked ? "Deselect" : "Select" },
     });
     this.scene.bringToTop(SCENES.inspect);
@@ -4263,7 +4263,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** A card definition in Inspect, over this sheet (the accuse grid's evidence and Board Member cards). */
   #inspectCardId(cardId: string): void {
-    this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+    this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" }, fromGame: true } });
     this.scene.bringToTop(SCENES.inspect);
   }
 

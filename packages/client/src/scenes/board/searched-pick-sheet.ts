@@ -150,7 +150,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     const choose = (): void => void controller.chooseSearched(option.instanceId);
     const openInspect = (): void => {
       if (scene.scene.isActive(SCENES.inspect)) return;
-      scene.scene.launch(SCENES.inspect, { card: { cardId: option.cardId, face: { kind: "front" } } });
+      scene.scene.launch(SCENES.inspect, { card: { cardId: option.cardId, face: { kind: "front" }, fromGame: true } });
       scene.scene.bringToTop(SCENES.inspect);
     };
     // The whole face: tap chooses, press-and-hold or right-click inspects.

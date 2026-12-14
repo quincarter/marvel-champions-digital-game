@@ -8,9 +8,9 @@
  * - every other double-sided card (issue #1493): a card with a `flipSide` (Criminal Enterprise, the Hydra Campaign
  *   upgrades, Phoenix Force), a card whose other face is a card of its own (`otherFaceId`: Chief Tactical Officer and
  *   Tactical Officer's Aid, the Mad Titan's Shadow side schemes that flip into an ally), a villain printed on two or
- *   three sides (Norman Osborn / Green Goblin), and a separated identity's support or upgrade side (SP//dr). RRG 1.8
- *   "Double-Sided Card" (p. 17): either side of such a card may be looked at, except where a card says otherwise
- *   (`otherFaceVisible`, which the sheet asks before offering the toggle in a game).
+ *   three sides (Norman Osborn / Green Goblin), and a separated identity's support or upgrade side (SP//dr). A card's
+ *   other face is printed card data any player may read, except where a card says otherwise (MC55 p. 7, the Hypnotic
+ *   Gaze's Trance side): the engine's reading in `otherFaceVisible`, which the sheet asks before offering the toggle.
  *
  * Pure decisions only: whether the sheet offers the toggle, which face it then shows and what the button says. The
  * scene keeps one counter (how many presses since it opened) and asks here; nothing about a card's rules is decided.
@@ -29,17 +29,50 @@ export interface CardSideToggle {
    * card of its own (`otherFaceId`), or the identity a separated identity's support or upgrade side is the back of.
    */
   readonly cardId?: string;
-  /** The button's label: the side a press switches to. */
+  /** The button's label in English: the side a press switches to. */
   readonly label: string;
+  /** What the label says, for the sheet to word in the card language (`label` is its English). */
+  readonly says: SideLabel;
 }
+
+/**
+ * What the button names: a scheme side's letter, "other side" (two faces with one name), an identity's Hero or
+ * Alter-Ego, or a face by its printed name (`card` and `face` name the face, to read its name in another language).
+ */
+export type SideLabel =
+  | { readonly kind: "letter"; readonly letter: string }
+  | { readonly kind: "other" }
+  | { readonly kind: "hero" }
+  | { readonly kind: "alterEgo" }
+  | { readonly kind: "name"; readonly name: string; readonly cardId: string; readonly face: CardFace };
+
+/** The English words for `says`. */
+export function englishSideLabel(says: SideLabel): string {
+  switch (says.kind) {
+    case "letter":
+      return `Show ${says.letter} side`;
+    case "other":
+      return "Show other side";
+    case "hero":
+      return "Show Hero";
+    case "alterEgo":
+      return "Show Alter-Ego";
+    case "name":
+      return `Show ${says.name}`;
+  }
+}
+
+const toggle = (face: CardFace, says: SideLabel, cardId?: string): CardSideToggle => ({
+  face,
+  ...(cardId !== undefined ? { cardId } : {}),
+  label: englishSideLabel(says),
+  says,
+});
 
 /** Finds a card by id: the other face of a card printed as a card of its own. */
 export type CardLookup = (id: string) => AnyCard | undefined;
 
 const noLookup: CardLookup = () => undefined;
-
-/** The label of a side whose name says nothing the face showing does not. */
-const OTHER_SIDE = "Show other side";
 
 /**
  * The toggle for a sheet whose subject is `card` opened on `face`, `step` presses later, or null when none is offered.
@@ -62,10 +95,10 @@ export function cardSideToggle(
     const stage = card.stages[face.stageIndex] ?? card.stages[0];
     if (!stage || stage.otherFaceId !== undefined) return null;
     const showing = step % 2 === 1 ? (face.side === "A" ? "B" : "A") : face.side;
-    return {
-      face: { kind: "mainSchemeStage", stageIndex: face.stageIndex, side: showing },
-      label: showing === "B" ? "Show A side" : "Show B side",
-    };
+    return toggle(
+      { kind: "mainSchemeStage", stageIndex: face.stageIndex, side: showing },
+      { kind: "letter", letter: showing === "B" ? "A" : "B" },
+    );
   }
   if (card.type === "villain") return villainToggle(card, face, step);
   if ("flipSide" in card && card.flipSide) return flipSideToggle(card, card.flipSide.name, face, step);
@@ -79,20 +112,24 @@ function villainToggle(card: VillainCard, face: CardFace, step: number): CardSid
   const next = card.sides[at(step + 1)]!;
   // Norman Osborn / Green Goblin name their sides; sides that share a name are told apart by their letter.
   const shared = card.sides.filter((side) => side.name === next.name).length > 1;
-  return {
-    face: { kind: "villainStage", sideIndex: at(step), stageIndex: face.stageIndex },
-    label: shared ? `Show ${next.side} side` : `Show ${next.name}`,
-  };
+  const nextFace: CardFace = { kind: "villainStage", sideIndex: at(step + 1), stageIndex: face.stageIndex };
+  return toggle(
+    { kind: "villainStage", sideIndex: at(step), stageIndex: face.stageIndex },
+    shared ? { kind: "letter", letter: next.side } : { kind: "name", name: next.name, cardId: card.id, face: nextFace },
+  );
 }
 
 /** A card with a `flipSide`: its front and that face, from the one it opened on. */
 function flipSideToggle(card: AnyCard, flipName: string, face: CardFace, step: number): CardSideToggle | null {
   if (face.kind !== "front" && face.kind !== "flipSide") return null;
   const flipped = face.kind === "flipSide" ? step % 2 === 0 : step % 2 === 1;
-  return {
-    face: flipped ? { kind: "flipSide" } : { kind: "front" },
-    label: card.name === flipName ? OTHER_SIDE : `Show ${flipped ? card.name : flipName}`,
-  };
+  const front: CardFace = { kind: "front" };
+  const back: CardFace = { kind: "flipSide" };
+  const says: SideLabel =
+    card.name === flipName
+      ? { kind: "other" }
+      : { kind: "name", name: flipped ? card.name : flipName, cardId: card.id, face: flipped ? front : back };
+  return toggle(flipped ? back : front, says);
 }
 
 /**
@@ -105,8 +142,13 @@ function otherCardToggle(card: AnyCard, face: CardFace, step: number, lookup: Ca
   const other = otherFaceOf(card, lookup);
   if (!other) return null;
   const flipped = step % 2 === 1;
-  const named = other.name === card.name ? OTHER_SIDE : `Show ${flipped ? card.name : other.name}`;
-  return flipped ? { face: other.face, cardId: other.card.id as string, label: named } : { face, label: named };
+  const says: SideLabel =
+    other.name === card.name
+      ? { kind: "other" }
+      : flipped
+        ? { kind: "name", name: card.name, cardId: card.id, face }
+        : { kind: "name", name: other.name, cardId: other.card.id, face: other.face };
+  return flipped ? toggle(other.face, says, other.card.id) : toggle(face, says);
 }
 
 function otherFaceOf(
@@ -180,7 +222,7 @@ function identityToggle(card: HeroIdentityCard, face: CardFace, step: number): C
     const next = faces[(start + offset) % faces.length]!;
     return printing && (next.kind === "hero" || next.kind === "alterEgo") ? { kind: next.kind, printing } : next;
   };
-  return { face: at(step), label: `Show ${identityFaceLabel(card, at(step + 1))}` };
+  return toggle(at(step), identitySideLabel(card, at(step + 1)));
 }
 
 /**
@@ -198,9 +240,9 @@ function heroFormIndexOf(face: CardFace): number {
  * What the button calls a side: "Alter-Ego", and "Hero" on a two-sided identity. An identity with extra hero forms
  * names each hero face instead ("Tiny Ant-Man", "Giant Ant-Man"), since "Hero" alone would not say which.
  */
-function identityFaceLabel(card: HeroIdentityCard, face: CardFace): string {
+function identitySideLabel(card: HeroIdentityCard, face: CardFace): SideLabel {
   const index = heroFormIndexOf(face);
-  if (index === -1) return "Alter-Ego";
-  if (!card.additionalHeroForms?.length) return "Hero";
-  return heroFaceNameAt(card, index) ?? "Hero";
+  if (index === -1) return { kind: "alterEgo" };
+  const name = card.additionalHeroForms?.length ? heroFaceNameAt(card, index) : null;
+  return name ? { kind: "name", name, cardId: card.id, face } : { kind: "hero" };
 }
