@@ -57,7 +57,6 @@ export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
               data-tap="status"
               role="button"
               aria-expanded=${toast.expanded ? "true" : "false"}
-              aria-controls="ready-status-box"
             >
               ${textTemplate(toast, true)}
             </div>`

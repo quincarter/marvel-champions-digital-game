@@ -4067,9 +4067,10 @@ export class GameRoomLogic {
           // The game has started: the host's setup status line is over.
           this.setActivity(null);
           this.setPlan(null);
-          // A game started (any table in an Epic room): the host's ready check is over. A same-game repair (the host
-          // resending its log on a reconnect) starts nothing, and leaves a running check alone.
-          if (!sameGame) {
+          // The asker started a game: their ready check is over. A same-game repair (the host resending its log on a
+          // reconnect) starts nothing, and in an Epic room another table's host starting their own table does not end
+          // the organizer's room-wide check either.
+          if (!sameGame && mayAskReady(host, this.epic())) {
             await this.loadReady();
             this.endReady("started");
           }

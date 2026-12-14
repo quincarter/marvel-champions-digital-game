@@ -238,6 +238,10 @@ describe("who may ask", () => {
     await send(al, { kind: "ready-check-cancel", id: 1 });
     expect(al.refusals).toEqual(["not-allowed", "not-allowed"]);
     expect(org.last("ready-check")!.check!.ended).toBeUndefined();
+    // Nor does a table host starting their own table end the organizer's room-wide check.
+    await send(al, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" });
+    expect(al.of("started")).toHaveLength(1);
+    expect(org.last("ready-check")!.check!.ended).toBeUndefined();
   });
 
   it("is limited to a burst, then one every refill; the limit is the room's, not a socket's", async () => {
