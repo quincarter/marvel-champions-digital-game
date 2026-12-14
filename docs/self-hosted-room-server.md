@@ -329,10 +329,12 @@ server's own machine, as the files above do.
   game goes through the door again with the password it remembers, so nobody retypes it. A room with no password hands
   out a ticket too, which opens nothing until a password is set. The room's hash never leaves the room.
 
-  **How guesses are slowed.** A password is hashed only at the door and when a host sets one; the door spends, in this order, a try from the
-  address (a few tries from one connection or one IPv6 network, then one every ten seconds), then one from the room (about
-  one a second for the room as a whole), then one from the whole server (a burst of forty, then ten a second, shared by
-  every room and with hosts setting passwords, so neither can use up a small machine such as a Raspberry Pi). A try refused at any step
+  **How guesses are slowed.** The door spends, in this order, a try from the address (a few tries from one connection
+  or one IPv6 network, then one every ten seconds), then one from the room (about one a second for the room as a
+  whole), then one from the whole server (a burst of forty, then ten a second, shared by every room and by hosts
+  changing their room's password in the lobby, so neither can use up a small machine such as a Raspberry Pi). A
+  password chosen as a room opens is hashed outside that budget, since opening rooms has its own daily limit, and so is
+  one set in the admin panel. A try refused at any step
   is never hashed. A player over their own limit is told they tried too often; when it is the room's or the server's tries
   that are spent (many people guessing at once), the door says the room is busy and how long to wait, and the game waits
   and asks again by itself with a line saying so. On top of that, each address gets the same floor as the server's own
