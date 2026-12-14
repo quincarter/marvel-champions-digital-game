@@ -217,6 +217,36 @@ describe("ReplayHost", () => {
     }
   });
 
+  test("a watch kept out by a busy room past the open deadline fails as room-busy, not damaged", async () => {
+    vi.useFakeTimers();
+    try {
+      let listener: ((event: MessageEvent<unknown>) => void) | null = null;
+      const posted: { id: number }[] = [];
+      let terminated = false;
+      const worker = {
+        addEventListener: (type: string, fn: (event: MessageEvent<unknown>) => void) => {
+          if (type === "message") listener = fn;
+        },
+        postMessage: (request: { id: number }) => void posted.push(request),
+        terminate: () => void (terminated = true),
+      } as unknown as Worker;
+      const backend = new WorkerReplayBackend(() => worker);
+      const watching = backend.watch("room12345678", "https://mine.example", [], undefined, { onBusy: () => {} });
+      const settled = expect(watching).rejects.toMatchObject({ code: "room-busy" });
+      const id = posted[0]!.id;
+      const say = (data: unknown) => listener!({ data } as MessageEvent<unknown>);
+      await vi.advanceTimersByTimeAsync(5_000);
+      say({ kind: "busy", id, busy: true });
+      await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 15_000);
+      expect(terminated).toBe(false);
+      say({ kind: "failed", id, code: "room-busy", message: "busy" });
+      await settled;
+      expect(terminated).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("routes a watch's health and busy reports to their listeners before looking for a pending request, and still settles the watch", async () => {
     let listener: ((event: MessageEvent<unknown>) => void) | null = null;
     const posted: { kind: string; id: number }[] = [];

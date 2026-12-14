@@ -136,6 +136,7 @@ export class WorkerReplayBackend implements ReplayBackend {
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
   #healthListener: ((answer: "yes" | "no") => void) | null = null;
   #busyListener: ((busy: boolean) => void) | null = null;
+  readonly #watchDeadlines = new Map<number, { timer: ReturnType<typeof setTimeout>; arm: () => void }>();
 
   constructor(
     factory: () => Worker = () =>
@@ -155,6 +156,10 @@ export class WorkerReplayBackend implements ReplayBackend {
         return;
       }
       if (event.data.kind === "busy") {
+        // A room that keeps a watcher out is the room's wait, not a looping worker: the watch request's deadline
+        // stands down while the worker reports busy, and starts again when it stops (the watch controller's own busy
+        // timeout bounds the wait).
+        this.#setWatchBusy(event.data.busy);
         this.#busyListener?.(event.data.busy);
         return;
       }
@@ -240,26 +245,45 @@ export class WorkerReplayBackend implements ReplayBackend {
     this.#pending.clear();
   }
 
+  #setWatchBusy(busy: boolean): void {
+    for (const entry of this.#watchDeadlines.values()) {
+      clearTimeout(entry.timer);
+      if (!busy) entry.arm();
+    }
+  }
+
   #request(request: ReplayRequest, transfer: Transferable[] = []): Promise<ReplayResponse> {
     return new Promise((resolve, reject) => {
       // A replay that keeps the worker busy past its deadline (a file built to make the engine loop) is stopped: the
       // worker is terminated and the replay can't go on.
-      const deadline = setTimeout(
-        () => {
-          this.#worker.terminate();
-          const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
-          for (const pending of this.#pending.values()) pending.reject(error);
-          this.#pending.clear();
-        },
-        request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
-      );
+      const arm = (): void => {
+        const timer = setTimeout(
+          () => {
+            this.#worker.terminate();
+            const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
+            for (const pending of this.#pending.values()) pending.reject(error);
+            this.#pending.clear();
+          },
+          request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
+        );
+        if (request.kind === "watch") this.#watchDeadlines.set(request.id, { timer, arm });
+        else deadline = timer;
+      };
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const stop = (): void => {
+        clearTimeout(deadline);
+        const entry = this.#watchDeadlines.get(request.id);
+        if (entry) clearTimeout(entry.timer);
+        this.#watchDeadlines.delete(request.id);
+      };
+      arm();
       this.#pending.set(request.id, {
         resolve: (response) => {
-          clearTimeout(deadline);
+          stop();
           resolve(response);
         },
         reject: (error) => {
-          clearTimeout(deadline);
+          stop();
           reject(error);
         },
       });
