@@ -21,21 +21,30 @@ function rowTemplate(row: ReadyToastRow): TemplateResult {
   </li>`;
 }
 
-/** The room's ready check: a prompt (buttons) or the host's status (rows), as one panel that scrolls its rows. */
+/**
+ * The room's ready check: a prompt (buttons) or the host's status (rows). By default one panel that is as tall as its
+ * words and scrolls its rows past its largest height; `compact` (over a game's top bar) is one fixed line with no rows.
+ */
 export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
   const asks = toast.buttons.length > 0;
   return html`<div
-    class="panel round ready"
+    class="panel round ready ${toast.compact ? "compact" : ""}"
     role=${asks ? "alertdialog" : "group"}
     aria-label=${toast.heading}
     aria-describedby=${toast.detail ? "ready-detail" : nothing}
   >
     <div class="ready-body ${toast.closeName === null ? "" : "has-close"}">
-      <div class="ready-head">
-        <div class="heading">${toast.heading}</div>
-        ${toast.time === null ? nothing : html`<div class="ready-time">${toast.time}</div>`}
+      <div class="ready-text">
+        <div class="ready-head">
+          <div class="heading">${toast.heading}</div>
+          ${toast.time === null ? nothing : html`<div class="ready-time">${toast.time}</div>`}
+        </div>
+        ${
+          toast.detail === null
+            ? nothing
+            : html`<div class="ready-detail" id="ready-detail" title=${toast.detail}>${toast.detail}</div>`
+        }
       </div>
-      ${toast.detail === null ? nothing : html`<div class="ready-detail" id="ready-detail">${toast.detail}</div>`}
       ${
         toast.fraction === null
           ? nothing

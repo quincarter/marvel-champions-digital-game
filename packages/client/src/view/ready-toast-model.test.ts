@@ -13,10 +13,14 @@ import {
   READY_LINGER_HOST_MS,
   ReadyCheckSoundGate,
   ReadyToastTracker,
+  NO_GLYPHS,
+  READY_PAD_BUTTON,
   readyKeySlot,
+  readyPadAction,
   readyToastBox,
   readyToastContent,
   readyToastFrame,
+  readyToastPlace,
   type Say,
 } from "./ready-toast-model.js";
 import { ROOM_TOAST_HEIGHT, roomToastRects } from "./room-toast.js";
@@ -216,19 +220,16 @@ describe("keys", () => {
   });
 });
 
-describe("the box", () => {
-  const guest = readyToastContent(view("a", check()), say)!;
-  const host = readyToastContent(view("h", check()), say)!;
-
+describe("the box outside a game", () => {
   it("stands in the room toasts' column on a desktop, 340 wide at the right", () => {
-    const box = readyToastBox(1280, 800, 0, guest);
+    const box = readyToastBox(1280, 800, 0);
     const slot = roomToastRects(1280, 1)[0]!;
     expect([box.x, box.y, box.width]).toEqual([slot.x, slot.y, slot.width]);
     expect(box.width).toBe(340);
   });
 
   it("is full width less the gutters on a phone", () => {
-    const box = readyToastBox(375, 667, 0, guest);
+    const box = readyToastBox(375, 667, 0);
     expect(box.x).toBe(8);
     expect(box.width).toBe(375 - 16);
   });
@@ -237,15 +238,77 @@ describe("the box", () => {
     for (const stacked of [1, 2, 3]) {
       const rects = roomToastRects(1280, stacked);
       const last = rects[stacked - 1]!;
-      const box = readyToastBox(1280, 900, stacked, guest);
+      const box = readyToastBox(1280, 900, stacked);
       expect(box.y).toBeGreaterThanOrEqual(last.y + ROOM_TOAST_HEIGHT);
     }
   });
 
-  it("grows with its rows but never past the foot of the screen", () => {
-    expect(readyToastBox(1280, 900, 0, host).height).toBeGreaterThan(readyToastBox(1280, 900, 0, guest).height - 80);
-    const small = readyToastBox(375, 300, 0, host);
-    expect(small.y + small.height).toBeLessThanOrEqual(300 - 8);
+  it("is given the room down to the foot of the screen as its most, the panel being as tall as its words", () => {
+    const box = readyToastBox(375, 300, 0);
+    expect(box.y + box.height).toBe(300 - 8);
+    expect(readyToastPlace(375, 300, 0, null)).toEqual({ anchor: "top", box, compact: false });
+  });
+});
+
+describe("the one-line bar during a game", () => {
+  const slot = { x: 70, y: 2, width: 900, height: 40 };
+
+  it("stands exactly in the Board's slot, fixed, and is compact", () => {
+    expect(readyToastPlace(1440, 900, 2, slot)).toEqual({ anchor: "box", box: slot, compact: true });
+  });
+
+  it("is a guest's heading, time and the two buttons, with no sentence and no rows", () => {
+    const content = readyToastContent(view("a", check({ leftMs: 18_000 })), say, NO_GLYPHS, true)!;
+    expect(content.heading).toBe("room.ready.heading");
+    expect(content.detail).toBeNull();
+    expect(content.rows).toEqual([]);
+    expect(content.time).toBe('room.ready.left{"seconds":18}');
+    expect(content.buttons.map((b) => b.action)).toEqual(["ready", "not-yet"]);
+  });
+
+  it("tells the host's answers in words in its detail: the count, then who said Not yet", () => {
+    const running = readyToastContent(
+      view("h", check({ answers: { s2: "ready", s3: "not-yet" } })),
+      say,
+      NO_GLYPHS,
+      true,
+    )!;
+    expect(running.rows).toEqual([]);
+    expect(running.detail).toBe('room.ready.count{"ready":2,"asked":3} · B: room.ready.status.notYet');
+    expect(running.buttons.map((b) => b.action)).toEqual(["cancel"]);
+  });
+
+  it("names who did not answer when time is up, and has no detail for a cancelled check", () => {
+    const up = readyToastContent(
+      view("h", check({ ended: "timeout", leftMs: 0, answers: { s2: "ready" } })),
+      say,
+      NO_GLYPHS,
+      true,
+    )!;
+    expect(up.detail).toBe('room.ready.noAnswerFrom{"names":"B"}');
+    const cancelled = readyToastContent(view("h", check({ ended: "cancelled", leftMs: 0 })), say, NO_GLYPHS, true)!;
+    expect(cancelled.detail).toBeNull();
+  });
+});
+
+describe("the pad", () => {
+  const guestButtons = readyToastContent(view("a", check()), say)!.buttons;
+  const hostRunning = readyToastContent(view("h", check()), say)!.buttons;
+  const hostEnded = readyToastContent(view("h", check({ ended: "all-ready", leftMs: 0 })), say)!.buttons;
+
+  it("answers Ready with X and Not yet with R3", () => {
+    expect(readyPadAction("toggleGuide", guestButtons)).toBe("ready");
+    expect(readyPadAction("expand", guestButtons)).toBe("not-yet");
+  });
+
+  it("never reaches the host's Cancel or Ask again: those are a tap or a key", () => {
+    for (const intent of ["toggleGuide", "expand", "activate", "cancel", "inspect", "discard"] as const) {
+      expect(readyPadAction(intent, hostRunning)).toBeNull();
+    }
+    expect(readyPadAction("toggleGuide", hostEnded)).toBeNull();
+    expect(readyPadAction("expand", hostEnded)).toBe("close");
+    expect(Object.keys(READY_PAD_BUTTON)).not.toContain("cancel");
+    expect(Object.keys(READY_PAD_BUTTON)).not.toContain("ask-again");
   });
 });
 

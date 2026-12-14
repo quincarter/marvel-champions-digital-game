@@ -33,6 +33,7 @@ import { pickBumperOf, type PadLayer, type PickBumper } from "../../view/pad-lay
 import { createInspectHold, type InspectHold } from "../../view/inspect-hold.js";
 import { createHoldTap } from "../../view/pad-hold-tap.js";
 import { createPressGuard } from "../../view/pad-press-guard.js";
+import { padButtonClaimedElsewhere } from "../../view/pad-claim.js";
 import { createPadRepeater, scrollDelta, stickDirection } from "../../view/pad-repeat.js";
 import type { FocusDirection } from "../../view/spatial-nav.js";
 import { notePadInput } from "../../platform/input-device.js";
@@ -421,6 +422,8 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
         return;
       }
     }
+    // A button another scene has claimed (the ready check toast's answers) is that scene's alone, never also this one's.
+    if (padButtonClaimedElsewhere(scene.scene.key, meaning)) return;
     const intent = gamepadIntentFor(meaning);
     if (intent === "inspect" && splitsInspect(binding)) {
       inspectHoldOf(scene, binding).press("pad", scene.time.now);

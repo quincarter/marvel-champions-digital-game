@@ -60,6 +60,26 @@ describe("mc-toast ready variant", () => {
     expect(root.querySelector(".ready-close")).toBeNull();
   });
 
+  it("is one fixed line with no rows when compact, the detail still whole in its title", async () => {
+    const { root } = await toast({
+      ...model,
+      compact: true,
+      rows: [],
+      detail: "1 of 3 ready · Bo: Not yet",
+      closeName: null,
+    });
+    const panel = root.querySelector(".panel.ready")!;
+    expect(panel.classList.contains("compact")).toBe(true);
+    expect(root.querySelector(".ready-rows")).toBeNull();
+    expect(root.querySelector(".ready-detail")!.getAttribute("title")).toBe("1 of 3 ready · Bo: Not yet");
+    expect(root.querySelectorAll(".ready-buttons mc-button")).toHaveLength(2);
+  });
+
+  it("is not compact by default", async () => {
+    const { root } = await toast(model);
+    expect(root.querySelector(".panel.ready")!.classList.contains("compact")).toBe(false);
+  });
+
   it("raises mc-toast-action with the button's action when it is pressed", async () => {
     const { root, seen } = await toast(model);
     const buttons = root.querySelectorAll(".ready-buttons mc-button");

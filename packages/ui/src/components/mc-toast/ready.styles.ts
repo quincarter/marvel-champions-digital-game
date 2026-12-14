@@ -1,18 +1,34 @@
 import { css } from "lit";
 
-/** The room's ready check toast: flowed (not placed in px) so a long list scrolls inside the box. */
+/**
+ * The room's ready check toast. Flowed, not placed in px: the panel is as tall as its words (the layer anchors it by its
+ * top edge and caps its height, `max-height: inherit`) and a long list of rows scrolls inside it. The `compact` panel
+ * (over a game's top bar) is the exception: a fixed box holding one line.
+ */
 export const ReadyToastStyles = css`
+  .panel.ready:not(.compact) {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+  }
   .panel.ready .ready-body {
-    position: absolute;
-    inset: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding: 10px 14px 12px;
     min-height: 0;
   }
+  .panel.ready:not(.compact) .ready-body {
+    position: static;
+    flex: 1 1 auto;
+  }
   .ready-body.has-close {
     padding-right: 56px;
+  }
+  .ready-text {
+    display: contents;
   }
   .ready-head {
     display: flex;
@@ -128,5 +144,82 @@ export const ReadyToastStyles = css`
     top: 6px;
     width: 44px;
     height: 44px;
+  }
+
+  /* One line over the game's top bar: the words on the left, the buttons on the right, the time as a thin bar. */
+  .panel.ready.compact {
+    overflow: hidden;
+  }
+  .panel.ready.compact .ready-body {
+    position: absolute;
+    inset: 0;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    padding: 3px 6px 5px 10px;
+  }
+  .compact .ready-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: 1px;
+  }
+  .compact .ready-head {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .compact .ready-head .heading {
+    flex: 0 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .compact .ready-detail {
+    font-size: 11px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .compact .ready-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+  }
+  .compact .ready-buttons {
+    gap: 6px;
+  }
+  .compact .ready-button {
+    flex: 0 0 auto;
+    min-width: 66px;
+  }
+  .compact .ready-button mc-button {
+    min-height: 0;
+  }
+  .compact .ready-button .glyph {
+    top: 1px;
+    right: 3px;
+    padding: 0 3px;
+    font-size: 9px;
+    line-height: 12px;
+  }
+  /* A short window (a phone held sideways): the bar is one line tall, so heading, time and detail share it. */
+  @media (max-height: 460px) {
+    .compact .ready-text {
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+    }
+    .compact .ready-head {
+      flex: none;
+    }
+    .compact .ready-detail {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
   }
 `;

@@ -6,8 +6,11 @@ export interface McToastProps {
   text: string;
 }
 
-/** Where a chrome toast stands: in a box, or along an edge of the layer with its own height. */
-export type ToastAnchor = "box" | "bottom" | "bottom-center";
+/**
+ * Where a chrome toast stands: in a box, or along an edge of the layer with its own height (`top`: from `box.y` down,
+ * as tall as its words and never past `box.height`).
+ */
+export type ToastAnchor = "box" | "top" | "bottom" | "bottom-center";
 
 /** What every chrome toast carries: where it is, and its frame of the entrance and exit. */
 export interface ToastBase {
@@ -164,6 +167,11 @@ export interface ReadyToast extends ToastBase {
   readonly buttons: readonly ReadyToastButton[];
   /** The close button's accessible name, or null when it has none (a guest's open prompt). */
   readonly closeName: string | null;
+  /**
+   * One line in a fixed `box` over the game's top bar (heading, short detail, time, buttons; no rows), so the prompt
+   * covers no card during a game. Absent: the panel sizes itself to its words, from `box.y` down (anchor `top`).
+   */
+  readonly compact?: boolean;
 }
 
 export type ChromeToast =

@@ -166,6 +166,7 @@ import {
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
+import { readyBarRect, setReadyBarSlot } from "../view/ready-bar-slot.js";
 import type { MusicButtonScene } from "./music-button.js";
 import type { ThemeButtonScene } from "./theme-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -2505,6 +2506,8 @@ export class BoardScene extends Phaser.Scene {
         },
       });
       if (zones.tabs) this.#drawTabs(zones.tabs, model);
+      // Where the room's ready check prompt stands over this layout: a strip of chrome, never a card (#1490).
+      setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, zones.tabs ?? null, this.#logTickerRect));
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
       // Where the note is drawn now; on the board's first draw it has not been placed yet, so its slot stands in.
       // A replay's bar hides the row (`view/report-button.ts`), so there only a drawn note is a stop.

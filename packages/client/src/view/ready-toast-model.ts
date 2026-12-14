@@ -1,12 +1,15 @@
 /**
  * The room ready check's toast, as pure data (#1490): what `ReadyCheckView` (`view/ready-check-model.ts`) becomes in the
- * chrome `mc-toast` (`ReadyToast`), where it stands per screen width, how long an ended check lingers, which keys answer
+ * chrome `mc-toast` (`ReadyToast`), where it stands (top right of a room screen, or one line over the Board's own chrome
+ * during a game so it covers no card), what the pad answers it with, how long an ended check lingers, which keys answer
  * it and when its sound plays. `scenes/room-ready-toast.ts` draws nothing itself: it publishes these. Words are
  * translated here from codes, never in the view model. Advice only; nothing here touches a game.
  */
-import type { ChromeBox, ReadyToast, ReadyToastButton, ReadyToastRow } from "@mc/ui";
+import type { ChromeBox, ReadyToast, ReadyToastButton, ReadyToastRow, ToastAnchor } from "@mc/ui";
 import type { MessageKey, Params } from "../i18n/translate.js";
 import type { ReadyCheckStatus, RoomState } from "../live/room-state.js";
+import { GAMEPAD_BUTTON, type GamepadIntent } from "./gamepad.js";
+import type { Rect } from "./layout.js";
 import { readyCheckView, type ReadyCheckView } from "./ready-check-model.js";
 import type { KeyboardHand } from "./input-shortcuts.js";
 import { ROOM_TOAST_IN_MS, roomToastRects } from "./room-toast.js";
@@ -48,6 +51,31 @@ export const READY_KEYS: Readonly<Record<KeyboardHand, readonly [string, string]
 export function readyKeySlot(key: string, hand: KeyboardHand): 0 | 1 | null {
   const keys = READY_KEYS[hand];
   return key === keys[0] ? 0 : key === keys[1] ? 1 : null;
+}
+
+/**
+ * The pad buttons that answer the toast, by action. X and R3 only: face buttons and a stick press that are rare beside a
+ * ready check (the guide's focus toggle, Expand on a decision popup). While the toast shows it claims them
+ * (`view/pad-claim.ts`), so a press answers here and never also does what it means on the screen under it. Cancel and
+ * Ask again have no button: they act on everyone, so they stay a tap or a key.
+ */
+export const READY_PAD_BUTTON: Readonly<Partial<Record<ReadyAction, number>>> = {
+  ready: GAMEPAD_BUTTON.x,
+  "not-yet": GAMEPAD_BUTTON.r3,
+  close: GAMEPAD_BUTTON.r3,
+};
+
+/** The action a pad intent (the one its button means: X is `toggleGuide`, R3 `expand`) answers among `buttons`, or null. */
+export function readyPadAction(
+  intent: GamepadIntent,
+  buttons: ReadonlyArray<{ readonly action: string }>,
+): ReadyAction | null {
+  const meaning = intent === "toggleGuide" ? GAMEPAD_BUTTON.x : intent === "expand" ? GAMEPAD_BUTTON.r3 : null;
+  if (meaning === null) return null;
+  for (const { action } of buttons) {
+    if (READY_PAD_BUTTON[action as ReadyAction] === meaning) return action as ReadyAction;
+  }
+  return null;
 }
 
 const STATUS_KEY: Readonly<Record<ReadyCheckStatus, MessageKey>> = {
@@ -108,7 +136,33 @@ export function readyToastContent(
   view: ReadyCheckView,
   say: Say,
   glyphs: ReadyGlyphs = NO_GLYPHS,
+  compact = false,
 ): ReadyToastContent | null {
+  const full = fullContent(view, say, glyphs);
+  return full && compact ? compacted(full, view, say) : full;
+}
+
+/**
+ * The one-line version for the bar over a game's top bar: no rows, so each answer is told in words in the detail
+ * instead (the count, then who said Not yet; on time up, who did not answer), and a guest's open prompt drops its
+ * sentence (the buttons say what is asked and the one pressed says what was answered).
+ */
+function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): ReadyToastContent {
+  const { mine } = view;
+  let detail: string | null = null;
+  if (mine.asker && view.ended !== "cancelled") {
+    detail = content.detail;
+    if (view.running) {
+      const notYet = view.people
+        .filter((p) => p.status === "not-yet")
+        .map((p) => `${p.name || "?"}: ${say(STATUS_KEY["not-yet"])}`);
+      detail = [countOf(view, say), ...notYet].join(" · ");
+    }
+  }
+  return { ...content, detail, rows: [] };
+}
+
+function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): ReadyToastContent | null {
   const { mine } = view;
   if (!mine.asked && !mine.asker) return null;
   const close = say("room.ready.close");
@@ -193,29 +247,29 @@ export function readyToastContent(
 const fractionOf = (view: ReadyCheckView): number =>
   view.durationSeconds <= 0 ? 0 : Math.min(1, Math.max(0, view.secondsLeft / view.durationSeconds));
 
-const ROW_HEIGHT = 24;
-const BUTTONS_HEIGHT = 56;
-const FRAME_HEIGHT = 44;
 const SCREEN_GUTTER = 8;
 
 /**
- * Where the toast stands: in the room toasts' column (`roomToastRects`: top right on a desktop or tablet, full width
- * less the gutters on a phone), under the `stacked` room toasts up now so the two never overlap, as tall as its words
- * need but never past the foot of the screen (its rows scroll there).
+ * Where the toast stands outside a game (the lobby, the deck picker, Play online): in the room toasts' column
+ * (`roomToastRects`: top right on a desktop or tablet, full width less the gutters on a phone), under the `stacked`
+ * room toasts up now so the two never overlap. The panel is as tall as its words (the layer anchors it by `y`), so
+ * `height` is the most it may take: down to the foot of the screen, where its rows scroll.
  */
-export function readyToastBox(width: number, height: number, stacked: number, content: ReadyToastContent): ChromeBox {
+export function readyToastBox(width: number, height: number, stacked: number): ChromeBox {
   const slot = roomToastRects(width, stacked + 1)[stacked]!;
-  const phone = width < 600;
-  const detailLines = content.detail === null ? 0 : phone ? 2 : 3;
-  const wanted =
-    FRAME_HEIGHT +
-    26 +
-    detailLines * 18 +
-    (content.fraction === null ? 0 : 12) +
-    content.rows.length * ROW_HEIGHT +
-    (content.buttons.length > 0 ? BUTTONS_HEIGHT : 0);
-  const room = Math.max(0, height - slot.y - SCREEN_GUTTER);
-  return { x: slot.x, y: slot.y, width: slot.width, height: Math.min(wanted, room) };
+  return { x: slot.x, y: slot.y, width: slot.width, height: Math.max(0, height - slot.y - SCREEN_GUTTER) };
+}
+
+/** Where and how the toast is drawn: `compact` in the Board's slot during a game, else the room toasts' column. */
+export interface ReadyToastPlace {
+  readonly anchor: ToastAnchor;
+  readonly box: ChromeBox;
+  readonly compact: boolean;
+}
+
+export function readyToastPlace(width: number, height: number, stacked: number, barSlot: Rect | null): ReadyToastPlace {
+  if (barSlot) return { anchor: "box", box: { ...barSlot }, compact: true };
+  return { anchor: "top", box: readyToastBox(width, height, stacked), compact: false };
 }
 
 /**

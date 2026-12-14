@@ -1,5 +1,5 @@
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { waitFor } from "./helpers.js";
+import { clickText, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test } from "./live-room-helpers.js";
@@ -208,4 +208,121 @@ test("on a phone the guest's prompt fits the screen with both answers whole", as
     await guest.context.close();
     await host.context.close();
   }
+});
+
+/** The pair of pages in a running game (the dev jumps `room-play-host` / `room-play-guest`, as `live-play.spec.ts`). */
+async function openGame(browser: Browser, baseURL: string): Promise<{ host: Player; guest: Player }> {
+  const open = async (url: string): Promise<Player> => {
+    const context = await browser.newContext({
+      baseURL,
+      locale: "en-US",
+      reducedMotion: "reduce",
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+    await installWave6Helpers(page);
+    await quietGuide(page);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "mc-settings",
+        JSON.stringify({ version: 1, villainAutoAdvance: "on", flipEncounterCards: false, holdEncounterCards: false }),
+      ),
+    );
+    await page.goto(url);
+    return { context, page };
+  };
+  const host = await open(`/?screen=room-play-host&name=${HOST_NAME}&setup=1`);
+  const code = await waitFor(
+    async () => (await host.page.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
+    "the room code",
+    60000,
+  );
+  const guest = await open(`/?screen=room-play-guest&code=${code}&name=${GUEST_NAME}`);
+  await waitForScene(host.page, "SetupDeal", 60000);
+  await clickText(host.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
+  await waitForScene(guest.page, "SetupDeal", 60000);
+  await clickText(guest.page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45000 });
+  await waitForScene(host.page, "Board", 60000);
+  await waitForScene(guest.page, "Board", 60000);
+  return { host, guest };
+}
+
+/** The host's Pause > Room > Ready check row, which asks the room. */
+async function askFromPause(host: Page): Promise<void> {
+  await host.keyboard.press("Escape");
+  await host.getByRole("button", { name: "Room", exact: true }).first().click();
+  await host.locator('[data-stop="room:ready"]').first().click();
+  await host.keyboard.press("Escape");
+}
+
+/** What the scene reports, with the panel's drawn rectangle. */
+const barState = async (page: Page) => {
+  const state = (await toastState(page)) as {
+    compact?: boolean;
+    box?: { x: number; y: number; width: number; height: number };
+  } | null;
+  const panel = await toast(page).boundingBox();
+  return { state, panel };
+};
+
+test("during a game the prompt is one line over the top bar or tab row, and gives way to Pause", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts; sizes are set on the page");
+  test.setTimeout(300_000);
+  const { host, guest } = await openGame(browser, baseURL!);
+  try {
+    await askFromPause(host.page);
+    await expect(answerButton(guest.page, "ready")).toBeVisible({ timeout: 30000 });
+
+    // A desktop: inside the title bar (44 px), well above the table.
+    let { state, panel } = await barState(guest.page);
+    expect(state?.compact).toBe(true);
+    expect(panel!.y).toBeGreaterThanOrEqual(0);
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(48);
+
+    // A phone: the tab row under the title bar, 44 px tall, whole width, nothing of the table under it.
+    await guest.page.setViewportSize({ width: 375, height: 667 });
+    await waitFor(
+      async () => (((await barState(guest.page)).panel?.width ?? 0) > 360 ? true : null),
+      "the phone's bar",
+      15000,
+    );
+    ({ state, panel } = await barState(guest.page));
+    expect(state?.compact).toBe(true);
+    expect(panel!.height).toBeLessThanOrEqual(48);
+    // Under the title bar and the whose-turn row (44 px each), above the first zone of the table.
+    expect(panel!.y).toBeGreaterThanOrEqual(60);
+    expect(panel!.y).toBeLessThanOrEqual(160);
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(375);
+    for (const action of ["ready", "not-yet"]) {
+      const box = await answerButton(guest.page, action).boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(box!.height).toBeGreaterThanOrEqual(30);
+    }
+
+    // The host's own status stays off Pause > Room while Pause is up, and comes back with the board.
+    await expect(answerButton(host.page, "cancel")).toBeVisible({ timeout: 30000 });
+    await host.page.keyboard.press("Escape");
+    await expect(toast(host.page)).toHaveCount(0, { timeout: 15000 });
+    await host.page.keyboard.press("Escape");
+    await expect(answerButton(host.page, "cancel")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await guest.context.close();
+    await host.context.close();
+  }
+});
+
+test("single player and offline play never fetch the ready check's scene", async ({ page }) => {
+  await installWave6Helpers(page);
+  const requested: string[] = [];
+  page.on("request", (request) => {
+    if (/room-ready-toast/.test(request.url())) requested.push(request.url());
+  });
+  await page.goto("/");
+  await waitForScene(page, "Title", 30000);
+  await page.waitForTimeout(1500);
+  expect(requested).toEqual([]);
 });
