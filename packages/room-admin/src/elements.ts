@@ -1,6 +1,7 @@
 /** Defines every element the panel draws with, once. */
 import "@mc/ui/panel";
 import "./components/mc-admin-account/mc-admin-account.js";
+import "./components/mc-admin-branding/mc-admin-branding.js";
 import "./components/mc-admin-chat/mc-admin-chat.js";
 import "./components/mc-admin-choice/mc-admin-choice.js";
 import "./components/mc-admin-address-test/mc-admin-address-test.js";

@@ -9,7 +9,34 @@ export const McAdminGateStyles = css`
     padding: 24px 16px;
     background: var(--mc-fill-ink);
   }
+  /* The server's own pictures: behind the card, under a veil so the page stays dark, and out of the way of what is read. */
+  .backdrop,
+  .veil {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+  .backdrop {
+    object-fit: cover;
+  }
+  .veil {
+    background: var(--mc-fill-ink);
+    opacity: 0.35;
+  }
+  .logo {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 72px;
+    max-height: 72px;
+    margin-bottom: 12px;
+    object-fit: contain;
+  }
   main {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 20px;

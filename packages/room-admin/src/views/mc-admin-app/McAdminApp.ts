@@ -105,7 +105,12 @@ export class McAdminApp extends SignalWatcher(LitElement) {
       case "network":
         return html`<mc-admin-network-view .view=${view} .state=${adminStore.form.get()}></mc-admin-network-view>`;
       case "settings":
-        return html`<mc-admin-settings-view .view=${view} .state=${adminStore.form.get()}></mc-admin-settings-view>`;
+        return html`<mc-admin-settings-view
+          .view=${view}
+          .state=${adminStore.form.get()}
+          .branding=${adminStore.branding.get()}
+          .work=${adminStore.picturing.get()}
+        ></mc-admin-settings-view>`;
       default:
         return html`<mc-admin-page .heading=${this.#headingOf(route)}>
           <mc-empty-state .message=${text.loading}></mc-empty-state>
@@ -147,6 +152,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
         return html`<mc-admin-sign-in-view
           .state=${adminStore.form.get()}
           .serverName=${serverName}
+          .branding=${adminStore.branding.get()}
         ></mc-admin-sign-in-view>`;
       case "choose-password":
         return html`<mc-admin-choose-password-view
@@ -156,7 +162,12 @@ export class McAdminApp extends SignalWatcher(LitElement) {
       case "setup": {
         const setup = adminStore.setup.get();
         if (setup) {
-          return html`<mc-admin-setup-view .view=${setup} .state=${adminStore.form.get()}></mc-admin-setup-view>`;
+          return html`<mc-admin-setup-view
+            .view=${setup}
+            .state=${adminStore.form.get()}
+            .branding=${adminStore.branding.get()}
+            .work=${adminStore.picturing.get()}
+          ></mc-admin-setup-view>`;
         }
         return html`<mc-admin-gate
           wide

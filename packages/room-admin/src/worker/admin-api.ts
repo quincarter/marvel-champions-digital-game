@@ -1,4 +1,5 @@
 /** The admin port, as the worker calls it. The session is a cookie no script can read, so there is nothing to keep here. */
+import { type RoomBranding, type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import {
   type AdminAddressTest,
   type AdminBlock,
@@ -18,9 +19,17 @@ import {
 const TIMEOUT_MS = 15_000;
 /** The address test itself takes up to 15 seconds, so it gets a little longer than that. */
 const TEST_TIMEOUT_MS = 25_000;
+/** A picture of a few megabytes, from a phone on a slow connection. */
+const PICTURE_TIMEOUT_MS = 60_000;
 
 /** The room's id comes from the page's address, so it can be anything. */
 const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
+
+/** What is sent as it is, not as JSON: a picture's bytes, with their type. */
+export interface RawBody {
+  readonly bytes: Uint8Array;
+  readonly type: string;
+}
 
 /** The server answered, and said no. */
 export class Refusal extends Error {
@@ -60,10 +69,11 @@ export class AdminApi {
     method: string,
     path: string,
     signal?: AbortSignal,
-    body?: object,
+    body?: object | RawBody,
     timeoutMs = TIMEOUT_MS,
   ): Promise<T> {
     const timeout = AbortSignal.timeout(timeoutMs);
+    const raw = body && "bytes" in body ? body : undefined;
     let response: Response;
     let answer: unknown;
     try {
@@ -72,10 +82,10 @@ export class AdminApi {
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         // A change must be JSON, body or not: the server refuses anything a plain form could send.
         headers: {
-          ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
+          ...(method === "GET" ? {} : { "Content-Type": raw ? raw.type : "application/json" }),
           ...(this.unattended ? { [UNATTENDED_HEADER]: "1" } : {}),
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(raw ? { body: raw.bytes as BodyInit } : body ? { body: JSON.stringify(body) } : {}),
       });
       answer = response.status === 204 ? null : await response.json();
     } catch (error) {
@@ -138,6 +148,19 @@ export class AdminApi {
   /** The server tries the saved address from where it is; it answers 409 with none saved, or while another test runs. */
   testAddress(signal?: AbortSignal): Promise<AdminAddressTest> {
     return this.#call("POST", "/api/network/test", signal, undefined, TEST_TIMEOUT_MS);
+  }
+  async setPicture(picture: RoomPicture, bytes: Uint8Array, type: string): Promise<RoomBranding> {
+    const answer = await this.#call<{ branding: unknown }>(
+      "PUT",
+      `/api/branding/${picture}`,
+      undefined,
+      { bytes, type },
+      PICTURE_TIMEOUT_MS,
+    );
+    return roomBrandingOf(answer.branding);
+  }
+  async removePicture(picture: RoomPicture): Promise<RoomBranding> {
+    return roomBrandingOf((await this.#call<{ branding: unknown }>("DELETE", `/api/branding/${picture}`)).branding);
   }
   async signIn(name: string, password: string): Promise<AdminMe> {
     return (await this.#call<{ user: AdminMe }>("POST", "/api/sign-in", undefined, { name, password })).user;

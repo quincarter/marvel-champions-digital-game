@@ -30,6 +30,8 @@ export const spawnAdminWorker = (): AdminWorkerLike =>
 
 const gate = signal<Gate | "broken">(FIRST_SNAPSHOT.gate);
 const serverName = signal(FIRST_SNAPSHOT.serverName);
+const branding = signal(FIRST_SNAPSHOT.branding);
+const picturing = signal(FIRST_SNAPSHOT.picturing);
 const user = signal(FIRST_SNAPSHOT.user);
 const form = signal(FIRST_SNAPSHOT.form);
 const setup = signal(FIRST_SNAPSHOT.setup);
@@ -41,6 +43,8 @@ const route = signal<Route>({ page: "overview" });
 const parts: { readonly [K in keyof AdminSnapshot]: { set(value: AdminSnapshot[K]): void } } = {
   gate,
   serverName,
+  branding,
+  picturing,
   user,
   form,
   setup,
@@ -53,6 +57,8 @@ const parts: { readonly [K in keyof AdminSnapshot]: { set(value: AdminSnapshot[K
 export const adminStore = {
   gate: { get: () => gate.get() },
   serverName: { get: () => serverName.get() },
+  branding: { get: () => branding.get() },
+  picturing: { get: () => picturing.get() },
   user: { get: () => user.get() },
   form: { get: () => form.get() },
   setup: { get: () => setup.get() },

@@ -341,8 +341,9 @@ lobby, and the panel's own sign-in page shows them too.
 - **Anyone who can reach the server can see them**, with no password, as they can its name: the panel's sign-in
   page shows them before anyone has signed in. Choose pictures you are happy to show anyone. Players' port:
   `/branding/logo/<id>` and `/branding/background/<id>`; the panel's sign-in page gets them from the admin port.
-- They are PNG, JPEG or WebP, **up to 1 MB for the logo and 5 MB for the background**, with no side longer than 4096
-  pixels. The server refuses what is over a limit, or is not a picture whatever its file name says.
+- Pick a PNG, JPEG or WebP of **up to 20 MB**, under Settings or during the setup. The panel shrinks it in your browser
+  (the logo to fit 512 by 512, the background 1920 by 1080) and takes out what a camera wrote in it, such as where a
+  photo was taken. The server itself takes up to 1 MB for the logo and 5 MB for the background.
 - They are two files in the data folder, `branding-logo` and `branding-background`, and nothing else records them. A change
   works at once and survives a restart. A file that is damaged, or was not put there by the panel, is ignored rather than
   stopping the server.

@@ -1,5 +1,6 @@
 import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
+import type { RoomPicture } from "@mc/sync-worker/room-branding";
 import type { AdminAction, AdminAddressResult, AdminReach, AdminRole } from "../api/admin-api.types.js";
 
 const needs = {
@@ -58,6 +59,7 @@ export const en = {
       network: "Network",
       password: "Access",
       join: "Who can join",
+      branding: "Make it yours",
       invite: "Invite",
     },
     name: { title: "Name your server", intro: "Players see this name when they add your server." },
@@ -67,6 +69,10 @@ export const en = {
       intro: "Nobody gets in without it. Keep the one the server made, or type your own.",
     },
     join: { title: "Who can join", intro: "Choose what players need besides the password." },
+    branding: {
+      title: "Make it yours",
+      intro: "Optional. Players see your logo and background in the lobby. The game table stays as it is.",
+    },
     invite: { title: "Invite your friends", intro: "Send them this. You will find it again under Settings." },
     back: "Back",
     skip: "Skip setup",
@@ -119,6 +125,47 @@ export const en = {
     saved: "Saved.",
     networkNote: "How players reach this server, and who can find it, is under Network.",
     networkLink: "Open Network",
+  },
+  branding: {
+    title: "Branding",
+    logo: {
+      title: "Logo",
+      noun: "logo",
+      help: "Square PNG, JPEG or WebP, up to 20 MB. It is shrunk to fit 512 by 512.",
+    },
+    background: {
+      title: "Background",
+      noun: "background",
+      help: "PNG, JPEG or WebP, up to 20 MB. 1920 by 1080 looks best; a larger one is shrunk to that.",
+    },
+    choose: "Choose",
+    replace: "Replace",
+    remove: "Remove",
+    chooseNamed: (noun: string) => `Choose ${noun}`,
+    replaceNamed: (noun: string) => `Replace ${noun}`,
+    removeNamed: (noun: string) => `Remove ${noun}`,
+    none: "None",
+    saving: { logo: "Saving the logo...", background: "Saving the background..." } satisfies Record<
+      RoomPicture,
+      string
+    >,
+    removing: {
+      logo: "Removing the logo...",
+      background: "Removing the background...",
+    } satisfies Record<RoomPicture, string>,
+    saved: { logo: "Logo saved.", background: "Background saved." } satisfies Record<RoomPicture, string>,
+    removed: { logo: "Logo removed.", background: "Background removed." } satisfies Record<RoomPicture, string>,
+    note: "Only upload pictures you may use. Anyone who can reach this server can see them, signed in or not. Players can turn server branding off in their own settings.",
+    problem: {
+      "not-picture": "That is not a PNG, JPEG or WebP picture.",
+      "too-big": "That picture is too big. Use one up to 20 MB and about 8000 by 6000 pixels.",
+      unreadable: "The picture could not be read. Try another file.",
+      unsupported: "This browser can't prepare pictures. Use a current Chrome, Edge, Firefox or Safari.",
+      "still-too-large": "That picture is still too large once it is shrunk. Try a simpler one.",
+      "upload-failed":
+        "The picture did not get through. The server may have refused it, or it stopped answering. Try a smaller one.",
+      "server-too-large": "The server won't take a picture that large. Try a smaller one.",
+    },
   },
   network: {
     title: "Network",
@@ -357,6 +404,10 @@ export const en = {
     unblock: (target) => `Unblocked ${target}`,
     "remove-chat-line": (target) => `Removed a chat line by ${target}`,
     "close-room": (target) => `Closed room ${target}`,
+    "set-logo": () => "Changed the logo",
+    "set-background": () => "Changed the background",
+    "remove-logo": () => "Removed the logo",
+    "remove-background": () => "Removed the background",
   } satisfies Record<AdminAction, (target: string) => string>,
   rooms: {
     title: "Rooms",

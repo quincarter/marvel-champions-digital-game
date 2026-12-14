@@ -1,4 +1,5 @@
 import { BaseStyles, InkTextStyles } from "@mc/ui/panel";
+import { roomPicturePath, type RoomBranding } from "@mc/sync-worker/room-branding";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { AdminFormField, AdminSubmitDetail } from "../../components/mc-admin-form/mc-admin-form.types.js";
 import { type FormState, NO_FORM } from "../../protocol/admin-protocol.js";
@@ -27,22 +28,34 @@ export class McAdminSignInView extends LitElement {
   static override properties: PropertyDeclarations = {
     state: { attribute: false },
     serverName: { type: String, attribute: "server-name" },
+    branding: { attribute: false },
   };
 
   declare state: FormState;
   declare serverName: string;
+  declare branding: RoomBranding;
 
   constructor() {
     super();
     this.state = NO_FORM;
     this.serverName = "";
+    this.branding = {};
   }
 
   #submit = ({ detail: { values } }: CustomEvent<AdminSubmitDetail>): void =>
     send({ type: "sign-in", name: values.name ?? "", password: values.password ?? "" });
 
   override render() {
-    return html`<mc-admin-gate .address=${location.host} .heading=${this.serverName || t.title} .intro=${t.intro}>
+    const { logo, background } = this.branding;
+    const own = (picture: "logo" | "background", id: string | undefined): string =>
+      id ? `/api${roomPicturePath(picture, id)}` : "";
+    return html`<mc-admin-gate
+      .address=${location.host}
+      .heading=${this.serverName || t.title}
+      .intro=${t.intro}
+      .logo=${own("logo", logo)}
+      .background=${own("background", background)}
+    >
       <div>
         <mc-admin-form
           caret
