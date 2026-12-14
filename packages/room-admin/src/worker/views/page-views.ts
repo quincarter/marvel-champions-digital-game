@@ -216,6 +216,7 @@ export function roomView(
       peopleNote: "",
       facts: [],
       chat: null,
+      access: null,
     };
   }
   const here = peopleIn([room]);
@@ -235,9 +236,15 @@ export function roomView(
       ...(room.playMode ? [{ label: t.rules, value: t.playModes[room.playMode] }] : []),
       { label: rooms.openFor, value: format.duration(now - room.createdAt) },
       { label: t.hostActive, value: quiet < 60_000 ? t.justNow : t.ago(format.duration(quiet)) },
-      { label: rooms.access, value: room.listed ? rooms.listed : rooms.codeOnly },
+      {
+        label: rooms.access,
+        value: [room.listed ? rooms.listed : rooms.codeOnly, room.locked ? rooms.locked : ""]
+          .filter(Boolean)
+          .join(", "),
+      },
       ...(seats ? [{ label: rooms.people, value: [seats.filled, seats.wanted].filter(Boolean).join(". ") }] : []),
     ],
     chat: lines && chatOf(lines, format, now),
+    access: room.code === undefined ? null : { name: room.name ?? "", locked: room.locked },
   };
 }

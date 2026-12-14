@@ -8,6 +8,7 @@ import type { DataColumn, DataRow } from "@mc/ui/panel";
 import type {
   AdminAddressResult,
   AdminChatLineRef,
+  AdminRoomChange,
   AdminSettings,
   AdminSettingsChange,
 } from "../api/admin-api.types.js";
@@ -33,6 +34,8 @@ export type AdminCommand =
   | { readonly type: "confirm"; readonly block: RoomBlockScope | null }
   | { readonly type: "remove-line"; readonly room: string; readonly line: AdminChatLineRef }
   | { readonly type: "unblock"; readonly id: number }
+  /** A new name or password for a room with a code (#1454); null in a field takes it away. */
+  | { readonly type: "change-room"; readonly room: string; readonly change: AdminRoomChange }
   | { readonly type: "sign-in"; readonly name: string; readonly password: string }
   | { readonly type: "choose-password"; readonly next: string; readonly again: string }
   /** On the settings page, or a step of the setup, which then goes on to the next. */
@@ -79,7 +82,18 @@ export interface SetupView {
 export interface FormState {
   readonly busy: boolean;
   /** Which field was refused, or which switch was just saved; null for the form as a whole. */
-  readonly field: "name" | "password" | "again" | "reach" | "address" | "join" | "liveList" | "proxy" | null;
+  readonly field:
+    | "name"
+    | "password"
+    | "again"
+    | "roomName"
+    | "roomPassword"
+    | "reach"
+    | "address"
+    | "join"
+    | "liveList"
+    | "proxy"
+    | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
   readonly done: string;
@@ -171,6 +185,8 @@ export interface RoomView extends PageHead {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   /** Null until the server has said. */
   readonly chat: readonly ChatLineView[] | null;
+  /** What an admin can set on the room: null for a watch room, which has no code to name or lock. */
+  readonly access: { readonly name: string; readonly locked: boolean } | null;
 }
 
 /** Owners only. */

@@ -38,6 +38,7 @@ const room = (over: Partial<AdminRoom> = {}): AdminRoom => ({
   mode: "standard",
   playMode: "strict",
   listed: true,
+  locked: false,
   state: "playing",
   seats: [
     { id: "s1", holder: "p1", holderName: "Mara" },
@@ -894,6 +895,66 @@ describe("what can be done in a room", () => {
     };
     await host.handle({ type: "confirm", block: null });
     expect(shown()).toMatchObject({ dialog: null, offline: false, view: { people: null, chat: null } });
+  });
+
+  describe("a room's name and password", () => {
+    const patch = (state: ReturnType<typeof setUp>["state"], status = 204) => {
+      state.answers["PATCH /api/rooms/r1"] = () =>
+        status === 204
+          ? new Response(null, { status })
+          : json({ reason: status === 409 ? "no-code" : "not-found" }, status);
+    };
+
+    it("names the room, and shows the name before the code and a lock for a locked room", async () => {
+      const { start, host, shown, state } = setUp();
+      patch(state);
+      await start({ page: "room", id: "r1" });
+      expect(shown().view).toMatchObject({ title: "ABC234", access: { name: "", locked: false } });
+      state.rooms = [room({ name: "Friday", locked: true })];
+      await host.handle({ type: "change-room", room: "r1", change: { name: "  Friday  " } });
+      expect(state.sent).toEqual([{ name: "Friday" }]);
+      expect(shown().form).toMatchObject({ error: "", done: "Name saved." });
+      expect(shown().view).toMatchObject({ title: "Friday (ABC234)", access: { name: "Friday", locked: true } });
+      await host.handle({ type: "route", route: { page: "rooms" } });
+      const cell = (shown().view as { rooms: TableView }).rooms.rows[0]!.cells[0]!;
+      expect(cell).toMatchObject({ text: "Friday", detail: "ABC234 \u00b7 \u{1F512} Password" });
+    });
+
+    it("sets, changes and removes the password, in words of the panel's language", async () => {
+      const { start, host, shown, state } = setUp();
+      patch(state);
+      await start({ page: "room", id: "r1" }, "es");
+      await host.handle({ type: "change-room", room: "r1", change: { password: "pass word" } });
+      await host.handle({ type: "change-room", room: "r1", change: { password: null } });
+      expect(state.sent).toEqual([{ password: "pass word" }, { password: null }]);
+      expect(shown().form.done).toBe("Contraseña quitada.");
+    });
+
+    it("refuses an empty or too long password and a too long name without asking the server", async () => {
+      const { start, host, shown, state } = setUp();
+      await start({ page: "room", id: "r1" });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "" } });
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: "Fill this in." });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "x".repeat(65) } });
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: "Use at most 64 characters." });
+      await host.handle({ type: "change-room", room: "r1", change: { name: "n".repeat(41) } });
+      expect(shown().form).toMatchObject({ field: "roomName", error: "Use at most 40 characters." });
+      expect(state.asked.filter((at) => at.startsWith("PATCH"))).toEqual([]);
+    });
+
+    it("says why the server refused: no code, a closed room, or a session that ended", async () => {
+      const { start, host, shown, state } = setUp();
+      await start({ page: "room", id: "r1" });
+      patch(state, 409);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().form.error).toBe("Only a room with a code can have a name or a password.");
+      patch(state, 404);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().form.error).toBe("That is gone already.");
+      state.answers["PATCH /api/rooms/r1"] = () => json({ reason: "signed-out" }, 401);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().gate).toBe("sign-in");
+    });
   });
 
   it("shows the chat, with a way to take out each line that is still there", async () => {

@@ -222,6 +222,7 @@ describe("mc-admin-app", () => {
       peopleNote: "",
       facts: [],
       chat,
+      access: null,
     };
     await say({ ...OPEN, view: view as PageView });
     const room = shown("mc-admin-room-view")!.shadowRoot!;

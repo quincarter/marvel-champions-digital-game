@@ -8,6 +8,7 @@
  * redraws nothing.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
+import { cleanRoomName, MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_LENGTH } from "@mc/sync-worker/room-protocol";
 import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import type {
   AdminBlock,
@@ -16,6 +17,7 @@ import type {
   AdminMe,
   AdminOverview,
   AdminRoom,
+  AdminRoomChange,
   AdminSettings,
   AdminServerName,
   AdminSettingsChange,
@@ -170,6 +172,8 @@ export class AdminHost {
         return this.#queue(`line ${command.room} ${JSON.stringify(command.line)}`, () =>
           this.#api.removeChatLine(command.room, command.line),
         );
+      case "change-room":
+        return this.#changeRoom(command.room, command.change);
       case "unblock":
         return this.#queue(`unblock ${command.id}`, () => this.#api.unblock(command.id));
       case "sign-in":
@@ -529,6 +533,8 @@ export class AdminHost {
         return this.#refuse(null, t.gone);
       case "no-address":
         return this.#refuse(null, t.noAddress);
+      case "no-code":
+        return this.#refuse(null, t.noCode);
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -583,6 +589,36 @@ export class AdminHost {
       else await this.#api.removePerson(question.room, { person: question.person, block });
       if (this.#question === question) this.#ask(null);
     });
+  }
+
+  /**
+   * A room's name or password (#1454). The words are checked here first, as the server checks them: a name is cut to the
+   * length the lobby has room for, and a password is never empty (taking it away is `null`).
+   */
+  async #changeRoom(room: string, change: AdminRoomChange): Promise<void> {
+    const { error, room: t } = this.#format.text;
+    const { name, password } = change;
+    if (typeof name === "string" && [...name.trim()].length > MAX_ROOM_NAME_LENGTH) {
+      return this.#refuse("roomName", error.nameLong);
+    }
+    if (typeof password === "string") {
+      if (password === "") return this.#refuse("roomPassword", error.empty);
+      if ([...password].length > MAX_ROOM_PASSWORD_LENGTH) return this.#refuse("roomPassword", error.roomPasswordLong);
+    }
+    // A name with nothing visible in it takes the name away, as the server reads it.
+    const sent: AdminRoomChange = {
+      ...(name === undefined ? {} : { name: name === null ? null : cleanRoomName(name) }),
+      ...(password === undefined ? {} : { password }),
+    };
+    const done =
+      name !== undefined
+        ? sent.name === null
+          ? t.nameRemoved
+          : t.nameSaved
+        : password === null
+          ? t.passwordRemoved
+          : t.passwordSaved;
+    return this.#send(() => this.#api.changeRoom(room, sent), { done });
   }
 
   // --- the settings -----------------------------------------------------------------------------------------------

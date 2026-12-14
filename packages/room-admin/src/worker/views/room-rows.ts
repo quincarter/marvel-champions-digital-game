@@ -9,7 +9,21 @@ import type { Format } from "../format.js";
 
 export const isOpen = (room: AdminRoom): boolean => room.state !== "ended";
 
-export const roomName = (room: AdminRoom, { text }: Format): string => room.code ?? text.rooms.watchRoom;
+/** What a room is called in a sentence or a heading: its name first, then its code. */
+export const roomName = (room: AdminRoom, { text }: Format): string =>
+  room.name && room.code ? `${room.name} (${room.code})` : (room.code ?? text.rooms.watchRoom);
+
+/** A room's cell in a table: the name (or the code) on top, then the code and a lock mark for a locked room. */
+export function roomCell(room: AdminRoom, format: Format, extra = ""): DataCell {
+  const lock = room.locked ? `\u{1F512} ${format.text.rooms.locked}` : "";
+  const detail = [room.name && room.code ? room.code : "", lock, extra].filter(Boolean).join(" \u00b7 ");
+  return {
+    text: room.name || roomName(room, format),
+    href: roomPath(room.id),
+    mono: room.code !== undefined && !room.name,
+    ...(detail ? { detail } : {}),
+  };
+}
 
 /**
  * The scenario in the panel's language. One from a community pack has only the name the host's game gave it, or its id
@@ -73,7 +87,7 @@ export function roomsTable(
     const watching = peopleIn([room]).filter(isWatching).length;
     const seats = seatsOf(room, format);
     const cells: DataCell[] = [
-      { text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined },
+      roomCell(room, format),
       { text: scenarioOf(room, format) },
       { text: hostOf(room, format) },
       seats
@@ -88,7 +102,10 @@ export function roomsTable(
       { text: t.states[room.state], stamp: STAMP[room.state] },
     ];
     if (!options.short) {
-      cells.push({ text: format.duration(now - room.createdAt) }, { text: room.listed ? t.listed : t.codeOnly });
+      cells.push(
+        { text: format.duration(now - room.createdAt) },
+        { text: [room.listed ? t.listed : t.codeOnly, room.locked ? t.locked : ""].filter(Boolean).join(", ") },
+      );
     }
     return { key: room.id, cells };
   };
@@ -165,9 +182,7 @@ export function peopleTable(
     const block: DataAction = { key: "block", label: t.block, name: t.blockName(name) };
     const cells: DataCell[] = [
       options.inRoom ? { text: name, detail: place } : { text: name },
-      ...(options.inRoom
-        ? []
-        : [{ text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined, detail: place }]),
+      ...(options.inRoom ? [] : [roomCell(room, format, place)]),
       {
         text: one.away
           ? t.away

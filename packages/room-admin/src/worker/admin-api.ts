@@ -7,6 +7,7 @@ import {
   type AdminChatLineRef,
   type AdminLogEntry,
   type AdminOverview,
+  type AdminRoomChange,
   type AdminRoom,
   type AdminServerName,
   type AdminMe,
@@ -132,6 +133,10 @@ export class AdminApi {
   }
   async closeRoom(room: string): Promise<void> {
     await this.#call("DELETE", roomPath(room));
+  }
+  /** A new name or password; 409 `no-code` for a room without a code, 404 once it has closed. */
+  async changeRoom(room: string, change: AdminRoomChange): Promise<void> {
+    await this.#call("PATCH", roomPath(room), undefined, change);
   }
   async unblock(id: number): Promise<void> {
     await this.#call("DELETE", `/api/blocks/${id}`);
