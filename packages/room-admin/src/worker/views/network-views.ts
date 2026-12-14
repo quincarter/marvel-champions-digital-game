@@ -94,7 +94,7 @@ function testView(
     status: running ? test.runningNote : "",
     error: state?.status === "refused" ? state.error : "",
     checks,
-    tested: result ? test.tested(format.moment(result.at, now)) : "",
+    tested: result ? test.tested(result.address, format.moment(result.at, now)) : "",
     note: checks.some(({ result: outcome }) => outcome === "failed") ? failedNote(settings, test) : "",
   };
 }
@@ -115,7 +115,9 @@ function waysOf(settings: AdminSettings, format: Format): readonly OutsideWayVie
       key: "caddy",
       ...t.options.caddy,
       intro: t.caddy.intro(host),
-      blocks: [block(t.caddy.file, `${host} {\n  reverse_proxy ${target}\n}`)],
+      blocks: [
+        block(t.caddy.file, `${host} {\n  reverse_proxy ${target}\n}`, inContainer ? t.caddy.fileHelp(port) : ""),
+      ],
       outro: proxyNext,
     },
     {

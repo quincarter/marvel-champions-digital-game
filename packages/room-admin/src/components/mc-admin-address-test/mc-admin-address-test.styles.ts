@@ -89,6 +89,7 @@ export const McAdminAddressTestStyles = css`
   }
   .when {
     margin-top: 12px;
+    overflow-wrap: anywhere;
   }
   .note {
     margin-top: 12px;

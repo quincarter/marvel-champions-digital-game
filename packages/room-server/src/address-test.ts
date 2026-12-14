@@ -188,6 +188,9 @@ export async function testAddress(
   // them claim any address, so the panel says what to turn and the owner decides.
   if (!arrival) {
     checks.push({ key: "proxy", result: "skipped" });
+  } else if (secure && !arrival.forwarded) {
+    // This server speaks plain HTTP, so on an HTTPS address something in front took the connection, and hid whose it was.
+    checks.push({ key: "proxy", result: "check", turn: "header" });
   } else if (arrival.forwarded !== input.proxy) {
     checks.push({ key: "proxy", result: "check", turn: arrival.forwarded ? "on" : "off" });
   } else {

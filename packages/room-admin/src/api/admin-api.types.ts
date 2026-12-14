@@ -111,8 +111,11 @@ export type AdminAddressCheck =
   | { readonly key: "server"; readonly result: AdminAddressResult; readonly other?: true }
   /** A WebSocket gets through to this server and stays open. */
   | { readonly key: "live"; readonly result: AdminAddressResult }
-  /** Whether "Behind a proxy" is set as the test's own connection came in: `turn` says which way to turn it. */
-  | { readonly key: "proxy"; readonly result: AdminAddressResult; readonly turn?: "on" | "off" }
+  /**
+   * Whether "Behind a proxy" is set as the test's own connection came in: `turn` says which way to turn it. `header`: there
+   * is a proxy, since the address has HTTPS, but it doesn't pass on who is connecting, so neither way is right yet.
+   */
+  | { readonly key: "proxy"; readonly result: AdminAddressResult; readonly turn?: "on" | "off" | "header" }
   /** Only there when the players' port also answers without HTTPS on the address's own name. */
   | { readonly key: "port"; readonly result: "check"; readonly port: number };
 

@@ -61,7 +61,7 @@ export const en = {
       invite: "Invite",
     },
     name: { title: "Name your server", intro: "Players see this name when they add your server." },
-    network: { title: "How players reach it", intro: "You can change this later under Settings." },
+    network: { title: "How players reach it", intro: "You can change this later under Network." },
     password: {
       title: "A password for players",
       intro: "Nobody gets in without it. Keep the one the server made, or type your own.",
@@ -133,7 +133,7 @@ export const en = {
       runningNote: "Testing the address. This can take up to 15 seconds.",
       noAddress: "Save an address first. Then you can test it.",
       results: "Results",
-      tested: (when: string) => `Tested ${when}`,
+      tested: (address: string, when: string) => `Tested ${address}, ${when}`,
       marks: { ok: "OK", check: "Check", failed: "Failed", skipped: "Not tried" } satisfies Record<
         AdminAddressResult,
         string
@@ -195,8 +195,13 @@ export const en = {
         skipped: { title: "Live connections were not tried", detail: "The server has to answer first." },
       },
       proxy: {
-        ok: { title: "Players' addresses are read correctly", detail: "" },
-        check: { title: "Players' addresses are read correctly", detail: "" },
+        ok: { title: "Behind a proxy is set the right way", detail: "" },
+        check: { title: "Behind a proxy is set the right way", detail: "" },
+        header: {
+          title: "Your proxy doesn't say who is connecting",
+          detail:
+            "Make it send the X-Forwarded-For header, then turn on Behind a proxy. Until then everyone looks like the same address, so blocking one person blocks everyone.",
+        },
         on: {
           title: "Players' addresses are hidden by your proxy. Turn on Behind a proxy.",
           detail: "Until then everyone looks like the same address, so blocking one person blocks everyone.",
@@ -209,8 +214,9 @@ export const en = {
         skipped: { title: "Players' addresses were not checked", detail: "Live connections have to work first." },
       },
       port: (port: number) => ({
-        title: `Port ${port} also answers without HTTPS. Close it on your router.`,
-        detail: "Anyone can reach the server without encryption that way, passwords included.",
+        title: `Port ${port} also answers here without HTTPS`,
+        detail:
+          "The server can only try this from inside. Make sure your router or firewall keeps the port closed, or people could connect without encryption, passwords included.",
       }),
     },
     access: {
@@ -226,6 +232,8 @@ export const en = {
         intro: (host: string) =>
           `Point ${host} at your home's public address, and forward ports 80 and 443 on your router to the machine that runs Caddy. Then add this to its Caddyfile.`,
         file: "Caddyfile",
+        fileHelp: (port: number) =>
+          `This is for Caddy in the same Docker Compose file. If it runs on the machine itself, use localhost:${port}.`,
       },
       tunnel: {
         intro: (target: string) =>

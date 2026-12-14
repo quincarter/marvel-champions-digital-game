@@ -94,9 +94,9 @@ rooms, and has the server's settings, in English or Spanish. The page is [`@mc/r
 - The first start makes the user `admin` and prints a random one-time password in the log. Nothing opens until it is
   replaced with one of 12 characters or more, and every start prints a new one until then.
 - A new server's owner is then taken through its setup: name, network, players' password and an invitation to send. All
-  of it is on the settings page afterwards (`GET` and `PATCH /api/settings`). A change works at once
+  of it is on the settings and network pages afterwards (`GET` and `PATCH /api/settings`). A change works at once
   (`RoomServer.configure`): a new password closes every socket with 4401, and the game asks each player for it.
-- What the environment sets wins and shows as locked. The address is only for the invitation; the server never uses it.
+- What the environment sets wins and shows as locked. The address is for the invitation and for the test below.
 - **Live now** (`liveList`, on by default) and **Behind a proxy** (`proxy`, off; `TRUST_PROXY` `true` or `false` locks it) are in
   `settings.json` and take effect at once through `RoomServer.configure`, as do the changes the audit log names
   `change-live-list` and `change-proxy`. With Live now off `GET /rooms/live` answers an empty list and `/rooms/live/ws` stays

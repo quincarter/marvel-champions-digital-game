@@ -54,7 +54,7 @@ export const es: Text = {
     steps: "Pasos de la configuración",
     step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", join: "Quién entra", invite: "Invitar" },
     name: { title: "Ponle nombre al servidor", intro: "Los jugadores ven este nombre cuando añaden tu servidor." },
-    network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Ajustes." },
+    network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Red." },
     password: {
       title: "Una contraseña para los jugadores",
       intro: "Nadie entra sin ella. Quédate con la que creó el servidor o escribe la tuya.",
@@ -131,7 +131,7 @@ export const es: Text = {
       runningNote: "Probando la dirección. Puede tardar hasta 15 segundos.",
       noAddress: "Guarda primero una dirección. Después podrás probarla.",
       results: "Resultados",
-      tested: (when) => `Probado ${when}`,
+      tested: (address, when) => `Se probó ${address}, ${when}`,
       marks: { ok: "Bien", check: "Revisar", failed: "Fallo", skipped: "Sin probar" },
       failedNoteDocker:
         "En Docker el servidor no ve tu red de casa desde dentro, así que un fallo aquí puede no significar nada.",
@@ -196,8 +196,13 @@ export const es: Text = {
         skipped: { title: "No se probaron las conexiones en vivo", detail: "Primero tiene que responder el servidor." },
       },
       proxy: {
-        ok: { title: "Las direcciones de los jugadores se leen bien", detail: "" },
-        check: { title: "Las direcciones de los jugadores se leen bien", detail: "" },
+        ok: { title: "Detrás de un proxy está bien configurado", detail: "" },
+        check: { title: "Detrás de un proxy está bien configurado", detail: "" },
+        header: {
+          title: "Tu proxy no dice quién se conecta",
+          detail:
+            "Haz que envíe la cabecera X-Forwarded-For y después activa Detrás de un proxy. Mientras tanto todos parecen la misma dirección, y bloquear a una persona bloquea a todos.",
+        },
         on: {
           title: "Tu proxy oculta las direcciones de los jugadores. Activa Detrás de un proxy.",
           detail: "Mientras tanto todos parecen la misma dirección, y bloquear a una persona bloquea a todos.",
@@ -213,8 +218,9 @@ export const es: Text = {
         },
       },
       port: (port) => ({
-        title: `El puerto ${port} también responde sin HTTPS. Ciérralo en tu router.`,
-        detail: "Así cualquiera puede llegar al servidor sin cifrado, contraseñas incluidas.",
+        title: `El puerto ${port} también responde aquí sin HTTPS`,
+        detail:
+          "El servidor solo puede probarlo desde dentro. Comprueba que tu router o tu cortafuegos lo mantiene cerrado; si no, la gente podría conectarse sin cifrado, contraseñas incluidas.",
       }),
     },
     access: {
@@ -236,6 +242,8 @@ export const es: Text = {
         intro: (host) =>
           `Haz que ${host} apunte a la dirección pública de tu casa y redirige los puertos 80 y 443 del router a la máquina que ejecuta Caddy. Después añade esto a su Caddyfile.`,
         file: "Caddyfile",
+        fileHelp: (port) =>
+          `Es para un Caddy en el mismo archivo de Docker Compose. Si se ejecuta en la propia máquina, usa localhost:${port}.`,
       },
       tunnel: {
         intro: (target) =>

@@ -44,6 +44,8 @@ describe("the text to copy", () => {
   it("names the compose service inside a container and this machine outside one, with the real port", () => {
     expect(view({ port: 9000 }).ways[0]!.blocks[0]!.code).toContain("reverse_proxy room-server:9000");
     expect(view({ inContainer: false, port: 9000 }).ways[0]!.blocks[0]!.code).toContain("reverse_proxy localhost:9000");
+    expect(view({ port: 9000 }).ways[0]!.blocks[0]!.help).toContain("localhost:9000");
+    expect(view({ inContainer: false }).ways[0]!.blocks[0]!.help).toBe("");
     expect(view().ways[1]!.intro).toContain("http://room-server:8787");
     expect(view({ inContainer: false }).ways[1]!.intro).toContain("http://localhost:8787");
   });
@@ -126,8 +128,13 @@ describe("the address test", () => {
       ["Failed", "Something else answers at this address"],
       ["Not tried", "Live connections were not tried"],
       ["Failed", "Players' addresses are hidden by your proxy. Turn on Behind a proxy."],
-      ["Check", "Port 8787 also answers without HTTPS. Close it on your router."],
+      ["Check", "Port 8787 also answers here without HTTPS"],
     ]);
+    const proxy = (turn: "off" | "header") =>
+      networkView(settings, done([{ key: "proxy", result: "check", turn }]), en, NOW).test.checks[0];
+    expect(proxy("header")!.detail).toContain("X-Forwarded-For");
+    expect(proxy("off")!.title).toContain("Turn it off");
+    expect(networkView(settings, done(checks), en, NOW).test.tested).toContain(settings.address);
   });
 
   it("adds the note about testing from inside only when something failed", () => {

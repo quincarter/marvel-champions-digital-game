@@ -51,7 +51,7 @@ docker compose logs room-server
 The log has a one-time password for the admin panel. Open `http://localhost:8788` on the same machine and sign in as
 `admin` with it. The first sign-in takes you through the setup: your own password, the server's name, how players reach
 it, the password they type, who can join, and a message with the address and password to send them. You can skip it, and change
-everything later under **Settings** in the panel. Until you have chosen your own password, every start prints a new
+everything later under **Settings** and **Network** in the panel. Until you have chosen your own password, every start prints a new
 one-time password.
 
 **Every server has a password.** Without it nobody can host, join, watch or list rooms on yours. The server makes one at
@@ -143,7 +143,8 @@ proxy the only way in:** with it on, anyone who can reach port 8787 directly can
 limits. So that port is not published here; with a proxy that runs on the host rather than in compose, publish it as
 `127.0.0.1:8787:8787` so only that machine reaches it.
 
-Any other reverse proxy works the same way, as long as it passes WebSocket upgrades through and is the only path to the
+Any other reverse proxy works the same way, as long as it passes WebSocket upgrades through, adds the player's address to
+`X-Forwarded-For` (in nginx, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`) and is the only path to the
 server.
 
 ### Over the internet, with a Cloudflare Tunnel
@@ -280,8 +281,9 @@ Once the panel has your address, press **Test the address** under **Network**. T
 2. Whether **HTTPS** works, and when the certificate runs out.
 3. Whether **this server** answers there, or something else does.
 4. Whether **live connections** get through and stay open.
-5. Whether **Behind a proxy** is set the way the connection came in.
-6. For an address over the internet, whether the players' port also answers without HTTPS. Close it if it does.
+5. Whether **Behind a proxy** is set the way the connection came in, and whether your proxy says who is connecting.
+6. For an address over the internet, whether the players' port also answers without HTTPS. If it does, make sure your router
+   or firewall keeps it closed from outside.
 
 **A failure doesn't always mean players can't get in.** The server tries the address from inside, and many home routers
 don't let a machine reach its own public address. If a step fails, try the game from a phone on mobile data before

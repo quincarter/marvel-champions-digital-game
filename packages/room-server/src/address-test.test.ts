@@ -26,7 +26,7 @@ function network(over: Partial<AddressTestDeps> & { arrival?: ProbeArrival | nul
     probes.push(entry);
     return {
       value: entry.value,
-      arrival: () => (over.arrival === undefined ? { forwarded: false } : over.arrival),
+      arrival: () => (over.arrival === undefined ? { forwarded: true } : over.arrival),
       close: () => void (entry.closed = true),
     };
   };
@@ -58,7 +58,7 @@ function network(over: Partial<AddressTestDeps> & { arrival?: ProbeArrival | nul
 const input = (probe: AddressTestInput["probe"], over: Partial<AddressTestInput> = {}): AddressTestInput => ({
   address: "https://rooms.example.com",
   reach: "internet",
-  proxy: false,
+  proxy: true,
   port: 8787,
   probe,
   ...over,
@@ -226,15 +226,23 @@ describe("the address test (#1454)", () => {
       result: "ok",
     });
     const direct = network({ arrival: { forwarded: false } });
-    expect((await testAddress(input(direct.probe, { proxy: true }), direct.deps)).checks[4]).toEqual({
+    const home = { reach: "home", address: "http://192.168.1.20:8787" } as const;
+    expect((await testAddress(input(direct.probe, { ...home, proxy: true }), direct.deps)).checks.at(-1)).toEqual({
       key: "proxy",
       result: "check",
       turn: "off",
     });
-    expect((await testAddress(input(direct.probe, { proxy: false }), direct.deps)).checks[4]).toEqual({
+    expect((await testAddress(input(direct.probe, { ...home, proxy: false }), direct.deps)).checks.at(-1)).toEqual({
       key: "proxy",
       result: "ok",
     });
+    // Over HTTPS there is always a proxy: one that says nothing about the player is what needs a change, not the switch.
+    for (const proxy of [true, false])
+      expect((await testAddress(input(direct.probe, { proxy }), direct.deps)).checks[4]).toEqual({
+        key: "proxy",
+        result: "check",
+        turn: "header",
+      });
   });
 
   it("adds the players' port only for an address over the internet, when a room server answers there", async () => {
