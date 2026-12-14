@@ -13,7 +13,9 @@
  *   OFFICIAL_SERVICE_URL    the service that confirms codes and accounts (default: the official one; a build from source
  *                           has none)
  *   ALLOWED_ORIGINS         comma-separated origins allowed to use it (default: the game's sites and apps)
- *   TRUST_PROXY             "true" to read the client address from X-Forwarded-For (only behind your own proxy)
+ *   TRUST_PROXY             "true" to read the client address from X-Forwarded-For (only behind your own proxy), "false" to
+ *                           never; either one locks "Behind a proxy" in the admin panel. Unset or empty: the panel's setting
+ *                           (off until an owner turns it on)
  *   MAX_ROOM_PARTICIPANTS   people one room holds (default 25)
  *   MAX_ROOM_MESSAGE_BYTES  bytes in one room message (default 65536)
  *   MAX_ROOM_LOG_BYTES      bytes of commands one table holds (default 8 MiB)
@@ -24,6 +26,10 @@
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
  *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
  *   IN_CONTAINER            "true" in the image (Dockerfile); Docker's and Podman's own marks are looked for too
+ *
+ * The admin panel's own settings (name, password, who can join, Live now, Behind a proxy, the public address) are kept in
+ * DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The panel's Network page tests the
+ * saved address (`address-test.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -92,7 +98,7 @@ const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 const service = officialService();
 let settings: ServerSettings;
 try {
-  settings = new ServerSettings(dataDir, env, inContainer ? null : port, service);
+  settings = new ServerSettings(dataDir, env, inContainer ? null : port, service, port);
 } catch (error) {
   console.error("The server did not start:", error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -103,7 +109,8 @@ const server = createRoomServer({
   passes: new ServerPasses({ id: settings.id, service, log: (line) => console.log(line) }),
   name: settings.name,
   database: join(dataDir, "rooms.sqlite"),
-  trustProxy: env.TRUST_PROXY === "true",
+  trustProxy: settings.proxy,
+  liveList: settings.liveList,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
   ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),

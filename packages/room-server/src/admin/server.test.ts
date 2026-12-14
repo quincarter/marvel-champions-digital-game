@@ -206,6 +206,200 @@ describe("the settings", () => {
   });
 });
 
+describe("Live now and Behind a proxy", () => {
+  it("are an owner's to turn on and off, work on the running server at once, and are logged with the way they were turned", async () => {
+    const browser = await owner();
+    expect((await browser.call("GET", "/api/settings")).body).toMatchObject({
+      liveList: true,
+      proxy: false,
+      origins: null,
+      port: 8787,
+      locked: {},
+    });
+    const port = await rooms.listen(0, "127.0.0.1");
+    const limiters = () => [
+      ...(rooms.env.RATE_LIMITER as unknown as { instances: Map<string, unknown> }).instances.keys(),
+    ];
+    // The server takes the panel's password as soon as the panel is first used, so a player signs in with that.
+    const create = async () => {
+      const entered = await fetch(`http://127.0.0.1:${port}/access`, {
+        method: "POST",
+        body: JSON.stringify({ password: settings.access.password }),
+      });
+      const { token } = (await entered.json()) as { token?: string };
+      return fetch(`http://127.0.0.1:${port}/room`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, Origin: GAME, "X-Forwarded-For": "9.9.9.9" },
+        body: "{}",
+      });
+    };
+    await browser.call("PATCH", "/api/settings", { name: "Attic" });
+    await create();
+    expect(limiters()).toEqual(["ip:127.0.0.1"]);
+
+    const changed = await browser.call("PATCH", "/api/settings", { liveList: false, proxy: true });
+    expect(changed).toMatchObject({ status: 200, body: { liveList: false, proxy: true } });
+    expect(rooms.env.LIVE_LIST).toBe("false");
+    await create();
+    expect(limiters()).toEqual(["ip:127.0.0.1", "ip:9.9.9.9"]);
+    // Said again, or sent along with another change, it is neither a change nor a line in the log.
+    await browser.call("PATCH", "/api/settings", { liveList: false, proxy: true, name: "Attic" });
+    await browser.call("PATCH", "/api/settings", { liveList: true });
+    expect(rooms.env.LIVE_LIST).toBe("true");
+    await browser.call("PATCH", "/api/settings", { proxy: false });
+    const { entries } = (await browser.call("GET", "/api/log")).body;
+    expect(entries.slice(0, 5).map(({ action, target }: AdminLogEntry) => [action, target])).toEqual([
+      ["change-proxy", "off"],
+      ["change-live-list", "on"],
+      ["change-proxy", "on"],
+      ["change-live-list", "off"],
+      ["rename-server", "Attic"],
+    ]);
+  });
+
+  it("refuse what is not on or off, and what TRUST_PROXY has already decided", async () => {
+    const browser = await owner();
+    for (const body of [{ liveList: "no" }, { proxy: 1 }, { liveList: null }]) {
+      expect(await browser.call("PATCH", "/api/settings", body)).toMatchObject({
+        status: 400,
+        body: { reason: "bad-request" },
+      });
+    }
+    // The same sessions, on a server whose environment has decided.
+    const set = newSettings({ TRUST_PROXY: "true", ALLOWED_ORIGINS: "https://a.test" });
+    const locked = createAdminServer({ store, rooms, settings: set.settings, now: () => clock, log: () => {} });
+    const first = base;
+    base = `http://127.0.0.1:${await locked.listen(0)}`;
+    try {
+      expect((await browser.call("GET", "/api/settings")).body).toMatchObject({
+        proxy: true,
+        origins: "https://a.test",
+        locked: { proxy: "TRUST_PROXY" },
+      });
+      expect(await browser.call("PATCH", "/api/settings", { proxy: false })).toMatchObject({
+        status: 400,
+        body: { reason: "locked" },
+      });
+      expect(await browser.call("PATCH", "/api/settings", { proxy: true, liveList: false })).toMatchObject({
+        status: 200,
+        body: { proxy: true, liveList: false },
+      });
+    } finally {
+      base = first;
+      await locked.close();
+      set.remove();
+    }
+  });
+});
+
+describe("the address test", () => {
+  const RESULT = {
+    address: "https://rooms.example.com",
+    at: 1,
+    checks: [{ key: "name", result: "ok", to: ["203.0.113.7"] }],
+  } as const;
+  let inputs: Parameters<NonNullable<Parameters<typeof createAdminServer>[0]["testAddress"]>>[0][];
+  let finish: ((answer: () => typeof RESULT) => void)[];
+  let tester: AdminServer;
+
+  /** An admin port whose test waits to be let go, on the same store and settings. */
+  beforeEach(async () => {
+    inputs = [];
+    finish = [];
+    tester = createAdminServer({
+      store,
+      rooms,
+      settings,
+      now: () => clock,
+      log: () => {},
+      testAddress: (input) =>
+        new Promise((resolve, reject) => {
+          inputs.push(input);
+          finish.push((answer) => {
+            try {
+              resolve(answer() as never);
+            } catch (error) {
+              reject(error);
+            }
+          });
+        }),
+    });
+    base = `http://127.0.0.1:${await tester.listen(0)}`;
+  });
+  afterEach(() => tester.close());
+
+  const save = (browser: Browser) =>
+    browser.call("PATCH", "/api/settings", { reach: "internet", address: "rooms.example.com" });
+
+  it("is refused while no address is saved, and tries the saved one, with what the server is set to, when there is", async () => {
+    const browser = await owner();
+    expect(await browser.call("POST", "/api/network/test")).toMatchObject({
+      status: 409,
+      body: { reason: "no-address" },
+    });
+    expect(inputs).toEqual([]);
+    await save(browser);
+    await browser.call("PATCH", "/api/settings", { proxy: true });
+    const asking = browser.call("POST", "/api/network/test");
+    await vi.waitFor(() => expect(inputs).toHaveLength(1));
+    // Nothing the browser sends is tried: the address is the saved one.
+    expect(inputs[0]).toMatchObject({
+      address: "https://rooms.example.com",
+      reach: "internet",
+      proxy: true,
+      port: 8787,
+    });
+    expect(inputs[0]!.probe).toBe(rooms.probe);
+    finish[0]!(() => RESULT);
+    expect(await asking).toMatchObject({ status: 200, body: RESULT });
+  });
+
+  it("runs one at a time, and again once it is over, even one that went wrong", async () => {
+    const browser = await owner();
+    await save(browser);
+    const first = browser.call("POST", "/api/network/test");
+    await vi.waitFor(() => expect(inputs).toHaveLength(1));
+    expect(await browser.call("POST", "/api/network/test")).toMatchObject({
+      status: 409,
+      body: { reason: "test-running" },
+    });
+    expect(inputs, "the second one tried nothing").toHaveLength(1);
+    finish[0]!(() => {
+      throw new Error("something unexpected");
+    });
+    expect((await first).status).toBe(500);
+    const again = browser.call("POST", "/api/network/test");
+    await vi.waitFor(() => expect(inputs).toHaveLength(2));
+    finish[1]!(() => RESULT);
+    expect((await again).status).toBe(200);
+  });
+
+  it("is an owner's, from this panel's own pages, and tells nothing to a session that ended while it ran", async () => {
+    const browser = await owner();
+    await save(browser);
+    const mara = await added(browser, "mara", "moderator");
+    expect(await mara.call("POST", "/api/network/test")).toMatchObject({
+      status: 403,
+      body: { reason: "owners-only" },
+    });
+    expect(await new Browser().call("POST", "/api/network/test")).toMatchObject({ status: 401 });
+    expect(
+      await browser.call("POST", "/api/network/test", undefined, { Origin: "https://evil.example" }),
+    ).toMatchObject({ status: 403, body: { reason: "other-site" } });
+    expect(inputs).toEqual([]);
+
+    const asking = browser.call("POST", "/api/network/test");
+    await vi.waitFor(() => expect(inputs).toHaveLength(1));
+    // The owner is made a moderator while the test runs.
+    store.addUser("second", "owner", "hash", clock);
+    expect(store.updateUser("admin", { role: "moderator" })).toBe(true);
+    finish[0]!(() => RESULT);
+    const answer = await asking;
+    expect(answer.status).toBe(403);
+    expect(JSON.stringify(answer.body)).not.toContain("rooms.example.com");
+  });
+});
+
 describe("sessions", () => {
   it("answers 401 without one, and after signing out", async () => {
     expect((await new Browser().call("GET", "/api/rooms")).status).toBe(401);
@@ -596,6 +790,7 @@ describe("users", () => {
       ["POST", "/api/users/admin/password"],
       ["GET", "/api/settings"],
       ["PATCH", "/api/settings"],
+      ["POST", "/api/network/test"],
     ] as const) {
       const body = method === "GET" ? undefined : { role: "owner" };
       expect(await mara.call(method, path, body)).toMatchObject({ status: 403, body: { reason: "owners-only" } });

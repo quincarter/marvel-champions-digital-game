@@ -29,26 +29,26 @@ pnpm --filter "@mc/room-server..." build     # the admin panel, then dist/room-s
 node packages/room-server/dist/room-server.mjs
 ```
 
-| Variable                       | Default                   | Meaning                                                                                |
-| ------------------------------ | ------------------------- | -------------------------------------------------------------------------------------- |
-| `PORT`                         | `8787`                    | Port to listen on.                                                                     |
-| `HOST`                         | `0.0.0.0`                 | Address to bind.                                                                       |
-| `DATA_DIR`                     | `./data`                  | Folder for all it keeps.                                                               |
-| `SERVER_NAME`                  | set in the panel          | The name the game shows for this server; `Room server` while nobody named it.          |
-| `SERVER_PASSWORD`              | set in the panel          | What players type to use the server, 8 to 128 characters (below).                      |
-| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` (a recovery code or an account) or `account` (below).                   |
-| `OFFICIAL_SERVICE_URL`         | baked into the release    | The sync Worker that confirms codes and accounts. A build from source has none.        |
-| `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                   |
-| `TRUST_PROXY`                  | off                       | `true` reads the client address from `X-Forwarded-For`. Only behind a proxy you run.   |
-| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                                 |
-| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | Bytes in one room message.                                                             |
-| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | Bytes of commands one table holds.                                                     |
-| `SEND_BUFFER_BYTES`            | 256 MiB                   | Bytes all sockets may have waiting to go out; past it the furthest behind are cut off. |
-| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create per 24 hours.                                     |
-| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up per hour.                                   |
-| `ADMIN_PORT`                   | off                       | Port for the admin panel (below).                                                      |
-| `ADMIN_HOST`                   | `127.0.0.1`               | Address the admin port binds; the Docker image sets `0.0.0.0`.                         |
-| `ADMIN_TRUST_PROXY`            | off                       | `true` counts wrong admin passwords by `X-Forwarded-For` (below).                      |
+| Variable                       | Default                   | Meaning                                                                                                                                                  |
+| ------------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                         | `8787`                    | Port to listen on.                                                                                                                                       |
+| `HOST`                         | `0.0.0.0`                 | Address to bind.                                                                                                                                         |
+| `DATA_DIR`                     | `./data`                  | Folder for all it keeps.                                                                                                                                 |
+| `SERVER_NAME`                  | set in the panel          | The name the game shows for this server; `Room server` while nobody named it.                                                                            |
+| `SERVER_PASSWORD`              | set in the panel          | What players type to use the server, 8 to 128 characters (below).                                                                                        |
+| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` (a recovery code or an account) or `account` (below).                                                                                     |
+| `OFFICIAL_SERVICE_URL`         | baked into the release    | The sync Worker that confirms codes and accounts. A build from source has none.                                                                          |
+| `ALLOWED_ORIGINS`              | the game's sites and apps | Comma-separated origins; `*` in a host or as a port.                                                                                                     |
+| `TRUST_PROXY`                  | set in the panel, off     | `true` reads the client address from `X-Forwarded-For`, only behind a proxy you run; `false` never does. Either locks the panel's Behind a proxy switch. |
+| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                                                                                                   |
+| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | Bytes in one room message.                                                                                                                               |
+| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | Bytes of commands one table holds.                                                                                                                       |
+| `SEND_BUFFER_BYTES`            | 256 MiB                   | Bytes all sockets may have waiting to go out; past it the furthest behind are cut off.                                                                   |
+| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create per 24 hours.                                                                                                       |
+| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up per hour.                                                                                                     |
+| `ADMIN_PORT`                   | off                       | Port for the admin panel (below).                                                                                                                        |
+| `ADMIN_HOST`                   | `127.0.0.1`               | Address the admin port binds; the Docker image sets `0.0.0.0`.                                                                                           |
+| `ADMIN_TRUST_PROXY`            | off                       | `true` counts wrong admin passwords by `X-Forwarded-For` (below).                                                                                        |
 
 One process runs many rooms at once, one object per room.
 
@@ -97,6 +97,16 @@ rooms, and has the server's settings, in English or Spanish. The page is [`@mc/r
   of it is on the settings page afterwards (`GET` and `PATCH /api/settings`). A change works at once
   (`RoomServer.configure`): a new password closes every socket with 4401, and the game asks each player for it.
 - What the environment sets wins and shows as locked. The address is only for the invitation; the server never uses it.
+- **Live now** (`liveList`, on by default) and **Behind a proxy** (`proxy`, off; `TRUST_PROXY` `true` or `false` locks it) are in
+  `settings.json` and take effect at once through `RoomServer.configure`, as do the changes the audit log names
+  `change-live-list` and `change-proxy`. With Live now off `GET /rooms/live` answers an empty list and `/rooms/live/ws` stays
+  open with one; every room's welcome carries the `no-live-list` capability, so the game shows the host's switch off. A LAN
+  game's server never turns it off.
+- `POST /api/network/test` (owners) tries the saved address from the server (`src/address-test.ts`): name, certificate,
+  `/health`, a WebSocket carrying a one-time value that `/net-check` accepts once (so it proves the address leads to this
+  server), `X-Forwarded-For` against the Behind a proxy setting, and for an internet address whether the players' port answers
+  without HTTPS. 409 `no-address` when none is saved, 409 `test-running` while another test is under way. It follows no
+  redirect, caps replies, never connects to link-local addresses, and returns only the fields of `AdminAddressTest`.
 - Owners can do everything. Moderators see the rooms, act in them and block people, but not the users, the log or the settings.
 - `node room-server.mjs reset-admin [user]` (in Docker: `docker compose exec room-server node room-server.mjs
   reset-admin`) gives an owner a new one-time password, with the server running or not. Run it in the folder the server is

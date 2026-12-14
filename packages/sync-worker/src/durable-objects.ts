@@ -326,10 +326,15 @@ export class RoomDirectory {
 
   constructor(
     private readonly state: DirectoryStateLike,
-    _env?: unknown,
+    env?: Env,
   ) {
     this.sockets = new LiveRoomSockets(() => state.getWebSockets?.() ?? []);
-    this.directory = new RoomDirectoryLogic(state.storage, (rooms) => this.sockets.send(rooms));
+    // `LIVE_LIST` is only ever "false" on a self-hosted server whose owner turned the list off (#1454); read at each use.
+    this.directory = new RoomDirectoryLogic(
+      state.storage,
+      (rooms) => this.sockets.send(rooms),
+      () => env?.LIVE_LIST === "false",
+    );
     // A ping gets its pong without waking a hibernating directory.
     const { WebSocketRequestResponsePair: Pair } = globalThis as unknown as {
       WebSocketRequestResponsePair?: new (request: string, response: string) => unknown;
@@ -382,6 +387,14 @@ export class RoomDirectory {
     ws.serializeAttachment({ ip });
     this.state.acceptWebSocket?.(ws);
     this.sockets.send(await this.directory.list(now), ws);
+  }
+
+  /**
+   * Sends every open live-list socket the list as it stands now. The self-hosted room server (`@mc/room-server`) calls this
+   * when its owner turns Live now on or off while it runs (#1454); sockets stay open, the list is empty while it is off.
+   */
+  async refreshSockets(now: number): Promise<void> {
+    this.sockets.send(await this.directory.list(now));
   }
 
   /** Clients send nothing but `ping`, which the runtime answers itself; anything else closes the socket. */
@@ -491,6 +504,10 @@ export class GameRoom {
         hostMigration: env?.HOST_MIGRATION !== "false",
         listAll: env?.LIST_ALL_ROOMS === "true",
         adminReadsChat: env?.ADMIN_READS_CHAT === "true",
+        // Read at each use: a self-hosted server's owner can turn the list on or off while rooms are open (#1454).
+        get liveList() {
+          return env?.LIVE_LIST !== "false";
+        },
       },
       undefined,
       codeHooks(env),

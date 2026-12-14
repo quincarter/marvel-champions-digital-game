@@ -1,3 +1,4 @@
+import { BaseStyles, BlockStyles } from "@mc/ui/panel";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import type {
   AdminSaveDetail,
@@ -5,9 +6,12 @@ import type {
 } from "../../components/mc-admin-settings-form/mc-admin-settings-form.types.js";
 import { type FormState, NO_FORM, type SettingsView } from "../../protocol/admin-protocol.js";
 import { ColumnsStyles } from "../../shared/columns.styles.js";
+import { PageLinkStyles } from "../../shared/page-link.styles.js";
+import { PATHS } from "../../shared/route.js";
 import { send, text } from "../../store/admin.store.js";
+import { McAdminSettingsViewStyles } from "./mc-admin-settings-view.styles.js";
 
-const PARTS: readonly AdminSettingsPart[] = ["name", "network", "password", "join"];
+const PARTS: readonly AdminSettingsPart[] = ["name", "password", "join"];
 
 /**
  * # Settings
@@ -16,7 +20,7 @@ const PARTS: readonly AdminSettingsPart[] = ["name", "network", "password", "joi
  * @element mc-admin-settings-view
  */
 export class McAdminSettingsView extends LitElement {
-  static override styles = [ColumnsStyles];
+  static override styles = [BaseStyles, BlockStyles, ColumnsStyles, PageLinkStyles, McAdminSettingsViewStyles];
   static override properties: PropertyDeclarations = { view: { attribute: false }, state: { attribute: false } };
 
   declare view: SettingsView;
@@ -43,6 +47,7 @@ export class McAdminSettingsView extends LitElement {
             .state=${this.state}
             @mc-admin-save=${this.#save}
           ></mc-admin-settings-form>
+          <p class="note">${t.networkNote} <a href=${PATHS.network}>${t.networkLink}</a></p>
         </mc-admin-panel>
         <mc-admin-panel .heading=${text.invite.title}>
           <mc-admin-invitation .invitation=${invitation}></mc-admin-invitation>

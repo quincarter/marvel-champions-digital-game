@@ -26,6 +26,10 @@ describe("the server's settings", () => {
       join: "name",
       canConfirm: false,
       locked: {},
+      liveList: true,
+      proxy: false,
+      origins: null,
+      port: 8787,
     });
     expect([after.access.made, after.setUp]).toEqual([false, true]);
     expect(after.change({ name: "Basement", password: "friday night" }), "nothing new").toEqual([]);
@@ -65,6 +69,46 @@ describe("the server's settings", () => {
     expect(without.join, "it does not let everyone in for want of the service").toBe("account");
     expect(without.change({ name: "Attic", join: "account" }), "kept along with another change").toEqual(["name"]);
     expect(() => without.change({ join: "code" })).toThrow("no-service");
+  });
+
+  it("keep Live now and Behind a proxy after a restart, and say which ones changed", () => {
+    const settings = open();
+    expect(settings.view()).toMatchObject({ liveList: true, proxy: false, locked: {} });
+    expect([settings.liveList, settings.proxy]).toEqual([true, false]);
+    expect(settings.change({ liveList: false })).toEqual(["liveList"]);
+    expect(settings.change({ proxy: true, liveList: false }), "what is already so is no change").toEqual(["proxy"]);
+    const after = open();
+    expect(after.view()).toMatchObject({ liveList: false, proxy: true });
+    expect(after.change({ liveList: true, proxy: false })).toEqual(["liveList", "proxy"]);
+    expect(open().view()).toMatchObject({ liveList: true, proxy: false });
+  });
+
+  it("let TRUST_PROXY decide Behind a proxy, locked, whatever the panel kept", () => {
+    open().change({ proxy: true });
+    const off = open({ TRUST_PROXY: "false" });
+    expect(off.view()).toMatchObject({ proxy: false, locked: { proxy: "TRUST_PROXY" } });
+    expect(() => off.change({ proxy: true })).toThrow("locked");
+    expect(off.change({ proxy: false, name: "Attic" }), "saying it again is no change").toEqual(["name"]);
+    const on = open({ TRUST_PROXY: "true" });
+    expect(on.view()).toMatchObject({ proxy: true, locked: { proxy: "TRUST_PROXY" } });
+    expect(() => on.change({ proxy: false })).toThrow("locked");
+    expect(on.proxy, "a refused change keeps nothing").toBe(true);
+    // Unset, empty or anything else leaves it to the panel, which for TRUST_PROXY=true was off before this setting.
+    for (const set of [undefined, "", "yes", "TRUE"]) {
+      expect(open(set === undefined ? {} : { TRUST_PROXY: set }).view()).toMatchObject({ proxy: true, locked: {} });
+    }
+    folder.remove();
+    folder = dataFolder();
+    expect(open({ TRUST_PROXY: "yes" }).proxy, "off unless the panel says so").toBe(false);
+  });
+
+  it("show the allowed websites only when ALLOWED_ORIGINS names them, and the port the server listens on", () => {
+    expect(open().view()).toMatchObject({ origins: null, port: 8787 });
+    expect(open({ ALLOWED_ORIGINS: "https://a.test,https://b.test" }).view().origins).toBe(
+      "https://a.test,https://b.test",
+    );
+    expect(open({ ALLOWED_ORIGINS: "" }).view().origins).toBeNull();
+    expect(new ServerSettings(folder.dir, {}, null, null, 9000).view().port, "in a container too").toBe(9000);
   });
 
   it("ask for no more than a name where nobody could confirm it", () => {

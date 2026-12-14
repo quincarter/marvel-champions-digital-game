@@ -42,4 +42,15 @@ export const McAdminNavStyles = css`
     min-height: 48px;
     padding: 0 4px;
   }
+  /* All six fit a small phone in one row, without pushing the page wider than the screen. */
+  @media (max-width: 430px) {
+    :host([bar]) nav {
+      gap: 0;
+    }
+    :host([bar]) a {
+      flex: 1 1 auto;
+      padding: 0 2px;
+      font-size: 13px;
+    }
+  }
 `;

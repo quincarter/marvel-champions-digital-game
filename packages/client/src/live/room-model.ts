@@ -190,6 +190,8 @@ export class RoomModel {
   /** The room advertised `succession` in its welcome; without it every `host-*` message is ignored (#884). */
   #succession = false;
   #adminReadsChat = false;
+  /** The room advertised `no-live-list`: this server does not list rooms in Live now (#1454). */
+  #liveListOff = false;
   readonly #hostSlots = new Map<string, HostSlotView>();
   #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
@@ -542,6 +544,7 @@ export class RoomModel {
         // Hosting state belongs to the connection: the room says it again after `welcome` (`host-state`).
         this.#succession = message.caps.includes("succession");
         this.#adminReadsChat = message.caps.includes("admin-reads-chat");
+        this.#liveListOff = message.caps.includes("no-live-list");
         this.#hostSlots.clear();
         this.#hostOffer = null;
         this.#tableInfos.clear();
@@ -848,6 +851,7 @@ export class RoomModel {
       competitive: competitiveStateOf(lobby, seats),
       succession: this.#succession,
       adminReadsChat: this.#adminReadsChat,
+      liveListOff: this.#liveListOff,
       hostSlots: Object.fromEntries(this.#hostSlots),
       hostOffer: this.hostOffer,
       epic: epicStateOf({

@@ -13,6 +13,10 @@ const SETTINGS: AdminSettings = {
   locked: {},
   homeAddresses: [],
   inContainer: false,
+  liveList: true,
+  proxy: false,
+  origins: null,
+  port: 8787,
 };
 
 async function form(settings: AdminSettings, parts: readonly AdminSettingsPart[] = ["join"]) {

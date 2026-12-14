@@ -13,6 +13,10 @@ const settings: AdminSettings = {
   locked: {},
   homeAddresses: [],
   inContainer: false,
+  liveList: true,
+  proxy: false,
+  origins: null,
+  port: 8787,
 };
 
 it.each(["en", "es"] as const)("the invitation names the desktop app only where nothing else connects (%s)", (lang) => {

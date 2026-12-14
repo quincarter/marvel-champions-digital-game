@@ -1,6 +1,7 @@
 /**
  * What an owner can set in the admin panel: the server's name, where its players are and the address they use, the
- * players' password, and what else is asked of them. The environment wins: what it sets is shown in the panel and can't be changed there.
+ * players' password, and what else is asked of them, whether hosts may list their rooms in Live now, and whether the server
+ * sits behind a proxy that says who is connecting (`TRUST_PROXY`, which locks that one). The environment wins: what it sets is shown in the panel and can't be changed there.
  *
  * The password is in `access.json` with its key (`access.ts`), the rest in `settings.json`. Both are in the data folder
  * rather than in `admin.sqlite`, since they count without an admin port too.
@@ -24,13 +25,19 @@ interface Kept {
   readonly id?: string;
   /** An owner went through the setup, or skipped it. */
   readonly setUp?: boolean;
+  /** Hosts can list their rooms under Live now; on unless an owner turned it off. */
+  readonly liveList?: boolean;
+  /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
+  readonly proxy?: boolean;
 }
 
 export const isReach = (value: unknown): value is AdminReach => value === "internet" || value === "home";
 
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
-  const { name, reach, address, join, id, setUp } = (value ?? {}) as { readonly [K in keyof Kept]: unknown };
+  const { name, reach, address, join, id, setUp, liveList, proxy } = (value ?? {}) as {
+    readonly [K in keyof Kept]: unknown;
+  };
   return {
     ...(typeof name === "string" ? { name } : {}),
     ...(isReach(reach) ? { reach } : {}),
@@ -38,6 +45,8 @@ function keptFrom(value: unknown): Kept {
     ...(isWhoCanJoin(join) ? { join } : {}),
     ...(typeof id === "string" && SERVER_ID_PATTERN.test(id) ? { id } : {}),
     ...(setUp === true ? { setUp } : {}),
+    ...(typeof liveList === "boolean" ? { liveList } : {}),
+    ...(typeof proxy === "boolean" ? { proxy } : {}),
   };
 }
 
@@ -48,6 +57,14 @@ function joinFrom(set: string | undefined, service: string | null): WhoCanJoin |
   if (!isWhoCanJoin(value)) throw new Error(`WHO_CAN_JOIN must be one of: ${WHO_CAN_JOIN.join(", ")}.`);
   if (value !== "name" && !service) throw new Error(`WHO_CAN_JOIN=${value} needs OFFICIAL_SERVICE_URL.`);
   return value;
+}
+
+/**
+ * What `TRUST_PROXY` says: "true" or "false" (exactly: today only "true" counts, and anything else leaves it to the panel,
+ * as unset does). Undefined when it does not say.
+ */
+function proxyFrom(set: string | undefined): boolean | undefined {
+  return set === "true" ? true : set === "false" ? false : undefined;
 }
 
 /** A change that was refused; nothing of it was kept. */
@@ -86,24 +103,36 @@ export class ServerSettings {
   readonly #setName: string | undefined;
   readonly #setPassword: string | undefined;
   readonly #setJoin: WhoCanJoin | undefined;
+  readonly #setProxy: boolean | undefined;
+  readonly #origins: string | null;
   #kept: Kept;
   #access: ServerPassword;
 
   /**
    * Throws when `SERVER_PASSWORD` or `WHO_CAN_JOIN` can't be used, or the kept password can't be read. `port`: the one
    * players use, null when the server can't know it. `service`: the official one, null when its address is not known.
+   * `listening`: the port the server itself listens on, which the panel shows.
    */
   constructor(
     dataDir: string,
-    env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string; readonly WHO_CAN_JOIN?: string } = {},
+    env: {
+      readonly SERVER_NAME?: string;
+      readonly SERVER_PASSWORD?: string;
+      readonly WHO_CAN_JOIN?: string;
+      readonly TRUST_PROXY?: string;
+      readonly ALLOWED_ORIGINS?: string;
+    } = {},
     private readonly port: number | null = 8787,
     private readonly service: string | null = null,
+    private readonly listening: number = port ?? 8787,
   ) {
     this.#file = pathOf(dataDir, "settings.json");
     this.#accessFile = pathOf(dataDir, "access.json");
     this.#setName = env.SERVER_NAME?.trim() || undefined;
     this.#setPassword = env.SERVER_PASSWORD?.trim() || undefined;
     this.#setJoin = joinFrom(env.WHO_CAN_JOIN, service);
+    this.#setProxy = proxyFrom(env.TRUST_PROXY);
+    this.#origins = env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS : null;
     this.#kept = keptFrom(readKept(this.#file));
     if (!this.#kept.id) this.#keep({ ...this.#kept, id: randomBytes(16).toString("hex") });
     this.#access = serverPassword(this.#accessFile, this.#setPassword);
@@ -119,6 +148,16 @@ export class ServerSettings {
 
   get join(): WhoCanJoin {
     return this.#setJoin ?? this.#kept.join ?? "name";
+  }
+
+  /** Hosts can list their rooms in Live now. */
+  get liveList(): boolean {
+    return this.#kept.liveList ?? true;
+  }
+
+  /** The client's address is read from `X-Forwarded-For`: `TRUST_PROXY` says, else the owner. */
+  get proxy(): boolean {
+    return this.#setProxy ?? this.#kept.proxy ?? false;
   }
 
   get access(): ServerPassword {
@@ -147,18 +186,26 @@ export class ServerSettings {
         ...(this.#setName ? { name: "SERVER_NAME" } : {}),
         ...(this.#setPassword ? { password: "SERVER_PASSWORD" } : {}),
         ...(this.#setJoin ? { join: "WHO_CAN_JOIN" } : {}),
+        ...(this.#setProxy !== undefined ? { proxy: "TRUST_PROXY" } : {}),
       },
+      liveList: this.liveList,
+      proxy: this.proxy,
+      origins: this.#origins,
+      port: this.listening,
     };
   }
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, join, setUp } = change;
+    const { password, join, setUp, liveList, proxy } = change;
     const before = this.view();
     const lockedOut = (["name", "password", "join"] as const).some(
       (key) => change[key] !== undefined && before.locked[key],
     );
-    if (lockedOut) throw new SettingRefused("locked");
+    // Saying again what `TRUST_PROXY` set is no change, so a panel that sends everything it shows is not refused.
+    if (lockedOut || (proxy !== undefined && before.locked.proxy && proxy !== before.proxy)) {
+      throw new SettingRefused("locked");
+    }
 
     const name = change.name?.trim();
     if (name === "") throw new SettingRefused("name-empty");
@@ -186,11 +233,16 @@ export class ServerSettings {
         ...(name ? { name } : {}),
         ...(join ? { join } : {}),
         ...(setUp ? { setUp } : {}),
+        // Kept even while `TRUST_PROXY` locks it: it counts again once that is taken out.
+        ...(liveList !== undefined ? { liveList } : {}),
+        ...(proxy !== undefined && !before.locked.proxy ? { proxy } : {}),
       }),
     );
     if (password !== undefined) this.#access = choosePassword(this.#accessFile, password);
 
     const after = this.view();
-    return (["name", "reach", "address", "password", "join"] as const).filter((key) => after[key] !== before[key]);
+    return (["name", "reach", "address", "password", "join", "liveList", "proxy"] as const).filter(
+      (key) => after[key] !== before[key],
+    );
   }
 }

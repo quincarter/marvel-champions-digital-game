@@ -1,6 +1,6 @@
 import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
-import type { AdminAction, AdminReach, AdminRole } from "../api/admin-api.types.js";
+import type { AdminAction, AdminAddressResult, AdminReach, AdminRole } from "../api/admin-api.types.js";
 
 const needs = {
   code: "You also need an account or a recovery code. The game helps you get one when you enter the address.",
@@ -10,7 +10,15 @@ const needs = {
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const en = {
-  nav: { label: "Admin", overview: "Overview", people: "People", rooms: "Rooms", settings: "Settings", more: "More" },
+  nav: {
+    label: "Admin",
+    overview: "Overview",
+    people: "People",
+    rooms: "Rooms",
+    network: "Network",
+    settings: "Settings",
+    more: "More",
+  },
   skip: "Skip to content",
   signedInAs: (name: string) => `Signed in as ${name}`,
   role: { owner: "Owner", moderator: "Moderator" } satisfies Record<AdminRole, string>,
@@ -109,6 +117,153 @@ export const en = {
     locked: (variable: string) => `Set by ${variable} where the server is started. Change it there.`,
     save: "Save changes",
     saved: "Saved.",
+    networkNote: "How players reach this server, and who can find it, is under Network.",
+    networkLink: "Open Network",
+  },
+  network: {
+    title: "Network",
+    subtitle: "How players reach this server, at home and from outside.",
+    address: "Public address",
+    on: "On",
+    off: "Off",
+    test: {
+      button: "Test the address",
+      again: "Test again",
+      running: "Testing...",
+      runningNote: "Testing the address. This can take up to 15 seconds.",
+      noAddress: "Save an address first. Then you can test it.",
+      results: "Results",
+      tested: (when: string) => `Tested ${when}`,
+      marks: { ok: "OK", check: "Check", failed: "Failed", skipped: "Not tried" } satisfies Record<
+        AdminAddressResult,
+        string
+      >,
+      failedNote:
+        "The server tried this from inside your network, and some routers don't allow that. Try the address from a phone on mobile data too.",
+      failedNoteDocker:
+        "In Docker the server can't see your home network from inside, so a failure here may not mean anything.",
+      busy: "A test is already running. Wait a moment and try again.",
+    },
+    checks: {
+      name: {
+        ok: (to: string) => ({ title: `The name points to ${to}`, detail: "Players' devices can find this address." }),
+        check: (to: string) => ({
+          title: `The name points to ${to}`,
+          detail: "Make sure that is your router or this machine.",
+        }),
+        failed: {
+          title: "The name doesn't lead anywhere",
+          detail: "Check its DNS record. A new one can take a while to spread.",
+        },
+        skipped: { title: "The name was not tried", detail: "" },
+      },
+      https: {
+        ok: (until: string) => ({
+          title: until === "" ? "HTTPS works" : `HTTPS works. The certificate is valid until ${until}`,
+          detail: "Browsers trust it, so the game's website and phone apps can connect.",
+        }),
+        check: (until: string) => ({
+          title: `HTTPS works. The certificate runs out on ${until}`,
+          detail: "Renew it soon. Caddy and Cloudflare do this by themselves.",
+        }),
+        failed: {
+          title: "HTTPS doesn't work at this address",
+          detail: "The certificate is missing, wrong or not trusted. The game's website and phone apps need HTTPS.",
+        },
+        skipped: { title: "HTTPS was not tried", detail: "The name has to work first." },
+      },
+      server: {
+        ok: { title: "This server answers at this address", detail: "" },
+        check: { title: "This server answers at this address", detail: "" },
+        failed: {
+          title: "Nothing answers at this address",
+          detail: "Check that your router or proxy sends it to this machine.",
+        },
+        other: {
+          title: "Something else answers at this address",
+          detail: "Another program or server replied. Check that your router or proxy points here.",
+        },
+        skipped: { title: "The server was not tried", detail: "HTTPS has to work first." },
+      },
+      live: {
+        ok: { title: "Live connections get through", detail: "Rooms can stay open at this address." },
+        check: { title: "Live connections get through", detail: "" },
+        failed: {
+          title: "Live connections don't get through",
+          detail: "The address answers, but live connections are closed or blocked. Allow WebSockets in your proxy.",
+        },
+        skipped: { title: "Live connections were not tried", detail: "The server has to answer first." },
+      },
+      proxy: {
+        ok: { title: "Players' addresses are read correctly", detail: "" },
+        check: { title: "Players' addresses are read correctly", detail: "" },
+        on: {
+          title: "Players' addresses are hidden by your proxy. Turn on Behind a proxy.",
+          detail: "Until then everyone looks like the same address, so blocking one person blocks everyone.",
+        },
+        off: {
+          title: "Behind a proxy is on, but the connection came straight in. Turn it off.",
+          detail: "Anyone who connects directly could claim any address.",
+        },
+        failed: { title: "Players' addresses could not be checked", detail: "" },
+        skipped: { title: "Players' addresses were not checked", detail: "Live connections have to work first." },
+      },
+      port: (port: number) => ({
+        title: `Port ${port} also answers without HTTPS. Close it on your router.`,
+        detail: "Anyone can reach the server without encryption that way, passwords included.",
+      }),
+    },
+    access: {
+      heading: "Set up outside access",
+      question: "How will players get in from outside?",
+      options: {
+        caddy: { label: "Caddy", detail: "A small web server that gets the HTTPS certificate for you." },
+        tunnel: { label: "Cloudflare Tunnel", detail: "Nothing to open on your router. Cloudflare connects to you." },
+        home: { label: "Home network only", detail: "No outside access. Players must be on your network." },
+      },
+      proxyNext: "Once it works and it is the only way in, turn on Behind a proxy on this page.",
+      caddy: {
+        intro: (host: string) =>
+          `Point ${host} at your home's public address, and forward ports 80 and 443 on your router to the machine that runs Caddy. Then add this to its Caddyfile.`,
+        file: "Caddyfile",
+      },
+      tunnel: {
+        intro: (target: string) =>
+          `In Cloudflare's dashboard, make a tunnel and add a published application to it, with your domain and the service URL ${target}. Then run the tunnel next to this server with this service.`,
+        introHost: (target: string) =>
+          `In Cloudflare's dashboard, make a tunnel and add a published application to it, with your domain and the service URL ${target}. Then run the tunnel on this machine with this command.`,
+        command: "Command",
+        file: "Docker Compose service",
+        token:
+          "Paste the token Cloudflare shows you in place of paste-your-token-here. Keep it private, and never enter it in this panel.",
+      },
+      home: {
+        intro: "Nothing to open on your router. Players on your network connect straight to this machine.",
+        port: "Docker Compose port",
+        portHelp: "Publish the port to your network, without 127.0.0.1.",
+        address: "Address for players",
+        addressHelp: "Players use the desktop app with this address.",
+      },
+    },
+    find: {
+      heading: "Who can find it",
+      label: "Live now list",
+      on: "Hosts can list their rooms for everyone using this server.",
+      off: "No room on this server is listed.",
+      official: "Rooms here never appear on the official Live now list.",
+    },
+    connections: {
+      heading: "Connections",
+      proxy: "Behind a proxy",
+      proxyHelp:
+        "Turn this on only when your proxy is the only way in. Otherwise anyone who connects directly can claim any address.",
+      origins: "Websites allowed to connect",
+      originsDefault: "The game's sites and apps",
+      originsSet: (origins: string) => `${origins} (set by ALLOWED_ORIGINS)`,
+      panel: "Admin panel port",
+      panelHelp:
+        "It is set in the Docker or server settings, not here. It is best reached over a VPN, not from the internet.",
+    },
   },
   invite: {
     title: "Invite players",
@@ -124,6 +279,7 @@ export const en = {
       ].join("\n"),
     noAddress: "The address is still missing. Players need it to find your server: add it, then send this.",
     copy: "Copy",
+    copyNamed: (name: string) => `Copy ${name}`,
     copied: "Copied.",
   },
   error: {
@@ -183,6 +339,8 @@ export const en = {
     "remove-user": (target) => `Removed ${target}`,
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
+    "change-live-list": () => "Changed the Live now list",
+    "change-proxy": () => "Changed Behind a proxy",
     "change-join-password": () => "Changed the password for players",
     "change-who-can-join": () => "Changed who can join",
     "remove-person": (target) => `Removed ${target}`,

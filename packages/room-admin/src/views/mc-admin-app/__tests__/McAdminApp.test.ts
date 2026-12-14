@@ -1,6 +1,8 @@
 import type { AdminSettings } from "../../../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, NO_FORM, type PageView } from "../../../protocol/admin-protocol.js";
 import { type AdminWorkerLike, text } from "../../../store/admin.store.js";
+import { formatOf } from "../../../worker/format.js";
+import { networkView } from "../../../worker/views/network-views.js";
 import "../../../elements.js";
 
 /** In place of the worker: keeps what the page sent, and answers when told to. */
@@ -38,6 +40,10 @@ const SETTINGS: AdminSettings = {
   locked: {},
   homeAddresses: [],
   inContainer: false,
+  liveList: true,
+  proxy: false,
+  origins: null,
+  port: 8787,
 };
 const rooms = {
   page: "rooms",
@@ -137,6 +143,38 @@ describe("mc-admin-app", () => {
     await say({ user: { ...OPEN.user!, owner: false } });
     expect(pages()).not.toContain("settings");
     expect(shown("mc-admin-page")).toMatchObject({ heading: text.missing.title });
+  });
+
+  it("has the network page for an owner only, after Rooms in the navigation", async () => {
+    const { say, shown } = await app("/network");
+    const pages = () =>
+      (shown("mc-admin-shell") as HTMLElementTagNameMap["mc-admin-shell"]).items.map(({ key }) => key);
+    await say(OPEN);
+    expect(pages()).toEqual(["overview", "people", "rooms", "network", "settings", "more"]);
+    expect(shown("mc-admin-page")).toMatchObject({ heading: "Network" });
+    const network = networkView(SETTINGS, null, formatOf("en", text), 0);
+    await say({ view: network });
+    expect(shown("mc-admin-network-view")).toMatchObject({ view: network });
+    expect(document.title).toBe("Network \u00b7 Game night");
+    await say({ user: { ...OPEN.user!, owner: false } });
+    expect(pages()).toEqual(["overview", "people", "rooms", "more"]);
+    expect(shown("mc-admin-network-view")).toBeNull();
+    expect(shown("mc-admin-page")).toMatchObject({ heading: text.missing.title });
+  });
+
+  it("keeps the address with the network and links to it from the settings", async () => {
+    const { say, shown } = await app("/settings");
+    const settings = {
+      page: "settings",
+      title: "Settings",
+      subtitle: "",
+      settings: SETTINGS,
+      invitation: { message: "Join me", note: "" },
+    } as unknown as PageView;
+    await say({ ...OPEN, view: settings });
+    const inside = shown("mc-admin-settings-view")!.shadowRoot!;
+    expect(inside.querySelector("mc-admin-settings-form")).toMatchObject({ parts: ["name", "password", "join"] });
+    expect(inside.querySelector("a")!.getAttribute("href")).toBe("/network");
   });
 
   it("follows its own links without a page load, and never shows the last page under the new heading", async () => {

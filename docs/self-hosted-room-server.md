@@ -138,13 +138,52 @@ rooms.example.com {
 ```
 
 `TRUST_PROXY` lets the server's rate limits see each player's own address (from the `X-Forwarded-For` header the
-proxy adds) rather than the proxy's. **Keep the proxy the only way in:** with `TRUST_PROXY` on, anyone who can reach
-port 8787 directly can claim any address and get around the limits. So that port is not published here; with a
-proxy that runs on the host rather than in compose, publish it as `127.0.0.1:8787:8787` so only that machine reaches
-it.
+proxy adds) rather than the proxy's. You can leave it out and turn on **Behind a proxy** in the panel instead. **Keep the
+proxy the only way in:** with it on, anyone who can reach port 8787 directly can claim any address and get around the
+limits. So that port is not published here; with a proxy that runs on the host rather than in compose, publish it as
+`127.0.0.1:8787:8787` so only that machine reaches it.
 
-A Cloudflare Tunnel or any other reverse proxy works the same way, as long as it passes WebSocket upgrades through and
-is the only path to the server.
+Any other reverse proxy works the same way, as long as it passes WebSocket upgrades through and is the only path to the
+server.
+
+### Over the internet, with a Cloudflare Tunnel
+
+With a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) you
+open no port and need no certificate of your own. A small program, `cloudflared`, runs beside your server and connects
+out to Cloudflare, which answers players on your domain. The domain has to be on Cloudflare.
+
+1. In Cloudflare's dashboard, go to **Networking**, **Tunnels** and choose **Create a tunnel**. The install command it
+   shows has the tunnel's token in it: the long text after `--token`.
+2. On the tunnel's **Routes** tab, choose **Add route**, **Published application**. Enter the name your players will
+   use, such as `rooms.example.com`, with `http://room-server:8787` as the service URL.
+3. Run `cloudflared` as one more service in the compose file. It needs neither Caddy nor a published port for players:
+
+```yaml
+services:
+  room-server:
+    image: ghcr.io/quincarter/mc-room-server:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8788:8788"
+    environment:
+      ADMIN_PORT: 8788
+      TRUST_PROXY: "true"
+    volumes:
+      - room-data:/data
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+
+volumes:
+  room-data:
+```
+
+Put the token in a file named `.env` beside the compose file (`TUNNEL_TOKEN=...`) and keep it private: whoever has it can
+run your tunnel. Then press **Test the address** in the panel (see [Check the address](#check-the-address)).
 
 ## 3. Use it in the game
 
@@ -184,12 +223,13 @@ for them. Asking for less never sends anybody out.
 
 ## Settings
 
-The server's name, its address, the players' password and who can join are under **Settings** in the admin panel, and a change there
-works at once. Players see the name when they add your server, up to 40 characters of it.
+The server's name, the players' password and who can join are under **Settings** in the admin panel. Its address, the Live
+now list and **Behind a proxy** are under **Network**. A change there works at once. Players see the name when they add
+your server, up to 40 characters of it.
 
-Everything else is an environment variable, and the name, the password and who can join can be one too. In Compose they go under
-`environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to apply a change. What you
-set this way wins over the panel's, which then shows it as locked.
+Everything else is an environment variable, and the name, the password, who can join and Behind a proxy can be one too.
+In Compose they go under `environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to
+apply a change. What you set this way wins over the panel's, which then shows it as locked.
 
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
@@ -200,7 +240,7 @@ set this way wins over the panel's, which then shows it as locked.
 | `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.        |
 | `PORT`                         | `8787`                    | The port inside the container.                                                 |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
-| `TRUST_PROXY`                  | off                       | `true` behind your own reverse proxy (see above).                              |
+| `TRUST_PROXY`                  | set in the panel          | `true` behind your own reverse proxy (see above), `false` when there is none.  |
 | `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                         |
 | `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                               |
 | `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                              |
@@ -217,6 +257,35 @@ already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all 
 
 On a server that can be reached from the internet, keep the password the server made, or
 choose a long one, such as four or five words.
+
+### Live now
+
+A host can show their room under **Live now** in the game, to everyone who uses your server. Turn **Live now list** off
+under **Network**, and no room is listed. Rooms still work with their code or link. It works at once; a host who is in a
+room sees their own switch go off the next time they connect. If you turn it on again, the rooms whose hosts had chosen it
+are listed again.
+
+### Behind a proxy
+
+With **Behind a proxy** on, the server reads each player's address from the `X-Forwarded-For` header your proxy adds, so
+rate limits and blocks count the player and not the proxy. Turn it on only when the proxy is the **only** way to the
+players' port. Anyone who can also connect directly could send that header with any address, get around the limits, or get
+somebody else blocked.
+
+### Check the address
+
+Once the panel has your address, press **Test the address** under **Network**. The server tries it and shows:
+
+1. Where the **name** leads, for an `https://` address.
+2. Whether **HTTPS** works, and when the certificate runs out.
+3. Whether **this server** answers there, or something else does.
+4. Whether **live connections** get through and stay open.
+5. Whether **Behind a proxy** is set the way the connection came in.
+6. For an address over the internet, whether the players' port also answers without HTTPS. Close it if it does.
+
+**A failure doesn't always mean players can't get in.** The server tries the address from inside, and many home routers
+don't let a machine reach its own public address. If a step fails, try the game from a phone on mobile data before
+you change anything.
 
 ### When all players count as one address
 

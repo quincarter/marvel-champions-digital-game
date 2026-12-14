@@ -41,6 +41,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { RoomServer } from "../server.js";
 import {
   type AdminAction,
+  type AdminAddressTest,
   type AdminChatLine,
   type AdminChatLineRef,
   type AdminMe,
@@ -55,6 +56,7 @@ import {
 } from "@mc/room-admin/api";
 import { clientKey } from "@mc/sync-worker/client-key";
 import { CHAT_BACKLOG_LINES, MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
+import { type AddressTestInput, testAddress } from "../address-test.js";
 import { clientAddressOf } from "../client-address.js";
 import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { isReach, type ServerSettings, SettingRefused } from "../settings.js";
@@ -81,7 +83,7 @@ const MAX_HASHES_AT_ONCE = 4;
 export interface AdminServerOptions {
   readonly store: AdminStore;
   /** The running room server, asked for its rooms and told its new settings. */
-  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure">;
+  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure" | "probe">;
   readonly settings: ServerSettings;
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
@@ -91,6 +93,8 @@ export interface AdminServerOptions {
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
   readonly trustProxy?: boolean;
   readonly now?: () => number;
+  /** Tries an address for the Network page's test; tests pass their own, the network is the default. */
+  readonly testAddress?: (input: AddressTestInput) => Promise<AdminAddressTest>;
   readonly log?: (line: string) => void;
 }
 
@@ -134,17 +138,21 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp } = body;
+  const { reach, join, setUp, liveList, proxy } = body;
   const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
+  for (const on of [liveList, proxy])
+    if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
     ...(reach ? { reach } : {}),
     ...(join ? { join } : {}),
     ...(setUp ? { setUp } : {}),
+    ...(typeof liveList === "boolean" ? { liveList } : {}),
+    ...(typeof proxy === "boolean" ? { proxy } : {}),
   };
 };
 
@@ -467,13 +475,39 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("reach") || changed.includes("address")) done("change-network");
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
+      if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
     } finally {
       // What was kept is what runs, whatever went wrong after it was.
-      rooms.configure({ name: settings.name, access: settings.access, join: settings.join });
+      rooms.configure({
+        name: settings.name,
+        access: settings.access,
+        join: settings.join,
+        liveList: settings.liveList,
+        trustProxy: settings.proxy,
+      });
     }
     return { body: settingsView() };
+  };
+
+  let testing = false;
+  /** Tries the saved address from here (`address-test.ts`), one test at a time, and answers only what the panel shows. */
+  const testNetwork = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    const { address, reach, proxy, port } = settings.view();
+    if (address === "") throw new Refused(409, "no-address");
+    if (testing) throw new Refused(409, "test-running");
+    asOwner(call, actor, () => ({}));
+    testing = true;
+    try {
+      const result = await (options.testAddress ?? testAddress)({ address, reach, proxy, port, probe: rooms.probe });
+      // The test takes a while: whoever asked may have signed out or lost their role meanwhile, and is told nothing then.
+      asOwner(call, actor, () => ({}));
+      return { body: result satisfies AdminAddressTest };
+    } finally {
+      testing = false;
+    }
   };
 
   const addUser = async (call: Call, actor: AdminUser): Promise<Answer> => {
@@ -558,13 +592,14 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (block && req.method === "DELETE") return unblock(user, block);
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
-    const owners = ["/api/users", "/api/log", "/api/settings"];
+    const owners = ["/api/users", "/api/log", "/api/settings", "/api/network/test"];
     if (!one && !owners.includes(url.pathname)) throw new Refused(404, "not-found");
     if (user.role !== "owner") throw new Refused(403, "owners-only");
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
     if (at === "GET /api/settings") return { body: settingsView() };
     if (at === "PATCH /api/settings") return asOwner(call, user, () => changeSettings(call, user));
+    if (at === "POST /api/network/test") return testNetwork(call, user);
     if (at === "GET /api/log") {
       const before = Number(url.searchParams.get("before"));
       const entries = store.logPage(now(), Number.isSafeInteger(before) && before > 0 ? before : undefined);

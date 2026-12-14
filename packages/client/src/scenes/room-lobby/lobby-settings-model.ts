@@ -75,10 +75,13 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
     ctx.actions.set(key, choose);
     return { kind: "choice", stop: key, title: name, detail, selected, pressable, command: { type: "setting", key } };
   };
+  // A server that does not list rooms (#1454, the `no-live-list` capability): off and fixed, with the reason in place of the detail.
   const listed = (): LobbySettingsItem =>
-    toggle("listed", t("room.listed.title"), t("room.listed.detail"), settings.listed === true, () =>
-      set({ listed: settings.listed !== true }),
-    );
+    state.liveListOff
+      ? toggle("listed", t("room.listed.title"), t("room.listed.serverOffDetail"), false, () => {}, true)
+      : toggle("listed", t("room.listed.title"), t("room.listed.detail"), settings.listed === true, () =>
+          set({ listed: settings.listed !== true }),
+        );
 
   const groups: LobbySettingsGroup[] = [];
   // The host's Live now toggle leads the settings when the header has no room for it (a phone).

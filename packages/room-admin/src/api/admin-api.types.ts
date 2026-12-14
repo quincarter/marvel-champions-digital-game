@@ -50,7 +50,20 @@ export interface AdminSettings {
   /** The server knows the official service, which confirms codes and accounts. Without it only a name can be asked for. */
   readonly canConfirm: boolean;
   /** Set in the server's environment, by this variable: only changed there. */
-  readonly locked: { readonly name?: string; readonly password?: string; readonly join?: string };
+  readonly locked: {
+    readonly name?: string;
+    readonly password?: string;
+    readonly join?: string;
+    readonly proxy?: string;
+  };
+  /** Hosts can list their rooms under Live now, for everyone using this server. */
+  readonly liveList: boolean;
+  /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
+  readonly proxy: boolean;
+  /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
+  readonly origins: string | null;
+  /** The port players' connections come in on, as the server itself sees it. */
+  readonly port: number;
   /** Addresses players on the same network can probably use. */
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
@@ -63,6 +76,8 @@ export interface AdminSettingsChange {
   readonly address?: string;
   readonly password?: string;
   readonly join?: WhoCanJoin;
+  readonly liveList?: boolean;
+  readonly proxy?: boolean;
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
@@ -80,6 +95,37 @@ export type AdminSettingsProblem =
   | "password-short"
   | "password-long";
 
+/**
+ * One thing the address test looked at. `ok`: it works. `check`: it works, but something should change. `failed`: players
+ * can't get in this way. `skipped`: not tried, since an earlier one failed.
+ */
+export type AdminAddressResult = "ok" | "check" | "failed" | "skipped";
+
+/** The address test, in the order it is done and shown. Only `name` and `https` for an address over the internet. */
+export type AdminAddressCheck =
+  /** The address's name leads somewhere. `to`: the addresses it has, at most three. */
+  | { readonly key: "name"; readonly result: AdminAddressResult; readonly to: readonly string[] }
+  /** Its certificate is one browsers take. `until`: when it runs out; `check` when that is within two weeks. */
+  | { readonly key: "https"; readonly result: AdminAddressResult; readonly until?: number }
+  /** This server answers there. `other`: something else did. */
+  | { readonly key: "server"; readonly result: AdminAddressResult; readonly other?: true }
+  /** A WebSocket gets through to this server and stays open. */
+  | { readonly key: "live"; readonly result: AdminAddressResult }
+  /** Whether "Behind a proxy" is set as the test's own connection came in: `turn` says which way to turn it. */
+  | { readonly key: "proxy"; readonly result: AdminAddressResult; readonly turn?: "on" | "off" }
+  /** Only there when the players' port also answers without HTTPS on the address's own name. */
+  | { readonly key: "port"; readonly result: "check"; readonly port: number };
+
+/**
+ * The address test's answer. The server tries its own address from where it is, and some routers don't let a machine
+ * reach itself through the outside address: a failure here is a reason to look, not a proof.
+ */
+export interface AdminAddressTest {
+  readonly address: string;
+  readonly at: number;
+  readonly checks: readonly AdminAddressCheck[];
+}
+
 export type AdminAction =
   | "sign-in"
   | "change-password"
@@ -93,6 +139,8 @@ export type AdminAction =
   | "change-network"
   | "change-join-password"
   | "change-who-can-join"
+  | "change-live-list"
+  | "change-proxy"
   | "remove-person"
   | "block-from-room"
   | "block-from-server"
