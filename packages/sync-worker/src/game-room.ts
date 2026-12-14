@@ -5302,7 +5302,8 @@ export class GameRoomLogic {
     message: Extract<ClientMessage, { kind: "ready-check-answer" }>,
   ): Promise<void> {
     if (this.meta?.code === undefined) return this.refuse(socket, "not-allowed");
-    const mine = (this.lobby?.seats ?? []).filter((seat) => seat.holder === who.id);
+    // A seat its holder left during a game is not asked, so it takes no answer either.
+    const mine = (this.lobby?.seats ?? []).filter((seat) => seat.holder === who.id && seat.left !== true);
     if (mine.length === 0) return this.refuse(socket, "not-seated");
     if (!takeToken(this.lobbyBuckets, who.id, LOBBY_MESSAGE_BURST, 2, this.clock())) {
       return this.refuse(socket, "rate-limited");

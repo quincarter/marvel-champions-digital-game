@@ -91,6 +91,7 @@ export function readyCheckView(state: RoomState, now: number): ReadyCheckView | 
       id: seat.id,
       ...(seat.holder === null ? {} : { holder: seat.holder }),
       ...(seat.holderName === null ? {} : { holderName: seat.holderName }),
+      ...(seat.left === true ? { left: true } : {}),
     })),
     participants,
     isEpic(state),

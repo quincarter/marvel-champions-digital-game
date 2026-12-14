@@ -160,12 +160,12 @@ export const mayAskReady = (p: Pick<Participant, "role" | "organizer">, epic: bo
 
 /**
  * The people a ready check asks and where each stands, read from the lobby's seats and the roster: the one reading the
- * room and every client use it, so they agree. Empty seats are skipped; a seat's holder who is not in the roster is
- * away. A person with a Not yet on any of their seats is Not yet; one with Ready on any is Ready.
+ * room and every client use it, so they agree. Empty seats are skipped, and so is a seat its holder left during a game
+ * (handover off: it stays theirs, but they have left it); a seat's holder who is not in the roster is away. A person with a Not yet on any of their seats is Not yet; one with Ready on any is Ready.
  */
 export function readyCheckPeople(
   check: Pick<ReadyCheckState, "answers" | "ended">,
-  seats: readonly Pick<LobbySeat, "id" | "holder" | "holderName">[],
+  seats: readonly Pick<LobbySeat, "id" | "holder" | "holderName" | "left">[],
   participants: readonly Pick<Participant, "id" | "role" | "organizer" | "name" | "readyCheck">[],
   epic: boolean,
 ): ReadyCheckPerson[] {
@@ -173,7 +173,7 @@ export function readyCheckPeople(
   const order: string[] = [];
   const held = new Map<string, { name: string; seats: string[] }>();
   for (const seat of seats) {
-    if (seat.holder === undefined) continue;
+    if (seat.holder === undefined || seat.left === true) continue;
     let entry = held.get(seat.holder);
     if (!entry) {
       entry = { name: byId.get(seat.holder)?.name ?? seat.holderName ?? "", seats: [] };

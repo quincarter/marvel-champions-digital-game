@@ -795,6 +795,7 @@ export class RoomModel {
       ...(seat.showsHand === true ? { showsHand: true } : {}),
       // Away: the holder is not connected, or (handover off) left the seat mid-game and has not taken it up again.
       away: seat.holder !== undefined && (seat.left === true || !this.#participants.some((p) => p.id === seat.holder)),
+      ...(seat.left === true ? { left: true } : {}),
       requests: (seat.requested ?? []).map((id) => ({ participant: id, name: nameOf(id) })),
       requestedByMe: meId !== null && (seat.requested ?? []).includes(meId),
       team: seat.team ?? null,

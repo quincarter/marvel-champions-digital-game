@@ -224,6 +224,8 @@ export interface RoomSeat {
    * host may take it over or hand it on (`settings.handover` off forbids both).
    */
   readonly away: boolean;
+  /** The holder left it during a game (handover off) and has not taken it up again; absent reads as not left. */
+  readonly left?: boolean;
   /** Who asked for it and awaits the host (what the host's approve and deny buttons act on). */
   readonly requests: readonly RoomSeatRequest[];
   readonly requestedByMe: boolean;
