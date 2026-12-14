@@ -47,7 +47,7 @@ describe("hintOf's stepper words (#1498)", () => {
     expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("click anywhere to dismiss");
   });
 
-  test("a card that left the hand under the sheet no longer says to swipe", () => {
+  test("a card outside the list it steps no longer says to swipe", () => {
     expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("click anywhere to dismiss");
   });
 });

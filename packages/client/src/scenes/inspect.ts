@@ -543,7 +543,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     if (!this.overlay || this.leaving) return;
     // A hand changes under the sheet (a discard, a draw): the stepper counts and steps the hand as it is now.
     // The Board subscribed to the store before this sheet opened, so its hand row is already the new one here.
-    this.#siblings = steppedListOf(this.#siblings, this.#handRow ? (this.#boardScene()?.handRowIds() ?? null) : null);
+    this.#siblings = steppedListOf(
+      this.#siblings,
+      this.#handRow ? (this.#boardScene()?.handRowIds() ?? null) : null,
+      this.#subject.instanceId,
+    );
     const model = modelOf(this.#subject, this.#boardScene());
     if (!model) return;
     // Re-claimed every rebuild so a later villain-phase/choice claim in the same tick never wins.

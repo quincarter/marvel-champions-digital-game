@@ -5,10 +5,18 @@
  */
 import type { InstanceId } from "@mc/engine";
 
-/** The list to step now: the hand row as drawn now when the sheet steps it, else the list it opened with. */
+/**
+ * The list to step now: the hand row as drawn now when the sheet steps it, else the list it had. A shown card that has
+ * left the row keeps its place in it (where it stood, or the end), so the sheet can still step on to the cards still
+ * in hand rather than being stuck on one that is gone.
+ */
 export function steppedListOf(
-  opened: readonly InstanceId[],
+  had: readonly InstanceId[],
   handRowNow: readonly InstanceId[] | null,
+  shown: InstanceId | null,
 ): readonly InstanceId[] {
-  return handRowNow ?? opened;
+  if (!handRowNow) return had;
+  if (!shown || handRowNow.includes(shown) || !had.includes(shown)) return handRowNow;
+  const at = Math.min(had.indexOf(shown), handRowNow.length);
+  return [...handRowNow.slice(0, at), shown, ...handRowNow.slice(at)];
 }
