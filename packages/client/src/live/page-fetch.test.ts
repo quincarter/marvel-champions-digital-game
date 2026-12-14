@@ -126,6 +126,24 @@ describe("PageFetch", () => {
     expect(signal!.aborted).toBe(true);
   });
 
+  it("gives up on a server that does not answer within 15 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = answerPageFetch(
+        { kind: "page-fetch", id: 6, url: `${HOME}/slow`, method: "GET", headers: [], body: null },
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) =>
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+          ),
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect((await pending).status).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks by itself for any other server, and wherever the page is no https one", async () => {
     const own = vi.fn(async () => new Response("ok"));
     vi.stubGlobal("fetch", own);

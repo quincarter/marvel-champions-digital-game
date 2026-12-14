@@ -7,10 +7,9 @@ import { roomServiceUrl } from "../../platform/room-server.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
 import { appSession } from "../../session.js";
 import { brandingChoice } from "../../view/room-branding.js";
+import { SHORT_LOBBY_HEIGHT } from "../../view/room-lobby-layout.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
 
-/** A phone held sideways: the header keeps its one row, whatever the server brings. */
-export const SHORT_LOBBY_HEIGHT = 480;
 /** The lone Show button (branding turned off) goes in the strip's existing row only where it fits beside the code and buttons. */
 export const SHOW_IN_HEADER_MIN_WIDTH = 900;
 

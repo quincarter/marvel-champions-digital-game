@@ -32,6 +32,7 @@ const gate = signal<Gate | "broken">(FIRST_SNAPSHOT.gate);
 const serverName = signal(FIRST_SNAPSHOT.serverName);
 const branding = signal(FIRST_SNAPSHOT.branding);
 const picturing = signal(FIRST_SNAPSHOT.picturing);
+const pictured = signal(FIRST_SNAPSHOT.pictured);
 const user = signal(FIRST_SNAPSHOT.user);
 const form = signal(FIRST_SNAPSHOT.form);
 const setup = signal(FIRST_SNAPSHOT.setup);
@@ -45,6 +46,7 @@ const parts: { readonly [K in keyof AdminSnapshot]: { set(value: AdminSnapshot[K
   serverName,
   branding,
   picturing,
+  pictured,
   user,
   form,
   setup,
@@ -59,6 +61,7 @@ export const adminStore = {
   serverName: { get: () => serverName.get() },
   branding: { get: () => branding.get() },
   picturing: { get: () => picturing.get() },
+  pictured: { get: () => pictured.get() },
   user: { get: () => user.get() },
   form: { get: () => form.get() },
   setup: { get: () => setup.get() },

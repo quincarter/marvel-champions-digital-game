@@ -5,7 +5,13 @@ import type {
   AdminSettingsPart,
 } from "../../components/mc-admin-settings-form/mc-admin-settings-form.types.js";
 import type { RoomBranding } from "@mc/sync-worker/room-branding";
-import { type FormState, NO_FORM, type PictureWork, type SettingsView } from "../../protocol/admin-protocol.js";
+import {
+  type FormState,
+  NO_FORM,
+  type PictureResult,
+  type PictureWork,
+  type SettingsView,
+} from "../../protocol/admin-protocol.js";
 import { ColumnsStyles } from "../../shared/columns.styles.js";
 import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { sendPick, sendRemove } from "../../shared/picture-events.js";
@@ -28,18 +34,21 @@ export class McAdminSettingsView extends LitElement {
     state: { attribute: false },
     branding: { attribute: false },
     work: { attribute: false },
+    result: { attribute: false },
   };
 
   declare view: SettingsView;
   declare state: FormState;
   declare branding: RoomBranding;
   declare work: PictureWork | null;
+  declare result: PictureResult | null;
 
   constructor() {
     super();
     this.state = NO_FORM;
     this.branding = {};
     this.work = null;
+    this.result = null;
   }
 
   #save = ({ detail }: CustomEvent<AdminSaveDetail>): void => send({ type: "save-settings", change: detail });
@@ -65,7 +74,7 @@ export class McAdminSettingsView extends LitElement {
             <mc-admin-branding
               .branding=${this.branding}
               .name=${settings.name}
-              .state=${this.state}
+              .result=${this.result}
               .work=${this.work}
               @mc-admin-picture-pick=${sendPick}
               @mc-admin-picture-remove=${sendRemove}

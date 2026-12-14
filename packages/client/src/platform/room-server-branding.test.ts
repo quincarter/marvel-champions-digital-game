@@ -8,6 +8,7 @@ vi.mock("./live-watch.js", () => ({
     posted.push(message);
     return true;
   },
+  postToRunningRoomWorker: (message: object) => void posted.push(message),
   setRoomDecksListener: () => {},
   setChatPopoutListener: () => {},
   setChatSentListener: () => {},

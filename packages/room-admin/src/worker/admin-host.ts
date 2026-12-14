@@ -54,7 +54,7 @@ const PASSWORD_LENGTH = { min: 12, max: 128 };
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: FormState["field"];
+  readonly field?: "liveList" | "proxy" | null;
 }
 
 export interface AdminHostDeps {
@@ -397,7 +397,7 @@ export class AdminHost {
   }
 
   #clearForm(): void {
-    this.#show({ form: this.#cleared() });
+    this.#show({ form: this.#cleared(), pictured: null });
   }
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */
@@ -419,7 +419,7 @@ export class AdminHost {
     this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
-    this.#show({ user: null, setup: null, view: null, dialog: null, picturing: null });
+    this.#show({ user: null, setup: null, view: null, dialog: null, picturing: null, pictured: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
@@ -436,7 +436,7 @@ export class AdminHost {
    * Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other.
    * `key` names it, so a double press asks once.
    */
-  #queue(key: string, work: () => Promise<void>, how: SendHow = {}): Promise<void> {
+  #queue(key: string, work: () => Promise<void>): Promise<void> {
     if (this.#asked.has(key)) return this.#queued;
     // What went wrong with the one before it has not been read yet, so it stays.
     const keepError = this.#waiting > 0 || this.#shown.form.busy;
@@ -452,7 +452,6 @@ export class AdminHost {
       // Never in the name of whoever signed in since.
       if (this.#session !== session) return;
       await this.#send(() => work().catch((error: unknown) => (forget(), Promise.reject(error))), {
-        ...how,
         keepError,
       });
     };
@@ -617,10 +616,11 @@ export class AdminHost {
     const control = new AbortController();
     const { signal } = control;
     this.#uploading = control;
-    this.#show({ picturing: { picture, remove: file === null } });
+    this.#show({ picturing: { picture, remove: file === null }, pictured: null });
     // Still this one, signed in as the same person.
     const current = (): boolean => !signal.aborted && this.#session === session;
-    let result: Partial<FormState> = { done: file ? t.saved[picture] : t.removed[picture] };
+    const page = this.#route;
+    let result = { picture, done: file ? t.saved[picture] : t.removed[picture], error: "" };
     try {
       const prepared = file ? await preparePicture(picture, file, this.#drawing) : null;
       if (!current()) return;
@@ -631,18 +631,16 @@ export class AdminHost {
       this.#show({ branding });
     } catch (error) {
       if (!current()) return;
-      result = { error: this.#pictureError(error, file !== null) };
+      result = { picture, done: "", error: this.#pictureError(error, file !== null) };
     } finally {
       if (this.#uploading === control) {
         this.#uploading = null;
         this.#show({ picturing: null });
       }
     }
-    if (!current()) return;
-    // Beside its own row; whatever a form is doing meanwhile stays as it is.
-    const { form } = this.#shown;
-    this.#show({ form: { ...form, field: picture, error: "", done: "", ...result, attempt: form.attempt + 1 } });
-    await this.#refresh();
+    // Said beside its row, if the page is still the one it was asked on.
+    if (current() && this.#route === page) this.#show({ pictured: result });
+    if (current()) await this.#refresh();
   }
 
   /** What went wrong with a picture, in words; a refusal of the session turns the person away. */

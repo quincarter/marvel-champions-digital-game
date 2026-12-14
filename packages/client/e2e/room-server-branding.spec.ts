@@ -21,6 +21,13 @@ async function brandedServer(origin: string) {
 
 const brand = (page: Page) => page.locator("mc-lobby-brand");
 const lobby = (page: Page) => page.locator("mc-room-lobby-page");
+const focusOf = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> }).__mcFocusState[
+        "RoomLobby"
+      ]!().focus,
+  );
 
 async function openLobby(host: Page, address: string): Promise<void> {
   await useServer(host, address, PASSWORD);
@@ -67,6 +74,16 @@ test("the lobby shows the server's logo, name and background, and Hide branding 
     await clickStop(host, "branding", "RoomLobby");
     await expect(brand(host).locator(".name")).toHaveText(NAME, { timeout: 30_000 });
     await expect(lobby(host)).toHaveAttribute("branded", "");
+
+    // By keyboard on a phone's width: the button moves to the Settings tab, so the focus goes to the one beside it.
+    await host.setViewportSize({ width: 412, height: 924 });
+    await expect(lobby(host)).toHaveAttribute("mode", "tabs");
+    await host.keyboard.press("Tab");
+    for (let i = 0; i < 40 && (await focusOf(host)) !== "branding"; i++) await host.keyboard.press("Tab");
+    expect(await focusOf(host)).toBe("branding");
+    await host.keyboard.press("Enter");
+    await expect(brand(host).locator(".name")).toHaveCount(0);
+    await expect.poll(() => focusOf(host)).toBe("copy");
   } finally {
     await host.context().close();
     await server.stop();

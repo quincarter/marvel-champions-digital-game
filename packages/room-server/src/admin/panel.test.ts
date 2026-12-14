@@ -257,15 +257,18 @@ describe("the panel's worker against a real admin port", () => {
       expect(shown().branding ?? {}).toEqual({});
       const file = new Blob([png(800, 600) as BlobPart], { type: "image/png" });
       await panel.handle({ type: "set-picture", picture: "logo", file });
-      expect(shown()).toMatchObject({ picturing: null, form: { field: "logo", done: "Logo saved.", error: "" } });
+      expect(shown()).toMatchObject({ picturing: null, pictured: { picture: "logo", done: "Logo saved.", error: "" } });
       const id = shown().branding.logo!;
       expect(id).toMatch(/^[0-9a-f]{32}$/);
       const served = await fetch(`${base}/api/branding/logo/${id}`);
       expect([served.status, served.headers.get("content-type")]).toEqual([200, "image/png"]);
       await panel.handle({ type: "set-picture", picture: "background", file: new Blob(["not a picture"]) });
-      expect(shown().form).toMatchObject({ field: "background", error: "That is not a PNG, JPEG or WebP picture." });
+      expect(shown().pictured).toMatchObject({
+        picture: "background",
+        error: "That is not a PNG, JPEG or WebP picture.",
+      });
       await panel.handle({ type: "remove-picture", picture: "logo" });
-      expect(shown()).toMatchObject({ branding: {}, form: { field: "logo", done: "Logo removed." } });
+      expect(shown()).toMatchObject({ branding: {}, pictured: { picture: "logo", done: "Logo removed." } });
       await save({ name: "Attic", password: "short" });
       expect(shown().form).toMatchObject({ field: "password", done: "" });
       await save({ name: "Cellar" });

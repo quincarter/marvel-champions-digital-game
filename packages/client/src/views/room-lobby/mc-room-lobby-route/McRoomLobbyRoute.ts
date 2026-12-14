@@ -2,6 +2,7 @@ import { SignalWatcher } from "@lit-labs/signals";
 import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../mc-room-lobby-page/mc-room-lobby-page.js";
 import type { McRoomLobbyPage } from "../mc-room-lobby-page/McRoomLobbyPage.js";
+import { LOBBY_STOP } from "../../../components/room-lobby/room-lobby.stops.js";
 import type { LobbyEvent } from "../../../components/room-lobby/room-lobby.types.js";
 import { acceptSend } from "../../../components/room-chat/room-chat.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -206,7 +207,10 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
           scrollList: (pixels) => screen.scrollList(pixels),
           height: () => this.size.height,
         });
+        const focused = this.#focus.focused;
         this.#focus.set(stops, this.#handlers);
+        // Pressed, the branding button moves to the Settings tab or goes (#1454): the one beside it takes the focus.
+        if (focused === LOBBY_STOP.branding && this.#focus.focused === null) this.#focus.focus(LOBBY_STOP.copy);
         if (__MC_TEST_HOOKS__)
           installFocusHooks(SCENES.roomLobby, {
             focused: () => this.#focus.focused,

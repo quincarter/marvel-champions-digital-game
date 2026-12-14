@@ -110,13 +110,13 @@ export async function answerPageFetch(
 ): Promise<PageFetchAnswer> {
   const stop = new AbortController();
   running.set(id, stop);
+  const late = setTimeout(() => stop.abort(), PAGE_FETCH_MS);
   try {
-    const signal = AbortSignal.any([AbortSignal.timeout(PAGE_FETCH_MS), stop.signal]);
     const response = await ask(url, {
       method,
       headers: headers.map(pair),
       body,
-      signal,
+      signal: stop.signal,
       ...(redirect ? { redirect } : {}),
     });
     const said = limit === undefined ? await response.arrayBuffer() : (await readCapped(response, limit))?.buffer;
@@ -125,6 +125,7 @@ export async function answerPageFetch(
   } catch {
     return failed(id);
   } finally {
+    clearTimeout(late);
     // A worker started anew counts from the same numbers.
     if (running.get(id) === stop) running.delete(id);
   }

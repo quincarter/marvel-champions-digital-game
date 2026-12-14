@@ -5,6 +5,7 @@ import type { RoomBranding } from "@mc/sync-worker/room-branding";
 import {
   type FormState,
   NO_FORM,
+  type PictureResult,
   type PictureWork,
   SETUP_STEPS,
   type SetupView,
@@ -31,18 +32,21 @@ export class McAdminSetupView extends LitElement {
     state: { attribute: false },
     branding: { attribute: false },
     work: { attribute: false },
+    result: { attribute: false },
   };
 
   declare view: SetupView;
   declare state: FormState;
   declare branding: RoomBranding;
   declare work: PictureWork | null;
+  declare result: PictureResult | null;
 
   constructor() {
     super();
     this.state = NO_FORM;
     this.branding = {};
     this.work = null;
+    this.result = null;
   }
 
   /** Each step starts at its heading, unless its form puts the caret in a field. */
@@ -55,24 +59,36 @@ export class McAdminSetupView extends LitElement {
   }
 
   #save = ({ detail }: CustomEvent<AdminSaveDetail>): void => send({ type: "save-settings", change: detail });
-  #back = (): void => send({ type: "setup-back" });
-  #finish = (): void => send({ type: "finish-setup" });
+  /** A step holds still while a picture is on its way, so that what it came to is said there. */
+  #leave(command: Parameters<typeof send>[0]): void {
+    if (this.work === null) send(command);
+  }
+  #back = (): void => this.#leave({ type: "setup-back" });
+  #finish = (): void => this.#leave({ type: "finish-setup" });
   /** Nothing to save: the pictures went as they were picked. */
-  #next = (): void => send({ type: "save-settings", change: {} });
+  #next = (): void => this.#leave({ type: "save-settings", change: {} });
 
-  #button(label: string, press: () => void) {
-    return html`<mc-button slot="start" hug tabbable .label=${label} @mc-press=${press}></mc-button>`;
+  #button(label: string, press: () => void, disabled = false) {
+    return html`<mc-button
+      slot="start"
+      hug
+      tabbable
+      .label=${label}
+      .disabled=${disabled}
+      @mc-press=${press}
+    ></mc-button>`;
   }
 
   #step() {
     const { step, settings, invitation } = this.view;
-    const back = step === SETUP_STEPS[0] ? nothing : this.#button(t.back, this.#back);
+    const holding = step === "branding" && this.work !== null;
+    const back = step === SETUP_STEPS[0] ? nothing : this.#button(t.back, this.#back, holding);
     if (step === "branding") {
       return html`<div class="stack">
         <mc-admin-branding
           .branding=${this.branding}
           .name=${settings.name}
-          .state=${this.state}
+          .result=${this.result}
           .work=${this.work}
           @mc-admin-picture-pick=${sendPick}
           @mc-admin-picture-remove=${sendRemove}
@@ -81,9 +97,9 @@ export class McAdminSetupView extends LitElement {
           .fields=${NO_FIELDS}
           .label=${t.branding.title}
           .button=${t.next}
-          .state=${this.state}
+          .state=${holding ? { ...this.state, busy: true } : this.state}
           @mc-admin-submit=${this.#next}
-          >${back}${this.#button(t.skip, this.#finish)}</mc-admin-form
+          >${back}${this.#button(t.skip, this.#finish, holding)}</mc-admin-form
         >
       </div>`;
     }

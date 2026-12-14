@@ -1,13 +1,13 @@
-import { type FormState, NO_FORM } from "../../../protocol/admin-protocol.js";
+import type { PictureResult } from "../../../protocol/admin-protocol.js";
 import "../../../elements.js";
 import { initialsOf } from "../McAdminPicture.js";
 import type { AdminPicturePickDetail, AdminPictureRemoveDetail } from "../mc-admin-picture.types.js";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
-async function make(picture: "logo" | "background", id = "", state: FormState = NO_FORM, name = "Game night") {
+async function make(picture: "logo" | "background", id = "", result: PictureResult | null = null, name = "Game night") {
   const element = document.createElement("mc-admin-picture");
-  Object.assign(element, { picture, pictureId: id, name, state });
+  Object.assign(element, { picture, pictureId: id, name, result });
   document.body.append(element);
   await element.updateComplete;
   onTestFinished(() => element.remove());
@@ -88,7 +88,7 @@ describe("mc-admin-picture", () => {
   });
 
   it("does nothing while something is on its way, and says what", async () => {
-    const { element, buttons, removed, press } = await make("logo", ID, { ...NO_FORM, busy: true });
+    const { element, buttons, removed, press } = await make("logo", ID);
     element.work = { picture: "logo", remove: true };
     await element.updateComplete;
     expect(buttons().every((button) => button.disabled)).toBe(true);
@@ -98,11 +98,13 @@ describe("mc-admin-picture", () => {
   });
 
   it("says what became of its own picture only", async () => {
-    const mine = { ...NO_FORM, attempt: 1, field: "logo" as const, done: "Logo saved.", error: "" };
+    const mine = { picture: "logo", done: "Logo saved.", error: "" } as const;
     const { element } = await make("logo", ID, mine);
     expect(element.renderRoot.querySelector(".status")!.textContent).toBe("Logo saved.");
-    const other = await make("background", "", { ...mine, error: "No." });
+    const other = await make("background", "", { ...mine, done: "", error: "No." });
     expect(other.element.renderRoot.querySelector(".status")!.textContent).toBe("");
     expect(other.element.renderRoot.querySelector(".error")!.textContent).toBe("");
+    const failed = await make("logo", ID, { picture: "logo", done: "", error: "No." });
+    expect(failed.element.renderRoot.querySelector(".error")!.textContent).toBe("No.");
   });
 });

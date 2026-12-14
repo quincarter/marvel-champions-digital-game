@@ -110,6 +110,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
           .state=${adminStore.form.get()}
           .branding=${adminStore.branding.get()}
           .work=${adminStore.picturing.get()}
+          .result=${adminStore.pictured.get()}
         ></mc-admin-settings-view>`;
       default:
         return html`<mc-admin-page .heading=${this.#headingOf(route)}>
@@ -167,6 +168,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
             .state=${adminStore.form.get()}
             .branding=${adminStore.branding.get()}
             .work=${adminStore.picturing.get()}
+            .result=${adminStore.pictured.get()}
           ></mc-admin-setup-view>`;
         }
         return html`<mc-admin-gate

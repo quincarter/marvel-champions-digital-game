@@ -47,6 +47,7 @@ function setUp(put: (init: RequestInit) => Response | Promise<Response>, draw = 
     signedIn: true,
     types: [] as string[],
     who: OWNER,
+    patch: (): Response | Promise<Response> => json(SETTINGS),
   };
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const host = new AdminHost({
@@ -64,6 +65,7 @@ function setUp(put: (init: RequestInit) => Response | Promise<Response>, draw = 
         return new Response(null, { status: 204 });
       }
       if (at === "GET /api/settings") return json(SETTINGS);
+      if (at === "PATCH /api/settings") return state.patch();
       if (at === "PUT /api/branding/logo") {
         state.types.push(new Headers(init.headers).get("content-type") ?? "");
         return put(init);
@@ -88,10 +90,11 @@ describe("the branding", () => {
     expect(t.shown()).toMatchObject({
       branding: { logo: ID },
       picturing: null,
-      form: { busy: false, field: "logo", done: "Logo saved.", error: "" },
+      form: { busy: false },
+      pictured: { picture: "logo", done: "Logo saved.", error: "" },
     });
     await t.host.handle({ type: "remove-picture", picture: "logo" });
-    expect(t.shown()).toMatchObject({ branding: {}, form: { field: "logo", done: "Logo removed." } });
+    expect(t.shown()).toMatchObject({ branding: {}, pictured: { done: "Logo removed." } });
   });
 
   it("learns of another owner's change with the settings page's own refresh", async () => {
@@ -106,10 +109,10 @@ describe("the branding", () => {
     const t = setUp(() => json({ reason: "too-large" }, 413));
     await t.start();
     await t.host.handle({ type: "set-picture", picture: "logo", file: new Blob(["no"]) });
-    expect(t.shown().form).toMatchObject({ field: "logo", error: "That is not a PNG, JPEG or WebP picture." });
+    expect(t.shown().pictured).toMatchObject({ picture: "logo", error: "That is not a PNG, JPEG or WebP picture." });
     await t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
-    expect(t.shown().form).toMatchObject({
-      field: "logo",
+    expect(t.shown().pictured).toMatchObject({
+      picture: "logo",
       error: "The server won't take a picture that large. Try a smaller one.",
     });
     expect(t.shown().picturing).toBeNull();
@@ -119,7 +122,7 @@ describe("the branding", () => {
     const t = setUp(() => Promise.reject(new TypeError("Failed to fetch")));
     await t.start();
     await t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
-    expect(t.shown().form).toMatchObject({ field: "logo", error: expect.stringContaining("did not get through") });
+    expect(t.shown().pictured).toMatchObject({ error: expect.stringContaining("did not get through") });
     expect(t.shown().offline).toBe(false);
   });
 
@@ -137,14 +140,14 @@ describe("the branding", () => {
 describe("an upload on its way", () => {
   /** A PUT that waits to be answered, and notes whether it was ended. */
   function slow() {
-    const held = { release: () => {}, aborted: false };
+    const held = { release: (_answer?: Response) => {}, aborted: false };
     const put = (init: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
         init.signal?.addEventListener("abort", () => {
           held.aborted = true;
           reject(new DOMException("aborted", "AbortError"));
         });
-        held.release = () => resolve(json({ branding: { logo: ID } }));
+        held.release = (answer = json({ branding: { logo: ID } })) => resolve(answer);
       });
     return { held, put };
   }
@@ -163,11 +166,8 @@ describe("an upload on its way", () => {
     expect(t.state.types).toHaveLength(1);
     held.release();
     await upload;
-    expect(t.shown()).toMatchObject({
-      picturing: null,
-      branding: { logo: ID },
-      form: { field: "logo", done: "Logo saved." },
-    });
+    // The page was left, so nothing is said of it here.
+    expect(t.shown()).toMatchObject({ picturing: null, branding: { logo: ID }, pictured: null });
   });
 
   it("is ended by signing out, and says nothing of it afterwards", async () => {
@@ -180,7 +180,7 @@ describe("an upload on its way", () => {
     expect(t.shown().gate).toBe("sign-in");
     await upload;
     expect(held.aborted).toBe(true);
-    expect(t.shown()).toMatchObject({ picturing: null, form: { field: null, done: "", error: "" } });
+    expect(t.shown()).toMatchObject({ picturing: null, pictured: null });
     // Signing in is not held up by it.
     t.state.signedIn = true;
     await t.host.handle({ type: "sign-in", name: "admin", password: "pw" });
@@ -204,6 +204,68 @@ describe("an upload on its way", () => {
     drawn();
     await upload;
     expect(t.state.asked.filter((at) => at.startsWith("PUT"))).toEqual([]);
-    expect(t.shown()).toMatchObject({ picturing: null, form: { field: null, done: "" } });
+    expect(t.shown()).toMatchObject({ picturing: null, pictured: null });
+  });
+
+  const refused = () => json({ reason: "too-large" }, 413);
+  const TOO_LARGE = "The server won't take a picture that large. Try a smaller one.";
+
+  it("says nothing of a refusal on a page it was not asked on, nor in its dialog", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    await t.host.handle({ type: "route", route: { page: "people" } });
+    held.release(refused());
+    await upload;
+    expect(t.shown()).toMatchObject({ pictured: null, form: { error: "" } });
+  });
+
+  it("keeps the picture's failure and the form's own apart, whichever answers first", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    let answer = () => {};
+    t.state.patch = () => new Promise((resolve) => (answer = () => resolve(json({ reason: "name-empty" }, 400))));
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    const save = t.host.handle({ type: "save-settings", change: { name: "Cellar" } });
+    await vi.waitFor(() => expect(t.shown().form.busy).toBe(true));
+    held.release(refused());
+    await upload;
+    answer();
+    await save;
+    expect(t.shown().pictured).toMatchObject({ picture: "logo", error: TOO_LARGE });
+    expect(t.shown().form).toMatchObject({ field: "name", error: "Fill this in." });
+  });
+
+  it("drops the old refusal as soon as the next picture starts", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    await t.start();
+    await t.host.handle({ type: "set-picture", picture: "logo", file: new Blob(["no"]) });
+    expect(t.shown().pictured?.error).not.toBe("");
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    expect(t.shown().pictured).toBeNull();
+    held.release();
+    await upload;
+    expect(t.shown().pictured).toMatchObject({ done: "Logo saved.", error: "" });
+  });
+
+  it("leaves a form's refusal showing when a picture finishes", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    t.state.patch = () => json({ reason: "name-empty" }, 400);
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    await t.host.handle({ type: "save-settings", change: { name: "Cellar" } });
+    expect(t.shown().form).toMatchObject({ field: "name", error: "Fill this in." });
+    held.release();
+    await upload;
+    expect(t.shown().form).toMatchObject({ field: "name", error: "Fill this in." });
+    expect(t.shown().pictured).toMatchObject({ done: "Logo saved." });
   });
 });

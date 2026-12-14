@@ -78,6 +78,7 @@ import type { DeckOption } from "../view/deck-list-model.js";
 import {
   onCampaignRelay,
   postRoomCommand,
+  postToRunningRoomWorker,
   setRoomHostListener,
   setRoomResumeGameListener,
   setChatPopoutListener,
@@ -1036,7 +1037,7 @@ export function wantServerBranding(on: boolean = appSession().settings.serverBra
 export function serverBrandingChanged(on: boolean): void {
   if (!on) {
     clearRoomBranding();
-    postRoomCommand({ kind: "room-branding", on: false, forget: true });
+    postToRunningRoomWorker({ kind: "room-branding", on: false, forget: true });
   }
 }
 

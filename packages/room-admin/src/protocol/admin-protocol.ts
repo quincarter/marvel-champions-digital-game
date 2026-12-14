@@ -79,17 +79,7 @@ export interface SetupView {
 export interface FormState {
   readonly busy: boolean;
   /** Which field was refused, or which switch was just saved; null for the form as a whole. */
-  readonly field:
-    | "name"
-    | "password"
-    | "again"
-    | "reach"
-    | "address"
-    | "join"
-    | "liveList"
-    | "proxy"
-    | RoomPicture
-    | null;
+  readonly field: "name" | "password" | "again" | "reach" | "address" | "join" | "liveList" | "proxy" | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
   readonly done: string;
@@ -274,6 +264,13 @@ export interface PictureWork {
   readonly remove: boolean;
 }
 
+/** What became of the last picture change: `error` is "" when it went through, and `done` then says so. */
+export interface PictureResult {
+  readonly picture: RoomPicture;
+  readonly done: string;
+  readonly error: string;
+}
+
 export interface AdminSnapshot {
   readonly gate: Gate;
   /** The server's name, once it has answered. */
@@ -282,6 +279,8 @@ export interface AdminSnapshot {
   readonly branding: RoomBranding;
   /** Set while a picture is on its way, which the form's own `busy` doesn't say. */
   readonly picturing: PictureWork | null;
+  /** Cleared when a picture change starts, with the form's messages when the page is left, and on signing out. */
+  readonly pictured: PictureResult | null;
   readonly user: SignedIn | null;
   readonly form: FormState;
   /** The step of the setup shown, or null while its first answer is on the way. */
@@ -306,6 +305,7 @@ export const FIRST_SNAPSHOT: AdminSnapshot = {
   serverName: "",
   branding: {},
   picturing: null,
+  pictured: null,
   user: null,
   form: NO_FORM,
   setup: null,

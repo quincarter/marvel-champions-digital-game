@@ -104,6 +104,12 @@ export const McRoomLobbyPageStyles = [
     }
 
     /* tabs: the one chosen panel fills the body (the model leaves the others out). */
+    @media (max-height: 480px) {
+      /* A phone held sideways: the panel gets what the gaps can spare. */
+      :host([mode="tabs"]) {
+        gap: 6px;
+      }
+    }
 
     /* stack: seats across the top, the tab strip, then settings or chat. */
     :host([mode="stack"]) {

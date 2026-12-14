@@ -179,9 +179,14 @@ export function postRoomCommand(message: LiveRoomIn, transfer: Transferable[] = 
   return true;
 }
 
+/** Posts to the worker only if there is one: for what a worker not yet spawned has no need to hear. */
+export function postToRunningRoomWorker(message: LiveRoomIn): void {
+  worker?.postMessage(message);
+}
+
 /** Tells a running worker the room server changed (#1395); a worker spawned later reads the setting at init. */
 export function postRoomServerChange(syncUrl: string | null): void {
-  worker?.postMessage({ kind: "server", syncUrl } satisfies LiveRoomIn);
+  postToRunningRoomWorker({ kind: "server", syncUrl });
 }
 
 export const liveStatus = (): LiveStatus => status;

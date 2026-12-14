@@ -1,7 +1,7 @@
 import { BaseStyles, BlockStyles, InkTextStyles } from "@mc/ui/panel";
 import { ROOM_PICTURES, type RoomBranding } from "@mc/sync-worker/room-branding";
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { type FormState, NO_FORM, type PictureWork } from "../../protocol/admin-protocol.js";
+import type { PictureResult, PictureWork } from "../../protocol/admin-protocol.js";
 import { text } from "../../store/admin.store.js";
 import "../mc-admin-picture/mc-admin-picture.js";
 import { McAdminBrandingStyles } from "./mc-admin-branding.styles.js";
@@ -21,21 +21,21 @@ export class McAdminBranding extends LitElement {
   static override properties: PropertyDeclarations = {
     branding: { attribute: false },
     name: { type: String },
-    state: { attribute: false },
+    result: { attribute: false },
     work: { attribute: false },
   };
 
   declare branding: RoomBranding;
   /** The server's name. */
   declare name: string;
-  declare state: FormState;
+  declare result: PictureResult | null;
   declare work: PictureWork | null;
 
   constructor() {
     super();
     this.branding = {};
     this.name = "";
-    this.state = NO_FORM;
+    this.result = null;
     this.work = null;
   }
 
@@ -46,7 +46,7 @@ export class McAdminBranding extends LitElement {
             .picture=${picture}
             .pictureId=${this.branding[picture] ?? ""}
             .name=${this.name}
-            .state=${this.state}
+            .result=${this.result}
             .work=${this.work}
           ></mc-admin-picture>`,
       )}
