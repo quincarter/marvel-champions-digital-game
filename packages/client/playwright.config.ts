@@ -122,6 +122,7 @@ export default defineConfig({
         "spdr-recover-undo-1441.spec.ts",
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",
+        "room-ready-check.spec.ts",
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
