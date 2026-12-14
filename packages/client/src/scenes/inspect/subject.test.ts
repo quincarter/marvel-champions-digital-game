@@ -57,6 +57,27 @@ describe("Inspect's printed-card subject", () => {
 });
 
 describe("Inspect's side toggle in a game (issue #1493)", () => {
+  test("steps a separated identity's side card in play to the identity face behind it (SP//dr)", async () => {
+    // The support and upgrade sides are pool cards of the game's own (`separatedSideCard`), never in the card data.
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "spdr-protection" }],
+      seed: 1,
+    });
+    const game = store.state.game!;
+    session.store.state = { ...store.state };
+    // Peni Parker starts as the alter-ego, so the hero card's other side (the support) is the one in play.
+    const support = Object.values(game.instances).find((instance) => instance.cardId === "31001a:heroCardOtherSide")!;
+    expect(support).toBeDefined();
+    const subject = { instanceId: support.instanceId, card: undefined, reference: undefined, sideStep: 0 };
+    // Found only through the game's pool: the card data has no such card. Both faces share a name, so "other side".
+    expect(sideToggleOf(subject)).toMatchObject({ face: { kind: "front" }, label: "Show other side" });
+    expect(sideToggleOf({ ...subject, sideStep: 1 })).toMatchObject({ cardId: "31001a", face: { kind: "hero" } });
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe(modelOf(subject, null)?.name);
+  });
+
   test("offers no other side for a card whose reverse no player may look at yet", async () => {
     // Enchantress attaches a Hypnotic Gaze to each identity with its Trance side hidden (MC55 p. 7).
     const store = new SessionStore(new LocalEngineHost());

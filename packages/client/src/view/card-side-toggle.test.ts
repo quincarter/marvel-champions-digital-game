@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORE_CARDS, type AnyCard, type HeroIdentityCard, type MainSchemeCard, type VillainCard } from "@mc/content";
+import { separatedSideCard } from "@mc/engine";
 import { POOL_CARDS } from "../content/pool-cards.js";
 import {
   cardSideToggle as rawCardSideToggle,
@@ -223,14 +224,21 @@ describe("cardSideToggle on any other double-sided card (issue #1493)", () => {
   });
 
   it("shows the identity face behind a separated identity's support and upgrade sides (SP//dr)", () => {
-    const side = (id: string, type: "support" | "upgrade") => ({ ...byId("31001a"), id, type }) as unknown as AnyCard;
-    const suit = cardSideToggle(side("31001a:heroCardOtherSide", "support"), { kind: "front" }, 1, lookup);
-    expect(suit).toMatchObject({ cardId: "31001a", face: { kind: "hero" } });
-    const peni = cardSideToggle(side("31001a:alterEgoCardOtherSide", "upgrade"), { kind: "front" }, 1, lookup);
-    expect(peni).toMatchObject({ cardId: "31001a", face: { kind: "alterEgo" }, label: "Show SP//dr Suit" });
-    expect(cardSideToggle(side("31001a:alterEgoCardOtherSide", "upgrade"), { kind: "front" }, 0, lookup)?.label).toBe(
-      "Show Peni Parker",
-    );
+    // The sides as the engine builds them for the game's pool (`separatedSideCard`).
+    const identity = byId("31001a") as HeroIdentityCard;
+    const suit = separatedSideCard(identity, "heroCardOtherSide");
+    const upgrade = separatedSideCard(identity, "alterEgoCardOtherSide");
+    expect(cardSideToggle(suit, { kind: "front" }, 0, lookup)?.label).toBe("Show other side");
+    expect(cardSideToggle(suit, { kind: "front" }, 1, lookup)).toMatchObject({
+      cardId: "31001a",
+      face: { kind: "hero" },
+    });
+    expect(cardSideToggle(upgrade, { kind: "front" }, 0, lookup)?.label).toBe("Show Peni Parker");
+    expect(cardSideToggle(upgrade, { kind: "front" }, 1, lookup)).toMatchObject({
+      cardId: "31001a",
+      face: { kind: "alterEgo" },
+      label: `Show ${upgrade.name}`,
+    });
   });
 });
 
