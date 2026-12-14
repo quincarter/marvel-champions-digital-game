@@ -186,11 +186,12 @@ export class LobbyScreen {
   }
 
   /**
-   * A running ready check counts down on this device ("2 of 3 ready · 18 s left"): the footer is redrawn each second until
-   * it ends (the visit's timer, which its end cancels). The room's own end message arrives as an ordinary room state.
+   * A ready check counts down on this device ("2 of 3 ready · 18 s left"), and an ended one shows its answers for a while
+   * (`READY_CHECK_LINGER_MS`): the lobby is redrawn each second until neither is left, so the answers and the count go
+   * on time even with nothing else to redraw it (the visit's timer, which its end cancels).
    */
   #watchReady(state: RoomState): void {
-    if (this.#readyTick || readyViewOf(state)?.running !== true) return;
+    if (this.#readyTick || readyViewOf(state) === null) return;
     this.#readyTick = true;
     this.#later(1000, () => {
       this.#readyTick = false;

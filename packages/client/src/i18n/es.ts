@@ -1503,10 +1503,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.ready.timeUp": "Se acabó el tiempo",
   "room.ready.noAnswerFrom": "Sin respuesta de {names}",
   "room.ready.cancelled": "Pregunta cancelada",
-  "room.ready.over": "La pregunta ha terminado",
   "room.ready.nobody": "No hay nadie más con asiento a quien preguntar.",
-  "room.ready.note":
-    "Pregunta a quien tiene asiento si está frente a la pantalla. Es solo un aviso: Empezar nunca lo espera.",
   "room.ready.noteCompetitive":
     "Pregunta a quien tiene asiento si está frente a la pantalla. El «Listo» de cada equipo para su escenario sellado va aparte.",
   "room.ready.noteGame": "Pregunta a quien tiene asiento si está a punto. No cambia nada de la partida.",
@@ -1516,7 +1513,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.ready.status.noAnswer": "Sin respuesta",
   "room.ready.status.away": "Ausente",
   "room.ready.status.cannotAnswer": "No puede responder (versión antigua)",
-  "room.ready.status.asked": "Ha preguntado",
   "room.hostHint":
     "Comparte el código o el enlace. Los jugadores piden un asiento y traen su mazo; tú los apruebas y puedes poner un mazo en cualquier asiento.",
   "room.hostHintClaim":

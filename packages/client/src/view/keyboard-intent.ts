@@ -163,9 +163,22 @@ export function isTextEntry(
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || element.isContentEditable === true;
 }
 
-/** True while a DOM text field (`McTextInput`'s input) has focus, or is where the key event came from. */
-export function typingInTextField(event?: { readonly target?: unknown }): boolean {
+type Focusable = { readonly tagName?: string; readonly shadowRoot?: { readonly activeElement?: unknown } | null };
+
+/**
+ * True while a DOM text field (`McTextInput`'s input) has focus, or is where the key event came from. Both are read
+ * through shadow roots: a key typed in the `<input>` inside a Lit element (`mc-text-field`) reaches a document listener
+ * retargeted to the element's host, so only `composedPath()[0]` and the focus inside its shadow root name the field.
+ */
+export function typingInTextField(event?: {
+  readonly target?: unknown;
+  readonly composedPath?: () => readonly unknown[];
+}): boolean {
   if (event?.target && isTextEntry(event.target as { tagName?: string })) return true;
+  const origin = typeof event?.composedPath === "function" ? event.composedPath()[0] : undefined;
+  if (origin && isTextEntry(origin as { tagName?: string })) return true;
   const doc = (globalThis as { document?: { activeElement?: unknown } }).document;
-  return isTextEntry(doc?.activeElement as { tagName?: string } | null | undefined);
+  let active = doc?.activeElement as Focusable | null | undefined;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement as Focusable;
+  return isTextEntry(active as { tagName?: string } | null | undefined);
 }

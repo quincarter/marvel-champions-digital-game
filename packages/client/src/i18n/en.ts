@@ -1479,9 +1479,7 @@ export const en = {
   "room.ready.timeUp": "Time's up",
   "room.ready.noAnswerFrom": "No answer from {names}",
   "room.ready.cancelled": "Ready check cancelled",
-  "room.ready.over": "Ready check over",
   "room.ready.nobody": "Nobody else is seated to ask.",
-  "room.ready.note": "Asks everyone seated if they're at their screens. It's advice only: Start never waits for it.",
   "room.ready.noteCompetitive":
     "Asks everyone seated if they're at their screens. Each team's Ready for its sealed scenario stays separate.",
   "room.ready.noteGame": "Asks everyone seated if they're ready. It changes nothing in the game.",
@@ -1491,7 +1489,6 @@ export const en = {
   "room.ready.status.noAnswer": "No answer",
   "room.ready.status.away": "Away",
   "room.ready.status.cannotAnswer": "Can't answer (older version)",
-  "room.ready.status.asked": "Asked",
   "room.hostHint":
     "Share the code or the link. Players ask for a seat and bring their own deck; you approve them, and can preset a deck for any seat.",
   "room.hostHintClaim":
