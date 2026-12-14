@@ -95,6 +95,16 @@ export const McLobbyPeopleStyles = css`
     font-size: 12px;
     opacity: 0.8;
   }
+  .ready {
+    align-self: flex-start;
+    padding: 1px 5px;
+    border: 2px dashed var(--mc-line-ink);
+    font-family: var(--mc-font-body);
+    font-weight: 800;
+    font-size: var(--mc-small-11, 11px);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
   .line {
     font-family: var(--mc-font-body);
     font-size: 13px;

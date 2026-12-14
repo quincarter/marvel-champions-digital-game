@@ -69,4 +69,17 @@ describe("mc-lobby-people", () => {
     ]);
     expect(root.querySelector(".person")).toBeNull();
   });
+
+  it("shows each person's ready-check answer in words on the full card, and none for who has none", async () => {
+    const rows = PEOPLE.rows.map((row, at) => (at === 0 ? { ...row, ready: "Ready" } : row));
+    const root = (await mount({ ...PEOPLE, rows })).shadowRoot!;
+    expect(root.querySelector('[data-person="p1"] .ready')?.textContent).toBe("Ready");
+    expect(root.querySelector('[data-person="p2"] .ready')).toBeNull();
+  });
+
+  it("carries the answer in the compact one-line form through the line itself", async () => {
+    const rows = PEOPLE.rows.map((row) => ({ ...row, line: `${row.line} · Waiting`, ready: "Waiting" }));
+    const root = (await mount({ ...PEOPLE, compact: true, rows })).shadowRoot!;
+    expect(root.querySelector('.line[data-person="p2"]')?.textContent).toBe("Ben · Watcher · Waiting");
+  });
 });

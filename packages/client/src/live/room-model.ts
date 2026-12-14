@@ -18,6 +18,7 @@ import {
   type RoomHostActivity,
   type RoomVillainCursor,
   type TablePlan,
+  type ReadyCheckState,
   type RoomDeckProblem,
   type RoomConnection,
   type RoomConnectionNote,
@@ -166,6 +167,8 @@ export class RoomModel {
   #hostActivity: RoomHostActivity | null = null;
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
+  #readyCheck: { check: ReadyCheckState; receivedAt: number } | null = null;
+  #readyCheckOffered = false;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
   #campaignBetween: CampaignBetweenState | null = null;
   /** The newest `campaign-have` per participant id (the room stamps `from`). */
@@ -442,6 +445,8 @@ export class RoomModel {
     this.#villainCursor = null;
     // The room forgets the plan too when it is evicted: the host sends it again once it is back.
     this.#tablePlan = null;
+    // The room resends a running check to a rejoining socket; an old one must not tick on past the connection.
+    this.#readyCheck = null;
     if (this.#connection === "ended") return;
     this.#connection = this.#welcomed ? "reconnecting" : "connecting";
   }
@@ -545,6 +550,7 @@ export class RoomModel {
         this.#succession = message.caps.includes("succession");
         this.#adminReadsChat = message.caps.includes("admin-reads-chat");
         this.#liveListOff = message.caps.includes("no-live-list");
+        this.#readyCheckOffered = message.caps.includes("ready-check");
         this.#hostSlots.clear();
         this.#hostOffer = null;
         this.#tableInfos.clear();
@@ -647,6 +653,9 @@ export class RoomModel {
         return true;
       case "table-plan":
         this.#tablePlan = message.plan;
+        return true;
+      case "ready-check":
+        this.#readyCheck = message.check ? { check: message.check, receivedAt: this.#now() } : null;
         return true;
       case "campaign-copy":
         // The newest revision wins; the room already ignores a lower one, and a rejoin repeats the stored copy.
@@ -786,6 +795,7 @@ export class RoomModel {
       ...(seat.showsHand === true ? { showsHand: true } : {}),
       // Away: the holder is not connected, or (handover off) left the seat mid-game and has not taken it up again.
       away: seat.holder !== undefined && (seat.left === true || !this.#participants.some((p) => p.id === seat.holder)),
+      ...(seat.left === true ? { left: true } : {}),
       requests: (seat.requested ?? []).map((id) => ({ participant: id, name: nameOf(id) })),
       requestedByMe: meId !== null && (seat.requested ?? []).includes(meId),
       team: seat.team ?? null,
@@ -800,6 +810,9 @@ export class RoomModel {
         buildMatches: buildMatches(p),
         ...gapOf(p.build, p.role === "host" || buildMatches(p)),
         ...(p.device ? { device: p.device } : {}),
+        ...(p.organizer ? { organizer: true as const } : {}),
+        ...(p.watchOnly ? { watchOnly: true as const } : {}),
+        ...(p.readyCheck ? { readyCheck: true as const } : {}),
         seats: seats.filter((s) => s.holder === p.id).map((s) => s.id),
         // My own row shows this device's latest measurement, fresher than what it last told the room.
         ...pingOf(p.id === meId && this.#myPing !== null ? this.#myPing : p.ping),
@@ -832,6 +845,8 @@ export class RoomModel {
       hostActivity: this.#hostActivity,
       villainCursor: this.#villainCursor,
       tablePlan: this.#tablePlan,
+      readyCheckOffered: this.#readyCheckOffered,
+      readyCheck: this.#readyCheck,
       campaignCopy: this.#campaignCopy,
       campaignBetween: this.#campaignBetween,
       // Only participants still in the room: the room forgets a leaver's have without telling anyone.

@@ -9,6 +9,7 @@ import { onTap } from "../../ui/tap.js";
 import { McButton, McTabs, clipLine } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { lerp } from "../../view/motion-math.js";
+import { turnBandFree, turnRowChatRect } from "../../view/ready-bar-slot.js";
 import {
   CHROME_HEIGHT,
   CHROME_TICKER_ROW,
@@ -106,6 +107,8 @@ export interface ChromeOptions {
   readonly log: LogTicker & { readonly open: boolean; readonly onPress: () => void };
   /** Hears where the line was drawn, for the e2e specs. */
   readonly onLogRect?: (rect: Rect) => void;
+  /** Hears the whose-turn row's free band (clear of the Chat button), where the ready check bar stands (#1490). */
+  readonly onTurnBand?: (rect: Rect) => void;
 }
 
 /**
@@ -143,7 +146,15 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   if (options.turn) {
     const turnRow: Rect = { x: whole.x, y: whole.y + whole.height, width: whole.width, height: TURN_ROW_HEIGHT };
     // The Esc / Menu glyph hangs under the MENU button on wide bars: the Chat control stays clear of it.
-    drawTurnRow(scene, turnRow, options.turn, options.chat ?? null, fullWhole.width >= 640 ? 80 : 10, options.buttons);
+    drawTurnRow(
+      scene,
+      turnRow,
+      options.turn,
+      options.chat ?? null,
+      fullWhole.width >= 640 ? 80 : 10,
+      options.buttons,
+      options.onTurnBand,
+    );
   }
   if (options.prompt) {
     const top = whole.y + whole.height + (options.turn ? TURN_ROW_HEIGHT : 0);
@@ -377,6 +388,7 @@ function drawTurnRow(
   chat: ChromeOptions["chat"],
   rightInset: number,
   buttons: McButton[],
+  onBand?: (rect: Rect) => void,
 ): void {
   const g = scene.add.graphics();
   const mine = turn.tone === "mine";
@@ -388,16 +400,13 @@ function drawTurnRow(
     .text(row.x + 10, row.y + row.height / 2, `${glyph}${turn.text}`, textStyle(TURN_TYPE, colour))
     .setOrigin(0, 0.5);
   let room = row.width - 20;
+  let chatRect: Rect | null = null;
   if (chat) {
     // Words and a count, never a colour or a dot alone: "CHAT" or "CHAT · 2". A real button, at the touch size.
     const word = chat.unread > 0 ? `${chat.label} · ${chat.unread}` : chat.label;
-    const buttonWidth = Math.max(84, word.length * 9 + 24);
-    const rect: Rect = {
-      x: row.x + row.width - rightInset + 4 - buttonWidth,
-      y: row.y + 4,
-      width: buttonWidth,
-      height: row.height - 8,
-    };
+    const rect = turnRowChatRect(row, rightInset, word);
+    chatRect = rect;
+    const buttonWidth = rect.width;
     buttons.push(
       new McButton(scene, {
         kind: mine ? "secondary" : "onInk",
@@ -411,6 +420,7 @@ function drawTurnRow(
     room -= buttonWidth + 8;
   }
   clipLine(text, room);
+  onBand?.(turnBandFree(row, chatRect));
   // A name to a screen reader or a hover, in the row's own zone.
   scene.add.zone(row.x, row.y, row.width, row.height).setOrigin(0, 0).setName(turn.text);
 }

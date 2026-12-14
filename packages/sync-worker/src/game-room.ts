@@ -75,6 +75,15 @@ import {
   type HostActivityStep,
   type TablePlan,
   TABLE_PLAN_BURST,
+  READY_CHECK_BURST,
+  READY_CHECK_MS,
+  READY_CHECK_REFILL_MS,
+  everyoneReady,
+  mayAskReady,
+  readyCheckPeople,
+  type ReadyCheckAnswer,
+  type ReadyCheckEnd,
+  type ReadyCheckState,
   ROOM_CODE_MARGIN_MS,
   LIVE_PUBLISH_MIN_MS,
   type LiveRoomEntry,
@@ -199,6 +208,7 @@ export const LOBBY_ROOM_CAPS: readonly RoomCapability[] = [
   "teams",
   "ping",
   "seat-move",
+  "ready-check",
 ];
 
 /** The room's calls to its code's directory entry (`RoomCode`), made when it moves its expiry or closes. */
@@ -684,6 +694,19 @@ interface VillainCursor {
 const sameCursor = (a: VillainCursor, b: VillainCursor): boolean =>
   a.key === b.key && a.at === b.at && a.state === b.state;
 
+/**
+ * A ready check as stored (#1490, row `ready`). `id` is the newest check's, so the next one is `id + 1`. An answer keeps
+ * the seat's `tokenHash` from when it was given (`h`, empty for a seat with none), so it survives a reconnect by the seat
+ * token and is dropped when the seat changes hands.
+ */
+interface ReadyRow {
+  id: number;
+  startedAt: number;
+  endsAt: number;
+  answers: Record<string, { a: ReadyCheckAnswer; h: string }>;
+  ended?: ReadyCheckEnd;
+}
+
 /** A token bucket in a map: true when one token was taken. Memory only. */
 function takeToken(
   buckets: Map<string, { tokens: number; at: number }>,
@@ -819,6 +842,16 @@ export class GameRoomLogic {
   private readonly campaignHaves = new Map<string, CampaignHave>();
   private readonly campaignHaveBucket = new Map<string, { tokens: number; at: number }>();
   private readonly planBucket = new Map<string, { tokens: number; at: number }>();
+  /**
+   * The room's ready check (#1490): the running one, or the last one once it ended (its `id` keeps rising). Kept in its
+   * own storage row (`ready`), apart from the lobby row, so it never touches the lobby revision a Start compares on.
+   */
+  private ready: ReadyRow | null = null;
+  /** The stored row was read, or a check was started since the wake (so the stored one must not overwrite it). */
+  private readyLoad: Promise<void> | null = null;
+  /** Broadcasts the timeout while the room is awake (best effort: a wake and the clients judge the deadline too). */
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly readyBucket = new Map<string, { tokens: number; at: number }>();
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly activityBucket = new Map<string, { tokens: number; at: number }>();
   /** Each table host's villain phase cursor (memory only, never stored, no lobby revision): the newest. */
@@ -1655,6 +1688,12 @@ export class GameRoomLogic {
     // An Epic table's token is also the `table-host-token` a table host's session is built from (section 2.11).
     if (stored) this.sendTo(claimantId, { v: 1, ch: "room", kind: "table-host-token", table: slot, token });
     this.broadcast({ v: 1, ch: "room", kind: "host-changed", slot, gen, host: claimantId, hostSeat: seat });
+    // The room's host changed (not an Epic table's, whose host never asks): a running ready check is over (#1490). Here
+    // and not only in `makeHost`, because a successor whose old host has already gone becomes host by its `hello`.
+    if (!stored) {
+      await this.loadReady();
+      this.endReady("host-changed");
+    }
     // Receipts and presentation state of the old generation: proposal results held for seats, id successors, the cursor.
     this.dropResults(table, 0);
     this.heldAcceptances.delete(table.id);
@@ -2015,6 +2054,9 @@ export class GameRoomLogic {
       host: claimant.id,
       hostSeat: seat,
     });
+    // The organizer changed: a running ready check is over (#1490), whether or not the old one is still connected.
+    await this.loadReady();
+    this.endReady("host-changed");
     this.broadcastLobby(lobby);
     this.broadcastRoster();
     this.broadcastHostState(lobby, ORGANIZER_SLOT);
@@ -2486,16 +2528,21 @@ export class GameRoomLogic {
   }
 
   /** The table a participant hosts: its role is `host` with that `table`. `undefined` makes it a plain watcher/holder. */
-  private makeHost(id: string, table: string | undefined, organizer: boolean): void {
+  private makeHost(id: string, table: string | undefined, organizer: boolean, keepReadyCheck = false): void {
     const p = this.participants.get(id);
     if (!p) return;
     const { table: _t, organizer: _o, ...rest } = p;
-    this.setParticipantState({
+    const next: Participant = {
       ...rest,
       role: organizer || table !== undefined ? "host" : "watcher",
       ...(table !== undefined ? { table } : {}),
       ...(organizer ? { organizer: true as const } : {}),
-    });
+    };
+    this.setParticipantState(next);
+    // The one who may ask a ready check changed (a hand-over, a claim, the organizer role moving): it is over (#1490).
+    // Every host role moves through here. The host's own mode switch keeps it (the same person asks before and after).
+    if (!keepReadyCheck && mayAskReady(p, this.epic()) !== mayAskReady(next, this.epic()))
+      this.endReady("host-changed");
   }
 
   /** The parts of the lobby a message may change, copied before it changes them, so a failed save can undo them. */
@@ -2657,6 +2704,9 @@ export class GameRoomLogic {
     }
     this.broadcast({ v: 1, ch: "room", kind: "lobby", ...this.lobbyState(lobby) });
     this.tellElsewhere(lobby);
+    // Seats or decks changed: who a running ready check asks, and what they answered, changed with them.
+    if (this.readyLoad === null) void this.loadReady().then(() => this.readyEvaluate());
+    else this.readyEvaluate();
   }
 
   /**
@@ -3411,6 +3461,9 @@ export class GameRoomLogic {
       return this.refuse(socket, "not-allowed");
     }
     await this.loadLobby(); // So `tables` holds every Epic table before a message names one.
+    // A ready check that ran out while the room slept (or since the last message) ends before anything else is judged.
+    await this.loadReady();
+    this.readyExpire();
     if (this.woke) {
       this.woke = false;
       const lobby = await this.loadLobby();
@@ -3449,6 +3502,9 @@ export class GameRoomLogic {
     if (message.ch === "room" && message.kind === "host-activity") return this.hostActivity(socket, who, message);
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);
+    if (message.ch === "room" && message.kind === "ready-check-start") return this.readyStart(socket, who);
+    if (message.ch === "room" && message.kind === "ready-check-answer") return this.readyAnswer(socket, who, message);
+    if (message.ch === "room" && message.kind === "ready-check-cancel") return this.readyCancel(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-copy") return this.campaignCopyIn(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-between")
       return this.campaignBetweenIn(socket, who, message);
@@ -3704,6 +3760,8 @@ export class GameRoomLogic {
         ...(follow ? { follow } : {}),
         ...(anonymousWatcher ? { watchOnly: true as const } : {}),
         ...(seatIdent !== undefined ? { seatIdent } : {}),
+        // Can answer a ready check (#1490): one flag in the attachment, so a woken room still knows.
+        ...(lobbyRoom && message.caps.includes("ready-check") ? { readyCheck: true as const } : {}),
       };
       socket.setParticipant(you);
       this.sockets.set(you.id, socket);
@@ -4009,6 +4067,13 @@ export class GameRoomLogic {
           // The game has started: the host's setup status line is over.
           this.setActivity(null);
           this.setPlan(null);
+          // The asker started a game: their ready check is over. A same-game repair (the host resending its log on a
+          // reconnect) starts nothing, and in an Epic room another table's host starting their own table does not end
+          // the organizer's room-wide check either.
+          if (!sameGame && mayAskReady(host, this.epic())) {
+            await this.loadReady();
+            this.endReady("started");
+          }
           this.broadcastLog(table, host.id);
           this.broadcastTable(table);
           this.sendSocket(socket, {
@@ -4705,6 +4770,11 @@ export class GameRoomLogic {
         // for the same seat, and cannot tell from the lobby.
         for (const { seat, token } of opened)
           this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token });
+        // Back from Away, a seat in a running ready check is Waiting again, not its old answer (#1490).
+        if (opened.length > 0) {
+          await this.loadReady();
+          for (const { seat } of opened) this.readyClearSeat(seat);
+        }
         this.broadcastRoster();
         this.broadcastLobby(lobby);
       }
@@ -4728,6 +4798,11 @@ export class GameRoomLogic {
     }
     await this.loadPlan();
     if (this.plan) this.sendSocket(socket, { v: 1, ch: "room", kind: "table-plan", plan: this.plan });
+    // A joiner (or a player who came back) meets a running ready check with the time left now.
+    await this.loadReady();
+    this.readyExpire();
+    const running = this.readyRunning();
+    if (running) this.sendSocket(socket, { v: 1, ch: "room", kind: "ready-check", check: this.readyView(running) });
     await this.loadCampaignCopy();
     if (this.campaignCopy && this.campaignCopy.runId === lobby.settings.campaign?.runId) {
       this.sendSocket(socket, { v: 1, ch: "room", kind: "campaign-copy", ...this.campaignCopy });
@@ -5091,6 +5166,175 @@ export class GameRoomLogic {
       return this.refuse(socket, "rate-limited");
     }
     this.setPlan(next);
+  }
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Ready check (#1490): the host asks everyone seated whether they are ready. Advice only: no game effect, no lobby
+  // revision, nothing in the log. Its own storage row, so it outlives the room sleeping.
+
+  /** Loads the stored check once per lifetime, unless one was started since the wake. A passed deadline ends it. */
+  private loadReady(): Promise<void> {
+    this.readyLoad ??= (async () => {
+      const stored = await this.storage.get<ReadyRow>("ready");
+      if (stored && this.ready === null) this.ready = stored;
+      this.readyExpire();
+      this.armReadyTimer();
+    })();
+    return this.readyLoad;
+  }
+
+  private readyRunning(): ReadyRow | null {
+    return this.ready && this.ready.ended === undefined ? this.ready : null;
+  }
+
+  private storeReady(): void {
+    this.readyLoad ??= Promise.resolve();
+    if (this.ready) void this.storage.put("ready", this.ready).catch(() => undefined);
+  }
+
+  /** The check as clients see it: the time left now, and the answers still on seats the same holders hold. */
+  private readyView(row: ReadyRow): ReadyCheckState {
+    const answers: Record<string, ReadyCheckAnswer> = {};
+    for (const seat of this.lobby?.seats ?? []) {
+      const given = row.answers[seat.id];
+      if (given && seat.holder !== undefined && given.h === (seat.tokenHash ?? "")) answers[seat.id] = given.a;
+    }
+    return {
+      id: row.id,
+      durationMs: READY_CHECK_MS,
+      leftMs: row.ended === undefined ? Math.max(0, row.endsAt - this.clock()) : 0,
+      answers,
+      ...(row.ended === undefined ? {} : { ended: row.ended }),
+    };
+  }
+
+  private broadcastReady(row: ReadyRow): void {
+    this.broadcast({ v: 1, ch: "room", kind: "ready-check", check: this.readyView(row) });
+  }
+
+  /** Ends the running check (if any) for `why`: stored, told to everyone. */
+  private endReady(why: ReadyCheckEnd): void {
+    const row = this.readyRunning();
+    if (!row) return;
+    row.ended = why;
+    if (this.readyTimer !== null) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    this.storeReady();
+    this.broadcastReady(row);
+  }
+
+  /** A running check whose deadline has passed ends as `timeout`. */
+  private readyExpire(): void {
+    const row = this.readyRunning();
+    if (row && this.clock() >= row.endsAt) this.endReady("timeout");
+  }
+
+  private armReadyTimer(): void {
+    if (this.readyTimer !== null) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    const row = this.readyRunning();
+    if (!row) return;
+    const id = row.id;
+    this.readyTimer = setTimeout(
+      () => {
+        this.readyTimer = null;
+        if (this.ready?.id === id) this.endReady("timeout");
+      },
+      Math.max(0, row.endsAt - this.clock()),
+    );
+  }
+
+  /** The running check after a change (an answer, seats, decks): over when everyone is ready, else told to everyone. */
+  private readyEvaluate(): void {
+    this.readyExpire();
+    const row = this.readyRunning();
+    if (!row || !this.lobby) return;
+    const view = this.readyView(row);
+    const people = readyCheckPeople(view, this.lobby.seats, [...this.participants.values()], this.epic());
+    if (everyoneReady(people)) this.endReady("all-ready");
+    else this.broadcastReady(row);
+  }
+
+  /** A seat's answer is Waiting again (its holder changed deck). Told with the lobby that follows. */
+  /**
+   * A seat's holder changed deck: they are Waiting again. Every seat they hold loses its answer, since a person's answer
+   * stands on each of their seats and any Ready among them would still count.
+   */
+  private readyClearSeat(seatId: string): void {
+    const row = this.readyRunning();
+    if (!row) return;
+    const holder = this.lobby?.seats.find((s) => s.id === seatId)?.holder;
+    const seats =
+      holder === undefined ? [seatId] : (this.lobby?.seats.filter((s) => s.holder === holder) ?? []).map((s) => s.id);
+    let changed = false;
+    for (const id of seats) {
+      if (row.answers[id] === undefined) continue;
+      delete row.answers[id];
+      changed = true;
+    }
+    if (changed) this.storeReady();
+  }
+
+  /** One seat's answer goes (its holder left it mid-game), the holder's other seats keep theirs. */
+  private readyDropSeatAnswer(seatId: string): void {
+    const row = this.readyRunning();
+    if (!row || row.answers[seatId] === undefined) return;
+    delete row.answers[seatId];
+    this.storeReady();
+  }
+
+  /** `ready-check-start`: the host (the organizer in an Epic room) asks. A running check is replaced by a fresh one. */
+  private async readyStart(socket: RoomSocket, who: Participant): Promise<void> {
+    if (this.meta?.code === undefined || !mayAskReady(who, this.epic())) return this.refuse(socket, "not-allowed");
+    await this.loadReady();
+    const lobby = this.lobby;
+    // Judged again after the load: a hand-over may have demoted the sender while it ran.
+    const current = this.participants.get(who.id);
+    if (!lobby || !current || !mayAskReady(current, this.epic())) return this.refuse(socket, "not-allowed");
+    const asked = readyCheckPeople({ answers: {} }, lobby.seats, [...this.participants.values()], this.epic());
+    if (!asked.some((p) => !p.asker)) return this.refuse(socket, "out-of-order");
+    const now = this.clock();
+    // One bucket for the room: the host's id changes when it reconnects, the right to ask does not.
+    if (!takeToken(this.readyBucket, "room", READY_CHECK_BURST, 1000 / READY_CHECK_REFILL_MS, now)) {
+      return this.refuse(socket, "rate-limited");
+    }
+    this.ready = { id: (this.ready?.id ?? 0) + 1, startedAt: now, endsAt: now + READY_CHECK_MS, answers: {} };
+    this.storeReady();
+    this.armReadyTimer();
+    this.readyEvaluate();
+  }
+
+  /** `ready-check-answer`: a seat holder answers for every seat they hold. An older or ended check is ignored. */
+  private async readyAnswer(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "ready-check-answer" }>,
+  ): Promise<void> {
+    if (this.meta?.code === undefined) return this.refuse(socket, "not-allowed");
+    // A seat its holder left during a game is not asked, so it takes no answer either.
+    const mine = (this.lobby?.seats ?? []).filter((seat) => seat.holder === who.id && seat.left !== true);
+    if (mine.length === 0) return this.refuse(socket, "not-seated");
+    if (!takeToken(this.lobbyBuckets, who.id, LOBBY_MESSAGE_BURST, 2, this.clock())) {
+      return this.refuse(socket, "rate-limited");
+    }
+    this.readyExpire();
+    const row = this.readyRunning();
+    if (!row || row.id !== message.id) return;
+    for (const seat of mine) row.answers[seat.id] = { a: message.answer, h: seat.tokenHash ?? "" };
+    this.storeReady();
+    this.readyEvaluate();
+  }
+
+  /** `ready-check-cancel`: the asker ends the running check `id`. */
+  private async readyCancel(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "ready-check-cancel" }>,
+  ): Promise<void> {
+    if (this.meta?.code === undefined || !mayAskReady(who, this.epic())) return this.refuse(socket, "not-allowed");
+    this.readyExpire();
+    const row = this.readyRunning();
+    if (row && row.id === message.id) this.endReady("cancelled");
   }
 
   private setPlan(next: TablePlan | null): void {
@@ -5626,7 +5870,7 @@ export class GameRoomLogic {
       if (campaignCleared) this.dropCampaignCopy();
       if (wasEpic && !epic) this.podState = undefined;
       for (const id of demote) if (this.participants.has(id)) this.makeHost(id, undefined, false);
-      if (epic || wasEpic) this.makeHost(who.id, epic ? organizerTable : FIRST_TABLE, epic);
+      if (epic || wasEpic) this.makeHost(who.id, epic ? organizerTable : FIRST_TABLE, epic, true);
       for (const h of newHosts) {
         this.makeHost(h.id, h.table, false);
         this.sendTo(h.id, { v: 1, ch: "room", kind: "table-host-token", table: h.table, token: h.token });
@@ -5647,6 +5891,9 @@ export class GameRoomLogic {
           | "host-activity"
           | "villain-cursor"
           | "table-plan"
+          | "ready-check-start"
+          | "ready-check-answer"
+          | "ready-check-cancel"
           | "campaign-copy"
           | CampaignKind;
       }
@@ -5672,6 +5919,9 @@ export class GameRoomLogic {
           | "host-activity"
           | "villain-cursor"
           | "table-plan"
+          | "ready-check-start"
+          | "ready-check-answer"
+          | "ready-check-cancel"
           | "campaign-copy"
           | CampaignKind;
       }
@@ -5816,6 +6066,8 @@ export class GameRoomLogic {
           if (!handover && (await gameLive(seat))) {
             // Leaving a seat mid-game with handover off: it stays reserved for them (their token keeps working).
             seat.left = true;
+            // Not asked while left, and Waiting again once they take it back: its ready check answer goes now (#1490).
+            this.readyDropSeatAnswer(seat.id);
             delete seat.takenOver;
           } else await this.freeSeat(seat);
           persist = true;
@@ -5956,6 +6208,8 @@ export class GameRoomLogic {
         seat.deck = deck;
         if (preset) seat.deckPreset = true;
         else delete seat.deckPreset;
+        // A new deck: that seat's ready check answer is Waiting again (#1490).
+        this.readyClearSeat(seat.id);
         persist = true;
         break;
       }
@@ -6849,6 +7103,11 @@ export class GameRoomLogic {
       this.cursorTimer = null;
       this.plan = null;
       this.planLoad = Promise.resolve();
+      this.ready = null;
+      this.readyLoad = Promise.resolve();
+      if (this.readyTimer !== null) clearTimeout(this.readyTimer);
+      this.readyTimer = null;
+      this.readyBucket.clear();
       this.campaignCopy = null;
       this.campaignLoad = Promise.resolve();
       this.campaignBetween = null;

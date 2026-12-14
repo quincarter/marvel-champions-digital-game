@@ -77,6 +77,18 @@ export const McLobbySeatRowStyles = css`
     letter-spacing: 1px;
     text-transform: uppercase;
   }
+  /* The answer is always words; the box and the weight carry it, never a colour. */
+  .ready {
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 1px 5px;
+    border: 2px dashed var(--mc-line-ink);
+    font-family: var(--mc-font-body);
+    font-weight: 800;
+    font-size: var(--mc-small-11, 11px);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
   .buttons {
     flex: none;
     width: 104px;

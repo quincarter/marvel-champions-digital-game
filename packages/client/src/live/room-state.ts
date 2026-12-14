@@ -26,6 +26,11 @@ import type {
   VillainCursorState,
   VillainPacing,
   TablePlan,
+  ReadyCheckState,
+  ReadyCheckAnswer,
+  ReadyCheckEnd,
+  ReadyCheckPerson,
+  ReadyCheckStatus,
 } from "@mc/sync-worker/room-protocol";
 import type { CampaignBetweenState } from "./campaign-between-types.js";
 import type { CampaignHave } from "./campaign-resume.js";
@@ -34,6 +39,11 @@ export type {
   HostSlotState,
   TeamId,
   TablePlan,
+  ReadyCheckState,
+  ReadyCheckAnswer,
+  ReadyCheckEnd,
+  ReadyCheckPerson,
+  ReadyCheckStatus,
   ChatLine,
   HostActivityStep,
   DeckRefusalCode,
@@ -126,6 +136,12 @@ export interface RoomParticipant {
    * latest measurement. Absent until known (an older client, or a room server without `ping`).
    */
   readonly ping?: number;
+  /** Epic rooms: this host is the room's organizer (`Participant.organizer`); absent otherwise. */
+  readonly organizer?: true;
+  /** A watcher let in from a watch link: it only watches and is never asked a ready check (#1490). */
+  readonly watchOnly?: true;
+  /** Their build can answer a ready check (`Participant.readyCheck`, #1490). */
+  readonly readyCheck?: true;
 }
 
 /**
@@ -208,6 +224,8 @@ export interface RoomSeat {
    * host may take it over or hand it on (`settings.handover` off forbids both).
    */
   readonly away: boolean;
+  /** The holder left it during a game (handover off) and has not taken it up again; absent reads as not left. */
+  readonly left?: boolean;
   /** Who asked for it and awaits the host (what the host's approve and deny buttons act on). */
   readonly requests: readonly RoomSeatRequest[];
   readonly requestedByMe: boolean;
@@ -573,6 +591,14 @@ export interface RoomState {
   readonly villainCursor: RoomVillainCursor | null;
   /** What the host picked for the table (ids), or null until it has. */
   readonly tablePlan: TablePlan | null;
+  /** The room advertised the `ready-check` capability (#1490): the host may ask the table if it is ready. */
+  readonly readyCheckOffered: boolean;
+  /**
+   * The newest ready check the room sent (running or just ended), with the device clock (`Date.now`) when it arrived;
+   * count `check.leftMs` down from `receivedAt`. Null when there is none (or the room cleared it). Read it through
+   * `readyCheckView` (`view/ready-check-model.ts`).
+   */
+  readonly readyCheck: { readonly check: ReadyCheckState; readonly receivedAt: number } | null;
   /**
    * The host's newest campaign run copy (`record` is the run as JSON), or null until it has sent one or once the room's
    * campaign is cleared. Kept across a dropped socket: the room sends the stored copy again after `welcome`.
@@ -644,6 +670,8 @@ export const NO_ROOM: RoomState = {
   hostActivity: null,
   villainCursor: null,
   tablePlan: null,
+  readyCheckOffered: false,
+  readyCheck: null,
   campaignCopy: null,
   campaignBetween: null,
   campaignHaves: [],

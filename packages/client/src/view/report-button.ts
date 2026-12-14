@@ -31,6 +31,7 @@ export const KEEPS_REPORT_SLOT: ReadonlySet<string> = new Set([
   "AchievementToast",
   "PadToast",
   "RoomToast",
+  "RoomReadyToast",
   "BackfillToast",
 ]);
 

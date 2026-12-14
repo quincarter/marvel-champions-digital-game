@@ -28,6 +28,7 @@ import {
   type LobbyMod,
   type VillainCursorState,
   type TablePlan,
+  type ReadyCheckAnswer,
   type RoomDeck,
   type RoomBuild,
   type RoomDevice,
@@ -186,9 +187,9 @@ export interface RoomSessionDeps {
   readonly previousGameWon?: () => Promise<boolean>;
 }
 
-const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
+const CAPS = ["watch", "chat", "seats", "tables", "teams", "ready-check"] as const;
 /** A host also judges seat holders' proposals (issue #881). */
-const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const;
+const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams", "ready-check"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
@@ -1363,6 +1364,23 @@ export class RoomSession {
   tablePlan(plan: TablePlan | null): void {
     if (this.role !== "host") return;
     this.#say({ ch: "room", kind: "table-plan", plan });
+  }
+
+  /** Host only (the organizer in an Epic room; the room refuses anyone else): asks everyone seated if they are ready (#1490). */
+  readyCheckStart(): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "ready-check-start" });
+  }
+
+  /** A seat holder's answer to the running ready check `id`, for every seat they hold; they may change it until it ends. */
+  readyCheckAnswer(id: number, answer: ReadyCheckAnswer): void {
+    this.#say({ ch: "room", kind: "ready-check-answer", id, answer });
+  }
+
+  /** Host only: ends the running ready check `id`. */
+  readyCheckCancel(id: number): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "ready-check-cancel", id });
   }
 
   /** Host only: the campaign run as JSON at revision `rev`; the room keeps the newest and relays it to everyone. */

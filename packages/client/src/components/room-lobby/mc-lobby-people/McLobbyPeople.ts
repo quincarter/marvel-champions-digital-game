@@ -63,6 +63,7 @@ export class McLobbyPeople extends LitElement {
       </div>
       ${this.#device(person)} ${this.#ping(person)}
       ${person.more ? html`<div class="more">${person.more}</div>` : nothing}
+      ${person.ready ? html`<div class="ready" data-ready=${person.ready}>${person.ready}</div>` : nothing}
     </li>`;
   }
 

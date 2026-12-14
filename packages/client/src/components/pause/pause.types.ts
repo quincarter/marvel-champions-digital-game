@@ -150,6 +150,10 @@ export interface PauseRoomButtonInput {
  */
 export interface PauseRoomInput {
   readonly heading: string;
+  /** The co-host picker and Hand over hosting show (the default, the room offers hand-over); false: only `ready` does. */
+  readonly hosting?: boolean;
+  /** The host's Ready check (#1490): a row that asks the table, with its note and the live count; null when the room has none. */
+  readonly ready?: PauseRoomReadyInput | null;
   readonly coHosts: { readonly heading: string; readonly note: string; readonly rows: readonly PauseRoomRowInput[] };
   readonly handOver: {
     readonly heading: string;
@@ -164,6 +168,13 @@ export interface PauseRoomInput {
       readonly cancel: PauseRoomButtonInput;
     } | null;
   };
+}
+
+/** The Room section's Ready check: its heading and note, and the one row (the count shows in its detail while one runs). */
+export interface PauseRoomReadyInput {
+  readonly heading: string;
+  readonly note: string;
+  readonly row: PauseRoomRowInput;
 }
 
 export interface PauseConfirmInput {

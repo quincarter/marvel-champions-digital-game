@@ -24,4 +24,4 @@ html`<mc-pause-room .input=${model.room} tone="paper"></mc-pause-room>`;
 
 ## Slots
 
-None. Focus stops: `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
+None. Focus stops: `room:ready` (the host's Ready check, #1490; `input.ready`, and with `input.hosting: false` the only row), `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.

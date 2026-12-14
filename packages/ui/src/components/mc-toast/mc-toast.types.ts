@@ -6,8 +6,11 @@ export interface McToastProps {
   text: string;
 }
 
-/** Where a chrome toast stands: in a box, or along an edge of the layer with its own height. */
-export type ToastAnchor = "box" | "bottom" | "bottom-center";
+/**
+ * Where a chrome toast stands: in a box, or along an edge of the layer with its own height (`top`: from `box.y` down,
+ * as tall as its words and never past `box.height`).
+ */
+export type ToastAnchor = "box" | "top" | "bottom" | "bottom-center";
 
 /** What every chrome toast carries: where it is, and its frame of the entrance and exit. */
 export interface ToastBase {
@@ -127,7 +130,65 @@ export interface NowPlayingToast extends ToastBase {
   readonly finalWidth: number;
 }
 
+/** A row of the ready check toast (#1490): who, and their answer in words (never colour alone). */
+export interface ReadyToastRow {
+  readonly key: string;
+  readonly name: string;
+  readonly status: string;
+  /** A styling hook only: `status` already says it in words. */
+  readonly tone: "ready" | "not-yet" | "waiting" | "away" | "none";
+}
+
+/** A button of the ready check toast; its press raises `mc-toast-action` with `action`. */
+export interface ReadyToastButton {
+  readonly action: string;
+  readonly label: string;
+  /** The answer this device gave: drawn pressed, and announced as pressed. */
+  readonly selected: boolean;
+  readonly primary: boolean;
+  /** The keyboard or controller hint drawn beside the label ("Y", "Enter"), or null. */
+  readonly glyph: string | null;
+}
+
+/**
+ * The room's ready check (#1490): a seated guest's prompt (Ready / Not yet, the time left) or the host's status (the
+ * count, each person's answer, Cancel / Ask again). Top right like the room toasts, so it never covers cards.
+ */
+export interface ReadyToast extends ToastBase {
+  readonly variant: "ready";
+  readonly heading: string;
+  /** "The host asks if you're ready to play." or "2 of 3 ready". */
+  readonly detail: string | null;
+  /** "2 of 3 ready" heading the status box of a guest's view (the host's is its `detail`); absent or null: none. */
+  readonly count?: string | null;
+  /** "18 s left", or null once it has ended. */
+  readonly time: string | null;
+  /** The time left as a share of the whole, 0 to 1, for a thin bar; null: no bar. */
+  readonly fraction: number | null;
+  readonly rows: readonly ReadyToastRow[];
+  readonly buttons: readonly ReadyToastButton[];
+  /** The close button's accessible name, or null when it has none (a guest's open prompt). */
+  readonly closeName: string | null;
+  /**
+   * One line in a fixed `box` over the game's top bar (heading, short detail, time, buttons; no rows), so the prompt
+   * covers no card during a game. Absent: the panel sizes itself to its words, from `box.y` down (anchor `top`).
+   */
+  readonly compact?: boolean;
+  /**
+   * The bar's words are a press that opens the status box (everyone's answer) as a dropdown under it: raises the action
+   * `status`. Absent or false: the words take no press.
+   */
+  readonly expandable?: boolean;
+  /** The status box is open now (announced on the words' press). */
+  readonly expanded?: boolean;
+  /** Folding away: the scene keeps the last content a moment so it can close instead of vanishing. */
+  readonly closing?: boolean;
+  /** No motion (the game's own reduced-motion setting; the system's is read in CSS): states change at once. */
+  readonly still?: boolean;
+}
+
 export type ChromeToast =
+  | ReadyToast
   | PadToast
   | RoomToast
   | BackfillToast

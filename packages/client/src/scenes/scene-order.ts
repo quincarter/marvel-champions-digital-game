@@ -130,6 +130,8 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.padToast,
   // The room's join toasts: the same kind of notice, with a close button.
   SCENES.roomToast,
+  // The ready check toast (#1490) stands under the join toasts.
+  SCENES.roomReadyToast,
   // The stats backfill toast: the same kind of notice, at the bottom.
   SCENES.backfillToast,
   SCENES.steamUpdate,

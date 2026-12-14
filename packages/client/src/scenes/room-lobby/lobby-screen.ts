@@ -35,6 +35,7 @@ import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { hasKeptSettings, readHostSettings } from "../../view/host-settings-memory.js";
 import { HOST_CHANGED_MS, hostChangedText, hostSlotOf, roomCoHostOrder } from "../../view/host-handover-model.js";
 import { activityDots } from "../../view/room-host-activity.js";
+import { readyViewOf } from "./lobby-ready.js";
 import {
   closedUnderPlayer,
   deckKeyOf,
@@ -105,6 +106,8 @@ export class LobbyScreen {
   #dead = false;
   /** The `claimsFrom` a redraw is already scheduled for (a vacant host slot's countdown end), so one timer serves it. */
   #claimWatch: number | null = null;
+  /** A one-second redraw is pending to count a running ready check down (#1490). */
+  #readyTick = false;
   model: LobbyPageModel | null = null;
   openModes = false;
 
@@ -182,12 +185,28 @@ export class LobbyScreen {
     if (wait > 0) this.#later(wait + 20, () => this.#redraw());
   }
 
+  /**
+   * A ready check counts down on this device ("2 of 3 ready · 18 s left"), and an ended one shows its answers for a while
+   * (`READY_CHECK_LINGER_MS`): the lobby is redrawn each second until neither is left, so the answers and the count go
+   * on time even with nothing else to redraw it (the visit's timer, which its end cancels).
+   */
+  #watchReady(state: RoomState): void {
+    if (this.#readyTick || readyViewOf(state) === null) return;
+    this.#readyTick = true;
+    this.#later(1000, () => {
+      this.#readyTick = false;
+      this.#redraw();
+      this.#watchReady(this.#d.store.st.room);
+    });
+  }
+
   /** Sets the visit up from what opened it. False: there is no room to show, and the player is on their way to Title. */
   begin(data: RoomLobbyData | undefined): boolean {
     const { st } = this.#d.store;
     const preview = __MC_TEST_HOOKS__ && data?.preview !== undefined;
     st.reset(preview, preview ? data!.preview! : roomState());
     this.#claimWatch = null;
+    this.#readyTick = false;
     this.openModes = __MC_TEST_HOOKS__ && data?.openModes === true;
     this.#listScroll.clear();
     if (preview && data!.startResult === "decks") {
@@ -325,6 +344,7 @@ export class LobbyScreen {
     }
     st.room = state;
     this.#watchClaims(state);
+    this.#watchReady(state);
     // A run is bound now: the earlier failure to bind one is no longer worth saying.
     if (state.settings?.campaign) st.bindFailed = null;
     if (state.role === "none") return;
