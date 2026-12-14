@@ -88,7 +88,10 @@ export class McOnlineLive extends LitElement {
                                   tone: row.server.id === "official" ? "ink" : "parchment",
                                 },
                               }
-                            : {}),
+                            : // A room with a password wears the lock where the server badge would be (#1454).
+                              row.lock
+                              ? { stamp: { label: row.lock, tone: "parchment" } }
+                              : {}),
                         } satisfies McListRowModel
                       }
                     >

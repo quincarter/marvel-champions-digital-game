@@ -24,6 +24,8 @@ export type ReplayRequest =
       readonly name?: string;
       /** A watch link's own socket: the table its link names, when not the first (#1021). */
       readonly table?: string;
+      /** A watch link's own socket: the password the viewer typed for a locked room (#1454); memory only, never stored. */
+      readonly roomPassword?: string;
     }
   | { readonly kind: "snapshot"; readonly id: number; readonly n: number; readonly played: boolean }
   | { readonly kind: "export"; readonly id: number }

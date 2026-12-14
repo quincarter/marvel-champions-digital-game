@@ -56,6 +56,7 @@ export class McOnlineNameDialog extends LitElement {
       <p class="body">${m.body}</p>
       <mc-text-field
         data-stop="field"
+        type=${m.secret ? "password" : "text"}
         submits
         .maxLength=${m.maxLength}
         .value=${m.value}

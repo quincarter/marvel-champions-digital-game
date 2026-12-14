@@ -186,9 +186,10 @@ export interface RoomSessionDeps {
   readonly previousGameWon?: () => Promise<boolean>;
 }
 
-const CAPS = ["watch", "chat", "seats", "tables", "teams"] as const;
+/** `room-password` (#1454): this client asks for a locked room's password when `hello` is refused for it. */
+const CAPS = ["watch", "chat", "seats", "tables", "teams", "room-password"] as const;
 /** A host also judges seat holders' proposals (issue #881). */
-const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams"] as const;
+const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams", "room-password"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
@@ -226,6 +227,11 @@ export class RoomSession {
   /** Secrets this session let go of that another tab may be using: no save takes one out of the store, under any key. */
   readonly #letGo = new Set<string>();
   #seatKey: string | null = null;
+  /**
+   * What the player typed for a locked room (#1454), sent in each hello of this session. Memory only: never stored, put in
+   * an address or posted to another page, and gone when the session is.
+   */
+  #roomPassword: string | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
   #hooks: GameHooks | null = null;
@@ -538,6 +544,7 @@ export class RoomSession {
     if (options.closeRoom && this.role === "host" && !this.#closed) this.#say({ ch: "room", kind: "room-close" });
     this.#generation++;
     this.#closed = true;
+    this.#roomPassword = null;
     this.#stopWaiting?.();
     this.#stopWaiting = null;
     this.#clearGapTimer();
@@ -1584,6 +1591,7 @@ export class RoomSession {
         return this.#seatKey;
       },
       seatCode: () => this.#mover.helloCode(),
+      roomPassword: () => this.#roomPassword,
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
@@ -1646,6 +1654,36 @@ export class RoomSession {
   }
 
   /** Nothing more will come from the room: say why, stop the socket and the game's stream. */
+  /**
+   * The room is locked (#1454) and `hello` brought no password, or a wrong one: the player is asked (`roomPasswordAsk`)
+   * and the room is tried again with what they type (`enterRoomPassword`). The socket is closed here, before the room's own
+   * close makes it retry the same hello.
+   */
+  #askRoomPassword(): void {
+    const wrong = this.#roomPassword !== null;
+    this.#roomPassword = null;
+    this.#socket?.close();
+    this.#socket = null;
+    this.#model.setPasswordAsk(wrong ? "wrong" : "ask");
+    this.#publish();
+  }
+
+  /**
+   * The player's answer to the question: the password they typed, or null when they backed out (the room then ends for them
+   * as a refused join does). Without a question open it does nothing.
+   */
+  enterRoomPassword(password: string | null): void {
+    const roomId = this.#model.roomId;
+    if (this.#closed || !roomId || !this.#model.state().roomPasswordAsk) return;
+    if (password === null || password === "") {
+      this.#over("room-password");
+      return;
+    }
+    this.#roomPassword = password;
+    this.#model.setPasswordAsk(null);
+    this.#connect(roomId);
+  }
+
   #over(problem: RoomProblem): void {
     // A guest whose room was closed, or who was taken out of it (not one that was replaced or is gone), keeps the game it
     // holds: the log is complete.
@@ -1963,6 +2001,10 @@ export class RoomSession {
     }
     if (message.ch === "room" && message.kind === "fact-request") {
       void this.#answerFacts(message.req);
+      return;
+    }
+    if (message.ch === "room" && message.kind === "refused" && message.reason === "room-password") {
+      this.#askRoomPassword();
       return;
     }
     if (this.#mover.takeRefusal(message)) return;

@@ -478,6 +478,9 @@ export class LiveRoomController {
       case "room-leave":
         this.#closeSession(message.closeRoom === true, message.keepRoom === true);
         return;
+      case "room-password":
+        this.#session?.enterRoomPassword(message.password);
+        return;
       case "room-lobby":
         this.#session?.lobbySet(message);
         this.#touchLobby();

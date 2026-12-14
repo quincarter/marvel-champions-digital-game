@@ -71,6 +71,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.onlineName]: () => import("./online-name.js").then((m) => m.OnlineNameOverlay),
   [SCENES.lanSupport]: () => import("./lan-support.js").then((m) => m.LanSupportOverlay),
   [SCENES.roomServer]: () => import("./room-server.js").then((m) => m.RoomServerOverlay),
+  [SCENES.roomLock]: () => import("./room-lock.js").then((m) => m.RoomLockOverlay),
   [SCENES.modularCombos]: () => import("./modular-combos.js").then((m) => m.ModularCombosOverlay),
   [SCENES.roomChat]: () => import("./room-chat.js").then((m) => m.RoomChatOverlay),
   [SCENES.roomGive]: () => import("./room-give.js").then((m) => m.RoomGiveOverlay),

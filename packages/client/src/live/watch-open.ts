@@ -21,7 +21,7 @@ export interface WatchOpenDeps {
   /** The address of the server the room is on, null when this build has none. */
   readonly syncUrl: string | null;
   /** `table`: the table the link names (#1021); the first table when absent. */
-  readonly open: (roomId: string, syncUrl: string, table?: string) => Promise<ReplayHost>;
+  readonly open: (roomId: string, syncUrl: string, table?: string, roomPassword?: string) => Promise<ReplayHost>;
   /** Asks for the player's own network where the server may be on it; false: refused. Null or absent: nothing to ask. */
   readonly leave?: (syncUrl: string) => Promise<boolean> | null;
   /** Whether the server answers at all: asked after a refusal, before the missing leave is blamed. */
@@ -48,6 +48,12 @@ export interface WatchLinkScreen {
    * backs out; true once the server can be used.
    */
   readonly ask: (server: string) => Promise<boolean>;
+  /**
+   * Asks for the room's own password (#1454) when the link's room is locked: `wrong` says the last one was refused. Null
+   * when the player backs out. Absent: nothing can ask, and a locked room fails with its message. The answer is used for
+   * this opening only and never kept.
+   */
+  readonly askRoomPassword?: (wrong: boolean) => Promise<string | null>;
   /** The screen is waiting for the installed packs. */
   readonly onLoadingMods: () => void;
 }
@@ -56,7 +62,7 @@ const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,
   inUse: roomServerSetting,
   isLan: async (server) => (await lanServerAt(server)) === "lan",
-  open: async (roomId, syncUrl, table) => {
+  open: async (roomId, syncUrl, table, roomPassword) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {
       // The viewer's online name, so a room game's lobby lists them by it (#1021); none set, the room gives a stand-in.
@@ -64,6 +70,7 @@ const linkDeps: WatchLinkDeps = {
       await host.watch(roomId, syncUrl, loadedPacks(), undefined, false, undefined, {
         ...(name ? { name } : {}),
         ...(table ? { table } : {}),
+        ...(roomPassword ? { roomPassword } : {}),
       });
       return host;
     } catch (cause) {
@@ -83,6 +90,7 @@ export function watchFailureKey(cause: unknown): MessageKey {
     return "watch.link.gone";
   if (cause instanceof ReplayOpenError && cause.code === "full") return "watch.link.full";
   if (cause instanceof ReplayOpenError && cause.code === "password") return "watch.link.password";
+  if (cause instanceof ReplayOpenError && cause.code === "room-password") return "watch.link.roomPassword";
   if (cause instanceof ReplayOpenError && cause.code === "blocked") return "room.problem.blocked";
   return replayErrorKey(cause);
 }
@@ -94,7 +102,7 @@ export function watchFailureKey(cause: unknown): MessageKey {
  */
 export async function loadWatchLink(
   link: WatchLink | "invalid",
-  { staying, ask, onLoadingMods }: WatchLinkScreen,
+  { staying, ask, onLoadingMods, askRoomPassword }: WatchLinkScreen,
   deps: WatchLinkDeps = linkDeps,
 ): Promise<SharedReplayResult | null> {
   if (link === "invalid") return { ok: false, message: "replay.link.invalid" };
@@ -105,9 +113,17 @@ export async function loadWatchLink(
       await staying();
       if (!(await deps.isLan(server)) && !(await ask(server))) return null;
     }
+    let roomPassword: string | undefined;
     for (;;) {
-      const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods);
-      if (!server || result.ok || result.message !== "watch.link.password") return result;
+      const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods, roomPassword);
+      if (!server || result.ok) return result;
+      if (result.message === "watch.link.roomPassword" && askRoomPassword) {
+        const typed = await askRoomPassword(roomPassword !== undefined);
+        if (typed === null) return null;
+        roomPassword = typed;
+        continue;
+      }
+      if (result.message !== "watch.link.password") return result;
       if (!(await ask(server))) return null;
     }
   } catch {
@@ -124,6 +140,7 @@ export async function loadLiveWatch(
   id: string | "invalid",
   deps: WatchOpenDeps,
   onLoadingMods: () => void = () => undefined,
+  roomPassword?: string,
 ): Promise<SharedReplayResult> {
   const target = id === "invalid" ? null : parseWatchTarget(id);
   if (!target) return { ok: false, message: "replay.link.invalid" };
@@ -137,7 +154,10 @@ export async function loadLiveWatch(
   const refused = (await deps.leave?.(syncUrl)) === false;
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
-    return { ok: true, host: await deps.open(target.roomId, syncUrl, table) };
+    const host = roomPassword
+      ? await deps.open(target.roomId, syncUrl, table, roomPassword)
+      : await deps.open(target.roomId, syncUrl, table);
+    return { ok: true, host };
   } catch (cause) {
     // A room the server does not know reads as `unreachable` too (`RoomSocket`'s `onGone`), and a server may be reached
     // without the player's leave, through a VPN: only one that does not answer at all needs it.

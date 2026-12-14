@@ -29,6 +29,7 @@ import { appCodeOfHash } from "../sync/account/callback-url.js";
 import type { RejoinData } from "./rejoin.js";
 import type { OnlineData } from "./online.js";
 import type { RoomServerData } from "./room-server.js";
+import type { RoomLockData } from "./room-lock.js";
 import { loadWatchLink } from "../live/watch-open.js";
 import { loadSharedReplay, type SharedReplayResult } from "../replay/shared-replay.js";
 import type { ReplayVersusData } from "./replay-versus.js";
@@ -114,6 +115,7 @@ export class BootScene extends Phaser.Scene {
         ? loadWatchLink(watchLink, {
             staying: () => replayScreen.appChoice(),
             ask: (server) => this.#askWatchServer(server, replayScreen),
+            askRoomPassword: (wrong) => this.#askWatchRoomPassword(wrong, replayScreen),
             onLoadingMods: () => replayScreen.loadingMods(),
           })
         : null;
@@ -240,6 +242,19 @@ export class BootScene extends Phaser.Scene {
         onDone: () => resolve(true),
         onCancel: () => resolve(false),
       } satisfies RoomServerData);
+    });
+  }
+
+  /** The password of a locked room a watch link names (#1454), asked over the loading screen. Null when the player backs out. */
+  async #askWatchRoomPassword(wrong: boolean, screen: SharedReplayLoading): Promise<string | null> {
+    await sceneLoader()?.load(SCENES.roomLock);
+    if (screen.left || !this.sys.isActive()) return null;
+    return new Promise((resolve) => {
+      this.scene.launch(SCENES.roomLock, {
+        wrong,
+        onDone: (password: string) => resolve(password),
+        onCancel: () => resolve(null),
+      } satisfies RoomLockData);
     });
   }
 

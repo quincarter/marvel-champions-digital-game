@@ -979,6 +979,14 @@ export function declineHost(slot: string, gen: number, why?: string): void {
 }
 
 /**
+ * The player's answer to a locked room's password question (#1454): what they typed, or null when they backed out. The
+ * session keeps it in memory for its own life and sends it with each hello; nothing here stores it.
+ */
+export function answerRoomPassword(password: string | null): void {
+  postRoomCommand({ kind: "room-password", password });
+}
+
+/**
  * Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats.
  * `keepRoom`: only gives up getting in for now, so a host can still Rejoin as the host.
  */

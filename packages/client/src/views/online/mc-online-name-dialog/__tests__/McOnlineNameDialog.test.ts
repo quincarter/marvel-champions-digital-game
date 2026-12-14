@@ -68,4 +68,12 @@ describe("mc-online-name-dialog", () => {
     expect(el.shadowRoot!.querySelector(".problem")!.textContent).toBe("Type a name to continue.");
     expect(el.field!.shadowRoot!.querySelector("input")!.getAttribute("maxlength")).toBe("24");
   });
+
+  it("hides what is typed when it asks for a password, and keeps a name's field plain otherwise (#1454)", async () => {
+    const secret = await mount(model({ secret: true }));
+    const field = secret.el.shadowRoot!.querySelector<HTMLElement & { type: string }>("mc-text-field")!;
+    expect(field.type).toBe("password");
+    const plain = await mount(model());
+    expect(plain.el.shadowRoot!.querySelector<HTMLElement & { type: string }>("mc-text-field")!.type).toBe("text");
+  });
 });

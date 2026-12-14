@@ -77,7 +77,7 @@ const log = (commands: unknown[]) => ({
   checksums: {},
 });
 
-function watcher(openTimeoutMs?: number, access?: RoomAccess) {
+function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: string) {
   FakeSocket.all = [];
   const { core, calls } = fakeCore();
   const events: LiveWatchEvent[] = [];
@@ -89,6 +89,7 @@ function watcher(openTimeoutMs?: number, access?: RoomAccess) {
     packs: [],
     emit: (event) => events.push(event),
     ...(openTimeoutMs ? { openTimeoutMs } : {}),
+    ...(roomPassword ? { roomPassword } : {}),
     deps: {
       WebSocket: FakeSocket as never,
       setTimer: (run) => timers.push(run),
@@ -110,7 +111,7 @@ describe("LiveWatcher", () => {
     const s = socket();
     expect(s.url).toBe(`ws://sync/room/${"A".repeat(12)}/ws`);
     s.onopen?.({});
-    expect(s.sent[0]).toEqual({ v: 1, ch: "room", kind: "hello", caps: ["watch"] });
+    expect(s.sent[0]).toEqual({ v: 1, ch: "room", kind: "hello", caps: ["watch", "room-password"] });
     s.say(welcome);
     s.say(log([1, 2]));
     const opened = await opening;
@@ -126,6 +127,21 @@ describe("LiveWatcher", () => {
     expect(events.slice(1).map((e) => (e.type === "info" ? e.change : e.type))).toEqual(["append", "rewind", "end"]);
     expect(events[1]).toMatchObject({ added: 1 });
     w.dispose();
+  });
+
+  test("a locked room (#1454): the open fails asking for its password, and a typed one is said in the hello", async () => {
+    const first = watcher();
+    const opening = first.w.open();
+    const rejected = opening.catch((error: unknown) => error);
+    first.socket().onopen?.({});
+    first.socket().say({ ch: "room", kind: "refused", reason: "room-password" });
+    expect(await rejected).toMatchObject({ code: "room-password" });
+
+    const second = watcher(undefined, undefined, "open sesame");
+    second.w.open().catch(() => undefined);
+    second.socket().onopen?.({});
+    expect(second.socket().sent[0]).toMatchObject({ roomPassword: "open sesame" });
+    second.w.dispose();
   });
 
   test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {
@@ -440,7 +456,7 @@ describe("LiveWatcher hello device", () => {
         v: 1,
         ch: "room",
         kind: "hello",
-        caps: ["watch"],
+        caps: ["watch", "room-password"],
         ...(device ? { device } : {}),
       });
       w.dispose();
@@ -473,7 +489,7 @@ describe("LiveWatcher hello name (#1021)", () => {
         v: 1,
         ch: "room",
         kind: "hello",
-        caps: ["watch"],
+        caps: ["watch", "room-password"],
         ...(name ? { name } : {}),
       });
       w.dispose();
@@ -502,7 +518,7 @@ describe("LiveWatcher table (#1021)", () => {
     const opened = w.open();
     const socket = FakeSocket.all.at(-1)!;
     socket.onopen?.({});
-    expect(socket.sent[0]).toMatchObject({ kind: "hello", caps: ["watch"], follow: ["t2"] });
+    expect(socket.sent[0]).toMatchObject({ kind: "hello", caps: ["watch", "room-password"], follow: ["t2"] });
     // The first table's log is not the one asked for; the second's opens the watch.
     socket.say({ ch: "game", kind: "log", table: "t1", header: {}, commands: [{ type: "pass" }] });
     socket.say({

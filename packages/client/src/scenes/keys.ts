@@ -144,6 +144,8 @@ export const SCENES = {
   onlineName: "OnlineNameOverlay",
   /** Which server online rooms use (`scenes/room-server.ts`, #1395): changed in Settings > More. */
   roomServer: "RoomServerOverlay",
+  /** "This room has a password" (`scenes/room-lock.ts`, #1454): asked over whatever screen the player is on. */
+  roomLock: "RoomLockOverlay",
   /** "LAN games: what works where", opened from Play online on every platform (`scenes/lan-support.ts`, #956). */
   lanSupport: "LanSupportOverlay",
   /** Set up the table's saved modular set combinations: Save and Load (`scenes/modular-combos.ts`, #1383). */

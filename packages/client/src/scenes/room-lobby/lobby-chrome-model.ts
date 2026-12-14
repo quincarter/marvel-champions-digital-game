@@ -47,6 +47,8 @@ export function headerModel(
     role: t(participantRows(room).find((p) => p.me)?.roleKey ?? "room.role.watcher"),
     eyebrow: t("room.title").toUpperCase(),
     code: codeShown(room.code),
+    ...(room.roomName ? { roomName: room.roomName } : {}),
+    ...(room.roomLocked ? { lock: t("room.lock.badge") } : {}),
     copy: button(
       LOBBY_STOP.copy,
       st.linkCopied ? t("room.linkCopied") : t("room.copyLink"),

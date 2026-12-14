@@ -155,6 +155,8 @@ export class RoomModel {
   #code: string | null;
   #connection: RoomConnection = "connecting";
   #locked = false;
+  /** The room's own password is being asked for (#1454); null: it is not. */
+  #passwordAsk: "ask" | "wrong" | null = null;
   #problem: RoomProblem | null = null;
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
@@ -451,9 +453,15 @@ export class RoomModel {
     this.#locked = locked;
   }
 
+  /** The room wants its password (`wrong`: the one sent was refused), or (null) the player has typed one. */
+  setPasswordAsk(ask: "ask" | "wrong" | null): void {
+    this.#passwordAsk = ask;
+  }
+
   /** Nothing more will come: `problem` says why. */
   ended(problem: RoomProblem): void {
     this.#locked = false;
+    this.#passwordAsk = null;
     this.#connection = "ended";
     this.#problem = problem;
   }
@@ -704,6 +712,8 @@ export class RoomModel {
           ...(message.tables ? { tables: message.tables } : {}),
           ...(message.pods ? { pods: message.pods } : {}),
           ...(message.competitive ? { competitive: message.competitive } : {}),
+          ...(message.name ? { name: message.name } : {}),
+          ...(message.locked ? { locked: true as const } : {}),
         };
         this.#code = message.code;
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
@@ -813,6 +823,9 @@ export class RoomModel {
       role: this.#role,
       connection: this.#connection,
       locked: this.#locked,
+      ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
+      ...(lobby?.name ? { roomName: lobby.name } : {}),
+      ...(lobby?.locked ? { roomLocked: true as const } : {}),
       problem: this.#problem,
       roomId: this.#roomId,
       code,

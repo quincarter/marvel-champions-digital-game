@@ -47,6 +47,7 @@ async function handle(request: ReplayRequest): Promise<void> {
           ...(request.device ? { device: request.device } : {}),
           ...(request.name ? { name: request.name } : {}),
           ...(request.table ? { table: request.table } : {}),
+          ...(request.roomPassword ? { roomPassword: request.roomPassword } : {}),
           packs: request.packs,
           // The browser's MessagePort, narrowed to the few members the watcher uses.
           ...(request.feed ? { feed: request.feed as unknown as LiveFeedPort } : {}),

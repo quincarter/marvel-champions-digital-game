@@ -506,6 +506,95 @@ describe("joining a room", () => {
     socket.receive({ v: 1, ch: "room", kind: "refused", reason: "name-required" });
     expect(t.last()).toMatchObject({ connection: "ended", problem: "no-name" });
   });
+
+  describe("a locked room (#1454)", () => {
+    const refuse = (socket: FakeSocket): void => {
+      socket.open();
+      socket.receive({ v: 1, ch: "room", kind: "refused", reason: "room-password" });
+      socket.closeWith(1008);
+    };
+
+    it("offers the capability, asks, and comes back with the typed password", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      const first = FakeSocket.all[0]!;
+      refuse(first);
+      expect((first.hello as { caps?: string[] }).caps).toContain("room-password");
+      expect(Object.keys(first.hello)).not.toContain("roomPassword");
+      expect(t.last()).toMatchObject({ connection: "connecting", roomPasswordAsk: "ask" });
+      // The room's own close does not make the socket try the same hello again.
+      expect(t.timers.filter((timer) => timer.live)).toEqual([]);
+      expect(FakeSocket.all).toHaveLength(1);
+
+      t.controller.onRoomCommand({ kind: "room-password", password: "open sesame" });
+      const second = FakeSocket.all[1]!;
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+      second.open();
+      expect((second.hello as { roomPassword?: string }).roomPassword).toBe("open sesame");
+      second.welcome("watcher");
+      expect(t.last().connection).toBe("connected");
+
+      // A reconnect of the same session sends it again.
+      second.closeWith(1006);
+      for (const timer of t.timers.filter((x) => x.live)) timer.run();
+      const third = FakeSocket.all[2]!;
+      third.open();
+      expect((third.hello as { roomPassword?: string }).roomPassword).toBe("open sesame");
+    });
+
+    it("says a wrong one is wrong, and asks again", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "nope" });
+      refuse(FakeSocket.all[1]!);
+      expect(t.last()).toMatchObject({ roomPasswordAsk: "wrong" });
+    });
+
+    it("leaves as a refused join does when the player cancels", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: null });
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "room-password" });
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+      expect(FakeSocket.all).toHaveLength(1);
+    });
+
+    it("keeps the password in memory only: not in a state, a store or the next room's hello", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "hunter2-secret" });
+      FakeSocket.all[1]!.welcome("watcher");
+      await flush();
+      expect(JSON.stringify(t.states)).not.toContain("hunter2-secret");
+      expect(JSON.stringify([...t.seatStore.records.values()])).not.toContain("hunter2-secret");
+      t.controller.onRoomCommand({ kind: "room-leave" });
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      const again = FakeSocket.all.at(-1)!;
+      again.open();
+      expect(Object.keys(again.hello)).not.toContain("roomPassword");
+    });
+
+    it("shows the room's name and lock from the lobby", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.welcome("watcher");
+      socket.receive({ ...lobbyMessage(), name: "Friday night", locked: true });
+      expect(t.last()).toMatchObject({ roomName: "Friday night", roomLocked: true });
+      socket.receive(lobbyMessage());
+      expect(t.last().roomName).toBeUndefined();
+      expect(t.last().roomLocked).toBeUndefined();
+    });
+  });
 });
 
 describe("a guest following the game", () => {

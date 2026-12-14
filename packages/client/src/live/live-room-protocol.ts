@@ -98,6 +98,8 @@ export type LiveRoomIn =
    * player stops trying to get in for now; a host stays the host of its room and game, for a later Rejoin.
    */
   | { readonly kind: "room-leave"; readonly closeRoom?: boolean; readonly keepRoom?: boolean }
+  /** The answer to a locked room's question (#1454): what the player typed, or null when they backed out. Kept in memory only. */
+  | { readonly kind: "room-password"; readonly password: string | null }
   | {
       readonly kind: "room-lobby";
       readonly settings?: LobbySettingsPatch;

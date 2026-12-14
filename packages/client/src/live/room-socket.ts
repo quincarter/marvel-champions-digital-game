@@ -199,6 +199,11 @@ export interface RoomSocketOptions {
   readonly seatKey?: () => string | null;
   /** The claim code this device is about to use, or null: lets it into a full room (#886). */
   readonly seatCode?: () => string | null;
+  /**
+   * The password of a room an admin of a self-hosted server locked (#1454), read at each (re)connect: what the player typed
+   * for it, kept in memory for as long as this session lasts and never saved. Null: none typed.
+   */
+  readonly roomPassword?: () => string | null;
   /** Epic rooms: table host tokens (`table-host-token`), read at each (re)connect: they make this device its tables' host again. */
   readonly tableTokens?: () => readonly string[];
   /** Epic rooms: the tables whose logs to receive (`hello.follow`); absent means every table. */
@@ -299,6 +304,7 @@ export class RoomSocket {
     socket.onopen = () => {
       const seatKey = this.#options.seatKey?.() ?? null;
       const seatCode = this.#options.seatCode?.() ?? null;
+      const roomPassword = this.#options.roomPassword?.() ?? null;
       const hello: ClientMessage = {
         v: ROOM_PROTOCOL_VERSION,
         ch: "room",
@@ -311,6 +317,7 @@ export class RoomSocket {
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),
         ...(seatCode ? { seatCode } : {}),
+        ...(roomPassword ? { roomPassword } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),
         caps: this.#options.caps ?? ["watch"],
       };

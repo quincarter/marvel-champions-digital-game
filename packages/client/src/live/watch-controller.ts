@@ -54,6 +54,8 @@ export interface LiveWatcherOptions {
    * Absent: the first table, and every table's log is sent as before.
    */
   readonly table?: string;
+  /** What the viewer typed for a locked room (#1454), said in the hello of this watcher's own socket; never stored. */
+  readonly roomPassword?: string;
   /** How long to wait for the room to answer with the game before calling it gone. */
   readonly openTimeoutMs?: number;
   /** How long to wait for a host that has not started the game yet. */
@@ -64,7 +66,7 @@ export interface LiveWatcherOptions {
 export const WATCH_OPEN_TIMEOUT_MS = 15_000;
 /** A room that exists but whose host has not started the game yet is waited for this long instead. */
 export const WATCH_WAIT_TIMEOUT_MS = 45_000;
-const CAPS: readonly RoomCapability[] = ["watch"];
+const CAPS: readonly RoomCapability[] = ["watch", "room-password"];
 
 export class LiveWatcher {
   readonly #o: LiveWatcherOptions;
@@ -146,6 +148,7 @@ export class LiveWatcher {
       ...(this.#o.device ? { device: this.#o.device } : {}),
       ...(this.#o.name ? { name: this.#o.name } : {}),
       ...(this.#o.table ? { follow: [this.#o.table] } : {}),
+      ...(this.#o.roomPassword ? { roomPassword: () => this.#o.roomPassword ?? null } : {}),
       ...(this.#o.deps ? { deps: this.#o.deps } : {}),
       onGone: (why) => {
         // The room cannot be reached for good: before the game opened the open fails, after it the feed is lost.
@@ -164,7 +167,15 @@ export class LiveWatcher {
         if (connected) this.#answered = true;
         else this.#queue(this.#feed.onDisconnected());
       },
-      onMessage: (message: ServerMessage) => this.#queue(this.#feed.onMessage(message)),
+      onMessage: (message: ServerMessage) => {
+        if (message.ch === "room" && message.kind === "refused" && message.reason === "room-password") {
+          // The room is locked and this hello brought no password, or a wrong one: asking for it is the opener's.
+          if (this.#opening) this.#failOpening(new ReplayOpenError("room-password"));
+          else this.#failFollowing();
+          return;
+        }
+        this.#queue(this.#feed.onMessage(message));
+      },
     });
     this.#socket = socket;
     socket.connect();

@@ -46,6 +46,8 @@ export interface WatchLinkOptions {
   readonly name?: string;
   /** An Epic room's table other than the first; absent follows the first table. */
   readonly table?: string;
+  /** What the viewer typed for a locked room (#1454); said in the hello, kept nowhere. */
+  readonly roomPassword?: string;
 }
 
 export interface ReplayBackend {
@@ -181,6 +183,7 @@ export class WorkerReplayBackend implements ReplayBackend {
         ...(device ? { device } : {}),
         ...(link?.name ? { name: link.name } : {}),
         ...(link?.table ? { table: link.table } : {}),
+        ...(link?.roomPassword ? { roomPassword: link.roomPassword } : {}),
       },
       feed ? [feed] : [],
     );

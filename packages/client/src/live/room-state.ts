@@ -68,6 +68,7 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * - `no-service`: this build has no sync service; `unavailable`: it did not answer; `rate-limited`, `disabled`: the
  *   service said so (rooms are off, or too many made or looked up from this address);
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
+ *   `room-password`: the room has a password (#1454) and the player backed out of typing it;
  * - `gone`: the room vanished or no longer honours the host token; `replaced`: another device took over as host;
  * - `closed-ended` / `closed-idle` / `closed-disabled`: the room closed itself (all games over, idle for 12 hours,
  *   switched off); `closed-host`: the host closed it; `closed-admin`: whoever runs the (self-hosted) server did;
@@ -84,6 +85,7 @@ export type RoomProblem =
   | "disabled"
   | "not-found"
   | "full"
+  | "room-password"
   | "gone"
   | "replaced"
   | "closed-ended"
@@ -535,6 +537,16 @@ export interface RoomState {
    * itself once the player has entered it (`scenes/room-password.ts` asks).
    */
   readonly locked: boolean;
+  /**
+   * The room has a password (#1454) that this device has not given, or gave wrong: the player is asked for it
+   * (`scenes/room-lock.ts`) and the room goes on connecting once it is typed. `wrong`: a typed one was refused. Absent
+   * when nothing is asked, which is every room on the official server and on a LAN.
+   */
+  readonly roomPasswordAsk?: "ask" | "wrong";
+  /** The name an admin of a self-hosted server gave the room (#1454), from the lobby; absent when it has none. */
+  readonly roomName?: string;
+  /** The room asks for a password of whoever joins or watches it (#1454), from the lobby. */
+  readonly roomLocked?: true;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */

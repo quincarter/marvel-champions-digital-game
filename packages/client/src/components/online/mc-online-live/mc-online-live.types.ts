@@ -8,6 +8,8 @@ export interface OnlineLiveRowModel {
   readonly badge: string;
   readonly title: string;
   readonly detail: string;
+  /** The room has a password (#1454): the label of its lock mark ("Password"). Absent: it has none. */
+  readonly lock?: string | undefined;
   /** "Rejoin", "Join" or "Watch". */
   readonly actionLabel: string;
   /** The room code or id the button opens. */

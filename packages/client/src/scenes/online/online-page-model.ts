@@ -61,8 +61,12 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
     badge: isLive
       ? ([...(row.host ?? "")][0] ?? "?").toUpperCase()
       : t(row.kind === "hosted" ? "online.liveBadgeHosted" : "online.liveBadgeJoined"),
-    title: isLive ? (row.scenario ?? t("online.livePublic", { host: row.host ?? "" })) : row.title,
-    detail: isLive ? liveDetailOf(row) : t(row.kind === "hosted" ? "online.liveHosted" : "online.liveJoined"),
+    title: isLive ? (row.name ?? row.scenario ?? t("online.livePublic", { host: row.host ?? "" })) : row.title,
+    detail: isLive
+      ? // The lock is the stamp, unless the server's badge has it: then the word goes in the line.
+        [liveDetailOf(row), row.locked && row.server ? t("room.lock.badge") : ""].filter(Boolean).join(" · ")
+      : t(row.kind === "hosted" ? "online.liveHosted" : "online.liveJoined"),
+    ...(row.locked ? { lock: t("room.lock.badge") } : {}),
     actionLabel: t(
       row.action === "watch" ? "online.liveWatch" : row.action === "join" ? "online.liveJoin" : "online.liveRejoin",
     ),
@@ -78,7 +82,8 @@ function lanRowModel(room: LanRoom, busy: boolean): OnlineLiveRowModel {
   return {
     key: `lan:${room.code}:${action}:${room.url}`,
     badge: ([...room.host][0] ?? "?").toUpperCase(),
-    title: room.scenario ?? t("online.livePublic", { host: room.host }),
+    title: room.name ?? room.scenario ?? t("online.livePublic", { host: room.host }),
+    ...(room.locked ? { lock: t("room.lock.badge") } : {}),
     detail: liveDetailOf({
       host: room.host,
       players: room.seatsTaken,

@@ -139,4 +139,51 @@ describe("loadWatchLink (#1456)", () => {
     ask.mockRejectedValueOnce(new Error("chunk"));
     expect(await load(THEIRS)).toEqual({ ok: false, message: "replay.link.offline" });
   });
+
+  describe("a locked room (#1454)", () => {
+    const lockedRoom = (right: string) => {
+      const open = vi.fn(async (_id: string, _server: string, _table?: string, password?: string) => {
+        if (password !== right) throw new ReplayOpenError("room-password");
+        return {} as ReplayHost;
+      });
+      const askRoomPassword = vi.fn(async (_wrong: boolean): Promise<string | null> => null);
+      const deps: WatchLinkDeps = {
+        official: () => OFFICIAL,
+        inUse: () => MINE,
+        isLan: async () => false,
+        open,
+        packsPending: () => false,
+        packsLoaded: async () => {},
+      };
+      const load = () =>
+        loadWatchLink(
+          { target: ROOM, server: null },
+          { staying: async () => {}, ask: async () => true, onLoadingMods: () => {}, askRoomPassword },
+          deps,
+        );
+      return { open, askRoomPassword, load };
+    };
+
+    it("asks for the room's password, tries again with it and says when it was wrong", async () => {
+      const { open, askRoomPassword, load } = lockedRoom("right");
+      askRoomPassword.mockResolvedValueOnce("wrong").mockResolvedValueOnce("right");
+      expect(await load()).toMatchObject({ ok: true });
+      expect(askRoomPassword.mock.calls).toEqual([[false], [true]]);
+      expect(open.mock.calls.map((call) => call[3])).toEqual([undefined, "wrong", "right"]);
+    });
+
+    it("gives up with the player, and says so without a way to ask", async () => {
+      const { open, load } = lockedRoom("right");
+      expect(await load()).toBeNull();
+      expect(open).toHaveBeenCalledOnce();
+      expect(
+        await loadLiveWatch("room12345678", {
+          syncUrl: OFFICIAL,
+          open,
+          packsPending: () => false,
+          packsLoaded: async () => {},
+        }),
+      ).toEqual({ ok: false, message: "watch.link.roomPassword" });
+    });
+  });
 });
