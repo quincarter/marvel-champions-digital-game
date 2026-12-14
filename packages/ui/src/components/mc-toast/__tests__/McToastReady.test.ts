@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, it } from "vitest";
+import "../mc-toast.js";
+import type { ReadyToast, ToastActionDetail } from "../mc-toast.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const model: ReadyToast = {
+  key: "ready-check",
+  variant: "ready",
+  box: { x: 10, y: 20, width: 340, height: 200 },
+  alpha: 1,
+  dx: 0,
+  dy: 0,
+  heading: "Ready check",
+  detail: "The host asks if you're ready to play.",
+  time: "18 s left",
+  fraction: 0.6,
+  rows: [
+    { key: "a", name: "Ana", status: "Ready", tone: "ready" },
+    { key: "b", name: "Bo", status: "Not yet", tone: "not-yet" },
+  ],
+  buttons: [
+    { action: "ready", label: "Ready", selected: false, primary: true, glyph: "Y" },
+    { action: "not-yet", label: "Not yet", selected: true, primary: false, glyph: null },
+  ],
+  closeName: "Close",
+};
+
+async function toast(next: ReadyToast) {
+  const el = document.createElement("mc-toast");
+  el.variant = "ready";
+  el.model = next;
+  document.body.append(el);
+  await el.updateComplete;
+  const seen: ToastActionDetail[] = [];
+  el.addEventListener("mc-toast-action", (e) => seen.push((e as CustomEvent<ToastActionDetail>).detail));
+  return { root: el.shadowRoot!, seen };
+}
+
+const press = (el: Element) => el.dispatchEvent(new CustomEvent("mc-press"));
+
+describe("mc-toast ready variant", () => {
+  it("draws the heading, detail, time, bar and one line per row with its words", async () => {
+    const { root } = await toast(model);
+    expect(root.querySelector(".heading")!.textContent).toBe("Ready check");
+    expect(root.querySelector(".ready-detail")!.textContent).toContain("ready to play");
+    expect(root.querySelector(".ready-time")!.textContent).toBe("18 s left");
+    expect(root.querySelector<HTMLElement>(".ready-fill")!.style.getPropertyValue("--fraction")).toBe("0.6");
+    const rows = [...root.querySelectorAll(".ready-row")];
+    expect(rows.map((r) => r.querySelector(".who")!.textContent)).toEqual(["Ana", "Bo"]);
+    expect(rows.map((r) => r.querySelector(".status")!.textContent)).toEqual(["Ready", "Not yet"]);
+  });
+
+  it("leaves out the bar, time, detail, rows and close when they are null or empty", async () => {
+    const { root } = await toast({ ...model, fraction: null, time: null, detail: null, rows: [], closeName: null });
+    expect(root.querySelector(".ready-track")).toBeNull();
+    expect(root.querySelector(".ready-time")).toBeNull();
+    expect(root.querySelector(".ready-detail")).toBeNull();
+    expect(root.querySelector(".ready-rows")).toBeNull();
+    expect(root.querySelector(".ready-close")).toBeNull();
+  });
+
+  it("raises mc-toast-action with the button's action when it is pressed", async () => {
+    const { root, seen } = await toast(model);
+    const buttons = root.querySelectorAll(".ready-buttons mc-button");
+    expect(buttons).toHaveLength(2);
+    press(buttons[1]!);
+    press(buttons[0]!);
+    expect(seen).toEqual([
+      { key: "ready-check", action: "not-yet" },
+      { key: "ready-check", action: "ready" },
+    ]);
+  });
+
+  it("draws the selected button pressed and announces it with aria-pressed", async () => {
+    const { root } = await toast(model);
+    const [ready, notYet] = [...root.querySelectorAll<HTMLElement & { updateComplete: Promise<boolean> }>("mc-button")];
+    await Promise.all([ready!.updateComplete, notYet!.updateComplete]);
+    expect(ready!.hasAttribute("selected")).toBe(false);
+    expect(notYet!.hasAttribute("selected")).toBe(true);
+    expect(ready!.getAttribute("kind")).toBe("primary");
+    expect(notYet!.shadowRoot!.querySelector("button")!.getAttribute("aria-pressed")).toBe("true");
+    expect(ready!.shadowRoot!.querySelector("button")!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows a glyph hint only where the button has one", async () => {
+    const { root } = await toast(model);
+    const glyphs = [...root.querySelectorAll(".glyph")];
+    expect(glyphs.map((g) => g.textContent)).toEqual(["Y"]);
+    expect(glyphs[0]!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("raises dismiss from the close button, named for assistive technology", async () => {
+    const { root, seen } = await toast(model);
+    const close = root.querySelector(".ready-close")!;
+    expect(close.getAttribute("aria-label")).toBe("Close");
+    press(close);
+    expect(seen).toEqual([{ key: "ready-check", action: "dismiss" }]);
+  });
+
+  it("is an alertdialog only while it has buttons", async () => {
+    const asking = await toast(model);
+    expect(asking.root.querySelector(".ready")!.getAttribute("role")).toBe("alertdialog");
+    document.body.replaceChildren();
+    const status = await toast({ ...model, buttons: [] });
+    expect(status.root.querySelector(".ready")!.getAttribute("role")).not.toBe("alertdialog");
+    expect(status.root.querySelector(".ready-buttons")).toBeNull();
+  });
+
+  it("keeps up to eight rows inside a scrolling list", async () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({
+      key: `p${i}`,
+      name: `Player ${i}`,
+      status: "Waiting",
+      tone: "waiting" as const,
+    }));
+    const { root } = await toast({ ...model, rows });
+    expect(root.querySelectorAll(".ready-rows > .ready-row")).toHaveLength(8);
+  });
+});

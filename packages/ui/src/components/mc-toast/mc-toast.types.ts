@@ -127,7 +127,47 @@ export interface NowPlayingToast extends ToastBase {
   readonly finalWidth: number;
 }
 
+/** A row of the ready check toast (#1490): who, and their answer in words (never colour alone). */
+export interface ReadyToastRow {
+  readonly key: string;
+  readonly name: string;
+  readonly status: string;
+  /** A styling hook only: `status` already says it in words. */
+  readonly tone: "ready" | "not-yet" | "waiting" | "away" | "none";
+}
+
+/** A button of the ready check toast; its press raises `mc-toast-action` with `action`. */
+export interface ReadyToastButton {
+  readonly action: string;
+  readonly label: string;
+  /** The answer this device gave: drawn pressed, and announced as pressed. */
+  readonly selected: boolean;
+  readonly primary: boolean;
+  /** The keyboard or controller hint drawn beside the label ("Y", "Enter"), or null. */
+  readonly glyph: string | null;
+}
+
+/**
+ * The room's ready check (#1490): a seated guest's prompt (Ready / Not yet, the time left) or the host's status (the
+ * count, each person's answer, Cancel / Ask again). Top right like the room toasts, so it never covers cards.
+ */
+export interface ReadyToast extends ToastBase {
+  readonly variant: "ready";
+  readonly heading: string;
+  /** "The host asks if you're ready to play." or "2 of 3 ready". */
+  readonly detail: string | null;
+  /** "18 s left", or null once it has ended. */
+  readonly time: string | null;
+  /** The time left as a share of the whole, 0 to 1, for a thin bar; null: no bar. */
+  readonly fraction: number | null;
+  readonly rows: readonly ReadyToastRow[];
+  readonly buttons: readonly ReadyToastButton[];
+  /** The close button's accessible name, or null when it has none (a guest's open prompt). */
+  readonly closeName: string | null;
+}
+
 export type ChromeToast =
+  | ReadyToast
   | PadToast
   | RoomToast
   | BackfillToast
