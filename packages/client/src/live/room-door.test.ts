@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import { noRoomAccess } from "./room-access.js";
+import { ROOM_TICKET_LIFETIME_MS } from "@mc/sync-worker/room-protocol";
 import {
   busyWaitMs,
   DOOR_BUDGET_MS,
@@ -45,9 +46,17 @@ describe("reading the door's answer (#1454)", () => {
 
   it("reads a 401 wrong-password as a wrong password, and any other 401 as no answer", () => {
     expect(parseDoorAnswer(401, { reason: "wrong-password" })).toEqual({ kind: "wrong-password" });
-    // The server's own password gate is not the room's password.
-    expect(parseDoorAnswer(401, { reason: "password" })).toEqual({ kind: "unavailable" });
     expect(parseDoorAnswer(401, null)).toEqual({ kind: "unavailable" });
+  });
+
+  it("reads the server's own password gate (401 password) and a block (403) as their own answers", () => {
+    expect(parseDoorAnswer(401, { reason: "password" }, null, "tok")).toEqual({
+      kind: "server-password",
+      refused: "tok",
+    });
+    expect(parseDoorAnswer(401, { reason: "password" })).toEqual({ kind: "server-password", refused: null });
+    expect(parseDoorAnswer(403, { reason: "blocked" })).toEqual({ kind: "blocked" });
+    expect(parseDoorAnswer(403, { reason: "other" })).toEqual({ kind: "unavailable" });
   });
 
   it("asks again for a password the door cannot read at all (400)", () => {
@@ -233,10 +242,10 @@ describe("the ticket a session holds (#1454)", () => {
     const held = new DoorTicket(() => now);
     expect(held.current()).toBeNull();
     expect(held.held).toBe(false);
-    held.hold("T", 1000 + 3_600_000);
+    held.hold("T");
     expect(held.held).toBe(true);
     expect(held.current()).toBe("T");
-    now = 1000 + 3_600_000 - TICKET_MARGIN_MS - 1;
+    now = 1000 + ROOM_TICKET_LIFETIME_MS - TICKET_MARGIN_MS - 1;
     expect(held.current()).toBe("T");
     now += 1;
     expect(held.current()).toBeNull();
@@ -244,5 +253,19 @@ describe("the ticket a session holds (#1454)", () => {
     expect(held.held).toBe(true);
     held.clear();
     expect(held.held).toBe(false);
+  });
+
+  it("counts its life on this device's clock, whatever the server's own clock said (fast or slow)", () => {
+    // The server's `expiresAt` is not an input: a clock an hour fast or slow gets the same hour from receipt.
+    for (const start of [1_000, 1_000 + 3_600_000, 1_000 - 3_000_000]) {
+      let now = start;
+      const held = new DoorTicket(() => now);
+      held.hold("T");
+      expect(held.current()).toBe("T");
+      now = start + ROOM_TICKET_LIFETIME_MS - TICKET_MARGIN_MS - 1;
+      expect(held.current()).toBe("T");
+      now += 1;
+      expect(held.current()).toBeNull();
+    }
   });
 });

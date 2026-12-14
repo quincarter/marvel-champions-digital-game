@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import type { ServerMessage } from "@mc/sync-worker/room-protocol";
+import { ROOM_TICKET_LIFETIME_MS, type ServerMessage } from "@mc/sync-worker/room-protocol";
 import type { ReplayInfo } from "../replay/replay-session.js";
 import type { ReplayOpened, ReplayOpenSource } from "../replay/replay-core.js";
 import type { WebSocketLike } from "./room-socket.js";
@@ -309,7 +309,7 @@ describe("LiveWatcher", () => {
       socket().say(welcome);
       socket().say(log([1]));
       await opening;
-      clock.now = EXPIRES - 1_000;
+      clock.now = 1_000_000 + ROOM_TICKET_LIFETIME_MS - 1_000;
       socket().onclose?.({ code: 1006 });
       timers.at(-1)!();
       const stale = socket();
@@ -321,6 +321,56 @@ describe("LiveWatcher", () => {
       socket().onopen?.({});
       expect(socket().sent[0]).toMatchObject({ roomTicket: `${EXPIRES + 3_600_000}.tick2` });
       w.dispose();
+    });
+
+    test("a device clock an hour fast or slow still sends its ticket: the end is counted from receipt, not the server's time", async () => {
+      // Fast: the server's `expiresAt` is already behind this device's clock (1_000_000). Slow: it is hours ahead.
+      for (const expiresAt of [500_000, 1_000_000 + 40_000_000]) {
+        FakeSocket.all.length = 0;
+        const { w, socket, calls } = locked([ticketOf(1, expiresAt)]);
+        const opening = w.open();
+        await flush();
+        socket().onopen?.({});
+        expect(socket().sent[0]).toMatchObject({ roomTicket: `${expiresAt}.tick1` });
+        socket().say(welcome);
+        socket().say(log([1]));
+        await opening;
+        expect(calls).toHaveLength(1);
+        w.dispose();
+      }
+    });
+
+    test("a refusal of a hello that carried no ticket is not a refused fresh ticket: the door is gone through again", async () => {
+      const { w, socket, calls, timers, clock } = locked([ticketOf(1), ticketOf(2)]);
+      const opening = w.open();
+      await flush();
+      socket().onopen?.({});
+      socket().say(welcome);
+      socket().say(log([1]));
+      await opening;
+      // The ticket lapsed on this device's clock while the socket was down.
+      clock.now += ROOM_TICKET_LIFETIME_MS;
+      socket().onclose?.({ code: 1006 });
+      timers.at(-1)!();
+      const stale = socket();
+      stale.onopen?.({});
+      expect(stale.sent[0]).not.toHaveProperty("roomTicket");
+      stale.say({ ch: "room", kind: "refused", reason: "room-password" });
+      await flush();
+      expect(calls).toHaveLength(2);
+      w.dispose();
+    });
+
+    test("the server's own password gate at the door ends the open asking for it, and a block ends it blocked", async () => {
+      for (const [answer, code] of [
+        [{ status: 401, body: { reason: "password" } }, "password"],
+        [{ status: 403, body: { reason: "blocked" } }, "blocked"],
+      ] as const) {
+        const { w } = locked([answer]);
+        const rejected = w.open().catch((error: unknown) => error);
+        await flush();
+        expect(await rejected).toMatchObject({ code });
+      }
     });
 
     test("a ticket refused right after it was got is not looped on: the opener is told to ask the viewer again", async () => {

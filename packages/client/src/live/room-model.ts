@@ -462,7 +462,7 @@ export class RoomModel {
     this.#passwordRequired = on;
   }
 
-  /** The room's own password tries are spent by everyone's guesses (`room-busy`): the socket tries again by itself. */
+  /** The room's own password tries are spent by everyone's guesses (`room-busy`): the join waits and asks the door again, a few times. */
   setBusy(busy: boolean): void {
     this.#busy = busy;
   }

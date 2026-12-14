@@ -8,10 +8,10 @@
  * server answered 200 without `roomPasswords` (see `roomPasswordsDecision`).
  */
 import { readCapped } from "./capped-body.js";
+import { ROOM_HEALTH_MS } from "./watch-deadlines.js";
 
 /** `/health` is a few lines of JSON. */
 const HEALTH_BYTES = 16 * 1024;
-const HEALTH_MS = 5_000;
 
 export interface RoomPasswordHealth {
   /** The server knows room passwords. */
@@ -27,7 +27,7 @@ const NOTHING: RoomPasswordHealth = { knows: false, required: false, answered: f
 export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: string): Promise<RoomPasswordHealth> {
   try {
     const response = await fetchFn(`${server}/health`, {
-      signal: AbortSignal.timeout(HEALTH_MS),
+      signal: AbortSignal.timeout(ROOM_HEALTH_MS),
       credentials: "omit",
       redirect: "error",
     });

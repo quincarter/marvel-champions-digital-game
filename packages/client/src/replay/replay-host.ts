@@ -25,6 +25,7 @@ import type { Snapshot } from "../engine/session-core.js";
 import { currentRoomDevice } from "../platform/room-device.js";
 import { recordWatchedGame, wasSeatedInGame } from "../platform/watch-history.js";
 import type { RoomPasswordsMode } from "../live/room-health.js";
+import { WATCH_REQUEST_DEADLINE_MS } from "../live/watch-deadlines.js";
 import { INITIAL_LIVE_STATE, type LiveState, type LiveWatchEvent } from "../live/watch-events.js";
 import { followPlan, isFollowing } from "../live/watch-follow.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -127,6 +128,8 @@ type Pending = { readonly resolve: (response: ReplayResponse) => void; readonly 
 /** How long the worker may take to rebuild a replay, and to answer anything after: far past a real game's needs. */
 export const OPEN_DEADLINE_MS = 60_000;
 export const STEP_DEADLINE_MS = 20_000;
+/** A watch link's opening is bounded by its own clocks (health, door, open, wait): the page's deadline covers them all. */
+export const WATCH_DEADLINE_MS = Math.max(OPEN_DEADLINE_MS, WATCH_REQUEST_DEADLINE_MS);
 
 /** The replay worker, started when the replay opens and terminated when it closes. */
 export class WorkerReplayBackend implements ReplayBackend {
@@ -252,7 +255,7 @@ export class WorkerReplayBackend implements ReplayBackend {
           for (const pending of this.#pending.values()) pending.reject(error);
           this.#pending.clear();
         },
-        request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
+        request.kind === "watch" ? WATCH_DEADLINE_MS : request.kind === "open" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
       );
       this.#pending.set(request.id, {
         resolve: (response) => {

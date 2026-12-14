@@ -5,7 +5,19 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { EngineUpdate, SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
 import { ReplayCore, ReplayOpenError } from "./replay-core.js";
-import { LocalReplayBackend, OPEN_DEADLINE_MS, ReplayHost, WorkerReplayBackend } from "./replay-host.js";
+import {
+  LocalReplayBackend,
+  OPEN_DEADLINE_MS,
+  ReplayHost,
+  WATCH_DEADLINE_MS,
+  WorkerReplayBackend,
+} from "./replay-host.js";
+import {
+  DOOR_BUDGET_MS,
+  ROOM_HEALTH_MS,
+  WATCH_OPEN_TIMEOUT_MS,
+  WATCH_WAIT_TIMEOUT_MS,
+} from "../live/watch-deadlines.js";
 import { decodeReplay } from "./replay-file.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -210,6 +222,32 @@ describe("ReplayHost", () => {
       const opening = backend.open({ kind: "file", bytes: new Uint8Array() });
       const settled = expect(opening).rejects.toMatchObject({ code: "damaged" });
       await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 1);
+      await settled;
+      expect(terminated).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a watch request is given the time its own clocks need, other opens keep the shorter deadline", async () => {
+    // The health read, the door's budget, the open and the wait all fit before the page stops the worker.
+    expect(WATCH_DEADLINE_MS).toBeGreaterThan(
+      ROOM_HEALTH_MS + DOOR_BUDGET_MS + WATCH_OPEN_TIMEOUT_MS + WATCH_WAIT_TIMEOUT_MS,
+    );
+    vi.useFakeTimers();
+    try {
+      let terminated = false;
+      const silent = {
+        addEventListener: () => {},
+        postMessage: () => {},
+        terminate: () => void (terminated = true),
+      } as unknown as Worker;
+      const backend = new WorkerReplayBackend(() => silent);
+      const watching = backend.watch("room00000001", "https://sync.example", []);
+      const settled = expect(watching).rejects.toMatchObject({ code: "damaged" });
+      await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 1);
+      expect(terminated).toBe(false);
+      await vi.advanceTimersByTimeAsync(WATCH_DEADLINE_MS - OPEN_DEADLINE_MS);
       await settled;
       expect(terminated).toBe(true);
     } finally {

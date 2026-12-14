@@ -12,6 +12,7 @@ import type { RoomFeedIn, RoomFeedOut } from "./live-room-protocol.js";
 import { deviceRoomAccess, noRoomAccess } from "./room-access.js";
 import { DoorTicket, knockAtDoor, passDoor, type DoorOutcome } from "./room-door.js";
 import { RoomSocket, type RoomSocketDeps } from "./room-socket.js";
+import { WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS } from "./watch-deadlines.js";
 import type { LiveWatchEvent } from "./watch-events.js";
 import { WatchFeed, type WatchAction } from "./watch-feed.js";
 
@@ -81,10 +82,7 @@ export interface LiveWatcherOptions {
   readonly waitTimeoutMs?: number;
 }
 
-/** A room that has not sent its game by then is closed, unknown, or unreachable. */
-export const WATCH_OPEN_TIMEOUT_MS = 15_000;
-/** A room that exists but whose host has not started the game yet is waited for this long instead. */
-export const WATCH_WAIT_TIMEOUT_MS = 45_000;
+export { WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS };
 const WATCH_CAPS: readonly RoomCapability[] = ["watch"];
 const SELF_HOSTED_CAPS: readonly RoomCapability[] = ["watch", "room-password"];
 
@@ -184,7 +182,12 @@ export class LiveWatcher {
       ...(this.#o.device ? { device: this.#o.device } : {}),
       ...(this.#o.name ? { name: this.#o.name } : {}),
       ...(this.#o.table ? { follow: [this.#o.table] } : {}),
-      roomTicket: () => this.#ticket.current(),
+      roomTicket: () => {
+        const ticket = this.#ticket.current();
+        // A hello that carries no ticket cannot have its ticket refused: its refusal is not a wrong password.
+        if (ticket === null) this.#ticketFresh = false;
+        return ticket;
+      },
       ...(this.#o.deps ? { deps: this.#o.deps } : {}),
       onGone: (why) => {
         // The room cannot be reached for good: before the game opened the open fails, after it the feed is lost.
@@ -277,7 +280,7 @@ export class LiveWatcher {
       return;
     }
     if (outcome.kind !== "ticket") return;
-    this.#ticket.hold(outcome.ticket, outcome.expiresAt);
+    this.#ticket.hold(outcome.ticket);
     this.#ticketFresh = true;
     // Time to open starts now that the door is passed: the door has its own bounds.
     if (this.#opening) this.#arm(this.#o.openTimeoutMs ?? WATCH_OPEN_TIMEOUT_MS);
@@ -401,6 +404,11 @@ function doorFailure(outcome: DoorOutcome): ReplayOpenError | null {
     // The opener asks the viewer for the password again, and says the last was not right.
     case "wrong-password":
       return new ReplayOpenError("room-password");
+    // The server's own password: the opener asks for it as it does for a socket the server turned away.
+    case "server-password":
+      return new ReplayOpenError("password");
+    case "blocked":
+      return new ReplayOpenError("blocked");
     case "rate-limited":
       return new ReplayOpenError("rate-limited");
     case "room-busy":

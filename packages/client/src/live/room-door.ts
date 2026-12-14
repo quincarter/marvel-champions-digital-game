@@ -8,14 +8,15 @@
 import {
   isRoomTicket,
   ROOM_ID_PATTERN,
+  ROOM_TICKET_LIFETIME_MS,
   type RoomDoorError,
   type RoomDoorRequest,
   type RoomDoorTicket,
 } from "@mc/sync-worker/room-protocol";
+import { ROOM_BLOCKED_REASON } from "@mc/sync-worker/room-access-protocol";
 import { roomServerFetch, type RoomAccess } from "./room-access.js";
+import { DOOR_BUDGET_MS, DOOR_CALL_TIMEOUT_MS } from "./watch-deadlines.js";
 
-/** A door that does not answer by then is taken as down: the door is the first call of a join, so it is kept short. */
-export const DOOR_CALL_TIMEOUT_MS = 8_000;
 /** The most a busy answer is waited out for, however long the server says: a longer wait is the room's to end. */
 export const DOOR_BUSY_WAIT_MAX_MS = 8_000;
 /** The least a busy answer is waited out for, so a missing or zero hint does not become a tight loop. */
@@ -24,8 +25,7 @@ export const DOOR_BUSY_WAIT_MIN_MS = 1_000;
 export const DOOR_BUSY_JITTER_MS = 1_000;
 /** How many times a busy room is asked again before the join ends saying the room is busy. */
 export const DOOR_BUSY_RETRIES = 3;
-/** The whole of a door's busy waiting: the join ends busy rather than wait past this (it must fit the opening's deadline). */
-export const DOOR_BUDGET_MS = 30_000;
+export { DOOR_BUDGET_MS, DOOR_CALL_TIMEOUT_MS };
 /** A ticket this close to its end is not sent: it could lapse on the way, and the door is gone through again instead. */
 export const TICKET_MARGIN_MS = 5_000;
 
@@ -34,6 +34,10 @@ export type DoorAnswer =
   | { readonly kind: "ticket"; readonly ticket: string; readonly expiresAt: number }
   /** 401, or a 400 for a password the door cannot read at all: either way, ask the player again. */
   | { readonly kind: "wrong-password" }
+  /** 401 `password`: the server's own bearer gate wants its password first; `refused` is the token it turned away. */
+  | { readonly kind: "server-password"; readonly refused: string | null }
+  /** 403 `blocked`: an admin of the server blocked this address. */
+  | { readonly kind: "blocked" }
   /** 429 `rate-limited`: this address's own tries are spent; trying again would only spend more. */
   | { readonly kind: "rate-limited" }
   /** 429 `room-busy`: the room's (or the server's) tries are spent by everyone's guesses. */
@@ -65,11 +69,21 @@ function retryAfter(body: Partial<RoomDoorError> | null, header: string | null |
 }
 
 /** Reads the door's answer (status, JSON body and `Retry-After` header) into what the game does next. Pure. */
-export function parseDoorAnswer(status: number, body: unknown, retryAfterHeader?: string | null): DoorAnswer {
+export function parseDoorAnswer(
+  status: number,
+  body: unknown,
+  retryAfterHeader?: string | null,
+  token: string | null = null,
+): DoorAnswer {
   const error = body !== null && typeof body === "object" ? (body as Partial<RoomDoorError>) : null;
-  const reason = typeof error?.reason === "string" ? error.reason : null;
+  // Wider than the door's own reasons: the server's bearer gate and block answers speak the access protocol's.
+  const reason: string | null = typeof error?.reason === "string" ? error.reason : null;
   if (status === 200) return readTicket(body);
-  if (status === 401) return reason === "wrong-password" ? { kind: "wrong-password" } : { kind: "unavailable" };
+  if (status === 401) {
+    if (reason === "wrong-password") return { kind: "wrong-password" };
+    return reason === "password" ? { kind: "server-password", refused: token } : { kind: "unavailable" };
+  }
+  if (status === 403) return reason === ROOM_BLOCKED_REASON ? { kind: "blocked" } : { kind: "unavailable" };
   if (status === 400) return { kind: "wrong-password" };
   if (status === 429) {
     if (reason === "rate-limited") return { kind: "rate-limited" };
@@ -97,8 +111,9 @@ export async function knockAtDoor(
   if (!ROOM_ID_PATTERN.test(roomId)) return { kind: "not-found" };
   const request: RoomDoorRequest = { password };
   let response: Response;
+  let token: string | null;
   try {
-    ({ response } = await roomServerFetch(deps, server, `/room/${roomId}/door`, {
+    ({ response, token } = await roomServerFetch(deps, server, `/room/${roomId}/door`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
@@ -116,13 +131,15 @@ export async function knockAtDoor(
   } catch {
     // A body that is not JSON says nothing beyond its status.
   }
-  return parseDoorAnswer(response.status, body, response.headers.get("Retry-After"));
+  return parseDoorAnswer(response.status, body, response.headers.get("Retry-After"), token);
 }
 
 /** How the door was passed, or why not: the lobby and the watch link each end their own way on these. */
 export type DoorOutcome =
   | { readonly kind: "ticket"; readonly ticket: string; readonly expiresAt: number }
   | { readonly kind: "wrong-password" }
+  | { readonly kind: "server-password"; readonly refused: string | null }
+  | { readonly kind: "blocked" }
   | { readonly kind: "rate-limited" }
   /** The room stayed busy through every retry (or the budget): the join ends saying so. */
   | { readonly kind: "room-busy" }
@@ -177,7 +194,7 @@ export async function passDoor(walk: DoorWalk): Promise<DoorOutcome> {
         if (!alive()) return { kind: "cancelled" };
         continue;
       }
-      return answer.kind === "ticket" ? answer : { kind: answer.kind };
+      return answer.kind === "ticket" || answer.kind === "server-password" ? answer : { kind: answer.kind };
     }
   } finally {
     if (told) walk.onBusy?.(false);
@@ -186,23 +203,25 @@ export async function passDoor(walk: DoorWalk): Promise<DoorOutcome> {
 
 /**
  * The ticket a session holds, in memory only. `current` answers null once it is too close to its end to be sent, so a
- * `hello` without one is refused and the door is gone through again with the remembered password.
+ * `hello` without one is refused and the door is gone through again with the remembered password. The end is kept on
+ * this device's own clock (when the ticket arrived plus its lifetime), never the server's absolute `expiresAt`: a device
+ * clock an hour off would otherwise never hold a current ticket.
  */
 export class DoorTicket {
-  #held: { readonly ticket: string; readonly expiresAt: number } | null = null;
+  #held: { readonly ticket: string; readonly localEnd: number } | null = null;
   readonly #now: () => number;
 
   constructor(now: () => number = () => Date.now()) {
     this.#now = now;
   }
 
-  hold(ticket: string, expiresAt: number): void {
-    this.#held = { ticket, expiresAt };
+  hold(ticket: string): void {
+    this.#held = { ticket, localEnd: this.#now() + ROOM_TICKET_LIFETIME_MS };
   }
 
   /** The ticket to send, or null when none is held or it is about to lapse. */
   current(): string | null {
-    return this.#held && this.#held.expiresAt - this.#now() > TICKET_MARGIN_MS ? this.#held.ticket : null;
+    return this.#held && this.#held.localEnd - this.#now() > TICKET_MARGIN_MS ? this.#held.ticket : null;
   }
 
   /** Whether a ticket is held at all, valid or not: a refusal while holding one means the password changed. */

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { gidOfGame } from "./live-publisher.js";
 import type { Command } from "@mc/engine";
-import type { RoomDevice, ServerMessage } from "@mc/sync-worker/room-protocol";
+import { ROOM_TICKET_LIFETIME_MS, type RoomDevice, type ServerMessage } from "@mc/sync-worker/room-protocol";
+import type { RoomAccess } from "./room-access.js";
+import { FakeRoomAccess } from "./test-support/fake-room-access.js";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { liveGameOf } from "./live-game.js";
 import { MemoryRoomStore } from "./live-room-store.js";
@@ -108,6 +110,7 @@ function setup(
     onGameNotAdmitted?: (gid: string) => void;
     roomPasswordRequired?: (baseUrl: string) => Promise<boolean>;
     fetch?: typeof fetch;
+    access?: RoomAccess;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -127,6 +130,7 @@ function setup(
       (h as { live: boolean }).live = false;
     },
     random: () => 0.5,
+    ...(options.access ? { access: options.access } : {}),
   };
   const defaultCreate = async (_deps: CreateRoomDeps): Promise<CreateRoomResult> => ({
     ok: true,
@@ -527,7 +531,7 @@ describe("joining a room", () => {
     });
     const wrong: Answer = { status: 401, body: { reason: "wrong-password" } };
     const busy: Answer = { status: 429, body: { reason: "room-busy", retryAfterMs: 2000 } };
-    const doorSetup = (answers: Answer[]) => {
+    const doorSetup = (answers: Answer[], access?: RoomAccess) => {
       const queue = [...answers];
       const calls: { url: string; body: unknown }[] = [];
       const clock = { now: 1_000_000 };
@@ -536,7 +540,7 @@ describe("joining a room", () => {
         const answer = queue.shift() ?? answers.at(-1)!;
         return new Response(JSON.stringify(answer.body ?? {}), { status: answer.status });
       }) as unknown as typeof fetch;
-      const t = setup({ fetch: fetchFn, now: () => clock.now });
+      const t = setup({ fetch: fetchFn, now: () => clock.now, ...(access ? { access } : {}) });
       return { t, calls, clock };
     };
     const helloOf = (socket: FakeSocket) => socket.hello as { roomTicket?: string; roomPassword?: string };
@@ -614,7 +618,7 @@ describe("joining a room", () => {
       await joinAndType(t);
       FakeSocket.all[1]!.welcome("watcher");
       FakeSocket.all[1]!.closeWith(1006);
-      clock.now = EXPIRES + 1;
+      clock.now = 1_000_000 + ROOM_TICKET_LIFETIME_MS + 1;
       for (const timer of liveTimers(t)) timer.run();
       const stale = FakeSocket.all[2]!;
       stale.open();
@@ -627,6 +631,57 @@ describe("joining a room", () => {
       const fourth = FakeSocket.all[3]!;
       fourth.open();
       expect(helloOf(fourth).roomTicket).toBe(`${EXPIRES + 3_600_000}.tick2`);
+    });
+
+    it("sends its ticket whatever this device's clock says against the server's (an hour fast or slow)", async () => {
+      // The door's `expiresAt` is behind (fast clock) or far ahead (slow clock) of this device's clock, 1_000_000.
+      for (const expiresAt of [500_000, 1_000_000 + 40_000_000]) {
+        const { t, calls } = doorSetup([ticketOf(1, expiresAt)]);
+        await joinAndType(t);
+        const second = FakeSocket.all[1]!;
+        second.open();
+        expect(helloOf(second).roomTicket).toBe(`${expiresAt}.tick1`);
+        second.welcome("watcher");
+        expect(t.last().connection).toBe("connected");
+        expect(calls).toHaveLength(1);
+      }
+    });
+
+    it("does not call a refusal of a hello that carried no ticket a refused fresh ticket: the door is asked again, not the player", async () => {
+      const { t, calls, clock } = doorSetup([ticketOf(1), ticketOf(2)]);
+      await joinAndType(t);
+      FakeSocket.all[1]!.welcome("watcher");
+      FakeSocket.all[1]!.closeWith(1006);
+      clock.now += ROOM_TICKET_LIFETIME_MS;
+      for (const timer of liveTimers(t)) timer.run();
+      const stale = FakeSocket.all[2]!;
+      stale.open();
+      expect(Object.keys(stale.hello)).not.toContain("roomTicket");
+      stale.receive({ v: 1, ch: "room", kind: "refused", reason: "room-password" });
+      stale.closeWith(1008);
+      await flush();
+      expect(calls).toHaveLength(2);
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+    });
+
+    it("waits for the server's own password when the door asks for it (401 password), then knocks again", async () => {
+      const access = new FakeRoomAccess();
+      const { t, calls } = doorSetup([{ status: 401, body: { reason: "password" } }, ticketOf(1)], access);
+      await joinAndType(t);
+      expect(t.last().locked).toBe(true);
+      expect(calls).toHaveLength(1);
+      access.enter("https://sync.example");
+      await flush();
+      expect(t.last().locked).toBeFalsy();
+      expect(calls).toHaveLength(2);
+      FakeSocket.all[1]!.open();
+      expect(helloOf(FakeSocket.all[1]!).roomTicket).toBe(`${EXPIRES}.tick1`);
+    });
+
+    it("ends blocked when the door says an admin blocked this address (403)", async () => {
+      const { t } = doorSetup([{ status: 403, body: { reason: "blocked" } }]);
+      await joinAndType(t);
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "blocked" });
     });
 
     it("asks again, saying it was wrong, when the door says the password is wrong; a right one then gets in", async () => {

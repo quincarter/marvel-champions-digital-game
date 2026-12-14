@@ -1647,7 +1647,12 @@ export class RoomSession {
         return this.#seatKey;
       },
       seatCode: () => this.#mover.helloCode(),
-      roomTicket: () => this.#roomTicket.current(),
+      roomTicket: () => {
+        const ticket = this.#roomTicket.current();
+        // A hello that carries no ticket cannot have its ticket refused: its refusal is not a wrong password.
+        if (ticket === null) this.#ticketFresh = false;
+        return ticket;
+      },
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
@@ -1770,10 +1775,27 @@ export class RoomSession {
     if (!current()) return;
     switch (outcome.kind) {
       case "ticket":
-        this.#roomTicket.hold(outcome.ticket, outcome.expiresAt);
+        this.#roomTicket.hold(outcome.ticket);
         this.#ticketFresh = true;
         this.#connect(roomId);
         return;
+      case "server-password": {
+        // The server's own password (not the room's) stands in the way: wait for it as the socket does, then knock again.
+        await new Promise<void>((resolve) => {
+          const stop = onceEntered(this.#access, baseUrl, outcome.refused, resolve);
+          this.#stopWaiting = () => {
+            stop();
+            resolve();
+          };
+          this.#lock(true);
+        });
+        if (!current()) return;
+        this.#stopWaiting = null;
+        this.#lock(false);
+        return this.#goThroughDoor(roomId);
+      }
+      case "blocked":
+        return this.#over("blocked");
       case "wrong-password":
         this.#roomPassword = null;
         this.#model.setPasswordAsk("wrong");
