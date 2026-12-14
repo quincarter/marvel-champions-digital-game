@@ -12,7 +12,7 @@
  *   other face is printed card data any player may read, except where a card says otherwise (MC55 p. 7, the Hypnotic
  *   Gaze's Trance side): the engine's reading in `otherFaceVisible`, which the sheet asks before offering the toggle.
  *
- * Pure decisions only: whether the sheet offers the toggle, which face it then shows and what the button says. The
+ * Pure decisions only: whether the sheet offers the toggle, which face it then shows and which side the button names. The
  * scene keeps one counter (how many presses since it opened) and asks here; nothing about a card's rules is decided.
  */
 
@@ -30,10 +30,13 @@ export interface CardSideToggle {
    * card of its own (`otherFaceId`), or the identity a separated identity's support or upgrade side is the back of.
    */
   readonly cardId?: string;
-  /** The button's label: the side a press switches to, named by its printed (English) name. */
-  readonly label: string;
-  /** What the label says, for the sheet to name the face in the card language. */
+  /** What the button says: the side a press switches to. The sheet words it once, in the card language. */
   readonly says: SideLabel;
+}
+
+/** A side toggle with its button's words, as the sheet shows it. */
+export interface WordedSideToggle extends CardSideToggle {
+  readonly label: string;
 }
 
 /**
@@ -69,7 +72,6 @@ export function sideLabelText(says: SideLabel, name: string = says.kind === "nam
 const toggle = (face: CardFace, says: SideLabel, cardId?: string): CardSideToggle => ({
   face,
   ...(cardId !== undefined ? { cardId } : {}),
-  label: sideLabelText(says),
   says,
 });
 

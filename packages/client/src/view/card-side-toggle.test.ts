@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { CORE_CARDS, type AnyCard, type HeroIdentityCard, type MainSchemeCard, type VillainCard } from "@mc/content";
 import { POOL_CARDS } from "../content/pool-cards.js";
-import { cardSideToggle, printedSideOf, type CardLookup } from "./card-side-toggle.js";
+import {
+  cardSideToggle as rawCardSideToggle,
+  printedSideOf,
+  sideLabelText,
+  type CardLookup,
+} from "./card-side-toggle.js";
+
+/** The toggle with its button's words in English, as the sheet words them. */
+const cardSideToggle = (...args: Parameters<typeof rawCardSideToggle>) => {
+  const toggle = rawCardSideToggle(...args);
+  return toggle && { ...toggle, label: sideLabelText(toggle.says) };
+};
 
 const scheme = CORE_CARDS.find((card): card is MainSchemeCard => card.type === "main_scheme")!;
 const stageB = { kind: "mainSchemeStage", stageIndex: 0, side: "B" } as const;

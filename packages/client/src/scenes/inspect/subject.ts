@@ -13,7 +13,13 @@ import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
-import { cardSideToggle, printedSideOf, sideLabelText, type CardSideToggle } from "../../view/card-side-toggle.js";
+import {
+  cardSideToggle,
+  printedSideOf,
+  sideLabelText,
+  type CardSideToggle,
+  type WordedSideToggle,
+} from "../../view/card-side-toggle.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
@@ -57,7 +63,7 @@ export interface BoardReads {
  * has none. In a game, never for a card whose other side no player may look at yet (`otherFaceVisible`, the Hypnotic
  * Gaze's Trance side): the sealed state names such a card by a stand-in, whose other side is not the card's.
  */
-export function sideToggleOf(subject: Subject): CardSideToggle | null {
+export function sideToggleOf(subject: Subject): WordedSideToggle | null {
   const toggle = rawSideToggleOf(subject);
   return toggle && { ...toggle, label: sideLabelOf(toggle, subject) };
 }
@@ -88,10 +94,10 @@ function rawSideToggleOf(subject: Subject): CardSideToggle | null {
  */
 function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
   const says = toggle.says;
-  if (says.kind !== "name" || artLanguageNow() === "en") return toggle.label;
+  if (says.kind !== "name" || artLanguageNow() === "en") return sideLabelText(says);
   const game = subject.card ? null : tableGame(appSession().store.state.game);
   const card = (game ? poolOf(game) : cardById)(says.cardId);
-  if (!card || card.type === "hero_identity") return toggle.label;
+  if (!card || card.type === "hero_identity") return sideLabelText(says);
   return sideLabelText(says, cardInspectModel(card, says.face).name);
 }
 
