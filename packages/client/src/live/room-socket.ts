@@ -512,9 +512,16 @@ export class RoomSocket {
 
 /**
  * `blocked`: an admin of the server blocked this player. `rejected`: any other 4xx the service will answer the same way
- * again (no /room, origin or Turnstile refused). Neither is retried.
+ * again (no /room, origin or Turnstile refused). Neither is retried. `password-required`: a self-hosted server that asks
+ * for a password in every room got none (#1454): the host is asked for one and the call is made again with it.
  */
-export type CreateRoomFailure = "unavailable" | "rate-limited" | "disabled" | "blocked" | "rejected";
+export type CreateRoomFailure =
+  | "unavailable"
+  | "rate-limited"
+  | "disabled"
+  | "blocked"
+  | "rejected"
+  | "password-required";
 
 /** The reason a refusal's body gives, or null. */
 async function refusalReason(response: Response): Promise<string | null> {
@@ -549,6 +556,8 @@ export interface CreateRoomDeps {
   readonly fetch: typeof fetch;
   /** Makes a lobby room (`{ lobby: true }`): the answer then carries the 6-character `code`. */
   readonly lobby?: boolean;
+  /** The password the host chose for the lobby room (#1454); only a self-hosted server that has room passwords reads it. */
+  readonly password?: string;
   /** This device's tokens for self-hosted servers (`room-access.ts`). Named by every caller, so none forgets it. */
   readonly access: RoomAccess;
 }
@@ -562,7 +571,7 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult
     ({ response, token } = await roomServerFetch(deps, deps.baseUrl, "/room", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(deps.lobby ? { lobby: true } : {}),
+      body: JSON.stringify(deps.lobby ? { lobby: true, ...(deps.password ? { password: deps.password } : {}) } : {}),
       signal: AbortSignal.timeout(ROOM_CALL_TIMEOUT_MS),
     }));
   } catch {
@@ -574,6 +583,7 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreateRoomResult
     if (response.status === 401) return { ok: false, failure: "password", refused: token };
     if (reason === "disabled") return { ok: false, failure: "disabled" };
     if (saysBlocked(response, reason)) return { ok: false, failure: "blocked" };
+    if (response.status === 400 && reason === "password-required") return { ok: false, failure: "password-required" };
     // A 4xx other than a timeout or a rate limit is final; a 5xx (or no answer) is worth another try.
     if (response.status >= 400 && response.status < 500 && response.status !== 408) {
       return { ok: false, failure: "rejected" };

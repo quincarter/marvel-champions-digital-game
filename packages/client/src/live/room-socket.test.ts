@@ -223,6 +223,24 @@ describe("createRoom", () => {
       room,
     });
   });
+  it("sends the host's password with a lobby room, and names a server that asks for one", async () => {
+    const bodies: unknown[] = [];
+    const sees = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(room), { status: 201 });
+    }) as unknown as typeof fetch;
+    await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: sees, lobby: true, password: "open sesame" });
+    await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: sees, lobby: true });
+    expect(bodies).toEqual([{ lobby: true, password: "open sesame" }, { lobby: true }]);
+    expect(
+      await createRoom({
+        access: noRoomAccess,
+        baseUrl: "https://s",
+        fetch: respond(400, { reason: "password-required" }),
+        lobby: true,
+      }),
+    ).toEqual({ ok: false, failure: "password-required" });
+  });
   it("maps failures", async () => {
     expect(await createRoom({ access: noRoomAccess, baseUrl: null, fetch: respond(201, room) })).toEqual({
       ok: false,

@@ -481,6 +481,9 @@ export class LiveRoomController {
       case "room-password":
         this.#session?.enterRoomPassword(message.password);
         return;
+      case "room-set":
+        this.#session?.roomSet(message);
+        return;
       case "room-lobby":
         this.#session?.lobbySet(message);
         this.#touchLobby();

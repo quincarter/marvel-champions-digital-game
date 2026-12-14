@@ -987,6 +987,18 @@ export function answerRoomPassword(password: string | null): void {
 }
 
 /**
+ * Host only (#1454, a server with room passwords): names the room or takes its name away (null), and sets, changes or
+ * takes away (null) its password. A field left out stays as it is.
+ */
+export function setRoomDetails(change: { readonly name?: string | null; readonly password?: string | null }): void {
+  postRoomCommand({
+    kind: "room-set",
+    ...(change.name !== undefined ? { name: change.name } : {}),
+    ...(change.password !== undefined ? { password: change.password } : {}),
+  });
+}
+
+/**
  * Leaves the room (a host closes its lobby for everyone). Seat tokens are kept, so joining again restores the seats.
  * `keepRoom`: only gives up getting in for now, so a host can still Rejoin as the host.
  */

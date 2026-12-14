@@ -28,7 +28,7 @@ export function startRoomLockWatch(game: Phaser.Game): () => void {
   let open = false;
   let answered = false;
   let scheduled = false;
-  let wanted: "ask" | "wrong" | null = null;
+  let wanted: "ask" | "wrong" | "create" | null = null;
   const ask = (): void => {
     scheduled = false;
     if (open || answered || wanted === null) return;
@@ -43,6 +43,7 @@ export function startRoomLockWatch(game: Phaser.Game): () => void {
     };
     screen.scene.launch(SCENES.roomLock, {
       wrong,
+      ...(wanted === "create" ? { mode: "create" as const } : {}),
       onDone: (password: string) => close(password),
       onCancel: () => close(null),
     } satisfies RoomLockData);

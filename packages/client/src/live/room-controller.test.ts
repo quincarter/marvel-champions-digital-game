@@ -595,6 +595,91 @@ describe("joining a room", () => {
       expect(t.last().roomLocked).toBeUndefined();
     });
   });
+
+  describe("the host's own name and password (#1454)", () => {
+    const hostWith = async (caps: string[]) => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.open();
+      socket.receive({
+        v: 1,
+        ch: "room",
+        kind: "welcome",
+        you: { id: "me", role: "host", name: "Hosty" },
+        caps,
+        participants: [{ id: "me", role: "host", name: "Hosty", build: BUILD }],
+        tables: [],
+      });
+      return { t, socket };
+    };
+
+    it("sends room-set, a field left out staying out, and reads the capability from the welcome", async () => {
+      const { t, socket } = await hostWith(["watch", "chat", "seats", "room-password"]);
+      expect(t.last().roomPasswords).toBe(true);
+      t.controller.onRoomCommand({ kind: "room-set", name: "Friday night" });
+      expect(socket.sent.at(-1)).toEqual({ v: 1, ch: "room", kind: "room-set", name: "Friday night" });
+      t.controller.onRoomCommand({ kind: "room-set", password: "open sesame" });
+      expect(socket.sent.at(-1)).toEqual({ v: 1, ch: "room", kind: "room-set", password: "open sesame" });
+      t.controller.onRoomCommand({ kind: "room-set", name: null, password: null });
+      expect(socket.sent.at(-1)).toEqual({ v: 1, ch: "room", kind: "room-set", name: null, password: null });
+    });
+
+    it("sends nothing to a server without room passwords", async () => {
+      const { t, socket } = await hostWith(["watch", "chat", "seats"]);
+      expect(t.last().roomPasswords).toBe(false);
+      const before = socket.sent.length;
+      t.controller.onRoomCommand({ kind: "room-set", name: "Friday night" });
+      expect(socket.sent).toHaveLength(before);
+    });
+
+    it("shows a refusal for taking the password away where every room needs one", async () => {
+      const { t, socket } = await hostWith(["watch", "room-password"]);
+      socket.receive({ v: 1, ch: "room", kind: "refused", reason: "password-required" });
+      expect(t.last().refusal).toMatchObject({ reason: "password-required" });
+    });
+  });
+
+  describe("opening a room on a server that asks for a password in every room (#1454)", () => {
+    const needsOne =
+      (calls: CreateRoomDeps[]) =>
+      async (deps: CreateRoomDeps): Promise<CreateRoomResult> => {
+        calls.push(deps);
+        return deps.password
+          ? { ok: true, room: { roomId: "room00000001", hostToken: "h".repeat(32), table: "t1", code: "ABC234" } }
+          : { ok: false, failure: "password-required" };
+      };
+
+    it("asks the host to choose one, then opens the room with it", async () => {
+      const calls: CreateRoomDeps[] = [];
+      const t = setup({ createRoom: needsOne(calls) });
+      t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      expect(t.last()).toMatchObject({ roomPasswordAsk: "create" });
+      expect(FakeSocket.all).toHaveLength(0);
+      t.controller.onRoomCommand({ kind: "room-password", password: "open sesame" });
+      await flush();
+      expect(calls.map((deps) => deps.password)).toEqual([undefined, "open sesame"]);
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+      expect(FakeSocket.all).toHaveLength(1);
+      // The host's own session holds the room token, so its hello never carries the password.
+      FakeSocket.all[0]!.open();
+      expect(Object.keys(FakeSocket.all[0]!.hello)).not.toContain("roomPassword");
+    });
+
+    it("backs out without an error when the host cancels", async () => {
+      const calls: CreateRoomDeps[] = [];
+      const t = setup({ createRoom: needsOne(calls) });
+      t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      t.controller.onRoomCommand({ kind: "room-password", password: null });
+      await flush();
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "cancelled" });
+      expect(calls).toHaveLength(1);
+      expect(FakeSocket.all).toHaveLength(0);
+    });
+  });
 });
 
 describe("a guest following the game", () => {

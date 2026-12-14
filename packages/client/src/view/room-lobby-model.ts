@@ -47,6 +47,7 @@ const PROBLEM_KEYS: Readonly<Record<RoomProblem, MessageKey>> = {
   "not-found": "room.problem.notFound",
   full: "room.problem.full",
   "room-password": "room.problem.roomPassword",
+  cancelled: "room.problem.cancelled",
   gone: "room.problem.gone",
   replaced: "room.problem.replaced",
   "closed-ended": "room.problem.closedEnded",
@@ -115,6 +116,7 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "rate-limited": "room.refusal.rateLimited",
   "name-required": "room.refusal.nameRequired",
   "room-password": "room.refusal.roomPassword",
+  "password-required": "room.refusal.passwordRequired",
   full: "room.refusal.full",
   "not-allowed": "room.refusal.notAllowed",
   "no-such-seat": "room.refusal.noSuchSeat",
@@ -235,6 +237,18 @@ export function participantRows(state: RoomState): readonly ParticipantRow[] {
       ping: p.ping ?? null,
     };
   });
+}
+
+/**
+ * The name a room shows (#1454): the one its host or an admin gave it, else, on a server with room names, "<host>'s room"
+ * from the host's own name (nothing is stored: every viewer works it out). Null on a server without room names (the
+ * official one, a LAN game) and while no host name is known.
+ */
+export function roomTitleOf(state: Pick<RoomState, "roomName" | "roomPasswords" | "participants">): string | null {
+  if (state.roomName) return state.roomName;
+  if (!state.roomPasswords) return null;
+  const host = state.participants.find((p) => p.role === "host")?.name.trim();
+  return host ? t("online.livePublic", { host }) : null;
 }
 
 export type SeatActionKind = "ask" | "withdraw" | "leave" | "take" | "remove" | "takeOver" | "giveBack";

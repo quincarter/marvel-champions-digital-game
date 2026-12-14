@@ -156,7 +156,7 @@ export class RoomModel {
   #connection: RoomConnection = "connecting";
   #locked = false;
   /** The room's own password is being asked for (#1454); null: it is not. */
-  #passwordAsk: "ask" | "wrong" | null = null;
+  #passwordAsk: "ask" | "wrong" | "create" | null = null;
   #problem: RoomProblem | null = null;
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
@@ -194,6 +194,7 @@ export class RoomModel {
   #adminReadsChat = false;
   /** The room advertised `no-live-list`: this server does not list rooms in Live now (#1454). */
   #liveListOff = false;
+  #roomPasswords = false;
   readonly #hostSlots = new Map<string, HostSlotView>();
   #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
@@ -454,7 +455,7 @@ export class RoomModel {
   }
 
   /** The room wants its password (`wrong`: the one sent was refused), or (null) the player has typed one. */
-  setPasswordAsk(ask: "ask" | "wrong" | null): void {
+  setPasswordAsk(ask: "ask" | "wrong" | "create" | null): void {
     this.#passwordAsk = ask;
   }
 
@@ -553,6 +554,7 @@ export class RoomModel {
         this.#succession = message.caps.includes("succession");
         this.#adminReadsChat = message.caps.includes("admin-reads-chat");
         this.#liveListOff = message.caps.includes("no-live-list");
+        this.#roomPasswords = message.caps.includes("room-password");
         this.#hostSlots.clear();
         this.#hostOffer = null;
         this.#tableInfos.clear();
@@ -865,6 +867,7 @@ export class RoomModel {
       succession: this.#succession,
       adminReadsChat: this.#adminReadsChat,
       liveListOff: this.#liveListOff,
+      roomPasswords: this.#roomPasswords,
       hostSlots: Object.fromEntries(this.#hostSlots),
       hostOffer: this.hostOffer,
       epic: epicStateOf({

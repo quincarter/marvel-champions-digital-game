@@ -23,6 +23,7 @@ import {
   startResultWords,
   toggleModPatch,
   toggleTableRulePatch,
+  roomTitleOf,
 } from "./room-lobby-model.js";
 
 const settings = {
@@ -499,5 +500,21 @@ describe("refusalWords for a build mismatch", () => {
     expect(key("other")).toBe("room.seat.otherVersion");
     expect(key()).toBe("room.refusal.buildMismatch");
     expect(refusalWords(refusal, room({ role: "host" }))?.key).toBe("room.refusal.buildMismatchHost");
+  });
+});
+
+describe("roomTitleOf (#1454)", () => {
+  const host = { id: "h", role: "host" as const, name: "Hosty" };
+  it("is the room's own name when it has one", () => {
+    expect(roomTitleOf({ roomName: "Friday night", roomPasswords: false, participants: [host] as never })).toBe(
+      "Friday night",
+    );
+  });
+  it("is the host's room on a server with room names, from the host's own name", () => {
+    expect(roomTitleOf({ roomPasswords: true, participants: [host] as never })).toBe("Hosty's room");
+  });
+  it("is nothing on the official server or a LAN game, or while no host name is known", () => {
+    expect(roomTitleOf({ roomPasswords: false, participants: [host] as never })).toBeNull();
+    expect(roomTitleOf({ roomPasswords: true, participants: [] })).toBeNull();
   });
 });

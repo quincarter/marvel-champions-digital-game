@@ -7,16 +7,78 @@
  */
 import "@mc/ui";
 import "../views/online/mc-online-name-dialog/mc-online-name-dialog.js";
-import { MAX_ROOM_PASSWORD_UNITS } from "@mc/sync-worker/room-protocol";
+import { MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_UNITS } from "@mc/sync-worker/room-protocol";
 import { collectStops } from "../dom/element-stops.js";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import type { OnlineNameEventDetail } from "../views/online/mc-online-name-dialog/mc-online-name-dialog.types.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
+/**
+ * What the dialog asks. `enter`: a guest types a room's password. `create`: a host chooses the password a server asks for
+ * in every room, before its room opens. `change`: a host sets or changes its room's password from the lobby. `name`: a
+ * host names its room from the lobby (an empty answer takes the name away).
+ */
+export type RoomPromptMode = "enter" | "create" | "change" | "name";
+
+interface PromptWords {
+  readonly title: MessageKey;
+  readonly body: MessageKey;
+  readonly placeholder: MessageKey;
+  readonly go: MessageKey;
+  readonly secret: boolean;
+  readonly max: number;
+  readonly mayBeEmpty: boolean;
+}
+
+const WORDS: Readonly<Record<RoomPromptMode, PromptWords>> = {
+  enter: {
+    title: "room.lock.title",
+    body: "room.lock.body",
+    placeholder: "room.lock.placeholder",
+    go: "room.lock.join",
+    secret: true,
+    max: MAX_ROOM_PASSWORD_UNITS,
+    mayBeEmpty: false,
+  },
+  create: {
+    title: "room.create.title",
+    body: "room.create.body",
+    placeholder: "room.lock.placeholder",
+    go: "room.create.go",
+    secret: true,
+    max: MAX_ROOM_PASSWORD_UNITS,
+    mayBeEmpty: false,
+  },
+  change: {
+    title: "room.password.dialogTitle",
+    body: "room.password.dialogBody",
+    placeholder: "room.lock.placeholder",
+    go: "room.name.save",
+    secret: true,
+    max: MAX_ROOM_PASSWORD_UNITS,
+    mayBeEmpty: false,
+  },
+  name: {
+    title: "room.name.dialogTitle",
+    body: "room.name.dialogBody",
+    placeholder: "room.name.placeholder",
+    go: "room.name.save",
+    secret: false,
+    max: MAX_ROOM_NAME_LENGTH,
+    mayBeEmpty: true,
+  },
+};
+
 export interface RoomLockData {
   /** The last password was refused: the dialog says so. */
   readonly wrong: boolean;
+  /** What is asked; a guest's password when absent. */
+  readonly mode?: RoomPromptMode;
+  /** The field's starting text (the room's name when it is renamed). */
+  readonly value?: string;
+  /** The field's hint, in place of the mode's own (the name dialog shows "<your name>'s room"). */
+  readonly placeholder?: string;
   /** Called with what was typed once the player continues. */
   readonly onDone: (password: string) => void;
   readonly onCancel: () => void;
@@ -38,7 +100,7 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
 
   init(data: RoomLockData): void {
     this.#data = data;
-    this.#value = "";
+    this.#value = data.value ?? "";
     this.#empty = false;
     this.#done = false;
   }
@@ -84,7 +146,8 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
 
   #continue(): void {
     if (this.#done) return;
-    if (this.#value === "") {
+    const words = WORDS[this.#data?.mode ?? "enter"];
+    if (!words.mayBeEmpty && this.#value.trim() === "") {
       this.#empty = true;
       this.#draw();
       return;
@@ -101,19 +164,20 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
     const glyphs = this.glyphs;
     if (!glyphs) return;
     glyphs.reset();
+    const words = WORDS[this.#data?.mode ?? "enter"];
     const problem = this.#empty ? t("room.lock.empty") : this.#data?.wrong ? t("room.lock.wrong") : null;
     this.present(
       (element) => {
         element.model = {
-          title: t("room.lock.title"),
-          body: t("room.lock.body"),
-          placeholder: t("room.lock.placeholder"),
+          title: t(words.title),
+          body: t(words.body),
+          placeholder: this.#data?.placeholder ?? t(words.placeholder),
           value: this.#value,
-          maxLength: MAX_ROOM_PASSWORD_UNITS,
-          secret: true,
+          maxLength: words.max,
+          ...(words.secret ? { secret: true } : {}),
           problem,
           cancelLabel: t("room.lock.cancel"),
-          continueLabel: t("room.lock.join"),
+          continueLabel: t(words.go),
           cancelGlyph: glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
         };
         glyphs.settled();

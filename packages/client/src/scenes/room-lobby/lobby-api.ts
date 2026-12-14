@@ -18,6 +18,7 @@ import {
   say,
   setCompetitive,
   setLobby,
+  setRoomDetails,
   setServerBranding,
   setTeam,
   setTeamReady,
@@ -36,6 +37,8 @@ export interface RoomApi {
   readonly setLobby: typeof setLobby;
   /** Hide or show the room server's own branding (#1454). */
   readonly setServerBranding: typeof setServerBranding;
+  /** The room's own name and password (#1454). */
+  readonly setRoomDetails: typeof setRoomDetails;
   readonly setCompetitive: typeof setCompetitive;
   readonly setTeam: typeof setTeam;
   readonly setTeamReady: typeof setTeamReady;
@@ -60,6 +63,7 @@ export const REAL_API: RoomApi = {
   say,
   setLobby,
   setServerBranding,
+  setRoomDetails,
   setCompetitive,
   setTeam,
   setTeamReady,

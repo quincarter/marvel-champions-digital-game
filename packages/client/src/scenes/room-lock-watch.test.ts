@@ -6,7 +6,7 @@ import type { RoomLockData } from "./room-lock.js";
 import { startRoomLockWatch } from "./room-lock-watch.js";
 
 const room = vi.hoisted(() => ({
-  hear: null as null | ((state: { roomPasswordAsk?: "ask" | "wrong" }) => void),
+  hear: null as null | ((state: { roomPasswordAsk?: "ask" | "wrong" | "create" }) => void),
   answers: [] as (string | null)[],
 }));
 vi.mock("../platform/room.js", () => ({
@@ -77,6 +77,25 @@ describe("the room password question (#1454)", () => {
     const { game, asked, frame } = fakeGame("Online");
     startRoomLockWatch(game);
     room.hear!({ roomPasswordAsk: "ask" });
+    frame();
+    asked[0]!.data.onCancel();
+    expect(room.answers).toEqual([null]);
+  });
+
+  it("asks a host to choose a password for the room it is opening, and gives it to the room", () => {
+    const { game, asked, frame } = fakeGame("Online");
+    startRoomLockWatch(game);
+    room.hear!({ roomPasswordAsk: "create" });
+    frame();
+    expect(asked.map((a) => [a.data.mode, a.data.wrong])).toEqual([["create", false]]);
+    asked[0]!.data.onDone("open sesame");
+    expect(room.answers).toEqual(["open sesame"]);
+  });
+
+  it("lets a host back out of choosing one", () => {
+    const { game, asked, frame } = fakeGame("Online");
+    startRoomLockWatch(game);
+    room.hear!({ roomPasswordAsk: "create" });
     frame();
     asked[0]!.data.onCancel();
     expect(room.answers).toEqual([null]);

@@ -232,6 +232,8 @@ export class RoomSession {
    * an address or posted to another page, and gone when the session is.
    */
   #roomPassword: string | null = null;
+  /** The answer to the host's "choose a password" question (#1454), while it stands. */
+  #answerCreate: ((password: string | null) => void) | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
   #hooks: GameHooks | null = null;
@@ -448,12 +450,22 @@ export class RoomSession {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl) return this.#fail("no-service");
     const create = this.#deps.createRoom ?? defaultCreateRoom;
-    const result = await this.#entered(baseUrl, generation, () =>
-      create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access }),
-    );
-    if (!result || generation !== this.#generation) return;
+    let password: string | undefined;
+    let result: Awaited<ReturnType<typeof create>> | null;
+    for (;;) {
+      result = await this.#entered(baseUrl, generation, () =>
+        create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access, ...(password ? { password } : {}) }),
+      );
+      if (!result || generation !== this.#generation) return;
+      if (result.ok || result.failure !== "password-required") break;
+      // A self-hosted server that asks for a password in every room (#1454): the host chooses it before the room opens.
+      const chosen = await this.#chooseRoomPassword();
+      if (generation !== this.#generation) return;
+      if (chosen === null) return this.#fail("cancelled");
+      password = chosen;
+    }
     if (!result.ok) {
-      return this.#fail(result.failure === "rejected" ? "unavailable" : result.failure);
+      return this.#fail(result.failure === "rejected" ? "unavailable" : (result.failure as RoomProblem));
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
@@ -602,6 +614,21 @@ export class RoomSession {
       // The room drops a seat's `player` unless every `lobby-set` repeats it: seat n plays engine player p<n> (the order
       // setup built the game's players in), so a spec without one gets it from its position.
       ...(seats ? { seats: this.#withPlayers(seats) } : {}),
+    });
+  }
+
+  /**
+   * Host: the room's own name and password (#1454, a server with `room-password`): a string sets it, null takes it away, a
+   * field left out stays. Never sent to a room that did not advertise the capability.
+   */
+  roomSet(change: { readonly name?: string | null; readonly password?: string | null }): void {
+    if (this.role !== "host" || !this.#model.state().roomPasswords) return;
+    if (change.name === undefined && change.password === undefined) return;
+    this.#say({
+      ch: "room",
+      kind: "room-set",
+      ...(change.name !== undefined ? { name: change.name } : {}),
+      ...(change.password !== undefined ? { password: change.password } : {}),
     });
   }
 
@@ -1653,7 +1680,6 @@ export class RoomSession {
     return result.failure === "not-found" ? false : null;
   }
 
-  /** Nothing more will come from the room: say why, stop the socket and the game's stream. */
   /**
    * The room is locked (#1454) and `hello` brought no password, or a wrong one: the player is asked (`roomPasswordAsk`)
    * and the room is tried again with what they type (`enterRoomPassword`). The socket is closed here, before the room's own
@@ -1673,6 +1699,11 @@ export class RoomSession {
    * as a refused join does). Without a question open it does nothing.
    */
   enterRoomPassword(password: string | null): void {
+    // The host's own question, before its room exists (#1454): the answer goes to the create call waiting for it.
+    if (this.#model.state().roomPasswordAsk === "create") {
+      this.#answerCreate?.(password === "" ? null : password);
+      return;
+    }
     const roomId = this.#model.roomId;
     if (this.#closed || !roomId || !this.#model.state().roomPasswordAsk) return;
     if (password === null || password === "") {
@@ -1684,6 +1715,27 @@ export class RoomSession {
     this.#connect(roomId);
   }
 
+  /**
+   * The host is asked for a password for the room it is opening (`roomPasswordAsk` `create`): resolves with what it typed,
+   * or null when it backed out (or the session was left while the question stood).
+   */
+  #chooseRoomPassword(): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
+      const done = (password: string | null): void => {
+        this.#answerCreate = null;
+        this.#stopWaiting = null;
+        this.#model.setPasswordAsk(null);
+        this.#publish();
+        resolve(password);
+      };
+      this.#answerCreate = done;
+      this.#stopWaiting = () => done(null);
+      this.#model.setPasswordAsk("create");
+      this.#publish();
+    });
+  }
+
+  /** Nothing more will come from the room: say why, stop the socket and the game's stream. */
   #over(problem: RoomProblem): void {
     // A guest whose room was closed, or who was taken out of it (not one that was replaced or is gone), keeps the game it
     // holds: the log is complete.

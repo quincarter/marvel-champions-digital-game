@@ -100,6 +100,8 @@ export type LiveRoomIn =
   | { readonly kind: "room-leave"; readonly closeRoom?: boolean; readonly keepRoom?: boolean }
   /** The answer to a locked room's question (#1454): what the player typed, or null when they backed out. Kept in memory only. */
   | { readonly kind: "room-password"; readonly password: string | null }
+  /** Host only: the room's own name and password (#1454); a string sets, null takes away, a field left out stays. */
+  | { readonly kind: "room-set"; readonly name?: string | null; readonly password?: string | null }
   | {
       readonly kind: "room-lobby";
       readonly settings?: LobbySettingsPatch;

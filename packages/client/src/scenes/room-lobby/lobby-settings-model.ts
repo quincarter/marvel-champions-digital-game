@@ -26,6 +26,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_MODE_COPY, type RoomModeId } from "../../view/room-mode-picker.js";
 import { pacingOf } from "../../view/villain-pacing.js";
+import { roomDetailsGroups } from "./lobby-room-model.js";
 import { hostingGroups } from "./lobby-hosting-model.js";
 import { seatMoveGroups } from "./lobby-seat-move-model.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
@@ -92,6 +93,8 @@ export function settingsModel(
   const groups: LobbySettingsGroup[] = [];
   // The host's Live now toggle leads the settings when the header has no room for it (a phone).
   groups.push({ id: "lead", heading: null, items: host && !listedInHeader && !lan ? [listed()] : [] });
+  // The host's room name and password, on a server that has them (#1454).
+  groups.push(...roomDetailsGroups(ctx));
 
   // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
   const epicOn = state.epic !== null;
