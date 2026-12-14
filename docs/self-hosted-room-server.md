@@ -315,8 +315,9 @@ server's own machine, as the files above do.
 - **Name** the room, for a table of friends or a group ("Friday night"). The name shows in the panel, in the lobby's
   header and in Live now. Clearing the field takes it away.
 - **Lock** the room with a password, or change or remove it. The lock shows beside the name in the lobby and in Live now.
-  Only someone new is asked for it: people already in the room stay, and the host, a seat holder coming back and an Epic
-  table's host never need it. It is asked after the server's own password, and it is the room's alone, so give it to
+  Only someone new is asked for it: people already in the room stay while they are connected, and the host, a seat holder
+  coming back and an Epic table's host never need it. Someone in the room without a seat, such as a watcher, is asked
+  again if their connection drops and comes back (a phone going to sleep, a restart of the server). It is asked after the server's own password, and it is the room's alone, so give it to
   players the way you give them the room code. Only a room with a code can be named or locked.
 
 **Hosts choose too.** The host of a room can name it and set, change or remove its password from the lobby, and a room
