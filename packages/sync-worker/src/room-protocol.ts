@@ -137,7 +137,7 @@ export interface ReadyCheckState {
 
 /**
  * Where one person stands in a ready check (#1490): `waiting` (asked, no answer yet), `ready`, `not-yet`, `no-answer`
- * (time ran out), `away` (disconnected; back to their answer, or Waiting, when they reconnect) or `cannot-answer` (their
+ * (time ran out), `away` (disconnected; Waiting again when they reconnect) or `cannot-answer` (their
  * build is older than ready checks).
  */
 export type ReadyCheckStatus = "waiting" | "ready" | "not-yet" | "no-answer" | "away" | "cannot-answer";

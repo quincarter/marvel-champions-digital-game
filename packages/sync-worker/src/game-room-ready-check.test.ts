@@ -516,7 +516,7 @@ describe("who is back, who is new", () => {
     expect(dee.check).toMatchObject({ id: 1, leftMs: READY_CHECK_MS - 12_000 });
   });
 
-  it("restores a reconnecting player's answer by their seat token, with the right time left", async () => {
+  it("puts a reconnecting player back to Waiting, with the right time left, and asks them again", async () => {
     const t = await lobby();
     const token = t.ann.last("seat-token")!.token;
     await t.begin();
@@ -524,9 +524,11 @@ describe("who is back, who is new", () => {
     await t.room.close(t.ann);
     t.clock.now += 20_000;
     const back = await t.join("Ann", { seatTokens: [token] });
-    expect(back.check).toMatchObject({ id: 1, leftMs: READY_CHECK_MS - 20_000, answers: { s2: "ready" } });
-    // And it still counts for her seat: Bea's Ready finishes it.
+    expect(back.check).toMatchObject({ id: 1, leftMs: READY_CHECK_MS - 20_000, answers: {} });
+    // Her old Ready no longer counts: Bea's Ready alone does not finish it, hers does.
     await t.answer(t.bea, "ready");
+    expect(t.host.check!.ended).toBeUndefined();
+    await t.answer(back, "ready");
     expect(t.host.check!.ended).toBe("all-ready");
   });
 

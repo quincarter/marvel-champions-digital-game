@@ -4766,6 +4766,11 @@ export class GameRoomLogic {
         // for the same seat, and cannot tell from the lobby.
         for (const { seat, token } of opened)
           this.sendSocket(socket, { v: 1, ch: "room", kind: "seat-token", seat, token });
+        // Back from Away, a seat in a running ready check is Waiting again, not its old answer (#1490).
+        if (opened.length > 0) {
+          await this.loadReady();
+          for (const { seat } of opened) this.readyClearSeat(seat);
+        }
         this.broadcastRoster();
         this.broadcastLobby(lobby);
       }
