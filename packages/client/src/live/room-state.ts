@@ -547,6 +547,8 @@ export interface RoomState {
    * room on the official server and on a LAN.
    */
   readonly roomPasswordAsk?: "ask" | "wrong" | "create";
+  /** The room refused a try at its password because everyone's tries together are spent (`room-busy`, #1454): it is tried again by itself. */
+  readonly roomBusy?: true;
   /** The name an admin of a self-hosted server gave the room (#1454), from the lobby; absent when it has none. */
   readonly roomName?: string;
   /** The room asks for a password of whoever joins or watches it (#1454), from the lobby. */

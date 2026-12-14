@@ -3807,8 +3807,9 @@ export class GameRoomLogic {
    * Whether a hello that holds no place in a locked room brings its password, answering the socket when it does not.
    * A client that never says `room-password` cannot ask for it and would reconnect forever on that refusal, so it gets
    * the `full` one, which every build treats as final. A try at the password is paid for from the address's bucket and
-   * the room's before any hashing, and past either it is refused `rate-limited` (the address is unknown on a Durable
-   * Object, where the room's bucket is the only one).
+   * the room's before any hashing. Past the address's it is refused `rate-limited` (the address is unknown on a Durable
+   * Object, where the room's bucket is the only one); past the room's, with the address's try given back, `room-busy`,
+   * so a joiner who guessed little is not told it guessed too much.
    */
   private async passwordAdmits(
     socket: RoomSocket,
@@ -3865,9 +3866,18 @@ export class GameRoomLogic {
         1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS,
         now,
       );
-    if (!mine || !room) {
+    if (!mine) {
       this.refuse(socket, "rate-limited");
       socket.close(1008, "too many tries");
+      return false;
+    }
+    if (!room) {
+      // The room's own bucket is empty, not this address's: the joiner did nothing wrong, so it is told the room is busy
+      // (a client waits and tries again) and its try is given back.
+      const own = address === undefined ? undefined : this.passwordGuessBuckets.get(`ip:${clientKey(address)}`);
+      if (own) own.tokens = Math.min(PASSWORD_GUESS_BURST, own.tokens + 1);
+      this.refuse(socket, "room-busy");
+      socket.close(1008, "room busy");
       return false;
     }
     if (await passwordMatches(stored, message.roomPassword)) return true;

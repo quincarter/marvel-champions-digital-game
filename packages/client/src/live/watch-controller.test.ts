@@ -77,7 +77,7 @@ const log = (commands: unknown[]) => ({
   checksums: {},
 });
 
-function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: string) {
+function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: string, onBusy?: (busy: boolean) => void) {
   FakeSocket.all = [];
   const { core, calls } = fakeCore();
   const events: LiveWatchEvent[] = [];
@@ -90,6 +90,7 @@ function watcher(openTimeoutMs?: number, access?: RoomAccess, roomPassword?: str
     emit: (event) => events.push(event),
     ...(openTimeoutMs ? { openTimeoutMs } : {}),
     ...(roomPassword ? { roomPassword } : {}),
+    ...(onBusy ? { onBusy } : {}),
     deps: {
       WebSocket: FakeSocket as never,
       setTimer: (run) => timers.push(run),
@@ -153,6 +154,34 @@ describe("LiveWatcher", () => {
     // The watcher let go of the socket: the room's close that follows reaches nothing, and nothing connects again.
     expect(socket().onclose).toBeNull();
     expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  test("a room whose own password tries are spent keeps the open trying, says so, and opens once it lets the watcher in (#1454)", async () => {
+    const busy: boolean[] = [];
+    const { w, socket, timers } = watcher(undefined, undefined, "guess", (on) => busy.push(on));
+    const opening = w.open();
+    socket().onopen?.({});
+    socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
+    expect(busy).toEqual([true]);
+    // Not failed, and the socket is still the watcher's: its own backoff tries again.
+    expect(socket().onclose).not.toBeNull();
+    socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
+    expect(busy).toEqual([true]);
+    socket().say(welcome);
+    socket().say(log([1, 2]));
+    expect((await opening).info.length).toBe(2);
+    expect(busy).toEqual([true, false]);
+    expect(timers.length).toBeGreaterThan(0);
+  });
+
+  test("an open that ran out its wait while the room said busy fails as too many tries, not as a missing room (#1454)", async () => {
+    const { w, socket, timers } = watcher(undefined, undefined, "guess", () => undefined);
+    const rejected = w.open().catch((error: unknown) => error);
+    socket().onopen?.({});
+    socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
+    // The clock was started again by the first busy answer; it is the last one set.
+    timers.at(-1)!();
+    expect(await rejected).toMatchObject({ code: "rate-limited" });
   });
 
   test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {

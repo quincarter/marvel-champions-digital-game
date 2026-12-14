@@ -258,7 +258,26 @@ describe("room passwords", () => {
     for (let i = 0; i < 30; i++) {
       expect((await join({ roomPassword: "no" })).of("refused")[0]).toMatchObject({ reason: "room-password" });
     }
-    expect((await join({ roomPassword: "pw" })).of("refused")[0]).toMatchObject({ reason: "rate-limited" });
+    expect((await join({ roomPassword: "pw" })).of("refused")[0]).toMatchObject({ reason: "room-busy" });
+  });
+
+  it("says the room is busy, not that the joiner guessed too much, when the room's own tries are spent, and gives the try back", async () => {
+    const { room, host, join, advance } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    // Thirty wrong tries (five addresses of five, one of four, one of one) empty the room's bucket without limiting any
+    // address; the sixth's last try is the one the refusal must give back.
+    for (let a = 0; a < 5; a++) {
+      for (let i = 0; i < 5; i++) await join({ roomPassword: `guess ${a}-${i}` }, `7.7.7.${a}`);
+    }
+    for (let i = 0; i < 4; i++) await join({ roomPassword: `guess 6-${i}` }, "6.6.6.6");
+    await join({ roomPassword: "guess 5" }, "5.5.5.5");
+    const busy = await join({ roomPassword: "pw" }, "6.6.6.6");
+    expect(busy.of("refused")[0]).toMatchObject({ reason: "room-busy" });
+    expect(busy.closed?.code).toBe(1008);
+    // The refusal cost that address nothing: with a second's refill of the room, its one try left still works.
+    advance(1_000);
+    expect((await join({ roomPassword: "pw" }, "6.6.6.6")).of("welcome")).toHaveLength(1);
   });
 
   it("refuses a lone-surrogate password as a wrong one and takes none as a new password", async () => {

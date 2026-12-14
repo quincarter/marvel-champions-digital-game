@@ -6,6 +6,7 @@ import {
   loadWatchLink,
   roomPasswordsRequest,
   watchFailureKey,
+  watchLinkOptions,
   type WatchHealthMemo,
   type WatchLinkDeps,
   type WatchOpenDeps,
@@ -215,7 +216,7 @@ describe("the cap request for a server (#1454)", () => {
     expect(roomPasswordsRequest("https://new.example", null)).toBe("ask");
   });
 
-  it("keeps what the worker learned across one link's password retries", async () => {
+  it("hands each retry of one link the memo the previous try left, as the open function wrote it", async () => {
     const memo: WatchHealthMemo[] = [];
     const open = vi.fn(
       async (_id: string, _server: string, _table?: string, password?: string, health?: WatchHealthMemo) => {
@@ -242,6 +243,45 @@ describe("the cap request for a server (#1454)", () => {
     );
     expect(result).toMatchObject({ ok: true });
     expect(memo).toEqual([{}, { known: "yes" }]);
+  });
+
+  it("fills the link's memo from the worker's health answer, and only the memo of the link that asked", () => {
+    const memo: WatchHealthMemo = {};
+    const options = watchLinkOptions({ roomPasswords: "ask", health: memo });
+    expect(options.roomPasswords).toBe("ask");
+    options.onHealth?.("yes");
+    expect(memo).toEqual({ known: "yes" });
+    options.onHealth?.("no");
+    expect(memo).toEqual({ known: "no" });
+    // No memo (the official server): nothing to report to.
+    expect(watchLinkOptions({}).onHealth).toBeUndefined();
+  });
+
+  it("passes the room-busy report on to the screen, and clears it when the opening ends", async () => {
+    const busy: boolean[] = [];
+    const open = vi.fn(
+      async (
+        _id: string,
+        _s: string,
+        _t?: string,
+        _p?: string,
+        _h?: WatchHealthMemo,
+        onBusy?: (b: boolean) => void,
+      ) => {
+        onBusy?.(true);
+        throw new ReplayOpenError("room-password");
+      },
+    );
+    const result = await loadLiveWatch(
+      "room12345678",
+      { syncUrl: "https://mine.example", open, packsPending: () => false, packsLoaded: async () => {} },
+      undefined,
+      undefined,
+      {},
+      (on) => busy.push(on),
+    );
+    expect(result).toEqual({ ok: false, message: "watch.link.roomPassword" });
+    expect(busy).toEqual([true, false]);
   });
 
   it("names a refused password try as its own failure", () => {

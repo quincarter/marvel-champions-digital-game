@@ -217,6 +217,39 @@ describe("ReplayHost", () => {
     }
   });
 
+  test("routes a watch's health and busy reports to their listeners before looking for a pending request, and still settles the watch", async () => {
+    let listener: ((event: MessageEvent<unknown>) => void) | null = null;
+    const posted: { kind: string; id: number }[] = [];
+    const worker = {
+      addEventListener: (type: string, fn: (event: MessageEvent<unknown>) => void) => {
+        if (type === "message") listener = fn;
+      },
+      postMessage: (request: { kind: string; id: number }) => void posted.push(request),
+      terminate: () => {},
+    } as unknown as Worker;
+    const backend = new WorkerReplayBackend(() => worker);
+    const health: string[] = [];
+    const busy: boolean[] = [];
+    const watching = backend.watch("room12345678", "https://mine.example", [], undefined, {
+      onHealth: (answer) => health.push(answer),
+      onBusy: (on) => busy.push(on),
+    });
+    const id = posted[0]!.id;
+    const say = (data: unknown) => listener!({ data } as MessageEvent<unknown>);
+    // Both carry the watch request's id while it is still pending, and neither settles it.
+    say({ kind: "health", id, answer: "yes" });
+    say({ kind: "busy", id, busy: true });
+    say({ kind: "busy", id, busy: false });
+    expect(health).toEqual(["yes"]);
+    expect(busy).toEqual([true, false]);
+    let settled = false;
+    void watching.then(() => (settled = true)).catch(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    say({ kind: "opened", id, cardPool: {}, info: { length: 3 } });
+    await expect(watching).resolves.toMatchObject({ info: { length: 3 } });
+  });
+
   test("a saved game that is gone can't be opened", async () => {
     const host = new ReplayHost(new LocalReplayBackend(new ReplayCore(HERE, new MemoryGameStorage())));
     await expect(host.open({ kind: "stored", gameId: "nope" })).rejects.toBeInstanceOf(ReplayOpenError);

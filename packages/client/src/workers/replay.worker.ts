@@ -54,6 +54,7 @@ async function handle(request: ReplayRequest): Promise<void> {
           ...(request.table ? { table: request.table } : {}),
           ...(request.roomPassword ? { roomPassword: request.roomPassword } : {}),
           ...(passwords.cap ? { roomPasswords: true as const } : {}),
+          onBusy: (busy) => worker.postMessage({ kind: "busy", id: request.id, busy }),
           packs: request.packs,
           // The browser's MessagePort, narrowed to the few members the watcher uses.
           ...(request.feed ? { feed: request.feed as unknown as LiveFeedPort } : {}),

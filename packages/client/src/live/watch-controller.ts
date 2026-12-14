@@ -61,6 +61,11 @@ export interface LiveWatcherOptions {
    * `roomPasswords` (a failed read or a proxy's error sends it; the official server is never asked). Deployed servers take a nameless hello as an anonymous watcher only when every capability is `watch`.
    */
   readonly roomPasswords?: true;
+  /**
+   * The room refused a try at its password because everyone's tries together are spent (`room-busy`, #1454): told true as
+   * it says so (the opening goes on trying by itself, with the socket's backoff), false once it stops saying it.
+   */
+  readonly onBusy?: (busy: boolean) => void;
   /** How long to wait for the room to answer with the game before calling it gone. */
   readonly openTimeoutMs?: number;
   /** How long to wait for a host that has not started the game yet. */
@@ -85,6 +90,8 @@ export class LiveWatcher {
   #disposed = false;
   /** The room has answered: an open that fails from then on is not the server's silence. */
   #answered = false;
+  /** The room's last answer to the hello was `room-busy`. */
+  #busy = false;
   /** The newest presence the room reported, held while the game is still being opened. */
   #presence: LiveWatchEvent | null = null;
 
@@ -121,7 +128,11 @@ export class LiveWatcher {
   #arm(ms: number): void {
     this.#clearTimer();
     const setTimer = this.#o.deps?.setTimer ?? ((run, ms) => setTimeout(run, ms));
-    this.#timer = setTimer(() => this.#failOpening(this.#unopened()), ms);
+    // An opening that ran out of time while the room kept saying it was busy is that, not a room that is gone.
+    this.#timer = setTimer(
+      () => this.#failOpening(this.#busy ? new ReplayOpenError("rate-limited") : this.#unopened()),
+      ms,
+    );
   }
 
   #unopened(): ReplayOpenError {
@@ -179,6 +190,22 @@ export class LiveWatcher {
           if (this.#opening) this.#failOpening(new ReplayOpenError("room-password"));
           else this.#failFollowing();
           return;
+        }
+        if (message.ch === "room" && message.kind === "refused" && message.reason === "room-busy") {
+          // The room's own tries are spent by everyone's guesses: it closes the socket, which tries again with its backoff,
+          // and the line says why it takes a while. The wait is the longer one, and past it the opening says too many tries.
+          // A watcher already following only waits: its socket's next try is the room's to take.
+          if (this.#opening && !this.#busy) {
+            this.#busy = true;
+            this.#answered = true;
+            this.#arm(this.#o.waitTimeoutMs ?? WATCH_WAIT_TIMEOUT_MS);
+            this.#o.onBusy?.(true);
+          }
+          return;
+        }
+        if (this.#busy) {
+          this.#busy = false;
+          this.#o.onBusy?.(false);
         }
         if (message.ch === "room" && message.kind === "refused" && message.reason === "rate-limited" && this.#opening) {
           // Too many tries at the room's password: the room closes the socket, and a retry would only try again.

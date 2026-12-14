@@ -2139,6 +2139,11 @@ export type RefusalReason =
   | "name-required"
   /** `hello` without the password of a locked room, or with a wrong one (#1454); the socket is closed after it. */
   | "room-password"
+  /**
+   * `hello` at a locked room whose own budget of password tries is spent (by everyone's together, not this address's): wait
+   * and try again; the socket is closed after it (#1454). A build that does not know it shows a generic refusal.
+   */
+  | "room-busy"
   /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
   | "password-required"
   | "build-mismatch"

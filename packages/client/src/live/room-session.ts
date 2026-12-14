@@ -1705,6 +1705,7 @@ export class RoomSession {
     this.#roomPassword = null;
     this.#socket?.close();
     this.#socket = null;
+    this.#model.setBusy(false);
     this.#model.setPasswordAsk(wrong ? "wrong" : "ask");
     this.#publish();
   }
@@ -2074,15 +2075,20 @@ export class RoomSession {
       this.#askRoomPassword();
       return;
     }
-    if (
-      message.ch === "room" &&
-      message.kind === "refused" &&
-      message.reason === "rate-limited" &&
-      this.state().connection === "connecting"
-    ) {
-      // Before the room's welcome this is the hello's own: too many tries at the room's password (#1454). The room closes
-      // the socket, which would reconnect and try again, and say nothing, so the join ends here with its reason.
+    // A refusal that comes while this socket is not welcomed is its hello's own, however the session got here: a first
+    // join, or a player welcomed once and asked again for a password that changed (their session reads "reconnecting").
+    const helloRefused = message.ch === "room" && message.kind === "refused" && this.#socket?.connected === false;
+    if (helloRefused && message.reason === "rate-limited") {
+      // Too many tries at the room's password (#1454). The room closes the socket, which would reconnect and send the
+      // same guess again, spending more tries, so the join ends here with its reason.
       this.#over("rate-limited");
+      return;
+    }
+    if (helloRefused && message.reason === "room-busy") {
+      // The room's own tries are spent by everyone's guesses, not this player's: the socket reconnects with its backoff
+      // (the room gives the try back), and the line says why it takes a while.
+      this.#model.setBusy(true);
+      this.#publish();
       return;
     }
     if (this.#mover.takeRefusal(message)) return;

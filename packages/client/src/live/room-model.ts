@@ -157,6 +157,7 @@ export class RoomModel {
   #locked = false;
   /** The room's own password is being asked for (#1454); null: it is not. */
   #passwordAsk: "ask" | "wrong" | "create" | null = null;
+  #busy = false;
   #problem: RoomProblem | null = null;
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
@@ -461,6 +462,11 @@ export class RoomModel {
     this.#passwordRequired = on;
   }
 
+  /** The room's own password tries are spent by everyone's guesses (`room-busy`): the socket tries again by itself. */
+  setBusy(busy: boolean): void {
+    this.#busy = busy;
+  }
+
   /** The room wants its password (`wrong`: the one sent was refused), or (null) the player has typed one. */
   setPasswordAsk(ask: "ask" | "wrong" | "create" | null): void {
     this.#passwordAsk = ask;
@@ -470,6 +476,7 @@ export class RoomModel {
   ended(problem: RoomProblem): void {
     this.#locked = false;
     this.#passwordAsk = null;
+    this.#busy = false;
     this.#connection = "ended";
     this.#problem = problem;
   }
@@ -552,6 +559,7 @@ export class RoomModel {
       case "welcome":
         this.#requests = [];
         this.#welcomed = true;
+        this.#busy = false;
         // A ping belongs to its connection (#1419): the reconnecting line keeps the last one as "Last ping", but a new
         // connection measures afresh, and one to a server without the ping capability never shows a stale one as current.
         this.#myPing = null;
@@ -834,6 +842,7 @@ export class RoomModel {
       connection: this.#connection,
       locked: this.#locked,
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
+      ...(this.#busy ? { roomBusy: true as const } : {}),
       ...(lobby?.name ? { roomName: lobby.name } : {}),
       ...(lobby?.locked ? { roomHasPassword: true as const } : {}),
       // Once the room's lobby has arrived its word wins: the owner may have turned the rule off since the create.

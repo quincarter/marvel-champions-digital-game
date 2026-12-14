@@ -117,6 +117,7 @@ export class BootScene extends Phaser.Scene {
             ask: (server) => this.#askWatchServer(server, replayScreen),
             askRoomPassword: askLinkRoomPassword,
             onLoadingMods: () => replayScreen.loadingMods(),
+            onBusy: (busy) => replayScreen.busy(busy),
           })
         : null;
     if (sharedLink && sharedLink !== "invalid") this.#preloadBoard();

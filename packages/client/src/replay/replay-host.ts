@@ -53,6 +53,8 @@ export interface WatchLinkOptions {
   readonly roomPasswords?: RoomPasswordsMode;
   /** Told what the worker's health read said, so a retry of this opening can pass it back as `roomPasswords`. */
   readonly onHealth?: (answer: "yes" | "no") => void;
+  /** Told while the room says its password tries are spent (`true`) and when it stops; the opening goes on by itself. */
+  readonly onBusy?: (busy: boolean) => void;
 }
 
 export interface ReplayBackend {
@@ -133,6 +135,7 @@ export class WorkerReplayBackend implements ReplayBackend {
   #nextId = 1;
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
   #healthListener: ((answer: "yes" | "no") => void) | null = null;
+  #busyListener: ((busy: boolean) => void) | null = null;
 
   constructor(
     factory: () => Worker = () =>
@@ -149,6 +152,10 @@ export class WorkerReplayBackend implements ReplayBackend {
       }
       if (event.data.kind === "health") {
         this.#healthListener?.(event.data.answer);
+        return;
+      }
+      if (event.data.kind === "busy") {
+        this.#busyListener?.(event.data.busy);
         return;
       }
       const pending = this.#pending.get(event.data.id);
@@ -183,6 +190,7 @@ export class WorkerReplayBackend implements ReplayBackend {
   ): Promise<ReplayOpened> {
     const device = currentRoomDevice();
     this.#healthListener = link?.onHealth ?? null;
+    this.#busyListener = link?.onBusy ?? null;
     const response = await this.#request(
       {
         kind: "watch",

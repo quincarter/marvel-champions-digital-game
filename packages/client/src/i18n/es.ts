@@ -1367,6 +1367,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.start.modNotAllowed": "Esta mesa usa un paquete que la sala no permite: {name}.",
   "room.start.guestWait": "Esperando a que el anfitrión empiece.",
   "room.state.connecting": "Conectando…",
+  "room.state.busy": "Esta sala está recibiendo muchos intentos de contraseña. Reintentando…",
   "room.state.reconnecting": "Conexión perdida. Reintentando; se mantienen tus asientos.",
   "room.problem.noName": "Elige un nombre primero.",
   "room.problem.noService": "Esta versión no tiene servicio en línea.",
@@ -1403,6 +1404,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.refusal.multiSeat": "El anfitrión permite un asiento por persona.",
   "room.refusal.seatTaken": "{seat} acaba de ser ocupado por otra persona.",
   "room.refusal.rateLimited": "Ve un poco más despacio e inténtalo de nuevo.",
+  "room.refusal.roomBusy":
+    "Esta sala está recibiendo muchos intentos de contraseña. Espera un momento e inténtalo de nuevo.",
   "room.refusal.notSaved": "No se pudo guardar ese cambio. Inténtalo de nuevo.",
   "room.refusal.nameRequired": "Elige un nombre para unirte a esta sala.",
   "room.refusal.full": "La sala está llena.",
@@ -1413,6 +1416,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.refusal.roomPassword": "Esa sala necesita su contraseña.",
   "room.problem.roomPassword": "Esa sala tiene contraseña y no se escribió ninguna.",
   "watch.link.roomPassword": "La sala de esa partida tiene contraseña y no se escribió ninguna.",
+  "watch.link.busy": "Esta sala está recibiendo muchos intentos de contraseña. Reintentando…",
   "watch.link.rateLimited":
     "Demasiados intentos con la contraseña de esta sala. Espera un minuto e inténtalo de nuevo.",
   "room.lock.title": "Esta sala tiene contraseña",

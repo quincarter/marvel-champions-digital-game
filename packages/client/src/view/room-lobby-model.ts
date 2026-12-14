@@ -80,6 +80,7 @@ const problemKey = (problem: RoomProblem): MessageKey =>
 /** The one line about the connection, or null while it is up. */
 export function connectionWords(state: RoomState): Words | null {
   if (state.locked) return { key: "room.locked" };
+  if (state.roomBusy && state.connection !== "ended") return { key: "room.state.busy" };
   if (state.connection === "connecting") return { key: "room.state.connecting" };
   if (state.connection === "reconnecting") return { key: "room.state.reconnecting" };
   if (state.connection === "ended") return { key: problemKey(state.problem ?? "unavailable") };
@@ -114,6 +115,7 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "multi-seat": "room.refusal.multiSeat",
   "seat-taken": "room.refusal.seatTaken",
   "rate-limited": "room.refusal.rateLimited",
+  "room-busy": "room.refusal.roomBusy",
   "name-required": "room.refusal.nameRequired",
   "room-password": "room.refusal.roomPassword",
   "password-required": "room.refusal.passwordRequired",

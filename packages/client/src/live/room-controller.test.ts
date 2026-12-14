@@ -558,6 +558,52 @@ describe("joining a room", () => {
       expect(FakeSocket.all).toHaveLength(1);
     });
 
+    it("ends the join too when a player welcomed before is asked again and then told too many tries (their session reads reconnecting)", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      const first = FakeSocket.all[0]!;
+      first.welcome("watcher");
+      first.closeWith(1006);
+      expect(t.last().connection).toBe("reconnecting");
+      for (const timer of t.timers.filter((x) => x.live)) timer.run();
+      // The password changed meanwhile: asked again, and a wrong guess comes back refused.
+      refuse(FakeSocket.all[1]!);
+      expect(t.last()).toMatchObject({ connection: "reconnecting", roomPasswordAsk: "ask" });
+      t.controller.onRoomCommand({ kind: "room-password", password: "guess one" });
+      const guessing = FakeSocket.all[2]!;
+      const scheduled = t.timers.length;
+      guessing.open();
+      guessing.receive({ v: 1, ch: "room", kind: "refused", reason: "rate-limited" });
+      guessing.closeWith(1008);
+      // Ended with its own reason, not retried (each retry would send the guess again) and not as a missing room.
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "rate-limited" });
+      expect(t.timers).toHaveLength(scheduled);
+      expect(FakeSocket.all).toHaveLength(3);
+    });
+
+    it("says the room is busy when its own tries are spent, tries again by itself, and clears the line on welcome", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
+      const second = FakeSocket.all[1]!;
+      second.open();
+      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
+      second.closeWith(1008);
+      // Not ended: the line says why it waits, and the socket's backoff tries again.
+      expect(t.last()).toMatchObject({ connection: "connecting", roomBusy: true });
+      expect(t.last().problem).toBeNull();
+      for (const timer of t.timers.filter((x) => x.live)) timer.run();
+      const third = FakeSocket.all[2]!;
+      third.open();
+      expect((third.hello as { roomPassword?: string }).roomPassword).toBe("right");
+      third.welcome("watcher");
+      expect(t.last().connection).toBe("connected");
+      expect(t.last().roomBusy).toBeUndefined();
+    });
+
     it("says a wrong one is wrong, and asks again", async () => {
       const t = setup();
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });

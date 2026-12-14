@@ -43,6 +43,8 @@ export type ReplayResponse =
   | { readonly kind: "live"; readonly event: LiveWatchEvent }
   /** What a watch's `/health` read said about room passwords, sent before the watch settles (kept for its retries). */
   | { readonly kind: "health"; readonly id: number; readonly answer: "yes" | "no" }
+  /** A watch's room said its password tries are spent (`busy`), or stopped saying so; the watch goes on trying by itself. */
+  | { readonly kind: "busy"; readonly id: number; readonly busy: boolean }
   | { readonly kind: "opened"; readonly id: number; readonly cardPool: CardPool; readonly info: ReplayInfo }
   | { readonly kind: "snapshot"; readonly id: number; readonly snapshot: Snapshot }
   | { readonly kind: "exported"; readonly id: number; readonly bytes: Uint8Array; readonly name: string }
