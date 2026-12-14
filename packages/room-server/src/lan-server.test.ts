@@ -49,6 +49,8 @@ describe("a LAN game's server", () => {
     const base = `http://127.0.0.1:${port}`;
     const health = await (await fetch(`${base}/health`, { headers: { Origin: ORIGIN } })).json();
     expect(health).toMatchObject({ server: "mc-room-server", password: false });
+    // A LAN game's rooms have no passwords, so a watch hello goes to it as it always did.
+    expect(health.roomPasswords).toBeUndefined();
     const created = await fetch(`${base}/room`, {
       method: "POST",
       headers: { Origin: ORIGIN },

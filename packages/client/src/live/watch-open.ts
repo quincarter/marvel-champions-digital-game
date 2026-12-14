@@ -68,10 +68,25 @@ export async function serverKnowsRoomPasswords(
   syncUrl: string,
   official: string | null,
   fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
+  now: () => number = Date.now,
 ): Promise<boolean> {
   if (syncUrl === official) return false;
-  return (await readRoomPasswordHealth(fetchFn, syncUrl)).knows;
+  const kept = knownServers.get(syncUrl);
+  if (kept && now() - kept.at < KNOWN_SERVER_MS) return kept.knows;
+  const health = await readRoomPasswordHealth(fetchFn, syncUrl);
+  // No answer says nothing about the server: the cap goes, so a locked room asks for its password rather than say it is
+  // full. Only a server that answered without the field (built before room passwords, or a LAN game) is spared it.
+  if (!health.answered) return true;
+  knownServers.set(syncUrl, { knows: health.knows, at: now() });
+  return health.knows;
 }
+
+/** What a server's health said, for one opening and its password retries rather than a read each time. */
+const knownServers = new Map<string, { knows: boolean; at: number }>();
+const KNOWN_SERVER_MS = 60_000;
+
+/** Forgets what servers said (tests). */
+export const forgetKnownServers = (): void => knownServers.clear();
 
 const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,

@@ -17,9 +17,11 @@ export interface RoomPasswordHealth {
   readonly knows: boolean;
   /** The server asks for a password in every room. */
   readonly required: boolean;
+  /** The server answered: false when the read failed, so nothing is known either way. */
+  readonly answered: boolean;
 }
 
-const NOTHING: RoomPasswordHealth = { knows: false, required: false };
+const NOTHING: RoomPasswordHealth = { knows: false, required: false, answered: false };
 
 export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: string): Promise<RoomPasswordHealth> {
   try {
@@ -28,7 +30,7 @@ export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: stri
       credentials: "omit",
       redirect: "error",
     });
-    if (!response.ok) return NOTHING;
+    if (!response.ok) return { ...NOTHING, answered: true };
     const bytes = await readCapped(response, HEALTH_BYTES);
     if (!bytes) return NOTHING;
     const health = JSON.parse(new TextDecoder().decode(bytes)) as {
@@ -36,7 +38,7 @@ export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: stri
       readonly roomPasswords?: unknown;
     };
     const required = health.roomPassword === "required";
-    return { knows: required || health.roomPasswords === true, required };
+    return { knows: required || health.roomPasswords === true, required, answered: true };
   } catch {
     return NOTHING;
   }

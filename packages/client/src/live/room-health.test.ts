@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { readRoomPasswordRule } from "./room-health.js";
-import { serverKnowsRoomPasswords } from "./watch-open.js";
+import { forgetKnownServers, serverKnowsRoomPasswords } from "./watch-open.js";
 
 const answering = (body: unknown, status = 200): typeof fetch =>
   (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
@@ -27,6 +27,7 @@ describe("a server's rule that every room has a password (#1454)", () => {
 
 describe("whether a watch hello may carry the room-password cap (#1454)", () => {
   const OFFICIAL = "https://official.example";
+  beforeEach(forgetKnownServers);
   const asked = (body: unknown) => {
     const urls: string[] = [];
     const fetchFn = (async (url: string) => {
@@ -56,12 +57,29 @@ describe("whether a watch hello may carry the room-password cap (#1454)", () => 
     expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn)).toBe(true);
     expect(d.urls).toEqual(["https://new.example/health"]);
     expect(
-      await serverKnowsRoomPasswords("https://new.example", OFFICIAL, asked({ roomPassword: "required" }).fetchFn),
+      await serverKnowsRoomPasswords("https://rule.example", OFFICIAL, asked({ roomPassword: "required" }).fetchFn),
     ).toBe(true);
   });
 
-  it("is not sent when the server cannot be read", async () => {
+  it("is read once for a link's opening and its password retries, and again after a minute", async () => {
+    const d = asked({ ok: true, roomPasswords: true });
+    let clock = 0;
+    const now = () => clock;
+    await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn, now);
+    clock = 30_000;
+    await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn, now);
+    expect(d.urls).toHaveLength(1);
+    clock = 61_000;
+    await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn, now);
+    expect(d.urls).toHaveLength(2);
+  });
+
+  it("is sent when the server's health cannot be read, so a locked room asks rather than saying it is full", async () => {
     const down = (async () => Promise.reject(new Error("down"))) as typeof fetch;
-    expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, down)).toBe(false);
+    expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, down)).toBe(true);
+    // Nothing is kept from a failed read: the next one asks again.
+    const d = asked({ ok: true });
+    expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn)).toBe(false);
+    expect(d.urls).toHaveLength(1);
   });
 });

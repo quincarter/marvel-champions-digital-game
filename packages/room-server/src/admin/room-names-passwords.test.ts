@@ -242,6 +242,8 @@ describe("the rule that every new room needs a password (#1454)", () => {
     const ask = as("quin");
     expect((await ask("GET", "/api/settings")).body.roomsNeedPassword).toBe(false);
     expect((await health()).roomPassword).toBeUndefined();
+    // Rooms here can have a password whether or not the rule is on: a game sends its watch hello by this.
+    expect((await health()).roomPasswords).toBe(true);
     expect((await ask("PATCH", "/api/settings", { roomsNeedPassword: true })).body.roomsNeedPassword).toBe(true);
     expect((await ask("GET", "/api/settings")).body.roomsNeedPassword).toBe(true);
     expect((await health()).roomPassword).toBe("required");
@@ -251,6 +253,7 @@ describe("the rule that every new room needs a password (#1454)", () => {
     expect((await as("mara")("PATCH", "/api/settings", { roomsNeedPassword: false })).status).toBe(403);
     await ask("PATCH", "/api/settings", { roomsNeedPassword: false });
     expect((await health()).roomPassword).toBeUndefined();
+    expect((await health()).roomPasswords).toBe(true);
     expect(logged()).toEqual([
       { actor: "quin", action: "change-room-rules", target: "off" },
       { actor: "quin", action: "change-room-rules", target: "on" },
