@@ -595,6 +595,10 @@ describe("joining a room", () => {
       socket.receive(lobbyMessage());
       expect(t.last().roomName).toBeUndefined();
       expect(t.last().roomHasPassword).toBeUndefined();
+      socket.receive({ ...lobbyMessage(), locked: true, passwordRequired: true });
+      expect(t.last()).toMatchObject({ roomHasPassword: true, roomPasswordRequired: true });
+      socket.receive(lobbyMessage());
+      expect(t.last().roomPasswordRequired).toBeUndefined();
     });
   });
 

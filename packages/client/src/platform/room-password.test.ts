@@ -5,6 +5,7 @@ import {
   onPasswordDeclined,
   onPasswordWait,
   passwordWait,
+  passwordWaitKey,
   passwordWaits,
   setPasswordWait,
   watchPasswordWait,
@@ -75,5 +76,17 @@ describe("the password question", () => {
     declinePassword(MINE);
     expect(declined.mock.calls).toEqual([[{ who: "room", server: MINE }], [{ who: "stream", server: MINE }]]);
     off();
+  });
+});
+
+describe("a room question's key (#1454)", () => {
+  it("is one per room: a watch link and the room session on one server ask apart", () => {
+    setPasswordWait("open", MINE, "ask", "LINKROOM");
+    setPasswordWait("room", MINE, "ask", "SESSIONROOM");
+    const [room, open] = passwordWaits();
+    expect(room!.who).toBe("room");
+    expect(passwordWaitKey(room!)).not.toBe(passwordWaitKey(open!));
+    setPasswordWait("room", MINE, "ask", "LINKROOM");
+    expect(passwordWaitKey(passwordWaits()[0]!)).toBe(passwordWaitKey(passwordWaits()[1]!));
   });
 });

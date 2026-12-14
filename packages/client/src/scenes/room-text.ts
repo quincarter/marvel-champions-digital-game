@@ -11,6 +11,7 @@ import "../views/online/mc-room-text-dialog/mc-room-text-dialog.js";
 import {
   MAX_ROOM_NAME_LENGTH,
   MAX_ROOM_PASSWORD_LENGTH,
+  MAX_ROOM_PASSWORD_UNITS,
   roomPasswordTooLong,
   roomPasswordUsable,
 } from "@mc/sync-worker/room-protocol";
@@ -212,7 +213,8 @@ export class RoomTextOverlay extends OverlayScene<"mc-room-text-dialog"> {
           body: t(words.body),
           placeholder: this.#data?.placeholder ?? t(words.placeholder),
           value: this.#value,
-          maxLength: words.max,
+          // A text field counts UTF-16 units; the code-point rule is checked on submit.
+          maxLength: words.password ? MAX_ROOM_PASSWORD_UNITS : words.max,
           ...(words.secret ? { secret: true } : {}),
           problem,
           cancelLabel: t("room.lock.cancel"),

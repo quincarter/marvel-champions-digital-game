@@ -29,21 +29,33 @@ export interface PasswordWait {
    * that one ends the join, so unlike the server's it is never offered again from a lobby, Pause or a watch bar.
    */
   readonly room?: RoomPasswordQuestion;
+  /** Which room a room question is about (its code or id): two rooms on one server are two questions. */
+  readonly roomRef?: string;
 }
 
 const ORDER: readonly PasswordWaiter[] = ["room", "open", "stream", "watch"];
-const waits = new Map<PasswordWaiter, { server: string; room?: RoomPasswordQuestion }>();
+const waits = new Map<PasswordWaiter, { server: string; room?: RoomPasswordQuestion; roomRef?: string }>();
 const changed = new Set<() => void>();
 const declined = new Set<(wait: PasswordWait) => void>();
 /** Who takes a room question's answer when it is not the room session: a watch link being opened. */
 const answerers = new Map<PasswordWaiter, (password: string | null) => void>();
 
 /** `who` waits for `server`'s password (or, with `room`, a room's own), or (null) no longer does. */
-export function setPasswordWait(who: PasswordWaiter, server: string | null, room?: RoomPasswordQuestion): void {
+export function setPasswordWait(
+  who: PasswordWaiter,
+  server: string | null,
+  room?: RoomPasswordQuestion,
+  roomRef?: string,
+): void {
   const before = waits.get(who);
-  if (server === null ? before === undefined : before?.server === server && before.room === room) return;
+  if (
+    server === null
+      ? before === undefined
+      : before?.server === server && before.room === room && before.roomRef === roomRef
+  )
+    return;
   if (server === null) waits.delete(who);
-  else waits.set(who, { server, ...(room ? { room } : {}) });
+  else waits.set(who, { server, ...(room ? { room } : {}), ...(room && roomRef ? { roomRef } : {}) });
   for (const listener of [...changed]) listener();
 }
 
@@ -54,8 +66,9 @@ export const passwordWaits = (): PasswordWait[] =>
     return wait === undefined ? [] : [{ who, ...wait }];
   });
 
-/** What one question stands for: the same server and the same password (the server's, or the room's in the same state). */
-export const passwordWaitKey = (wait: PasswordWait): string => `${wait.server}|${wait.room ?? ""}`;
+/** What one question stands for: the same server and the same password (the server's, or one room's in the same state). */
+export const passwordWaitKey = (wait: PasswordWait): string =>
+  `${wait.server}|${wait.room ?? ""}|${wait.roomRef ?? ""}`;
 
 /** The server passwords that wait: the questions Cancel leaves open to be offered again. */
 const serverWaits = (): PasswordWait[] => passwordWaits().filter((wait) => wait.room === undefined);
@@ -101,14 +114,14 @@ export function declinePassword(server: string): void {
  * A watch link's room is locked: asks for its password and resolves with what the player typed, or null when they back
  * out. It waits as `open`, so the same watch (`scenes/room-password.ts`) opens the dialog.
  */
-export function askLinkRoomPassword(server: string, wrong: boolean): Promise<string | null> {
+export function askLinkRoomPassword(server: string, wrong: boolean, roomRef?: string): Promise<string | null> {
   return new Promise((resolve) => {
     answerers.set("open", (password) => {
       answerers.delete("open");
       setPasswordWait("open", null);
       resolve(password);
     });
-    setPasswordWait("open", server, wrong ? "wrong" : "ask");
+    setPasswordWait("open", server, wrong ? "wrong" : "ask", roomRef);
   });
 }
 
@@ -128,7 +141,8 @@ export function watchPasswordWaits(): () => void {
     onRoomState((state) => {
       if (state.locked) setPasswordWait("room", state.server ?? null);
       // The room's own password: only a self-hosted server has one, and it always has an address.
-      else if (state.roomPasswordAsk) setPasswordWait("room", state.server ?? "", state.roomPasswordAsk);
+      else if (state.roomPasswordAsk)
+        setPasswordWait("room", state.server ?? "", state.roomPasswordAsk, state.code ?? state.roomId ?? undefined);
       else setPasswordWait("room", null);
     }),
     onLiveStatus((status) => setPasswordWait("stream", status.locked)),

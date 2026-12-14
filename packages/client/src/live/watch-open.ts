@@ -53,7 +53,7 @@ export interface WatchLinkScreen {
    * when the player backs out. Absent: nothing can ask, and a locked room fails with its message. The answer is used for
    * this opening only and never kept.
    */
-  readonly askRoomPassword?: (server: string, wrong: boolean) => Promise<string | null>;
+  readonly askRoomPassword?: (server: string, wrong: boolean, room?: string) => Promise<string | null>;
   /** The screen is waiting for the installed packs. */
   readonly onLoadingMods: () => void;
 }
@@ -67,8 +67,11 @@ const linkDeps: WatchLinkDeps = {
     try {
       // The viewer's online name, so a room game's lobby lists them by it (#1021); none set, the room gives a stand-in.
       const name = appSession().settings.onlineName.trim();
+      // Only a self-hosted room server knows room passwords: the official server and a LAN game take a plain watch hello.
+      const selfHosted = syncUrl !== syncServiceUrl() && (await lanServerAt(syncUrl)) !== "lan";
       await host.watch(roomId, syncUrl, loadedPacks(), undefined, false, undefined, {
         ...(name ? { name } : {}),
+        ...(selfHosted ? { roomPasswords: true as const } : {}),
         ...(table ? { table } : {}),
         ...(roomPassword ? { roomPassword } : {}),
       });
@@ -118,7 +121,7 @@ export async function loadWatchLink(
       const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods, roomPassword);
       if (!server || result.ok) return result;
       if (result.message === "watch.link.roomPassword" && askRoomPassword) {
-        const typed = await askRoomPassword(server, roomPassword !== undefined);
+        const typed = await askRoomPassword(server, roomPassword !== undefined, link.target);
         if (typed === null) return null;
         roomPassword = typed;
         continue;

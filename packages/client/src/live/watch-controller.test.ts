@@ -111,7 +111,7 @@ describe("LiveWatcher", () => {
     const s = socket();
     expect(s.url).toBe(`ws://sync/room/${"A".repeat(12)}/ws`);
     s.onopen?.({});
-    expect(s.sent[0]).toEqual({ v: 1, ch: "room", kind: "hello", caps: ["watch", "room-password"] });
+    expect(s.sent[0]).toEqual({ v: 1, ch: "room", kind: "hello", caps: ["watch"] });
     s.say(welcome);
     s.say(log([1, 2]));
     const opened = await opening;
@@ -456,11 +456,34 @@ describe("LiveWatcher hello device", () => {
         v: 1,
         ch: "room",
         kind: "hello",
-        caps: ["watch", "room-password"],
+        caps: ["watch"],
         ...(device ? { device } : {}),
       });
       w.dispose();
     }
+  });
+
+  test("only a self-hosted room server's hello also says it knows room passwords (#1454)", () => {
+    FakeSocket.all = [];
+    const { core } = fakeCore();
+    const w = new LiveWatcher({
+      core,
+      baseUrl: "http://room-server",
+      roomId: "A".repeat(12),
+      packs: [],
+      emit: () => undefined,
+      roomPasswords: true,
+      deps: {
+        WebSocket: FakeSocket as never,
+        setTimer: () => undefined,
+        clearTimer: () => undefined,
+        random: () => 0.5,
+      },
+    });
+    void w.open().catch(() => undefined);
+    FakeSocket.all.at(-1)!.onopen?.({});
+    expect(FakeSocket.all.at(-1)!.sent[0]).toMatchObject({ caps: ["watch", "room-password"] });
+    w.dispose();
   });
 });
 
@@ -489,7 +512,7 @@ describe("LiveWatcher hello name (#1021)", () => {
         v: 1,
         ch: "room",
         kind: "hello",
-        caps: ["watch", "room-password"],
+        caps: ["watch"],
         ...(name ? { name } : {}),
       });
       w.dispose();
@@ -518,7 +541,7 @@ describe("LiveWatcher table (#1021)", () => {
     const opened = w.open();
     const socket = FakeSocket.all.at(-1)!;
     socket.onopen?.({});
-    expect(socket.sent[0]).toMatchObject({ kind: "hello", caps: ["watch", "room-password"], follow: ["t2"] });
+    expect(socket.sent[0]).toMatchObject({ kind: "hello", caps: ["watch"], follow: ["t2"] });
     // The first table's log is not the one asked for; the second's opens the watch.
     socket.say({ ch: "game", kind: "log", table: "t1", header: {}, commands: [{ type: "pass" }] });
     socket.say({

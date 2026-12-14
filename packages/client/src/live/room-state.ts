@@ -551,7 +551,7 @@ export interface RoomState {
   readonly roomName?: string;
   /** The room asks for a password of whoever joins or watches it (#1454), from the lobby. */
   readonly roomHasPassword?: true;
-  /** The server asks for a password in every room (#1454), as the host's create found out: the lobby does not offer to remove it. */
+  /** The server asks for a password in every room (#1454), as the host's create or the lobby (`passwordRequired`) found out: the lobby does not offer to remove it. */
   readonly roomPasswordRequired?: true;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;

@@ -723,6 +723,7 @@ export class RoomModel {
           ...(message.competitive ? { competitive: message.competitive } : {}),
           ...(message.name ? { name: message.name } : {}),
           ...(message.locked ? { locked: true as const } : {}),
+          ...(message.passwordRequired ? { passwordRequired: true as const } : {}),
         };
         this.#code = message.code;
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
@@ -835,7 +836,7 @@ export class RoomModel {
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
       ...(lobby?.name ? { roomName: lobby.name } : {}),
       ...(lobby?.locked ? { roomHasPassword: true as const } : {}),
-      ...(this.#passwordRequired ? { roomPasswordRequired: true as const } : {}),
+      ...(this.#passwordRequired || lobby?.passwordRequired ? { roomPasswordRequired: true as const } : {}),
       problem: this.#problem,
       roomId: this.#roomId,
       code,
