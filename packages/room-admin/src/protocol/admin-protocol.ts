@@ -279,7 +279,7 @@ export interface AdminSnapshot {
   readonly branding: RoomBranding;
   /** Set while a picture is on its way, which the form's own `busy` doesn't say. */
   readonly picturing: PictureWork | null;
-  /** Cleared when a picture change starts, with the form's messages when the page is left, and on signing out. */
+  /** Cleared when a picture change starts, when the page or setup step that says it is left, and on signing out. */
   readonly pictured: PictureResult | null;
   readonly user: SignedIn | null;
   readonly form: FormState;

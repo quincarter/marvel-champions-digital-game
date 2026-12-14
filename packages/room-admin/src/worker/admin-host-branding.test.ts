@@ -209,16 +209,22 @@ describe("an upload on its way", () => {
   const refused = () => json({ reason: "too-large" }, 413);
   const TOO_LARGE = "The server won't take a picture that large. Try a smaller one.";
 
-  it("says nothing of a refusal on a page it was not asked on, nor in its dialog", async () => {
+  it("says nothing of a refusal on another page, nor in its dialog, and says it once Settings is open again", async () => {
     const { held, put } = slow();
     const t = setUp(put);
     await t.start();
+    await t.host.handle({ type: "route", route: { page: "settings" } });
     const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
     await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
     await t.host.handle({ type: "route", route: { page: "people" } });
     held.release(refused());
     await upload;
     expect(t.shown()).toMatchObject({ form: { field: null, error: "" } });
+    await t.host.handle({ type: "route", route: { page: "settings" } });
+    expect(t.shown().pictured).toMatchObject({ picture: "logo", error: TOO_LARGE });
+    // Seen, so it goes with the page.
+    await t.host.handle({ type: "route", route: { page: "people" } });
+    expect(t.shown().pictured).toBeNull();
   });
 
   it("says it beside the row when the page was left and opened again meanwhile", async () => {

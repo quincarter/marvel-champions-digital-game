@@ -142,6 +142,8 @@ export class AdminHost {
         this.#kept = this.#keeper?.read();
         return this.#refresh();
       case "route":
+        // What became of a picture waits for the page that says it, and goes when that page does.
+        if (this.#route.page === "settings") this.#show({ pictured: null });
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
         this.#ask(null);
@@ -397,7 +399,7 @@ export class AdminHost {
   }
 
   #clearForm(): void {
-    this.#show({ form: this.#cleared(), pictured: null });
+    this.#show({ form: this.#cleared() });
   }
 
   /** Nothing the last person could see stays, in memory or in the browser's storage. */
@@ -710,11 +712,13 @@ export class AdminHost {
   async #finishSetup(): Promise<void> {
     return this.#send(async () => {
       await this.#api.changeSettings({ setUp: true });
+      this.#show({ pictured: null });
       if (this.#user) this.#admit({ ...this.#user, toSetUp: false });
     });
   }
 
   #goToStep(by: 1 | -1): void {
+    this.#show({ pictured: null });
     this.#step = SETUP_STEPS[SETUP_STEPS.indexOf(this.#step) + by] ?? this.#step;
   }
 
