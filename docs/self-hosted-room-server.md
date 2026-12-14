@@ -316,9 +316,10 @@ server's own machine, as the files above do.
   header and in Live now. Clearing the field takes it away.
 - **Lock** the room with a password, or change or remove it. The lock shows beside the name in the lobby and in Live now.
   Only someone new is asked for it: people already in the room stay while they are connected, and the host, a seat holder
-  coming back and an Epic table's host never need it. Someone in the room without a seat, such as a watcher, is asked
-  again if their connection drops and comes back (a phone going to sleep, a restart of the server). It is asked after the server's own password, and it is the room's alone, so give it to
-  players the way you give them the room code. Only a room with a code can be named or locked. Wrong guesses are slowed down: a few
+  coming back and an Epic table's host never need it. When someone in the room without a seat, such as a watcher,
+  loses their connection and it comes back (a phone going to sleep, a restart of the server), their game sends the
+  password they typed again by itself; they are asked only if you changed the password in the meantime. It is asked after
+  the server's own password, and it is the room's alone, so give it to players the way you give them the room code. Only a room with a code can be named or locked. Wrong guesses are slowed down: a few
   tries from one connection (or one IPv6 network), then one every ten seconds, and the room as a whole takes about one a
   second. Each try costs the server a moment of work, so on a small machine such as a Raspberry Pi, someone with the
   server's password who keeps guessing at many rooms can slow those rooms down; block their address if you see it.

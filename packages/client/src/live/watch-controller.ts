@@ -57,8 +57,8 @@ export interface LiveWatcherOptions {
   /** What the viewer typed for a locked room (#1454), said in the hello of this watcher's own socket; never stored. */
   readonly roomPassword?: string;
   /**
-   * The server is a self-hosted room server (not the official one, not a LAN game): the hello also says `room-password`.
-   * Deployed servers take a nameless hello as an anonymous watcher only when every capability is `watch`.
+   * The hello also says `room-password`: set by the replay worker unless the server answered its `/health` without
+   * `roomPasswords` (a failed read or a proxy's error sends it; the official server is never asked). Deployed servers take a nameless hello as an anonymous watcher only when every capability is `watch`.
    */
   readonly roomPasswords?: true;
   /** How long to wait for the room to answer with the game before calling it gone. */

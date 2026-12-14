@@ -329,6 +329,38 @@ describe("POST /room { lobby: true, password } (#1454)", () => {
     }
   });
 
+  it("reads no body before the allowance on a server without room passwords", async () => {
+    const { call } = setup({ ROOMS_ENABLED: "true" });
+    const headers = { Origin: ORIGIN, "CF-Connecting-IP": "203.0.113.77" };
+    for (let i = 0; i < DEFAULT_ROOMS_PER_IP_PER_DAY; i++) {
+      const ok = await call(new Request("https://sync.test/room", { method: "POST", headers }));
+      expect(ok.status).toBe(201);
+    }
+    let read = false;
+    const spied = new Request("https://sync.test/room", { method: "POST", headers, body: "{}" });
+    for (const key of ["body", "text"] as const) {
+      Object.defineProperty(spied, key, {
+        get() {
+          read = true;
+          throw new Error("body read");
+        },
+      });
+    }
+    expect((await call(spied)).status).toBe(429);
+    expect(read).toBe(false);
+  });
+
+  it("refuses an over-long create body as a plain room without buffering it", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true" });
+    const big = JSON.stringify({ lobby: true, password: "x".repeat(5000) });
+    const res = await call(
+      new Request("https://sync.test/room", { method: "POST", headers: { Origin: ORIGIN }, body: big }),
+    );
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as RoomCreated).code).toBeUndefined();
+    expect(env.GAME_ROOM.instances.size).toBe(1);
+  });
+
   it("does not apply the rule on a server without room passwords", async () => {
     const { call } = setup({ ROOMS_ENABLED: "true", ROOMS_NEED_PASSWORD: "true" });
     expect((await call(withPassword())).status).toBe(201);

@@ -191,18 +191,20 @@ export async function handleLiveRoomsSocket(
 
 async function create(request: Request, env: Env, deps: HandlerDeps, cors: Record<string, string>): Promise<Response> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  // What the request asks is judged before anything is spent: a refused create takes no allowance and no code.
-  const asked = await createRequestOf(request);
-  const lobby = asked.lobby;
-  // A server without room passwords (the official one) takes none: it is neither stored nor sent on.
+  // A server without room passwords (the official one) takes none: it is neither stored nor sent on, and its body is
+  // read only after the allowance, as before passwords existed.
   const passwordsOn = env.ROOM_PASSWORDS === "true";
-  if (passwordsOn && asked.malformed) return fail("bad-request", cors);
-  const password = passwordsOn ? asked.password : undefined;
-  // A server that asks a password of every lobby room (#1454) refuses one without a usable password, before any code is
-  // claimed. `password-required` is not in `RoomErrorReason`, so the body is written here.
-  if (lobby && passwordsOn && env.ROOMS_NEED_PASSWORD === "true" && !password) {
-    const body = { reason: "password-required", error: "This server needs a password on every room." };
-    return Response.json(body, { status: 400, headers: { ...cors, "Cache-Control": "no-store" } });
+  // On a server with room passwords, what the request asks is judged before anything is spent: a refused create takes
+  // no allowance and no code.
+  let asked = passwordsOn ? await createRequestOf(request) : undefined;
+  if (asked) {
+    if (asked.malformed) return fail("bad-request", cors);
+    // A server that asks a password of every lobby room (#1454) refuses one without a usable password, before any code
+    // is claimed. `password-required` is not in `RoomErrorReason`, so the body is written here.
+    if (asked.lobby && env.ROOMS_NEED_PASSWORD === "true" && !asked.password) {
+      const body = { reason: "password-required", error: "This server needs a password on every room." };
+      return Response.json(body, { status: 400, headers: { ...cors, "Cache-Control": "no-store" } });
+    }
   }
   // The secret is shared with transfers, replays and sync, so rooms check it only when ROOMS_TURNSTILE opts in (the
   // game's room client sends no token yet).
@@ -222,6 +224,9 @@ async function create(request: Request, env: Env, deps: HandlerDeps, cors: Recor
   }
   if (!allowance.ok) return fail("server", cors);
 
+  asked ??= await createRequestOf(request);
+  const lobby = asked.lobby;
+  const password = passwordsOn ? asked.password : undefined;
   const hostToken = generateHostToken(deps.randomBytes);
   const hostTokenHash = await sha256Hex(hostToken);
   for (let attempt = 0; attempt < MAX_ID_ATTEMPTS; attempt++) {
@@ -255,14 +260,37 @@ async function create(request: Request, env: Env, deps: HandlerDeps, cors: Recor
   return fail("server", cors);
 }
 
+const CREATE_BODY_MAX = 1024;
+
+/** The body as text, or null when it is longer than `max` characters: a declared length is checked first, and the stream is cut at the cap. */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > max * 4) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    if (text.length > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  text += decoder.decode();
+  return text.length > max ? null : text;
+}
+
 /**
  * `{ "lobby": true, "password": "..." }` in the body; a missing, empty or unreadable body is a plain watch room, as
  * before lobbies. The password counts only for a lobby room on a server with room passwords, and only when usable.
  */
 async function createRequestOf(request: Request): Promise<{ lobby: boolean; password?: string; malformed?: true }> {
   try {
-    const text = await request.text();
-    if (text.length === 0 || text.length > 1024) return { lobby: false };
+    const text = await readCapped(request, CREATE_BODY_MAX);
+    if (text === null || text.length === 0) return { lobby: false };
     const body = JSON.parse(text) as { lobby?: unknown; password?: unknown } | null;
     if (body === null || typeof body !== "object" || body.lobby !== true) return { lobby: false };
     // Text with a lone surrogate cannot be sent on or hashed: refused, not dropped as if none had been given.

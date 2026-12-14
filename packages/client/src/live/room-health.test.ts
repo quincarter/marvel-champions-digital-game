@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { readRoomPasswordRule } from "./room-health.js";
-import { forgetKnownServers, serverKnowsRoomPasswords } from "./watch-open.js";
+import { forgetKnownServers, readRoomPasswordRule, serverKnowsRoomPasswords } from "./room-health.js";
 
 const answering = (body: unknown, status = 200): typeof fetch =>
   (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;

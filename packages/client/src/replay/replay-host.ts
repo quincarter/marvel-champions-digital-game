@@ -48,8 +48,8 @@ export interface WatchLinkOptions {
   readonly table?: string;
   /** What the viewer typed for a locked room (#1454); said in the hello, kept nowhere. */
   readonly roomPassword?: string;
-  /** The server is a self-hosted room server: the hello says it knows room passwords. Never for the official server or a LAN game. */
-  readonly roomPasswords?: true;
+  /** The server is not the official one: the worker reads its health and the hello says it knows room passwords unless it answered without them. */
+  readonly roomPasswords?: "ask";
 }
 
 export interface ReplayBackend {
@@ -186,7 +186,7 @@ export class WorkerReplayBackend implements ReplayBackend {
         ...(link?.name ? { name: link.name } : {}),
         ...(link?.table ? { table: link.table } : {}),
         ...(link?.roomPassword ? { roomPassword: link.roomPassword } : {}),
-        ...(link?.roomPasswords ? { roomPasswords: true as const } : {}),
+        ...(link?.roomPasswords ? { roomPasswords: "ask" as const } : {}),
       },
       feed ? [feed] : [],
     );

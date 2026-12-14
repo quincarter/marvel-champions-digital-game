@@ -26,8 +26,11 @@ export type ReplayRequest =
       readonly table?: string;
       /** A watch link's own socket: the password the viewer typed for a locked room (#1454); memory only, never stored. */
       readonly roomPassword?: string;
-      /** A watch link's own socket: the server is a self-hosted room server, so the hello says it knows room passwords (#1454). */
-      readonly roomPasswords?: true;
+      /**
+       * A watch link's own socket: the server is not the official one, so the worker reads its `/health` and the hello
+       * says it knows room passwords unless the server answered without them (#1454).
+       */
+      readonly roomPasswords?: "ask";
     }
   | { readonly kind: "snapshot"; readonly id: number; readonly n: number; readonly played: boolean }
   | { readonly kind: "export"; readonly id: number }

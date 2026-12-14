@@ -7,7 +7,6 @@ import type { MessageKey } from "../i18n/translate.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import { ReplayOpenError } from "../replay/replay-core.js";
-import { readRoomPasswordHealth } from "./room-health.js";
 import { parseWatchTarget, type WatchLink } from "./watch-link.js";
 import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
@@ -59,35 +58,6 @@ export interface WatchLinkScreen {
   readonly onLoadingMods: () => void;
 }
 
-/**
- * Whether a watch hello may carry the `room-password` cap (#1454): only when the server said in its `/health` that it
- * knows room passwords, as a server built before them would refuse a nameless watcher that sends it. The official server
- * and a LAN game say nothing, and take the plain hello.
- */
-export async function serverKnowsRoomPasswords(
-  syncUrl: string,
-  official: string | null,
-  fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
-  now: () => number = Date.now,
-): Promise<boolean> {
-  if (syncUrl === official) return false;
-  const kept = knownServers.get(syncUrl);
-  if (kept && now() - kept.at < KNOWN_SERVER_MS) return kept.knows;
-  const health = await readRoomPasswordHealth(fetchFn, syncUrl);
-  // No answer says nothing about the server: the cap goes, so a locked room asks for its password rather than say it is
-  // full. Only a server that answered without the field (built before room passwords, or a LAN game) is spared it.
-  if (!health.answered) return true;
-  knownServers.set(syncUrl, { knows: health.knows, at: now() });
-  return health.knows;
-}
-
-/** What a server's health said, for one opening and its password retries rather than a read each time. */
-const knownServers = new Map<string, { knows: boolean; at: number }>();
-const KNOWN_SERVER_MS = 60_000;
-
-/** Forgets what servers said (tests). */
-export const forgetKnownServers = (): void => knownServers.clear();
-
 const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,
   inUse: roomServerSetting,
@@ -97,10 +67,11 @@ const linkDeps: WatchLinkDeps = {
     try {
       // The viewer's online name, so a room game's lobby lists them by it (#1021); none set, the room gives a stand-in.
       const name = appSession().settings.onlineName.trim();
-      const passwords = await serverKnowsRoomPasswords(syncUrl, syncServiceUrl());
+      // Not the official server, which is never asked: the replay worker reads the server's health and decides the cap.
+      const ask = syncUrl !== syncServiceUrl();
       await host.watch(roomId, syncUrl, loadedPacks(), undefined, false, undefined, {
         ...(name ? { name } : {}),
-        ...(passwords ? { roomPasswords: true as const } : {}),
+        ...(ask ? { roomPasswords: "ask" as const } : {}),
         ...(table ? { table } : {}),
         ...(roomPassword ? { roomPassword } : {}),
       });
