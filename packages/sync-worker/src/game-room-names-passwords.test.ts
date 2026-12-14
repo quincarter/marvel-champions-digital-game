@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GameRoomLogic,
   resetServerHashBudget,
+  spendServerHashBudget,
   sha256Hex,
   type RoomDirectoryHooks,
   type RoomSocket,
@@ -469,6 +470,18 @@ describe("the host naming and locking its own room (room-set)", () => {
     await settle();
     expect(calls.at(-1)).toMatchObject({ name: "Friday night", locked: true });
     expect(JSON.stringify(h.sent)).not.toContain("tesseract");
+  });
+
+  it("spends from the server-wide hash budget when it sets a password, and not for a name alone", async () => {
+    const { room, host } = await setup();
+    const h = await host();
+    spendServerHashBudget(1_000);
+    await set(room, h, { password: "tesseract" });
+    expect(h.of("refused").at(-1)).toMatchObject({ reason: "rate-limited" });
+    expect(lobbyOf(h)?.locked).toBeFalsy();
+    await set(room, h, { name: "Table" });
+    expect(lobbyOf(h)).toMatchObject({ name: "Table" });
+    expect(lobbyOf(h)?.locked).toBeFalsy();
   });
 
   it("leaves a field that is left out as it is, and null takes the name or the password away", async () => {

@@ -417,6 +417,12 @@ export function resetServerHashBudget(): void {
   serverHash.at = 0;
 }
 
+/** Spends the whole server-wide hash budget at `now`; for tests. */
+export function spendServerHashBudget(now: number): void {
+  takeServerHash(now);
+  serverHash.tokens = 0;
+}
+
 /** Takes one hash from the server-wide budget: 0 when taken, else the milliseconds until one is free. */
 function takeServerHash(now: number): number {
   const at = Math.max(now, serverHash.at); // a clock that stepped back refills nothing and takes nothing away
@@ -3085,6 +3091,10 @@ export class GameRoomLogic {
         return this.refuse(socket, "rate-limited");
       }
       if (message.password === null && this.limits.roomsNeedPassword) return this.refuse(socket, "password-required");
+      // A new password is hashed, so it spends from the same server-wide budget as the door.
+      if (typeof message.password === "string" && takeServerHash(this.clock()) > 0) {
+        return this.refuse(socket, "rate-limited");
+      }
       const changed = await this.changeRoomNameAndPassword({
         ...(message.name === undefined ? {} : { name: message.name }),
         ...(message.password === undefined ? {} : { password: message.password }),
