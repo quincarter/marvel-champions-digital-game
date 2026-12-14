@@ -61,6 +61,8 @@ export interface AdminSettings {
   readonly liveList: boolean;
   /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
   readonly proxy: boolean;
+  /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
+  readonly roomsNeedPassword: boolean;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
   readonly origins: string | null;
   /** The port players' connections come in on, as the server itself sees it. */
@@ -79,6 +81,7 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly roomsNeedPassword?: boolean;
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
@@ -163,7 +166,8 @@ export type AdminAction =
   | "close-room"
   | "rename-room"
   | "set-room-password"
-  | "remove-room-password";
+  | "remove-room-password"
+  | "change-room-rules";
 
 export interface AdminLogEntry {
   readonly id: number;

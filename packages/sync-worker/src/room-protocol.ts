@@ -368,6 +368,12 @@ export interface RoomCreated {
 /** The body of `POST /room`. Optional; a body that is not this (or is empty) creates a plain watch room. */
 export interface RoomCreateRequest {
   readonly lobby?: boolean;
+  /**
+   * A lobby room's password, chosen by its host as it opens (#1454): at most `MAX_ROOM_PASSWORD_UNITS`, and something
+   * visible. A self-hosted server whose admin asks for one in every room refuses a lobby room without it, 400
+   * `password-required`; a server without room passwords (the official one, a LAN game) ignores it.
+   */
+  readonly password?: string;
 }
 
 /** `GET /room/code/:code` answers 200 with this, or 404 `not-found` (an unknown, expired or closed code). */
@@ -1082,6 +1088,19 @@ export type ClientMessage =
        * has moved on refuses it with `lobby-changed` and stores nothing; absent, the change applies as before.
        */
       readonly ifRev?: number;
+    }
+  /**
+   * The organizer only, in a lobby room on a server with `room-password` (#1454): name the room or take its name away
+   * (null), and set, change or take away (null) its password. A field left out stays as it is. Refused `not-allowed`
+   * elsewhere, `password-required` for taking the password away where the server asks for one in every room, and
+   * `bad-message` for a password with nothing visible in it. Whoever is already in the room stays.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "room-set";
+      readonly name?: string | null;
+      readonly password?: string | null;
     }
   /** Host only: closes the room for everyone (`closed` with reason `host`, every socket closed, the code released). */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "room-close" }
@@ -2091,6 +2110,8 @@ export type RefusalReason =
   | "name-required"
   /** `hello` without the password of a locked room, or with a wrong one (#1454); the socket is closed after it. */
   | "room-password"
+  /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
+  | "password-required"
   | "build-mismatch"
   | "multi-seat"
   | "not-seated"
@@ -2569,6 +2590,14 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:seat-decks-request":
     case "room:room-close":
       return ok(true);
+    case "room:room-set":
+      return ok(
+        (m.name !== undefined || m.password !== undefined) &&
+          (m.name === undefined || m.name === null || shortString(m.name, MAX_ROOM_NAME_LENGTH * 4)) &&
+          (m.password === undefined ||
+            m.password === null ||
+            (typeof m.password === "string" && m.password.length <= MAX_ROOM_PASSWORD_UNITS)),
+      );
     case "room:deck-refused":
       return ok(
         isSeatId(m.seat) &&
