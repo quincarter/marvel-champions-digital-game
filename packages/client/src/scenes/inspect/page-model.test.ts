@@ -46,4 +46,8 @@ describe("hintOf's stepper words (#1498)", () => {
   test("a single card has no stepper words at all", () => {
     expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("click anywhere to dismiss");
   });
+
+  test("a card that left the hand under the sheet no longer says to swipe", () => {
+    expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("click anywhere to dismiss");
+  });
 });

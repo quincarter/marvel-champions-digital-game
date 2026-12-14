@@ -61,7 +61,9 @@ export function stepperOf(ctx: InspectContext): InspectStepperInput | null {
 
 export function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
   const stepper =
-    ctx.siblingCount > 1 ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper") : "";
+    ctx.siblingCount > 1 && ctx.siblingIndex >= 0
+      ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper")
+      : "";
   // A controller closes with B: the glyph stands where "click anywhere" was, after the card stepper's words.
   if (ctx.padWording && ctx.glyphs.hint)
     return { lead: stepper.trimEnd(), close: t("inspect.hint.toClose"), glyph: ctx.glyphs.hint };
