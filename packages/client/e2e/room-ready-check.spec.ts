@@ -265,7 +265,7 @@ const barState = async (page: Page) => {
   return { state, panel };
 };
 
-test("during a game the prompt is one line over the top bar or tab row, and gives way to Pause", async ({
+test("during a game the prompt is one line over the whose-turn row, clear of Chat and the tabs, and gives way to Pause", async ({
   browser,
   baseURL,
 }, info) => {
@@ -276,31 +276,35 @@ test("during a game the prompt is one line over the top bar or tab row, and give
     await askFromPause(host.page);
     await expect(answerButton(guest.page, "ready")).toBeVisible({ timeout: 30000 });
 
-    // A desktop: inside the title bar (44 px), well above the table.
+    // A desktop: the whose-turn row under the title bar (44 px each), well above the table, left of Chat.
     let { state, panel } = await barState(guest.page);
     expect(state?.compact).toBe(true);
-    expect(panel!.y).toBeGreaterThanOrEqual(0);
-    expect(panel!.y + panel!.height).toBeLessThanOrEqual(48);
+    expect(panel!.y).toBeGreaterThanOrEqual(40);
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(92);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(1440 - 80 - 84);
 
-    // A phone: the tab row under the title bar, 44 px tall, whole width, nothing of the table under it.
+    // A phone: the same row, 44 px tall, ends before the Chat button; the tab row under it is free.
     await guest.page.setViewportSize({ width: 375, height: 667 });
     await waitFor(
-      async () => (((await barState(guest.page)).panel?.width ?? 0) > 360 ? true : null),
+      async () => {
+        const { panel: now } = await barState(guest.page);
+        return now && now.width < 330 && now.width > 200 ? true : null;
+      },
       "the phone's bar",
       15000,
     );
     ({ state, panel } = await barState(guest.page));
     expect(state?.compact).toBe(true);
     expect(panel!.height).toBeLessThanOrEqual(48);
-    // Under the title bar and the whose-turn row (44 px each), above the first zone of the table.
+    // Under the title bar (64 px with its log row), in the whose-turn row (44 px), above the tab row.
     expect(panel!.y).toBeGreaterThanOrEqual(60);
-    expect(panel!.y).toBeLessThanOrEqual(160);
+    expect(panel!.y + panel!.height).toBeLessThanOrEqual(112);
     expect(panel!.x).toBeGreaterThanOrEqual(0);
-    expect(panel!.x + panel!.width).toBeLessThanOrEqual(375);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual(375 - 84 - 6);
     for (const action of ["ready", "not-yet"]) {
       const box = await answerButton(guest.page, action).boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-      expect(box!.height).toBeGreaterThanOrEqual(30);
+      expect(box!.height).toBeGreaterThanOrEqual(28);
     }
 
     // The host's own status stays off Pause > Room while Pause is up, and comes back with the board.
@@ -309,6 +313,13 @@ test("during a game the prompt is one line over the top bar or tab row, and give
     await expect(toast(host.page)).toHaveCount(0, { timeout: 15000 });
     await host.page.keyboard.press("Escape");
     await expect(answerButton(host.page, "cancel")).toBeVisible({ timeout: 15000 });
+
+    // The host puts the bar away with its x: the check keeps running (the guest is still asked).
+    await toast(host.page).locator(".ready-close").click();
+    await expect(toast(host.page)).toHaveCount(0, { timeout: 15000 });
+    await expect(answerButton(guest.page, "ready")).toBeVisible();
+    // A guest's bar has no x until they answer; once they have, the x puts it away.
+    await expect(toast(guest.page).locator(".ready-close")).toHaveCount(0);
   } finally {
     await guest.context.close();
     await host.context.close();

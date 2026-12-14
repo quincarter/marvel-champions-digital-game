@@ -6,6 +6,7 @@ import {
   type RoomSeat,
   type RoomState,
 } from "../live/room-state.js";
+import { GAMEPAD_BUTTON } from "./gamepad.js";
 import { readyCheckView } from "./ready-check-model.js";
 import {
   READY_LINGER_CANCELLED_MS,
@@ -17,6 +18,8 @@ import {
   READY_PAD_BUTTON,
   readyKeySlot,
   readyPadAction,
+  readyPadActionOf,
+  readyPadClaims,
   readyToastBox,
   readyToastContent,
   readyToastFrame,
@@ -217,6 +220,38 @@ describe("keys", () => {
     expect(readyKeySlot("n", "right")).toBeNull();
     expect(readyKeySlot("r", "left")).toBeNull();
     expect(readyKeySlot("t", "left")).toBeNull();
+  });
+
+  it("each hand has one more key for the bar's x, the letter its board leaves free", () => {
+    expect(readyKeySlot("h", "left")).toBe(2);
+    expect(readyKeySlot("x", "right")).toBe(2);
+    // Right hand's H is the guide, left hand's X is Thwart.
+    expect(readyKeySlot("h", "right")).toBeNull();
+    expect(readyKeySlot("x", "left")).toBeNull();
+  });
+});
+
+describe("putting the bar away during a game", () => {
+  it("is offered to the host while the check runs, and to a guest only once they have answered", () => {
+    const host = readyToastContent(view("h", check()), say, undefined, true)!;
+    expect(host.closeName).toBe("room.ready.close");
+    expect(host.buttons.map((b) => b.action)).toEqual(["cancel"]);
+    const open = readyToastContent(view("a", check()), say, undefined, true)!;
+    expect(open.closeName).toBeNull();
+    const answered = readyToastContent(view("a", check({ answers: { s2: "ready" } })), say, undefined, true)!;
+    expect(answered.closeName).toBe("room.ready.close");
+    // The column (lobby, deck picker) keeps its panel.
+    expect(readyToastContent(view("h", check()), say)!.closeName).toBeNull();
+  });
+
+  it("takes R3 for the host, whose bar has no Not yet, and leaves a guest's R3 to Not yet", () => {
+    const host = readyToastContent(view("h", check()), say, undefined, true)!;
+    expect(readyPadActionOf("expand", host)).toBe("close");
+    expect(readyPadActionOf("toggleGuide", host)).toBeNull();
+    expect(readyPadClaims(host)).toEqual([GAMEPAD_BUTTON.r3]);
+    const answered = readyToastContent(view("a", check({ answers: { s2: "ready" } })), say, undefined, true)!;
+    expect(readyPadActionOf("expand", answered)).toBe("not-yet");
+    expect(readyPadActionOf("toggleGuide", answered)).toBe("ready");
   });
 });
 

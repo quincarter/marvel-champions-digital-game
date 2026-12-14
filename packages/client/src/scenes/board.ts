@@ -450,6 +450,8 @@ export class BoardScene extends Phaser.Scene {
   #logRect: Rect | null = null;
   /** Where the title bar's log line was drawn last, for the e2e specs. */
   #logTickerRect: Rect | null = null;
+  /** Where the whose-turn row's free band was drawn last (the ready check bar's slot), or null with no such row. */
+  #turnBandRect: Rect | null = null;
   /**
    * Which surface keyboard/pad focus is currently in (§3.10, §7 accessibility fix — guided mode's rail/callout
    * and opportunistic tip toast were unreachable by keyboard/pad). "G"/the pad's X toggles between them
@@ -2408,6 +2410,7 @@ export class BoardScene extends Phaser.Scene {
 
     const { zones } = layout;
     const drawTopBand = (): void => {
+      this.#turnBandRect = null;
       drawChrome(this, zones.chrome!, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
@@ -2504,10 +2507,13 @@ export class BoardScene extends Phaser.Scene {
         onLogRect: (rect) => {
           this.#logTickerRect = rect;
         },
+        onTurnBand: (rect) => {
+          this.#turnBandRect = rect;
+        },
       });
       if (zones.tabs) this.#drawTabs(zones.tabs, model);
       // Where the room's ready check prompt stands over this layout: a strip of chrome, never a card (#1490).
-      setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, zones.tabs ?? null, this.#logTickerRect));
+      setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, this.#turnBandRect, this.#logTickerRect));
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
       // Where the note is drawn now; on the board's first draw it has not been placed yet, so its slot stands in.
       // A replay's bar hides the row (`view/report-button.ts`), so there only a drawn note is a stop.

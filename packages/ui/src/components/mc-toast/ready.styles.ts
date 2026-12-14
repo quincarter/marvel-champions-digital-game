@@ -200,12 +200,42 @@ export const ReadyToastStyles = css`
   .compact .ready-button mc-button {
     min-height: 0;
   }
+  /* The x that puts the bar away: a touch-size square in the bar's own height, at its right end. */
+  .panel.ready.compact .ready-body.has-close {
+    padding-right: 48px;
+  }
+  .compact .ready-close {
+    top: 50%;
+    right: 2px;
+    width: 40px;
+    height: 40px;
+    transform: translateY(-50%);
+  }
   .compact .ready-button .glyph {
     top: 1px;
     right: 3px;
     padding: 0 3px;
     font-size: 9px;
     line-height: 12px;
+  }
+  /* A narrow bar (a phone upright, beside Chat): the heading on its own line, the time and the detail under it. */
+  @media (max-width: 480px) {
+    .compact .ready-text {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-content: center;
+      column-gap: 8px;
+    }
+    .compact .ready-head {
+      display: contents;
+    }
+    .compact .ready-head .heading {
+      grid-column: 1 / -1;
+    }
+    /* "Not yet" and "Aún no" need this much beside their glyph at 375 px; the heading column gives way instead. */
+    .compact .ready-button {
+      min-width: 68px;
+    }
   }
   /* A short window (a phone held sideways): the bar is one line tall, so heading, time and detail share it. */
   @media (max-height: 460px) {

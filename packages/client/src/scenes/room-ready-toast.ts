@@ -4,17 +4,19 @@
  * gutters). A seated guest sees "Ready / Not yet" with the time left and the current answer; the host sees the count,
  * each person's answer and Cancel, then the outcome with "Ask again".
  *
- * During a game it is one line over the Board's own chrome, never a card (`view/ready-bar-slot.ts`: the tab row on a
- * phone or a tablet held upright, the title bar's middle on a long table): the heading, the time and the buttons, with
- * the host's answers told in words in its detail (the count, who said Not yet, who did not answer). It gives way to
- * Pause, whose Room section already shows the count and Ask again. It is advice and shows nothing in the log, no Undo.
+ * During a game it is one line over the Board's own chrome, never a card or a control (`view/ready-bar-slot.ts`: the
+ * whose-turn row's free band, clear of Chat): the heading, the time and the buttons, with the host's answers told in
+ * words in its detail (the count, who said Not yet, who did not answer). A guest who has answered, and the host while
+ * the check runs, can put it away with its x (the check keeps running; a new check brings the bar back). It gives way
+ * to Pause, whose Room section already shows the count and Ask again. It is advice and shows nothing in the log, no Undo.
  * The scene runs only while the toast shows and stops itself; `startReadyCheckFeed` (this module, loaded by
  * `scenes/room-notice-watch.ts` only once a room that offers ready checks is up, so single player and offline play never
  * fetch it) starts it and plays its sound.
  *
  * Input, picked to collide with nothing on the lobby, the deck picker or the board while a check shows (no letter is free
  * under both keyboard hands, so each hand has its pair, `READY_KEYS`): left hand Y / N, right hand R / T, for the first
- * and second button (Ready / Not yet; Cancel; Ask again / Close). A pad answers with X (Ready) and R3 (Not yet, Close),
+ * and second button (Ready / Not yet; Cancel; Ask again / Close), and H / X for the bar's x. A pad answers with X
+ * (Ready) and R3 (Not yet, Close),
  * the guide's focus toggle and a decision popup's Expand, which are rare beside a ready check; while the toast shows it
  * claims both buttons (`view/pad-claim.ts`), so a press answers here and never also does what it means on the screen
  * under it (a host's R3 never cancels the check by expanding a popup). Cancel and Ask again act on everyone and have no
@@ -40,7 +42,8 @@ import {
   ReadyCheckSoundGate,
   ReadyToastTracker,
   readyKeySlot,
-  readyPadAction,
+  readyPadActionOf,
+  readyPadClaims,
   readyToastContent,
   readyToastFrame,
   readyToastPlace,
@@ -92,6 +95,8 @@ function perform(action: ReadyAction, view: ReadyCheckView): void {
 export class RoomReadyToastScene extends Phaser.Scene {
   #alive = false;
   #buttons: ReadyToastContent["buttons"] = [];
+  /** The bar's close (x), when it has one: the key's third slot and, where the pad has no other use for it, R3. */
+  #closeName: string | null = null;
   #debug: unknown = null;
 
   constructor() {
@@ -103,6 +108,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
       this.#buttons = [];
+      this.#closeName = null;
       releasePadButtons(SCENES.roomReadyToast);
       setToasts(SOURCE, []);
     });
@@ -110,7 +116,8 @@ export class RoomReadyToastScene extends Phaser.Scene {
       const view = readyCheckView(roomState(), Date.now());
       if (view && action) perform(action, view);
     };
-    const press = (slot: 0 | 1): void => perform1(this.#buttons[slot]?.action as ReadyAction | undefined);
+    const press = (slot: 0 | 1 | 2): void =>
+      perform1(slot === 2 ? (this.#closeName === null ? null : "close") : (this.#buttons[slot]?.action as ReadyAction));
     const keys: Record<string, () => void> = {};
     for (const hand of ["left", "right"] as const) {
       for (const key of READY_KEYS[hand]) {
@@ -126,8 +133,8 @@ export class RoomReadyToastScene extends Phaser.Scene {
       keys,
       keysOncePerPress: true,
       intents: {
-        toggleGuide: () => perform1(readyPadAction("toggleGuide", this.#buttons)),
-        expand: () => perform1(readyPadAction("expand", this.#buttons)),
+        toggleGuide: () => perform1(readyPadActionOf("toggleGuide", this.#content())),
+        expand: () => perform1(readyPadActionOf("expand", this.#content())),
       },
     });
   }
@@ -165,10 +172,8 @@ export class RoomReadyToastScene extends Phaser.Scene {
       })),
     };
     this.#buttons = content.buttons;
-    claimPadButtons(
-      SCENES.roomReadyToast,
-      content.buttons.flatMap((b) => READY_PAD_BUTTON[b.action as ReadyAction] ?? []),
-    );
+    this.#closeName = content.closeName;
+    claimPadButtons(SCENES.roomReadyToast, readyPadClaims(content));
     const phone = width < 600;
     const frame = readyToastFrame(
       tracker.shownMs(now),
@@ -205,9 +210,14 @@ export class RoomReadyToastScene extends Phaser.Scene {
     });
   }
 
+  #content(): Pick<ReadyToastContent, "buttons" | "closeName"> {
+    return { buttons: this.#buttons, closeName: this.#closeName };
+  }
+
   /** Draws nothing and answers nothing while something else (Pause) has the screen. */
   #hide(): void {
     this.#buttons = [];
+    this.#closeName = null;
     this.#debug = null;
     releasePadButtons(SCENES.roomReadyToast);
     setToasts(SOURCE, []);

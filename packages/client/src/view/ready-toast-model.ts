@@ -42,22 +42,27 @@ export const NO_GLYPHS: ReadyGlyphs = { first: null, second: null };
  * so each hand has its own pair, the pair that hand's board leaves alone: the left hand's Y / N (its T and B are Team
  * Up and the recap), the right hand's R / T (its Y and N are those). They answer the first and the second button.
  */
-export const READY_KEYS: Readonly<Record<KeyboardHand, readonly [string, string]>> = {
-  left: ["y", "n"],
-  right: ["r", "t"],
+export const READY_KEYS: Readonly<Record<KeyboardHand, readonly [string, string, string]>> = {
+  left: ["y", "n", "h"],
+  right: ["r", "t", "x"],
 };
 
-/** Which button (0 first, 1 second) a lowercase `event.key` presses under `hand`, or null. */
-export function readyKeySlot(key: string, hand: KeyboardHand): 0 | 1 | null {
+/**
+ * Which button a lowercase `event.key` presses under `hand`, or null: 0 the first, 1 the second, 2 the close (x) the
+ * prompt in a game carries once it has been answered (the third key, H under the left hand and X under the right: each
+ * the one letter that hand's board leaves free beside its pair).
+ */
+export function readyKeySlot(key: string, hand: KeyboardHand): 0 | 1 | 2 | null {
   const keys = READY_KEYS[hand];
-  return key === keys[0] ? 0 : key === keys[1] ? 1 : null;
+  return key === keys[0] ? 0 : key === keys[1] ? 1 : key === keys[2] ? 2 : null;
 }
 
 /**
  * The pad buttons that answer the toast, by action. X and R3 only: face buttons and a stick press that are rare beside a
  * ready check (the guide's focus toggle, Expand on a decision popup). While the toast shows it claims them
  * (`view/pad-claim.ts`), so a press answers here and never also does what it means on the screen under it. Cancel and
- * Ask again have no button: they act on everyone, so they stay a tap or a key.
+ * Ask again have no button: they act on everyone, so they stay a tap or a key. R3 also closes the bar over a game once it
+ * is answered (the host's running bar has no Not yet, so the press is never shared; a guest's R3 stays Not yet).
  */
 export const READY_PAD_BUTTON: Readonly<Partial<Record<ReadyAction, number>>> = {
   ready: GAMEPAD_BUTTON.x,
@@ -159,7 +164,30 @@ function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): 
       detail = [countOf(view, say), ...notYet].join(" · ");
     }
   }
-  return { ...content, detail, rows: [] };
+  // Put away: the host's bar while the check runs, a guest's once they have answered (the check keeps running, a new
+  // check brings the bar back); an ended check already carries its own Close.
+  const away = view.running && (mine.asker || mine.answer !== null);
+  return { ...content, detail, rows: [], closeName: away ? say("room.ready.close") : content.closeName };
+}
+
+/**
+ * What a pad intent answers, with the close counted after the buttons: `closeName` is the bar's x when the content has
+ * one (no button of its own, so it is not among `content.buttons`).
+ */
+export function readyPadActionOf(
+  intent: GamepadIntent,
+  content: Pick<ReadyToastContent, "buttons" | "closeName">,
+): ReadyAction | null {
+  const actions: Array<{ readonly action: string }> = [...content.buttons];
+  if (content.closeName !== null) actions.push({ action: "close" });
+  return readyPadAction(intent, actions);
+}
+
+/** The pad buttons the content claims: those of its buttons and its close. */
+export function readyPadClaims(content: Pick<ReadyToastContent, "buttons" | "closeName">): number[] {
+  const actions: string[] = content.buttons.map((b) => b.action);
+  if (content.closeName !== null) actions.push("close");
+  return actions.flatMap((action) => READY_PAD_BUTTON[action as ReadyAction] ?? []);
 }
 
 function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): ReadyToastContent | null {
