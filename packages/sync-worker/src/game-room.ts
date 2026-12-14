@@ -124,6 +124,8 @@ import {
   SEAT_CODE_TTL_MS,
   cleanDevice,
   parseClientMessage,
+  cleanRoomName,
+  MAX_ROOM_PASSWORD_UNITS,
   type ChatLine,
   type RoomClosedReason,
   type ClientMessage,
@@ -179,6 +181,11 @@ export interface GameRoomLimits {
    * room that is already open answers the next joiner with what the owner has set now.
    */
   readonly liveList?: boolean;
+  /**
+   * A self-hosted server's admins can name a room and lock it with a password (#1454): the room says so with the
+   * `room-password` capability. Without it the room never has either, as on the official server.
+   */
+  readonly roomPasswords?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -256,6 +263,58 @@ interface RoomMeta {
   endedAt?: number;
   /** The table reached the log cap and was ended by the room. */
   overflow?: boolean;
+  /** The name an admin gave the room (#1454). */
+  name?: string;
+  /** The room's password as a salted PBKDF2 hash (#1454). The password itself is never stored or sent. */
+  password?: StoredPassword;
+}
+
+/** A room password as kept: hex salt and hash, and the iteration count it was made with. */
+interface StoredPassword {
+  readonly salt: string;
+  readonly hash: string;
+  readonly iterations: number;
+}
+
+/** Cloudflare's Workers allow at most this many PBKDF2 iterations. */
+const PASSWORD_ITERATIONS = 100_000;
+
+/** A password as typed, made comparable: the same trim and NFKC the room server's own password gets. */
+const normalizePassword = (password: string): string => password.trim().normalize("NFKC");
+
+const toHex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function derivePassword(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(normalizePassword(password)),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+  return toHex(new Uint8Array(bits));
+}
+
+async function hashPassword(password: string): Promise<StoredPassword> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return {
+    salt: toHex(salt),
+    hash: await derivePassword(password, salt, PASSWORD_ITERATIONS),
+    iterations: PASSWORD_ITERATIONS,
+  };
+}
+
+/** Whether a typed password is the stored one. Every byte is compared, so the time says nothing about how near a guess was. */
+async function passwordMatches(stored: StoredPassword, typed: string): Promise<boolean> {
+  const salt = Uint8Array.from(stored.salt.match(/../g) ?? [], (h) =>
+    Number.parseInt(h, 16),
+  ) as Uint8Array<ArrayBuffer>;
+  const got = await derivePassword(typed, salt, stored.iterations);
+  if (got.length !== stored.hash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ stored.hash.charCodeAt(i);
+  return diff === 0;
 }
 
 /** A seat as stored: the public `LobbySeat` plus the hash of the token that restores it. */
@@ -890,6 +949,8 @@ export class GameRoomLogic {
       host: host.name,
       mode: lobby.settings.playMode,
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
+      ...(meta.name ? { name: meta.name } : {}),
+      ...(meta.password ? { locked: true as const } : {}),
       seatsTaken: lobby.seats.filter((seat) => seat.holder !== undefined).length,
       seatsTotal: lobby.seats.length,
       started: this.startedSeen,
@@ -2633,6 +2694,8 @@ export class GameRoomLogic {
       rev: lobby.rev ?? 0,
       settings: settingsOut,
       seats,
+      ...(this.meta?.name ? { name: this.meta.name } : {}),
+      ...(this.meta?.password ? { locked: true as const } : {}),
       ...(tables ? { tables, pods: [...(lobby.pods ?? [])] } : {}),
       // Only flags: a team's scenario itself is never part of the lobby.
       ...(competitive
@@ -2728,6 +2791,8 @@ export class GameRoomLogic {
     const ended = meta.ended === true || meta.roomEndedAt !== undefined;
     return {
       ...(meta.code ? { code: meta.code } : {}),
+      ...(meta.name ? { name: meta.name } : {}),
+      locked: meta.password !== undefined,
       createdAt: meta.createdAt,
       lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
       ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
@@ -2836,6 +2901,49 @@ export class GameRoomLogic {
       this.scheduleListing();
     }
     return { ...(name ? { name } : {}), closed: false };
+  }
+
+  /**
+   * An admin names the room, or takes its name away (null, or a name with nothing visible). False for no such room or a
+   * room without a code: only a lobby room has a lobby to show it in.
+   */
+  async adminSetName(name: string | null): Promise<boolean> {
+    const meta = await this.loadMeta();
+    if (!meta?.code) return false;
+    const clean = cleanRoomName(name);
+    const { name: _old, ...rest } = meta;
+    this.meta = clean === null ? rest : { ...rest, name: clean };
+    await this.storage.put("meta", this.meta);
+    await this.announceRoomChange();
+    return true;
+  }
+
+  /**
+   * An admin sets, changes or removes (null) the room's password. False for no such room or a room without a code. A
+   * password with nothing in it, or one longer than the protocol allows, is refused with false: the caller checks first.
+   * Whoever is connected stays; only a new `hello` is asked for it.
+   */
+  async adminSetPassword(password: string | null): Promise<boolean> {
+    const meta = await this.loadMeta();
+    if (!meta?.code) return false;
+    let stored: StoredPassword | undefined;
+    if (password !== null) {
+      if (normalizePassword(password) === "" || password.length > MAX_ROOM_PASSWORD_UNITS) return false;
+      stored = await hashPassword(password);
+    }
+    const { password: _old, ...rest } = meta;
+    this.meta = stored ? { ...rest, password: stored } : rest;
+    await this.storage.put("meta", this.meta);
+    await this.announceRoomChange();
+    return true;
+  }
+
+  /** Shows a new name or lock to everyone in the lobby and in "Live now". */
+  private async announceRoomChange(): Promise<void> {
+    const lobby = await this.loadLobby();
+    if (lobby) this.broadcastLobby(lobby);
+    this.listingForce = true;
+    this.scheduleListing();
   }
 
   /** The server's admin ends the room: as when its host does, every player keeps the game on their own device. */
@@ -3658,6 +3766,18 @@ export class GameRoomLogic {
       tableHashes = hashes;
       tokenTable = lobby.tables.find((t) => t.hostTokenHash !== undefined && hashes.includes(t.hostTokenHash))?.id;
     }
+    // A locked room asks its password of anyone who holds no place in it, before any room is made for them (#1454).
+    if (
+      meta.password &&
+      !isRoomToken &&
+      tokenTable === undefined &&
+      !this.holdsSeat(lobby, seatHashes, seatIdent) &&
+      !(message.roomPassword !== undefined && (await passwordMatches(meta.password, message.roomPassword)))
+    ) {
+      this.refuse(socket, "room-password");
+      socket.close(1008, "room password");
+      return;
+    }
     for (const table of this.tables.values()) await this.ensureLoaded(table);
     // A latched adjusted whose header write failed is retried before anyone is welcomed with the table.
     await this.flushAdjusted();
@@ -3781,6 +3901,7 @@ export class GameRoomLogic {
             ...(this.limits.hostMigration ? (["succession"] as const) : []),
             ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
             ...(this.limits.liveList === false ? (["no-live-list"] as const) : []),
+            ...(this.limits.roomPasswords ? (["room-password"] as const) : []),
           ]
         : ROOM_CAPS,
       participants: this.rosterList(),

@@ -504,6 +504,7 @@ export class GameRoom {
         hostMigration: env?.HOST_MIGRATION !== "false",
         listAll: env?.LIST_ALL_ROOMS === "true",
         adminReadsChat: env?.ADMIN_READS_CHAT === "true",
+        roomPasswords: env?.ROOM_PASSWORDS === "true",
         // Read at each use: a self-hosted server's owner can turn the list on or off while rooms are open (#1454).
         get liveList() {
           return env?.LIVE_LIST !== "false";

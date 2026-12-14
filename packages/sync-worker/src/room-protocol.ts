@@ -203,6 +203,10 @@ export interface LiveRoomEntry {
   readonly mode: LobbyPlayMode;
   /** The scenario the host picked, when it has said. */
   readonly scenario?: string;
+  /** The room's name, when an admin of a self-hosted server gave it one (#1454). */
+  readonly name?: string;
+  /** Joining asks for a password (#1454). */
+  readonly locked?: true;
   readonly seatsTaken: number;
   readonly seatsTotal: number;
   readonly started: boolean;
@@ -223,6 +227,8 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
   if (!text(r.code) || r.code.length !== LOBBY_CODE_LENGTH || !text(r.host) || r.host.trim() === "") return null;
   if (r.mode !== "strict" && r.mode !== "host") return null;
   if (r.scenario !== undefined && !text(r.scenario)) return null;
+  if (r.name !== undefined && !text(r.name)) return null;
+  if (r.locked !== undefined && r.locked !== true) return null;
   const n = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 99;
   if (!n(r.seatsTaken) || !n(r.seatsTotal) || typeof r.started !== "boolean") return null;
   if (typeof r.updatedAt !== "number" || !Number.isFinite(r.updatedAt)) return null;
@@ -231,6 +237,8 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
     host: r.host,
     mode: r.mode,
     ...(r.scenario ? { scenario: r.scenario } : {}),
+    ...(r.name ? { name: r.name } : {}),
+    ...(r.locked ? { locked: true as const } : {}),
     seatsTaken: r.seatsTaken,
     seatsTotal: r.seatsTotal,
     started: r.started,
@@ -262,7 +270,34 @@ export type RoomCapability =
   /** The people who run this server can read the chat (a self-hosted one, #1454): the game says so beside it. */
   | "admin-reads-chat"
   /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
-  | "no-live-list";
+  | "no-live-list"
+  /**
+   * Room names and passwords (a self-hosted server, #1454). From the server: its admins can name a room and lock it with
+   * a password, so the lobby may carry `name` and `locked`. From a client: it can ask for a room's password when `hello` is
+   * refused `room-password`, and sends `hello.roomPassword`.
+   */
+  | "room-password";
+
+/** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
+export const MAX_ROOM_NAME_LENGTH = 40;
+/** A room's password (#1454): what a player types, at most this many characters (twice that in UTF-16 units). */
+export const MAX_ROOM_PASSWORD_LENGTH = 64;
+export const MAX_ROOM_PASSWORD_UNITS = MAX_ROOM_PASSWORD_LENGTH * 2;
+
+/** A room's name as it is kept and shown: spaces run together, trimmed, cut; null when nothing visible is left. */
+export function cleanRoomName(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > MAX_ROOM_NAME_LENGTH * 4) return null;
+  const name = [
+    ...value
+      .replace(/\s+/g, " ")
+      .replace(/\p{Cc}/gu, "")
+      .trim(),
+  ]
+    .slice(0, MAX_ROOM_NAME_LENGTH)
+    .join("")
+    .trim();
+  return name === "" ? null : name;
+}
 
 /**
  * Why the room closed, or closed to one person: its games are over, nobody played for 12 hours, rooms were switched off,
@@ -927,6 +962,10 @@ export interface LobbyState {
   readonly pods?: readonly LobbyPod[];
   /** Competitive rooms only. */
   readonly competitive?: CompetitiveLobby;
+  /** The name an admin of this self-hosted server gave the room (#1454); absent when it has none. */
+  readonly name?: string;
+  /** The room asks for a password of whoever joins or watches it from now on (#1454). Never the password itself. */
+  readonly locked?: true;
 }
 
 /** One line of chat as the room relays it. */
@@ -1012,6 +1051,12 @@ export type ClientMessage =
       readonly seatCode?: string;
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
+      /**
+       * The room's password, when an admin locked it (#1454): at most `MAX_ROOM_PASSWORD_UNITS`. Only someone who brings
+       * nothing that already holds a place in the room needs it: the host's or a table's token, a seat token or a seat key
+       * of a seat they hold, come in without it.
+       */
+      readonly roomPassword?: string;
       readonly caps: readonly RoomCapability[];
     }
   /** Choose which tables' logs you receive (`all` or a list). The room then sends the logs of newly followed tables. */
@@ -2044,6 +2089,8 @@ export type RefusalReason =
   | "full"
   | "rate-limited"
   | "name-required"
+  /** `hello` without the password of a locked room, or with a wrong one (#1454); the socket is closed after it. */
+  | "room-password"
   | "build-mismatch"
   | "multi-seat"
   | "not-seated"
@@ -2363,6 +2410,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
+          (m.roomPassword === undefined ||
+            (typeof m.roomPassword === "string" && m.roomPassword.length <= MAX_ROOM_PASSWORD_UNITS)) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":

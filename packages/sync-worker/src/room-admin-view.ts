@@ -39,6 +39,10 @@ export interface RoomPersonRemoved {
 export interface RoomAdminView {
   /** The code players type; a watch room has none. */
   readonly code?: string;
+  /** The name an admin gave it (#1454); only a room with a code can have one. */
+  readonly name?: string;
+  /** An admin set a password on it (#1454). The password never leaves the room. */
+  readonly locked: boolean;
   readonly createdAt: number;
   /** When the host last sent anything. */
   readonly lastHostAt: number;
