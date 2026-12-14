@@ -112,6 +112,7 @@ export type SettingsRowId =
   | "faded-campaign-art"
   | "discord-presence"
   | "live-watch"
+  | "server-branding"
   | "custom-unlocked"
   | "manual-adjust"
   | EarnedItemId;
@@ -415,6 +416,16 @@ export function liveWatchRowInfoOf(settings: Settings): SettingsRowInfo {
   };
 }
 
+/** "Server branding" (#1454): a self-hosted room server's logo, name and background in its lobby; on unless switched off. */
+export function serverBrandingRowInfoOf(settings: Settings): SettingsRowInfo {
+  return {
+    id: "server-branding",
+    title: t("online.serverBranding"),
+    detail: t("online.serverBrandingDetail"),
+    on: settings.serverBranding,
+  };
+}
+
 /**
  * Settings ▸ More ▸ Earned items (issue #291): one toggle per earned item. One not earned yet is still listed, dim, and
  * says how to earn it instead of what it does.
@@ -494,6 +505,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, discordPresence: !settings.discordPresence };
     case "live-watch":
       return { ...settings, liveWatch: !settings.liveWatch };
+    case "server-branding":
+      return { ...settings, serverBranding: !settings.serverBranding };
     case "custom-unlocked":
       return { ...settings, customUnlocked: !settings.customUnlocked };
     case "manual-adjust":

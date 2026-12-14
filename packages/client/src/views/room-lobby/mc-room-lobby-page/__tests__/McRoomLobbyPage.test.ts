@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import "@mc/ui";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../mc-room-lobby-page.js";
 import type { McRoomLobbyPage } from "../McRoomLobbyPage.js";
 import type { LobbyButtonModel, LobbyPageModel } from "../../../../components/room-lobby/room-lobby.types.js";
@@ -122,5 +122,51 @@ describe("mc-room-lobby-page", () => {
     });
     expect(page.shadowRoot!.querySelector("mc-lobby-epic")).not.toBeNull();
     expect(page.shadowRoot!.querySelector("mc-lobby-seats")).toBeNull();
+  });
+
+  describe("a room server's own background", () => {
+    const decoded: string[] = [];
+    let fails = false;
+
+    function stubImage(): void {
+      vi.stubGlobal(
+        "Image",
+        class {
+          src = "";
+          decode(): Promise<void> {
+            return fails ? Promise.reject(new Error("bad")) : Promise.resolve().then(() => void decoded.push(this.src));
+          }
+        },
+      );
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      decoded.length = 0;
+      fails = false;
+    });
+
+    it("shows once it has decoded, in place, and goes with the model", async () => {
+      stubImage();
+      const page = await mount({ ...MODEL, background: "blob:bg-1" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(decoded).toEqual(["blob:bg-1"]);
+      expect(page.hasAttribute("branded")).toBe(true);
+      expect(page.style.getPropertyValue("--lobby-server-background")).toBe('url("blob:bg-1")');
+      page.model = { ...MODEL, background: null };
+      await page.updateComplete;
+      expect(page.hasAttribute("branded")).toBe(false);
+    });
+
+    it("never shows a picture that does not decode", async () => {
+      stubImage();
+      fails = true;
+      const page = await mount({ ...MODEL, background: "blob:bad" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(page.hasAttribute("branded")).toBe(false);
+    });
+
+    it("mirrors reduced motion for the stylesheet", async () => {
+      expect((await mount({ ...MODEL, still: true })).hasAttribute("still")).toBe(true);
+    });
   });
 });

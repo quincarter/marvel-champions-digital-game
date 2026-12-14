@@ -23,6 +23,7 @@ import {
   couchModeRowInfoOf,
   discordRowInfoOf,
   liveWatchRowInfoOf,
+  serverBrandingRowInfoOf,
   displayModeRowInfoOf,
   frameRateRowInfoOf,
   gameVolumeRowInfoOf,
@@ -144,6 +145,7 @@ export function settingsDeviceRowsFor(
     add(discord.id, { title: discord.title, detail: discord.unavailable ?? discord.detail });
   }
   add("live-watch", liveWatchRowInfoOf(settings));
+  add("server-branding", serverBrandingRowInfoOf(settings));
   add("steam-deck", { title: "Steam Deck", detail: steamDeckDetail() });
   add("steam-install", { title: steamInstallRowTitle(), detail: steamInstallRowDetail() });
   add("steam-add", { title: t("steamAdd.row.title"), detail: t("steamAdd.row.detail") });

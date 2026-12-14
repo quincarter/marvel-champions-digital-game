@@ -48,6 +48,8 @@ import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } 
 import { seatKeyFor } from "./seat-key.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
+import { loadRoomBranding } from "./room-branding.js";
+import { RoomBrandingFeed, type RoomBrandingOut } from "./room-branding-feed.js";
 import { NO_ROOM, type RoomProblem, type RoomState, type SeatDeckEntry } from "./room-state.js";
 
 type GameMessage = Extract<LiveGameMessage, { kind: "game" }>;
@@ -93,6 +95,8 @@ export interface LiveRoomControllerDeps {
     /** Main is about to give the seat master (`seat-master`): a room entered before it arrives waits for it. */
     readonly seatMasterComing?: boolean;
     readonly onState: (state: RoomState) => void;
+    /** A self-hosted server's branding for the lobby (#1454), read once per room connection while the page wants it. */
+    readonly onBranding?: (message: RoomBrandingOut) => void;
     /** The host's Start asked for the decks (`room-decks-request`): the answer, or null. */
     readonly onDecks?: (id: number, decks: readonly SeatDeckEntry[] | null) => void;
     /** A guest's room was closed mid-game: the game it held (`RoomSessionDeps.onSalvage`). */
@@ -289,6 +293,7 @@ export class LiveRoomController {
 
   readonly #official: string | null;
   readonly #scopedStore: ServerScopedRoomStore | null;
+  readonly #branding: RoomBrandingFeed;
 
   constructor(deps: LiveRoomControllerDeps) {
     // Saved records are scoped to the room server they were made on (#1395, `room-server-scope.ts`).
@@ -297,6 +302,16 @@ export class LiveRoomController {
       ? new ServerScopedRoomStore(deps.store, () => this.#deps.syncUrl, this.#official)
       : null;
     this.#deps = this.#scopedStore ? { ...deps, store: this.#scopedStore } : deps;
+    this.#branding = new RoomBrandingFeed({
+      load: (server) =>
+        loadRoomBranding(server, {
+          fetch: this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)),
+          timeout: (ms) => AbortSignal.timeout(ms),
+        }),
+      post: (message) => this.#deps.room?.onBranding?.(message),
+      official: () => this.#official,
+      chosen: () => this.#deps.syncUrl,
+    });
     this.#timers = deps.socket ?? defaultSocketDeps();
     this.#access = this.#timers.access ?? noRoomAccess;
     // Never waited for long: without it the player's other devices only need a claim code to take the seat over.
@@ -319,6 +334,11 @@ export class LiveRoomController {
    */
   setSyncUrl(syncUrl: string | null): void {
     this.#deps = { ...this.#deps, syncUrl };
+  }
+
+  /** The lobby is open and the player has server branding on (or no longer does): the page says so (#1454). */
+  setBrandingWanted(on: boolean): void {
+    this.#branding.setWanted(on);
   }
 
   /** The record store of `server`: its keys and stamps only. */
@@ -1592,6 +1612,7 @@ export class LiveRoomController {
       state.roomId !== null || state.code !== null || state.locked ? { ...state, server: server ?? null } : state;
     this.#roomState = stamped;
     this.#deps.room?.onState(stamped);
+    this.#branding.onRoom(stamped, server ?? null);
   }
 
   #openPending(gameKey: string): void {

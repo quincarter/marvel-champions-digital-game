@@ -9,6 +9,7 @@
 import { forgetRoom, keepHostedRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
 import { syncRoomAddress } from "./room-address.js";
+import { clearRoomBranding } from "./room-branding.js";
 import { syncGameAddress } from "./game-address.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
 import type { CampaignStamp, HostActivityStep, LobbyMod, VillainCursorState } from "@mc/sync-worker/room-protocol";
@@ -1020,6 +1021,22 @@ export function setLobby(change: {
   postRoomCommand({ kind: "room-lobby", ...sent });
   // The host's own choice: what the room makes of it (normalized, or refused) is kept once it comes back (`publish`).
   if (state.role === "host" && keep !== false) hostEdited = true;
+}
+
+/**
+ * The lobby tells the room worker whether to read the room server's branding (#1454): it does so only while the player has
+ * the setting on. A lobby calls it as it opens, with the setting as it is.
+ */
+export function wantServerBranding(): void {
+  postRoomCommand({ kind: "room-branding", on: appSession().settings.serverBranding });
+}
+
+/** The lobby's Hide / Show server branding: saves the setting, drops what was read when off, and tells the worker. */
+export function setServerBranding(on: boolean): void {
+  const session = appSession();
+  session.settings = { ...session.settings, serverBranding: on };
+  if (!on) clearRoomBranding();
+  wantServerBranding();
 }
 
 /** Asks for a seat (the host's own request is granted at once). */

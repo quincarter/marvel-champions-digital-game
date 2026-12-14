@@ -12,4 +12,7 @@ the room code, Copy link, the host's Live now toggle when the strip has room, th
 | --------------- | ------------------------------------------------------------------------ |
 | `mc-room-lobby` | `{ type: "leave" }`, `{ type: "copy-link" }`, `{ type: "setting", key }` |
 
-Stops: `back`, `copy`, `listed`.
+On a self-hosted server with its own branding (`model.branding`, #1454) the strip also holds `mc-lobby-brand`: left of the code
+when the strip is wider than 800 px, a row of its own above it when narrower.
+
+Stops: `back`, `copy`, `listed`, `branding`.

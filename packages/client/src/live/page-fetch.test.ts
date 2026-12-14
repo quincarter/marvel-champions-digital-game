@@ -19,6 +19,16 @@ describe("PageFetch", () => {
     expect(await (await response).json()).toEqual({ roomId: "r1" });
   });
 
+  it("brings a picture's bytes back as they are", async () => {
+    const asked: PageFetchRequest[] = [];
+    const worker = new PageFetch((request) => asked.push(request), true);
+    const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80]);
+    const response = worker.fetch(`${HOME}/branding/logo/x`);
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    worker.answer(await answerPageFetch(asked[0]!, async () => new Response(picture)));
+    expect(new Uint8Array(await (await response).arrayBuffer())).toEqual(picture);
+  });
+
   it("fails as fetch does when the page could not get through, and stops when it is aborted", async () => {
     const asked: PageFetchRequest[] = [];
     const worker = new PageFetch((request) => asked.push(request), true);

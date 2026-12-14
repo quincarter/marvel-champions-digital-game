@@ -9,6 +9,7 @@
  * host's socket is up), and `liveWatchDefault()` for the setup toggle.
  */
 import { answerPageFetch } from "../live/page-fetch.js";
+import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServerLeave, roomServiceUrl } from "./room-server.js";
@@ -237,7 +238,11 @@ function spawn(): boolean {
       return;
     }
     if (event.data.kind === "page-fetch") {
-      void answerPageFetch(event.data).then((answer) => next.postMessage(answer satisfies LiveRoomIn));
+      void answerPageFetch(event.data).then((answer) => next.postMessage(answer satisfies LiveRoomIn, [answer.body]));
+      return;
+    }
+    if (event.data.kind === "room-branding") {
+      receiveRoomBranding(event.data);
       return;
     }
     if (event.data.kind === "room-campaign") {

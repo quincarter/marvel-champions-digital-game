@@ -56,6 +56,7 @@ export type SettingsItemId =
   | "hero-art"
   | "online-name"
   | "room-server"
+  | "server-branding"
   | "custom-placement"
   | "achievement-popup-size";
 
@@ -234,6 +235,7 @@ export function settingsSectionsOf(input: {
         "live-watch",
         "online-name",
         "room-server",
+        "server-branding",
         ...(input.steamInstall ? (["steam-install"] as const) : []),
         ...(input.steamAdd ? (["steam-add"] as const) : []),
         "rules",

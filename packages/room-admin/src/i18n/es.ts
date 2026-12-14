@@ -153,7 +153,7 @@ export const es: Text = {
     removing: { logo: "Quitando el logotipo...", background: "Quitando el fondo..." },
     saved: { logo: "Logotipo guardado.", background: "Fondo guardado." },
     removed: { logo: "Logotipo quitado.", background: "Fondo quitado." },
-    note: "Sube solo imágenes que puedas usar. Cualquiera que llegue a este servidor puede verlas, haya iniciado sesión o no. Los jugadores pueden desactivar la personalización de los servidores en sus propios ajustes.",
+    note: "Sube solo imágenes que puedas usar. Cualquiera que llegue a este servidor puede verlas, haya iniciado sesión o no. Los jugadores pueden ocultar la imagen del servidor en sus propios ajustes.",
     problem: {
       "not-picture": "Eso no es una imagen PNG, JPEG o WebP.",
       "too-big": "Esa imagen es demasiado grande. Usa una de hasta 20 MB y unos 8000 por 6000 píxeles.",

@@ -25,6 +25,7 @@ import type {
   TeamId,
 } from "@mc/sync-worker/room-protocol";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import type { RoomBrandingOut } from "./room-branding-feed.js";
 import type { LiveGame, LiveStatus } from "./live-publisher.js";
 import type {
   LobbyPod,
@@ -271,6 +272,8 @@ export type LiveRoomIn =
   | { readonly kind: "chat-popout-recall" }
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
   | { readonly kind: "chat-popout-arm"; readonly token: string }
+  /** The lobby is open and the player has "Server branding" on (or no longer does): the worker may read the server's (#1454). */
+  | { readonly kind: "room-branding"; readonly on: boolean }
   /** Host hand-over (#884): the installed packs a takeover of this room may need; sent only while the room has `succession`. */
   | { readonly kind: "room-packs"; readonly packs: readonly PackRuntime[] }
   /** Host hand-over (#884): main's answer to a `room-campaign-preflight`: the check, or null (not a campaign room). */
@@ -327,7 +330,9 @@ export type LiveRoomOut =
   /** Host hand-over (#884): the worker asks main to run the read-only campaign preflight before it claims (2.14). */
   | { readonly kind: "room-campaign-preflight"; readonly id: number; readonly state: RoomState }
   /** A request only the page can make: to a server on the player's own network, from an https page (#956). */
-  | PageFetchRequest;
+  | PageFetchRequest
+  /** The room server's logo, name and background, read once per room (#1454); `server` null: the room changed, drop them. */
+  | RoomBrandingOut;
 
 /**
  * Host hand-over events (#884). The room session raises them to the controller (`RoomSessionDeps.onHost`), which acts

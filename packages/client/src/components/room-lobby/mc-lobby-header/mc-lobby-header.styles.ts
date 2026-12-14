@@ -3,6 +3,7 @@ import { css } from "lit";
 export const McLobbyHeaderStyles = css`
   :host {
     display: block;
+    container-type: inline-size;
   }
   :host([hidden]) {
     display: none;
@@ -71,6 +72,51 @@ export const McLobbyHeaderStyles = css`
     font-size: var(--mc-small-11, 11px);
     opacity: 0.8;
     overflow-wrap: anywhere;
+  }
+  /* A server's own mark (#1454): left of the code when the strip is wide, a row of its own above it when narrow. */
+  .strip.branded {
+    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr) auto auto;
+    grid-template-areas: "brand eyebrow listed copy" "brand code listed copy" "brand ping ping ping" "brand line line line";
+    column-gap: 16px;
+  }
+  .strip.branded .code {
+    white-space: nowrap;
+  }
+  .brand {
+    grid-area: brand;
+    /* A long name wraps and is clipped, never pushes the code and the buttons aside. */
+    max-width: 350px;
+    --mc-lobby-logo-size: 72px;
+  }
+  @container (min-width: 1000px) {
+    .brand {
+      max-width: 440px;
+    }
+  }
+  @container (max-width: 800px) {
+    .strip.branded {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-areas: "brand brand brand" "eyebrow listed copy" "code listed copy" "ping ping ping" "line line line";
+      column-gap: 10px;
+    }
+    .brand {
+      max-width: none;
+      margin-bottom: 10px;
+      --mc-lobby-name-grow: 1;
+      --mc-lobby-logo-size: 56px;
+    }
+  }
+  @container (max-width: 560px) {
+    .brand {
+      --mc-lobby-logo-size: 44px;
+    }
+  }
+  /* A phone held sideways has no height to spare. */
+  @media (max-height: 480px) {
+    .brand {
+      --mc-lobby-logo-size: 48px;
+      --mc-lobby-name-size: 18px;
+    }
   }
   .connection {
     grid-area: line;

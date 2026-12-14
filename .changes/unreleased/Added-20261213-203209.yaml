@@ -1,0 +1,3 @@
+kind: Added
+body: 'Self-hosted room servers can have their own look (#1454): an owner picks a logo and a background in the admin panel, and the lobby of every room on that server shows them. The panel shrinks the pictures and takes out location data first. The table stays as it is, and players can turn server branding off in the lobby or in Settings.'
+time: 2026-12-13T20:32:09.4140333-05:00

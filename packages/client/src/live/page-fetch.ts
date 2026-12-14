@@ -20,7 +20,8 @@ export interface PageFetchAnswer {
   readonly id: number;
   readonly status: number | null;
   readonly headers: readonly (readonly [string, string])[];
-  readonly body: string;
+  /** As it came: a server's picture (#1454) is no text. */
+  readonly body: ArrayBuffer;
 }
 
 /** Nothing on the page keeps a request longer than this. */
@@ -76,9 +77,9 @@ export async function answerPageFetch(
   try {
     const signal = AbortSignal.timeout(PAGE_FETCH_MS);
     const response = await ask(url, { method, headers: headers.map(pair), body, signal });
-    const said = await response.text();
+    const said = await response.arrayBuffer();
     return { kind: "page-fetch-answer", id, status: response.status, headers: [...response.headers], body: said };
   } catch {
-    return { kind: "page-fetch-answer", id, status: null, headers: [], body: "" };
+    return { kind: "page-fetch-answer", id, status: null, headers: [], body: new ArrayBuffer(0) };
   }
 }

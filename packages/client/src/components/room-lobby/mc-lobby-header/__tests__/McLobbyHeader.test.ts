@@ -90,6 +90,26 @@ describe("mc-lobby-header", () => {
     expect((await mount(MODEL)).shadowRoot!.querySelector(".qr")).toBeNull();
   });
 
+  it("shows a server's mark in the strip when it has one, and nothing for the official server's", async () => {
+    const branding: LobbyHeaderModel["branding"] = {
+      name: "Own rooms",
+      logo: "blob:logo",
+      still: false,
+      toggle: {
+        stop: "branding",
+        label: "Hide branding",
+        kind: "onInk",
+        command: { type: "setting", key: "branding" },
+      },
+    };
+    const element = await mount({ ...MODEL, branding });
+    expect(element.shadowRoot!.querySelector(".strip")!.classList.contains("branded")).toBe(true);
+    expect(element.shadowRoot!.querySelector("mc-lobby-brand")).not.toBeNull();
+    const plain = await mount(MODEL);
+    expect(plain.shadowRoot!.querySelector("mc-lobby-brand")).toBeNull();
+    expect(plain.shadowRoot!.querySelector(".strip")!.classList.contains("branded")).toBe(false);
+  });
+
   it("raises leave from the top bar and hides while the keyboard covers it", async () => {
     const element = await mount({ ...MODEL, listed: null, connection: null, hidden: true });
     const seen = heard(element);

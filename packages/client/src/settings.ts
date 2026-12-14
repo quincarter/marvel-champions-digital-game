@@ -194,6 +194,8 @@ export interface Settings {
    * (`normalizeRoomServer`); `platform/room-server.ts` reads it.
    */
   readonly roomServer: string;
+  /** A self-hosted room server's own logo, name and background in its rooms' lobby (#1454, `live/room-branding.ts`). Defaults on. */
+  readonly serverBranding: boolean;
   /** On a self-hosted room server, Live now also lists the official server's rooms (#1456, `platform/live-servers.ts`). Defaults off. */
   readonly liveBothServers: boolean;
   /** Stop on each encounter card dealt facedown and show its back until the player presses Flip Encounter Card (#287). Defaults on. */
@@ -633,6 +635,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     liveWatch: false,
     onlineName: "",
     roomServer: "",
+    serverBranding: true,
     liveBothServers: false,
     flipEncounterCards: true,
     flipEncounterSpeed: "normal",

@@ -6,6 +6,7 @@ import { modeOf } from "../../view/room-lobby-layout.js";
 import { chatModel, pillModel, unreadOf } from "./lobby-chat-model.js";
 import { hostBannerModel } from "./lobby-hosting-model.js";
 import { seatBannerModel } from "./lobby-seat-move-model.js";
+import { brandingModel } from "./lobby-branding-model.js";
 import { footerModel, headerModel, LISTED_HEADER_MIN_WIDTH, tabsModel } from "./lobby-chrome-model.js";
 import type { ModelCtx } from "./lobby-buttons.js";
 import { competitiveModel } from "./lobby-competitive-model.js";
@@ -39,13 +40,16 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
   const titled = mode !== "tabs";
   const listedInHeader =
     st.isHost() && room.settings !== null && view.width - ctx.gutter * 2 >= LISTED_HEADER_MIN_WIDTH;
+  const branding = brandingModel(ctx);
   const tabIds: readonly LobbyPanelId[] = mode === "tabs" ? ["seats", "settings", "chat"] : ["settings", "chat"];
   return {
     backdrop: backdropUrl(view.width, view.height),
+    background: branding.background,
+    still: branding.still,
     mode,
     phone: ctx.phone,
     active,
-    header: headerModel(ctx, view.backGlyph, listedInHeader, compact),
+    header: { ...headerModel(ctx, view.backGlyph, listedInHeader, compact), branding: branding.header },
     hostBanner: hostBannerModel(ctx),
     seatBanner: seatBannerModel(ctx),
     tabs: tabbed ? tabsModel(ctx, tabIds, active, unread) : null,

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickText, pressAt, waitFor } from "./helpers.js";
 import {
   dialog,
+  dropDevJump,
   hosted,
   player,
   reachWatchedBoard,
@@ -35,14 +36,6 @@ const waitForLine = (page: Page, line: RegExp, label: string): Promise<true> =>
 
 const roomParam = (page: Page): Promise<string | null> =>
   page.evaluate(() => new URLSearchParams(location.search).get("room"));
-
-/** A player's own address has no dev jump in it, and a reload would follow the jump instead of the room. */
-const dropDevJump = (page: Page): Promise<void> =>
-  page.evaluate(() => {
-    const params = new URLSearchParams(location.search);
-    for (const key of ["screen", "name", "setup", "code"]) params.delete(key);
-    history.replaceState(null, "", `${location.pathname}?${params}`);
-  });
 
 test("a new password in the middle of a game is asked for, and both players come back to it", async ({
   browser,

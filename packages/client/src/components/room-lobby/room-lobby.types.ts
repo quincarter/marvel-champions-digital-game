@@ -116,6 +116,21 @@ export type LobbyButtonRow = readonly LobbyButtonModel[];
 
 // ---- Header, tabs, footer --------------------------------------------------------------------------------------------
 
+/**
+ * A self-hosted room server's own mark in the header (#1454): its logo and name, and the button that hides them (or, with the
+ * branding turned off, brings it back: then `name` is empty and `logo` null).
+ */
+export interface LobbyBrandingModel {
+  /** The server's name, already clipped; empty when there is none to show. */
+  readonly name: string;
+  /** An object URL of the logo, or null. A decorative picture next to the name: it has no words of its own. */
+  readonly logo: string | null;
+  /** "Hide branding" / "Show server branding". */
+  readonly toggle: LobbyButtonModel;
+  /** Reduced motion: the logo appears with no fade. */
+  readonly still: boolean;
+}
+
 /** The top bar (Leave, the title, the role) and the code strip under it. */
 export interface LobbyHeaderModel {
   readonly title: string;
@@ -137,6 +152,8 @@ export interface LobbyHeaderModel {
   readonly connection: string | null;
   /** This device's ping ("Ping 42 ms · Good", or "Last ping 42 ms" while reconnecting), or null (#1419). */
   readonly ping: string | null;
+  /** The server's own logo and name, and the button that hides them; null on the official server and wherever there is none. */
+  readonly branding?: LobbyBrandingModel | null;
   /** The keyboard is up over the Chat tab: the strip gives way. */
   readonly hidden: boolean;
 }
@@ -563,6 +580,10 @@ export interface LobbySeatBannerModel {
 export interface LobbyPageModel {
   /** The session's title picture, faded under the page (`ui/art-backdrop.ts`), or null for the plain page. */
   readonly backdrop?: string | null;
+  /** A room server's own background picture (#1454, an object URL): shown in place of `backdrop` once decoded. */
+  readonly background?: string | null;
+  /** Reduced motion: the background appears with no fade. */
+  readonly still?: boolean;
   readonly mode: LobbyLayoutMode;
   readonly phone: boolean;
   /** The panel the tabs show (the stacked layout's "seats" is already "settings"). */
