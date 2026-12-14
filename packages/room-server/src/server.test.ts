@@ -169,6 +169,60 @@ describe("the room server", () => {
     for (const c of [host, ...seated, stale]) await c.close();
   });
 
+  it("runs a ready check: the host asks, two seated guests answer, and it ends when everyone is ready (#1490)", async () => {
+    const { base, ws } = await start();
+    const room = await createRoom(base);
+    const caps = ["watch", "chat", "seats", "ready-check"];
+    const host = await connect(`${ws}/room/${room.roomId}/ws`);
+    host.send({ kind: "hello", token: room.hostToken, name: "Host", build: BUILD, caps });
+    expect((await host.next("welcome")).caps).toContain("ready-check");
+    await host.next("lobby");
+    host.send({
+      kind: "lobby-set",
+      settings: { askToSit: false },
+      seats: [
+        { id: "s1", label: "Hero 1" },
+        { id: "s2", label: "Hero 2" },
+      ],
+    });
+    const seated: Client[] = [];
+    for (const name of ["Ann", "Bea"]) {
+      const guest = await connect(`${ws}/room/${room.roomId}/ws`);
+      guest.send({ kind: "hello", name, build: BUILD, caps });
+      await guest.next("welcome");
+      const mark = guest.messages.length;
+      guest.send({ kind: "seat-request", seat: name === "Ann" ? "s1" : "s2" });
+      await guest.next("seat-token", mark);
+      seated.push(guest);
+    }
+    const [ann, bea] = seated as [Client, Client];
+    const mark = ann.messages.length;
+    host.send({ kind: "ready-check-start" });
+    const asked = (await ann.next("ready-check", mark)).check as { id: number; leftMs: number; ended?: string };
+    expect(asked).toMatchObject({ durationMs: 30_000, answers: {} });
+    expect(asked.ended).toBeUndefined();
+    expect(asked.leftMs).toBeGreaterThan(25_000);
+
+    // The host's view of the check, as soon as it says what `want` asks.
+    const hostSees = async (want: (check: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> => {
+      for (let from = 0; ;) {
+        const message = await host.next("ready-check", from);
+        from = host.messages.indexOf(message) + 1;
+        const check = message.check as Record<string, unknown> | null;
+        if (check && want(check)) return check;
+      }
+    };
+    ann.send({ kind: "ready-check-answer", id: asked.id, answer: "ready" });
+    const one = await hostSees((c) => (c.answers as Record<string, string>).s1 === "ready");
+    expect(one.ended).toBeUndefined();
+    bea.send({ kind: "ready-check-answer", id: asked.id, answer: "ready" });
+    expect(await hostSees((c) => c.ended !== undefined)).toMatchObject({
+      ended: "all-ready",
+      answers: { s1: "ready", s2: "ready" },
+    });
+    for (const c of [host, ...seated]) await c.close();
+  });
+
   it("runs many rooms at once, each with its own code, people and chat", async () => {
     const { base, ws, server } = await start();
     const rooms = await Promise.all(Array.from({ length: 8 }, () => createRoom(base)));
