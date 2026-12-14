@@ -2942,7 +2942,7 @@ export class GameRoomLogic {
   private async announceRoomChange(): Promise<void> {
     const lobby = await this.loadLobby();
     if (lobby) this.broadcastLobby(lobby);
-    this.listingForce = true;
+    // The entry names the room and its lock, so it differs from the one last sent and goes out at the next flush.
     this.scheduleListing();
   }
 

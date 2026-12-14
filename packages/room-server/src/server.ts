@@ -267,6 +267,10 @@ export interface RoomAdmin {
    */
   removePerson(room: string, person: string, block: Blocking | null): Promise<RoomPersonRemoved | "no-address" | null>;
   closeRoom(room: string): Promise<boolean>;
+  /** Names a room with a code (`GameRoomLogic.adminSetName`), or takes its name away with null. False: no such room, or no code. */
+  rename(room: string, name: string | null): Promise<boolean>;
+  /** Locks a room with a code with a password (`GameRoomLogic.adminSetPassword`), or unlocks it with null. */
+  setPassword(room: string, password: string | null): Promise<boolean>;
   blocks(): AdminBlock[];
   unblock(id: number): AdminBlock | null;
 }
@@ -343,6 +347,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     LIST_ALL_ROOMS: options.access === null ? "true" : "false",
     // A LAN game has no admin port, and its host sits at the table.
     ADMIN_READS_CHAT: options.access === null ? "false" : "true",
+    // Only the admin panel names and locks rooms, and a LAN game has none.
+    ROOM_PASSWORDS: options.access === null ? "false" : "true",
     // Only a self-hosted server with a password can stop listing: a LAN game's list is how the network finds it.
     LIVE_LIST: options.access !== null && options.liveList === false ? "false" : "true",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
@@ -968,6 +974,9 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       roomExists(id) ? rooms.run(id, "admin chat", (room) => room.adminRemoveChatLine(line)) : null,
     removePerson,
     closeRoom: async (id) => roomExists(id) && rooms.run(id, "admin close", (room) => room.adminClose()),
+    rename: async (id, name) => roomExists(id) && rooms.run(id, "admin rename", (room) => room.adminSetName(name)),
+    setPassword: async (id, password) =>
+      roomExists(id) && rooms.run(id, "admin password", (room) => room.adminSetPassword(password)),
     blocks: () => {
       blocks.prune(roomExists);
       return blocks.list();

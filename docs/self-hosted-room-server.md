@@ -312,6 +312,12 @@ server's own machine, as the files above do.
 - Take out a line of the **chat**, for everyone. The game tells players that whoever runs the server can read
   the chat.
 - **Close** the room. Each player keeps the game as a single-player save.
+- **Name** the room, for a table of friends or a group ("Friday night"). The name shows in the panel, in the lobby's
+  header and in Live now. Clearing the field takes it away.
+- **Lock** the room with a password, or change or remove it. The lock shows beside the name in the lobby and in Live now.
+  Only someone new is asked for it: people already in the room stay, and the host, a seat holder coming back and an Epic
+  table's host never need it. It is asked after the server's own password, and it is the room's alone, so give it to
+  players the way you give them the room code. Only a room with a code can be named or locked.
 
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
 the rest of a household. If the server asked the player for a recovery code or an account, the block covers that too, from any

@@ -592,6 +592,14 @@ export class GameRoom {
     return this.room.adminClose();
   }
 
+  adminSetName(name: string | null): Promise<boolean> {
+    return this.room.adminSetName(name);
+  }
+
+  adminSetPassword(password: string | null): Promise<boolean> {
+    return this.room.adminSetPassword(password);
+  }
+
   /**
    * At the socket cap, drops one socket that never said hello to make room (so idle strangers cannot lock the host
    * out); false when every socket is a participant.

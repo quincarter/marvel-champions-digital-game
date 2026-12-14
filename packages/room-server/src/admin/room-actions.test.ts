@@ -206,7 +206,8 @@ describe("who can't", () => {
     ] as const) {
       expect((await ask("POST", `${path}/${to}`, body)).status).toBe(400);
     }
-    expect((await ask("PATCH", path, {})).status).toBe(405);
+    expect((await ask("PATCH", path, {})).status).toBe(400);
+    expect((await ask("PUT", path, {})).status).toBe(405);
     expect(logged()).toEqual([]);
   });
 });
