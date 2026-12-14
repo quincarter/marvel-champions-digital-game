@@ -264,7 +264,14 @@ describe("a table's host drops and its co-host takes over while the other table 
     const old = await t.join("Bo", { tableTokens: [t.tokens.t2] });
     expect(old.attachment).toBeNull();
     expect(old.refusals).toEqual(["room-password"]);
-    expect((await t.join("Bo", { tableTokens: [t.tokens.t2], roomPassword: "pw" })).attachment).toMatchObject({
+    expect(
+      (
+        await t.join("Bo", {
+          tableTokens: [t.tokens.t2],
+          roomTicket: (await t.room.door("pw", undefined)).body.ticket as string,
+        })
+      ).attachment,
+    ).toMatchObject({
       role: "watcher",
     });
   });

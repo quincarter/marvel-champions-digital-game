@@ -25,7 +25,7 @@ export type ReplayRequest =
       readonly name?: string;
       /** A watch link's own socket: the table its link names, when not the first (#1021). */
       readonly table?: string;
-      /** A watch link's own socket: the password the viewer typed for a locked room (#1454); memory only, never stored. */
+      /** A watch link's own socket: the password the viewer typed for a locked room (#1454); said to the room's door only (never in a hello), memory only, never stored. */
       readonly roomPassword?: string;
       /**
        * A watch link's own socket (#1454): `ask` reads the server's `/health` and the hello carries the `room-password` cap
@@ -43,7 +43,7 @@ export type ReplayResponse =
   | { readonly kind: "live"; readonly event: LiveWatchEvent }
   /** What a watch's `/health` read said about room passwords, sent before the watch settles (kept for its retries). */
   | { readonly kind: "health"; readonly id: number; readonly answer: "yes" | "no" }
-  /** A watch's room said its password tries are spent (`busy`), or stopped saying so; the watch goes on trying by itself. */
+  /** A watch's room door said its password tries are spent (`busy`), or the wait to ask it again is over. */
   | { readonly kind: "busy"; readonly id: number; readonly busy: boolean }
   | { readonly kind: "opened"; readonly id: number; readonly cardPool: CardPool; readonly info: ReplayInfo }
   | { readonly kind: "snapshot"; readonly id: number; readonly snapshot: Snapshot }

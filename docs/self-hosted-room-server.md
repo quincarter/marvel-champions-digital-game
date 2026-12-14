@@ -316,17 +316,29 @@ server's own machine, as the files above do.
   header and in Live now. Clearing the field takes it away.
 - **Lock** the room with a password, or change or remove it. The lock shows beside the name in the lobby and in Live now.
   Only someone new is asked for it: people already in the room stay while they are connected, and the host, a seat holder
-  coming back and an Epic table's host never need it. When someone in the room without a seat, such as a watcher,
-  loses their connection and it comes back (a phone going to sleep, a restart of the server), their game sends the
-  password they typed again by itself, and a player in the lobby is asked again if you changed the password in the
-  meantime. Someone watching from a watch link is not asked in the middle of a game: the refusal ends their view of it,
-  and they open the link again, where they are asked. It is asked after
-  the server's own password, and it is the room's alone, so give it to players the way you give them the room code. Only a room with a code can be named or locked. Wrong guesses are slowed down: a few
-  tries from one connection (or one IPv6 network), then one every ten seconds, and the room as a whole takes about one a
-  second. A player who is over their own limit is told they tried too often, and the game stops trying for them. When it is
-  the room's own tries that are spent (many people guessing at once), the room says it is busy instead, the try still
-  counts against that player's own limit, and the game waits and tries again by itself, with a line saying so. Each try costs the server a moment of work, so on a small machine such as a Raspberry Pi, someone with the
-  server's password who keeps guessing at many rooms can slow those rooms down; block their address if you see it.
+  coming back and an Epic table's host never need it.
+  It is asked after the server's own password, and it is the room's alone, so give it to players the way you give them
+  the room code. Only a room with a code can be named or locked.
+
+  **How the password is checked.** A player's game sends the typed password to the room's door
+  (`POST /room/<room id>/door`, over the same address and server password as everything else) and gets back a ticket that
+  is good for an hour; the connection to the room carries the ticket, never the password. A ticket is signed with a key
+  only that room holds, so the room can check it without any hashing, and the key is replaced whenever the password is
+  set, changed or removed: **a password change makes everyone who is not already connected go through the door again**.
+  A phone that wakes up or a player whose connection drops reconnects with its ticket for the hour; after that the
+  game goes through the door again with the password it remembers, so nobody retypes it. A room with no password hands
+  out a ticket too, which opens nothing until a password is set. The room's hash never leaves the room.
+
+  **How guesses are slowed.** Only the door ever hashes a password, and it spends, in this order, a try from the
+  address (a few tries from one connection or one IPv6 network, then one every ten seconds), then one from the room (about
+  one a second for the room as a whole), then one from the whole server (a burst of forty, then ten a second, shared by
+  every room, so guessing at many rooms cannot use up a small machine such as a Raspberry Pi). A try refused at any step
+  is never hashed. A player over their own limit is told they tried too often; when it is the room's or the server's tries
+  that are spent (many people guessing at once), the door says the room is busy and how long to wait, and the game waits
+  and asks again by itself with a line saying so. On top of that, each address gets the same floor as the server's own
+  password: ten wrong passwords in 15 minutes, then a wait, with a wider allowance for a whole IPv6 /48; a right password
+  gives its try back. Someone watching from a watch link is not asked in the middle of a game: the refusal ends their
+  view, and they open the link again, where they are asked.
 
 **Hosts choose too.** The host of a room can name it and set, change or remove its password from the lobby, and a room
 without a name shows as "the host's room" to everyone. Only the host does this, and only on a server with an admin
@@ -337,7 +349,7 @@ room open with a password its host chooses, and a host can't take it away. Watch
 streamed to watchers, are not covered. Rooms already open keep what they have: a room
 without a password stays open to everyone, though its host can't take away one it has while the rule is on. Turn the
 switch off and hosts may again open and unlock rooms. Players' games learn of the rule from `/health` (`roomPassword`
-is `required` while it is on), so they ask the host for a password before they open a room.
+is `required` while it is on; `roomPasswords: true` says the server has room passwords, and with them the door), so they ask the host for a password before they open a room.
 
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
 the rest of a household. If the server asked the player for a recovery code or an account, the block covers that too, from any

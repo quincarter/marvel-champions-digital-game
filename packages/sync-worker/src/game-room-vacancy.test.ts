@@ -63,7 +63,7 @@ async function table({
   let room = new GameRoomLogic(storage, limits, () => clock.now, codeHooks);
   await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: unknown) => room.message(s, JSON.stringify({ v: 1, ...(m as object) }));
-  const join = async (name: string, extra: { token?: string; seatTokens?: string[]; roomPassword?: string } = {}) => {
+  const join = async (name: string, extra: { token?: string; seatTokens?: string[]; roomTicket?: string } = {}) => {
     const s = new FakeSocket();
     await send(s, {
       ch: "room",
@@ -73,7 +73,7 @@ async function table({
       build: BUILD,
       ...(extra.token ? { token: extra.token } : {}),
       ...(extra.seatTokens ? { seatTokens: extra.seatTokens } : {}),
-      ...(extra.roomPassword ? { roomPassword: extra.roomPassword } : {}),
+      ...(extra.roomTicket ? { roomTicket: extra.roomTicket } : {}),
     });
     return s;
   };
@@ -376,7 +376,10 @@ describe("the hand-over's reattach window and a planned offer's end", () => {
     const revoked = await t.join("Hosty", { token: TOKEN });
     expect(revoked.attachment).toBeNull();
     expect(revoked.refusals).toEqual(["room-password"]);
-    expect((await t.join("Hosty", { token: TOKEN, roomPassword: "pw" })).attachment).toMatchObject({ role: "watcher" });
+    expect(
+      (await t.join("Hosty", { token: TOKEN, roomTicket: (await t.room.door("pw", undefined)).body.ticket as string }))
+        .attachment,
+    ).toMatchObject({ role: "watcher" });
   });
 
   it("a planned offer that runs out ends: host-state is present again and the host is asked to resend", async () => {

@@ -22,8 +22,12 @@ import {
   ROOM_ID_PATTERN,
   ROOM_CODE_MARGIN_MS,
   ROOM_IDLE_MS,
+  roomPasswordInRange,
   roomPasswordUsable,
+  ROOM_DOOR_BODY_MAX,
   type LiveRoomList,
+  type RoomDoorError,
+  type RoomDoorReason,
   type RoomCodeResolved,
   type RoomCreated,
   type RoomError,
@@ -33,9 +37,10 @@ import { turnstileOk } from "./turnstile.js";
 
 /**
  * `/room` (create), `/room/<id>/ws` (join) and `/room/code/<code>` (resolve a lobby code). Group 1 is the code, group 2
- * the id; both are absent for a create. (A room id is 12 characters and ends in `/ws`, so the two never overlap.)
+ * the id (group 3 is `ws` or `door`); all are absent for a create. (A room id is 12 characters and ends in `/ws` or
+ * `/door`, so the two never overlap.)
  */
-export const ROOM_PATH = /^\/room(?:\/code\/([^/]*)|\/([^/]*)\/ws)?$/;
+export const ROOM_PATH = /^\/room(?:\/code\/([^/]*)|\/([^/]*)\/(ws|door))?$/;
 
 /** `GET /rooms/live/ws`: the live list as a WebSocket (#1392). */
 export const LIVE_ROOMS_SOCKET = /^\/rooms\/live\/ws$/;
@@ -106,7 +111,10 @@ export async function handleRoom(
     if (id === undefined && code === undefined && request.method === "POST") {
       return await create(request, env, deps, cors);
     }
-    if (id !== undefined && request.method === "GET") return await join(request, env, cors, id);
+    if (id !== undefined && match[3] === "door" && request.method === "POST") {
+      return await door(request, env, cors, id);
+    }
+    if (id !== undefined && match[3] === "ws" && request.method === "GET") return await join(request, env, cors, id);
   } catch {
     return fail("server", cors);
   }
@@ -367,6 +375,62 @@ async function resolveCode(
   if (!found.ok) return fail("not-found", cors);
   const { roomId } = (await found.json()) as RoomCodeResolved;
   return Response.json({ roomId } satisfies RoomCodeResolved, { headers: { ...cors, "Cache-Control": "no-store" } });
+}
+
+const DOOR_MESSAGES: Record<RoomDoorReason, string> = {
+  "wrong-password": "That is not this room's password.",
+  "rate-limited": "Too many tries at this room's password from this network. Try again later.",
+  "room-busy": "This room is checking a lot of passwords. Try again in a moment.",
+  "not-found": "No room matches that link. It may have closed.",
+  "watch-only": "This room has no password.",
+  "bad-request": "That request was not understood.",
+  disabled: "Live game rooms are turned off right now.",
+  server: "Live game rooms hit a problem. Try again.",
+};
+
+/**
+ * `POST /room/<id>/door` (#1454, `RoomDoorRequest`): the room's password is checked here once and the answer is a signed
+ * ticket the `hello` carries. A server without room passwords answers 404 without reading the body. The room judges the
+ * tries (address, room, server) before it hashes; this reads a capped body and checks its shape first.
+ */
+async function door(request: Request, env: Env, cors: Record<string, string>, id: string): Promise<Response> {
+  const answerWith = (status: number, body: Record<string, unknown>): Response => {
+    const reason = body.reason as RoomDoorReason | undefined;
+    const retryAfterMs = typeof body.retryAfterMs === "number" ? body.retryAfterMs : undefined;
+    const out: Record<string, unknown> =
+      reason === undefined ? body : ({ ...body, reason, error: DOOR_MESSAGES[reason] } satisfies RoomDoorError);
+    return Response.json(out, {
+      status,
+      headers: {
+        ...cors,
+        "Cache-Control": "no-store",
+        ...(retryAfterMs === undefined ? {} : { "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))) }),
+      },
+    });
+  };
+  if (env.ROOM_PASSWORDS !== "true" || !ROOM_ID_PATTERN.test(id)) return answerWith(404, { reason: "not-found" });
+  let password: unknown;
+  try {
+    const text = await readCapped(request, ROOM_DOOR_BODY_MAX);
+    const body = text === null ? null : (JSON.parse(text) as { password?: unknown } | null);
+    password = body?.password;
+  } catch {
+    return answerWith(400, { reason: "bad-request" });
+  }
+  if (!roomPasswordInRange(password)) return answerWith(400, { reason: "bad-request" });
+  const ip = request.headers.get("CF-Connecting-IP");
+  const res = await env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(
+    new Request("https://room/door", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(ip && ip !== "unknown" ? { "X-Client-Address": ip } : {}) },
+      body: JSON.stringify({ password }),
+    }),
+  );
+  try {
+    return answerWith(res.status, (await res.json()) as Record<string, unknown>);
+  } catch {
+    return answerWith(500, { reason: "server" });
+  }
 }
 
 async function join(request: Request, env: Env, cors: Record<string, string>, id: string): Promise<Response> {

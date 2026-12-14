@@ -52,6 +52,7 @@ import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import type { ServerPasses } from "./server-passes.js";
+import { SignInLimiter } from "./sign-in-limiter.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -248,7 +249,10 @@ export interface Health {
   readonly password: boolean;
   /** A host must choose a password for the room as it opens one (#1454); left out when that is not asked. */
   readonly roomPassword?: "required";
-  /** The server knows room passwords (#1454), so a watcher may send the `room-password` cap; left out otherwise (a LAN game). */
+  /**
+   * The server has room passwords (#1454), and with them the door: `POST /room/<id>/door` (`RoomDoorRequest`) is where a
+   * locked room's password is checked, and `hello` carries the ticket it gives. Left out otherwise (a LAN game).
+   */
   readonly roomPasswords?: true;
   /** What it asks of players besides, and the id their passes are made for; left out when that is only a name. */
   readonly join?: Exclude<WhoCanJoin, "name">;
@@ -508,6 +512,26 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     return blocks.on({ ip, player }) ? refused(403, ROOM_BLOCKED_REASON) : player;
   };
 
+  /**
+   * Room passwords are guessed at the door (#1454). Beside the room's own buckets, each address (as the limits count it,
+   * with a wider allowance per IPv6 /48) gets the server password's floor: ten wrong guesses in 15 minutes. Only a wrong
+   * password costs a try, as with the server's own.
+   */
+  const doorLimiter = new SignInLimiter();
+  const DOOR_PATH = /^\/room\/([^/]*)\/door$/;
+  const door = async (id: string, request: Request, ip: string): Promise<Response> => {
+    if (!roomExists(id)) return Response.json({ reason: "not-found" }, { status: 404 });
+    const address = clientKey(ip);
+    const wait = doorLimiter.take(address, now());
+    if (wait > 0) {
+      const headers = { "Retry-After": String(Math.ceil(wait / 1000)) };
+      return Response.json({ reason: "rate-limited", retryAfterMs: wait }, { status: 429, headers });
+    }
+    const answer = await handleRequest(request, env, deps);
+    if (answer.status !== 401) doorLimiter.giveBack(address);
+    return answer;
+  };
+
   const signIn = async (body: Uint8Array | undefined, ip: string): Promise<Response> => {
     const address = clientKey(ip);
     let given: { readonly password?: unknown; readonly pass?: unknown };
@@ -630,6 +654,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         headers: headersOf(req),
         ...(body ? { body: body as BodyInit } : {}),
       });
+      const doorOf =
+        req.method === "POST" && env.ROOM_PASSWORDS === "true" ? DOOR_PATH.exec(url.pathname)?.[1] : undefined;
+      if (doorOf !== undefined) {
+        await send(res, forPage(await door(doorOf, request, clientIp(req)), origin));
+        return;
+      }
       await send(res, await handleRequest(request, env, deps));
     } catch (error) {
       onError(error, "request");

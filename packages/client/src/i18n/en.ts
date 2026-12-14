@@ -1381,7 +1381,6 @@ export const en = {
   "room.refusal.multiSeat": "The host allows one seat per person.",
   "room.refusal.seatTaken": "{seat} was just taken by someone else.",
   "room.refusal.rateLimited": "Slow down a little and try again.",
-  "room.refusal.roomBusy": "This room is getting a lot of password tries. Wait a moment and try again.",
   "room.refusal.notSaved": "Couldn't save that change. Try again.",
   "room.refusal.nameRequired": "Choose a name to join this room.",
   "room.refusal.full": "The room is full.",

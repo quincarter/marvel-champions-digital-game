@@ -47,13 +47,13 @@ export interface WatchLinkOptions {
   readonly name?: string;
   /** An Epic room's table other than the first; absent follows the first table. */
   readonly table?: string;
-  /** What the viewer typed for a locked room (#1454); said in the hello, kept nowhere. */
+  /** What the viewer typed for a locked room (#1454); said to its door in the worker, never in a hello, kept nowhere. */
   readonly roomPassword?: string;
   /** What the worker does about the `room-password` cap: read the server's health (`ask`), or use an earlier answer; absent: no cap. */
   readonly roomPasswords?: RoomPasswordsMode;
   /** Told what the worker's health read said, so a retry of this opening can pass it back as `roomPasswords`. */
   readonly onHealth?: (answer: "yes" | "no") => void;
-  /** Told while the room says its password tries are spent (`true`) and when it stops; the opening goes on by itself. */
+  /** Told while the room's door says its password tries are spent and the watch waits to ask again (`true`), and when it stops. */
   readonly onBusy?: (busy: boolean) => void;
 }
 
@@ -127,8 +127,6 @@ type Pending = { readonly resolve: (response: ReplayResponse) => void; readonly 
 /** How long the worker may take to rebuild a replay, and to answer anything after: far past a real game's needs. */
 export const OPEN_DEADLINE_MS = 60_000;
 export const STEP_DEADLINE_MS = 20_000;
-/** A watch request's overall limit however the busy answers toggle: the open deadline, the watcher's busy wait and a margin. */
-export const WATCH_CEILING_MS = OPEN_DEADLINE_MS + 75_000 + 15_000;
 
 /** The replay worker, started when the replay opens and terminated when it closes. */
 export class WorkerReplayBackend implements ReplayBackend {
@@ -138,10 +136,6 @@ export class WorkerReplayBackend implements ReplayBackend {
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
   #healthListener: ((answer: "yes" | "no") => void) | null = null;
   #busyListener: ((busy: boolean) => void) | null = null;
-  readonly #watchDeadlines = new Map<
-    number,
-    { timer: ReturnType<typeof setTimeout>; ceiling: ReturnType<typeof setTimeout>; arm: () => void }
-  >();
 
   constructor(
     factory: () => Worker = () =>
@@ -161,10 +155,7 @@ export class WorkerReplayBackend implements ReplayBackend {
         return;
       }
       if (event.data.kind === "busy") {
-        // A room that keeps a watcher out is the room's wait, not a looping worker: the watch request's deadline
-        // stands down while the worker reports busy, and starts again when it stops (the watch controller's own busy
-        // timeout bounds the wait).
-        this.#setWatchBusy(event.data.busy);
+        // The room's door is busy (#1454): the watcher waits a bounded while to ask again, inside this request's deadline.
         this.#busyListener?.(event.data.busy);
         return;
       }
@@ -250,52 +241,26 @@ export class WorkerReplayBackend implements ReplayBackend {
     this.#pending.clear();
   }
 
-  #setWatchBusy(busy: boolean): void {
-    for (const entry of this.#watchDeadlines.values()) {
-      clearTimeout(entry.timer);
-      if (!busy) entry.arm();
-    }
-  }
-
   #request(request: ReplayRequest, transfer: Transferable[] = []): Promise<ReplayResponse> {
     return new Promise((resolve, reject) => {
       // A replay that keeps the worker busy past its deadline (a file built to make the engine loop) is stopped: the
       // worker is terminated and the replay can't go on.
-      const expire = (): void => {
-        this.#worker.terminate();
-        const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
-        for (const pending of this.#pending.values()) pending.reject(error);
-        this.#pending.clear();
-      };
-      const arm = (): void => {
-        const timer = setTimeout(
-          expire,
-          request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
-        );
-        if (request.kind === "watch") {
-          const entry = this.#watchDeadlines.get(request.id);
-          if (entry) entry.timer = timer;
-          else this.#watchDeadlines.set(request.id, { timer, ceiling: setTimeout(expire, WATCH_CEILING_MS), arm });
-        } else deadline = timer;
-      };
-      let deadline: ReturnType<typeof setTimeout> | undefined;
-      const stop = (): void => {
-        clearTimeout(deadline);
-        const entry = this.#watchDeadlines.get(request.id);
-        if (entry) {
-          clearTimeout(entry.timer);
-          clearTimeout(entry.ceiling);
-        }
-        this.#watchDeadlines.delete(request.id);
-      };
-      arm();
+      const deadline = setTimeout(
+        () => {
+          this.#worker.terminate();
+          const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
+          for (const pending of this.#pending.values()) pending.reject(error);
+          this.#pending.clear();
+        },
+        request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
+      );
       this.#pending.set(request.id, {
         resolve: (response) => {
-          stop();
+          clearTimeout(deadline);
           resolve(response);
         },
         reject: (error) => {
-          stop();
+          clearTimeout(deadline);
           reject(error);
         },
       });

@@ -67,7 +67,7 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * - `no-name`: no online name set yet (ask for it, then call again);
  * - `no-service`: this build has no sync service; `unavailable`: it did not answer; `rate-limited`, `disabled`: the
  *   service said so (rooms are off, or too many made or looked up from this address); `room-busy`: a room with a password kept
- *   refusing the hello because everyone's tries together are spent (#1454);
+ *   answering its door that everyone's tries together are spent (#1454);
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
  *   `room-password`: the room has a password (#1454) and the player backed out of typing it; `cancelled`: a host backed out of
  *   choosing the password a server asks for in every room (no error: the lobby just closes);
@@ -549,7 +549,7 @@ export interface RoomState {
    * room on the official server and on a LAN.
    */
   readonly roomPasswordAsk?: "ask" | "wrong" | "create";
-  /** The room refused a try at its password because everyone's tries together are spent (`room-busy`, #1454): it is tried again by itself. */
+  /** The room's door said everyone's tries at its password together are spent (`room-busy`, #1454): the door is asked again by itself. */
   readonly roomBusy?: true;
   /** The name an admin of a self-hosted server gave the room (#1454), from the lobby; absent when it has none. */
   readonly roomName?: string;

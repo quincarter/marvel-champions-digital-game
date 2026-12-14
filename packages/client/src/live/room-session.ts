@@ -36,6 +36,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "@mc/sync-worker/room-protocol";
+import { DoorTicket, knockAtDoor, passDoor } from "./room-door.js";
 import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from "./epic-coordinator.js";
 import { seatsAt, withEpicStart } from "./epic-start.js";
 import {
@@ -224,8 +225,6 @@ export class RoomSession {
   readonly #model: RoomModel;
   readonly #name: string;
   #socket: RoomSocket | null = null;
-  /** The hello of this socket's last try was answered `room-busy` (#1454), and no later close has cleared it. */
-  #busyHello = false;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
   /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
@@ -235,10 +234,19 @@ export class RoomSession {
   readonly #letGo = new Set<string>();
   #seatKey: string | null = null;
   /**
-   * What the player typed for a locked room (#1454), sent in each hello of this session. Memory only: never stored, put in
-   * an address or posted to another page, and gone when the session is.
+   * What the player typed for a locked room (#1454), kept so the door can be gone through again when its ticket lapses or
+   * the room's password changes. Memory only: never stored, put in an address or posted to another page, sent only to the
+   * room's door (never in a hello), and gone when the session is.
    */
   #roomPassword: string | null = null;
+  /** The ticket the room's door gave for that password (#1454): the hello carries it, and it lapses by itself. */
+  readonly #roomTicket: DoorTicket;
+  /** The ticket was got for the connection being made and no welcome has come since: a refusal now is a wrong password. */
+  #ticketFresh = false;
+  /** Counts the door walks, so one that was overtaken (the session left, a new question) ends without effect. */
+  #doorWalk = 0;
+  /** Stops the wait between two knocks at a busy door. */
+  #stopDoorWait: (() => void) | null = null;
   /** The answer to the host's "choose a password" question (#1454), while it stands. */
   #answerCreate: ((password: string | null) => void) | null = null;
   readonly #mover: SeatMover;
@@ -328,6 +336,7 @@ export class RoomSession {
     this.#deps = deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
     this.#access = this.#timers.access ?? noRoomAccess;
+    this.#roomTicket = new DoorTicket(() => (this.#deps.now ?? Date.now)());
     this.#model = new RoomModel({
       role,
       name,
@@ -574,6 +583,9 @@ export class RoomSession {
     this.#generation++;
     this.#closed = true;
     this.#roomPassword = null;
+    this.#roomTicket.clear();
+    this.#doorWalk++;
+    this.#stopDoorWait?.();
     this.#stopWaiting?.();
     this.#stopWaiting = null;
     this.#clearGapTimer();
@@ -1635,13 +1647,14 @@ export class RoomSession {
         return this.#seatKey;
       },
       seatCode: () => this.#mover.helloCode(),
-      roomPassword: () => this.#roomPassword,
+      roomTicket: () => this.#roomTicket.current(),
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
           .map(([, token]) => token),
       deps: this.#timers,
       onConnection: (connected) => {
+        if (this.#socket === socket && connected) this.#ticketFresh = false;
         if (this.#socket !== socket || connected) return;
         this.#model.dropped();
         this.#followSent = "";
@@ -1660,12 +1673,6 @@ export class RoomSession {
         if (this.#socket === socket) this.#over(scope === "room" ? "blocked-room" : "blocked");
       },
       onRetry: () => {
-        // The close that came before this retry followed a busy refusal, or it did not: the line says so only for the first.
-        if (!this.#busyHello && this.#socket === socket) {
-          this.#model.setBusy(false);
-          this.#publish();
-        }
-        this.#busyHello = false;
         // Asked once on the way in, so a room that is gone is said at once, not after every try.
         if (asked || !entering()) return;
         asked = true;
@@ -1674,8 +1681,6 @@ export class RoomSession {
         });
       },
       onGone: (why) => {
-        // Every try was refused as busy: the room is there, only too many are guessing at it (#1454), so it is not "gone".
-        if (why === "unreachable" && this.#busyHello && this.#socket === socket) return this.#over("room-busy");
         if (why === "no-room" || !entering()) return over();
         // Nothing got through to the room. It is gone only if the server says so: one that is down may have it again.
         void this.#roomStands(roomId).then((stands) => {
@@ -1689,7 +1694,6 @@ export class RoomSession {
       },
     });
     this.#socket = socket;
-    this.#busyHello = false;
     this.#publish();
     socket.connect();
   }
@@ -1707,18 +1711,87 @@ export class RoomSession {
   }
 
   /**
-   * The room is locked (#1454) and `hello` brought no password, or a wrong one: the player is asked (`roomPasswordAsk`)
-   * and the room is tried again with what they type (`enterRoomPassword`). The socket is closed here, before the room's own
-   * close makes it retry the same hello.
+   * The room is locked (#1454) and `hello` brought no ticket, or one it no longer takes (it lapsed, or the password
+   * changed): the door is gone through with the password the player typed, or the player is asked (`roomPasswordAsk`) when
+   * none is remembered. The socket is closed here, before the room's own close makes it retry the same hello.
    */
-  #askRoomPassword(): void {
-    const wrong = this.#roomPassword !== null;
-    this.#roomPassword = null;
+  #roomLocked(): void {
+    const roomId = this.#model.roomId;
+    // A ticket got for this very connection and still refused: the password changed in between, or the room does not
+    // honour it. Going back to the door would loop, so the player is asked again instead.
+    const refusedFresh = this.#ticketFresh;
+    this.#ticketFresh = false;
+    this.#roomTicket.clear();
     this.#socket?.close();
     this.#socket = null;
-    this.#model.setBusy(false);
-    this.#model.setPasswordAsk(wrong ? "wrong" : "ask");
-    this.#publish();
+    if (refusedFresh) this.#roomPassword = null;
+    if (this.#roomPassword === null || !roomId) {
+      this.#model.setBusy(false);
+      this.#model.setPasswordAsk(refusedFresh ? "wrong" : "ask");
+      this.#publish();
+      return;
+    }
+    void this.#goThroughDoor(roomId);
+  }
+
+  /**
+   * Gives the remembered password to the room's door and connects with the ticket it answers (#1454). Busy answers are
+   * waited out a few times (the lobby says so), then the join ends busy; a wrong password asks the player again; too many
+   * tries end the join; no such room, a server that has switched rooms off, or no answer end it as those do.
+   */
+  async #goThroughDoor(roomId: string): Promise<void> {
+    const baseUrl = this.#deps.syncUrl;
+    const password = this.#roomPassword;
+    if (!baseUrl || password === null || this.#closed) return;
+    const walk = ++this.#doorWalk;
+    const current = (): boolean => walk === this.#doorWalk && !this.#closed;
+    const deps = { fetch: this.#fetch(), access: this.#access };
+    const { setTimer, clearTimer } = this.#timers;
+    const outcome = await passDoor({
+      knock: () => knockAtDoor(deps, baseUrl, roomId, password),
+      wait: (ms) =>
+        new Promise<void>((resolve) => {
+          const timer = setTimer(resolve, ms);
+          this.#stopDoorWait = () => {
+            clearTimer(timer);
+            resolve();
+          };
+        }),
+      alive: current,
+      random: this.#timers.random,
+      now: () => (this.#deps.now ?? Date.now)(),
+      onBusy: (busy) => {
+        if (!current()) return;
+        this.#model.setBusy(busy);
+        this.#publish();
+      },
+    });
+    this.#stopDoorWait = null;
+    if (!current()) return;
+    switch (outcome.kind) {
+      case "ticket":
+        this.#roomTicket.hold(outcome.ticket, outcome.expiresAt);
+        this.#ticketFresh = true;
+        this.#connect(roomId);
+        return;
+      case "wrong-password":
+        this.#roomPassword = null;
+        this.#model.setPasswordAsk("wrong");
+        this.#publish();
+        return;
+      case "rate-limited":
+        return this.#over("rate-limited");
+      case "room-busy":
+        return this.#over("room-busy");
+      case "disabled":
+        return this.#over("disabled");
+      case "not-found":
+        return this.#over(this.role === "host" ? "gone" : "not-found");
+      case "unavailable":
+        return this.#over("unavailable");
+      case "cancelled":
+        return;
+    }
   }
 
   /**
@@ -1739,7 +1812,8 @@ export class RoomSession {
     }
     this.#roomPassword = password;
     this.#model.setPasswordAsk(null);
-    this.#connect(roomId);
+    this.#publish();
+    void this.#goThroughDoor(roomId);
   }
 
   /**
@@ -2083,25 +2157,7 @@ export class RoomSession {
       return;
     }
     if (message.ch === "room" && message.kind === "refused" && message.reason === "room-password") {
-      this.#askRoomPassword();
-      return;
-    }
-    // A refusal that comes while this socket is not welcomed is its hello's own, however the session got here: a first
-    // join, or a player welcomed once and asked again for a password that changed (their session reads "reconnecting").
-    const helloRefused = message.ch === "room" && message.kind === "refused" && this.#socket?.connected === false;
-    if (helloRefused && message.reason === "rate-limited") {
-      // Too many tries at the room's password (#1454). The room closes the socket, which would reconnect and send the
-      // same guess again, spending more tries, so the join ends here with its reason.
-      this.#over("rate-limited");
-      return;
-    }
-    if (helloRefused && message.reason === "room-busy") {
-      // The room's own tries are spent by everyone's guesses, not this player's: the socket reconnects with its backoff
-      // (a try still costs this address one), and the line says why it takes a while.
-      this.#busyHello = true;
-      this.#socket?.delayAfterRoomBusy();
-      this.#model.setBusy(true);
-      this.#publish();
+      this.#roomLocked();
       return;
     }
     if (this.#mover.takeRefusal(message)) return;

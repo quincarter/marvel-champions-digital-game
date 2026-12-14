@@ -1404,8 +1404,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.refusal.multiSeat": "El anfitrión permite un asiento por persona.",
   "room.refusal.seatTaken": "{seat} acaba de ser ocupado por otra persona.",
   "room.refusal.rateLimited": "Ve un poco más despacio e inténtalo de nuevo.",
-  "room.refusal.roomBusy":
-    "Esta sala está recibiendo muchos intentos de contraseña. Espera un momento e inténtalo de nuevo.",
   "room.refusal.notSaved": "No se pudo guardar ese cambio. Inténtalo de nuevo.",
   "room.refusal.nameRequired": "Elige un nombre para unirte a esta sala.",
   "room.refusal.full": "La sala está llena.",

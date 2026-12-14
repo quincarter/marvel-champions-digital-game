@@ -107,6 +107,7 @@ function setup(
     previousGameWon?: () => Promise<boolean>;
     onGameNotAdmitted?: (gid: string) => void;
     roomPasswordRequired?: (baseUrl: string) => Promise<boolean>;
+    fetch?: typeof fetch;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -143,6 +144,7 @@ function setup(
     onStatus: () => undefined,
     socket,
     ...(options.now ? { now: options.now } : {}),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.store ? { store: options.store } : {}),
     ...(options.onGameNotAdmitted ? { onGameNotAdmitted: options.onGameNotAdmitted } : {}),
     room: {
@@ -516,151 +518,200 @@ describe("joining a room", () => {
       socket.closeWith(1008);
     };
 
-    it("offers the capability, asks, and comes back with the typed password", async () => {
-      const t = setup();
+    // The door (#1454): a fetch that answers in turn, remembers what it was asked, and a clock the tests move.
+    type Answer = { status: number; body?: unknown };
+    const EXPIRES = 5_000_000;
+    const ticketOf = (n: number, expiresAt = EXPIRES): Answer => ({
+      status: 200,
+      body: { ticket: `${expiresAt}.tick${n}`, expiresAt },
+    });
+    const wrong: Answer = { status: 401, body: { reason: "wrong-password" } };
+    const busy: Answer = { status: 429, body: { reason: "room-busy", retryAfterMs: 2000 } };
+    const doorSetup = (answers: Answer[]) => {
+      const queue = [...answers];
+      const calls: { url: string; body: unknown }[] = [];
+      const clock = { now: 1_000_000 };
+      const fetchFn = (async (url: string, init?: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init?.body)) });
+        const answer = queue.shift() ?? answers.at(-1)!;
+        return new Response(JSON.stringify(answer.body ?? {}), { status: answer.status });
+      }) as unknown as typeof fetch;
+      const t = setup({ fetch: fetchFn, now: () => clock.now });
+      return { t, calls, clock };
+    };
+    const helloOf = (socket: FakeSocket) => socket.hello as { roomTicket?: string; roomPassword?: string };
+    /** A guest joins, is refused for the password, and types it. */
+    const joinAndType = async (t: ReturnType<typeof setup>, password = "open sesame") => {
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password });
+      await flush();
+    };
+    const liveTimers = (t: ReturnType<typeof setup>) => t.timers.filter((x) => x.live);
+
+    it("offers the capability and asks; the typed password goes to the room's door and the hello carries the ticket", async () => {
+      const { t, calls } = doorSetup([ticketOf(1)]);
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
       await flush();
       const first = FakeSocket.all[0]!;
       refuse(first);
       expect((first.hello as { caps?: string[] }).caps).toContain("room-password");
-      expect(Object.keys(first.hello)).not.toContain("roomPassword");
+      expect(Object.keys(first.hello)).not.toContain("roomTicket");
       expect(t.last()).toMatchObject({ connection: "connecting", roomPasswordAsk: "ask" });
       // The room's own close does not make the socket try the same hello again.
-      expect(t.timers.filter((timer) => timer.live)).toEqual([]);
+      expect(liveTimers(t)).toEqual([]);
       expect(FakeSocket.all).toHaveLength(1);
 
       t.controller.onRoomCommand({ kind: "room-password", password: "open sesame" });
-      const second = FakeSocket.all[1]!;
+      await flush();
       expect(t.last().roomPasswordAsk).toBeUndefined();
+      expect(calls).toEqual([
+        { url: "https://sync.example/room/room00000002/door", body: { password: "open sesame" } },
+      ]);
+      const second = FakeSocket.all[1]!;
       second.open();
-      expect((second.hello as { roomPassword?: string }).roomPassword).toBe("open sesame");
+      expect(helloOf(second).roomTicket).toBe(`${EXPIRES}.tick1`);
+      expect(Object.keys(second.hello)).not.toContain("roomPassword");
       second.welcome("watcher");
       expect(t.last().connection).toBe("connected");
-
-      // A reconnect of the same session sends it again.
-      second.closeWith(1006);
-      for (const timer of t.timers.filter((x) => x.live)) timer.run();
-      const third = FakeSocket.all[2]!;
-      third.open();
-      expect((third.hello as { roomPassword?: string }).roomPassword).toBe("open sesame");
     });
 
-    it("ends the join with its own reason when the room says too many tries, and does not reconnect", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    it("reuses the ticket on every reconnect inside its life, without going back to the door", async () => {
+      const { t, calls } = doorSetup([ticketOf(1)]);
+      await joinAndType(t);
+      const second = FakeSocket.all[1]!;
+      second.welcome("watcher");
+      second.closeWith(1006);
+      for (const timer of liveTimers(t)) timer.run();
+      const third = FakeSocket.all[2]!;
+      third.open();
+      expect(helloOf(third).roomTicket).toBe(`${EXPIRES}.tick1`);
+      expect(calls).toHaveLength(1);
+    });
+
+    it("goes back to the door with the remembered password, unasked, when the password changed under a held ticket", async () => {
+      const { t, calls } = doorSetup([ticketOf(1), ticketOf(2, EXPIRES + 1)]);
+      await joinAndType(t);
+      FakeSocket.all[1]!.welcome("watcher");
+      FakeSocket.all[1]!.closeWith(1006);
+      expect(t.last().connection).toBe("reconnecting");
+      for (const timer of liveTimers(t)) timer.run();
+      refuse(FakeSocket.all[2]!);
       await flush();
-      const socket = FakeSocket.all[0]!;
-      socket.open();
-      socket.receive({ v: 1, ch: "room", kind: "refused", reason: "rate-limited" });
-      socket.closeWith(1008);
+      // No question: the player already typed it.
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+      expect(calls.map((c) => c.body)).toEqual([{ password: "open sesame" }, { password: "open sesame" }]);
+      const fourth = FakeSocket.all[3]!;
+      fourth.open();
+      expect(helloOf(fourth).roomTicket).toBe(`${EXPIRES + 1}.tick2`);
+      fourth.welcome("watcher");
+      expect(t.last().connection).toBe("connected");
+    });
+
+    it("goes back to the door when the ticket has lapsed: the lapsed ticket is not sent", async () => {
+      const { t, calls, clock } = doorSetup([ticketOf(1), ticketOf(2, EXPIRES + 3_600_000)]);
+      await joinAndType(t);
+      FakeSocket.all[1]!.welcome("watcher");
+      FakeSocket.all[1]!.closeWith(1006);
+      clock.now = EXPIRES + 1;
+      for (const timer of liveTimers(t)) timer.run();
+      const stale = FakeSocket.all[2]!;
+      stale.open();
+      expect(Object.keys(stale.hello)).not.toContain("roomTicket");
+      stale.receive({ v: 1, ch: "room", kind: "refused", reason: "room-password" });
+      stale.closeWith(1008);
+      await flush();
+      expect(calls).toHaveLength(2);
+      expect(t.last().roomPasswordAsk).toBeUndefined();
+      const fourth = FakeSocket.all[3]!;
+      fourth.open();
+      expect(helloOf(fourth).roomTicket).toBe(`${EXPIRES + 3_600_000}.tick2`);
+    });
+
+    it("asks again, saying it was wrong, when the door says the password is wrong; a right one then gets in", async () => {
+      const { t, calls } = doorSetup([wrong, ticketOf(1)]);
+      await joinAndType(t, "nope");
+      expect(t.last()).toMatchObject({ roomPasswordAsk: "wrong" });
+      expect(FakeSocket.all).toHaveLength(1);
+      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
+      await flush();
+      expect(calls.map((c) => c.body)).toEqual([{ password: "nope" }, { password: "right" }]);
+      FakeSocket.all[1]!.open();
+      expect(helloOf(FakeSocket.all[1]!).roomTicket).toBe(`${EXPIRES}.tick1`);
+    });
+
+    it("ends the join with its own reason when the door says too many tries, and does not reconnect", async () => {
+      const { t, calls } = doorSetup([{ status: 429, body: { reason: "rate-limited", retryAfterMs: 9000 } }]);
+      await joinAndType(t);
       expect(t.last()).toMatchObject({ connection: "ended", problem: "rate-limited" });
-      expect(t.timers.filter((timer) => timer.live)).toEqual([]);
+      expect(calls).toHaveLength(1);
+      expect(liveTimers(t)).toEqual([]);
       expect(FakeSocket.all).toHaveLength(1);
     });
 
-    it("ends the join too when a player welcomed before is asked again and then told too many tries (their session reads reconnecting)", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      const first = FakeSocket.all[0]!;
-      first.welcome("watcher");
-      first.closeWith(1006);
-      expect(t.last().connection).toBe("reconnecting");
-      for (const timer of t.timers.filter((x) => x.live)) timer.run();
-      // The password changed meanwhile: asked again, and a wrong guess comes back refused.
-      refuse(FakeSocket.all[1]!);
-      expect(t.last()).toMatchObject({ connection: "reconnecting", roomPasswordAsk: "ask" });
-      t.controller.onRoomCommand({ kind: "room-password", password: "guess one" });
-      const guessing = FakeSocket.all[2]!;
-      const scheduled = t.timers.length;
-      guessing.open();
-      guessing.receive({ v: 1, ch: "room", kind: "refused", reason: "rate-limited" });
-      guessing.closeWith(1008);
-      // Ended with its own reason, not retried (each retry would send the guess again) and not as a missing room.
-      expect(t.last()).toMatchObject({ connection: "ended", problem: "rate-limited" });
-      expect(t.timers).toHaveLength(scheduled);
-      expect(FakeSocket.all).toHaveLength(3);
-    });
-
-    it("says the room is busy when its own tries are spent, tries again by itself, and clears the line on welcome", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
-      const second = FakeSocket.all[1]!;
-      second.open();
-      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
-      second.closeWith(1008);
-      // Not ended: the line says why it waits, and the socket's backoff tries again.
-      expect(t.last()).toMatchObject({ connection: "connecting", roomBusy: true });
+    it("says the room is busy while the door's wait runs, asks again by itself, and clears the line when in", async () => {
+      const { t, calls } = doorSetup([busy, ticketOf(1)]);
+      await joinAndType(t);
+      expect(t.last()).toMatchObject({ roomBusy: true });
       expect(t.last().problem).toBeNull();
-      for (const timer of t.timers.filter((x) => x.live)) timer.run();
-      const third = FakeSocket.all[2]!;
-      third.open();
-      expect((third.hello as { roomPassword?: string }).roomPassword).toBe("right");
-      third.welcome("watcher");
-      expect(t.last().connection).toBe("connected");
+      expect(calls).toHaveLength(1);
+      // The wait is what the door asked (2 s), plus jitter.
+      const wait = liveTimers(t).at(-1)!;
+      expect(wait.ms).toBeGreaterThanOrEqual(2000);
+      expect(wait.ms).toBeLessThanOrEqual(3000);
+      wait.run();
+      await flush();
+      expect(calls).toHaveLength(2);
+      expect(t.last().roomBusy).toBeUndefined();
+      FakeSocket.all[1]!.welcome("watcher");
+      expect(t.last()).toMatchObject({ connection: "connected" });
       expect(t.last().roomBusy).toBeUndefined();
     });
 
-    it("waits for the address's password tries to refill before the next hello after a busy refusal (#1454)", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
-      const second = FakeSocket.all[1]!;
-      second.open();
-      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
-      second.closeWith(1008);
-      const live = t.timers.filter((x) => x.live);
-      expect(live.at(-1)!.ms).toBeGreaterThanOrEqual(10_000);
-      expect(live.at(-1)!.ms).toBeLessThanOrEqual(15_000);
-    });
-
-    it("ends as a busy room, not a missing one, when every try was refused as busy until the socket gave up", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
-      for (let i = 1; i < 40 && t.last().connection !== "ended"; i++) {
-        const socket = FakeSocket.all[i]!;
-        socket.open();
-        socket.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
-        socket.closeWith(1008);
-        for (const timer of t.timers.filter((x) => x.live)) timer.run();
+    it("ends as a busy room, not a missing one, when the door stays busy through every retry", async () => {
+      const { t, calls } = doorSetup([busy]);
+      await joinAndType(t);
+      for (let i = 0; i < 3; i++) {
+        liveTimers(t).at(-1)!.run();
+        await flush();
       }
-      await flush();
+      expect(calls).toHaveLength(4);
       expect(t.last()).toMatchObject({ connection: "ended", problem: "room-busy" });
-    });
-
-    it("stops saying the room is busy when the next try fails for another reason", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
-      const second = FakeSocket.all[1]!;
-      second.open();
-      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
-      second.closeWith(1008);
-      expect(t.last().roomBusy).toBe(true);
-      for (const timer of t.timers.filter((x) => x.live)) timer.run();
-      const third = FakeSocket.all[2]!;
-      third.closeWith(1006);
       expect(t.last().roomBusy).toBeUndefined();
+      expect(FakeSocket.all).toHaveLength(1);
     });
 
-    it("says a wrong one is wrong, and asks again", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+    it("stops waiting on a busy door when the player leaves", async () => {
+      const { t, calls } = doorSetup([busy, ticketOf(1)]);
+      await joinAndType(t);
+      t.controller.onRoomCommand({ kind: "room-leave" });
       await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "nope" });
+      expect(liveTimers(t)).toEqual([]);
+      expect(calls).toHaveLength(1);
+      expect(FakeSocket.all).toHaveLength(1);
+    });
+
+    it("ends the join as a missing room, a closed one or an unreachable one when the door says so", async () => {
+      for (const [answer, problem] of [
+        [{ status: 404, body: { reason: "not-found" } }, "not-found"],
+        [{ status: 409, body: { reason: "watch-only" } }, "not-found"],
+        [{ status: 503, body: { reason: "disabled" } }, "disabled"],
+        [{ status: 500 }, "unavailable"],
+      ] as const) {
+        const { t } = doorSetup([answer]);
+        await joinAndType(t);
+        expect(t.last()).toMatchObject({ connection: "ended", problem });
+      }
+    });
+
+    it("asks again, saying it was wrong, when a ticket just got is refused: no loop between the door and the room", async () => {
+      const { t, calls } = doorSetup([ticketOf(1)]);
+      await joinAndType(t);
       refuse(FakeSocket.all[1]!);
+      await flush();
       expect(t.last()).toMatchObject({ roomPasswordAsk: "wrong" });
+      expect(calls).toHaveLength(1);
     });
 
     it("leaves as a refused join does when the player cancels", async () => {
@@ -674,22 +725,21 @@ describe("joining a room", () => {
       expect(FakeSocket.all).toHaveLength(1);
     });
 
-    it("keeps the password in memory only: not in a state, a store or the next room's hello", async () => {
-      const t = setup();
-      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
-      await flush();
-      refuse(FakeSocket.all[0]!);
-      t.controller.onRoomCommand({ kind: "room-password", password: "hunter2-secret" });
+    it("keeps the password in memory only: not in a state, a store, any hello or the next room's door", async () => {
+      const { t, calls } = doorSetup([ticketOf(1)]);
+      await joinAndType(t, "hunter2-secret");
       FakeSocket.all[1]!.welcome("watcher");
       await flush();
       expect(JSON.stringify(t.states)).not.toContain("hunter2-secret");
       expect(JSON.stringify([...t.seatStore.records.values()])).not.toContain("hunter2-secret");
+      expect(JSON.stringify(FakeSocket.all.map((socket) => socket.sent))).not.toContain("hunter2-secret");
       t.controller.onRoomCommand({ kind: "room-leave" });
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
       await flush();
       const again = FakeSocket.all.at(-1)!;
       again.open();
-      expect(Object.keys(again.hello)).not.toContain("roomPassword");
+      expect(Object.keys(again.hello)).not.toContain("roomTicket");
+      expect(calls).toHaveLength(1);
     });
 
     it("shows the room's name and lock from the lobby", async () => {

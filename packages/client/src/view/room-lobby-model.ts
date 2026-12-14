@@ -116,7 +116,6 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "multi-seat": "room.refusal.multiSeat",
   "seat-taken": "room.refusal.seatTaken",
   "rate-limited": "room.refusal.rateLimited",
-  "room-busy": "room.refusal.roomBusy",
   "name-required": "room.refusal.nameRequired",
   "room-password": "room.refusal.roomPassword",
   "password-required": "room.refusal.passwordRequired",

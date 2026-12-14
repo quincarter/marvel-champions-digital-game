@@ -11,6 +11,7 @@ import {
   MAX_CAMPAIGN_KEY_CHARS,
   cleanRoomName,
   MAX_ROOM_PASSWORD_LENGTH,
+  MAX_ROOM_TICKET_LENGTH,
   roomPasswordTooLong,
   roomPasswordUsable,
   MAX_CAMPAIGN_REQUEST_BYTES,
@@ -292,17 +293,19 @@ describe("room names and passwords (#1454)", () => {
     expect(roomPasswordUsable(7)).toBe(false);
   });
 
-  it("parses a hello and a room-set only with a password in range", () => {
-    const hello = (roomPassword: string) =>
+  it("parses a hello only with a ticket in shape and a room-set only with a password in range", () => {
+    const hello = (roomTicket: string) =>
       parse({
         ch: "room",
         kind: "hello",
         caps: ["watch"],
         build: { appVersion: "1", contentVersion: "c" },
-        roomPassword,
+        roomTicket,
       });
-    expect(hello("x".repeat(MAX_ROOM_PASSWORD_LENGTH))).not.toBeNull();
-    expect(hello("x".repeat(MAX_ROOM_PASSWORD_LENGTH + 1))).toBeNull();
+    // A hello carries a ticket, never a password, and only one of the right shape and length.
+    expect(hello(`1799999999999.${"A".repeat(43)}`)).not.toBeNull();
+    expect(hello("x".repeat(MAX_ROOM_TICKET_LENGTH + 1))).toBeNull();
+    expect(hello("not a ticket")).toBeNull();
     expect(hello("\ud800")).toBeNull();
     expect(parse({ ch: "room", kind: "room-set", password: "\ud800" })).toBeNull();
     expect(parse({ ch: "room", kind: "room-set", password: "x".repeat(MAX_ROOM_PASSWORD_LENGTH + 1) })).toBeNull();

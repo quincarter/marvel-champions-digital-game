@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GameRoomLogic, sha256Hex, type RoomDirectoryHooks, type RoomSocket } from "./game-room.js";
+import {
+  GameRoomLogic,
+  resetServerHashBudget,
+  sha256Hex,
+  type RoomDirectoryHooks,
+  type RoomSocket,
+} from "./game-room.js";
 import { LIVE_PUBLISH_MIN_MS, type Participant } from "./room-protocol.js";
 import { MemoryStorage } from "./test-support.js";
 
@@ -65,17 +71,39 @@ async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNee
     return s;
   };
   const host = () => join({ token: TOKEN, name: "Hosty" });
+  /** The door's answer to a typed password, from an address. */
+  const knock = (password: unknown, address?: string) => room.door(password, address);
+  /** A ticket the door gives for the right password. */
+  const ticket = async (password: string, address?: string) => {
+    const answer = await room.door(password, address);
+    expect(answer.status).toBe(200);
+    return answer.body.ticket as string;
+  };
   const settle = async () => {
     await vi.advanceTimersByTimeAsync(LIVE_PUBLISH_MIN_MS);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { room, calls, host, join, send, settle, storage, advance: (ms: number) => void (clockNow += ms) };
+  return {
+    room,
+    calls,
+    host,
+    join,
+    send,
+    settle,
+    storage,
+    knock,
+    ticket,
+    advance: (ms: number) => void (clockNow += ms),
+  };
 }
 
 const lobbyOf = (s: FakeSocket) =>
   s.of("lobby").at(-1) as { name?: string; locked?: true; passwordRequired?: true } | undefined;
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetServerHashBudget();
+});
 afterEach(() => vi.useRealTimers());
 
 describe("room names", () => {
@@ -106,11 +134,11 @@ describe("room names", () => {
 });
 
 describe("room passwords", () => {
-  it("refuses a new arrival without it or with a wrong one, and admits the right one", async () => {
-    const { room, host, join } = await setup();
+  it("refuses a new arrival without a ticket or with a forged one, and admits one from the door", async () => {
+    const { room, host, join, ticket } = await setup();
     await host();
     expect(await room.adminSetPassword("open sesame")).toBe(true);
-    for (const extra of [{}, { roomPassword: "nope" }]) {
+    for (const extra of [{}, { roomTicket: "1234.forged" }]) {
       const s = await join(extra);
       expect(s.of("refused")[0]).toMatchObject({ reason: "room-password" });
       expect(s.closed).toEqual({ code: 1008, reason: "room password" });
@@ -119,7 +147,7 @@ describe("room passwords", () => {
     // A watch link (`caps: ["watch"]`, no name) cannot bring a password and is turned away like any build that cannot ask.
     const watcher = await join({ name: undefined, caps: ["watch"] });
     expect(watcher.of("refused")[0]).toMatchObject({ reason: "full" });
-    const ok = await join({ roomPassword: "  open sesame " });
+    const ok = await join({ roomTicket: await ticket("  open sesame ") });
     expect(ok.of("welcome")).toHaveLength(1);
     expect(ok.closed).toBeNull();
   });
@@ -174,11 +202,11 @@ describe("room passwords", () => {
   });
 
   it("turns a build that cannot ask for the password away with the refusal every build treats as final", async () => {
-    const { room, host, join } = await setup();
+    const { room, host, join, ticket } = await setup();
     await host();
     await room.adminSetPassword("pw");
     // Older builds end on `full` and `name-required` only; `room-password` would make them reconnect forever.
-    const old = await join({ caps: ["watch", "chat", "seats"], roomPassword: "pw" });
+    const old = await join({ caps: ["watch", "chat", "seats"], roomTicket: await ticket("pw") });
     expect(old.of("refused")).toEqual([expect.objectContaining({ reason: "full" })]);
     expect(old.closed?.code).toBe(1013);
     expect(old.attachment).toBeNull();
@@ -186,53 +214,216 @@ describe("room passwords", () => {
     expect((await join({ token: TOKEN, name: "Hosty", caps: ["watch"] })).of("welcome")).toHaveLength(1);
   });
 
+  it("lets a build without the capability knock at an unlocked room's door and ignores its ticket there", async () => {
+    const { room, host, join, ticket } = await setup();
+    await host();
+    const t = await ticket("anything");
+    expect((await join({ roomTicket: t })).of("welcome")).toHaveLength(1);
+    // The ticket is for the key the room had; setting a password replaces the key, so the old ticket is dead at once.
+    await room.adminSetPassword("pw");
+    expect((await join({ roomTicket: t })).of("refused")[0]).toMatchObject({ reason: "room-password" });
+  });
+
   it("spends from the address's tries, then refuses without hashing again", async () => {
-    const { room, host, join, advance } = await setup();
+    const { room, host, knock, advance } = await setup();
     await host();
     await room.adminSetPassword("pw");
     const derive = vi.spyOn(crypto.subtle, "deriveBits");
-    for (let i = 0; i < 5; i++) {
-      expect((await join({ roomPassword: `guess ${i}` }, "9.9.9.9")).of("refused")[0]).toMatchObject({
-        reason: "room-password",
-      });
-    }
+    for (let i = 0; i < 5; i++) expect(await knock(`guess ${i}`, "9.9.9.9")).toMatchObject({ status: 401 });
     const hashed = derive.mock.calls.length;
-    const blocked = await join({ roomPassword: "pw" }, "9.9.9.9");
-    expect(blocked.of("refused")[0]).toMatchObject({ reason: "rate-limited" });
-    expect(blocked.closed?.code).toBe(1008);
+    const blocked = await knock("pw", "9.9.9.9");
+    expect(blocked).toMatchObject({ status: 429, body: { reason: "rate-limited" } });
+    expect(blocked.body.retryAfterMs).toBeGreaterThan(0);
+    expect(blocked.body.retryAfterMs).toBeLessThanOrEqual(10_000);
     expect(derive.mock.calls.length).toBe(hashed);
     // Another address is untouched, and the first one gets a try back as time passes.
-    expect((await join({ roomPassword: "pw" }, "8.8.8.8")).of("welcome")).toHaveLength(1);
+    expect((await knock("pw", "8.8.8.8")).status).toBe(200);
     advance(10_000);
-    expect((await join({ roomPassword: "pw" }, "9.9.9.9")).of("welcome")).toHaveLength(1);
+    expect((await knock("pw", "9.9.9.9")).status).toBe(200);
     derive.mockRestore();
   });
 
   it("does not charge the room's tries for a try its limited address was refused", async () => {
-    const { room, host, join } = await setup();
+    const { room, host, knock } = await setup();
     await host();
     await room.adminSetPassword("pw");
-    for (let i = 0; i < 100; i++) await join({ roomPassword: `guess ${i}` }, "9.9.9.9");
-    const ok = await join({ roomPassword: "pw" }, "8.8.8.8");
-    expect(ok.of("welcome")).toHaveLength(1);
+    for (let i = 0; i < 100; i++) await knock(`guess ${i}`, "9.9.9.9");
+    expect((await knock("pw", "8.8.8.8")).status).toBe(200);
   });
 
   it("counts addresses of one IPv6 /64 as one client", async () => {
-    const { room, host, join } = await setup();
+    const { room, host, knock } = await setup();
     await host();
     await room.adminSetPassword("pw");
-    for (let i = 0; i < 5; i++) {
-      await join({ roomPassword: `guess ${i}` }, `2001:db8:1:2:${i}::${i + 1}`);
+    for (let i = 0; i < 5; i++) await knock(`guess ${i}`, `2001:db8:1:2:${i}::${i + 1}`);
+    expect(await knock("pw", "2001:db8:1:2:ffff::1")).toMatchObject({ status: 429, body: { reason: "rate-limited" } });
+    expect((await knock("pw", "2001:db8:1:3::1")).status).toBe(200);
+  });
+
+  it("says the room is busy when the room's own tries are spent, never hashes for it, and still spends the address's try", async () => {
+    const { room, host, knock, advance } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    // Thirty wrong tries (five addresses of five, one of four, one of one) empty the room's bucket without limiting any
+    // address; the sixth's last try is the one the refusal must still spend.
+    for (let a = 0; a < 5; a++) for (let i = 0; i < 5; i++) await knock(`guess ${a}-${i}`, `7.7.7.${a}`);
+    for (let i = 0; i < 4; i++) await knock(`guess 6-${i}`, "6.6.6.6");
+    await knock("guess 5", "5.5.5.5");
+    const derive = vi.spyOn(crypto.subtle, "deriveBits");
+    const busy = await knock("pw", "6.6.6.6");
+    expect(busy).toMatchObject({ status: 429, body: { reason: "room-busy" } });
+    expect(busy.body.retryAfterMs).toBeGreaterThan(0);
+    expect(derive).not.toHaveBeenCalled();
+    derive.mockRestore();
+    // The refusal cost that address its try: it has used five of its five and is limited, though the room has one again.
+    advance(1_000);
+    expect(await knock("pw", "6.6.6.6")).toMatchObject({ status: 429, body: { reason: "rate-limited" } });
+  });
+
+  it("limits the whole room when no address is known", async () => {
+    const { room, host, knock } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    for (let i = 0; i < 30; i++) expect((await knock("no")).status).toBe(401);
+    expect(await knock("pw")).toMatchObject({ status: 429, body: { reason: "room-busy" } });
+  });
+
+  it("shares one hash budget between every room in the process, and says busy when it is spent", async () => {
+    const derive = vi.spyOn(crypto.subtle, "deriveBits");
+    const rooms = [];
+    for (let r = 0; r < 3; r++) {
+      const one = await setup();
+      await one.host();
+      await one.room.adminSetPassword("pw");
+      rooms.push(one);
     }
-    const sameNet = await join({ roomPassword: "pw" }, "2001:db8:1:2:ffff::1");
-    expect(sameNet.of("refused")[0]).toMatchObject({ reason: "rate-limited" });
-    const other = await join({ roomPassword: "pw" }, "2001:db8:1:3::1");
-    expect(other.of("welcome")).toHaveLength(1);
+    derive.mockClear();
+    // Forty hashes in a burst, from many rooms and addresses (none of which is limited by itself).
+    let answered = 0;
+    for (let i = 0; i < 40; i++) {
+      const one = rooms[i % 3]!;
+      expect((await one.knock("no", `3.3.${Math.floor(i / 3)}.${i % 3}`)).status).toBe(401);
+      answered++;
+    }
+    expect(derive).toHaveBeenCalledTimes(answered);
+    const refused = await rooms[0]!.knock("pw", "3.3.99.1");
+    expect(refused).toMatchObject({ status: 429, body: { reason: "room-busy" } });
+    expect(refused.body.retryAfterMs).toBeLessThanOrEqual(100);
+    expect(derive).toHaveBeenCalledTimes(answered);
+    // Ten a second come back.
+    rooms[0]!.advance(1_000);
+    expect((await rooms[0]!.knock("pw", "3.3.99.1")).status).toBe(200);
+    derive.mockRestore();
+  });
+
+  it("answers a no such room, a watch room, a bad body and a blank password", async () => {
+    const { room, host, knock } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    for (const bad of [undefined, 7, "x".repeat(500), "ab\ud800", null]) {
+      expect(await knock(bad, "1.1.1.1")).toMatchObject({ status: 400, body: { reason: "bad-request" } });
+    }
+    const derive = vi.spyOn(crypto.subtle, "deriveBits");
+    // Nothing visible is no password anyone set: refused without hashing or a try.
+    for (let i = 0; i < 20; i++) expect(await knock("   ", "1.1.1.1")).toMatchObject({ status: 401 });
+    expect(derive).not.toHaveBeenCalled();
+    derive.mockRestore();
+    expect((await knock("pw", "1.1.1.1")).status).toBe(200);
+    const watch = await setup(false);
+    expect(await watch.knock("pw")).toMatchObject({ status: 409, body: { reason: "watch-only" } });
+    const off = await setup(true, { roomPasswords: false });
+    expect((await off.knock("pw")).status).toBe(404);
+    const none = new GameRoomLogic(new MemoryStorage(), {
+      maxParticipants: 25,
+      maxMessageBytes: 1,
+      maxLogBytes: 1,
+      roomPasswords: true,
+    });
+    expect((await none.door("pw", undefined)).status).toBe(404);
+  });
+
+  it("gives a ticket to a room with no password, and a stored password with no ticket key gets one lazily", async () => {
+    const { room, host, knock, storage } = await setup();
+    await host();
+    expect((await knock("")).status).toBe(200);
+    // A room stored before tickets: a password and no key.
+    await room.adminSetPassword("pw");
+    const set = (await storage.get<Record<string, unknown>>("meta"))!;
+    const { ticketKey: _gone, ...old } = set;
+    const legacyStorage = new MemoryStorage();
+    await legacyStorage.put("meta", old);
+    const legacy = new GameRoomLogic(
+      legacyStorage,
+      {
+        maxParticipants: 25,
+        maxMessageBytes: 64 * 1024,
+        maxLogBytes: 8 * 1024 * 1024,
+        roomPasswords: true,
+        listAll: true,
+      },
+      () => 1_000,
+    );
+    expect((await legacy.door("nope", undefined)).status).toBe(401);
+    const got = await legacy.door("pw", undefined);
+    expect(got.status).toBe(200);
+    expect((await legacyStorage.get<Record<string, unknown>>("meta"))?.ticketKey).toMatch(/^[0-9a-f]{64}$/);
+    const s = new FakeSocket();
+    await legacy.message(
+      s,
+      JSON.stringify({
+        v: 1,
+        ch: "room",
+        kind: "hello",
+        caps: ["watch", "room-password"],
+        build: BUILD,
+        name: "Pat",
+        roomTicket: got.body.ticket,
+      }),
+    );
+    expect(s.of("welcome")).toHaveLength(1);
+  });
+
+  it("takes a ticket in hello and refuses one that is expired, tampered, another room's or from before a password change", async () => {
+    const { room, host, join, ticket, advance } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    const good = await ticket("pw");
+    const [expires, mac] = good.split(".") as [string, string];
+    expect((await join({ roomTicket: good })).of("welcome")).toHaveLength(1);
+    // Tampered: another expiry with the same MAC, a flipped MAC, a bare number, junk.
+    for (const bad of [`${Number(expires) + 60_000}.${mac}`, `${expires}.${mac.slice(0, -2)}AA`, expires, "x.y.z"]) {
+      const s = await join({ roomTicket: bad });
+      expect(s.of("refused")[0] ?? s.closed).toBeTruthy();
+      expect(s.attachment).toBeNull();
+    }
+    // Another room's ticket (its own key and code) is no good here.
+    const other = await setup();
+    await other.host();
+    await other.room.adminSetPassword("pw");
+    const foreign = await other.ticket("pw");
+    expect((await join({ roomTicket: foreign })).attachment).toBeNull();
+    // It runs out after an hour, to the millisecond.
+    advance(60 * 60_000 - 1);
+    expect((await join({ roomTicket: good })).of("welcome")).toHaveLength(1);
+    advance(1);
+    expect((await join({ roomTicket: good })).of("refused")[0]).toMatchObject({ reason: "room-password" });
+    // A fresh ticket, then every way the password can change replaces the key and kills it.
+    const before = await ticket("pw");
+    expect((await join({ roomTicket: before })).of("welcome")).toHaveLength(1);
+    await room.adminSetPassword("pw"); // the same word set again is still a change
+    expect((await join({ roomTicket: before })).of("refused")[0]).toMatchObject({ reason: "room-password" });
+    const next = await ticket("pw");
+    await room.adminSetPassword("other");
+    expect((await join({ roomTicket: next })).attachment).toBeNull();
+    const third = await ticket("other");
+    await room.adminSetPassword(null);
+    await room.adminSetPassword("other");
+    expect((await join({ roomTicket: third })).attachment).toBeNull();
   });
 
   it("lets a watch link that also says it can ask for the password in as a watcher, with passwords on or off", async () => {
     for (const roomPasswords of [true, false]) {
-      const { host, join, room } = await setup(true, { roomPasswords });
+      const { host, join, room, ticket } = await setup(true, { roomPasswords });
       await host();
       const w = await join({ name: undefined, caps: ["watch", "room-password"] });
       expect(w.of("welcome")[0]).toMatchObject({ you: { role: "watcher", watchOnly: true } });
@@ -244,72 +435,18 @@ describe("room passwords", () => {
         await room.adminSetPassword("pw");
         const locked = await join({ name: undefined, caps: ["watch", "room-password"] });
         expect(locked.of("refused")[0]).toMatchObject({ reason: "room-password" });
-        const ok = await join({ name: undefined, caps: ["watch", "room-password"], roomPassword: "pw" });
+        const ok = await join({ name: undefined, caps: ["watch", "room-password"], roomTicket: await ticket("pw") });
         expect(ok.of("welcome")[0]).toMatchObject({ you: { watchOnly: true } });
       }
     }
   });
 
-  it("limits the whole room when no address is known, and a hello with no password is not a try", async () => {
-    const { room, host, join } = await setup();
-    await host();
-    await room.adminSetPassword("pw");
-    for (let i = 0; i < 40; i++) await join({}, undefined);
-    for (let i = 0; i < 30; i++) {
-      expect((await join({ roomPassword: "no" })).of("refused")[0]).toMatchObject({ reason: "room-password" });
-    }
-    expect((await join({ roomPassword: "pw" })).of("refused")[0]).toMatchObject({ reason: "room-busy" });
-  });
-
-  it("says the room is busy, not that the joiner guessed too much, when the room's own tries are spent, and still spends the address's try", async () => {
-    const { room, host, join, advance } = await setup();
-    await host();
-    await room.adminSetPassword("pw");
-    // Thirty wrong tries (five addresses of five, one of four, one of one) empty the room's bucket without limiting any
-    // address; the sixth's last try is the one the refusal must still spend.
-    for (let a = 0; a < 5; a++) {
-      for (let i = 0; i < 5; i++) await join({ roomPassword: `guess ${a}-${i}` }, `7.7.7.${a}`);
-    }
-    for (let i = 0; i < 4; i++) await join({ roomPassword: `guess 6-${i}` }, "6.6.6.6");
-    await join({ roomPassword: "guess 5" }, "5.5.5.5");
-    const busy = await join({ roomPassword: "pw" }, "6.6.6.6");
-    expect(busy.of("refused")[0]).toMatchObject({ reason: "room-busy" });
-    expect(busy.closed?.code).toBe(1008);
-    // The refusal cost that address its try: with the room's refill, it has used five of its five and is limited.
-    advance(1_000);
-    expect((await join({ roomPassword: "pw" }, "6.6.6.6")).of("refused")[0]).toMatchObject({ reason: "rate-limited" });
-  });
-
-  it("never limits a guest who typed two wrong tries and then the right one while the room is busy, when the retries come at the client's busy pace (#1454)", async () => {
-    const { room, host, join, advance } = await setup();
-    await host();
-    await room.adminSetPassword("pw");
-    const guest = "6.6.6.6";
-    for (let i = 0; i < 2; i++) await join({ roomPassword: `wrong ${i}` }, guest);
-    // Other addresses empty the room's thirty tries, and keep spending what it gets back each second.
-    let other = 0;
-    const drain = async (n: number) => {
-      for (let i = 0; i < n; i++) await join({ roomPassword: "no" }, `4.4.${Math.floor(other / 200)}.${other++ % 200}`);
-    };
-    await drain(28);
-    // The client waits 10 to 15 s after each busy answer (ROOM_BUSY_RETRY_MIN_MS and the jitter on it in the client).
-    for (const wait of [10_000, 10_000, 12_000, 15_000, 10_000, 10_000, 10_000, 10_000]) {
-      advance(wait);
-      await drain(Math.floor(wait / 1_000) + 2);
-      const answer = (await join({ roomPassword: "pw" }, guest)).of("refused")[0];
-      expect(answer).toMatchObject({ reason: "room-busy" });
-    }
-    // Once the room has its tries back, the same guest gets in with the right password.
-    advance(40_000);
-    expect((await join({ roomPassword: "pw" }, guest)).of("welcome")).toHaveLength(1);
-  });
-
-  it("refuses a lone-surrogate password as a wrong one and takes none as a new password", async () => {
+  it("refuses a lone-surrogate password as a new password and a lone-surrogate ticket as no ticket", async () => {
     const { room, host, join } = await setup();
     await host();
     expect(await room.adminSetPassword("\ud800")).toBe(false);
     await room.adminSetPassword("pw");
-    expect((await join({ roomPassword: "\ud800" })).attachment).toBeNull();
+    expect((await join({ roomTicket: "1.\ud800" })).attachment).toBeNull();
   });
 });
 
@@ -318,7 +455,7 @@ describe("the host naming and locking its own room (room-set)", () => {
     room.message(s, JSON.stringify({ v: 1, ch: "room", kind: "room-set", ...body }));
 
   it("lets the organizer name and lock the room; the host and whoever is in stay, a newcomer needs it", async () => {
-    const { room, host, join, settle, calls } = await setup();
+    const { room, host, join, settle, calls, ticket } = await setup();
     const h = await host();
     const early = await join({ name: "Early" });
     await set(room, h, { name: "  Friday   night ", password: "tesseract" });
@@ -327,7 +464,7 @@ describe("the host naming and locking its own room (room-set)", () => {
     expect(early.closed).toBeNull();
     expect(h.of("refused")).toEqual([]);
     expect((await join({})).of("refused")[0]).toMatchObject({ reason: "room-password" });
-    expect((await join({ roomPassword: "tesseract" })).of("welcome")).toHaveLength(1);
+    expect((await join({ roomTicket: await ticket("tesseract") })).of("welcome")).toHaveLength(1);
     expect((await join({ token: TOKEN, name: "Hosty" })).of("welcome")).toHaveLength(1);
     await settle();
     expect(calls.at(-1)).toMatchObject({ name: "Friday night", locked: true });

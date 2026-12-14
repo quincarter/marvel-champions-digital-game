@@ -568,6 +568,19 @@ export class GameRoom {
       );
       return new Response(null, { status: created ? 201 : 409 });
     }
+    if (pathname === "/door" && request.method === "POST") {
+      // The Worker validated and re-wrote the body; the address is the one it saw (a client cannot set this header: the
+      // Worker builds this request itself).
+      let password: unknown;
+      try {
+        password = ((await request.json()) as { password?: unknown } | null)?.password;
+      } catch {
+        password = undefined;
+      }
+      const address = request.headers.get("X-Client-Address") ?? undefined;
+      const answer = await this.room.door(password, address);
+      return Response.json(answer.body, { status: answer.status });
+    }
     if (pathname.endsWith("/ws")) {
       if (!(await this.room.exists())) return new Response(null, { status: 404 });
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });

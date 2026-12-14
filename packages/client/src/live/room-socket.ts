@@ -50,14 +50,6 @@ import {
 export const ROOM_CALL_TIMEOUT_MS = 20_000;
 export const RECONNECT_BASE_MS = 1_000;
 export const RECONNECT_CAP_MS = 30_000;
-/**
- * After a `room-busy` refusal the next hello waits at least this long (#1454). Each refusal costs this address a try at
- * the server's password bucket, which gives one back every 10 s (`PASSWORD_GUESS_REFILL_SECONDS` in the room), so a
- * faster retry would spend the tries a player needs for the right password and end in `rate-limited`.
- */
-export const ROOM_BUSY_RETRY_MIN_MS = 10_000;
-/** Jitter added on top of `ROOM_BUSY_RETRY_MIN_MS`, so players kept out together do not retry together. */
-export const ROOM_BUSY_RETRY_JITTER_MS = 5_000;
 
 /** The slice of a browser `WebSocket` this uses. */
 export interface WebSocketLike {
@@ -208,10 +200,11 @@ export interface RoomSocketOptions {
   /** The claim code this device is about to use, or null: lets it into a full room (#886). */
   readonly seatCode?: () => string | null;
   /**
-   * The password of a room an admin of a self-hosted server locked (#1454), read at each (re)connect: what the player typed
-   * for it, kept in memory for as long as this session lasts and never saved. Null: none typed.
+   * The ticket the door of a room an admin of a self-hosted server locked gave for its password (#1454, `live/room-door.ts`),
+   * read at each (re)connect and held in memory only. Null: none held, or it is about to lapse. The password itself is
+   * never sent in a hello.
    */
-  readonly roomPassword?: () => string | null;
+  readonly roomTicket?: () => string | null;
   /** Epic rooms: table host tokens (`table-host-token`), read at each (re)connect: they make this device its tables' host again. */
   readonly tableTokens?: () => readonly string[];
   /** Epic rooms: the tables whose logs to receive (`hello.follow`); absent means every table. */
@@ -250,8 +243,6 @@ export class RoomSocket {
   #socket: WebSocketLike | null = null;
   #timer: unknown = null;
   #attempt = 0;
-  /** The least the next reconnect waits, set by `delayNextReconnect` and spent by the next one scheduled. */
-  #minNextDelay = 0;
   /** The server's token is being looked up for the next connection. */
   #lookingUp = false;
   /** The server's password is being waited for; calling it stops that. */
@@ -314,7 +305,7 @@ export class RoomSocket {
     socket.onopen = () => {
       const seatKey = this.#options.seatKey?.() ?? null;
       const seatCode = this.#options.seatCode?.() ?? null;
-      const roomPassword = this.#options.roomPassword?.() ?? null;
+      const roomTicket = this.#options.roomTicket?.() ?? null;
       const hello: ClientMessage = {
         v: ROOM_PROTOCOL_VERSION,
         ch: "room",
@@ -327,7 +318,7 @@ export class RoomSocket {
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),
         ...(seatCode ? { seatCode } : {}),
-        ...(roomPassword ? { roomPassword } : {}),
+        ...(roomTicket ? { roomTicket } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),
         caps: this.#options.caps ?? ["watch"],
       };
@@ -502,16 +493,6 @@ export class RoomSocket {
     this.#reported = null;
   }
 
-  /** The next reconnect waits at least `ms` (the backoff still applies if it is longer), for that one reconnect only. */
-  delayNextReconnect(ms: number): void {
-    this.#minNextDelay = Math.max(this.#minNextDelay, ms);
-  }
-
-  /** `delayNextReconnect` for a `room-busy` refusal: the address's password tries need `ROOM_BUSY_RETRY_MIN_MS` to refill. */
-  delayAfterRoomBusy(): void {
-    this.delayNextReconnect(ROOM_BUSY_RETRY_MIN_MS + Math.round(ROOM_BUSY_RETRY_JITTER_MS * this.#deps.random()));
-  }
-
   #scheduleReconnect(): void {
     if (this.#stopped || this.#timer !== null) return;
     if (this.#attempt >= MAX_FAILED_ATTEMPTS) {
@@ -520,8 +501,7 @@ export class RoomSocket {
       return;
     }
     this.#options.onRetry?.();
-    const delay = Math.max(reconnectDelay(this.#attempt++, this.#deps.random), this.#minNextDelay);
-    this.#minNextDelay = 0;
+    const delay = reconnectDelay(this.#attempt++, this.#deps.random);
     this.#timer = this.#deps.setTimer(() => {
       this.#timer = null;
       this.connect();

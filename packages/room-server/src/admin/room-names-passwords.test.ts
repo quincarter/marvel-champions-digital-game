@@ -95,6 +95,19 @@ async function arrive(room: RoomCreated, hello: object) {
   return { ws, got, closed };
 }
 
+/** The room's door: what a game does with the password before it says hello. */
+const knock = (room: RoomCreated, password: unknown, headers: Record<string, string> = {}) =>
+  fetch(`http://${players}/room/${room.roomId}/door`, {
+    method: "POST",
+    headers: { ...entered, Origin: GAME, "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ password }),
+  });
+const ticketFor = async (room: RoomCreated, password: string) => {
+  const answer = await knock(room, password);
+  expect(answer.status).toBe(200);
+  return ((await answer.json()) as { ticket: string }).ticket;
+};
+
 async function lobbyRoom() {
   const made = await fetch(`http://${players}/room`, {
     method: "POST",
@@ -161,10 +174,14 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
     const without = await arrive(room, { name: "Ann" });
     expect(await without.closed).toEqual({ code: 1008, reason: "room password" });
     expect(without.got.find(({ kind }) => kind === "refused")).toMatchObject({ reason: "room-password" });
-    const wrong = await arrive(room, { name: "Ann", roomPassword: "nope" });
-    expect(await wrong.closed).toEqual({ code: 1008, reason: "room password" });
+    const forged = await arrive(room, { name: "Ann", roomTicket: "9999999999999.AAAA" });
+    expect(await forged.closed).toEqual({ code: 1008, reason: "room password" });
+    const wrong = await knock(room, "nope");
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ reason: "wrong-password" });
 
-    const right = await arrive(room, { name: "Ann", roomPassword: "tesseract" });
+    const ticket = await ticketFor(room, "tesseract");
+    const right = await arrive(room, { name: "Ann", roomTicket: ticket });
     await vi.waitFor(() => expect(right.got.some(({ kind }) => kind === "welcome")).toBe(true));
     const back = await arrive(room, { name: "Kim", token: room.hostToken });
     await vi.waitFor(() => expect(back.got.some(({ kind }) => kind === "welcome")).toBe(true));
@@ -228,6 +245,67 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
   });
 });
 
+describe("the room door on the room server (#1454)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is refused without the server's password, like every other call, and answers 404 for no such room", async () => {
+    const { room } = await lobbyRoom();
+    const bare = await fetch(`http://${players}/room/${room.roomId}/door`, {
+      method: "POST",
+      headers: { Origin: GAME },
+      body: JSON.stringify({ password: "x" }),
+    });
+    expect(bare.status).toBe(401);
+    expect(await bare.json()).toEqual({ reason: "password" });
+    const none = await knock({ roomId: "ZZZZZZZZZZZZ" } as RoomCreated, "x");
+    expect(none.status).toBe(404);
+    expect(await none.json()).toMatchObject({ reason: "not-found" });
+  });
+
+  it("keeps a ticket good for reconnects, and a changed password makes everyone go through the door again", async () => {
+    const { room, path } = await lobbyRoom();
+    const ask = as("quin");
+    await ask("PATCH", path, { password: "tesseract" });
+    const ticket = await ticketFor(room, "tesseract");
+    for (let i = 0; i < 2; i++) {
+      const again = await arrive(room, { name: `Ann ${i}`, roomTicket: ticket });
+      await vi.waitFor(() => expect(again.got.some(({ kind }) => kind === "welcome")).toBe(true));
+    }
+    await ask("PATCH", path, { password: "second" });
+    const stale = await arrive(room, { name: "Ann", roomTicket: ticket });
+    expect(await stale.closed).toEqual({ code: 1008, reason: "room password" });
+    expect((await knock(room, "tesseract")).status).toBe(401);
+    const fresh = await arrive(room, { name: "Ann", roomTicket: await ticketFor(room, "second") });
+    await vi.waitFor(() => expect(fresh.got.some(({ kind }) => kind === "welcome")).toBe(true));
+  });
+
+  it("counts wrong passwords per address like the server's own, and a right one gives its try back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_800_000_000_000);
+    const { room, path } = await lobbyRoom();
+    await as("quin")("PATCH", path, { password: "tesseract" });
+    // The room's own bucket gives one try every ten seconds, so these get through it.
+    const step = () => vi.setSystemTime(Date.now() + 10_000);
+    for (let i = 0; i < 9; i++) {
+      step();
+      expect((await knock(room, `guess ${i}`)).status).toBe(401);
+    }
+    // The right one is let in and gives its try back, so one more wrong password is still allowed ...
+    step();
+    expect((await knock(room, "tesseract")).status).toBe(200);
+    step();
+    expect((await knock(room, "guess 9")).status).toBe(401);
+    // ... and then the address waits out the window, even with the right password.
+    step();
+    const slowed = await knock(room, "tesseract");
+    expect(slowed.status).toBe(429);
+    const body = (await slowed.json()) as { reason: string; retryAfterMs: number };
+    expect(body.reason).toBe("rate-limited");
+    expect(body.retryAfterMs).toBeGreaterThan(10 * 60_000);
+    expect(Number(slowed.headers.get("Retry-After"))).toBeGreaterThan(600);
+  });
+});
+
 describe("the rule that every new room needs a password (#1454)", () => {
   const postLobby = async (password?: string) =>
     fetch(`http://${players}/room`, {
@@ -276,7 +354,7 @@ describe("the rule that every new room needs a password (#1454)", () => {
     await vi.waitFor(() => expect(host.got.some(({ kind }) => kind === "lobby")).toBe(true));
     const guest = await arrive(room, { name: "Ann" });
     expect(await guest.closed).toEqual({ code: 1008, reason: "room password" });
-    const right = await arrive(room, { name: "Ann", roomPassword: "tesseract" });
+    const right = await arrive(room, { name: "Ann", roomTicket: await ticketFor(room, "tesseract") });
     await vi.waitFor(() => expect(right.got.some(({ kind }) => kind === "welcome")).toBe(true));
 
     // The host of this open room cannot take its password away while the rule stands, and can once it is off.

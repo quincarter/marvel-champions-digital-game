@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GameRoomLogic, RoomSocket } from "./game-room.js";
-import { sha256Hex } from "./game-room.js";
+import { resetServerHashBudget, sha256Hex } from "./game-room.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import { CODE_ALPHABET } from "./protocol.js";
 import { ROOM_LOOKUPS_PER_IP_PER_HOUR } from "./rate-limiter.js";
@@ -11,6 +11,7 @@ import {
   ROOM_END_GRACE_MS,
   ROOM_CODE_MARGIN_MS,
   ROOM_IDLE_MS,
+  ROOM_TICKET_LIFETIME_MS,
   type RoomCreated,
 } from "./room-protocol.js";
 import { makeEnv, type TestEnv } from "./test-support.js";
@@ -394,5 +395,116 @@ describe("POST /room { lobby: true, password } (#1454)", () => {
   it("does not apply the rule on a server without room passwords", async () => {
     const { call } = setup({ ROOMS_ENABLED: "true", ROOMS_NEED_PASSWORD: "true" });
     expect((await call(withPassword())).status).toBe(201);
+  });
+});
+
+describe("POST /room/<id>/door (#1454)", () => {
+  const withPassword = (password: string) =>
+    new Request("https://sync.test/room", {
+      method: "POST",
+      headers: { Origin: ORIGIN },
+      body: JSON.stringify({ lobby: true, password }),
+    });
+  const knock = (roomId: string, body: unknown, headers: Record<string, string> = {}) =>
+    new Request(`https://sync.test/room/${roomId}/door`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, "CF-Connecting-IP": "5.5.5.5", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  const locked = async (rules: Parameters<typeof makeEnv>[0] = {}) => {
+    resetServerHashBudget();
+    const s = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true", ...rules });
+    const room = await created(await s.call(withPassword("tesseract")));
+    return { ...s, room };
+  };
+
+  it("answers a ticket for the right password and 401 wrong-password for another, uncached and with CORS", async () => {
+    const { call, room } = await locked();
+    const ok = await call(knock(room.roomId, { password: "  tesseract" }));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+    expect(ok.headers.get("Access-Control-Allow-Origin")).toBe(ORIGIN);
+    const body = (await ok.json()) as { ticket: string; expiresAt: number };
+    // The room reads the real clock, as in production.
+    expect(Math.abs(body.expiresAt - (Date.now() + ROOM_TICKET_LIFETIME_MS))).toBeLessThan(5_000);
+    expect(body.ticket).toMatch(/^\d+\.[A-Za-z0-9_-]{43}$/);
+    const wrong = await call(knock(room.roomId, { password: "nope" }));
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ reason: "wrong-password" });
+  });
+
+  it("gives a ticket for a room that has no password too", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true" });
+    const open = await created(await call(postLobby({ Origin: ORIGIN })));
+    expect(env.GAME_ROOM.instances.size).toBe(1);
+    const res = await call(knock(open.roomId, { password: "" }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { ticket?: string }).ticket).toBeTruthy();
+  });
+
+  it("answers 404 for no such room and for a bad id, 409 for a watch room", async () => {
+    const { call } = await locked();
+    expect((await call(knock("ZZZZZZZZZZZZ", { password: "x" }))).status).toBe(404);
+    expect((await call(knock("short", { password: "x" }))).status).toBe(404);
+    const watch = await created(await call(new Request("https://sync.test/room", { method: "POST" })));
+    const res = await call(knock(watch.roomId, { password: "x" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ reason: "watch-only" });
+  });
+
+  it("answers 400 for a body that is not JSON with a password in range, and for one over the cap", async () => {
+    const { call, room, env } = await locked();
+    const logic = logicOf(env, room.roomId);
+    const door = vi.spyOn(logic, "door");
+    for (const body of [
+      "not json",
+      "null",
+      "{}",
+      JSON.stringify({ password: 7 }),
+      JSON.stringify({ password: "x".repeat(65) }),
+    ]) {
+      const res = await call(knock(room.roomId, body));
+      expect(res.status, body).toBe(400);
+      expect(await res.json()).toMatchObject({ reason: "bad-request" });
+    }
+    const big = await call(knock(room.roomId, JSON.stringify({ password: "x", pad: "y".repeat(5000) })));
+    expect(big.status).toBe(400);
+    expect(door).not.toHaveBeenCalled();
+  });
+
+  it("is a 404 without reading the body on a server without room passwords", async () => {
+    const { call } = setup({ ROOMS_ENABLED: "true" });
+    let pulled = false;
+    const request = knock("AAAAAAAAAAAA", { password: "x" });
+    Object.defineProperty(request, "body", {
+      get() {
+        pulled = true;
+        return null;
+      },
+    });
+    const res = await call(request);
+    expect(res.status).toBe(404);
+    expect(pulled).toBe(false);
+  });
+
+  it("answers 429 rate-limited with the wait when the address's tries are spent, and room-busy for another's", async () => {
+    const { call, room } = await locked();
+    for (let i = 0; i < 5; i++) expect((await call(knock(room.roomId, { password: `no ${i}` }))).status).toBe(401);
+    const limited = await call(knock(room.roomId, { password: "tesseract" }));
+    expect(limited.status).toBe(429);
+    const body = (await limited.json()) as { reason: string; retryAfterMs: number };
+    expect(body.reason).toBe("rate-limited");
+    expect(Number(limited.headers.get("Retry-After"))).toBe(Math.ceil(body.retryAfterMs / 1000));
+    // Thirty tries from other addresses empty the room's own, and the next address is told the room is busy.
+    for (let i = 0; i < 29; i++)
+      await call(knock(room.roomId, { password: "no" }, { "CF-Connecting-IP": `6.6.${i}.1` }));
+    const busy = await call(knock(room.roomId, { password: "tesseract" }, { "CF-Connecting-IP": "7.7.7.7" }));
+    expect(busy.status).toBe(429);
+    expect(await busy.json()).toMatchObject({ reason: "room-busy" });
+  });
+
+  it("is still refused (disabled) when rooms are off", async () => {
+    const { call } = setup({ ROOMS_ENABLED: "false", ROOM_PASSWORDS: "true" });
+    expect((await call(knock("AAAAAAAAAAAA", { password: "x" }))).status).toBe(503);
   });
 });

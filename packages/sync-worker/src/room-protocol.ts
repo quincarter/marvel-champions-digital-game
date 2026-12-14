@@ -273,8 +273,9 @@ export type RoomCapability =
   | "no-live-list"
   /**
    * Room names and passwords (a self-hosted server, #1454). From the server: its admins can name a room and lock it with
-   * a password, so the lobby may carry `name` and `locked`. From a client: it can ask for a room's password when `hello` is
-   * refused `room-password`, and sends `hello.roomPassword`.
+   * a password, so the lobby may carry `name` and `locked`, and its `POST /room/<id>/door` answers a password with a ticket
+   * (`RoomDoorTicket`). From a client: it can go to the door when `hello` is refused `room-password`, and sends the ticket
+   * it got as `hello.roomTicket`. The password itself never goes in a `hello`.
    */
   | "room-password";
 
@@ -284,6 +285,49 @@ export const MAX_ROOM_NAME_LENGTH = 40;
 export const MAX_ROOM_PASSWORD_LENGTH = 64;
 /** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
 export const MAX_ROOM_PASSWORD_UNITS = MAX_ROOM_PASSWORD_LENGTH * 2;
+
+/**
+ * The door (#1454): a locked room's password is checked once over HTTP, `POST /room/<room id>/door`, and the `hello`
+ * carries the short signed ticket it answers with. The path takes the room id (what `GET /room/code/<code>` resolves a
+ * lobby code to, and what `/ws` takes), so no second lookup of the code is needed.
+ *
+ * Request: `RoomDoorRequest`, JSON, at most `ROOM_DOOR_BODY_MAX` characters. Answers (JSON, `Cache-Control: no-store`):
+ * 200 `RoomDoorTicket` for the right password, and also for a room with no password (so a client has one path; the
+ * ticket then opens nothing until a password is set, which replaces the room's ticket key); 401 `wrong-password`; 429
+ * `rate-limited` (this address's own tries are spent) or `room-busy` (the room's, or the server's, are), both with
+ * `retryAfterMs` and a `Retry-After` header; 404 `not-found` for no such open room, or a server without room passwords;
+ * 409 `watch-only` for a room that is not a lobby room (it has no password to give); 400 `bad-request` for a body that is
+ * not `{ "password": <string within the length rule> }`. Wrong guesses cost: see `DOOR_*` in game-room.ts.
+ */
+export interface RoomDoorRequest {
+  readonly password: string;
+}
+export interface RoomDoorTicket {
+  /** `<expiresAt>.<base64url HMAC-SHA256>`: sent as `hello.roomTicket`. Opaque to the client. */
+  readonly ticket: string;
+  /** Epoch ms after which the room no longer takes the ticket. */
+  readonly expiresAt: number;
+}
+export type RoomDoorReason =
+  | "wrong-password"
+  | "rate-limited"
+  | "room-busy"
+  | "not-found"
+  | "watch-only"
+  | "bad-request"
+  | "disabled"
+  | "server";
+export interface RoomDoorError {
+  readonly reason: RoomDoorReason;
+  readonly error?: string;
+  readonly retryAfterMs?: number;
+}
+/** How long a ticket lasts: a reconnect inside it needs no password, after it the game goes to the door again. */
+export const ROOM_TICKET_LIFETIME_MS = 60 * 60_000;
+/** The longest `hello.roomTicket`: 16 digits, a dot and a 43 character MAC fit with room to spare. */
+export const MAX_ROOM_TICKET_LENGTH = 96;
+/** The door's body, in characters: a password at its widest in JSON escapes plus the key. */
+export const ROOM_DOOR_BODY_MAX = 1024;
 
 /** A lone surrogate: not text a URL or a hash can take. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
@@ -307,6 +351,10 @@ export const roomPasswordInRange = (value: unknown): value is string =>
 /** Whether a password can be set on a room: in range, and something visible is left after the trim. The one rule everywhere. */
 export const roomPasswordUsable = (value: unknown): value is string =>
   roomPasswordInRange(value) && normalizeRoomPassword(value) !== "";
+
+/** The shape of a ticket (`<digits>.<base64url>`), cheap to check before the room looks at it. */
+export const isRoomTicket = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= MAX_ROOM_TICKET_LENGTH && /^\d{1,16}\.[A-Za-z0-9_-]{1,64}$/.test(value);
 
 /** A room's name as it is kept and shown: spaces run together, trimmed, cut; null when nothing visible is left. */
 export function cleanRoomName(value: unknown): string | null {
@@ -1087,11 +1135,12 @@ export type ClientMessage =
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
       /**
-       * The room's password, when an admin locked it (#1454): at most `MAX_ROOM_PASSWORD_LENGTH` code points. Only someone who brings
-       * nothing that already holds a place in the room needs it: the host's or a table's token, a seat token or a seat key
-       * of a seat they hold, come in without it.
+       * The ticket the room's door gave for its password (#1454, `RoomDoorTicket`). Only someone who brings nothing that
+       * already holds a place in the room needs it: the host's or a table's token, a seat token or a seat key of a seat they
+       * hold, come in without it. A missing, expired, forged or outdated ticket (the password changed since) is refused
+       * `room-password`; the game then goes to the door again.
        */
-      readonly roomPassword?: string;
+      readonly roomTicket?: string;
       readonly caps: readonly RoomCapability[];
     }
   /** Choose which tables' logs you receive (`all` or a list). The room then sends the logs of newly followed tables. */
@@ -2137,13 +2186,8 @@ export type RefusalReason =
   | "full"
   | "rate-limited"
   | "name-required"
-  /** `hello` without the password of a locked room, or with a wrong one (#1454); the socket is closed after it. */
+  /** `hello` at a locked room without a good ticket from its door (#1454); the socket is closed after it. */
   | "room-password"
-  /**
-   * `hello` at a locked room whose own budget of password tries is spent (by everyone's together, not this address's): wait
-   * and try again; the socket is closed after it (#1454). A build that does not know it shows a generic refusal.
-   */
-  | "room-busy"
   /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
   | "password-required"
   | "build-mismatch"
@@ -2465,7 +2509,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
-          (m.roomPassword === undefined || roomPasswordInRange(m.roomPassword)) &&
+          (m.roomTicket === undefined || isRoomTicket(m.roomTicket)) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":

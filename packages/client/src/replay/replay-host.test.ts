@@ -5,13 +5,7 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { EngineUpdate, SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
 import { ReplayCore, ReplayOpenError } from "./replay-core.js";
-import {
-  LocalReplayBackend,
-  OPEN_DEADLINE_MS,
-  ReplayHost,
-  WATCH_CEILING_MS,
-  WorkerReplayBackend,
-} from "./replay-host.js";
+import { LocalReplayBackend, OPEN_DEADLINE_MS, ReplayHost, WorkerReplayBackend } from "./replay-host.js";
 import { decodeReplay } from "./replay-file.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -216,99 +210,6 @@ describe("ReplayHost", () => {
       const opening = backend.open({ kind: "file", bytes: new Uint8Array() });
       const settled = expect(opening).rejects.toMatchObject({ code: "damaged" });
       await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 1);
-      await settled;
-      expect(terminated).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("a watch kept out by a busy room past the open deadline fails as room-busy, not damaged", async () => {
-    vi.useFakeTimers();
-    try {
-      let listener: ((event: MessageEvent<unknown>) => void) | null = null;
-      const posted: { id: number }[] = [];
-      let terminated = false;
-      const worker = {
-        addEventListener: (type: string, fn: (event: MessageEvent<unknown>) => void) => {
-          if (type === "message") listener = fn;
-        },
-        postMessage: (request: { id: number }) => void posted.push(request),
-        terminate: () => void (terminated = true),
-      } as unknown as Worker;
-      const backend = new WorkerReplayBackend(() => worker);
-      const watching = backend.watch("room12345678", "https://mine.example", [], undefined, { onBusy: () => {} });
-      const settled = expect(watching).rejects.toMatchObject({ code: "room-busy" });
-      const id = posted[0]!.id;
-      const say = (data: unknown) => listener!({ data } as MessageEvent<unknown>);
-      await vi.advanceTimersByTimeAsync(5_000);
-      say({ kind: "busy", id, busy: true });
-      await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 15_000);
-      expect(terminated).toBe(false);
-      say({ kind: "failed", id, code: "room-busy", message: "busy" });
-      await settled;
-      expect(terminated).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("a watch whose busy report stopped is on the open deadline again: past it the worker is stopped and the watch fails as damaged", async () => {
-    vi.useFakeTimers();
-    try {
-      let listener: ((event: MessageEvent<unknown>) => void) | null = null;
-      const posted: { id: number }[] = [];
-      let terminated = false;
-      const worker = {
-        addEventListener: (type: string, fn: (event: MessageEvent<unknown>) => void) => {
-          if (type === "message") listener = fn;
-        },
-        postMessage: (request: { id: number }) => void posted.push(request),
-        terminate: () => void (terminated = true),
-      } as unknown as Worker;
-      const backend = new WorkerReplayBackend(() => worker);
-      const watching = backend.watch("room12345678", "https://mine.example", [], undefined, { onBusy: () => {} });
-      const settled = expect(watching).rejects.toMatchObject({ code: "damaged" });
-      const id = posted[0]!.id;
-      const say = (data: unknown) => listener!({ data } as MessageEvent<unknown>);
-      say({ kind: "busy", id, busy: true });
-      await vi.advanceTimersByTimeAsync(10_000);
-      say({ kind: "busy", id, busy: false });
-      await vi.advanceTimersByTimeAsync(OPEN_DEADLINE_MS + 1);
-      await settled;
-      expect(terminated).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("a watch whose busy report keeps toggling still settles by its overall ceiling", async () => {
-    vi.useFakeTimers();
-    try {
-      let listener: ((event: MessageEvent<unknown>) => void) | null = null;
-      const posted: { id: number }[] = [];
-      let terminated = false;
-      const worker = {
-        addEventListener: (type: string, fn: (event: MessageEvent<unknown>) => void) => {
-          if (type === "message") listener = fn;
-        },
-        postMessage: (request: { id: number }) => void posted.push(request),
-        terminate: () => void (terminated = true),
-      } as unknown as Worker;
-      const backend = new WorkerReplayBackend(() => worker);
-      const watching = backend.watch("room12345678", "https://mine.example", [], undefined, { onBusy: () => {} });
-      const settled = expect(watching).rejects.toMatchObject({ code: "damaged" });
-      const id = posted[0]!.id;
-      const say = (data: unknown) => listener!({ data } as MessageEvent<unknown>);
-      // Each pair re-arms a fresh open deadline that never gets to run, so only the ceiling can end it.
-      for (let spent = 0; spent < WATCH_CEILING_MS - 20_000; spent += 20_000) {
-        say({ kind: "busy", id, busy: true });
-        await vi.advanceTimersByTimeAsync(10_000);
-        say({ kind: "busy", id, busy: false });
-        await vi.advanceTimersByTimeAsync(10_000);
-      }
-      expect(terminated).toBe(false);
-      await vi.advanceTimersByTimeAsync(40_000);
       await settled;
       expect(terminated).toBe(true);
     } finally {

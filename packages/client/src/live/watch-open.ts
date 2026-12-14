@@ -85,7 +85,7 @@ export interface WatchLinkScreen {
   readonly askRoomPassword?: (server: string, wrong: boolean, room?: string) => Promise<string | null>;
   /** The screen is waiting for the installed packs. */
   readonly onLoadingMods: () => void;
-  /** The room says its password tries are spent (`true`) or stops saying so; the opening goes on trying by itself. */
+  /** The room's door says its password tries are spent (`true`) or the wait to ask it again is over; the opening goes on by itself. */
   readonly onBusy?: (busy: boolean) => void;
 }
 
