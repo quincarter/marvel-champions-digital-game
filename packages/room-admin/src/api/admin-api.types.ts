@@ -4,6 +4,7 @@
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
+import type { RoomBranding } from "@mc/sync-worker/room-branding";
 import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { ChatLine } from "@mc/sync-worker/room-protocol";
 
@@ -81,6 +82,12 @@ export interface AdminSettingsChange {
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
+
+/**
+ * Why a picture was refused. `bad-picture`: not a PNG, JPEG or WebP, whatever its name says. `too-large`: too many bytes,
+ * or too long a side.
+ */
+export type AdminPictureProblem = "bad-picture" | "too-large";
 
 /** Why a change to the settings was refused. */
 export type AdminSettingsProblem =
@@ -217,7 +224,9 @@ export interface AdminBlock {
   readonly at: number;
 }
 
-/** What anyone who can open the admin port may know before signing in: the name the game already shows. */
+/** What anyone who can open the admin port may know before signing in: what the game shows of the server. */
 export interface AdminServerName {
   readonly name: string;
+  /** The pictures are at `roomPicturePath`, under `/api`, also before signing in. */
+  readonly branding: RoomBranding;
 }
