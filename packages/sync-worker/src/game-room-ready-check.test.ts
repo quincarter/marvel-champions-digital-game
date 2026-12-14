@@ -375,6 +375,23 @@ describe("ending", () => {
     for (const s of t.everyone) expect(s.check!.ended).toBe("started");
   });
 
+  it("is not by a same-game repair: the host resending its game's start on a reconnect leaves a check running", async () => {
+    const t = await lobby();
+    await t.send(t.host, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" } as never);
+    await t.send(t.host, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 0,
+      commands: [{ n: 1 }],
+      checksums: { "1": "s1" },
+    } as never);
+    await t.begin();
+    await t.send(t.host, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" } as never);
+    expect(t.host.refusals).toEqual([]);
+    for (const s of t.everyone) expect(s.check!.ended).toBeUndefined();
+  });
+
   it("is by the host role moving: the successor's claim ends it", async () => {
     const t = await lobby();
     await t.send(t.host, { kind: "host-order", slot: "t1", order: ["s2"] });
