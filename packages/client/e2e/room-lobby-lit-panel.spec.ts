@@ -159,11 +159,16 @@ test("the keyboard walks the lobby's stops with the DOM ring, and Escape asks be
 test("a phone held sideways shows one tab at a time, with the branding switch whole at the top of Settings", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 860, height: 360 });
-  await openLobby(page, "as=host&v=open&branding=dark");
-  await expect(key(page, "tab:seats")).toBeVisible();
-  await key(page, "tab:settings").click();
-  await expect(sheet(page).locator('[data-stop="branding"]')).toBeInViewport({ ratio: 1 });
+  for (const size of [
+    { width: 860, height: 360 },
+    { width: 924, height: 412 },
+  ]) {
+    await page.setViewportSize(size);
+    await openLobby(page, "as=host&v=open&branding=dark");
+    await expect(key(page, "tab:seats")).toBeVisible();
+    await key(page, "tab:settings").click();
+    await expect(sheet(page).locator('[data-stop="branding"]')).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("a seat's button on the panel sends its call, and a kept table changes what Start waits for", async ({ page }) => {

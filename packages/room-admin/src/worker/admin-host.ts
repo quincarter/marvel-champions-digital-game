@@ -619,7 +619,6 @@ export class AdminHost {
     this.#show({ picturing: { picture, remove: file === null }, pictured: null });
     // Still this one, signed in as the same person.
     const current = (): boolean => !signal.aborted && this.#session === session;
-    const page = this.#route;
     let result = { picture, done: file ? t.saved[picture] : t.removed[picture], error: "" };
     try {
       const prepared = file ? await preparePicture(picture, file, this.#drawing) : null;
@@ -638,9 +637,10 @@ export class AdminHost {
         this.#show({ picturing: null });
       }
     }
-    // Said beside its row, if the page is still the one it was asked on.
-    if (current() && this.#route === page) this.#show({ pictured: result });
-    if (current()) await this.#refresh();
+    if (!current()) return;
+    // Only the picture's own row says it, so another page open by now shows nothing.
+    this.#show({ pictured: result });
+    await this.#refresh();
   }
 
   /** What went wrong with a picture, in words; a refusal of the session turns the person away. */

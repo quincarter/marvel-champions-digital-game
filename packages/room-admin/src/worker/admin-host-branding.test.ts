@@ -166,8 +166,7 @@ describe("an upload on its way", () => {
     expect(t.state.types).toHaveLength(1);
     held.release();
     await upload;
-    // The page was left, so nothing is said of it here.
-    expect(t.shown()).toMatchObject({ picturing: null, branding: { logo: ID }, pictured: null });
+    expect(t.shown()).toMatchObject({ picturing: null, branding: { logo: ID }, form: { done: "" } });
   });
 
   it("is ended by signing out, and says nothing of it afterwards", async () => {
@@ -219,7 +218,21 @@ describe("an upload on its way", () => {
     await t.host.handle({ type: "route", route: { page: "people" } });
     held.release(refused());
     await upload;
-    expect(t.shown()).toMatchObject({ pictured: null, form: { error: "" } });
+    expect(t.shown()).toMatchObject({ form: { field: null, error: "" } });
+  });
+
+  it("says it beside the row when the page was left and opened again meanwhile", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    await t.start();
+    await t.host.handle({ type: "route", route: { page: "settings" } });
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    await t.host.handle({ type: "route", route: { page: "overview" } });
+    await t.host.handle({ type: "route", route: { page: "settings" } });
+    held.release(refused());
+    await upload;
+    expect(t.shown()).toMatchObject({ picturing: null, pictured: { picture: "logo", error: TOO_LARGE } });
   });
 
   it("keeps the picture's failure and the form's own apart, whichever answers first", async () => {
