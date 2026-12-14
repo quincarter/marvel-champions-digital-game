@@ -41,6 +41,7 @@ const SETTINGS: AdminSettings = {
   homeAddresses: [],
   inContainer: false,
   liveList: true,
+  roomsNeedPassword: false,
   proxy: false,
   origins: null,
   port: 8787,
@@ -50,6 +51,7 @@ const rooms = {
   title: "Rooms",
   subtitle: "1 open now.",
   rooms: { caption: "Rooms", empty: "", columns: [], rows: [] },
+  rules: null,
 } as const;
 
 async function app(path = "/rooms") {

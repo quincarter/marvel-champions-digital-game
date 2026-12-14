@@ -1,6 +1,13 @@
 /** Turns what the server said into each page's finished view. Pure. */
 import { prepareDocuments, rankDocuments } from "@mc/ui/text-search";
-import type { AdminBlock, AdminChatLine, AdminLogEntry, AdminOverview, AdminRoom } from "../../api/admin-api.types.js";
+import type {
+  AdminBlock,
+  AdminChatLine,
+  AdminLogEntry,
+  AdminOverview,
+  AdminRoom,
+  AdminSettings,
+} from "../../api/admin-api.types.js";
 import type {
   ChatLineView,
   OverviewView,
@@ -12,6 +19,7 @@ import type {
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import {
+  accessOf,
   isOpen,
   isWatching,
   awayFrom,
@@ -90,13 +98,27 @@ export function overviewView(
   };
 }
 
-export function roomsView(rooms: readonly AdminRoom[], format: Format, now: number): RoomsView {
+/** `settings`: an owner's, who can change the rules for new rooms; null for anyone else, who doesn't see them. */
+export function roomsView(
+  rooms: readonly AdminRoom[],
+  format: Format,
+  now: number,
+  settings: Pick<AdminSettings, "roomsNeedPassword"> | null = null,
+): RoomsView {
   const t = format.text.rooms;
   return {
     page: "rooms",
     title: t.title,
     subtitle: t.subtitle(rooms.filter(isOpen).length),
     rooms: roomsTable(rooms, format, now),
+    rules: settings && {
+      heading: t.rules.heading,
+      note: t.rules.note,
+      label: t.rules.needPassword,
+      detail: t.rules.needPasswordDetail,
+      on: settings.roomsNeedPassword,
+      save: t.rules.save,
+    },
   };
 }
 
@@ -236,12 +258,7 @@ export function roomView(
       ...(room.playMode ? [{ label: t.rules, value: t.playModes[room.playMode] }] : []),
       { label: rooms.openFor, value: format.duration(now - room.createdAt) },
       { label: t.hostActive, value: quiet < 60_000 ? t.justNow : t.ago(format.duration(quiet)) },
-      {
-        label: rooms.access,
-        value: [room.listed ? rooms.listed : rooms.codeOnly, room.locked ? rooms.locked : ""]
-          .filter(Boolean)
-          .join(", "),
-      },
+      { label: rooms.access, value: accessOf(room, format) },
       ...(seats ? [{ label: rooms.people, value: [seats.filled, seats.wanted].filter(Boolean).join(". ") }] : []),
     ],
     chat: lines && chatOf(lines, format, now),

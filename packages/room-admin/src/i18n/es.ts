@@ -421,6 +421,13 @@ export const es: Text = {
     "rename-room": (target) => `Cambió el nombre de la sala ${target}`,
     "set-room-password": (target) => `Puso contraseña a la sala ${target}`,
     "remove-room-password": (target) => `Quitó la contraseña de la sala ${target}`,
+    // El servidor registra "on" u "off".
+    "change-room-rules": (target) =>
+      target === "on"
+        ? "Hizo obligatoria la contraseña en las salas nuevas"
+        : target === "off"
+          ? "Hizo opcional la contraseña en las salas nuevas"
+          : "Cambió las reglas de las salas nuevas",
     "set-logo": () => "Cambió el logotipo",
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",
@@ -447,8 +454,19 @@ export const es: Text = {
     scenarioUnknown: "Desconocido",
     noHost: "Ausente",
     listed: "Visible en En vivo",
+    listedLocked: "Visible en En vivo, con contraseña",
     codeOnly: "Solo con código",
+    codeAndPassword: "Código y contraseña",
     locked: "Contraseña",
+    hostsRoom: (host) => `Sala de ${host}`,
+    rules: {
+      heading: "Reglas de las salas nuevas",
+      note: "Las salas ya abiertas conservan las suyas",
+      needPassword: "Todas las salas necesitan contraseña",
+      needPasswordDetail: "El anfitrión elige la contraseña al abrir una sala.",
+      save: "Guardar reglas",
+      saved: "Reglas guardadas.",
+    },
     states: { lobby: "En espera", playing: "Jugando", ended: "Terminada" },
   },
   room: {
@@ -481,7 +499,7 @@ export const es: Text = {
     passwordOpen: "Entra cualquiera que tenga el código",
     passwordAsked: "Para entrar hay que escribir una contraseña",
     passwordNote:
-      "Quien ya está en la sala se queda, y el anfitrión y quien tenga un asiento vuelven sin ella. Quien entre de nuevo, a jugar o a mirar, la escribe después de la contraseña del servidor.",
+      "El anfitrión también puede ponerla o cambiarla en la sala de espera. Quien ya está en la sala se queda, y el anfitrión y quien tenga un asiento vuelven sin ella. Quien entre de nuevo, a jugar o a mirar, la escribe después de la contraseña del servidor.",
     passwordLabel: "Contraseña de la sala",
     passwordHelp: "Hasta 64 caracteres. Dísela tú a tus jugadores.",
     setPassword: "Poner contraseña",

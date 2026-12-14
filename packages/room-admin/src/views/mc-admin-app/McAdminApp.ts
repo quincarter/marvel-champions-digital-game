@@ -99,7 +99,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
       case "people":
         return html`<mc-admin-people-view .view=${view} .error=${error}></mc-admin-people-view>`;
       case "rooms":
-        return html`<mc-admin-rooms-view .view=${view}></mc-admin-rooms-view>`;
+        return html`<mc-admin-rooms-view .view=${view} .state=${adminStore.form.get()}></mc-admin-rooms-view>`;
       case "room":
         return html`<mc-admin-room-view
           .view=${view}

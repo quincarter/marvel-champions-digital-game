@@ -93,6 +93,7 @@ export interface FormState {
     | "join"
     | "liveList"
     | "proxy"
+    | "roomRules"
     | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
@@ -171,9 +172,22 @@ export interface PeopleView extends PageHead {
   readonly blocked: TableView | null;
 }
 
+/** The rule for new rooms (#1454) as the Rooms page draws it. */
+export interface RoomRulesView {
+  readonly heading: string;
+  readonly note: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly on: boolean;
+  /** The save button's words. */
+  readonly save: string;
+}
+
 export interface RoomsView extends PageHead {
   readonly page: "rooms";
   readonly rooms: TableView;
+  /** Owners only: the rules for new rooms. */
+  readonly rules: RoomRulesView | null;
 }
 
 export interface RoomView extends PageHead {

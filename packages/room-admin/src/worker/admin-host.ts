@@ -56,7 +56,7 @@ const PASSWORD_LENGTH = { min: 12, max: 128 };
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: "liveList" | "proxy" | null;
+  readonly field?: "liveList" | "proxy" | "roomRules" | null;
 }
 
 export interface AdminHostDeps {
@@ -70,9 +70,14 @@ export interface AdminHostDeps {
 }
 
 /** The one switch a change is about, when it is only that. */
-function switched(change: AdminSettingsChange): "liveList" | "proxy" | undefined {
+function switched(change: AdminSettingsChange): "liveList" | "proxy" | "roomRules" | undefined {
   const keys = Object.keys(change);
-  return keys.length === 1 && (keys[0] === "liveList" || keys[0] === "proxy") ? keys[0] : undefined;
+  if (keys.length !== 1) return undefined;
+  return keys[0] === "liveList" || keys[0] === "proxy"
+    ? keys[0]
+    : keys[0] === "roomsNeedPassword"
+      ? "roomRules"
+      : undefined;
 }
 
 export class AdminHost {
@@ -285,14 +290,17 @@ export class AdminHost {
     if (page === "settings" || page === "network") {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
     }
-    const [rooms, overview, log, lines, blocks] = await Promise.all([
+    const [rooms, overview, log, lines, blocks, settings] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
       page === "overview" && role === "owner" ? this.#api.log(signal) : null,
       page === "room" ? this.#api.chat(route.id, signal) : null,
       page === "people" ? this.#api.blocks(signal) : null,
+      // The rules for new rooms sit under the list, for an owner. The list does not wait on them failing.
+      page === "rooms" && role === "owner" ? this.#api.settings(signal).catch(() => null) : null,
     ]);
     if (signal.aborted) return;
+    if (settings) this.#take(settings);
     this.#rooms = rooms;
     this.#recalled = false;
     this.#chat = page === "room" && lines ? { room: route.id, lines } : null;
@@ -631,14 +639,16 @@ export class AdminHost {
     const news = Object.fromEntries(
       Object.entries(change).filter(([key, value]) => value !== known[key as keyof AdminSettings]),
     );
-    const saved = gate === "setup" ? "" : this.#format.text.settings.saved;
+    const { settings, rooms } = this.#format.text;
+    const field = switched(change) ?? null;
+    const saved = gate === "setup" ? "" : field === "roomRules" ? rooms.rules.saved : settings.saved;
     return this.#send(
       async () => {
         if (Object.keys(news).length > 0) this.#take(await this.#api.changeSettings(news));
         if (gate === "setup") this.#goToStep(1);
         this.#draw();
       },
-      { done: saved, field: switched(news) ?? null },
+      { done: saved, field },
     );
   }
 
@@ -804,7 +814,7 @@ export class AdminHost {
       case "people":
         return peopleView(rooms, this.#query, this.#filter, this.#blocks, this.#format, now);
       case "rooms":
-        return roomsView(rooms, this.#format, now);
+        return roomsView(rooms, this.#format, now, this.#user?.role === "owner" ? this.#settings : null);
       case "room": {
         const room = rooms.find(({ id }) => id === route.id);
         if (!room && this.#recalled) return null;

@@ -409,6 +409,13 @@ export const en = {
     "rename-room": (target) => `Renamed room ${target}`,
     "set-room-password": (target) => `Set a password on room ${target}`,
     "remove-room-password": (target) => `Removed the password from room ${target}`,
+    // The server logs "on" or "off".
+    "change-room-rules": (target) =>
+      target === "on"
+        ? "Made a password required in new rooms"
+        : target === "off"
+          ? "Made a password optional in new rooms"
+          : "Changed the rules for new rooms",
     "set-logo": () => "Changed the logo",
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",
@@ -434,8 +441,19 @@ export const en = {
     scenarioUnknown: "Unknown",
     noHost: "Away",
     listed: "On Live now",
+    listedLocked: "On Live now, with a password",
     codeOnly: "Code only",
+    codeAndPassword: "Code and password",
     locked: "Password",
+    hostsRoom: (host: string) => `${host}'s room`,
+    rules: {
+      heading: "Rules for new rooms",
+      note: "Rooms already open keep theirs",
+      needPassword: "Every room needs a password",
+      needPasswordDetail: "Hosts choose the password when they open a room.",
+      save: "Save rules",
+      saved: "Rules saved.",
+    },
     states: { lobby: "In lobby", playing: "Playing", ended: "Ended" },
   },
   room: {
@@ -467,7 +485,7 @@ export const en = {
     passwordOpen: "Anyone with the code can join",
     passwordAsked: "Joining asks for a password",
     passwordNote:
-      "People already in the room stay in, and the host and anyone holding a seat come back without it. New players and watchers type it after the server's password.",
+      "The host can set or change it in the lobby too. People already in the room stay in, and the host and anyone holding a seat come back without it. New players and watchers type it after the server's password.",
     passwordLabel: "Room password",
     passwordHelp: "Up to 64 characters. Share it with your players yourself.",
     setPassword: "Set password",
