@@ -637,6 +637,9 @@ export type { StackEntry } from "./stack-view.js";
 export { stackEntries } from "./stack-view.js";
 export { frameCardId } from "./ctx.js";
 
+/** A separated identity's non-identity sides' pool ids (SP//dr), which a view reads back to the identity face behind them. */
+export { separatedSideCard, separatedSideCardId, separatedSideOf, type SeparatedSide } from "./separated-identity.js";
+export { frontHiddenInPlay } from "./hidden-reverse.js";
 /** Who may read a card's face, as a rule over zones — the client's rendering and `preview()` share this one answer. */
 export { displayNameOf, faceHidden, faceVisible, lookedAtBy, offeredByOpenChoice, zoneHidden } from "./visibility.js";
 export {

@@ -6,12 +6,17 @@
 import { describe, expect, test, vi } from "vitest";
 import type { CardId } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
+import { setArtLanguage } from "../../art/art-source.js";
+import { loadCardText } from "../../view/card-text.js";
 import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
+import { LocalEngineHost } from "../../engine/local-host.js";
+import { startEnchantressGame } from "../../store/dev-enchantress-game.js";
+import { SessionStore } from "../../store/session-store.js";
 
-const session = { store: { state: { config: null as unknown, game: null as unknown } } };
+const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 
-const { modelOf } = await import("./subject.js");
+const { modelOf, printedCardOf, showsPrintedSide, sideToggleOf } = await import("./subject.js");
 
 describe("Inspect's printed-card subject", () => {
   const scheme = [...currentCardsById().values()].find(
@@ -48,5 +53,95 @@ describe("Inspect's printed-card subject", () => {
   test("shows it in a game not played blind", () => {
     session.store.state = { config: null, game: null };
     expect(modelOf(subject, null)?.name).not.toBe(hiddenStageName());
+  });
+});
+
+describe("Inspect's side toggle in a game (issue #1493)", () => {
+  test("steps a separated identity's side card in play to the identity face behind it (SP//dr)", async () => {
+    // The support and upgrade sides are pool cards of the game's own (`separatedSideCard`), never in the card data.
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "spdr-protection" }],
+      seed: 1,
+    });
+    const game = store.state.game!;
+    session.store.state = { ...store.state };
+    // Peni Parker starts as the alter-ego, so the hero card's other side (the support) is the one in play.
+    const support = Object.values(game.instances).find((instance) => instance.cardId === "31001a:heroCardOtherSide")!;
+    expect(support).toBeDefined();
+    const subject = { instanceId: support.instanceId, card: undefined, reference: undefined, sideStep: 0 };
+    // Found only through the game's pool: the card data has no such card. Both faces share a name, so "other side".
+    expect(sideToggleOf(subject)).toMatchObject({ face: { kind: "front" }, label: "Show other side" });
+    expect(sideToggleOf({ ...subject, sideStep: 1 })).toMatchObject({ cardId: "31001a", face: { kind: "hero" } });
+    // The same name on both faces, so the type line tells them apart: the live support, then the printed hero face.
+    expect(modelOf(subject, null)?.typeLine).toMatch(/^SUPPORT/);
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.typeLine).toMatch(/^HERO/);
+  });
+
+  test("offers no other side for a card whose reverse no player may look at yet", async () => {
+    // Enchantress attaches a Hypnotic Gaze to each identity with its Trance side hidden (MC55 p. 7).
+    const store = new SessionStore(new LocalEngineHost());
+    await startEnchantressGame(store);
+    const game = store.state.game!;
+    const identity = game.instances[game.players[0]!.identity.instanceId]!;
+    const gaze = identity.attachments.map((id) => game.instances[id]!).find((instance) => instance.reverseHidden)!;
+    session.store.state = { ...store.state };
+    const subject = { instanceId: gaze.instanceId, card: undefined, reference: undefined, sideStep: 0 };
+    expect(sideToggleOf(subject)).toBeNull();
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe("Hypnotic Gaze");
+
+    // Nor when the game opens it as a printed card (its name in the log, a search): the stand-in's front, or any Gaze's.
+    const printed = (cardId: string, fromGame?: true) => ({
+      ...subject,
+      instanceId: null,
+      card: { cardId: cardId as CardId, face: { kind: "front" } as const, ...(fromGame ? { fromGame } : {}) },
+    });
+    for (const cardId of ["55007a", "55009a"]) expect(sideToggleOf(printed(cardId, true))).toBeNull();
+    // printedCardOf marks a card opened over the running table as the game's. That Inspect calls it for every card it
+    // opens (Pause's log and rules links pass no flag) is checked end to end in e2e/enchantress.spec.ts.
+    const fromPause = { ...printed("55007a"), card: printedCardOf(printed("55007a").card, true) };
+    expect(sideToggleOf(fromPause)).toBeNull();
+    // A picker's sheet is not the game's, even while the store still holds the last game: the card's other side is
+    // printed card data there, as in any card list.
+    expect(sideToggleOf(printed("55009a"))?.label).toBe("Show Trance of Pride");
+
+    // A printed other side is not the card in play: the sheet drops the hand and tucked actions for it.
+    const hero = { ...subject, instanceId: identity.instanceId };
+    expect(showsPrintedSide(hero)).toBe(false);
+    expect(showsPrintedSide({ ...hero, sideStep: 1 })).toBe(true);
+    expect(showsPrintedSide({ ...hero, sideStep: 2 })).toBe(false);
+    session.store.state = { config: null, game: null };
+  });
+
+  test("words the button in the card language", async () => {
+    const scheme = [...currentCardsById().values()].find((card) => card.type === "main_scheme")!;
+    const sheet = {
+      instanceId: null,
+      card: { cardId: scheme.id as CardId, face: { kind: "mainSchemeStage", stageIndex: 0, side: "B" } as const },
+      reference: undefined,
+      sideStep: 0,
+    };
+    vi.stubGlobal("__CARD_LANGS__", "en,es");
+    setArtLanguage("es");
+    try {
+      expect(sideToggleOf(sheet)?.label).toBe("Ver cara A");
+      // A hero form keeps the qualifier that tells it from the identity's other hero form.
+      const antMan = { ...sheet, card: { cardId: "12001a" as CardId, face: { kind: "alterEgo" } as const } };
+      expect(sideToggleOf(antMan)?.label).toBe("Ver Giant Ant-Man");
+      expect(sideToggleOf({ ...antMan, sideStep: 1 })?.label).toBe("Ver Tiny Ant-Man");
+      // Any other face is named as the sheet names it in the card language (Norman Osborn's other side).
+      await loadCardText("es");
+      const norman = {
+        ...sheet,
+        card: { cardId: "02001a" as CardId, face: { kind: "villainStage", sideIndex: 0, stageIndex: 0 } as const },
+      };
+      expect(sideToggleOf(norman)?.label).toBe("Ver Duende Verde");
+    } finally {
+      setArtLanguage("en");
+      vi.unstubAllGlobals();
+    }
+    expect(sideToggleOf(sheet)?.label).toBe("Show A side");
   });
 });

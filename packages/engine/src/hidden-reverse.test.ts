@@ -16,6 +16,7 @@ import type { Command } from "./commands.js";
 import { applyCommand } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
+import { frontHiddenInPlay } from "./hidden-reverse.js";
 import { preview } from "./preview.js";
 import { cardOf, mustInstance, mustPlayer } from "./query.js";
 import { traitsOf as currentTraits } from "./select.js";
@@ -367,5 +368,24 @@ describe("§3.54 a double-sided card attached with its other face hidden (attach
     expect(gazeInstances(again.state).map((id) => mustInstance(again.state, id).cardId)).toEqual(cardIds);
     expect(cardOf(again.state, gazeOn(again.state, P1))?.name).toBe("gaze");
     expect(applyCommand(again.state, { type: "endTurn", playerId: P1 }, deps).ok).toBe(true);
+  });
+});
+
+describe("frontHiddenInPlay", () => {
+  const cardPool = Object.fromEntries(GAZES.map((card) => [card.id as string, card]));
+  const state = (hidden: boolean) =>
+    ({
+      cardPool,
+      instances: { i1: { instanceId: "i1", cardId: GAZES[0]!.id, ...(hidden ? { reverseHidden: true } : {}) } },
+    }) as unknown as Parameters<typeof frontHiddenInPlay>[0];
+
+  it("is true for every look-alike of a card whose reverse is still hidden, and false once none is", () => {
+    for (const gaze of GAZES) expect(frontHiddenInPlay(state(true), gaze)).toBe(true);
+    for (const gaze of GAZES) expect(frontHiddenInPlay(state(false), gaze)).toBe(false);
+  });
+
+  it("is false for a card with another front", () => {
+    const other = { ...GAZES[1]!, id: "x.other", name: "Not a Gaze" } as unknown as AttachmentCard;
+    expect(frontHiddenInPlay(state(true), other)).toBe(false);
   });
 });
