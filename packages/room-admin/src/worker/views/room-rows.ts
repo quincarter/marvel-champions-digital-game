@@ -181,7 +181,11 @@ export function peopleTable(
         : pingQuality(person.ping) === "poor"
           ? { text: t.slow(Math.round(person.ping)), alert: true }
           : { text: t.ms(Math.round(person.ping)) },
-      { text: person.address ?? t.unknown, mono: person.address !== undefined },
+      {
+        text: person.address ?? t.unknown,
+        mono: person.address !== undefined,
+        ...(person.via ? { detail: t.via[person.via] } : {}),
+      },
       { text: "", actions: options.inRoom || one.away ? [remove] : [remove, block] },
     ];
     return { key: personKey(one), cells };

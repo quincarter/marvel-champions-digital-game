@@ -10,6 +10,8 @@ export type RoomServerEventDetail =
   | { readonly type: "input"; readonly text: string }
   /** The password field's text as typed. */
   | { readonly type: "password"; readonly text: string }
+  /** One of the need block's actions: open the account screen or the recovery code screen. */
+  | { readonly type: "open"; readonly where: "account" | "code" }
   /** Check (the button, or Enter in the field). */
   | { readonly type: "check" }
   | { readonly type: "save" }
@@ -52,6 +54,14 @@ export interface RoomServerDialogModel {
     readonly disabled: boolean;
   };
   readonly notes: readonly RoomServerNote[];
+  /** A server that asks for an account or a recovery code this device doesn't have; shown after the notes. */
+  readonly need?: {
+    readonly title: string;
+    readonly text: string;
+    readonly actions: readonly { readonly key: "account" | "code"; readonly label: string }[];
+  };
+  /** A small muted paragraph at the end of the body. */
+  readonly privacy?: string;
   readonly cancelLabel: string;
   readonly saveLabel: string;
   /** Why Save can't be pressed yet (a custom address not checked), or undefined. */

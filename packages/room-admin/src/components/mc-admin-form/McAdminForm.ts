@@ -7,7 +7,7 @@ import "../mc-admin-choice/mc-admin-choice.js";
 import type { AdminChooseDetail } from "../mc-admin-choice/mc-admin-choice.types.js";
 import type { AdminFormField, AdminSubmitDetail } from "./mc-admin-form.types.js";
 
-const isLocked = (field: AdminFormField): boolean => field.type !== "choice" && field.locked === true;
+const isLocked = (field: AdminFormField): boolean => field.locked === true;
 
 /**
  * # Admin form
@@ -104,6 +104,7 @@ export class McAdminForm extends LitElement {
         .label=${field.label}
         .options=${field.options}
         .value=${field.value ?? ""}
+        .intro=${field.intro ?? ""}
         .help=${field.help ?? ""}
         @mc-admin-choose=${({ detail }: CustomEvent<AdminChooseDetail>) => this.#edit(field.key, detail.value)}
       ></mc-admin-choice>`;

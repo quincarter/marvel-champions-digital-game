@@ -50,7 +50,7 @@ docker compose logs room-server
 
 The log has a one-time password for the admin panel. Open `http://localhost:8788` on the same machine and sign in as
 `admin` with it. The first sign-in takes you through the setup: your own password, the server's name, how players reach
-it, the password they type, and a message with the address and password to send them. You can skip it, and change
+it, the password they type, who can join, and a message with the address and password to send them. You can skip it, and change
 everything later under **Settings** in the panel. Until you have chosen your own password, every start prints a new
 one-time password.
 
@@ -160,19 +160,43 @@ On your own server, Live now has an **Official rooms too** button. Press it to l
 yours in one list, newest first; each room has a badge, **Official** or **Self-hosted**. Joining an official room uses the official server
 for that room only, and the rooms you host stay on yours.
 
+## Who can join
+
+Everyone needs the server's password. Under **Settings** in the admin panel you can ask for more:
+
+- **Anyone with a name** (the default): nothing but the password is checked.
+- **Account or recovery code**: the player needs one or the other. Both are free, and the game helps a player who has
+  neither to get one on the way in.
+- **Account only**: the player has to be signed in to an account.
+
+With the last two, the official service confirms the player. Their game asks it for a pass that is good for your server
+only, once, for a few minutes, and your server checks the pass. So your server needs the internet when somebody new comes
+in. Players it let in before don't need the official service again until you change the password, which asks everyone to
+come in anew. Your server never gets a player's email, password or recovery code. It gets an ID for that code or account,
+which is different on every server.
+
+This makes a block harder to get around, not impossible. A block covers the code or account too, from any address, but a
+recovery code is free and somebody can make another. **Account only** makes it harder still. A new password keeps
+them out until somebody tells them.
+
+If you ask for more while people are playing, whoever doesn't have it is asked for it at once. Their rooms and seats wait
+for them. Asking for less never sends anybody out.
+
 ## Settings
 
-The server's name, its address and the players' password are under **Settings** in the admin panel, and a change there
+The server's name, its address, the players' password and who can join are under **Settings** in the admin panel, and a change there
 works at once. Players see the name when they add your server, up to 40 characters of it.
 
-Everything else is an environment variable, and the name and password can be one too. In Compose they go under
-`environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to apply a change. A name or
-password set this way wins over the panel's, which then shows it as locked.
+Everything else is an environment variable, and the name, the password and who can join can be one too. In Compose they go under
+`environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to apply a change. What you
+set this way wins over the panel's, which then shows it as locked.
 
 | Variable                       | Default                   | Meaning                                                                        |
 | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
 | `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                       |
 | `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).        |
+| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` or `account` (see [Who can join](#who-can-join)).               |
+| `OFFICIAL_SERVICE_URL`         | the official service      | Who confirms accounts and recovery codes. Set it only if you host that too.    |
 | `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.        |
 | `PORT`                         | `8787`                    | The port inside the container.                                                 |
 | `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
@@ -219,7 +243,8 @@ server's own machine, as the files above do.
 - **Close** the room. Each player keeps the game as a single-player save.
 
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
-the rest of a household. If one of them hosts a room, its game stops until you unblock the address; the panel says so
+the rest of a household. If the server asked the player for a recovery code or an account, the block covers that too, from any
+address (see [Who can join](#who-can-join) for what it can't stop). If one of them hosts a room, its game stops until you unblock the address; the panel says so
 first. **People** lists who is blocked, with **Unblock**. Don't block while
 [all players count as one address](#when-all-players-count-as-one-address), or you block everybody. If players reach
 your server through a reverse proxy, set `TRUST_PROXY` for the same reason.
@@ -245,13 +270,16 @@ save.
 ## Back up and update
 
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name and address (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), and the panel's admins (`admin.sqlite`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server
 docker run --rm -v <project>_room-data:/data -v "$PWD/room-backup":/backup alpine cp -a /data/. /backup/
 docker compose start room-server
 ```
+
+Players get their IDs from the server's ID. If `settings.json` is lost, the server makes a new one, and blocks then cover
+addresses only.
 
 Keep the copy private, since it holds the password. A server that starts without `access.json` makes a new key, and a new
 password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.

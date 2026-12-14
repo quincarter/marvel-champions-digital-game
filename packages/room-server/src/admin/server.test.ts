@@ -187,7 +187,11 @@ describe("the settings", () => {
     const refused = await browser.call("PATCH", "/api/settings", { name: "Attic", password: "short" });
     expect(refused).toMatchObject({ status: 400, body: { reason: "password-short" } });
     expect(rooms.health().name, "nothing of it was taken").not.toBe("Attic");
-    for (const body of [{ name: 5 }, { reach: "moon" }, { setUp: false }]) {
+    expect(await browser.call("PATCH", "/api/settings", { join: "code" }), "no official service").toMatchObject({
+      status: 400,
+      body: { reason: "no-service" },
+    });
+    for (const body of [{ name: 5 }, { reach: "moon" }, { join: "friends" }, { setUp: false }]) {
       expect(await browser.call("PATCH", "/api/settings", body)).toMatchObject({ body: { reason: "bad-request" } });
     }
   });

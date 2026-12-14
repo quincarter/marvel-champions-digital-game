@@ -7,6 +7,13 @@
  * Plain functions with the clock, `fetch` and the page's origin injected, so tests and the settings screen share them.
  */
 import { ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
+import {
+  isWhoCanJoin,
+  meetsWhoCanJoin,
+  SERVER_ID_PATTERN,
+  type ServerPassVia,
+  type WhoCanJoin,
+} from "@mc/sync-worker/server-pass-protocol";
 import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 
 /** How long the server check waits for `/health` before calling the server unreachable. */
@@ -22,8 +29,19 @@ export interface RoomServerInfo {
   readonly version: string;
   /** The server has a password: this device gave it already, or the player has to. */
   readonly password?: "entered" | "needed";
+  /** What it asks of a player besides its password (#1454), when that is more than a name. */
+  readonly asks?: RoomServerAsks;
   /** It says it has none: a LAN game's server (#956). Every other room server has a password. */
   readonly open?: true;
+}
+
+export interface RoomServerAsks {
+  /** `code`: a recovery code or an account. `account`: an account. */
+  readonly join: Exclude<WhoCanJoin, "name">;
+  /** The server's id, which the official service makes the pass for. */
+  readonly id: string;
+  /** What this device shows it, or null when it has nothing that is enough. */
+  readonly with: ServerPassVia | null;
 }
 
 export type RoomServerCheck =
@@ -52,6 +70,8 @@ export interface RoomServerCheckDeps {
   readonly answers?: (url: string) => Promise<boolean>;
   /** Whether this device already gave the server's password. */
   readonly entered?: (url: string) => Promise<boolean>;
+  /** What this device can show a server that asks for a recovery code or an account. */
+  readonly via?: () => ServerPassVia | null;
 }
 
 const isLocalHost = (host: string): boolean =>
@@ -94,6 +114,8 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
     version?: unknown;
     protocol?: unknown;
     password?: unknown;
+    join?: unknown;
+    id?: unknown;
   };
   if (health.server !== "mc-room-server" || typeof health.protocol !== "number") {
     return { ok: false, reason: "not-room-server" };
@@ -104,7 +126,14 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
   const info = { name: text(health.name, url), version: text(health.version, "?") };
   if (health.password !== true)
     return { ok: true, url, info: health.password === false ? { ...info, open: true } : info };
-  return { ok: true, url, info: { ...info, password: (await deps.entered?.(url)) ? "entered" : "needed" } };
+  if (await deps.entered?.(url)) return { ok: true, url, info: { ...info, password: "entered" } };
+  const asks = asksOf(health.join, health.id, deps.via?.() ?? null);
+  return { ok: true, url, info: { ...info, password: "needed", ...(asks ? { asks } : {}) } };
+}
+
+function asksOf(join: unknown, id: unknown, via: ServerPassVia | null): RoomServerAsks | null {
+  if (!isWhoCanJoin(join) || join === "name" || typeof id !== "string" || !SERVER_ID_PATTERN.test(id)) return null;
+  return { join, id, with: meetsWhoCanJoin(via, join) ? via : null };
 }
 
 /**

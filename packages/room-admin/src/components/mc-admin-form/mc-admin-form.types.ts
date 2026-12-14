@@ -18,6 +18,10 @@ export interface AdminTextField extends FieldBase {
 
 export interface AdminChoiceField extends FieldBase {
   readonly type: "choice";
+  /** A line between the question and the answers. */
+  readonly intro?: string;
+  /** Shown, but not changed here, and left out of what is sent. */
+  readonly locked?: boolean;
   readonly options: readonly AdminChoiceOption[];
 }
 

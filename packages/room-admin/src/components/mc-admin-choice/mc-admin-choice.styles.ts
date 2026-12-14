@@ -2,7 +2,7 @@ import { css } from "lit";
 
 export const McAdminChoiceStyles = css`
   .label {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
     font-size: 14px;
     font-weight: 700;
     line-height: 1.4;
@@ -33,6 +33,11 @@ export const McAdminChoiceStyles = css`
   }
   .detail {
     margin-top: 2px;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .intro {
+    margin: 0 0 8px;
     font-size: 14px;
     line-height: 1.45;
   }

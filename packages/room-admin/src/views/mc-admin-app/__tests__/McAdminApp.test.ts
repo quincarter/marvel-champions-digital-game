@@ -33,6 +33,8 @@ const SETTINGS: AdminSettings = {
   reach: null,
   address: "",
   password: "AAAAA-BBBBB",
+  join: "name",
+  canConfirm: true,
   locked: {},
   homeAddresses: [],
   inContainer: false,
@@ -193,7 +195,12 @@ describe("mc-admin-app", () => {
     expect(worker.sent.at(-1)).toEqual({ type: "remove-line", room: "r1", line });
 
     const choice = (label: string, others: string) => ({ label, others });
-    const blocks = { first: "room", room: choice("This room", ""), server: choice("The server", "1 other") } as const;
+    const blocks = {
+      via: "",
+      first: "room",
+      room: choice("This room", ""),
+      server: choice("The server", "1 other"),
+    } as const;
     const dialog = { title: "Remove Sam?", body: "", button: "Remove Sam", blocks };
     await say({ dialog, form: { ...NO_FORM, error: "No." } });
     expect(room.querySelector(".error")!.textContent, "said in the dialog alone").toBe("");

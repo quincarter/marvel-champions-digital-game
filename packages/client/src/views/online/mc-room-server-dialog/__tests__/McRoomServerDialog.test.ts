@@ -140,4 +140,40 @@ describe("mc-room-server-dialog", () => {
     expect(notes[1]!.getAttribute("role")).toBe("alert");
     expect(el.field!.shadowRoot!.querySelector("input")!.getAttribute("maxlength")).toBe("200");
   });
+
+  it("draws the need block with stacked actions as stops, and a press opens that screen", async () => {
+    const need = {
+      title: "Needs an account",
+      text: "This server asks for one.",
+      actions: [
+        { key: "account" as const, label: "Sign in" },
+        { key: "code" as const, label: "Use a code" },
+      ],
+    };
+    const { el, seen } = await mount(model({ need, privacy: "We keep nothing." }));
+    expect(collectStops(el).map((s) => s.key)).toEqual([
+      "official",
+      "custom",
+      "field",
+      "check",
+      "account",
+      "code",
+      "cancel",
+      "save",
+    ]);
+    expect(el.shadowRoot!.querySelector(".need h3")?.textContent).toBe("Needs an account");
+    expect(el.shadowRoot!.querySelector(".privacy")?.textContent).toBe("We keep nothing.");
+    const buttons = [
+      ...el.shadowRoot!.querySelectorAll<HTMLElement & { button: { kind: string } }>(".actions mc-popup-button"),
+    ];
+    expect(buttons.map((b) => b.button.kind)).toEqual(["primary", "secondary"]);
+    stop(el, "code").click();
+    expect(seen).toEqual([{ type: "open", where: "code" }]);
+  });
+
+  it("leaves out the need block and privacy line when unset", async () => {
+    const { el } = await mount(model());
+    expect(el.shadowRoot!.querySelector(".need")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".privacy")).toBeNull();
+  });
 });

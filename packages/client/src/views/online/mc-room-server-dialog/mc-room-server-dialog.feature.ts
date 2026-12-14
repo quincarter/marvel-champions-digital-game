@@ -13,6 +13,9 @@ export const ROOM_SERVER_FEATURE = defineFeature<RoomServerEventDetail>(ROOM_SER
   password: {
     text: ["string"],
   },
+  open: {
+    where: oneOfAt<RoomServerEventDetail, "open", "where">()(["account", "code"]),
+  },
   check: {},
   save: {},
   cancel: {},

@@ -4,20 +4,23 @@ import { dialogButton, ownedDialogDismiss, ownedDialogKey } from "../../../dom/d
 import { McRoomServerDialogStyles } from "./mc-room-server-dialog.styles.js";
 import { roomServerEvent, type RoomServerDialogModel } from "./mc-room-server-dialog.types.js";
 
-const KEYS = ["official", "custom", "check", "cancel", "save"];
+const KEYS = ["official", "custom", "check", "cancel", "save", "account", "code"];
 
 /**
  * # Room server (dialog)
  * Which server hosts online rooms, from Play online, Settings > More and on the way into a room. Official / Custom
  * choice (focus stops `official`, `custom`; left out when a join link named the server), and for Custom the address field (`field`), a Check button (`check`), the notes the check left, a password field (`password`) when the server wants one, and
- * Cancel / Save (`cancel`, `save`). A tap on the scrim cancels. The body scrolls natively on a short screen while the
+ * Cancel / Save (`cancel`, `save`). A self-hosted server that asks for an account or a recovery code this device
+ * doesn't have adds `need` after the notes: a small heading, its text and full-width stacked actions (`account`,
+ * `code`, in reading order, the first primary) that raise `open`. `privacy` is a small muted paragraph at the end of
+ * the body. A tap on the scrim cancels. The body scrolls natively on a short screen while the
  * buttons stay put.
  *
  * Needs `@mc/ui` defined (`mc-dialog`, `mc-text-field`, `mc-popup-button`).
  *
  * @element mc-room-server-dialog
  * @prop model - `RoomServerDialogModel`.
- * @fires mc-room-server - `choose`, `input`, `password`, `check`, `save` or `cancel`.
+ * @fires mc-room-server - `choose`, `input`, `password`, `check`, `open`, `save` or `cancel`.
  */
 export class McRoomServerDialog extends LitElement {
   static override styles = [ThemeStyles, McRoomServerDialogStyles];
@@ -47,6 +50,7 @@ export class McRoomServerDialog extends LitElement {
     const m = this.model;
     if (!key || !m) return;
     if (key === "official" || key === "custom") this.dispatchEvent(roomServerEvent({ type: "choose", mode: key }));
+    else if (key === "account" || key === "code") this.dispatchEvent(roomServerEvent({ type: "open", where: key }));
     else if (key === "check" || key === "save" || key === "cancel") this.dispatchEvent(roomServerEvent({ type: key }));
   };
 
@@ -116,6 +120,19 @@ export class McRoomServerDialog extends LitElement {
           </p>`,
       )}
       ${
+        m.need
+          ? html`<div class="need">
+              <h3>${m.need.title}</h3>
+              <p>${m.need.text}</p>
+              <div class="actions">
+                ${m.need.actions.map((action, i) =>
+                  dialogButton({ key: action.key, label: action.label, kind: i === 0 ? "primary" : "secondary" }, {}),
+                )}
+              </div>
+            </div>`
+          : nothing
+      }
+      ${
         custom && m.password
           ? html`<div class="password">
               <span aria-hidden="true">${m.password.label}</span>
@@ -141,6 +158,7 @@ export class McRoomServerDialog extends LitElement {
             </div>`
           : nothing
       }
+      ${m.privacy ? html`<p class="privacy">${m.privacy}</p>` : nothing}
       <div slot="footer" class="buttons">
         ${dialogButton({ key: "cancel", label: m.cancelLabel, kind: "secondary" }, m.cancelGlyph ? { cancel: m.cancelGlyph } : {})}
         ${dialogButton(

@@ -162,6 +162,13 @@ describe("the panel's worker against a real admin port", () => {
       expect(shown.setup?.step).toBe("network");
       await save({ reach: "internet", address: "https://rooms.example.com" });
       await save({ password: JOIN_PASSWORD });
+      expect(shown.setup?.step).toBe("join");
+      await save({ join: "code" });
+      expect(shown, "this one knows no official service").toMatchObject({
+        setup: { step: "join" },
+        form: { field: "join" },
+      });
+      await save({ join: "name" });
       expect(shown.setup?.step).toBe("invite");
       for (const part of ["Attic", "Address: https://rooms.example.com", `Password: ${JOIN_PASSWORD}`]) {
         expect(shown.setup?.invitation.message).toContain(part);

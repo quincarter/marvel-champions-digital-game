@@ -3,10 +3,10 @@ import type { AdminSettings } from "../../api/admin-api.types.js";
 import type { InvitationView, SettingsView, SetupStep, SetupView } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 
-function invitationOf({ name, address, password }: AdminSettings, { text }: Format): InvitationView {
+function invitationOf({ name, address, password, join }: AdminSettings, { text }: Format): InvitationView {
   const t = text.invite;
   // The game's website and phone apps only connect over HTTPS.
-  const message = t.message(name, address, password, address.startsWith("http://"));
+  const message = t.message(name, address, password, address.startsWith("http://"), join);
   return { message, note: address === "" ? t.noAddress : "" };
 }
 

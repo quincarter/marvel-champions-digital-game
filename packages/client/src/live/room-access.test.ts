@@ -47,6 +47,20 @@ describe("getting into a self-hosted room server", () => {
     expect(await signInToRoomServer(MINE, "x", answer("origin"))).toEqual({ ok: false, reason: "unreachable" });
   });
 
+  it("sends the official service's pass with the password, and says why the server did not take it", async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ token: TOKEN }));
+    expect((await signInToRoomServer(MINE, "friday night", fetch, "a.pass")).ok).toBe(true);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body as string)).toEqual({ password: "friday night", pass: "a.pass" });
+    for (const [status, reason] of [
+      [403, "join"],
+      [403, "pass"],
+      [503, "service"],
+    ] as const) {
+      const answer = async () => Response.json({ reason }, { status });
+      expect(await signInToRoomServer(MINE, "x", answer, "a.pass")).toEqual({ ok: false, reason });
+    }
+  });
+
   it("no answer at all is unreachable", async () => {
     const fetch = async () => Promise.reject(new TypeError("offline"));
     expect(await signInToRoomServer(MINE, "x", fetch)).toEqual({ ok: false, reason: "unreachable" });

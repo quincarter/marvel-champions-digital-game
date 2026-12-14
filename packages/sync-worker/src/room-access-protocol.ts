@@ -3,6 +3,9 @@
  * without it. The official server has none and answers none of this.
  *
  * `POST /access` with `{ "password": "…" }` answers `{ "token": "…" }`, 401 for a wrong password or 429 after too many.
+ * Where the server asks for a recovery code or an account too (`join` in its `/health`), a `pass` goes with it
+ * (`server-pass-protocol.ts`): 403 `join` when it is missing or not enough, 403 `pass` when it is no good (any more), and
+ * 503 `service` when the server could not check it.
  * The token goes with every later call: `Authorization: Bearer <token>`, and on a WebSocket, where a browser can set no
  * header, as a subprotocol next to `ROOM_SUBPROTOCOL` (the one the server picks). It never goes in an address, which
  * proxies write to their logs. A new password makes every token useless.
@@ -18,6 +21,7 @@ export const ROOM_ACCESS_CLOSE_CODE = 4401;
  */
 export const ROOM_BLOCKED_CLOSE_CODE = 4403;
 export const ROOM_BLOCKED_REASON = "blocked";
+export const ROOM_JOIN_REASON = "join";
 export type RoomBlockScope = "server" | "room";
 
 export const MIN_SERVER_PASSWORD_LENGTH = 8;

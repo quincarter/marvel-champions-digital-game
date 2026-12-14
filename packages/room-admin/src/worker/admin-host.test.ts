@@ -721,6 +721,61 @@ describe("what can be done in a room", () => {
     expect(shown().dialog!.blocks).toMatchObject({ first: null, room: { others: words }, server: { others: words } });
   });
 
+  it("says that a block also covers the account or recovery code the official service confirmed", async () => {
+    const { start, host, shown, state } = setUp();
+    const jonas = { ...at(person("p2", "Jonas"), "198.51.100.4"), via: "account" as const };
+    state.rooms = [room({ people: [at(person("p1", "Mara", "host"), "203.0.113.7"), jonas, person("p3", "Noor")] })];
+    state.blocks = [{ id: 1, address: "198.51.100.9", name: "Ida", via: "code", by: "admin", at: NOW }];
+    await start({ page: "people" });
+    await host.handle(ask("p2"));
+    expect(shown().dialog!.blocks!.via).toContain("came in with an account");
+    state.rooms = [room({ people: [at({ ...jonas, via: "code" }, "198.51.100.4"), person("p3", "Noor")] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().dialog!.blocks!.via).toContain("came in with a recovery code");
+    state.rooms = [room({ people: [at(person("p2", "Jonas"), "198.51.100.4"), person("p3", "Noor")] })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(shown().dialog!.blocks!.via, "nothing was confirmed: only the address").toBe("");
+  });
+
+  it("shows what the official service confirmed beside the address, for a person and a block", async () => {
+    const { start, shown, state } = setUp();
+    const jonas = { ...at(person("p2", "Jonas"), "198.51.100.4"), via: "code" as const };
+    state.rooms = [room({ people: [jonas, at(person("p3", "Noor"), "203.0.113.7")] })];
+    state.blocks = [
+      { id: 1, address: "198.51.100.9", name: "Ida", via: "account", by: "admin", at: NOW },
+      { id: 2, address: "v6:2001:db8:1:2", name: "Kai", by: "admin", at: NOW },
+    ];
+    await start({ page: "people" });
+    const view = shown().view as { people: TableView; blocked: TableView };
+    const addresses = view.people.rows.slice(0, 2).map((row) => row.cells[5]);
+    expect(addresses).toMatchObject([{ text: "198.51.100.4", detail: "Recovery code" }, { text: "203.0.113.7" }]);
+    expect(addresses[1]).not.toHaveProperty("detail");
+    expect(view.blocked.rows.map((row) => row.cells[0]!.detail)).toEqual([
+      "198.51.100.9, Account",
+      "2001:db8:1:2::/64",
+    ]);
+  });
+
+  it("puts a refusal for lack of the official service on the field that asked", async () => {
+    const { start, host, shown, state } = setUp();
+    state.answers["GET /api/settings"] = () =>
+      json({
+        name: "Attic",
+        reach: null,
+        address: "",
+        password: "open sesame",
+        join: "name",
+        canConfirm: false,
+        locked: {},
+        homeAddresses: [],
+        inContainer: false,
+      });
+    state.answers["PATCH /api/settings"] = () => json({ reason: "no-service" }, 409);
+    await start({ page: "settings" });
+    await host.handle({ type: "save-settings", change: { join: "account" } });
+    expect(shown().form).toMatchObject({ field: "join", error: expect.stringContaining("OFFICIAL_SERVICE_URL") });
+  });
+
   it("takes out several chat lines asked for at once", async () => {
     const { start, host, state } = setUp();
     await start({ page: "room", id: "r1" });

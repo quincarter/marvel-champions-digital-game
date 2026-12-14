@@ -36,6 +36,7 @@ export function dialogView(question: Question, rooms: readonly AdminRoom[], form
       person.address === undefined
         ? null
         : {
+            via: person.via ? (person.via === "code" ? t.viaCode(name) : t.viaAccount(name)) : "",
             // Nobody can come back to a room that is gone, and a block that stops somebody else's game is never the default.
             first:
               question.block === "room" && (hosts || hostsAt(person, room.people).length > 0 || hostIsAway(room))

@@ -4,6 +4,7 @@
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type { RoomAdminPerson, RoomAdminView } from "@mc/sync-worker/room-admin-view";
+import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { ChatLine } from "@mc/sync-worker/room-protocol";
 
 /**
@@ -44,8 +45,12 @@ export interface AdminSettings {
   readonly address: string;
   /** What players type to get in. */
   readonly password: string;
+  /** What is asked of players besides the password. */
+  readonly join: WhoCanJoin;
+  /** The server knows the official service, which confirms codes and accounts. Without it only a name can be asked for. */
+  readonly canConfirm: boolean;
   /** Set in the server's environment, by this variable: only changed there. */
-  readonly locked: { readonly name?: string; readonly password?: string };
+  readonly locked: { readonly name?: string; readonly password?: string; readonly join?: string };
   /** Addresses players on the same network can probably use. */
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
@@ -57,6 +62,7 @@ export interface AdminSettingsChange {
   readonly reach?: AdminReach;
   readonly address?: string;
   readonly password?: string;
+  readonly join?: WhoCanJoin;
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
@@ -70,6 +76,7 @@ export type AdminSettingsProblem =
   | "bad-address"
   | "own-address"
   | "no-port"
+  | "no-service"
   | "password-short"
   | "password-long";
 
@@ -85,6 +92,7 @@ export type AdminAction =
   | "rename-server"
   | "change-network"
   | "change-join-password"
+  | "change-who-can-join"
   | "remove-person"
   | "block-from-room"
   | "block-from-server"
@@ -115,6 +123,8 @@ export interface AdminOverview {
 /** Someone in a room, with the address they came from. */
 export interface AdminPerson extends RoomAdminPerson {
   readonly address?: string;
+  /** What the official service confirmed when they came in, on a server that asked. */
+  readonly via?: ServerPassVia;
 }
 
 /** A room as the admin port reports it: the room's own view, its id, and the address each person came from. */
@@ -131,7 +141,7 @@ export interface AdminChatLine extends Pick<ChatLine, "from" | "name" | "text" |
 /** Which line to take out: the room has no number for it. */
 export type AdminChatLineRef = Pick<ChatLine, "from" | "at" | "text">;
 
-/** Who to put out of a room, and what to keep their network address out of. */
+/** Who to put out of a room, and what to keep their network address (and code or account, when known) out of. */
 export interface AdminRemoval {
   readonly person: string;
   readonly block: RoomBlockScope | null;
@@ -150,6 +160,8 @@ export interface AdminBlock {
   readonly room?: { readonly id: string; readonly code?: string };
   /** Who it was for. */
   readonly name?: string;
+  /** The player's recovery code or account is blocked with the address, so they stay out from another one. */
+  readonly via?: ServerPassVia;
   readonly by: string;
   readonly at: number;
 }

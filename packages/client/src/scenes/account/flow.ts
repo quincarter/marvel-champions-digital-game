@@ -18,6 +18,7 @@ import type { PastGamesSceneData } from "../past-games.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 import type { SaveDataSceneData } from "../save-data.js";
 import type { SyncDataSceneData } from "../sync-data.js";
+import { forgetReturn } from "./kept-return.js";
 import { buildAccountPage } from "./page-model.js";
 
 export interface AccountFlowDeps {
@@ -89,6 +90,7 @@ export class AccountFlow {
 
   back(): void {
     accountController()?.leavePage();
+    forgetReturn();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
   }
 
@@ -248,6 +250,7 @@ export class AccountFlow {
         return host.leave(SCENES.pastGames, { from: SCENES.account, backData: here } satisfies PastGamesSceneData);
       case "trophies":
         controller?.leavePage();
+        forgetReturn();
         return host.leave(SCENES.trophyRoom, {});
     }
   }

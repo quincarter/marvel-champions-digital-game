@@ -14,6 +14,7 @@
  */
 
 import type { DurableObjectNamespaceLike, DurableObjectStubLike, WebSocketLike } from "@mc/sync-worker/env";
+import type { KnownPlayer } from "./access.js";
 import { SqliteStorage, type SqliteStore } from "./sqlite-store.js";
 
 /** What a hosted class must offer: the legacy Durable Object shape, with the optional handlers the runtime calls. */
@@ -50,6 +51,8 @@ export class HostedSocket implements WebSocketLike {
     private readonly raw: RawSocket,
     /** The network address it came from, for the server's admins; kept only as long as the socket. */
     readonly address?: string,
+    /** Who the official service says it is, when the server asks for that. */
+    readonly player?: KnownPlayer,
   ) {}
 
   send(message: string): void {

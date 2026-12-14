@@ -1,12 +1,14 @@
 /**
- * What an owner can set in the admin panel: the server's name, where its players are and the address they use, and the
- * players' password. The environment wins: what it sets is shown in the panel and can't be changed there.
+ * What an owner can set in the admin panel: the server's name, where its players are and the address they use, the
+ * players' password, and what else is asked of them. The environment wins: what it sets is shown in the panel and can't be changed there.
  *
  * The password is in `access.json` with its key (`access.ts`), the rest in `settings.json`. Both are in the data folder
  * rather than in `admin.sqlite`, since they count without an admin port too.
  */
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { join as pathOf } from "node:path";
 import type { AdminReach, AdminSettings, AdminSettingsChange, AdminSettingsProblem } from "@mc/room-admin/api";
+import { isWhoCanJoin, SERVER_ID_PATTERN, WHO_CAN_JOIN, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { choosePassword, type ServerPassword, serverPassword, serverPasswordProblem } from "./access.js";
 import { hostReach } from "./host-reach.js";
@@ -17,6 +19,9 @@ interface Kept {
   readonly name?: string;
   readonly reach?: AdminReach;
   readonly address?: string;
+  readonly join?: WhoCanJoin;
+  /** The server's id, made at its first start: players' passes are for it (`server-passes.ts`). */
+  readonly id?: string;
   /** An owner went through the setup, or skipped it. */
   readonly setUp?: boolean;
 }
@@ -25,13 +30,24 @@ export const isReach = (value: unknown): value is AdminReach => value === "inter
 
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
-  const { name, reach, address, setUp } = (value ?? {}) as { readonly [K in keyof Kept]: unknown };
+  const { name, reach, address, join, id, setUp } = (value ?? {}) as { readonly [K in keyof Kept]: unknown };
   return {
     ...(typeof name === "string" ? { name } : {}),
     ...(isReach(reach) ? { reach } : {}),
     ...(typeof address === "string" ? { address } : {}),
+    ...(isWhoCanJoin(join) ? { join } : {}),
+    ...(typeof id === "string" && SERVER_ID_PATTERN.test(id) ? { id } : {}),
     ...(setUp === true ? { setUp } : {}),
   };
+}
+
+/** What `WHO_CAN_JOIN` says, or undefined when it is not set. */
+function joinFrom(set: string | undefined, service: string | null): WhoCanJoin | undefined {
+  const value = set?.trim().toLowerCase();
+  if (!value) return undefined;
+  if (!isWhoCanJoin(value)) throw new Error(`WHO_CAN_JOIN must be one of: ${WHO_CAN_JOIN.join(", ")}.`);
+  if (value !== "name" && !service) throw new Error(`WHO_CAN_JOIN=${value} needs OFFICIAL_SERVICE_URL.`);
+  return value;
 }
 
 /** A change that was refused; nothing of it was kept. */
@@ -69,28 +85,40 @@ export class ServerSettings {
   readonly #accessFile: string;
   readonly #setName: string | undefined;
   readonly #setPassword: string | undefined;
+  readonly #setJoin: WhoCanJoin | undefined;
   #kept: Kept;
   #access: ServerPassword;
 
   /**
-   * Throws when `SERVER_PASSWORD` can't be used, or the kept password can't be read. `port`: the one players use, null
-   * when the server can't know it.
+   * Throws when `SERVER_PASSWORD` or `WHO_CAN_JOIN` can't be used, or the kept password can't be read. `port`: the one
+   * players use, null when the server can't know it. `service`: the official one, null when its address is not known.
    */
   constructor(
     dataDir: string,
-    env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string } = {},
+    env: { readonly SERVER_NAME?: string; readonly SERVER_PASSWORD?: string; readonly WHO_CAN_JOIN?: string } = {},
     private readonly port: number | null = 8787,
+    private readonly service: string | null = null,
   ) {
-    this.#file = join(dataDir, "settings.json");
-    this.#accessFile = join(dataDir, "access.json");
+    this.#file = pathOf(dataDir, "settings.json");
+    this.#accessFile = pathOf(dataDir, "access.json");
     this.#setName = env.SERVER_NAME?.trim() || undefined;
     this.#setPassword = env.SERVER_PASSWORD?.trim() || undefined;
+    this.#setJoin = joinFrom(env.WHO_CAN_JOIN, service);
     this.#kept = keptFrom(readKept(this.#file));
+    if (!this.#kept.id) this.#keep({ ...this.#kept, id: randomBytes(16).toString("hex") });
     this.#access = serverPassword(this.#accessFile, this.#setPassword);
   }
 
   get name(): string {
     return this.#setName ?? this.#kept.name ?? DEFAULT_SERVER_NAME;
+  }
+
+  get id(): string {
+    return this.#kept.id!;
+  }
+
+  get join(): WhoCanJoin {
+    return this.#setJoin ?? this.#kept.join ?? "name";
   }
 
   get access(): ServerPassword {
@@ -101,24 +129,35 @@ export class ServerSettings {
     return this.#kept.setUp === true;
   }
 
+  #keep(kept: Kept): void {
+    if (JSON.stringify(kept) === JSON.stringify(this.#kept)) return;
+    writeKept(this.#file, kept);
+    this.#kept = kept;
+  }
+
   view(): Omit<AdminSettings, "homeAddresses" | "inContainer"> {
     return {
       name: this.name,
       reach: this.#kept.reach ?? null,
       address: this.#kept.address ?? "",
       password: this.#access.password,
+      join: this.join,
+      canConfirm: this.service !== null,
       locked: {
         ...(this.#setName ? { name: "SERVER_NAME" } : {}),
         ...(this.#setPassword ? { password: "SERVER_PASSWORD" } : {}),
+        ...(this.#setJoin ? { join: "WHO_CAN_JOIN" } : {}),
       },
     };
   }
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, setUp } = change;
+    const { password, join, setUp } = change;
     const before = this.view();
-    const lockedOut = (["name", "password"] as const).some((key) => change[key] !== undefined && before.locked[key]);
+    const lockedOut = (["name", "password", "join"] as const).some(
+      (key) => change[key] !== undefined && before.locked[key],
+    );
     if (lockedOut) throw new SettingRefused("locked");
 
     const name = change.name?.trim();
@@ -135,15 +174,23 @@ export class ServerSettings {
     }
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
+    // What is kept already may stay: the panel sends it along with any other change.
+    if (join !== undefined && join !== "name" && join !== before.join && this.service === null)
+      throw new SettingRefused("no-service");
 
-    const kept = keptFrom({ ...this.#kept, address, reach, ...(name ? { name } : {}), ...(setUp ? { setUp } : {}) });
-    if (JSON.stringify(kept) !== JSON.stringify(this.#kept)) {
-      writeKept(this.#file, kept);
-      this.#kept = kept;
-    }
+    this.#keep(
+      keptFrom({
+        ...this.#kept,
+        address,
+        reach,
+        ...(name ? { name } : {}),
+        ...(join ? { join } : {}),
+        ...(setUp ? { setUp } : {}),
+      }),
+    );
     if (password !== undefined) this.#access = choosePassword(this.#accessFile, password);
 
     const after = this.view();
-    return (["name", "reach", "address", "password"] as const).filter((key) => after[key] !== before[key]);
+    return (["name", "reach", "address", "password", "join"] as const).filter((key) => after[key] !== before[key]);
   }
 }

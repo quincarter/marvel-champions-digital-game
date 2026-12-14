@@ -208,7 +208,7 @@ export class OnlineFlow {
     const { store } = this.#d;
     const target = store.elsewhere;
     if (!target) return;
-    this.#askServer({ kind: "join" }, (lan) => {
+    this.#askServer({ kind: "join", room: target }, (lan) => {
       // The player's own choice of server now, not the one a link named: another Join stays on it.
       store.codeServer = null;
       if (store.code !== target) this.#d.restoreCode((store.code = target));
@@ -422,7 +422,7 @@ export class OnlineFlow {
       store.changed();
       if (found === "lan") this.startJoin(target, null, server);
       else if (found === "other")
-        this.#askServer({ kind: "join", address: server }, (lan) => this.startJoin(target, null, lan));
+        this.#askServer({ kind: "join", address: server, room: target }, (lan) => this.startJoin(target, null, lan));
     });
   }
 
@@ -452,7 +452,7 @@ export class OnlineFlow {
     }
     if (server && server !== roomServerSetting()) {
       if (onOwnNetwork(server)) return this.#joinAtHome(target, server);
-      this.#askServer({ kind: "join", address: server }, (lan) => this.startJoin(target, null, lan));
+      this.#askServer({ kind: "join", address: server, room: target }, (lan) => this.startJoin(target, null, lan));
       return;
     }
     // No connection (or no service): said here before a name is asked for.

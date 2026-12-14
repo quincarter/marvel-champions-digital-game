@@ -1,5 +1,11 @@
+import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
 import type { AdminAction, AdminReach, AdminRole } from "../api/admin-api.types.js";
+
+const needs = {
+  code: "You also need an account or a recovery code. The game helps you get one when you enter the address.",
+  account: "You also need an account. Sign in with the profile button on the game's title screen.",
+} satisfies Record<ServerPassVia, string>;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -43,6 +49,7 @@ export const en = {
       name: "Name",
       network: "Network",
       password: "Access",
+      join: "Who can join",
       invite: "Invite",
     },
     name: { title: "Name your server", intro: "Players see this name when they add your server." },
@@ -51,6 +58,7 @@ export const en = {
       title: "A password for players",
       intro: "Nobody gets in without it. Keep the one the server made, or type your own.",
     },
+    join: { title: "Who can join", intro: "Choose what players need besides the password." },
     invite: { title: "Invite your friends", intro: "Send them this. You will find it again under Settings." },
     back: "Back",
     skip: "Skip setup",
@@ -83,6 +91,21 @@ export const en = {
     password: "Password for players",
     passwordHelp:
       "At least 8 characters. When you change it, everyone has to enter the new one, also in the middle of a game.",
+    join: {
+      label: "Who can join?",
+      intro: "Everyone needs a name, whichever you pick. The password is asked too.",
+      options: {
+        name: { label: "Anyone with a name", detail: "Simplest for friends. Nothing but the password is checked." },
+        code: {
+          label: "Account or recovery code",
+          detail: "Players prove they have one or the other. A block then covers it too, not just their address.",
+        },
+        account: { label: "Account only", detail: "Players must sign in to an account." },
+      } satisfies Record<WhoCanJoin, { label: string; detail: string }>,
+      help: "The last two ask the official service to confirm the player, so your server needs the internet. A change asks players who no longer meet it to come in again, also in the middle of a game.",
+      noService:
+        "This server doesn't know the official service's address, so the last two can't be chosen. OFFICIAL_SERVICE_URL sets it where the server is started.",
+    },
     locked: (variable: string) => `Set by ${variable} where the server is started. Change it there.`,
     save: "Save changes",
     saved: "Saved.",
@@ -90,12 +113,13 @@ export const en = {
   invite: {
     title: "Invite players",
     /** `desktopOnly`: no browser page or phone app can reach the address. */
-    message: (name: string, address: string, password: string, desktopOnly: boolean) =>
+    message: (name: string, address: string, password: string, desktopOnly: boolean, join: WhoCanJoin = "name") =>
       [
         `Play Marvel Champions on my room server, ${name}.`,
         "In the game, open Play online, press Change server and choose Custom. Then enter:",
         ...(address === "" ? [] : [`Address: ${address}`]),
         `Password: ${password}`,
+        ...(join === "name" ? [] : [needs[join]]),
         ...(desktopOnly ? ["It only works in the game's desktop app, on my home network."] : []),
       ].join("\n"),
     noAddress: "The address is still missing. Players need it to find your server: add it, then send this.",
@@ -114,6 +138,7 @@ export const en = {
     reach: "Choose who will connect first. It decides what the address has to look like.",
     address:
       "Players can't use that address. Over the internet it has to start with https:// and work outside your home.",
+    noService: "This server doesn't know the official service's address. Set OFFICIAL_SERVICE_URL where it is started.",
     ownAddress: "That address only works on this machine. Players need the one it has on your network.",
     noPort: "Add the port you published in Docker, as in 192.168.1.20:8787.",
     joinShort: "Use at least 8 characters.",
@@ -159,6 +184,7 @@ export const en = {
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
     "change-join-password": () => "Changed the password for players",
+    "change-who-can-join": () => "Changed who can join",
     "remove-person": (target) => `Removed ${target}`,
     "block-from-room": (target) => `Blocked ${target} from the room`,
     "block-from-server": (target) => `Blocked ${target} from the server`,
@@ -228,6 +254,10 @@ export const en = {
       `${name} hosts one of this room's tables. If its game has started, it can't go on, even if they come back.`,
     blockRoom: (name: string) => `Keep ${name} out of this room`,
     blockServer: (name: string) => `Also block ${name} from this server`,
+    viaCode: (name: string) =>
+      `${name} came in with a recovery code. The block covers that code too, from any address.`,
+    viaAccount: (name: string) =>
+      `${name} came in with an account. The block covers that account too, from any address.`,
     shared: (others: number) =>
       `This also keeps out ${count(others, "other person", "other people")} at the same address.`,
     sharedHosts: (names: string, hosts: number) =>
@@ -242,7 +272,8 @@ export const en = {
   blocked: {
     title: "Blocked people",
     none: "Nobody is blocked.",
-    note: "Blocking an address also blocks everyone else on that network, such as the rest of a household.",
+    note: "Blocking an address also blocks everyone else on that network, such as the rest of a household. A block also covers the account or recovery code the player came in with. They could still make a new one and come in from another address; a new password stops that.",
+    via: { code: "Recovery code", account: "Account" } satisfies Record<ServerPassVia, string>,
     name: "Name",
     what: "Blocked from",
     by: "Blocked by",
@@ -277,6 +308,7 @@ export const en = {
     game: "Game",
     ping: "Ping",
     address: "IP address",
+    via: { code: "Recovery code", account: "Account" } satisfies Record<ServerPassVia, string>,
     room: "Room",
     noName: "No name",
     away: "Not connected",

@@ -5,13 +5,10 @@
  * when nothing changed).
  */
 import { t } from "../i18n/translate.js";
-import type { RoomSignInFailure } from "../live/room-access.js";
-import type { RoomServerCheck } from "../live/room-server.js";
+import type { RoomServerAsks, RoomServerCheck } from "../live/room-server.js";
+import type { RoomEntryFailure } from "../platform/room-server.js";
 import { roomServerNotesOf, type CheckedRoomServer } from "./room-server-notes.js";
 import type { RoomServerNote } from "../views/online/mc-room-server-dialog/mc-room-server-dialog.types.js";
-
-/** Why the password did not open the server; `storage`: this device could not keep the token. */
-export type RoomServerEntryFailure = RoomSignInFailure | "storage";
 
 export type RoomServerMode = "official" | "custom";
 
@@ -26,7 +23,7 @@ export interface RoomServerDialogState {
   /** The password as typed, for a server that wants one. */
   readonly password: string;
   /** The password is with the server, or why it was not taken. */
-  readonly entry: "asking" | RoomServerEntryFailure | null;
+  readonly entry: "asking" | RoomEntryFailure | null;
 }
 
 /** The dialog as it opens: on the saved server ("" is the official one). */
@@ -105,27 +102,45 @@ export function roomServerWantsPassword(state: RoomServerDialogState): boolean {
   return state.mode === "custom" && roomServerCheckPassed(state) && !!result?.ok && result.info.password === "needed";
 }
 
+/** What the checked server asks of the player besides its password, while it wants one. */
+function roomServerAsksOf(state: RoomServerDialogState): RoomServerAsks | null {
+  const result = state.checked?.result;
+  return (roomServerWantsPassword(state) && result?.ok && result.info.asks) || null;
+}
+
+/** The server asks for a recovery code or an account this device doesn't have. */
+export function roomServerLacks(state: RoomServerDialogState): RoomServerAsks["join"] | null {
+  const asks = roomServerAsksOf(state);
+  return asks?.with === null ? asks.join : null;
+}
+
 export function typeRoomServerPassword(state: RoomServerDialogState, password: string): RoomServerDialogState {
   // What was said about the last one stops applying; one on its way to the server is not changed under it.
   return state.entry === "asking" ? state : { ...state, password, entry: null };
 }
 
 /** Sends the typed password, or null when there is none to send. */
-export function startRoomServerEntry(
-  state: RoomServerDialogState,
-): { readonly state: RoomServerDialogState; readonly url: string; readonly id: number } | null {
+export function startRoomServerEntry(state: RoomServerDialogState): {
+  readonly state: RoomServerDialogState;
+  readonly url: string;
+  /** The server's id, when it asks who the player is. */
+  readonly server: string | undefined;
+  readonly id: number;
+} | null {
   const result = state.checked?.result;
   if (!roomServerWantsPassword(state) || !result?.ok || state.password.trim() === "" || state.entry === "asking")
     return null;
+  if (roomServerLacks(state)) return null;
   const id = state.checkId + 1;
-  return { state: { ...state, checkId: id, entry: "asking", leaveFirst: false }, url: result.url, id };
+  const server = roomServerAsksOf(state)?.id;
+  return { state: { ...state, checkId: id, entry: "asking", leaveFirst: false }, url: result.url, server, id };
 }
 
 /** The server answered: in (`failure` null: no password is wanted any more), or why not. */
 export function answerRoomServerEntry(
   state: RoomServerDialogState,
   id: number,
-  failure: RoomServerEntryFailure | null,
+  failure: RoomEntryFailure | null,
 ): RoomServerDialogState {
   const checked = state.checked;
   if (id !== state.checkId || !checked?.result?.ok) return state;
@@ -160,9 +175,13 @@ export interface RoomServerDialogView {
   /** Why Check is off, or null. */
   readonly checkBlocked: "address" | "checking" | null;
   /** Save is off until the text has passed a check and the server has a password to look at; what is missing, or null. */
-  readonly saveBlocked: "check" | "password" | "asking" | null;
+  readonly saveBlocked: "check" | "join" | "password" | "asking" | null;
   /** The password field shows. */
   readonly password: boolean;
+  /** What the player has to get first, instead of typing the password. */
+  readonly lacks: RoomServerAsks["join"] | null;
+  /** The player is about to show a code or an account: say what the server's owner sees of it. */
+  readonly privacy: boolean;
 }
 
 export function roomServerDialogViewOf(
@@ -172,7 +191,10 @@ export function roomServerDialogViewOf(
 ): RoomServerDialogView {
   const custom = state.mode === "custom";
   const notes = custom ? roomServerNotesOf(state.checked, gameVersion) : [];
-  const password = roomServerWantsPassword(state);
+  const asks = roomServerAsksOf(state);
+  const lacks = roomServerLacks(state);
+  const password = roomServerWantsPassword(state) && !lacks;
+  if (asks?.with) notes.push({ tone: "info", text: t(`online.roomServerAsks.${asks.with}`) });
   if (state.entry !== null && state.entry !== "asking") {
     notes.push({ tone: "error", text: t(`online.roomServerEntry.${state.entry}`) });
   }
@@ -183,11 +205,15 @@ export function roomServerDialogViewOf(
     saveBlocked:
       custom && !roomServerCheckPassed(state)
         ? "check"
-        : state.entry === "asking"
-          ? "asking"
-          : password && state.password.trim() === ""
-            ? "password"
-            : null,
+        : lacks
+          ? "join"
+          : state.entry === "asking"
+            ? "asking"
+            : password && state.password.trim() === ""
+              ? "password"
+              : null,
     password,
+    lacks,
+    privacy: asks !== null,
   };
 }

@@ -5,9 +5,13 @@
  * A token is the password signed with a random key that never leaves the server, so nothing has to be stored per player.
  * It can't be used to guess the password without the key. Each password gets its own key, so a new password turns every
  * token away for good: going back to an old password later does not let its old tokens in again.
+ *
+ * Where an admin asks for a recovery code or an account too (#1454), the token of someone who showed theirs says which, and
+ * who they are on this server. So it is checked when they come in, and again only when the admin asks for more.
  */
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { MAX_SERVER_PASSWORD_LENGTH, MIN_SERVER_PASSWORD_LENGTH } from "@mc/sync-worker/room-access-protocol";
+import { meetsWhoCanJoin, type ServerPassVia, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { readKept, writeKept } from "./kept-file.js";
 import { oneTimePassword } from "./one-time-password.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
@@ -108,25 +112,51 @@ export type AccessAnswer =
   | { readonly ok: true; readonly token: string }
   | { readonly ok: false; readonly waitMs: number };
 
+/** A player the official service vouched for: what they showed, and their id on this server. */
+export interface KnownPlayer {
+  readonly via: ServerPassVia;
+  readonly player: string;
+}
+
+/** Whoever has a good token. `player` null: only the password was asked of them. */
+export interface Entered {
+  readonly player: KnownPlayer | null;
+}
+
+/** A known player's token: what they showed, their id, and the server's signature of both, as long as a password's. */
+const VIA_BYTE = { code: 1, account: 2 } as const;
+const PLAYER_BYTES = 15;
+const SIGNATURE_BYTES = 16;
+
 export class RoomAccess {
   #key = "";
   #token: Buffer = Buffer.alloc(0);
+  #join: WhoCanJoin = "name";
   readonly #limiter = new SignInLimiter();
 
-  constructor(access: Pick<ServerPassword, "password" | "key">) {
-    this.change(access);
+  constructor(access: Pick<ServerPassword, "password" | "key">, join: WhoCanJoin = "name") {
+    this.change(access, join);
+  }
+
+  get join(): WhoCanJoin {
+    return this.#join;
   }
 
   #sign(text: string): Buffer {
     return createHmac("sha256", this.#key).update(plain(text)).digest();
   }
 
-  /** Takes another password. True when it ended every token given out before, which a new key does. */
-  change({ password, key }: Pick<ServerPassword, "password" | "key">): boolean {
-    const before = this.#token;
+  #signPlayer(said: Buffer): Buffer {
+    // The password's own signature is in it, so it ends with that password.
+    const signed = createHmac("sha256", this.#key).update("player").update(this.#token).update(said);
+    return signed.digest().subarray(0, SIGNATURE_BYTES);
+  }
+
+  /** Takes another password, whose new key ends every token given out before, or asks more or less of players. */
+  change({ password, key }: Pick<ServerPassword, "password" | "key">, join: WhoCanJoin): void {
     this.#key = key;
     this.#token = this.#sign(password);
-    return !this.#token.equals(before);
+    this.#join = join;
   }
 
   /** A typed password: its token, or a refusal and how long to wait when the address has no tries left. */
@@ -139,8 +169,25 @@ export class RoomAccess {
     return { ok: true, token: this.#token.toString("base64url") };
   }
 
-  admits(token: string | null | undefined): boolean {
+  /** The token of a player the official service vouched for, who typed the password too. */
+  tokenFor({ via, player }: KnownPlayer): string {
+    const said = Buffer.concat([Buffer.from([VIA_BYTE[via]]), Buffer.from(player, "base64url")]);
+    return Buffer.concat([said, this.#signPlayer(said)]).toString("base64url");
+  }
+
+  /** Who has `token`, or null when it is no good, or no longer enough. */
+  admits(token: string | null | undefined): Entered | null {
     const given = Buffer.from(token ?? "", "base64url");
-    return given.length === this.#token.length && timingSafeEqual(given, this.#token);
+    if (given.length !== this.#token.length) return null;
+    const player = timingSafeEqual(given, this.#token) ? null : this.#playerOf(given);
+    if (player === undefined) return null;
+    return meetsWhoCanJoin(player?.via ?? null, this.#join) ? { player } : null;
+  }
+
+  #playerOf(given: Buffer): KnownPlayer | undefined {
+    const said = given.subarray(0, 1 + PLAYER_BYTES);
+    if (!timingSafeEqual(given.subarray(1 + PLAYER_BYTES), this.#signPlayer(said))) return undefined;
+    const player = said.subarray(1).toString("base64url");
+    return { via: said[0] === VIA_BYTE.account ? "account" : "code", player };
   }
 }
