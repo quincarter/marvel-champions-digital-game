@@ -27,7 +27,7 @@
  */
 import Phaser from "phaser";
 import "../views/inspect/mc-inspect-page/mc-inspect-page.js";
-import type { InstanceId } from "@mc/engine";
+import type { InstanceId, PlayerId } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
 import type { InspectEventDetail } from "../components/inspect/shared/inspect-events.types.js";
 import { cardArt } from "../art/card-art.js";
@@ -61,6 +61,7 @@ import { formFactorFor, isTabbed, type Rect } from "../view/layout.js";
 import { linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
+import { handOwnerOf, liveHandOf } from "./inspect/siblings.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import type { BoardScene } from "./board.js";
 import { scanPictureOf, ScanSizes, textureSizeOf } from "./inspect/art.js";
@@ -104,6 +105,8 @@ function linkedChipsOf(card: AnyCard): LinkedChips | null {
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
+  /** Whose hand the siblings are, when they are a hand: the list then follows that hand as it changes (#1498). */
+  #handOwner: PlayerId | null = null;
   /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
   #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
   #choice: InspectData["choice"] = undefined;
@@ -157,6 +160,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#siblings =
       data.siblings ??
       (game && data.instanceId && !data.choice && !data.card ? [...tuckedSiblings(game, data.instanceId)] : []);
+    this.#handOwner = data.siblings ? handOwnerOf(game, data.siblings) : null;
     this.#stepped = { direction: 0, turn: 0 };
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
@@ -388,7 +392,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #openCard(id: InstanceId): void {
     if (id === this.#subject.instanceId) return;
     const game = tableGame(appSession().store.state.game);
-    if (!this.#siblings.includes(id) && game) this.#siblings = [...tuckedSiblings(game, id)];
+    if (!this.#siblings.includes(id) && game) {
+      this.#siblings = [...tuckedSiblings(game, id)];
+      this.#handOwner = null;
+    }
     this.#show(id);
   }
 
@@ -405,6 +412,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     };
     this.#deckCopies = home ? home.deckCopies : null;
     this.#siblings = [];
+    this.#handOwner = null;
     this.#hover?.suppress();
     this.#show(null);
   }
@@ -533,6 +541,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #rebuild(): void {
     // The overlay is on its way out: redrawing it now would fight the exit.
     if (!this.overlay || this.leaving) return;
+    // A hand changes under the sheet (a discard, a draw): the stepper counts and steps the hand as it is now.
+    if (this.#handOwner) this.#siblings = [...liveHandOf(tableGame(appSession().store.state.game), this.#handOwner)];
     const model = modelOf(this.#subject, this.#boardScene());
     if (!model) return;
     // Re-claimed every rebuild so a later villain-phase/choice claim in the same tick never wins.
