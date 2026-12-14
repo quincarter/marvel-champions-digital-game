@@ -3,7 +3,7 @@
  * content alone (the Title screen's pickers), or for a scenario's printed rules card; the side toggle; and which card
  * "Your play" is about. Nothing here draws: the scene asks and the page model words the answer.
  */
-import { cardOf, getInstance, type InstanceId } from "@mc/engine";
+import { cardOf, frontHiddenInPlay, getInstance, otherFaceVisible, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
@@ -13,7 +13,14 @@ import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
-import { cardSideToggle, printedIdentitySide, type CardSideToggle } from "../../view/card-side-toggle.js";
+import {
+  cardSideToggle,
+  printedSideOf,
+  sideLabelText,
+  type CardSideToggle,
+  type WordedSideToggle,
+} from "../../view/card-side-toggle.js";
+import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
   inspectModel,
@@ -29,6 +36,14 @@ import { settledActions } from "../../view/pending-targets.js";
 /** Every card by id (the installed packs' included), for the sheets opened before a game exists. */
 export const cardById = (id: string): AnyCard | undefined => currentCardsById().get(id);
 
+/**
+ * A printed card's subject, marked as the game's (`fromGame`) when the sheet opens over the running table, whoever
+ * opened it: the game's protections (a hidden reverse, a blind game's unreached stages) then reach it.
+ */
+export function printedCardOf(card: NonNullable<Subject["card"]>, overGame: boolean): NonNullable<Subject["card"]> {
+  return overGame && !card.fromGame ? { ...card, fromGame: true } : card;
+}
+
 /** What the scene was opened on, and how far its side toggle has been pressed. */
 export interface Subject {
   readonly instanceId: InstanceId | null;
@@ -43,14 +58,63 @@ export interface BoardReads {
   cardHistory(): CardHistoryLog;
 }
 
-/** The side toggle for this subject (a main scheme stage, a hero identity), or null when it has none. */
-export function sideToggleOf(subject: Subject): CardSideToggle | null {
-  if (subject.reference) return null;
-  if (subject.card) return cardSideToggle(cardById(subject.card.cardId as string), subject.card.face, subject.sideStep);
-  const game = tableGame(appSession().store.state.game);
-  if (!game || !subject.instanceId) return null;
-  return cardSideToggle(cardOf(game, subject.instanceId), faceOf(game, subject.instanceId), subject.sideStep);
+/**
+ * The side toggle for this subject (a main scheme stage, a hero identity, any other double-sided card), or null when it
+ * has none. In a game, never for a card whose other side no player may look at yet (`otherFaceVisible`, the Hypnotic
+ * Gaze's Trance side): the sealed state names such a card by a stand-in, whose other side is not the card's.
+ */
+export function sideToggleOf(subject: Subject): WordedSideToggle | null {
+  const toggle = rawSideToggleOf(subject);
+  return toggle && { ...toggle, label: sideLabelOf(toggle, subject) };
 }
+
+function rawSideToggleOf(subject: Subject): CardSideToggle | null {
+  if (subject.reference) return null;
+  const game = tableGame(appSession().store.state.game);
+  if (subject.card) {
+    const card = cardById(subject.card.cardId as string);
+    // Opened by the game (its log, a search, a choice): a look-alike of a card whose reverse is hidden offers no back.
+    // The store keeps the last game after it ends, so a picker's sheet (no `fromGame`) never asks it.
+    if (subject.card.fromGame && game && card && frontHiddenInPlay(game, card)) return null;
+    return cardSideToggle(card, subject.card.face, subject.sideStep, cardById);
+  }
+  if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
+  return cardSideToggle(
+    cardOf(game, subject.instanceId),
+    faceOf(game, subject.instanceId),
+    subject.sideStep,
+    poolOf(game),
+  );
+}
+
+/**
+ * The button's words in the card language: a face named by its printed name reads that name in the language too, as
+ * the sheet's own title does. A hero form keeps the English name its qualifier was built on ("Giant Ant-Man"), since
+ * the card language's name alone would not tell the forms apart.
+ */
+function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
+  const says = toggle.says;
+  if (says.kind !== "name" || artLanguageNow() === "en") return sideLabelText(says);
+  const game = subject.card ? null : tableGame(appSession().store.state.game);
+  const card = (game ? poolOf(game) : cardById)(says.cardId);
+  if (!card || card.type === "hero_identity") return sideLabelText(says);
+  return sideLabelText(says, cardInspectModel(card, says.face).name);
+}
+
+/** Whether `subject` is stepped to a side read as printed, not the live one: its hand and tucked actions are not this side's. */
+export function showsPrintedSide(subject: Subject): boolean {
+  if (subject.sideStep === 0 || subject.card || subject.reference || !subject.instanceId) return false;
+  const game = tableGame(appSession().store.state.game);
+  if (!game) return false;
+  const card = cardOf(game, subject.instanceId);
+  return printedSideOf(card, faceOf(game, subject.instanceId), rawSideToggleOf(subject), poolOf(game)) !== null;
+}
+
+/** A game's own cards by id (the pool it was built from), then the installed packs'. */
+const poolOf =
+  (game: { readonly cardPool: Readonly<Record<string, AnyCard>> }) =>
+  (id: string): AnyCard | undefined =>
+    game.cardPool[id] ?? cardById(id);
 
 /** The payment the open payment mode says about this card, or null when none is open. */
 function paymentOf(view: PaymentView | null): InspectPayment | null {
@@ -72,23 +136,28 @@ function paymentOf(view: PaymentView | null): InspectPayment | null {
 export function modelOf(subject: Subject, board: BoardReads | null): InspectModel | null {
   if (subject.reference) return referenceInspectModel(subject.reference);
   if (subject.card) {
-    const face = sideToggleOf(subject)?.face ?? subject.card.face;
+    const toggle = rawSideToggleOf(subject);
+    const face = toggle?.face ?? subject.card.face;
     // Opened from a game played blind (a game log name), the stages not yet reached stay masked. Only then: the store
     // keeps the last game's config after it ends, and a builder's picker must not read it.
     const { state } = appSession().store;
     const blind = subject.card.fromGame ? blindRevealOf(state.config, state.game) : null;
-    return cardInspectModel(cardById(subject.card.cardId as string), face, blind);
+    return cardInspectModel(cardById(toggle?.cardId ?? (subject.card.cardId as string)), face, blind);
   }
   const { store } = appSession();
   const state = store.state;
   if (!state.game || state.perspectiveId === null || !subject.instanceId) return null;
   const game = tableGame(state.game)!;
-  // An identity stepped to a side it is not on reads that side as printed (issue #532): the live sheet's stats,
+  // A card stepped to a side it is not on reads that side as printed (issues #532, #1493): the live sheet's stats,
   // traits and "Use" buttons are the side in play's, and would read as the other side's.
-  const card = cardOf(game, subject.instanceId);
-  const printedSide = printedIdentitySide(card, faceOf(game, subject.instanceId), subject.sideStep);
-  if (printedSide) return cardInspectModel(card, printedSide);
-  const toggle = subject.sideStep > 0 ? sideToggleOf(subject) : null;
+  const toggle = subject.sideStep > 0 ? rawSideToggleOf(subject) : null;
+  const printedSide = printedSideOf(
+    cardOf(game, subject.instanceId),
+    faceOf(game, subject.instanceId),
+    toggle,
+    poolOf(game),
+  );
+  if (printedSide) return cardInspectModel(printedSide.card, printedSide.face);
   // "A legal target for" reads targets, so only from kinds with nothing pending (#1365).
   const legal = state.legal ? settledActions(state.legal.actions) : null;
   return inspectModel(game, subject.instanceId, legal, state.perspectiveId, gameDeps(), {

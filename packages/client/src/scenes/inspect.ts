@@ -69,7 +69,14 @@ import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
 import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
-import { modelOf, playSubjectOf, sideToggleOf, type Subject } from "./inspect/subject.js";
+import {
+  modelOf,
+  playSubjectOf,
+  printedCardOf,
+  showsPrintedSide,
+  sideToggleOf,
+  type Subject,
+} from "./inspect/subject.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
@@ -134,7 +141,13 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
 
   create(data: InspectData): void {
     this.#guideStamp = new GuideStampGlide();
-    this.#subject = { instanceId: data.instanceId ?? null, card: data.card, reference: data.reference, sideStep: 0 };
+    const card = data.card && this.#ownCard(data.card);
+    this.#subject = {
+      instanceId: data.instanceId ?? null,
+      card,
+      reference: data.reference,
+      sideStep: 0,
+    };
     // Opened on a card with cards under it (or on one of those): the arrows step through the host and what is tucked under it.
     const game = tableGame(appSession().store.state.game);
     this.#siblings =
@@ -143,7 +156,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
-    this.#home = data.card ? { card: data.card, deckCopies: this.#deckCopies } : null;
+    // The marked card, so a link chain back to it still reads it as the game's.
+    this.#home = card ? { card, deckCopies: this.#deckCopies } : null;
     this.#note = data.note;
     this.#expanded = false;
 
@@ -346,6 +360,16 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     }
   }
 
+  /**
+   * A printed card's sheet, marked as the game's when it opens over the running table (the log, Pause, a search, a
+   * choice or a card linked from one): the game's protections then apply to it, a hidden reverse (#1493) and a blind
+   * game's unreached stages, whichever screen opened it. The table stays active under its overlays (Pause, Evidence)
+   * and is stopped when its game is left, so a picker's sheet never counts.
+   */
+  #ownCard(card: NonNullable<InspectData["card"]>): NonNullable<InspectData["card"]> {
+    return printedCardOf(card, this.scene.isActive(SCENES.board));
+  }
+
   /** Opens another card's sheet in place (a link from the host to an attachment, or back), stepping through its group. */
   #openCard(id: InstanceId): void {
     if (id === this.#subject.instanceId) return;
@@ -361,7 +385,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const home = this.#home?.card.cardId === card.id ? this.#home : null;
     this.#subject = {
       instanceId: null,
-      card: home ? home.card : { cardId: card.id, face: defaultFaceFor(card) },
+      card: home ? home.card : this.#ownCard({ cardId: card.id, face: defaultFaceFor(card) }),
       reference: undefined,
       sideStep: 0,
     };
@@ -423,12 +447,15 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #context(model: NonNullable<ReturnType<typeof modelOf>>): InspectContext {
     const { game, perspectiveId, legal } = appSession().store.state;
     const instanceId = this.#subject.instanceId;
+    // Another side read as printed (#1493) is not the card in hand: its resource icons and play are not this card's.
+    const printedSide = showsPrintedSide(this.#subject);
     const isHandCard =
-      instanceId !== null && game !== null && perspectiveId !== null
+      !printedSide && instanceId !== null && game !== null && perspectiveId !== null
         ? (game.players.find((player) => player.playerId === perspectiveId)?.hand.includes(instanceId) ?? false)
         : false;
     // A card tucked under a host that lets it be spent as if in hand (Resource Reserve) and the open payment can spend it (#922).
     const spendableTucked =
+      !printedSide &&
       instanceId !== null &&
       game !== null &&
       model.canPayAsResource &&

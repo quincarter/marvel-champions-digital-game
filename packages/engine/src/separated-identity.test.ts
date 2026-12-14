@@ -7,7 +7,7 @@
  * both non-identity sides.
  */
 
-import { trait, unerrataedText, type DeckContents, type HeroIdentityCard } from "@mc/content";
+import { cardId, trait, unerrataedText, type DeckContents, type HeroIdentityCard } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command } from "./commands.js";
@@ -17,7 +17,7 @@ import type { InstanceId } from "./ids.js";
 import { hasKeyword } from "./keywords.js";
 import { currentName, locateCard, maxHitPoints, mustInstance, mustPlayer } from "./query.js";
 import { activeAbilityRefs, categoriesOf, textBoxBlankFor, traitsOf } from "./select.js";
-import { separatedSideCardId } from "./separated-identity.js";
+import { separatedSideCardId, separatedSideOf } from "./separated-identity.js";
 import { createGame, type GameSetupConfig } from "./setup.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -444,5 +444,17 @@ describe("§4.1 Q50 the other card's discarded attachments wait for their leave 
     const replayed = replay(session.log, tagDeps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(session.state);
+  });
+});
+
+describe("separatedSideOf", () => {
+  it("reads a side's pool id back to its identity and side, and nothing else", () => {
+    const id = cardId("31001a");
+    expect(separatedSideOf(separatedSideCardId(id, "heroCardOtherSide"))).toEqual({
+      identityId: id,
+      side: "heroCardOtherSide",
+    });
+    expect(separatedSideOf(separatedSideCardId(id, "alterEgoCardOtherSide"))?.side).toBe("alterEgoCardOtherSide");
+    expect(separatedSideOf(id)).toBeNull();
   });
 });

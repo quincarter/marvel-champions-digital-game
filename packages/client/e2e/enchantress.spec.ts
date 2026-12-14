@@ -97,6 +97,27 @@ test.describe("Enchantress", () => {
     await pressKey(page, "Escape");
     await settle(page);
 
+    // Opened as a printed card over the table by a screen that passes no flag (Pause's log and rules links do this), the
+    // stand-in Gaze still offers no way to its Trance side (#1493; MC55 p. 7).
+    await page.evaluate(() => {
+      const game = (
+        window as unknown as {
+          __mcGame: {
+            scene: { getScene: (key: string) => { scene: { launch: (key: string, data: unknown) => void } } };
+          };
+        }
+      ).__mcGame;
+      game.scene
+        .getScene("Board")
+        .scene.launch("InspectOverlay", { card: { cardId: "55007a", face: { kind: "front" } } });
+    });
+    await waitForText(page, "Hypnotic Gaze", { timeoutMs: 15_000 });
+    await settle(page);
+    expect(await hasText(page, "Trance")).toBe(false);
+    expect(await hasText(page, "Show other side")).toBe(false);
+    await pressKey(page, "Escape");
+    await settle(page);
+
     // End Turn is refused with the card named; the Crown's cost reads in words.
     expect(await canEnd(page)).toBe(false);
     expect(await hasText(page, "Use first: Kiss of Temptation", "Board")).toBe(true);

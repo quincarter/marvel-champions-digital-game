@@ -2,7 +2,7 @@ import type { AbilityId } from "@mc/content";
 import type { InstanceId } from "@mc/engine";
 import type { ControlGlyph } from "@mc/ui";
 import type { CardPlaySection } from "../../progression/card-play.js";
-import type { CardSideToggle } from "../../view/card-side-toggle.js";
+import type { WordedSideToggle } from "../../view/card-side-toggle.js";
 import type { InspectModel } from "../../view/inspect-model.js";
 
 /** The cards a card is linked to, by id and shown name. */
@@ -25,7 +25,7 @@ export interface InspectContext {
   readonly choice: InspectChoice | undefined;
   /** Why the card can be read but not chosen. */
   readonly note: string | undefined;
-  readonly sideToggle: CardSideToggle | null;
+  readonly sideToggle: WordedSideToggle | null;
   readonly isHandCard: boolean;
   /** A card tucked under a host that lets it be spent from there, and the open payment can spend it (#922). */
   readonly spendableTucked: boolean;
