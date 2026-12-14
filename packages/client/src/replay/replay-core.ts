@@ -54,6 +54,8 @@ export type ReplayOpenErrorCode =
   | "room-password"
   /** The room refused the hello's password tries as too many (#1454): wait, then try again. */
   | "rate-limited"
+  /** The room kept saying its own password tries were spent (#1454) until the wait ran out. */
+  | "room-busy"
   | "blocked";
 
 export class ReplayOpenError extends Error {

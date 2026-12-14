@@ -286,5 +286,6 @@ describe("the cap request for a server (#1454)", () => {
 
   it("names a refused password try as its own failure", () => {
     expect(watchFailureKey(new ReplayOpenError("rate-limited"))).toBe("watch.link.rateLimited");
+    expect(watchFailureKey(new ReplayOpenError("room-busy"))).toBe("watch.link.roomBusy");
   });
 });

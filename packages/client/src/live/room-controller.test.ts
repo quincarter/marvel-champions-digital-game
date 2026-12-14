@@ -604,6 +604,40 @@ describe("joining a room", () => {
       expect(t.last().roomBusy).toBeUndefined();
     });
 
+    it("ends as a busy room, not a missing one, when every try was refused as busy until the socket gave up", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
+      for (let i = 1; i < 40 && t.last().connection !== "ended"; i++) {
+        const socket = FakeSocket.all[i]!;
+        socket.open();
+        socket.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
+        socket.closeWith(1008);
+        for (const timer of t.timers.filter((x) => x.live)) timer.run();
+      }
+      await flush();
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "room-busy" });
+    });
+
+    it("stops saying the room is busy when the next try fails for another reason", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      refuse(FakeSocket.all[0]!);
+      t.controller.onRoomCommand({ kind: "room-password", password: "right" });
+      const second = FakeSocket.all[1]!;
+      second.open();
+      second.receive({ v: 1, ch: "room", kind: "refused", reason: "room-busy" });
+      second.closeWith(1008);
+      expect(t.last().roomBusy).toBe(true);
+      for (const timer of t.timers.filter((x) => x.live)) timer.run();
+      const third = FakeSocket.all[2]!;
+      third.closeWith(1006);
+      expect(t.last().roomBusy).toBeUndefined();
+    });
+
     it("says a wrong one is wrong, and asks again", async () => {
       const t = setup();
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });

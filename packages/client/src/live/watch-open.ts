@@ -154,6 +154,7 @@ export function watchFailureKey(cause: unknown): MessageKey {
   if (cause instanceof ReplayOpenError && cause.code === "room-password") return "watch.link.roomPassword";
   if (cause instanceof ReplayOpenError && cause.code === "blocked") return "room.problem.blocked";
   if (cause instanceof ReplayOpenError && cause.code === "rate-limited") return "watch.link.rateLimited";
+  if (cause instanceof ReplayOpenError && cause.code === "room-busy") return "watch.link.roomBusy";
   return replayErrorKey(cause);
 }
 

@@ -224,6 +224,8 @@ export class RoomSession {
   readonly #model: RoomModel;
   readonly #name: string;
   #socket: RoomSocket | null = null;
+  /** The hello of this socket's last try was answered `room-busy` (#1454), and no later close has cleared it. */
+  #busyHello = false;
   #hostToken: string | null = null;
   #tokens: Record<string, string> = {};
   /** The tokens as this session last loaded or saved them, and its saves in turn: each is the changes since the last. */
@@ -1658,6 +1660,12 @@ export class RoomSession {
         if (this.#socket === socket) this.#over(scope === "room" ? "blocked-room" : "blocked");
       },
       onRetry: () => {
+        // The close that came before this retry followed a busy refusal, or it did not: the line says so only for the first.
+        if (!this.#busyHello && this.#socket === socket) {
+          this.#model.setBusy(false);
+          this.#publish();
+        }
+        this.#busyHello = false;
         // Asked once on the way in, so a room that is gone is said at once, not after every try.
         if (asked || !entering()) return;
         asked = true;
@@ -1666,6 +1674,8 @@ export class RoomSession {
         });
       },
       onGone: (why) => {
+        // Every try was refused as busy: the room is there, only too many are guessing at it (#1454), so it is not "gone".
+        if (why === "unreachable" && this.#busyHello && this.#socket === socket) return this.#over("room-busy");
         if (why === "no-room" || !entering()) return over();
         // Nothing got through to the room. It is gone only if the server says so: one that is down may have it again.
         void this.#roomStands(roomId).then((stands) => {
@@ -1679,6 +1689,7 @@ export class RoomSession {
       },
     });
     this.#socket = socket;
+    this.#busyHello = false;
     this.#publish();
     socket.connect();
   }
@@ -2086,7 +2097,8 @@ export class RoomSession {
     }
     if (helloRefused && message.reason === "room-busy") {
       // The room's own tries are spent by everyone's guesses, not this player's: the socket reconnects with its backoff
-      // (the room gives the try back), and the line says why it takes a while.
+      // (a try still costs this address one), and the line says why it takes a while.
+      this.#busyHello = true;
       this.#model.setBusy(true);
       this.#publish();
       return;

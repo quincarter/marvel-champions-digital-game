@@ -163,10 +163,17 @@ describe("LiveWatcher", () => {
     socket().onopen?.({});
     socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
     expect(busy).toEqual([true]);
-    // Not failed, and the socket is still the watcher's: its own backoff tries again.
+    // Not failed, and the socket is still the watcher's: its own backoff tries again, with the same password.
     expect(socket().onclose).not.toBeNull();
     socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
     expect(busy).toEqual([true]);
+    const first = socket();
+    first.onclose?.({ code: 1008 });
+    timers.at(-1)!();
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(socket()).not.toBe(first);
+    socket().onopen?.({});
+    expect(socket().sent[0]).toMatchObject({ roomPassword: "guess" });
     socket().say(welcome);
     socket().say(log([1, 2]));
     expect((await opening).info.length).toBe(2);
@@ -174,14 +181,14 @@ describe("LiveWatcher", () => {
     expect(timers.length).toBeGreaterThan(0);
   });
 
-  test("an open that ran out its wait while the room said busy fails as too many tries, not as a missing room (#1454)", async () => {
+  test("an open that ran out its wait while the room said busy fails as a busy room, not as a missing room or the watcher's own too many tries (#1454)", async () => {
     const { w, socket, timers } = watcher(undefined, undefined, "guess", () => undefined);
     const rejected = w.open().catch((error: unknown) => error);
     socket().onopen?.({});
     socket().say({ ch: "room", kind: "refused", reason: "room-busy" });
     // The clock was started again by the first busy answer; it is the last one set.
     timers.at(-1)!();
-    expect(await rejected).toMatchObject({ code: "rate-limited" });
+    expect(await rejected).toMatchObject({ code: "room-busy" });
   });
 
   test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {

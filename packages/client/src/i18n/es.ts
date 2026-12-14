@@ -1417,6 +1417,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.problem.roomPassword": "Esa sala tiene contraseña y no se escribió ninguna.",
   "watch.link.roomPassword": "La sala de esa partida tiene contraseña y no se escribió ninguna.",
   "watch.link.busy": "Esta sala está recibiendo muchos intentos de contraseña. Reintentando…",
+  "room.problem.roomBusy":
+    "Esta sala está recibiendo demasiados intentos de contraseña. Inténtalo de nuevo en unos minutos.",
+  "watch.link.roomBusy":
+    "Esta sala está recibiendo demasiados intentos de contraseña. Inténtalo de nuevo en unos minutos.",
   "watch.link.rateLimited":
     "Demasiados intentos con la contraseña de esta sala. Espera un minuto e inténtalo de nuevo.",
   "room.lock.title": "Esta sala tiene contraseña",

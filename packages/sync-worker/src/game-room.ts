@@ -3808,8 +3808,8 @@ export class GameRoomLogic {
    * A client that never says `room-password` cannot ask for it and would reconnect forever on that refusal, so it gets
    * the `full` one, which every build treats as final. A try at the password is paid for from the address's bucket and
    * the room's before any hashing. Past the address's it is refused `rate-limited` (the address is unknown on a Durable
-   * Object, where the room's bucket is the only one); past the room's, with the address's try given back, `room-busy`,
-   * so a joiner who guessed little is not told it guessed too much.
+   * Object, where the room's bucket is the only one); past the room's, `room-busy`,
+   * so a joiner who guessed little is not told it guessed too much (the address's try is spent either way).
    */
   private async passwordAdmits(
     socket: RoomSocket,
@@ -3873,9 +3873,8 @@ export class GameRoomLogic {
     }
     if (!room) {
       // The room's own bucket is empty, not this address's: the joiner did nothing wrong, so it is told the room is busy
-      // (a client waits and tries again) and its try is given back.
-      const own = address === undefined ? undefined : this.passwordGuessBuckets.get(`ip:${clientKey(address)}`);
-      if (own) own.tokens = Math.min(PASSWORD_GUESS_BURST, own.tokens + 1);
+      // (a client waits and tries again). Its address's try is still spent, so polling a busy room is not free and a few
+      // addresses cannot take every refill of the room's bucket from joiners who back off.
       this.refuse(socket, "room-busy");
       socket.close(1008, "room busy");
       return false;

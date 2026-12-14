@@ -153,7 +153,13 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
 ]);
 
 /** Problems of this device with a room that goes on without it, so what it saved of the room stays. */
-const KEEPS_RECORDS: ReadonlySet<RoomProblem> = new Set(["replaced", "unavailable", "blocked", "blocked-room"]);
+const KEEPS_RECORDS: ReadonlySet<RoomProblem> = new Set([
+  "replaced",
+  "unavailable",
+  "room-busy",
+  "blocked",
+  "blocked-room",
+]);
 
 /** Refusals of a host claim that a later try can beat: the room could not save, or its lobby moved first. */
 /** The claim of the organizer's slot names no game, so its stamp is a placeholder the room does not judge. */

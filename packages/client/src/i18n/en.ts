@@ -1393,6 +1393,8 @@ export const en = {
   "room.problem.roomPassword": "That room has a password, and none was entered.",
   "watch.link.roomPassword": "That game's room has a password, and none was entered.",
   "watch.link.busy": "This room is getting a lot of password tries. Trying again…",
+  "room.problem.roomBusy": "This room is getting too many password tries. Try again in a few minutes.",
+  "watch.link.roomBusy": "This room is getting too many password tries. Try again in a few minutes.",
   "watch.link.rateLimited": "Too many tries at this room's password. Wait a minute and try again.",
   "room.lock.title": "This room has a password",
   "room.lock.body": "This room asks for a password. Type it to come in.",

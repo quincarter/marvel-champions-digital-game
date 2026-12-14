@@ -130,7 +130,7 @@ export class LiveWatcher {
     const setTimer = this.#o.deps?.setTimer ?? ((run, ms) => setTimeout(run, ms));
     // An opening that ran out of time while the room kept saying it was busy is that, not a room that is gone.
     this.#timer = setTimer(
-      () => this.#failOpening(this.#busy ? new ReplayOpenError("rate-limited") : this.#unopened()),
+      () => this.#failOpening(this.#busy ? new ReplayOpenError("room-busy") : this.#unopened()),
       ms,
     );
   }
@@ -193,7 +193,7 @@ export class LiveWatcher {
         }
         if (message.ch === "room" && message.kind === "refused" && message.reason === "room-busy") {
           // The room's own tries are spent by everyone's guesses: it closes the socket, which tries again with its backoff,
-          // and the line says why it takes a while. The wait is the longer one, and past it the opening says too many tries.
+          // and the line says why it takes a while. The wait is the longer one, and past it the opening says the room is busy.
           // A watcher already following only waits: its socket's next try is the room's to take.
           if (this.#opening && !this.#busy) {
             this.#busy = true;

@@ -66,7 +66,8 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * Why the room is `ended` or never came up:
  * - `no-name`: no online name set yet (ask for it, then call again);
  * - `no-service`: this build has no sync service; `unavailable`: it did not answer; `rate-limited`, `disabled`: the
- *   service said so (rooms are off, or too many made or looked up from this address);
+ *   service said so (rooms are off, or too many made or looked up from this address); `room-busy`: a room with a password kept
+ *   refusing the hello because everyone's tries together are spent (#1454);
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
  *   `room-password`: the room has a password (#1454) and the player backed out of typing it; `cancelled`: a host backed out of
  *   choosing the password a server asks for in every room (no error: the lobby just closes);
@@ -83,6 +84,7 @@ export type RoomProblem =
   | "unavailable"
   | "local-network"
   | "rate-limited"
+  | "room-busy"
   | "disabled"
   | "not-found"
   | "full"
