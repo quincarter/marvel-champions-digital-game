@@ -71,6 +71,9 @@ export const READY_PAD_BUTTON: Readonly<Partial<Record<ReadyAction, number>>> = 
   close: GAMEPAD_BUTTON.r3,
 };
 
+/** The pad's L3 opens and closes the status box while the in-game bar can (it claims L3, which is the discard pile's). */
+export const READY_STATUS_PAD_BUTTON = GAMEPAD_BUTTON.l3;
+
 /** The action a pad intent (the one its button means: X is `toggleGuide`, R3 `expand`) answers among `buttons`, or null. */
 export function readyPadAction(
   intent: GamepadIntent,
@@ -123,8 +126,8 @@ const rowsOf = (view: ReadyCheckView, say: Say): ReadyToastRow[] =>
     tone: TONE[p.status],
   }));
 
-const countOf = (view: ReadyCheckView, say: Say): string =>
-  say("room.ready.count", { ready: view.readyCount, asked: view.askedCount });
+const countOf = (view: ReadyCheckView, say: Say, short = false): string =>
+  say(short ? "room.ready.countShort" : "room.ready.count", { ready: view.readyCount, asked: view.askedCount });
 
 /** How long a check that has ended lingers for this device, in ms, or null when it closes at once. */
 export function readyLingerMs(view: ReadyCheckView): number | null {
@@ -145,9 +148,31 @@ export function readyToastContent(
   say: Say,
   glyphs: ReadyGlyphs = NO_GLYPHS,
   compact = false,
+  short = false,
 ): ReadyToastContent | null {
   const full = fullContent(view, say, glyphs);
-  return full && compact ? compacted(full, view, say) : full;
+  return full && compact ? compacted(full, view, say, short) : full;
+}
+
+/**
+ * The status box that drops under the in-game bar when the player asks for it (#1490): the heading, the count over
+ * everyone's rows (the same rows the lobby toast draws), and the close; no buttons and no clock, which stay on the bar.
+ * Null once the check has ended or when there are no rows to show.
+ */
+export function readyStatusContent(view: ReadyCheckView, say: Say): ReadyToastContent | null {
+  if (view.ended !== null) return null;
+  const full = fullContent(view, say, NO_GLYPHS);
+  if (!full || full.rows.length === 0) return null;
+  return {
+    heading: full.heading,
+    detail: null,
+    count: countOf(view, say),
+    time: null,
+    fraction: null,
+    rows: full.rows,
+    buttons: [],
+    closeName: say("room.ready.close"),
+  };
 }
 
 /**
@@ -155,17 +180,18 @@ export function readyToastContent(
  * instead (the count, then who said Not yet; on time up, who did not answer), and a guest's open prompt drops its
  * sentence (the buttons say what is asked and the one pressed says what was answered).
  */
-function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): ReadyToastContent {
+function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say, short: boolean): ReadyToastContent {
   const { mine } = view;
-  // A guest's bar has no room for rows either: it tells the count.
-  let detail: string | null = mine.asker ? null : (content.count ?? null);
+  // A guest's bar has no room for rows either: it tells the count (the short form on a narrow bar, where the long one
+  // is cut: "1/2 ready").
+  let detail: string | null = mine.asker ? null : view.running ? countOf(view, say, short) : (content.count ?? null);
   if (mine.asker && view.ended !== "cancelled") {
     detail = content.detail;
     if (view.running) {
       const notYet = view.people
         .filter((p) => p.status === "not-yet")
         .map((p) => `${p.name || "?"}: ${say(STATUS_KEY["not-yet"])}`);
-      detail = [countOf(view, say), ...notYet].join(" · ");
+      detail = [countOf(view, say, short), ...notYet].join(" · ");
     }
   }
   return { ...content, detail, count: null, rows: [] };
@@ -308,6 +334,20 @@ export interface ReadyToastPlace {
   readonly compact: boolean;
 }
 
+/** The bar is narrower than this: it tells the count in its short form. */
+export const READY_NARROW_BAR = 420;
+
+/**
+ * Where the status box stands: directly under the bar, as wide as the bar (between 300 and 420 px where the screen has them,
+ * kept inside the screen), as tall as its rows up to half the screen, where they scroll inside it.
+ */
+export function readyStatusBox(bar: Rect, width: number, height: number): ChromeBox {
+  const w = Math.min(Math.min(Math.max(bar.width, 300), 420), width - SCREEN_GUTTER * 2);
+  const x = Math.max(SCREEN_GUTTER, Math.min(bar.x, width - SCREEN_GUTTER - w));
+  const y = bar.y + bar.height + 2;
+  return { x, y, width: w, height: Math.max(0, Math.min(height - y - SCREEN_GUTTER, Math.round(height * 0.5))) };
+}
+
 export function readyToastPlace(width: number, height: number, stacked: number, barSlot: Rect | null): ReadyToastPlace {
   if (barSlot) return { anchor: "box", box: { ...barSlot }, compact: true };
   return { anchor: "top", box: readyToastBox(width, height, stacked), compact: false };
@@ -345,6 +385,7 @@ export class ReadyToastTracker {
   #endedAt: number | null = null;
   #closedRunning = false;
   #closedEnded = false;
+  #statusOpen = false;
 
   /** Syncs with the view at `now` in room `room`; null (no check right now) changes nothing. */
   update(view: ReadyCheckView | null, now: number, room: string | null = null): void {
@@ -356,7 +397,9 @@ export class ReadyToastTracker {
       this.#endedAt = null;
       this.#closedRunning = false;
       this.#closedEnded = false;
+      this.#statusOpen = false;
     }
+    if (view.ended !== null) this.#statusOpen = false;
     if (view.ended !== null && this.#endedAt === null) this.#endedAt = now;
     // A guest put away after answering is asked again once their answer is cleared (a deck change): it comes back.
     if (view.ended === null && view.mine.mayAnswer && view.mine.answer === null) this.#closedRunning = false;
@@ -369,10 +412,29 @@ export class ReadyToastTracker {
     this.#endedAt = null;
     this.#closedRunning = false;
     this.#closedEnded = false;
+    this.#statusOpen = false;
+  }
+
+  /**
+   * The status box under the in-game bar (#1490): it opens only when the player asks (the bar's words, the key or the pad
+   * button) and closes on that again, its x, the bar being put away or the check ending. Never open by itself.
+   */
+  toggleStatus(): void {
+    this.#statusOpen = !this.#statusOpen;
+  }
+
+  closeStatus(): void {
+    this.#statusOpen = false;
+  }
+
+  /** Whether the status box is asked for now: open, for this check, which has not ended. */
+  statusOpen(view: ReadyCheckView | null): boolean {
+    return this.#statusOpen && view !== null && view.id === this.#id && view.ended === null && !this.#closedRunning;
   }
 
   /** The player closed the toast (its close button, or the Close key): the running bar, or once it ended, its outcome. */
   close(): void {
+    this.#statusOpen = false;
     if (this.#endedAt === null) this.#closedRunning = true;
     else this.#closedEnded = true;
   }

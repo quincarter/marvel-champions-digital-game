@@ -75,6 +75,22 @@ describe("mc-toast ready variant", () => {
     expect(root.querySelectorAll(".ready-buttons mc-button")).toHaveLength(2);
   });
 
+  it("makes the bar's words a press that opens the status box, only when the toast says so", async () => {
+    const bar = { ...model, compact: true, rows: [], detail: "1/2 ready" };
+    const plain = await toast(bar);
+    expect(plain.root.querySelector(".ready-text")!.getAttribute("data-tap")).toBeNull();
+    expect(plain.root.querySelector(".ready-caret")).toBeNull();
+    const open = await toast({ ...bar, expandable: true, expanded: false });
+    const words = open.root.querySelector(".ready-text")!;
+    expect(words.getAttribute("data-tap")).toBe("status");
+    expect(words.getAttribute("role")).toBe("button");
+    expect(words.getAttribute("aria-expanded")).toBe("false");
+    expect(open.root.querySelector(".ready-caret")!.textContent).toBe("▾");
+    const shown = await toast({ ...bar, expandable: true, expanded: true });
+    expect(shown.root.querySelector(".ready-text")!.getAttribute("aria-expanded")).toBe("true");
+    expect(shown.root.querySelector(".ready-caret")!.textContent).toBe("▴");
+  });
+
   it("puts the count and the rows in one box, a guest's view with its buttons below", async () => {
     const { root } = await toast({ ...model, detail: "The host asks.", count: "1 of 2 ready" });
     const box = root.querySelector(".ready-box")!;

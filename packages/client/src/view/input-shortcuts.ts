@@ -69,6 +69,8 @@ export type ShortcutId =
   | "readyFirst"
   | "readySecond"
   | "readyClose"
+  /** Opens and closes the status box under the in-game ready bar (L3 on a pad, while the bar can open it). */
+  | "readyStatus"
   /** The team rail's View on seat 1 to 4, by seat order (LB + A / B / X / Y on a pad, `view/seat-peek.ts`). */
   | SeatShortcutId<"viewSeat">
   /** The team rail's Act on seat 1 to 4, by seat order (RB + A / B / X / Y on a pad). */
@@ -203,6 +205,8 @@ function bindingsFor(hand: KeyboardHand): Readonly<Record<ShortcutId, readonly K
     readyFirst: [chord(left ? "KeyY" : "KeyR")],
     readySecond: [chord(left ? "KeyN" : "KeyT")],
     readyClose: [chord(left ? "KeyH" : "KeyV")],
+    // U under the left (the right hand's Back), B under the right (the left hand's Recap).
+    readyStatus: [chord(left ? "KeyU" : "KeyB")],
     // The team rail's seats on F1 to F4, the party keys of many games, under either hand (#1079): F views a seat's
     // side, Shift+F acts for it. The digits stay the abilities and the direct picks, and the glyphs stay short enough
     // for both to sit beside the rail's two buttons.
@@ -574,6 +578,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
     padIntent: null,
     get label() {
       return t("controls.shortcut.readyClose");
+    },
+  },
+  {
+    id: "readyStatus",
+    keys: shortcutCaps("readyStatus", "left"),
+    padIntent: null,
+    get label() {
+      return t("controls.shortcut.readyStatus");
     },
   },
   ...seatShortcuts("viewSeat", "controls.shortcut.viewSeat"),

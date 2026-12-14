@@ -174,6 +174,13 @@ export interface ReadyToast extends ToastBase {
    * covers no card during a game. Absent: the panel sizes itself to its words, from `box.y` down (anchor `top`).
    */
   readonly compact?: boolean;
+  /**
+   * The bar's words are a press that opens the status box (everyone's answer) as a dropdown under it: raises the action
+   * `status`. Absent or false: the words take no press.
+   */
+  readonly expandable?: boolean;
+  /** The status box is open now (announced on the words' press). */
+  readonly expanded?: boolean;
   /** Folding away: the scene keeps the last content a moment so it can close instead of vanishing. */
   readonly closing?: boolean;
   /** No motion (the game's own reduced-motion setting; the system's is read in CSS): states change at once. */

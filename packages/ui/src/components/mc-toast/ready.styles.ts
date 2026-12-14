@@ -30,6 +30,16 @@ export const ReadyToastStyles = css`
   .ready-text {
     display: contents;
   }
+  /* The bar's words, when they open the status box: a press target the height of the bar. */
+  .ready-text.pressable {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .ready-caret {
+    display: inline-block;
+    margin-right: 4px;
+    font-size: 10px;
+  }
   .ready-head {
     display: flex;
     align-items: baseline;

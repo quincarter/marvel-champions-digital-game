@@ -22,6 +22,21 @@ function rowTemplate(row: ReadyToastRow): TemplateResult {
   </li>`;
 }
 
+/** The heading with the time, and the detail line; a pressable bar leads its detail with a caret (down closed, up open). */
+function textTemplate(toast: ReadyToast, pressable: boolean): TemplateResult {
+  return html`<div class="ready-head">
+      <div class="heading">${toast.heading}</div>
+      ${toast.time === null ? nothing : html`<div class="ready-time">${toast.time}</div>`}
+    </div>
+    ${
+      toast.detail === null
+        ? nothing
+        : html`<div class="ready-detail" id="ready-detail" title=${toast.detail}>
+            ${pressable ? html`<span class="ready-caret" aria-hidden="true">${toast.expanded ? "▴" : "▾"}</span>` : nothing}${toast.detail}
+          </div>`
+    }`;
+}
+
 /**
  * The room's ready check: a prompt (buttons) and everyone's status (rows in a box, with the count). By default one panel that is as tall as its
  * words and scrolls its rows past its largest height; `compact` (over a game's top bar) is one fixed line with no rows.
@@ -35,17 +50,19 @@ export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
     aria-describedby=${toast.detail ? "ready-detail" : nothing}
   >
     <div class="ready-body ${toast.closeName === null ? "" : "has-close"}">
-      <div class="ready-text">
-        <div class="ready-head">
-          <div class="heading">${toast.heading}</div>
-          ${toast.time === null ? nothing : html`<div class="ready-time">${toast.time}</div>`}
-        </div>
-        ${
-          toast.detail === null
-            ? nothing
-            : html`<div class="ready-detail" id="ready-detail" title=${toast.detail}>${toast.detail}</div>`
-        }
-      </div>
+      ${
+        toast.expandable
+          ? html`<div
+              class="ready-text pressable"
+              data-tap="status"
+              role="button"
+              aria-expanded=${toast.expanded ? "true" : "false"}
+              aria-controls="ready-status-box"
+            >
+              ${textTemplate(toast, true)}
+            </div>`
+          : html`<div class="ready-text">${textTemplate(toast, false)}</div>`
+      }
       ${
         toast.fraction === null
           ? nothing
@@ -59,7 +76,7 @@ export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
       ${
         toast.rows.length === 0
           ? nothing
-          : html`<div class="ready-box">
+          : html`<div class="ready-box" id="ready-status-box">
               ${
                 toast.count
                   ? html`<div class="ready-count" data-ready-count aria-live="polite">${toast.count}</div>`

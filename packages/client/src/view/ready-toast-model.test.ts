@@ -21,6 +21,9 @@ import {
   READY_PAD_BUTTON,
   readyKeyGlyph,
   readyKeySlot,
+  readyStatusBox,
+  readyStatusContent,
+  READY_STATUS_PAD_BUTTON,
   readyPadAction,
   readyPadActionOf,
   readyPadClaims,
@@ -525,5 +528,70 @@ describe("readyFoldStep", () => {
     expect(readyFoldStep({}, null, 100)).toBe("start");
     expect(readyFoldStep({}, 100, 100 + READY_FOLD_MS - 1)).toBe("wait");
     expect(readyFoldStep({}, 100, 100 + READY_FOLD_MS)).toBe("stop");
+  });
+});
+
+describe("the status box dropped under the in-game bar", () => {
+  it("is the heading, the count and everyone's rows, with no buttons or clock, and a way to close it", () => {
+    const box = readyStatusContent(view("a", check({ answers: { s2: "ready", s3: "not-yet" } })), say)!;
+    expect(box.heading).toBe("room.ready.heading");
+    expect(box.count).toBe('room.ready.count{"ready":2,"asked":3}');
+    expect(box.rows.map((r) => [r.name, r.tone])).toEqual([
+      ["H", "ready"],
+      ["A", "ready"],
+      ["B", "not-yet"],
+    ]);
+    expect(box.buttons).toEqual([]);
+    expect(box.time).toBeNull();
+    expect(box.closeName).toBe("room.ready.close");
+    // The host's has the same rows.
+    expect(readyStatusContent(view("h", check()), say)!.rows).toHaveLength(3);
+  });
+
+  it("is none once the check has ended, and for someone it was not asked of", () => {
+    expect(readyStatusContent(view("a", check({ ended: "all-ready", leftMs: 0 })), say)).toBeNull();
+    expect(readyStatusContent(view("w", check()), say)).toBeNull();
+  });
+
+  it("stands under the bar, never past the screen, at most half its height, with the rows scrolling inside", () => {
+    const bar = { x: 70, y: 2, width: 280, height: 40 };
+    expect(readyStatusBox(bar, 375, 667)).toEqual({ x: 67, y: 44, width: 300, height: 334 });
+    expect(readyStatusBox({ ...bar, x: 20 }, 375, 667).x).toBe(20);
+    expect(readyStatusBox(bar, 860, 360)).toEqual({ x: 70, y: 44, width: 300, height: 180 });
+    expect(readyStatusBox({ ...bar, width: 900 }, 1440, 900).width).toBe(420);
+  });
+
+  it("uses the short count on a narrow bar and never on a wide one", () => {
+    const guest = view("a", check());
+    expect(readyToastContent(guest, say, NO_GLYPHS, true, true)!.detail).toBe(
+      'room.ready.countShort{"ready":1,"asked":3}',
+    );
+    expect(readyToastContent(guest, say, NO_GLYPHS, true)!.detail).toBe('room.ready.count{"ready":1,"asked":3}');
+  });
+
+  it("opens only when asked, closes on a second ask, on put away, on a new check and when the check ends", () => {
+    const tracker = new ReadyToastTracker();
+    const running = view("a", check({ answers: { s2: "ready" } }));
+    tracker.update(running, 0, "ROOM");
+    expect(tracker.statusOpen(running)).toBe(false);
+    tracker.toggleStatus();
+    expect(tracker.statusOpen(running)).toBe(true);
+    tracker.toggleStatus();
+    expect(tracker.statusOpen(running)).toBe(false);
+    tracker.toggleStatus();
+    tracker.close();
+    expect(tracker.statusOpen(running)).toBe(false);
+    tracker.update(view("a", check({ id: 2 })), 5, "ROOM");
+    expect(tracker.statusOpen(view("a", check({ id: 2 })))).toBe(false);
+    tracker.toggleStatus();
+    const ended = view("a", check({ id: 2, ended: "all-ready", leftMs: 0 }));
+    tracker.update(ended, 10, "ROOM");
+    expect(tracker.statusOpen(ended)).toBe(false);
+    expect(tracker.statusOpen(null)).toBe(false);
+  });
+
+  it("claims L3 for the pad, a button the toast's own answers do not use", () => {
+    expect(Object.values(READY_PAD_BUTTON)).not.toContain(READY_STATUS_PAD_BUTTON);
+    expect(READY_STATUS_PAD_BUTTON).toBe(GAMEPAD_BUTTON.l3);
   });
 });

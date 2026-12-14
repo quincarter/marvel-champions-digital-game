@@ -475,7 +475,7 @@ export function keyboardGroupsOf(hand: KeyboardHand = "left"): readonly Keyboard
         shortcutRow("evidence", hand, t("controls.kb.evidence")),
         {
           id: "ready",
-          glyphs: capsOf(["readyFirst", "readySecond", "readyClose"], hand),
+          glyphs: capsOf(["readyFirst", "readySecond", "readyClose", "readyStatus"], hand),
           action: t("controls.kb.ready.action"),
           note: t("controls.kb.ready.note"),
         },

@@ -8,7 +8,10 @@
  * whose-turn row's free band, clear of Chat): the heading, the time and the buttons, with the host's answers told in
  * words in its detail (the count, who said Not yet, who did not answer). A guest who has answered, and the host while
  * the check runs, can put it away with its x (the check keeps running; a new check brings the bar back). It gives way
- * to Pause, whose Room section already shows the count and Ask again. It is advice and shows nothing in the log, no Undo.
+ * to Pause, whose Room section already shows the count and Ask again. The bar's words (the count) open the same status box
+ * the lobby toast has (everyone's row, with its check or cross) as a dropdown directly under the bar, over the board,
+ * only when the player asks (a tap on the words, the `readyStatus` key, L3 on a pad, which the toast claims while the bar
+ * can open it); a second ask, the box's x, putting the bar away or the check ending closes it. It is advice and shows nothing in the log, no Undo.
  * The scene runs only while the toast shows and stops itself; `startReadyCheckFeed` (this module, loaded by
  * `scenes/room-notice-watch.ts` only once a room that offers ready checks is up, so single player and offline play never
  * fetch it) starts it and plays its sound.
@@ -37,6 +40,8 @@ import { readyCheckView, type ReadyCheckView } from "../view/ready-check-model.j
 import { readyBarSlot } from "../view/ready-bar-slot.js";
 import {
   READY_PAD_BUTTON,
+  READY_NARROW_BAR,
+  READY_STATUS_PAD_BUTTON,
   READY_TOAST_KEY,
   ReadyCheckSoundGate,
   ReadyToastTracker,
@@ -45,6 +50,8 @@ import {
   readyPadClaims,
   readyToastContent,
   readyToastFrame,
+  readyStatusBox,
+  readyStatusContent,
   readyToastPlace,
   type ReadyAction,
   type ReadyToastContent,
@@ -56,6 +63,8 @@ import { SCENES } from "./keys.js";
 import { sceneLoader } from "./scene-loader.js";
 
 const SOURCE = "room-ready-toast";
+/** The status box dropped under the in-game bar (#1490): its own toast, so the bar keeps its place and the box scrolls. */
+const STATUS_BOX_KEY = "ready-check-status";
 
 /** How long a prompt takes to fold away (the toast's `ready-close` animation lasts 200 ms). */
 
@@ -104,6 +113,11 @@ export class RoomReadyToastScene extends Phaser.Scene {
   #last: ReadyToast | null = null;
   /** When it began to fold away (performance.now), or null. */
   #foldedAt: number | null = null;
+  /** Whether the bar's words can open the status box right now (the key and L3 do nothing otherwise). */
+  #canOpen = false;
+  /** The status box last drawn, and when it began to fold away, so closing it folds like the prompt does. */
+  #lastBox: ReadyToast | null = null;
+  #boxFoldedAt: number | null = null;
 
   constructor() {
     super(SCENES.roomReadyToast);
@@ -113,11 +127,17 @@ export class RoomReadyToastScene extends Phaser.Scene {
     this.#alive = true;
     this.#last = null;
     this.#foldedAt = null;
+    this.#canOpen = false;
+    this.#lastBox = null;
+    this.#boxFoldedAt = null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
       this.#buttons = [];
       this.#closeName = null;
       this.#last = null;
+      this.#lastBox = null;
+      this.#canOpen = false;
+      tracker.closeStatus();
       releasePadButtons(SCENES.roomReadyToast);
       setToasts(SOURCE, []);
     });
@@ -129,8 +149,14 @@ export class RoomReadyToastScene extends Phaser.Scene {
       perform1(slot === 2 ? (this.#closeName === null ? null : "close") : (this.#buttons[slot]?.action as ReadyAction));
     // Physical keys of the shortcut table, each hand's own (`view/input-shortcuts.ts`); a press is consumed here.
     bindExtraInput(this, {
-      shortcuts: { readyFirst: () => press(0), readySecond: () => press(1), readyClose: () => press(2) },
+      shortcuts: {
+        readyFirst: () => press(0),
+        readySecond: () => press(1),
+        readyClose: () => press(2),
+        readyStatus: () => this.#toggleStatus(),
+      },
       intents: {
+        discard: () => this.#toggleStatus(),
         toggleGuide: () => perform1(readyPadActionOf("toggleGuide", this.#content())),
         expand: () => perform1(readyPadActionOf("expand", this.#content())),
       },
@@ -158,7 +184,11 @@ export class RoomReadyToastScene extends Phaser.Scene {
     // During a game the prompt is one line over the Board's own chrome, never a card (`view/ready-bar-slot.ts`).
     const slot = this.scene.manager.isActive(SCENES.board) ? readyBarSlot(SCENES.board) : null;
     const place = readyToastPlace(width, height, roomToasts.toasts.length, slot);
-    const plain = readyToastContent(view, say, undefined, place.compact);
+    const plain = readyToastContent(view, say, undefined, place.compact, place.box.width < READY_NARROW_BAR);
+    const status = place.compact ? readyStatusContent(view, say) : null;
+    this.#canOpen = status !== null;
+    if (!this.#canOpen) tracker.closeStatus();
+    const open = this.#canOpen && tracker.statusOpen(view);
     if (!plain) {
       this.#fold(now);
       return;
@@ -173,7 +203,10 @@ export class RoomReadyToastScene extends Phaser.Scene {
     };
     this.#buttons = content.buttons;
     this.#closeName = content.closeName;
-    claimPadButtons(SCENES.roomReadyToast, readyPadClaims(content));
+    claimPadButtons(SCENES.roomReadyToast, [
+      ...readyPadClaims(content),
+      ...(this.#canOpen ? [READY_STATUS_PAD_BUTTON] : []),
+    ]);
     const phone = width < 600;
     const frame = readyToastFrame(
       tracker.shownMs(now),
@@ -193,9 +226,13 @@ export class RoomReadyToastScene extends Phaser.Scene {
       dy: slides && phone ? -frame.slide * (place.box.y + 160) : 0,
       shield: true,
       still: appSession().settings.reducedMotion,
+      expandable: this.#canOpen,
+      expanded: open,
       ...content,
     };
     this.#last = model;
+    const box = open && status ? this.#boxModel(status, readyStatusBox(place.box, width, height), frame.alpha) : null;
+    const models = [model, ...this.#boxFrame(box, now)];
     this.#debug = {
       heading: content.heading,
       detail: content.detail,
@@ -203,13 +240,59 @@ export class RoomReadyToastScene extends Phaser.Scene {
       rows: content.rows,
       box: place.box,
       compact: place.compact,
+      statusBox: box ? { rows: box.rows.length, box: box.box } : null,
     };
-    setToasts(SOURCE, [model], (_key, action) => {
+    setToasts(SOURCE, models, (key, action) => {
       const now2 = readyCheckView(roomState(), Date.now());
       if (!now2) return;
-      if (action === "dismiss") tracker.close();
-      else perform(action as ReadyAction, now2);
+      if (key === STATUS_BOX_KEY) {
+        if (action === "dismiss") tracker.closeStatus();
+      } else if (action === "status") this.#toggleStatus();
+      else if (action === "dismiss") tracker.close();
+      else if (action !== "tap") perform(action as ReadyAction, now2);
     });
+  }
+
+  /** Opens the status box under the bar, or closes it; nothing when the bar has none to open (or Pause has the screen). */
+  #toggleStatus(): void {
+    if (this.#canOpen) tracker.toggleStatus();
+  }
+
+  /** The box's toast: the lobby toast's rows, in its own fixed place under the bar, with the same open animation. */
+  #boxModel(status: ReadyToastContent, box: ReadyToast["box"], alpha: number): ReadyToast {
+    return {
+      key: STATUS_BOX_KEY,
+      variant: "ready",
+      anchor: "top",
+      box,
+      compact: false,
+      alpha,
+      dx: 0,
+      dy: 0,
+      shield: true,
+      still: appSession().settings.reducedMotion,
+      ...status,
+    };
+  }
+
+  /**
+   * The box to draw this frame: the open one, or the last one folding up for `READY_FOLD_MS` after it was closed (with
+   * reduced motion it goes at once).
+   */
+  #boxFrame(box: ReadyToast | null, now: number): ReadyToast[] {
+    if (box) {
+      this.#lastBox = box;
+      this.#boxFoldedAt = null;
+      return [box];
+    }
+    const step = readyFoldStep(this.#lastBox, this.#boxFoldedAt, now);
+    if (step === "stop" || !this.#lastBox) {
+      this.#lastBox = null;
+      this.#boxFoldedAt = null;
+      return [];
+    }
+    if (step === "start") this.#boxFoldedAt = now;
+    return [{ ...this.#lastBox, closing: true }];
   }
 
   /**
@@ -227,7 +310,10 @@ export class RoomReadyToastScene extends Phaser.Scene {
       this.#buttons = [];
       this.#closeName = null;
       releasePadButtons(SCENES.roomReadyToast);
-      setToasts(SOURCE, [{ ...this.#last, closing: true }]);
+      this.#canOpen = false;
+      const box = this.#lastBox;
+      this.#lastBox = null;
+      setToasts(SOURCE, [{ ...this.#last, closing: true }, ...(box ? [{ ...box, closing: true }] : [])]);
     }
   }
 
@@ -239,6 +325,9 @@ export class RoomReadyToastScene extends Phaser.Scene {
   #hide(): void {
     // Nothing is drawn under Pause, so nothing folds if the check ends meanwhile: no old prompt flashes over Pause.
     this.#last = null;
+    this.#lastBox = null;
+    this.#canOpen = false;
+    tracker.closeStatus();
     this.#buttons = [];
     this.#closeName = null;
     this.#debug = null;

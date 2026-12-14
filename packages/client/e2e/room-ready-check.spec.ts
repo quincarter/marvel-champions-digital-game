@@ -319,6 +319,34 @@ test("during a game the prompt is one line over the whose-turn row, clear of Cha
       expect(box!.height).toBeGreaterThanOrEqual(28);
     }
 
+    // Who is ready: never open by itself; the bar's words open the box under it, over the board, and close it again.
+    const bar = guest.page.locator("mc-toast .panel.ready.compact");
+    const box = guest.page.locator("mc-toast .panel.ready:not(.compact)");
+    await expect(box).toHaveCount(0);
+    await bar.locator(".ready-text").click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await expect(box.locator(".ready-row")).toHaveCount(2, { timeout: 15000 });
+    await expect(box).toContainText(HOST_NAME);
+    await expect(box).toContainText(GUEST_NAME);
+    const barRect = (await bar.boundingBox())!;
+    const boxRect = (await box.boundingBox())!;
+    expect(boxRect.y).toBeGreaterThanOrEqual(barRect.y + barRect.height);
+    expect(boxRect.x).toBeGreaterThanOrEqual(0);
+    expect(boxRect.x + boxRect.width).toBeLessThanOrEqual(375);
+    expect(boxRect.y + boxRect.height).toBeLessThanOrEqual(667 / 2 + barRect.y + barRect.height);
+    // The bar still answers while the box is open; the box's x, its own key and the bar's words close it.
+    await expect(answerButton(guest.page, "ready")).toBeVisible();
+    await box.locator(".ready-close").click();
+    await expect(box).toHaveCount(0, { timeout: 15000 });
+    await guest.page.keyboard.press("u");
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await guest.page.keyboard.press("u");
+    await expect(box).toHaveCount(0, { timeout: 15000 });
+    await bar.locator(".ready-text").click();
+    await expect(box).toBeVisible({ timeout: 15000 });
+    await bar.locator(".ready-text").click();
+    await expect(box).toHaveCount(0, { timeout: 15000 });
+
     // The host's own status stays off Pause > Room while Pause is up, and comes back with the board.
     await expect(answerButton(host.page, "cancel")).toBeVisible({ timeout: 30000 });
     await host.page.keyboard.press("Escape");
