@@ -1,14 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { declinePassword, oncePasswordSettled, onPasswordDeclined, setPasswordWait } from "./room-password.js";
+import {
+  declinePassword,
+  oncePasswordSettled,
+  onPasswordDeclined,
+  onPasswordWait,
+  passwordWait,
+  passwordWaits,
+  setPasswordWait,
+  watchPasswordWait,
+} from "./room-password.js";
 
-vi.mock("./room.js", () => ({ onRoomState: () => () => undefined }));
+vi.mock("./room.js", () => ({ onRoomState: () => () => undefined, answerRoomPassword: () => undefined }));
 vi.mock("./live-watch.js", () => ({ onLiveStatus: () => () => undefined }));
 
 const MINE = "https://mine.example";
 const OTHER = "https://other.example";
 
 beforeEach(() => {
-  for (const who of ["room", "stream", "watch"] as const) setPasswordWait(who, null);
+  for (const who of ["room", "stream", "watch", "open"] as const) setPasswordWait(who, null);
 });
 
 describe("the password question", () => {
@@ -30,6 +39,31 @@ describe("the password question", () => {
     const settled = vi.fn();
     oncePasswordSettled(MINE, settled);
     expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a room's own password out of what a server password offers again, and out of what Cancel declines", () => {
+    const declined = vi.fn();
+    const off = onPasswordDeclined(declined);
+    setPasswordWait("room", MINE, "ask");
+    expect(passwordWait()).toBeNull();
+    expect(watchPasswordWait()).toBeNull();
+    expect(passwordWaits()).toEqual([{ who: "room", server: MINE, room: "ask" }]);
+    declinePassword(MINE);
+    expect(declined).not.toHaveBeenCalled();
+    const settled = vi.fn();
+    oncePasswordSettled(MINE, settled);
+    expect(settled, "the server's password is not what waits").toHaveBeenCalledOnce();
+    off();
+  });
+
+  it("is a new question when the room's password was refused", () => {
+    const changed = vi.fn();
+    const off = onPasswordWait(changed);
+    setPasswordWait("room", MINE, "ask");
+    setPasswordWait("room", MINE, "ask");
+    setPasswordWait("room", MINE, "wrong");
+    expect(changed).toHaveBeenCalledTimes(2);
+    off();
   });
 
   it("is declined for everything that waits for that server", () => {

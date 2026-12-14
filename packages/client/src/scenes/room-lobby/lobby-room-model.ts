@@ -1,7 +1,7 @@
 /**
  * The host's own name and password for its room (#1454): one group of the lobby settings, only on a server that has room
  * passwords (a self-hosted one; the official server and a LAN game never show it). Each row opens the small text dialog
- * over the lobby (`scenes/room-lock.ts`); the answer is sent as a `room-set`. Who is allowed, and the server's rule that
+ * over the lobby (`scenes/room-text.ts`); the answer is sent as a `room-set`. Who is allowed, and the server's rule that
  * every room has a password, are the room's call: a refusal comes back as the usual line under the lobby.
  */
 import type { LobbySettingsGroup, LobbySettingsItem } from "../../components/room-lobby/room-lobby.types.js";
@@ -42,13 +42,14 @@ export function roomDetailsGroups(ctx: ModelCtx): LobbySettingsGroup[] {
       kind: "choice",
       stop: ROOM_PASSWORD_KEY,
       title: t("room.password.title"),
-      detail: t(room.roomLocked ? "room.password.on" : "room.password.off"),
+      detail: t(room.roomHasPassword ? "room.password.on" : "room.password.off"),
       selected: false,
       pressable: true,
       command: { type: "setting", key: ROOM_PASSWORD_KEY },
     },
   ];
-  if (room.roomLocked) {
+  // A server that asks for a password in every room would refuse it: the button is not offered.
+  if (room.roomHasPassword && !room.roomPasswordRequired) {
     items.push({
       kind: "action",
       button: keyed(ctx, "setting", ROOM_PASSWORD_REMOVE_KEY, t("room.password.remove"), "secondary", () =>

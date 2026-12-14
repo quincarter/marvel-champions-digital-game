@@ -183,6 +183,7 @@ function setup(options: SetupOptions = {}) {
       ...(options.epicStore ? { epicStore: options.epicStore } : {}),
       onState: (s) => states.push(s),
       createRoom,
+      roomPasswordRequired: async () => false,
       resolveRoomCode: async () => ({ ok: true as const, roomId: "room00000001" }),
     },
   });

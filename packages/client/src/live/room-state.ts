@@ -535,20 +535,24 @@ export interface RoomState {
   readonly role: RoomRole;
   readonly connection: RoomConnection;
   /**
-   * The server (`server`) wants its password, or has a new one. Nothing of the room is lost: it goes on connecting by
+   * The SERVER (`server`) wants its password, or has a new one: a wait of the device, not of the room (not to be confused with
+   * `roomHasPassword`, the room's own, or `roomPasswordAsk`, the room's own password being asked for). Nothing of the room is lost: it goes on connecting by
    * itself once the player has entered it (`scenes/room-password.ts` asks).
    */
   readonly locked: boolean;
   /**
-   * The room has a password (#1454) that this device has not given, or gave wrong: the player is asked for it
-   * (`scenes/room-lock.ts`) and the room goes on connecting once it is typed. `wrong`: a typed one was refused. Absent
-   * when nothing is asked, which is every room on the official server and on a LAN.
+   * The room's own password (#1454) is being asked for: of a guest who has not given it or gave a wrong one (`wrong`), or of
+   * a host choosing the one its server asks for in every room (`create`). `platform/room-password.ts` queues the question,
+   * `scenes/room-text.ts` asks it, and the room goes on once it is answered. Absent when nothing is asked, which is every
+   * room on the official server and on a LAN.
    */
   readonly roomPasswordAsk?: "ask" | "wrong" | "create";
   /** The name an admin of a self-hosted server gave the room (#1454), from the lobby; absent when it has none. */
   readonly roomName?: string;
   /** The room asks for a password of whoever joins or watches it (#1454), from the lobby. */
-  readonly roomLocked?: true;
+  readonly roomHasPassword?: true;
+  /** The server asks for a password in every room (#1454), as the host's create found out: the lobby does not offer to remove it. */
+  readonly roomPasswordRequired?: true;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */

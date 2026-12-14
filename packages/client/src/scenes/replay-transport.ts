@@ -88,7 +88,7 @@ const OWNS_INPUT = [
   SCENES.syncData,
   SCENES.unlocks,
   SCENES.roomServer,
-  SCENES.roomLock,
+  SCENES.roomText,
 ] as const;
 
 /** Standard-layout pad buttons, by what they do here. */

@@ -1,16 +1,22 @@
 /**
- * "This room has a password" (#1454): a room on a self-hosted server that an admin locked asks whoever comes in without a
- * seat or a token for its password. It is the name prompt's dialog (`views/online/mc-online-name-dialog`) with a hidden
- * field. The answer goes to the room session (`platform/room.ts` `answerRoomPassword`), which keeps it in memory for the
- * session and sends it with each hello; nothing here stores it. Cancel leaves the room as a refused join does. A wrong
- * password asks again and says so. A watch link asks through the same overlay (from Boot). `room-lock-watch.ts` opens it.
+ * The one-line text a room asks for (#1454), over whatever screen is up: a guest's password for a locked room (`enter`),
+ * the password a host chooses before its room opens (`create`), and the host's own password and room name from the lobby
+ * (`change`, `name`). One element, `mc-room-text-dialog`; a password field hides what is typed. The guest's and the
+ * host's-choosing questions come from the password watch (`scenes/room-password.ts`, `platform/room-password.ts`) and are
+ * answered through it; the lobby opens the other two itself. Nothing here stores a password: the answer goes to the room
+ * session, which keeps it in memory for the session. A wrong password asks again and says so.
  */
 import "@mc/ui";
-import "../views/online/mc-online-name-dialog/mc-online-name-dialog.js";
-import { MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_UNITS } from "@mc/sync-worker/room-protocol";
+import "../views/online/mc-room-text-dialog/mc-room-text-dialog.js";
+import {
+  MAX_ROOM_NAME_LENGTH,
+  MAX_ROOM_PASSWORD_LENGTH,
+  roomPasswordTooLong,
+  roomPasswordUsable,
+} from "@mc/sync-worker/room-protocol";
 import { collectStops } from "../dom/element-stops.js";
 import { t, type MessageKey } from "../i18n/translate.js";
-import type { OnlineNameEventDetail } from "../views/online/mc-online-name-dialog/mc-online-name-dialog.types.js";
+import type { RoomTextEventDetail } from "../views/online/mc-room-text-dialog/mc-room-text-dialog.types.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -19,9 +25,9 @@ import { OverlayScene } from "./overlay/overlay-scene.js";
  * in every room, before its room opens. `change`: a host sets or changes its room's password from the lobby. `name`: a
  * host names its room from the lobby (an empty answer takes the name away).
  */
-export type RoomPromptMode = "enter" | "create" | "change" | "name";
+export type RoomTextMode = "enter" | "create" | "change" | "name";
 
-interface PromptWords {
+interface TextWords {
   readonly title: MessageKey;
   readonly body: MessageKey;
   readonly placeholder: MessageKey;
@@ -29,17 +35,20 @@ interface PromptWords {
   readonly secret: boolean;
   readonly max: number;
   readonly mayBeEmpty: boolean;
+  /** A password: its length is counted in code points, as the server does. */
+  readonly password: boolean;
 }
 
-const WORDS: Readonly<Record<RoomPromptMode, PromptWords>> = {
+const WORDS: Readonly<Record<RoomTextMode, TextWords>> = {
   enter: {
     title: "room.lock.title",
     body: "room.lock.body",
     placeholder: "room.lock.placeholder",
     go: "room.lock.join",
     secret: true,
-    max: MAX_ROOM_PASSWORD_UNITS,
+    max: MAX_ROOM_PASSWORD_LENGTH,
     mayBeEmpty: false,
+    password: true,
   },
   create: {
     title: "room.create.title",
@@ -47,8 +56,9 @@ const WORDS: Readonly<Record<RoomPromptMode, PromptWords>> = {
     placeholder: "room.lock.placeholder",
     go: "room.create.go",
     secret: true,
-    max: MAX_ROOM_PASSWORD_UNITS,
+    max: MAX_ROOM_PASSWORD_LENGTH,
     mayBeEmpty: false,
+    password: true,
   },
   change: {
     title: "room.password.dialogTitle",
@@ -56,8 +66,9 @@ const WORDS: Readonly<Record<RoomPromptMode, PromptWords>> = {
     placeholder: "room.lock.placeholder",
     go: "room.name.save",
     secret: true,
-    max: MAX_ROOM_PASSWORD_UNITS,
+    max: MAX_ROOM_PASSWORD_LENGTH,
     mayBeEmpty: false,
+    password: true,
   },
   name: {
     title: "room.name.dialogTitle",
@@ -67,14 +78,15 @@ const WORDS: Readonly<Record<RoomPromptMode, PromptWords>> = {
     secret: false,
     max: MAX_ROOM_NAME_LENGTH,
     mayBeEmpty: true,
+    password: false,
   },
 };
 
-export interface RoomLockData {
+export interface RoomTextData {
   /** The last password was refused: the dialog says so. */
   readonly wrong: boolean;
   /** What is asked; a guest's password when absent. */
-  readonly mode?: RoomPromptMode;
+  readonly mode?: RoomTextMode;
   /** The field's starting text (the room's name when it is renamed). */
   readonly value?: string;
   /** The field's hint, in place of the mode's own (the name dialog shows "<your name>'s room"). */
@@ -82,32 +94,39 @@ export interface RoomLockData {
   /** Called with what was typed once the player continues. */
   readonly onDone: (password: string) => void;
   readonly onCancel: () => void;
+  /**
+   * A question that can be over without the player (the room closed, the join was given up elsewhere): called with the
+   * function that closes the dialog unanswered, returns how to stop listening. Absent: it stays until answered.
+   */
+  readonly closeWhen?: (close: () => void) => () => void;
 }
 
 const ORDER = ["field", "cancel", "continue"];
 /** The height a pop-up button's glyph is drawn for. */
 const BUTTON_HEIGHT = 48;
 
-export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
-  #data: RoomLockData | null = null;
+export class RoomTextOverlay extends OverlayScene<"mc-room-text-dialog"> {
+  #data: RoomTextData | null = null;
   #value = "";
   #empty = false;
+  #long = false;
   #done = false;
 
   constructor() {
-    super(SCENES.roomLock);
+    super(SCENES.roomText);
   }
 
-  init(data: RoomLockData): void {
+  init(data: RoomTextData): void {
     this.#data = data;
     this.#value = data.value ?? "";
     this.#empty = false;
+    this.#long = false;
     this.#done = false;
   }
 
   create(): void {
     const { element } = this.openOverlay({
-      tag: "mc-online-name-dialog",
+      tag: "mc-room-text-dialog",
       glyphs: true,
       redraw: () => this.#draw(),
       field: () => this.#field(),
@@ -116,7 +135,18 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
       silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) },
     })!;
     this.scene.bringToTop();
-    element.addEventListener("mc-online-name", (event) => {
+    const data = this.#data;
+    if (data?.closeWhen) {
+      this.events.once(
+        "shutdown",
+        data.closeWhen(() => {
+          if (this.#done) return;
+          this.#done = true;
+          this.scene.stop();
+        }),
+      );
+    }
+    element.addEventListener("mc-room-text", (event) => {
       // Typing is not a press: it never uses up the frame's one activation.
       if (event.detail.type !== "input" && !this.takePress()) return;
       this.#heard(event.detail);
@@ -130,7 +160,7 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
     return (found as { blurInput(): void; focusInput(): void } | undefined) ?? null;
   }
 
-  #heard(detail: OnlineNameEventDetail): void {
+  #heard(detail: RoomTextEventDetail): void {
     if (detail.type === "input") this.#value = detail.text;
     else if (detail.type === "continue") this.#continue();
     else this.#cancel();
@@ -147,8 +177,11 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
   #continue(): void {
     if (this.#done) return;
     const words = WORDS[this.#data?.mode ?? "enter"];
-    if (!words.mayBeEmpty && this.#value.trim() === "") {
-      this.#empty = true;
+    // The server's own rule for a password (64 code points, well-formed, something visible), so the same text can't pass here and fail there.
+    const unusable = words.password ? !roomPasswordUsable(this.#value) : !words.mayBeEmpty && this.#value.trim() === "";
+    if (unusable) {
+      this.#long = words.password && roomPasswordTooLong(this.#value);
+      this.#empty = !this.#long;
       this.#draw();
       return;
     }
@@ -165,7 +198,13 @@ export class RoomLockOverlay extends OverlayScene<"mc-online-name-dialog"> {
     if (!glyphs) return;
     glyphs.reset();
     const words = WORDS[this.#data?.mode ?? "enter"];
-    const problem = this.#empty ? t("room.lock.empty") : this.#data?.wrong ? t("room.lock.wrong") : null;
+    const problem = this.#empty
+      ? t("room.lock.empty")
+      : this.#long
+        ? t("room.lock.tooLong", { max: MAX_ROOM_PASSWORD_LENGTH })
+        : this.#data?.wrong
+          ? t("room.lock.wrong")
+          : null;
     this.present(
       (element) => {
         element.model = {

@@ -1413,6 +1413,7 @@ export const en = {
   "room.lock.placeholder": "Room password",
   "room.lock.wrong": "That password isn't right. Try again.",
   "room.lock.empty": "Type the password to continue.",
+  "room.lock.tooLong": "A password can have up to {max} characters.",
   "room.lock.cancel": "Cancel",
   "room.lock.join": "Join",
   "room.lock.badge": "Password",

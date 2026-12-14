@@ -34,7 +34,7 @@ describe("the host's room name and password rows (#1454)", () => {
     expect(detailOf(ctx({}), ROOM_NAME_KEY)).toBe("Hosty's room");
     expect(detailOf(ctx({ roomName: "Friday night" }), ROOM_NAME_KEY)).toBe("Friday night");
     expect(detailOf(ctx({}), ROOM_PASSWORD_KEY)).toBe("Anyone with the code can join");
-    expect(detailOf(ctx({ roomLocked: true }), ROOM_PASSWORD_KEY)).toBe("Joining asks for a password");
+    expect(detailOf(ctx({ roomHasPassword: true }), ROOM_PASSWORD_KEY)).toBe("Joining asks for a password");
   });
 
   it("sends the typed name, an empty one taking the name away", () => {
@@ -56,9 +56,14 @@ describe("the host's room name and password rows (#1454)", () => {
     (c.ops.askRoomText.mock.calls[0]![2] as (text: string) => void)("open sesame");
     expect(c.api.setRoomDetails).toHaveBeenLastCalledWith({ password: "open sesame" });
 
-    const locked = ctx({ roomLocked: true });
+    const locked = ctx({ roomHasPassword: true });
     roomDetailsGroups(locked.ctx);
     locked.actions.get(ROOM_PASSWORD_REMOVE_KEY)!();
     expect(locked.api.setRoomDetails).toHaveBeenLastCalledWith({ password: null });
+  });
+
+  it("does not offer to remove the password where the server asks for one in every room", () => {
+    const required = ctx({ roomHasPassword: true, roomPasswordRequired: true });
+    expect(JSON.stringify(roomDetailsGroups(required.ctx))).not.toContain(ROOM_PASSWORD_REMOVE_KEY);
   });
 });

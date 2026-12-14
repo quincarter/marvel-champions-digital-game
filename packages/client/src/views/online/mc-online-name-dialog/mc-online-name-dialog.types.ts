@@ -23,11 +23,6 @@ export interface OnlineNameDialogModel {
   /** The name as the scene accepted it. */
   readonly value: string;
   readonly maxLength: number;
-  /**
-   * A password, not a name (a locked room's, #1454): the field hides what is typed and the browser is told not to keep it.
-   * Absent: a name.
-   */
-  readonly secret?: boolean;
   /** "Type a name to continue.", or null. */
   readonly problem: string | null;
   readonly cancelLabel: string;

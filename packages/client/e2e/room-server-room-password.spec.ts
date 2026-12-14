@@ -17,7 +17,7 @@ const ROOM_PASSWORD = "open sesame";
 const codeOf = (host: Page): Promise<string> =>
   waitFor(() => host.evaluate(() => new URLSearchParams(location.search).get("room")), "the room's code", 60_000);
 
-const asking = (page: Page) => page.locator("mc-online-name-dialog");
+const asking = (page: Page) => page.locator("mc-room-text-dialog");
 
 test("a locked room asks a new guest for its password, and the lobby shows its name and lock", async ({
   browser,

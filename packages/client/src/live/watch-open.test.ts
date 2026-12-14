@@ -146,7 +146,7 @@ describe("loadWatchLink (#1456)", () => {
         if (password !== right) throw new ReplayOpenError("room-password");
         return {} as ReplayHost;
       });
-      const askRoomPassword = vi.fn(async (_wrong: boolean): Promise<string | null> => null);
+      const askRoomPassword = vi.fn(async (_server: string, _wrong: boolean): Promise<string | null> => null);
       const deps: WatchLinkDeps = {
         official: () => OFFICIAL,
         inUse: () => MINE,
@@ -168,7 +168,10 @@ describe("loadWatchLink (#1456)", () => {
       const { open, askRoomPassword, load } = lockedRoom("right");
       askRoomPassword.mockResolvedValueOnce("wrong").mockResolvedValueOnce("right");
       expect(await load()).toMatchObject({ ok: true });
-      expect(askRoomPassword.mock.calls).toEqual([[false], [true]]);
+      expect(askRoomPassword.mock.calls).toEqual([
+        [OFFICIAL, false],
+        [OFFICIAL, true],
+      ]);
       expect(open.mock.calls.map((call) => call[3])).toEqual([undefined, "wrong", "right"]);
     });
 

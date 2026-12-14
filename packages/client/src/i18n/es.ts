@@ -1436,6 +1436,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.lock.placeholder": "Contraseña de la sala",
   "room.lock.wrong": "Esa contraseña no es correcta. Inténtalo de nuevo.",
   "room.lock.empty": "Escribe la contraseña para continuar.",
+  "room.lock.tooLong": "Una contraseña puede tener hasta {max} caracteres.",
   "room.lock.cancel": "Cancelar",
   "room.lock.join": "Unirse",
   "room.lock.badge": "Contraseña",

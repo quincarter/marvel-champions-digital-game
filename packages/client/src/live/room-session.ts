@@ -171,6 +171,11 @@ export interface RoomSessionDeps {
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
+  /**
+   * Whether the server asks for a password in every room (its `/health`, #1454): the host then chooses one before the room is
+   * made. Absent: not known, and a refused create asks instead.
+   */
+  readonly roomPasswordRequired?: (baseUrl: string) => Promise<boolean>;
   readonly resolveRoomCode?: (deps: CreateRoomDeps, code: string) => Promise<ResolveCodeResult>;
   readonly socket?: RoomSocketDeps;
   /**
@@ -452,13 +457,23 @@ export class RoomSession {
     const create = this.#deps.createRoom ?? defaultCreateRoom;
     let password: string | undefined;
     let result: Awaited<ReturnType<typeof create>> | null;
+    // A server that says so up front is not asked first without one; a stale answer is caught by the refusal below.
+    if ((await this.#deps.roomPasswordRequired?.(baseUrl)) === true) {
+      if (generation !== this.#generation) return;
+      this.#model.setPasswordRequired(true);
+      const chosen = await this.#chooseRoomPassword();
+      if (generation !== this.#generation) return;
+      if (chosen === null) return this.#fail("cancelled");
+      password = chosen;
+    }
     for (;;) {
       result = await this.#entered(baseUrl, generation, () =>
         create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access, ...(password ? { password } : {}) }),
       );
       if (!result || generation !== this.#generation) return;
       if (result.ok || result.failure !== "password-required") break;
-      // A self-hosted server that asks for a password in every room (#1454): the host chooses it before the room opens.
+      // The server asks for a password in every room and its health had not said so (#1454): the host chooses it now.
+      this.#model.setPasswordRequired(true);
       const chosen = await this.#chooseRoomPassword();
       if (generation !== this.#generation) return;
       if (chosen === null) return this.#fail("cancelled");

@@ -53,7 +53,7 @@ export interface WatchLinkScreen {
    * when the player backs out. Absent: nothing can ask, and a locked room fails with its message. The answer is used for
    * this opening only and never kept.
    */
-  readonly askRoomPassword?: (wrong: boolean) => Promise<string | null>;
+  readonly askRoomPassword?: (server: string, wrong: boolean) => Promise<string | null>;
   /** The screen is waiting for the installed packs. */
   readonly onLoadingMods: () => void;
 }
@@ -118,7 +118,7 @@ export async function loadWatchLink(
       const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods, roomPassword);
       if (!server || result.ok) return result;
       if (result.message === "watch.link.roomPassword" && askRoomPassword) {
-        const typed = await askRoomPassword(roomPassword !== undefined);
+        const typed = await askRoomPassword(server, roomPassword !== undefined);
         if (typed === null) return null;
         roomPassword = typed;
         continue;

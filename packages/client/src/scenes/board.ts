@@ -1025,7 +1025,7 @@ export class BoardScene extends Phaser.Scene {
         // The "You can still…" question owns the keys too: a shortcut must not act on the table beneath it.
         this.scene.isActive(SCENES.endTurnConfirm) ||
         this.scene.isActive(SCENES.roomServer) ||
-        this.scene.isActive(SCENES.roomLock) ||
+        this.scene.isActive(SCENES.roomText) ||
         // The only-option notice (#412) owns its keys too.
         this.scene.isActive(SCENES.optionNotice) ||
         // The opened achievements list owns B (it collapses on it): the same press must not also reach the table. The

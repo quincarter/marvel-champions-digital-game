@@ -49,7 +49,7 @@ export function headerModel(
     eyebrow: t("room.title").toUpperCase(),
     code: codeShown(room.code),
     ...(roomTitleOf(room) ? { roomName: roomTitleOf(room)! } : {}),
-    ...(room.roomLocked ? { lock: t("room.lock.badge") } : {}),
+    ...(room.roomHasPassword ? { lock: t("room.lock.badge") } : {}),
     copy: button(
       LOBBY_STOP.copy,
       st.linkCopied ? t("room.linkCopied") : t("room.copyLink"),

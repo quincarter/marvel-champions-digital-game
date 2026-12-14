@@ -80,7 +80,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.nameConflict,
   SCENES.onlineName,
   SCENES.roomServer,
-  SCENES.roomLock,
+  SCENES.roomText,
   SCENES.lanSupport,
   SCENES.modularCombos,
   SCENES.roomChat,

@@ -106,6 +106,7 @@ function setup(
     onResumeGame?: (gameId: string) => void;
     previousGameWon?: () => Promise<boolean>;
     onGameNotAdmitted?: (gid: string) => void;
+    roomPasswordRequired?: (baseUrl: string) => Promise<boolean>;
   } = {},
 ) {
   FakeSocket.all = [];
@@ -157,6 +158,7 @@ function setup(
       onCampaign: (message) => campaign.push(message),
       createRoom,
       resolveRoomCode,
+      roomPasswordRequired: options.roomPasswordRequired ?? (async () => false),
     },
   });
   controller.setEnabled(true);
@@ -589,10 +591,10 @@ describe("joining a room", () => {
       const socket = FakeSocket.all[0]!;
       socket.welcome("watcher");
       socket.receive({ ...lobbyMessage(), name: "Friday night", locked: true });
-      expect(t.last()).toMatchObject({ roomName: "Friday night", roomLocked: true });
+      expect(t.last()).toMatchObject({ roomName: "Friday night", roomHasPassword: true });
       socket.receive(lobbyMessage());
       expect(t.last().roomName).toBeUndefined();
-      expect(t.last().roomLocked).toBeUndefined();
+      expect(t.last().roomHasPassword).toBeUndefined();
     });
   });
 
@@ -666,6 +668,24 @@ describe("joining a room", () => {
       // The host's own session holds the room token, so its hello never carries the password.
       FakeSocket.all[0]!.open();
       expect(Object.keys(FakeSocket.all[0]!.hello)).not.toContain("roomPassword");
+    });
+
+    it("asks before the create when the server's health says every room needs one, and again if health was stale", async () => {
+      const calls: CreateRoomDeps[] = [];
+      const t = setup({ createRoom: needsOne(calls), roomPasswordRequired: async () => true });
+      t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      expect(calls, "no create was refused first").toHaveLength(0);
+      expect(t.last()).toMatchObject({ roomPasswordAsk: "create", roomPasswordRequired: true });
+      t.controller.onRoomCommand({ kind: "room-password", password: "open sesame" });
+      await flush();
+      expect(calls.map((deps) => deps.password)).toEqual(["open sesame"]);
+      expect(t.last()).toMatchObject({ roomPasswordRequired: true });
+
+      const stale = setup({ createRoom: needsOne([]), roomPasswordRequired: async () => false });
+      stale.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      expect(stale.last()).toMatchObject({ roomPasswordAsk: "create", roomPasswordRequired: true });
     });
 
     it("backs out without an error when the host cancels", async () => {

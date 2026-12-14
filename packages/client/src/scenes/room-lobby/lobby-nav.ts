@@ -27,7 +27,7 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { askToConfirm } from "../end-turn-confirm.js";
 import type { EpicSheetData } from "../epic-sheet.js";
 import { roomPasswordDialog } from "../room-password.js";
-import type { RoomLockData } from "../room-lock.js";
+import type { RoomTextData } from "../room-text.js";
 import { SCENES } from "../keys.js";
 import type { ModStoreSceneData } from "../mod-store.js";
 import type { OnlineData } from "../online.js";
@@ -272,15 +272,15 @@ export class LobbyNav implements LobbyOps {
   askRoomText(mode: "name" | "change", value: string, done: (text: string) => void): void {
     const { st, host } = this.#d;
     if (st.preview) return recordCall(`askRoomText(${mode})`);
-    if (host.isActive(SCENES.roomLock)) return;
-    host.launch(SCENES.roomLock, {
+    if (host.isActive(SCENES.roomText)) return;
+    host.launch(SCENES.roomText, {
       wrong: false,
       mode,
       value,
       ...(mode === "name" && st.room.me ? { placeholder: t("online.livePublic", { host: st.room.me.name }) } : {}),
       onDone: done,
       onCancel: () => {},
-    } satisfies RoomLockData);
+    } satisfies RoomTextData);
   }
 
   confirm(title: string, body: string, confirm: string, run: () => void): void {

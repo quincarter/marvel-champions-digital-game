@@ -195,6 +195,8 @@ export class RoomModel {
   /** The room advertised `no-live-list`: this server does not list rooms in Live now (#1454). */
   #liveListOff = false;
   #roomPasswords = false;
+  /** This device's host was asked for a password because the server wants one in every room (#1454). */
+  #passwordRequired = false;
   readonly #hostSlots = new Map<string, HostSlotView>();
   #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
@@ -452,6 +454,11 @@ export class RoomModel {
   /** The server waits for its password, or the player has entered it. */
   setLocked(locked: boolean): void {
     this.#locked = locked;
+  }
+
+  /** The server asks for a password in every room, as the host's create found (#1454): the lobby does not offer to remove it. */
+  setPasswordRequired(on: boolean): void {
+    this.#passwordRequired = on;
   }
 
   /** The room wants its password (`wrong`: the one sent was refused), or (null) the player has typed one. */
@@ -827,7 +834,8 @@ export class RoomModel {
       locked: this.#locked,
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
       ...(lobby?.name ? { roomName: lobby.name } : {}),
-      ...(lobby?.locked ? { roomLocked: true as const } : {}),
+      ...(lobby?.locked ? { roomHasPassword: true as const } : {}),
+      ...(this.#passwordRequired ? { roomPasswordRequired: true as const } : {}),
       problem: this.#problem,
       roomId: this.#roomId,
       code,
