@@ -3,8 +3,8 @@
  * server. Players never reach it: it listens on its own port, on this machine only unless told otherwise.
  *
  * It serves the admin panel (`@mc/room-admin`, built into this server: `panel.ts`) and the JSON under `/api` the panel
- * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name and signing in needs a session
- * cookie:
+ * reads, whose shapes are `@mc/room-admin/api`. Everything there but the server's name, its pictures and signing in needs a
+ * session cookie:
  *
  *   GET    /api/server                          200 {name, branding}, as the game shows it
  *   GET    /api/branding/<logo|background>/<id> 200 the picture, also without a session, as the players' port serves it
@@ -38,7 +38,7 @@
  * `me`, `password` and `sign-out`.
  *
  * Against other web pages open in the same browser: the cookie is `SameSite=Strict` and unreadable to scripts, no CORS
- * header is ever sent, and a change must be JSON and, when the browser names an origin, come from this one.
+ * header is ever sent, and a change must be JSON or a picture and, when the browser names an origin, come from this one.
  */
 
 import { createServer, type IncomingMessage, type Server } from "node:http";

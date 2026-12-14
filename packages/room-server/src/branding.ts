@@ -22,7 +22,7 @@ export interface KeptPicture {
 
 const idOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex").slice(0, 32);
 
-/** A file that is damaged, foreign or too large for its place is no picture. */
+/** A file that is no picture, moves or is too large for its place is left alone. */
 function checked(picture: RoomPicture, bytes: Buffer): KeptPicture | null {
   const facts = readRoomPicture(bytes);
   return facts && fitsRoomPicture(picture, facts, bytes.length) ? { id: idOf(bytes), type: facts.type, bytes } : null;
@@ -62,7 +62,7 @@ export class Branding {
   set(picture: RoomPicture, bytes: Buffer): AdminPictureProblem | null {
     if (bytes.length > ROOM_PICTURE_BYTES[picture]) return "too-large";
     const facts = readRoomPicture(bytes);
-    if (!facts) return "bad-picture";
+    if (!facts || facts.moves) return "bad-picture";
     if (!fitsRoomPicture(picture, facts, bytes.length)) return "too-large";
     if (this.folder !== null) writeKeptBytes(this.#file(picture, this.folder), bytes);
     this.#pictures.set(picture, { id: idOf(bytes), type: facts.type, bytes });

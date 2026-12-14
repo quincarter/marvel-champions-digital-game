@@ -50,6 +50,8 @@ export interface RoomPictureFacts {
   readonly type: RoomPictureType;
   readonly width: number;
   readonly height: number;
+  /** An animated picture. Players who asked for less motion can't stop it. */
+  readonly moves: boolean;
 }
 
 /** What kind of picture these bytes are and how large, read from the bytes alone; null when it is none of the kinds taken. */
@@ -66,8 +68,11 @@ export function readRoomPicture(bytes: Uint8Array): RoomPictureFacts | null {
 }
 
 /** Whether a picture may be kept, served and drawn. */
-export const fitsRoomPicture = (picture: RoomPicture, { width, height }: RoomPictureFacts, size: number): boolean =>
-  size <= ROOM_PICTURE_BYTES[picture] && Math.max(width, height) <= ROOM_PICTURE_SIDE;
+export const fitsRoomPicture = (
+  picture: RoomPicture,
+  { width, height, moves }: RoomPictureFacts,
+  size: number,
+): boolean => !moves && size <= ROOM_PICTURE_BYTES[picture] && Math.max(width, height) <= ROOM_PICTURE_SIDE;
 
 const textAt = (view: DataView, at: number, length: number): string =>
   String.fromCharCode(...Array.from({ length }, (_, i) => view.getUint8(at + i)));
@@ -75,7 +80,17 @@ const textAt = (view: DataView, at: number, length: number): string =>
 function pngSize(view: DataView): RoomPictureFacts | null {
   if (view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a || textAt(view, 12, 4) !== "IHDR")
     return null;
-  return { type: "image/png", width: view.getUint32(16), height: view.getUint32(20) };
+  return { type: "image/png", width: view.getUint32(16), height: view.getUint32(20), moves: pngMoves(view) };
+}
+
+/** An animated PNG says so in a chunk before its first picture data. */
+function pngMoves(view: DataView): boolean {
+  for (let at = 8; at + 8 <= view.byteLength; at += 12 + view.getUint32(at)) {
+    const chunk = textAt(view, at + 4, 4);
+    if (chunk === "acTL") return true;
+    if (chunk === "IDAT") return false;
+  }
+  return false;
 }
 
 function jpegSize(view: DataView): RoomPictureFacts | null {
@@ -91,21 +106,27 @@ function jpegSize(view: DataView): RoomPictureFacts | null {
     }
     // A frame header: C0 to CF, but for the three that are tables.
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { type: "image/jpeg", width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+      return { type: "image/jpeg", width: view.getUint16(at + 7), height: view.getUint16(at + 5), moves: false };
     }
-    // The picture itself, or its end, before any size.
-    if (marker === 0xda || marker === 0xd9) return null;
+    // The picture itself or its end, before any size; or a marker without a length, which has no place here. Reading a
+    // length after one would lead to another size than the one a browser finds.
+    if (marker < 0xc0 || (marker >= 0xd0 && marker <= 0xda)) return null;
     at += 2 + view.getUint16(at + 2);
   }
 }
 
 function webpSize(view: DataView): RoomPictureFacts | null {
   if (textAt(view, 0, 4) !== "RIFF" || textAt(view, 8, 4) !== "WEBP") return null;
-  const size = (width: number, height: number): RoomPictureFacts => ({ type: "image/webp", width, height });
+  const size = (width: number, height: number, moves = false): RoomPictureFacts => ({
+    type: "image/webp",
+    width,
+    height,
+    moves,
+  });
   const three = (at: number): number => view.getUint16(at, true) + view.getUint8(at + 2) * 0x10000;
   switch (textAt(view, 12, 4)) {
     case "VP8X":
-      return size(three(24) + 1, three(27) + 1);
+      return size(three(24) + 1, three(27) + 1, (view.getUint8(20) & 0x02) !== 0);
     case "VP8L": {
       const bits = view.getUint32(21, true);
       return view.getUint8(20) === 0x2f ? size((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1) : null;

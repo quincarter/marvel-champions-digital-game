@@ -25,7 +25,7 @@ describe("readRoomPicture", () => {
     ["a lossless WebP", webp("VP8L", [0x2f, 0xff, 0xc1, 0x3f, 0]), "image/webp", 512, 256],
     ["a lossy WebP", webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0, 2, 0, 1]), "image/webp", 512, 256],
   ])("reads %s", (_, file, type, width, height) => {
-    expect(readRoomPicture(file)).toEqual({ type, width, height });
+    expect(readRoomPicture(file)).toEqual({ type, width, height, moves: false });
   });
 
   it.each([
@@ -35,9 +35,20 @@ describe("readRoomPicture", () => {
     ["a page", bytes("<!doctype html><html><body></body></html>")],
     ["a PNG cut short", PNG.slice(0, 20)],
     ["a JPEG without a size", bytes([0xff, 0xd8, 0xff, 0xda, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
+    [
+      "a JPEG that hides a smaller size behind a marker without a length",
+      bytes([0xff, 0xd8, 0xff, 0x01, 0xff, 0xe5, 0, 12, 0xff, 0xc0, 0, 17, 8, 0, 100, 0, 100, 3], [...JPEG.slice(2)]),
+    ],
     ["a PNG of no width", bytes([...PNG.slice(0, 16)], [0, 0, 0, 0], [0, 0, 1, 0])],
   ])("refuses %s", (_, file) => {
     expect(readRoomPicture(file)).toBeNull();
+  });
+
+  it("says when a picture is animated", () => {
+    const animated = bytes([...PNG], [8, 6, 0, 0, 0, 1, 2, 3, 4], [0, 0, 0, 8], "acTL", [0, 0, 0, 2, 0, 0, 0, 0]);
+    expect(readRoomPicture(animated)).toMatchObject({ moves: true });
+    const moving = webp("VP8X", [0x02, 0, 0, 0, 0x7f, 0x07, 0, 0x37, 0x04, 0]);
+    expect(readRoomPicture(moving)).toMatchObject({ moves: true });
   });
 
   it("reads bytes that are part of a larger buffer", () => {
@@ -48,12 +59,13 @@ describe("readRoomPicture", () => {
 });
 
 describe("fitsRoomPicture", () => {
-  const facts = { type: "image/png", width: 4096, height: 10 } as const;
+  const facts = { type: "image/png", width: 4096, height: 10, moves: false } as const;
   it("takes one up to the limits of its kind", () => {
     expect(fitsRoomPicture("logo", facts, ROOM_PICTURE_BYTES.logo)).toBe(true);
     expect(fitsRoomPicture("logo", facts, ROOM_PICTURE_BYTES.logo + 1)).toBe(false);
     expect(fitsRoomPicture("background", facts, ROOM_PICTURE_BYTES.logo + 1)).toBe(true);
     expect(fitsRoomPicture("background", { ...facts, height: 4097 }, 100)).toBe(false);
+    expect(fitsRoomPicture("background", { ...facts, moves: true }, 100)).toBe(false);
   });
 });
 

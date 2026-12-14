@@ -345,8 +345,8 @@ lobby, and the panel's own sign-in page shows them too.
   (the logo to fit 512 by 512, the background 1920 by 1080) and takes out what a camera wrote in it, such as where a
   photo was taken. The server itself takes up to 1 MB for the logo and 5 MB for the background.
 - They are two files in the data folder, `branding-logo` and `branding-background`, and nothing else records them. A change
-  works at once and survives a restart. A file that is damaged, or was not put there by the panel, is ignored rather than
-  stopping the server.
+  works at once and survives a restart. A file that is not a PNG, JPEG or WebP, is animated or is too large is ignored
+  rather than stopping the server.
 - Only owners can change or remove them, and each change is in the panel's log.
 
 A LAN game's server and the official service have none.

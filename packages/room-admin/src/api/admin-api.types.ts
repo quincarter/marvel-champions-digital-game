@@ -84,7 +84,7 @@ export interface AdminSettingsChange {
 }
 
 /**
- * Why a picture was refused. `bad-picture`: not a PNG, JPEG or WebP, whatever its name says. `too-large`: too many bytes,
+ * Why a picture was refused. `bad-picture`: not a PNG, JPEG or WebP, whatever its name says, or an animated one. `too-large`: too many bytes,
  * or too long a side.
  */
 export type AdminPictureProblem = "bad-picture" | "too-large";

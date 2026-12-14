@@ -11,9 +11,9 @@
  *
  * Endpoints of its own: `GET /health` (name, version, protocol, room and socket counts, the ids of its logo and
  * background) for the game's server check and for container health checks, `GET /branding/<picture>/<id>` for those
- * two pictures (`branding.ts`), asked of no password, and `POST /access`, which takes the server's password (`access.ts`), and a pass
- * from the official service where an admin asks for a recovery code or an account (`server-passes.ts`). Everything but
- * those two is refused without the token `/access` gives. The one exception is a LAN game's server (`lan-main.ts`, #956),
+ * two pictures (`branding.ts`), and `POST /access`, which takes the server's password (`access.ts`), and a pass from the
+ * official service where an admin asks for a recovery code or an account (`server-passes.ts`). Everything but those three
+ * is refused without the token `/access` gives. The one exception is a LAN game's server (`lan-main.ts`, #956),
  * made with `access: null`: it has no password, and takes connections from its own network only.
  */
 
@@ -530,11 +530,17 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
    * these either), but no password is asked: they are no more secret than the server's name. The id is in the address, so a
    * cache keeps each for good; `Vary: Origin` because the answer carries CORS headers only for an allowed origin.
    */
-  const pictureAnswer = (req: IncomingMessage, wanted: ReturnType<typeof roomPictureAt>, origin: string | null) => {
-    const picture = wanted && branding.get(wanted.picture, wanted.id);
-    if (!picture) return forPage(new Response(null, { status: 404 }), origin);
+  const sendPicture = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    wanted: NonNullable<ReturnType<typeof roomPictureAt>>,
+    origin: string | null,
+  ): Promise<void> => {
+    const picture = branding.get(wanted.picture, wanted.id);
+    if (!picture) return send(res, forPage(new Response(null, { status: 404 }), origin));
     const etag = `"${picture.id}"`;
-    const headers = {
+    const fresh = req.headers["if-none-match"] === etag;
+    res.writeHead(fresh ? 304 : 200, {
       ...corsHeaders(origin, allowedOrigins),
       "Content-Type": picture.type,
       "X-Content-Type-Options": "nosniff",
@@ -542,11 +548,10 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       "Cache-Control": "public, max-age=31536000, immutable",
       ETag: etag,
       Vary: "Origin",
-    };
-    if (req.headers["if-none-match"] === etag) return new Response(null, { status: 304, headers });
-    return new Response(req.method === "HEAD" ? null : new Uint8Array(picture.bytes), {
-      headers: { ...headers, "Content-Length": String(picture.bytes.length) },
+      ...(fresh ? {} : { "Content-Length": picture.bytes.length }),
     });
+    // The kept bytes themselves: a copy for each request would let a few hundred slow ones fill the memory.
+    res.end(fresh || req.method === "HEAD" ? undefined : picture.bytes);
   };
   const bearerOf = (req: IncomingMessage): string | null =>
     /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? null;
@@ -583,7 +588,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       }
       const wantedPicture = req.method === "GET" || req.method === "HEAD" ? roomPictureAt(url.pathname) : null;
       if (wantedPicture) {
-        await send(res, pictureAnswer(req, wantedPicture, origin));
+        await sendPicture(req, res, wantedPicture, origin);
         return;
       }
       // A preflight carries no token and does nothing. Any other call is refused before its body is read.
