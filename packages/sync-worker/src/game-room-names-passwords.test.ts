@@ -72,7 +72,8 @@ async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNee
   return { room, calls, host, join, send, settle, storage, advance: (ms: number) => void (clockNow += ms) };
 }
 
-const lobbyOf = (s: FakeSocket) => s.of("lobby").at(-1) as { name?: string; locked?: true } | undefined;
+const lobbyOf = (s: FakeSocket) =>
+  s.of("lobby").at(-1) as { name?: string; locked?: true; passwordRequired?: true } | undefined;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -207,6 +208,48 @@ describe("room passwords", () => {
     derive.mockRestore();
   });
 
+  it("does not charge the room's tries for a try its limited address was refused", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    for (let i = 0; i < 100; i++) await join({ roomPassword: `guess ${i}` }, "9.9.9.9");
+    const ok = await join({ roomPassword: "pw" }, "8.8.8.8");
+    expect(ok.of("welcome")).toHaveLength(1);
+  });
+
+  it("counts addresses of one IPv6 /64 as one client", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    await room.adminSetPassword("pw");
+    for (let i = 0; i < 5; i++) {
+      await join({ roomPassword: `guess ${i}` }, `2001:db8:1:2:${i}::${i + 1}`);
+    }
+    const sameNet = await join({ roomPassword: "pw" }, "2001:db8:1:2:ffff::1");
+    expect(sameNet.of("refused")[0]).toMatchObject({ reason: "rate-limited" });
+    const other = await join({ roomPassword: "pw" }, "2001:db8:1:3::1");
+    expect(other.of("welcome")).toHaveLength(1);
+  });
+
+  it("lets a watch link that also says it can ask for the password in as a watcher, with passwords on or off", async () => {
+    for (const roomPasswords of [true, false]) {
+      const { host, join, room } = await setup(true, { roomPasswords });
+      await host();
+      const w = await join({ name: undefined, caps: ["watch", "room-password"] });
+      expect(w.of("welcome")[0]).toMatchObject({ you: { role: "watcher", watchOnly: true } });
+      expect(w.closed).toBeNull();
+      // A room-password cap alone is not a watch link, and still needs a name.
+      const nameless = await join({ name: undefined, caps: ["room-password"] });
+      expect(nameless.of("refused")[0]).toMatchObject({ reason: "name-required" });
+      if (roomPasswords) {
+        await room.adminSetPassword("pw");
+        const locked = await join({ name: undefined, caps: ["watch", "room-password"] });
+        expect(locked.of("refused")[0]).toMatchObject({ reason: "room-password" });
+        const ok = await join({ name: undefined, caps: ["watch", "room-password"], roomPassword: "pw" });
+        expect(ok.of("welcome")[0]).toMatchObject({ you: { watchOnly: true } });
+      }
+    }
+  });
+
   it("limits the whole room when no address is known, and a hello with no password is not a try", async () => {
     const { room, host, join } = await setup();
     await host();
@@ -299,6 +342,15 @@ describe("the host naming and locking its own room (room-set)", () => {
     expect(lobbyOf(h)).toMatchObject({ locked: true, name: "Still allowed" });
     expect(await room.adminSetPassword(null)).toBe(true);
     expect(lobbyOf(h)?.locked).toBeUndefined();
+  });
+
+  it("says in the lobby that the password cannot be removed only while the server asks one of every room", async () => {
+    for (const roomsNeedPassword of [true, false]) {
+      const { room, host } = await setup(true, { roomsNeedPassword });
+      const h = await host();
+      await set(room, h, { password: "pw" });
+      expect(lobbyOf(h)?.passwordRequired).toBe(roomsNeedPassword ? true : undefined);
+    }
   });
 
   it("stores a password given at create, hashed, and asks it of a newcomer", async () => {

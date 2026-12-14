@@ -324,8 +324,9 @@ server's own machine, as the files above do.
 without a name shows as "the host's room" to everyone. Only the host does this, and only on a server with an admin
 password, as yours is. You can still rename a room or change its password from the panel.
 
-**Every room needs a password.** On the panel's Rooms page, the **Rules for new rooms** switch makes every new lobby room
-open with a password its host chooses, and a host can't take it away. Rooms already open keep what they have: a room
+**Every game room needs a password.** On the panel's Rooms page, the **Rules for new rooms** switch makes every new lobby
+room open with a password its host chooses, and a host can't take it away. Watch-only rooms, where a solo game is only
+streamed to watchers, are not covered. Rooms already open keep what they have: a room
 without a password stays open to everyone, though its host can't take away one it has while the rule is on. Turn the
 switch off and hosts may again open and unlock rooms. Players' games learn of the rule from `/health` (`roomPassword`
 is `required` while it is on), so they ask the host for a password before they open a room.

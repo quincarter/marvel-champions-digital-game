@@ -357,6 +357,8 @@ export const en = {
     gone: "That is gone already.",
     noAddress: "They have just left, so there is no address to block.",
     roomPasswordLong: "Use at most 64 characters.",
+    roomPasswordBlank: "Type a password with at least one visible character.",
+    roomPasswordBad: "That password has characters that can't be used. Try another.",
     noCode: "Only a room with a code can have a name or a password.",
     offline: "The server isn't answering. Check that it's running and try again.",
     server: "Something went wrong on the server. Its log says more.",
@@ -449,8 +451,9 @@ export const en = {
     rules: {
       heading: "Rules for new rooms",
       note: "Rooms already open keep theirs",
-      needPassword: "Every room needs a password",
-      needPasswordDetail: "Hosts choose the password when they open a room.",
+      needPassword: "Every game room needs a password",
+      needPasswordDetail:
+        "Hosts choose the password when they open a game room. Rooms that only stream a game to watchers are not covered.",
       save: "Save rules",
       saved: "Rules saved.",
     },

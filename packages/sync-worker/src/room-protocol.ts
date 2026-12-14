@@ -999,6 +999,8 @@ export interface LobbyState {
   readonly name?: string;
   /** The room asks for a password of whoever joins or watches it from now on (#1454). Never the password itself. */
   readonly locked?: true;
+  /** This server's rule is that every game room has a password, so it cannot be removed (#1454). Absent otherwise. */
+  readonly passwordRequired?: true;
 }
 
 /** One line of chat as the room relays it. */

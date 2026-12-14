@@ -8,7 +8,13 @@
  * redraws nothing.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
-import { cleanRoomName, MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_LENGTH } from "@mc/sync-worker/room-protocol";
+import {
+  cleanRoomName,
+  MAX_ROOM_NAME_LENGTH,
+  MAX_ROOM_PASSWORD_LENGTH,
+  normalizeRoomPassword,
+  roomPasswordUsable,
+} from "@mc/sync-worker/room-protocol";
 import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import type {
   AdminBlock,
@@ -610,8 +616,14 @@ export class AdminHost {
       return this.#refuse("roomName", error.nameLong);
     }
     if (typeof password === "string") {
-      if (password === "") return this.#refuse("roomPassword", error.empty);
-      if ([...password].length > MAX_ROOM_PASSWORD_LENGTH) return this.#refuse("roomPassword", error.roomPasswordLong);
+      // The server's own rule, so a password this panel sends is one the room can keep.
+      if (!roomPasswordUsable(password)) {
+        if (normalizeRoomPassword(password) === "") return this.#refuse("roomPassword", error.roomPasswordBlank);
+        if ([...password].length > MAX_ROOM_PASSWORD_LENGTH) {
+          return this.#refuse("roomPassword", error.roomPasswordLong);
+        }
+        return this.#refuse("roomPassword", error.roomPasswordBad);
+      }
     }
     // A name with nothing visible in it takes the name away, as the server reads it.
     const sent: AdminRoomChange = {

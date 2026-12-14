@@ -369,6 +369,8 @@ export const es: Text = {
     gone: "Eso ya no está.",
     noAddress: "Acaba de irse, así que no hay ninguna dirección que bloquear.",
     roomPasswordLong: "Usa 64 caracteres como máximo.",
+    roomPasswordBlank: "Escribe una contraseña con al menos un carácter visible.",
+    roomPasswordBad: "Esa contraseña tiene caracteres que no se pueden usar. Prueba con otra.",
     noCode: "Solo una sala con código puede tener nombre o contraseña.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",
     server: "Algo ha fallado en el servidor. Su registro dice más.",
@@ -462,8 +464,9 @@ export const es: Text = {
     rules: {
       heading: "Reglas de las salas nuevas",
       note: "Las salas ya abiertas conservan las suyas",
-      needPassword: "Todas las salas necesitan contraseña",
-      needPasswordDetail: "El anfitrión elige la contraseña al abrir una sala.",
+      needPassword: "Todas las salas de juego necesitan contraseña",
+      needPasswordDetail:
+        "El anfitrión elige la contraseña al abrir una sala de juego. Las salas que solo transmiten una partida a espectadores no están incluidas.",
       save: "Guardar reglas",
       saved: "Reglas guardadas.",
     },

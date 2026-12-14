@@ -935,7 +935,15 @@ describe("what can be done in a room", () => {
       const { start, host, shown, state } = setUp();
       await start({ page: "room", id: "r1" });
       await host.handle({ type: "change-room", room: "r1", change: { password: "" } });
-      expect(shown().form).toMatchObject({ field: "roomPassword", error: "Fill this in." });
+      const blank = "Type a password with at least one visible character.";
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: blank });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "   " } });
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: blank });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "\ud800" } });
+      expect(shown().form).toMatchObject({
+        field: "roomPassword",
+        error: "That password has characters that can't be used. Try another.",
+      });
       await host.handle({ type: "change-room", room: "r1", change: { password: "x".repeat(65) } });
       expect(shown().form).toMatchObject({ field: "roomPassword", error: "Use at most 64 characters." });
       await host.handle({ type: "change-room", room: "r1", change: { name: "n".repeat(41) } });

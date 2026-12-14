@@ -5,7 +5,7 @@ import type { AdminRulesSaveDetail } from "../mc-admin-room-rules.types.js";
 const VIEW: RoomRulesView = {
   heading: "Rules for new rooms",
   note: "Rooms already open keep theirs",
-  label: "Every room needs a password",
+  label: "Every game room needs a password",
   detail: "Hosts choose the password when they open a room.",
   on: false,
   save: "Save rules",
@@ -38,8 +38,8 @@ describe("mc-admin-room-rules", () => {
   it("shows the rule by name with what it means, off or on as the server holds it", async () => {
     const { row, text } = await make();
     expect(row()).toMatchObject({ on: false, state: "Off" });
-    expect(row().getAttribute("aria-label")).toBe("Every room needs a password");
-    expect(text(".label")).toBe("Every room needs a password");
+    expect(row().getAttribute("aria-label")).toBe("Every game room needs a password");
+    expect(text(".label")).toBe("Every game room needs a password");
     expect(text(".detail")).toBe("Hosts choose the password when they open a room.");
   });
 

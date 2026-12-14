@@ -25,6 +25,7 @@
  * by participant id and takes the newest socket object it is handed for that id.
  */
 
+import { clientKey } from "./client-key.js";
 import type { KeyValueStorage } from "./env.js";
 import {
   COLLECT_SEAT,
@@ -2719,6 +2720,10 @@ export class GameRoomLogic {
       seats,
       ...(this.meta?.name ? { name: this.meta.name } : {}),
       ...(this.meta?.password ? { locked: true as const } : {}),
+      // A live read of the rule: this view is only built for a lobby room (a room with a code).
+      ...(this.limits.roomPasswords && this.limits.roomsNeedPassword && this.meta?.code !== undefined
+        ? { passwordRequired: true as const }
+        : {}),
       ...(tables ? { tables, pods: [...(lobby.pods ?? [])] } : {}),
       // Only flags: a team's scenario itself is never part of the lobby.
       ...(competitive
@@ -3831,23 +3836,35 @@ export class GameRoomLogic {
         }
       }
     }
+    // Hard bound: past twice the cap (many fresh addresses at once) the oldest address buckets go, the room's stays.
+    if (this.passwordGuessBuckets.size > PASSWORD_GUESS_ADDRESSES * 2) {
+      for (const id of [...this.passwordGuessBuckets.keys()]) {
+        if (this.passwordGuessBuckets.size <= PASSWORD_GUESS_ADDRESSES) break;
+        if (id !== "room") this.passwordGuessBuckets.delete(id);
+      }
+    }
+    // Counted as every other limit counts a client: an IPv6 address by its /64, which one subscriber holds whole.
     const address = socket.address;
     const mine =
       address === undefined ||
       takeToken(
         this.passwordGuessBuckets,
-        `ip:${address}`,
+        `ip:${clientKey(address)}`,
         PASSWORD_GUESS_BURST,
         1 / PASSWORD_GUESS_REFILL_SECONDS,
         now,
       );
-    const room = takeToken(
-      this.passwordGuessBuckets,
-      "room",
-      ROOM_PASSWORD_GUESS_BURST,
-      1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS,
-      now,
-    );
+    // The room's bucket is paid only for a try the address was allowed, so one limited address cannot empty it and
+    // lock every other player out.
+    const room =
+      mine &&
+      takeToken(
+        this.passwordGuessBuckets,
+        "room",
+        ROOM_PASSWORD_GUESS_BURST,
+        1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS,
+        now,
+      );
     if (!mine || !room) {
       this.refuse(socket, "rate-limited");
       socket.close(1008, "too many tries");
@@ -3879,7 +3896,8 @@ export class GameRoomLogic {
       (message.seatTokens ?? []).length === 0 &&
       (message.tableTokens ?? []).length === 0 &&
       message.caps.length > 0 &&
-      message.caps.every((cap) => cap === "watch");
+      message.caps.includes("watch") &&
+      message.caps.every((cap) => cap === "watch" || cap === "room-password");
     const name = anonymousWatcher ? WATCH_LINK_NAME : given;
     if (lobbyRoom && !hasVisible(name)) {
       this.refuse(socket, "name-required");

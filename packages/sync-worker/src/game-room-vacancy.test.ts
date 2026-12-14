@@ -694,6 +694,39 @@ describe("the hand-over commit fences the table before its first await (review o
       checksums: { [String(from + 1)]: `s${from + 1}` },
     });
 
+  it("a hello with the original host token, judged valid before a hand-over commits, is asked for the password of a locked room in its own lobby turn", async () => {
+    const t = await table();
+    await t.room.adminSetPassword("pw");
+    await t.dropHost();
+    await t.at(GRACE);
+    const slow = slowDigest();
+    try {
+      // The hand-over holds the lobby lock, paused before it changes the hosting row (the hash of the new token).
+      slow.arm();
+      const claiming = t.claim(t.ann);
+      await slow.reached;
+      // The hello is judged now: the row has no token of its own yet, so the original token still opens the slot. It then
+      // waits for the lobby lock behind the hand-over.
+      const hello = t.join("Hosty", { token: TOKEN });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      slow.release();
+      await claiming;
+      const revoked = await hello;
+      // Judged again inside its turn, the token is revoked: no host, no replaced host, and the password is asked.
+      expect(t.ann.of("host-token")).toHaveLength(1);
+      expect(revoked.refusals).toEqual(["room-password"]);
+      expect(revoked.attachment).toBeNull();
+      expect(revoked.closed).toMatchObject({ code: 1008 });
+      expect(t.ann.closed).toBeNull();
+      // The new host's own hello (with its token) is the one that is welcomed as host afterwards.
+      const token = t.ann.of("host-token")[0]!.token;
+      const seatToken = t.ann.of("seat-token").at(-1)!.token;
+      expect((await t.join("Ann", { token, seatTokens: [seatToken] })).attachment).toMatchObject({ role: "host" });
+    } finally {
+      slow.restore();
+    }
+  });
+
   it("an old-host batch that arrives while the hash is pending, past the offer's deadline, is refused: the token is for the log it was judged on", async () => {
     const t = await table();
     await t.send(t.h, { ch: "room", kind: "host-handoff", slot: "t1", to: "s2" });
