@@ -213,6 +213,26 @@ describe("LiveWatcher", () => {
     expect(await rejected).toMatchObject({ code: "room-busy" });
   });
 
+  test("a room alternating busy with other answers does not push the busy wait back: it is armed once, from the first busy (#1454)", async () => {
+    const busy: boolean[] = [];
+    const { w, socket, timers, delays } = watcher(undefined, undefined, "guess", (on) => busy.push(on));
+    const rejected = w.open().catch((error: unknown) => error);
+    socket().onopen?.({});
+    const busyAnswer = { ch: "room", kind: "refused", reason: "room-busy" };
+    socket().say(busyAnswer);
+    socket().say(welcome);
+    socket().say(busyAnswer);
+    socket().say(welcome);
+    socket().say(busyAnswer);
+    expect(busy).toEqual([true, false, true, false, true]);
+    expect(delays.filter((ms) => ms === WATCH_BUSY_TIMEOUT_MS)).toHaveLength(1);
+    // The busy wait is the one clock armed by the first busy; when it runs out the open fails as busy, even between busy answers.
+    socket().say(welcome);
+    const clock = timers[delays.indexOf(WATCH_BUSY_TIMEOUT_MS)]!;
+    clock();
+    expect(await rejected).toMatchObject({ code: "room-busy" });
+  });
+
   test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {
     const access = new FakeRoomAccess();
     const { w, calls, events, socket } = watcher(undefined, access);

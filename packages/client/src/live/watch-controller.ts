@@ -94,6 +94,8 @@ export class LiveWatcher {
   #answered = false;
   /** The room's last answer to the hello was `room-busy`. */
   #busy = false;
+  /** This opening has met `room-busy`: its busy wait is measured from the first one, however often the room answers in between. */
+  #busyWait = false;
   /** The newest presence the room reported, held while the game is still being opened. */
   #presence: LiveWatchEvent | null = null;
 
@@ -132,7 +134,7 @@ export class LiveWatcher {
     const setTimer = this.#o.deps?.setTimer ?? ((run, ms) => setTimeout(run, ms));
     // An opening that ran out of time while the room kept saying it was busy is that, not a room that is gone.
     this.#timer = setTimer(
-      () => this.#failOpening(this.#busy ? new ReplayOpenError("room-busy") : this.#unopened()),
+      () => this.#failOpening(this.#busy || this.#busyWait ? new ReplayOpenError("room-busy") : this.#unopened()),
       ms,
     );
   }
@@ -202,7 +204,11 @@ export class LiveWatcher {
           if (this.#opening && !this.#busy) {
             this.#busy = true;
             this.#answered = true;
-            this.#arm(this.#o.waitTimeoutMs ?? WATCH_BUSY_TIMEOUT_MS);
+            // Armed once per opening: a room alternating busy with other answers cannot keep the opening waiting.
+            if (!this.#busyWait) {
+              this.#busyWait = true;
+              this.#arm(this.#o.waitTimeoutMs ?? WATCH_BUSY_TIMEOUT_MS);
+            }
             this.#o.onBusy?.(true);
           }
           return;

@@ -127,6 +127,8 @@ type Pending = { readonly resolve: (response: ReplayResponse) => void; readonly 
 /** How long the worker may take to rebuild a replay, and to answer anything after: far past a real game's needs. */
 export const OPEN_DEADLINE_MS = 60_000;
 export const STEP_DEADLINE_MS = 20_000;
+/** A watch request's overall limit however the busy answers toggle: the open deadline, the watcher's busy wait and a margin. */
+export const WATCH_CEILING_MS = OPEN_DEADLINE_MS + 75_000 + 15_000;
 
 /** The replay worker, started when the replay opens and terminated when it closes. */
 export class WorkerReplayBackend implements ReplayBackend {
@@ -136,7 +138,10 @@ export class WorkerReplayBackend implements ReplayBackend {
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
   #healthListener: ((answer: "yes" | "no") => void) | null = null;
   #busyListener: ((busy: boolean) => void) | null = null;
-  readonly #watchDeadlines = new Map<number, { timer: ReturnType<typeof setTimeout>; arm: () => void }>();
+  readonly #watchDeadlines = new Map<
+    number,
+    { timer: ReturnType<typeof setTimeout>; ceiling: ReturnType<typeof setTimeout>; arm: () => void }
+  >();
 
   constructor(
     factory: () => Worker = () =>
@@ -256,24 +261,31 @@ export class WorkerReplayBackend implements ReplayBackend {
     return new Promise((resolve, reject) => {
       // A replay that keeps the worker busy past its deadline (a file built to make the engine loop) is stopped: the
       // worker is terminated and the replay can't go on.
+      const expire = (): void => {
+        this.#worker.terminate();
+        const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
+        for (const pending of this.#pending.values()) pending.reject(error);
+        this.#pending.clear();
+      };
       const arm = (): void => {
         const timer = setTimeout(
-          () => {
-            this.#worker.terminate();
-            const error = new ReplayOpenError("damaged", "the replay took too long to rebuild");
-            for (const pending of this.#pending.values()) pending.reject(error);
-            this.#pending.clear();
-          },
+          expire,
           request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
         );
-        if (request.kind === "watch") this.#watchDeadlines.set(request.id, { timer, arm });
-        else deadline = timer;
+        if (request.kind === "watch") {
+          const entry = this.#watchDeadlines.get(request.id);
+          if (entry) entry.timer = timer;
+          else this.#watchDeadlines.set(request.id, { timer, ceiling: setTimeout(expire, WATCH_CEILING_MS), arm });
+        } else deadline = timer;
       };
       let deadline: ReturnType<typeof setTimeout> | undefined;
       const stop = (): void => {
         clearTimeout(deadline);
         const entry = this.#watchDeadlines.get(request.id);
-        if (entry) clearTimeout(entry.timer);
+        if (entry) {
+          clearTimeout(entry.timer);
+          clearTimeout(entry.ceiling);
+        }
         this.#watchDeadlines.delete(request.id);
       };
       arm();
