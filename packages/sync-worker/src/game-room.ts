@@ -186,6 +186,11 @@ export interface GameRoomLimits {
    * `room-password` capability. Without it the room never has either, as on the official server.
    */
   readonly roomPasswords?: boolean;
+  /**
+   * The server's owner asks a password of every lobby room (#1454): a `room-set` cannot take it away. Only meaningful with
+   * `roomPasswords`. The wrapper may make it a getter, so an open room follows the rule as it stands now.
+   */
+  readonly roomsNeedPassword?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -281,6 +286,10 @@ const PASSWORD_ITERATIONS = 100_000;
 
 /** A password as typed, made comparable: the same trim and NFKC the room server's own password gets. */
 const normalizePassword = (password: string): string => password.trim().normalize("NFKC");
+
+/** Whether a room password has something visible in it and is within the protocol's length. */
+export const roomPasswordUsable = (password: string): boolean =>
+  normalizePassword(password) !== "" && password.length <= MAX_ROOM_PASSWORD_UNITS;
 
 const toHex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -2907,15 +2916,8 @@ export class GameRoomLogic {
    * An admin names the room, or takes its name away (null, or a name with nothing visible). False for no such room or a
    * room without a code: only a lobby room has a lobby to show it in.
    */
-  async adminSetName(name: string | null): Promise<boolean> {
-    const meta = await this.loadMeta();
-    if (!meta?.code) return false;
-    const clean = cleanRoomName(name);
-    const { name: _old, ...rest } = meta;
-    this.meta = clean === null ? rest : { ...rest, name: clean };
-    await this.storage.put("meta", this.meta);
-    await this.announceRoomChange();
-    return true;
+  adminSetName(name: string | null): Promise<boolean> {
+    return this.changeRoomNameAndPassword({ name });
   }
 
   /**
@@ -2923,19 +2925,71 @@ export class GameRoomLogic {
    * password with nothing in it, or one longer than the protocol allows, is refused with false: the caller checks first.
    * Whoever is connected stays; only a new `hello` is asked for it.
    */
-  async adminSetPassword(password: string | null): Promise<boolean> {
+  adminSetPassword(password: string | null): Promise<boolean> {
+    return this.changeRoomNameAndPassword({ password });
+  }
+
+  /**
+   * The one place a room's name and password change, for an admin and for the host's `room-set` alike. A field left out
+   * stays; the password is hashed here and never kept. False for no such room, a room without a code, or a password
+   * that is blank or too long (nothing is changed then).
+   */
+  private async changeRoomNameAndPassword(change: {
+    name?: string | null;
+    password?: string | null;
+  }): Promise<boolean> {
     const meta = await this.loadMeta();
     if (!meta?.code) return false;
     let stored: StoredPassword | undefined;
-    if (password !== null) {
-      if (normalizePassword(password) === "" || password.length > MAX_ROOM_PASSWORD_UNITS) return false;
-      stored = await hashPassword(password);
+    if (typeof change.password === "string") {
+      if (normalizePassword(change.password) === "" || change.password.length > MAX_ROOM_PASSWORD_UNITS) return false;
+      stored = await hashPassword(change.password);
     }
-    const { password: _old, ...rest } = meta;
-    this.meta = stored ? { ...rest, password: stored } : rest;
+    let next: RoomMeta = this.meta ?? meta;
+    if (change.name !== undefined) {
+      const clean = cleanRoomName(change.name);
+      const { name: _old, ...rest } = next;
+      next = clean === null ? rest : { ...rest, name: clean };
+    }
+    if (change.password !== undefined) {
+      const { password: _old, ...rest } = next;
+      next = stored ? { ...rest, password: stored } : rest;
+    }
+    this.meta = next;
     await this.storage.put("meta", this.meta);
     await this.announceRoomChange();
     return true;
+  }
+
+  /**
+   * The organizer names the room or sets its password from the lobby (#1454). Only on a server that offers room
+   * passwords, only in a lobby room, and only the organizer; a server that asks a password of every room does not let
+   * it be taken away.
+   */
+  private roomSetIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "room-set" }>,
+  ): Promise<void> {
+    return this.lobbyLock(async () => {
+      // The role is read again inside the turn, as for the other host-only lobby messages.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      const meta = await this.loadMeta();
+      if (!this.limits.roomPasswords || meta?.code === undefined || !this.isOrganizer(current)) {
+        return this.refuse(socket, "not-allowed");
+      }
+      // Hashing a password is the costly step, so a loop of these is limited like any lobby message.
+      if (!takeToken(this.lobbyBuckets, who.id, LOBBY_MESSAGE_BURST, 2, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      if (message.password === null && this.limits.roomsNeedPassword) return this.refuse(socket, "password-required");
+      const changed = await this.changeRoomNameAndPassword({
+        ...(message.name === undefined ? {} : { name: message.name }),
+        ...(message.password === undefined ? {} : { password: message.password }),
+      });
+      if (!changed) this.refuse(socket, "bad-message");
+    });
   }
 
   /** Shows a new name or lock to everyone in the lobby and in "Live now". */
@@ -2957,12 +3011,24 @@ export class GameRoomLogic {
    * Makes the room: false when it already exists (the caller draws another id). One row, plus the idle alarm. A lobby
    * room also takes its `code` and its own id (the lobby row is written lazily, when the host first changes something).
    */
-  async create(hostTokenHash: string, now: number, lobby?: { code: string; roomId: string }): Promise<boolean> {
+  async create(
+    hostTokenHash: string,
+    now: number,
+    lobby?: { code: string; roomId: string },
+    password?: string,
+  ): Promise<boolean> {
     if (await this.loadMeta()) return false;
+    // The host's own password (#1454): only a lobby room on a server with room passwords takes one, and one that is blank
+    // or too long is not kept (the front door refuses those first when the server asks for a password).
+    const stored =
+      lobby && this.limits.roomPasswords && password !== undefined && roomPasswordUsable(password)
+        ? await hashPassword(password)
+        : undefined;
     const meta: RoomMeta = {
       hostTokenHash,
       createdAt: now,
       ...(lobby ? { code: lobby.code, roomId: lobby.roomId } : {}),
+      ...(stored ? { password: stored } : {}),
     };
     await this.storage.put("meta", meta);
     this.meta = meta;
@@ -3558,6 +3624,7 @@ export class GameRoomLogic {
     if (message.ch === "room" && message.kind === "villain-cursor") return this.villainCursor(socket, who, message);
     if (message.ch === "room" && message.kind === "table-plan") return this.tablePlan(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-copy") return this.campaignCopyIn(socket, who, message);
+    if (message.ch === "room" && message.kind === "room-set") return this.roomSetIn(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-between")
       return this.campaignBetweenIn(socket, who, message);
     if (
@@ -5765,6 +5832,7 @@ export class GameRoomLogic {
         kind:
           | "hello"
           | "room-close"
+          | "room-set"
           | "host-activity"
           | "villain-cursor"
           | "table-plan"
@@ -5790,6 +5858,7 @@ export class GameRoomLogic {
         kind:
           | "hello"
           | "room-close"
+          | "room-set"
           | "host-activity"
           | "villain-cursor"
           | "table-plan"

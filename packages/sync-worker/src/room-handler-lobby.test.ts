@@ -261,3 +261,47 @@ describe("GET /room/code/:code", () => {
     expect((await call(new Request("https://sync.test/room/code/ws", { method: "POST" }))).status).toBe(404);
   });
 });
+
+describe("POST /room { lobby: true, password } (#1454)", () => {
+  const withPassword = (password?: string) =>
+    new Request("https://sync.test/room", {
+      method: "POST",
+      headers: { Origin: ORIGIN },
+      body: JSON.stringify({ lobby: true, ...(password === undefined ? {} : { password }) }),
+    });
+  const lockedOf = async (env: TestEnv, res: Response) =>
+    (await logicOf(env, (await created(res)).roomId).adminView())?.locked;
+
+  it("keeps the host's password on a server with room passwords", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true" });
+    expect(await lockedOf(env, await call(withPassword("tesseract")))).toBe(true);
+    expect(await lockedOf(env, await call(withPassword()))).toBe(false);
+    // Nothing visible in it: no password, not a refusal, while the server does not ask for one.
+    expect(await lockedOf(env, await call(withPassword("   ")))).toBe(false);
+  });
+
+  it("is ignored without room passwords, as on the official server", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true" });
+    expect(await lockedOf(env, await call(withPassword("tesseract")))).toBe(false);
+  });
+
+  it("refuses a lobby room without a usable password when the server asks for one, and takes one with it", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true", ROOMS_NEED_PASSWORD: "true" });
+    for (const password of [undefined, "", "   ", "x".repeat(500)]) {
+      const res = await call(withPassword(password));
+      expect(res.status, String(password)).toBe(400);
+      expect(await res.json()).toMatchObject({ reason: "password-required" });
+    }
+    const ok = await call(withPassword("tesseract"));
+    expect(ok.status).toBe(201);
+    expect((await logicOf(env, (await created(ok)).roomId).adminView())?.locked).toBe(true);
+    // A watch room has no lobby to ask in.
+    const watch = await call(new Request("https://sync.test/room", { method: "POST", headers: { Origin: ORIGIN } }));
+    expect(watch.status).toBe(201);
+  });
+
+  it("does not apply the rule on a server without room passwords", async () => {
+    const { call } = setup({ ROOMS_ENABLED: "true", ROOMS_NEED_PASSWORD: "true" });
+    expect((await call(withPassword())).status).toBe(201);
+  });
+});

@@ -3,12 +3,16 @@ import type { AdminLogEntry } from "@mc/room-admin/api";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { LIVE_PUBLISH_MIN_MS, MAX_ROOM_NAME_LENGTH, MAX_ROOM_PASSWORD_UNITS } from "@mc/sync-worker/room-protocol";
 import { createRoomServer, type RoomServer } from "../server.js";
-import { ACCESS, ENTERED, newSettings, PROTOCOLS } from "../test-access.js";
+import { accessSubprotocols } from "@mc/sync-worker/room-access-protocol";
+import { RoomAccess } from "../access.js";
+import { newSettings } from "../test-access.js";
 import { hashPassword } from "./passwords.js";
 import { type AdminServer, createAdminServer } from "./server.js";
 import { AdminStore } from "./store.js";
 
 const GAME = "https://marvel.champions-digital-game.com";
+// The panel keeps its look at the rooms for a couple of seconds (ROOMS_FRESH_MS), so a change a host made shows up after that.
+const ROOMS_LOOK_MS = 4_000;
 const BUILD = { appVersion: "1.7.0", contentVersion: "c1" };
 
 let store: AdminStore;
@@ -17,6 +21,9 @@ let admin: AdminServer;
 let base: string;
 let players: string;
 let remove: () => void;
+// The panel's settings name the server's password, and a settings change puts it back in force, so players use that one.
+let entered: { Authorization: string };
+let protocols: ReturnType<typeof accessSubprotocols>;
 
 beforeEach(async () => {
   store = new AdminStore(":memory:");
@@ -24,7 +31,12 @@ beforeEach(async () => {
   store.addUser("mara", "moderator", "unused", 1);
   const made = newSettings();
   remove = made.remove;
-  rooms = createRoomServer({ access: ACCESS, database: ":memory:", log: () => {} });
+  const { access } = made.settings;
+  const signedIn = new RoomAccess(access).signIn(access.password, "test", 0);
+  if (!signedIn.ok) throw new Error("the test password was refused");
+  entered = { Authorization: `Bearer ${signedIn.token}` };
+  protocols = accessSubprotocols(signedIn.token);
+  rooms = createRoomServer({ access, database: ":memory:", log: () => {} });
   players = `127.0.0.1:${await rooms.listen(0, "127.0.0.1")}`;
   admin = createAdminServer({ store, rooms, settings: made.settings, log: () => {} });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
@@ -55,7 +67,7 @@ type Message = Record<string, any>;
 
 /** A player with the server's password, who says hello and keeps what comes back. */
 async function arrive(room: RoomCreated, hello: object) {
-  const ws = new WebSocket(`ws://${players}/room/${room.roomId}/ws`, PROTOCOLS, { headers: { Origin: GAME } });
+  const ws = new WebSocket(`ws://${players}/room/${room.roomId}/ws`, protocols, { headers: { Origin: GAME } });
   const got: Message[] = [];
   const closed = new Promise<{ code: number; reason: string }>((done) =>
     ws.once("close", (code, reason) => done({ code, reason: reason.toString() })),
@@ -81,7 +93,7 @@ async function arrive(room: RoomCreated, hello: object) {
 async function lobbyRoom() {
   const made = await fetch(`http://${players}/room`, {
     method: "POST",
-    headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
+    headers: { ...entered, Origin: GAME, "Content-Type": "application/json" },
     body: JSON.stringify({ lobby: true }),
   });
   const room = (await made.json()) as RoomCreated;
@@ -113,7 +125,7 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
     expect((await ask("GET", "/api/rooms")).body.rooms[0]).toMatchObject({ name: "Friday night", locked: false });
     await vi.waitFor(async () => {
       const live = (await (
-        await fetch(`http://${players}/rooms/live`, { headers: { ...ENTERED, Origin: GAME } })
+        await fetch(`http://${players}/rooms/live`, { headers: { ...entered, Origin: GAME } })
       ).json()) as {
         rooms: { code: string; name?: string; locked?: true }[];
       };
@@ -187,7 +199,7 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
     const watch = (await (
       await fetch(`http://${players}/room`, {
         method: "POST",
-        headers: { ...ENTERED, Origin: GAME, "Content-Type": "application/json" },
+        headers: { ...entered, Origin: GAME, "Content-Type": "application/json" },
         body: JSON.stringify({ lobby: false }),
       })
     ).json()) as RoomCreated;
@@ -206,4 +218,83 @@ describe("naming and locking a room from the admin panel (#1454)", () => {
     expect(form.status).toBe(415);
     expect(logged()).toEqual([]);
   });
+});
+
+describe("the rule that every new room needs a password (#1454)", () => {
+  const postLobby = async (password?: string) =>
+    fetch(`http://${players}/room`, {
+      method: "POST",
+      headers: { ...entered, Origin: GAME, "Content-Type": "application/json" },
+      body: JSON.stringify({ lobby: true, ...(password === undefined ? {} : { password }) }),
+    });
+  const health = async () => (await (await fetch(`http://${players}/health`)).json()) as { roomPassword?: string };
+
+  it("is kept and shown by the settings, logged, and named by /health while it is on", async () => {
+    const ask = as("quin");
+    expect((await ask("GET", "/api/settings")).body.roomsNeedPassword).toBe(false);
+    expect((await health()).roomPassword).toBeUndefined();
+    expect((await ask("PATCH", "/api/settings", { roomsNeedPassword: true })).body.roomsNeedPassword).toBe(true);
+    expect((await ask("GET", "/api/settings")).body.roomsNeedPassword).toBe(true);
+    expect((await health()).roomPassword).toBe("required");
+    // Saying it again is no change and logs nothing more.
+    await ask("PATCH", "/api/settings", { roomsNeedPassword: true });
+    expect((await as("mara")("PATCH", "/api/settings", { roomsNeedPassword: false })).status).toBe(403);
+    await ask("PATCH", "/api/settings", { roomsNeedPassword: false });
+    expect((await health()).roomPassword).toBeUndefined();
+    expect(logged()).toEqual([
+      { actor: "quin", action: "change-room-rules", target: "off" },
+      { actor: "quin", action: "change-room-rules", target: "on" },
+    ]);
+    expect((await ask("PATCH", "/api/settings", { roomsNeedPassword: "yes" })).status).toBe(400);
+  });
+
+  it("refuses a lobby room without a password while on, takes one with it, and leaves a watch room alone", async () => {
+    await as("quin")("PATCH", "/api/settings", { roomsNeedPassword: true });
+    const refused = await postLobby();
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ reason: "password-required" });
+    expect((await postLobby("   ")).status).toBe(400);
+
+    const made = await postLobby("tesseract");
+    expect(made.status).toBe(201);
+    const room = (await made.json()) as RoomCreated;
+    expect((await as("mara")("GET", "/api/rooms")).body.rooms[0]).toMatchObject({ locked: true });
+    const host = await arrive(room, { name: "Kim", token: room.hostToken });
+    await vi.waitFor(() => expect(host.got.some(({ kind }) => kind === "lobby")).toBe(true));
+    const guest = await arrive(room, { name: "Ann" });
+    expect(await guest.closed).toEqual({ code: 1008, reason: "room password" });
+    const right = await arrive(room, { name: "Ann", roomPassword: "tesseract" });
+    await vi.waitFor(() => expect(right.got.some(({ kind }) => kind === "welcome")).toBe(true));
+
+    // The host of this open room cannot take its password away while the rule stands, and can once it is off.
+    host.ws.send(JSON.stringify({ v: 1, ch: "room", kind: "room-set", password: null }));
+    await vi.waitFor(() =>
+      expect(host.got.find(({ kind }) => kind === "refused")).toMatchObject({ reason: "password-required" }),
+    );
+    await as("quin")("PATCH", "/api/settings", { roomsNeedPassword: false });
+    host.ws.send(JSON.stringify({ v: 1, ch: "room", kind: "room-set", password: null }));
+    // The panel looks at the rooms again only every few seconds.
+    await vi.waitFor(
+      async () => expect((await as("mara")("GET", "/api/rooms")).body.rooms[0].locked).toBe(false),
+      ROOMS_LOOK_MS,
+    );
+
+    // With the rule off a lobby room opens without one, as before.
+    expect((await postLobby()).status).toBe(201);
+  }, 30_000);
+
+  it("lets the host name and lock a room with room-set, and the panel shows both", async () => {
+    const room = (await (await postLobby()).json()) as RoomCreated;
+    const host = await arrive(room, { name: "Kim", token: room.hostToken });
+    await vi.waitFor(() => expect(host.got.some(({ kind }) => kind === "lobby")).toBe(true));
+    host.ws.send(JSON.stringify({ v: 1, ch: "room", kind: "room-set", name: "Kim's table", password: "pw1" }));
+    await vi.waitFor(
+      async () =>
+        expect((await as("mara")("GET", "/api/rooms")).body.rooms[0]).toMatchObject({
+          name: "Kim's table",
+          locked: true,
+        }),
+      ROOMS_LOOK_MS,
+    );
+  }, 15_000);
 });

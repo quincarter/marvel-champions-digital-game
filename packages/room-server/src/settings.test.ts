@@ -28,6 +28,7 @@ describe("the server's settings", () => {
       locked: {},
       liveList: true,
       proxy: false,
+      roomsNeedPassword: false,
       origins: null,
       port: 8787,
     });
@@ -81,6 +82,16 @@ describe("the server's settings", () => {
     expect(after.view()).toMatchObject({ liveList: false, proxy: true });
     expect(after.change({ liveList: true, proxy: false })).toEqual(["liveList", "proxy"]);
     expect(open().view()).toMatchObject({ liveList: true, proxy: false });
+  });
+
+  it("keep the rule that every new room needs a password after a restart, and say it changed", () => {
+    const settings = open();
+    expect([settings.roomsNeedPassword, settings.view().roomsNeedPassword]).toEqual([false, false]);
+    expect(settings.change({ roomsNeedPassword: true })).toEqual(["roomsNeedPassword"]);
+    expect(settings.change({ roomsNeedPassword: true }), "what is already so is no change").toEqual([]);
+    expect(open().roomsNeedPassword).toBe(true);
+    expect(open().change({ roomsNeedPassword: false })).toEqual(["roomsNeedPassword"]);
+    expect(open().roomsNeedPassword).toBe(false);
   });
 
   it("let TRUST_PROXY decide Behind a proxy, locked, whatever the panel kept", () => {

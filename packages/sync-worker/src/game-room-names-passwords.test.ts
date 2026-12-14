@@ -31,7 +31,7 @@ class FakeSocket implements RoomSocket {
   }
 }
 
-async function setup(withCode = true) {
+async function setup(withCode = true, rules: { roomPasswords?: boolean; roomsNeedPassword?: boolean } = {}) {
   const storage = new MemoryStorage();
   const calls: Omit<Record<string, unknown>, never>[] = [];
   const hooks: RoomDirectoryHooks = {
@@ -44,6 +44,7 @@ async function setup(withCode = true) {
     maxLogBytes: 8 * 1024 * 1024,
     listAll: true,
     roomPasswords: true,
+    ...rules,
   };
   const room = new GameRoomLogic(storage, limits, () => 1_000, undefined, hooks);
   await room.create(await sha256Hex(TOKEN), 1_000, withCode ? { code: CODE, roomId: "AAAAAAAAAAAA" } : undefined);
@@ -156,5 +157,113 @@ describe("room passwords", () => {
   it("advertises the capability only when switched on", async () => {
     const { join } = await setup();
     expect((await join()).of("welcome")[0]?.caps).toContain("room-password");
+  });
+});
+
+describe("the host naming and locking its own room (room-set)", () => {
+  const set = (room: { message: GameRoomLogic["message"] }, s: RoomSocket, body: object) =>
+    room.message(s, JSON.stringify({ v: 1, ch: "room", kind: "room-set", ...body }));
+
+  it("lets the organizer name and lock the room; the host and whoever is in stay, a newcomer needs it", async () => {
+    const { room, host, join, settle, calls } = await setup();
+    const h = await host();
+    const early = await join({ name: "Early" });
+    await set(room, h, { name: "  Friday   night ", password: "tesseract" });
+    expect(lobbyOf(h)).toMatchObject({ name: "Friday night", locked: true });
+    expect(await room.adminView()).toMatchObject({ name: "Friday night", locked: true });
+    expect(early.closed).toBeNull();
+    expect(h.of("refused")).toEqual([]);
+    expect((await join({})).of("refused")[0]).toMatchObject({ reason: "room-password" });
+    expect((await join({ roomPassword: "tesseract" })).of("welcome")).toHaveLength(1);
+    expect((await join({ token: TOKEN, name: "Hosty" })).of("welcome")).toHaveLength(1);
+    await settle();
+    expect(calls.at(-1)).toMatchObject({ name: "Friday night", locked: true });
+    expect(JSON.stringify(h.sent)).not.toContain("tesseract");
+  });
+
+  it("leaves a field that is left out as it is, and null takes the name or the password away", async () => {
+    const { room, host } = await setup();
+    const h = await host();
+    await set(room, h, { name: "Table", password: "pw" });
+    await set(room, h, { name: "Table 2" });
+    expect(lobbyOf(h)).toMatchObject({ name: "Table 2", locked: true });
+    await set(room, h, { password: null });
+    expect(lobbyOf(h)?.locked).toBeUndefined();
+    expect(lobbyOf(h)?.name).toBe("Table 2");
+    await set(room, h, { name: null });
+    expect(lobbyOf(h)?.name).toBeUndefined();
+  });
+
+  it("refuses everyone but the organizer", async () => {
+    const { room, host, join } = await setup();
+    await host();
+    const guest = await join({ name: "Guest" });
+    await set(room, guest, { name: "Mine" });
+    expect(guest.of("refused")[0]).toMatchObject({ reason: "not-allowed" });
+    expect((await room.adminView())?.name).toBeUndefined();
+  });
+
+  it("is not allowed on a server without room passwords", async () => {
+    const { room, host } = await setup(true, { roomPasswords: false });
+    const h = await host();
+    await set(room, h, { name: "Nope" });
+    expect(h.of("refused")[0]).toMatchObject({ reason: "not-allowed" });
+    expect(await room.adminView()).not.toMatchObject({ name: "Nope" });
+  });
+
+  it("refuses a blank or too long password as a bad message and changes nothing", async () => {
+    const { room, host } = await setup();
+    const h = await host();
+    await set(room, h, { name: "Kept", password: "   " });
+    await set(room, h, { password: "x".repeat(500) });
+    expect(h.of("refused").map((m) => m.reason)).toEqual(["bad-message", "bad-message"]);
+    expect((await room.adminView())?.name).toBeUndefined();
+  });
+
+  it("will not take the password away while the server asks one of every room, but an admin still can", async () => {
+    const { room, host } = await setup(true, { roomsNeedPassword: true });
+    const h = await host();
+    await set(room, h, { password: "pw" });
+    expect(lobbyOf(h)?.locked).toBe(true);
+    await set(room, h, { password: null });
+    expect(h.of("refused")[0]).toMatchObject({ reason: "password-required" });
+    expect(lobbyOf(h)?.locked).toBe(true);
+    await set(room, h, { password: "other", name: "Still allowed" });
+    expect(lobbyOf(h)).toMatchObject({ locked: true, name: "Still allowed" });
+    expect(await room.adminSetPassword(null)).toBe(true);
+    expect(lobbyOf(h)?.locked).toBeUndefined();
+  });
+
+  it("stores a password given at create, hashed, and asks it of a newcomer", async () => {
+    const storage = new MemoryStorage();
+    const room = new GameRoomLogic(
+      storage,
+      { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, roomPasswords: true },
+      () => 1_000,
+    );
+    await room.create(await sha256Hex(TOKEN), 1_000, { code: CODE, roomId: "AAAAAAAAAAAA" }, "from the start");
+    expect((await room.adminView())?.locked).toBe(true);
+    const guest = new FakeSocket();
+    await room.message(
+      guest,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch", "chat"], build: BUILD, name: "Pat" }),
+    );
+    expect(guest.of("refused")[0]).toMatchObject({ reason: "room-password" });
+    expect(JSON.stringify(await storage.get("meta"))).not.toContain("from the start");
+  });
+
+  it("ignores a create password on a server without room passwords and on a watch room", async () => {
+    for (const [limits, lobby] of [
+      [{ roomPasswords: false }, { code: CODE, roomId: "AAAAAAAAAAAA" }],
+      [{ roomPasswords: true }, undefined],
+    ] as const) {
+      const room = new GameRoomLogic(
+        new MemoryStorage(),
+        { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, ...limits },
+        () => 1_000,
+      );
+      await room.create(await sha256Hex(TOKEN), 1_000, lobby, "pw");
+      expect((await room.adminView())?.locked).toBe(false);
+    }
   });
 });

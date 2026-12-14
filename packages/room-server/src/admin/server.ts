@@ -162,13 +162,13 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, proxy } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, proxy } = body;
   const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, proxy])
+  for (const on of [liveList, roomsNeedPassword, proxy])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -176,6 +176,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(join ? { join } : {}),
     ...(setUp ? { setUp } : {}),
     ...(typeof liveList === "boolean" ? { liveList } : {}),
+    ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
   };
 };
@@ -586,6 +587,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
       if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      if (changed.includes("roomsNeedPassword")) {
+        done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
+      }
       if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
@@ -596,6 +600,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         access: settings.access,
         join: settings.join,
         liveList: settings.liveList,
+        roomsNeedPassword: settings.roomsNeedPassword,
         trustProxy: settings.proxy,
       });
     }

@@ -319,6 +319,16 @@ server's own machine, as the files above do.
   table's host never need it. It is asked after the server's own password, and it is the room's alone, so give it to
   players the way you give them the room code. Only a room with a code can be named or locked.
 
+**Hosts choose too.** The host of a room can name it and set, change or remove its password from the lobby, and a room
+without a name shows as "the host's room" to everyone. Only the host does this, and only on a server with an admin
+password, as yours is. You can still rename a room or change its password from the panel.
+
+**Every room needs a password.** On the panel's Rooms page, the **Rules for new rooms** switch makes every new lobby room
+open with a password its host chooses, and a host can't take it away. Rooms already open keep what they have: a room
+without a password stays open to everyone, though its host can't take away one it has while the rule is on. Turn the
+switch off and hosts may again open and unlock rooms. Players' games learn of the rule from `/health` (`roomPassword`
+is `required` while it is on), so they ask the host for a password before they open a room.
+
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as
 the rest of a household. If the server asked the player for a recovery code or an account, the block covers that too, from any
 address (see [Who can join](#who-can-join) for what it can't stop). If one of them hosts a room, its game stops until you unblock the address; the panel says so

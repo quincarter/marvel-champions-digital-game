@@ -44,6 +44,17 @@ const nowOf = (request: Request): number => {
   return Number.isFinite(header) && header > 0 ? header : Date.now();
 };
 
+/** The password a lobby room is created with (#1454): percent-encoded in an internal header, so any text travels. */
+const passwordOf = (request: Request): string | undefined => {
+  const header = request.headers.get("X-Room-Password");
+  if (header === null) return undefined;
+  try {
+    return decodeURIComponent(header);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The page's end of a new socket. A page with a password kept for a self-hosted server at this address offers
  * subprotocols, and a browser hangs up on a server that then names none.
@@ -505,6 +516,10 @@ export class GameRoom {
         listAll: env?.LIST_ALL_ROOMS === "true",
         adminReadsChat: env?.ADMIN_READS_CHAT === "true",
         roomPasswords: env?.ROOM_PASSWORDS === "true",
+        // Read at each use, like the list: the rule applies to the host of a room that is already open too (#1454).
+        get roomsNeedPassword() {
+          return env?.ROOMS_NEED_PASSWORD === "true";
+        },
         // Read at each use: a self-hosted server's owner can turn the list on or off while rooms are open (#1454).
         get liveList() {
           return env?.LIVE_LIST !== "false";
@@ -545,6 +560,7 @@ export class GameRoom {
         request.headers.get("X-Host-Hash") ?? "",
         nowOf(request),
         code ? { code, roomId: request.headers.get("X-Room-Id") ?? "" } : undefined,
+        passwordOf(request),
       );
       return new Response(null, { status: created ? 201 : 409 });
     }

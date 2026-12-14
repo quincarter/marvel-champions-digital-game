@@ -220,6 +220,8 @@ export interface RoomServerOptions {
   readonly trustProxy?: boolean;
   /** False: this server does not list rooms in "Live now" (a self-hosted server's owner turned it off, #1454). On by default. */
   readonly liveList?: boolean;
+  /** True: a lobby room opens only with a password its host chooses (a self-hosted server's rule, #1454). Off by default. */
+  readonly roomsNeedPassword?: boolean;
   readonly maxRoomParticipants?: number;
   readonly maxRoomMessageBytes?: number;
   readonly maxRoomLogBytes?: number;
@@ -244,6 +246,8 @@ export interface Health {
   readonly protocol: number;
   /** The game asks for the server's password before it saves the server. */
   readonly password: boolean;
+  /** A host must choose a password for the room as it opens one (#1454); left out when that is not asked. */
+  readonly roomPassword?: "required";
   /** What it asks of players besides, and the id their passes are made for; left out when that is only a name. */
   readonly join?: Exclude<WhoCanJoin, "name">;
   readonly id?: string;
@@ -299,6 +303,8 @@ export interface RoomServer {
     readonly join?: WhoCanJoin;
     /** Hosts' rooms are listed in Live now, or the list is empty and rooms say so; left out: as it is. */
     readonly liveList?: boolean;
+    /** The rule for new rooms: they need a password. Rooms already open keep theirs; left out: as it is. */
+    readonly roomsNeedPassword?: boolean;
     /** Read the client's address from `X-Forwarded-For`; left out: as it is. */
     readonly trustProxy?: boolean;
   }): void;
@@ -351,6 +357,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ROOM_PASSWORDS: options.access === null ? "false" : "true",
     // Only a self-hosted server with a password can stop listing: a LAN game's list is how the network finds it.
     LIVE_LIST: options.access !== null && options.liveList === false ? "false" : "true",
+    // The rule for new rooms; it is the owner's, so a LAN game never has it.
+    ROOMS_NEED_PASSWORD: options.access !== null && options.roomsNeedPassword === true ? "true" : "false",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -389,6 +397,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
     password: access !== null,
+    ...(env.ROOMS_NEED_PASSWORD === "true" ? { roomPassword: "required" as const } : {}),
     ...(access && access.join !== "name" ? { join: access.join, ...(passes ? { id: passes.id } : {}) } : {}),
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
@@ -940,6 +949,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         // The open live-list sockets keep their connection and are sent the new list: empty while it is off.
         void directory.post("live", "live list", (dir) => dir.refreshSockets(now()));
       }
+    }
+    if (change.roomsNeedPassword !== undefined) {
+      // An open room's host is held to the rule too (its limits read this), but a password it has stays and a room
+      // without one stays open: only a room opened afterwards is asked for one.
+      env.ROOMS_NEED_PASSWORD = change.roomsNeedPassword ? "true" : "false";
     }
     access.change(change.access, change.join ?? "name");
     cutOffKeptOut();
