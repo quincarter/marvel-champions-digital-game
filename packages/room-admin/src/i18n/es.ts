@@ -422,7 +422,7 @@ export const es: Text = {
     "set-room-password": (target) => `Puso contraseña a la sala ${target}`,
     "remove-room-password": (target) => `Quitó la contraseña de la sala ${target}`,
     // El servidor registra "on" u "off".
-    "change-room-rules": (target) =>
+    "change-room-rules": (target): string =>
       target === "on"
         ? "Hizo obligatoria la contraseña en las salas nuevas"
         : target === "off"

@@ -410,7 +410,7 @@ export const en = {
     "set-room-password": (target) => `Set a password on room ${target}`,
     "remove-room-password": (target) => `Removed the password from room ${target}`,
     // The server logs "on" or "off".
-    "change-room-rules": (target) =>
+    "change-room-rules": (target): string =>
       target === "on"
         ? "Made a password required in new rooms"
         : target === "off"
