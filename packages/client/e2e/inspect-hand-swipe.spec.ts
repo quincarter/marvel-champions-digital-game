@@ -73,7 +73,7 @@ async function startSlingshot(page: Page): Promise<void> {
 
 const inspectOpen = async (page: Page): Promise<boolean> => (await activeScenes(page)).includes("InspectOverlay");
 const position = (page: Page): Promise<string | null> => page.locator(`${PAGE} mc-stepper`).getAttribute("label");
-const shownName = (page: Page): Promise<string> => page.locator(`${PAGE} mc-inspect-sheet .name`).innerText();
+const shownName = (page: Page): Promise<string> => page.locator(`${PAGE} mc-inspect-sheet h2.name`).innerText();
 
 test("a phone swipes through the hand in the card view, and the swipe presses nothing (#1498)", async ({
   page,
