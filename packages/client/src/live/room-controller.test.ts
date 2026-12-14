@@ -545,6 +545,19 @@ describe("joining a room", () => {
       expect((third.hello as { roomPassword?: string }).roomPassword).toBe("open sesame");
     });
 
+    it("ends the join with its own reason when the room says too many tries, and does not reconnect", async () => {
+      const t = setup();
+      t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.open();
+      socket.receive({ v: 1, ch: "room", kind: "refused", reason: "rate-limited" });
+      socket.closeWith(1008);
+      expect(t.last()).toMatchObject({ connection: "ended", problem: "rate-limited" });
+      expect(t.timers.filter((timer) => timer.live)).toEqual([]);
+      expect(FakeSocket.all).toHaveLength(1);
+    });
+
     it("says a wrong one is wrong, and asks again", async () => {
       const t = setup();
       t.controller.onRoomCommand({ kind: "room-join", target: "ABC234", name: "G" });

@@ -1413,6 +1413,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.refusal.roomPassword": "Esa sala necesita su contraseña.",
   "room.problem.roomPassword": "Esa sala tiene contraseña y no se escribió ninguna.",
   "watch.link.roomPassword": "La sala de esa partida tiene contraseña y no se escribió ninguna.",
+  "watch.link.rateLimited":
+    "Demasiados intentos con la contraseña de esta sala. Espera un minuto e inténtalo de nuevo.",
   "room.lock.title": "Esta sala tiene contraseña",
   "room.lock.body": "Esta sala pide una contraseña. Escríbela para entrar.",
   "room.refusal.passwordRequired": "Este servidor pide una contraseña en todas las salas.",

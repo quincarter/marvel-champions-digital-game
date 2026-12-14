@@ -11,17 +11,45 @@ import { parseWatchTarget, type WatchLink } from "./watch-link.js";
 import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
 import type { SharedReplayResult } from "../replay/shared-replay.js";
+import type { RoomPasswordsMode } from "./room-health.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import { detectPlatform } from "../platform/platform.js";
 import { lanServerAt, roomServerAnswers, roomServerLeave, roomServerSetting } from "../platform/room-server.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { appSession } from "../session.js";
 
+/**
+ * What one link's opening and its password retries remember between tries (#1454): the worker's read of the server's
+ * `/health` (`known`), so a retry's worker skips the read. A new one for each link; kept nowhere else.
+ */
+export interface WatchHealthMemo {
+  known?: "yes" | "no";
+}
+
+/**
+ * What to tell the replay worker about the `room-password` cap for a server: nothing for the official server (never asked,
+ * never sent the cap), the earlier answer when this link's opening already has one, else to read the server's health.
+ */
+export function roomPasswordsRequest(
+  syncUrl: string,
+  official: string | null,
+  known?: "yes" | "no",
+): RoomPasswordsMode | undefined {
+  if (syncUrl === official) return undefined;
+  return known ?? "ask";
+}
+
 export interface WatchOpenDeps {
   /** The address of the server the room is on, null when this build has none. */
   readonly syncUrl: string | null;
   /** `table`: the table the link names (#1021); the first table when absent. */
-  readonly open: (roomId: string, syncUrl: string, table?: string, roomPassword?: string) => Promise<ReplayHost>;
+  readonly open: (
+    roomId: string,
+    syncUrl: string,
+    table?: string,
+    roomPassword?: string,
+    health?: WatchHealthMemo,
+  ) => Promise<ReplayHost>;
   /** Asks for the player's own network where the server may be on it; false: refused. Null or absent: nothing to ask. */
   readonly leave?: (syncUrl: string) => Promise<boolean> | null;
   /** Whether the server answers at all: asked after a refusal, before the missing leave is blamed. */
@@ -62,16 +90,17 @@ const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,
   inUse: roomServerSetting,
   isLan: async (server) => (await lanServerAt(server)) === "lan",
-  open: async (roomId, syncUrl, table, roomPassword) => {
+  open: async (roomId, syncUrl, table, roomPassword, health) => {
     const host = new ReplayHost(new WorkerReplayBackend());
     try {
       // The viewer's online name, so a room game's lobby lists them by it (#1021); none set, the room gives a stand-in.
       const name = appSession().settings.onlineName.trim();
-      // Not the official server, which is never asked: the replay worker reads the server's health and decides the cap.
-      const ask = syncUrl !== syncServiceUrl();
+      // The replay worker reads the server's health and decides the cap; a retry of this link passes its answer on.
+      const roomPasswords = roomPasswordsRequest(syncUrl, syncServiceUrl(), health?.known);
       await host.watch(roomId, syncUrl, loadedPacks(), undefined, false, undefined, {
         ...(name ? { name } : {}),
-        ...(ask ? { roomPasswords: "ask" as const } : {}),
+        ...(roomPasswords ? { roomPasswords } : {}),
+        ...(health ? { onHealth: (answer: "yes" | "no") => void (health.known = answer) } : {}),
         ...(table ? { table } : {}),
         ...(roomPassword ? { roomPassword } : {}),
       });
@@ -95,6 +124,7 @@ export function watchFailureKey(cause: unknown): MessageKey {
   if (cause instanceof ReplayOpenError && cause.code === "password") return "watch.link.password";
   if (cause instanceof ReplayOpenError && cause.code === "room-password") return "watch.link.roomPassword";
   if (cause instanceof ReplayOpenError && cause.code === "blocked") return "room.problem.blocked";
+  if (cause instanceof ReplayOpenError && cause.code === "rate-limited") return "watch.link.rateLimited";
   return replayErrorKey(cause);
 }
 
@@ -117,8 +147,15 @@ export async function loadWatchLink(
       if (!(await deps.isLan(server)) && !(await ask(server))) return null;
     }
     let roomPassword: string | undefined;
+    const health: WatchHealthMemo = {};
     for (;;) {
-      const result = await loadLiveWatch(link.target, { ...deps, syncUrl: server }, onLoadingMods, roomPassword);
+      const result = await loadLiveWatch(
+        link.target,
+        { ...deps, syncUrl: server },
+        onLoadingMods,
+        roomPassword,
+        health,
+      );
       if (!server || result.ok) return result;
       if (result.message === "watch.link.roomPassword" && askRoomPassword) {
         const typed = await askRoomPassword(server, roomPassword !== undefined, link.target);
@@ -144,6 +181,7 @@ export async function loadLiveWatch(
   deps: WatchOpenDeps,
   onLoadingMods: () => void = () => undefined,
   roomPassword?: string,
+  health?: WatchHealthMemo,
 ): Promise<SharedReplayResult> {
   const target = id === "invalid" ? null : parseWatchTarget(id);
   if (!target) return { ok: false, message: "replay.link.invalid" };
@@ -157,9 +195,11 @@ export async function loadLiveWatch(
   const refused = (await deps.leave?.(syncUrl)) === false;
   try {
     const table = target.table === FIRST_TABLE ? undefined : target.table;
-    const host = roomPassword
-      ? await deps.open(target.roomId, syncUrl, table, roomPassword)
-      : await deps.open(target.roomId, syncUrl, table);
+    const host = health
+      ? await deps.open(target.roomId, syncUrl, table, roomPassword, health)
+      : roomPassword
+        ? await deps.open(target.roomId, syncUrl, table, roomPassword)
+        : await deps.open(target.roomId, syncUrl, table);
     return { ok: true, host };
   } catch (cause) {
     // A room the server does not know reads as `unreachable` too (`RoomSocket`'s `onGone`), and a server may be reached

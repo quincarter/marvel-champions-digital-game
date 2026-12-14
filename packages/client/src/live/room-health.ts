@@ -5,7 +5,7 @@
  * for the password first rather than after a refused create, and before a watcher joins. The server is not trusted: the
  * read is capped and timed, and a failed read answers false for both (`answered: false`), which leaves the create's own
  * refusal (400 `password-required`) to ask later. A watcher's hello is the other way round: it sends the cap unless the
- * server answered 200 without `roomPasswords` (see `serverKnowsRoomPasswords`).
+ * server answered 200 without `roomPasswords` (see `roomPasswordsDecision`).
  */
 import { readCapped } from "./capped-body.js";
 
@@ -52,30 +52,33 @@ export async function readRoomPasswordRule(fetchFn: typeof fetch, server: string
 }
 
 /**
- * Whether a watch hello may carry the `room-password` cap (#1454). The cap is sent unless the server answered 200 without
- * `roomPasswords` (built before room passwords, or a LAN game): a failed read or a proxy's error says nothing about the
- * server, so it is sent and a locked room asks for its password rather than say it is full. The official server is never
- * asked (`official` is its URL, null when the caller has already ruled it out). Runs in the replay worker, off the main
- * thread.
+ * What the main thread tells the replay worker about the `room-password` cap of a watch link's hello (#1454): `ask` reads
+ * the server's `/health`; `yes` and `no` are what an earlier read of the same link's opening said, so its password
+ * retries do not read it again. Absent: the cap is not sent (the official server, which is never asked).
  */
-export async function serverKnowsRoomPasswords(
-  syncUrl: string,
-  official: string | null,
-  fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
-  now: () => number = Date.now,
-): Promise<boolean> {
-  if (syncUrl === official) return false;
-  const kept = knownServers.get(syncUrl);
-  if (kept && now() - kept.at < KNOWN_SERVER_MS) return kept.knows;
-  const health = await readRoomPasswordHealth(fetchFn, syncUrl);
-  if (!health.answered) return true;
-  knownServers.set(syncUrl, { knows: health.knows, at: now() });
-  return health.knows;
+export type RoomPasswordsMode = "ask" | "yes" | "no";
+
+/** What the worker decides for a watch hello: whether it carries the cap, and what a read learned (to keep for the retries). */
+export interface RoomPasswordsDecision {
+  readonly cap: boolean;
+  /** The server answered 200: what it said. Absent when nothing was read or the read failed (nothing is known then). */
+  readonly learned?: "yes" | "no";
 }
 
-/** What a server's health said, for one opening and its password retries rather than a read each time. */
-const knownServers = new Map<string, { knows: boolean; at: number }>();
-const KNOWN_SERVER_MS = 60_000;
-
-/** Forgets what servers said (tests). */
-export const forgetKnownServers = (): void => knownServers.clear();
+/**
+ * Whether a watch hello may carry the `room-password` cap (#1454). The cap is sent unless the server answered 200 without
+ * `roomPasswords` (built before room passwords, or a LAN game): a failed read or a proxy's error says nothing about the
+ * server, so it is sent and a locked room asks for its password rather than say it is full. Runs in the replay worker, off
+ * the main thread; the opening's retries pass the answer back (`yes`/`no`) so only the first one reads `/health`.
+ */
+export async function roomPasswordsDecision(
+  mode: RoomPasswordsMode | undefined,
+  syncUrl: string,
+  fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
+): Promise<RoomPasswordsDecision> {
+  if (mode === undefined || mode === "no") return { cap: false };
+  if (mode === "yes") return { cap: true };
+  const health = await readRoomPasswordHealth(fetchFn, syncUrl);
+  if (!health.answered) return { cap: true };
+  return { cap: health.knows, learned: health.knows ? "yes" : "no" };
+}

@@ -180,6 +180,11 @@ export class LiveWatcher {
           else this.#failFollowing();
           return;
         }
+        if (message.ch === "room" && message.kind === "refused" && message.reason === "rate-limited" && this.#opening) {
+          // Too many tries at the room's password: the room closes the socket, and a retry would only try again.
+          this.#failOpening(new ReplayOpenError("rate-limited"));
+          return;
+        }
         this.#queue(this.#feed.onMessage(message));
       },
     });

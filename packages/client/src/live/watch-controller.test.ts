@@ -144,6 +144,17 @@ describe("LiveWatcher", () => {
     second.w.dispose();
   });
 
+  test("too many tries at a room's password end the open with their own failure, and no reconnect follows (#1454)", async () => {
+    const { w, socket } = watcher(undefined, undefined, "guess");
+    const rejected = w.open().catch((error: unknown) => error);
+    socket().onopen?.({});
+    socket().say({ ch: "room", kind: "refused", reason: "rate-limited" });
+    expect(await rejected).toMatchObject({ code: "rate-limited" });
+    // The watcher let go of the socket: the room's close that follows reaches nothing, and nothing connects again.
+    expect(socket().onclose).toBeNull();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
   test("a new server password while watching: says so, and follows on once it is entered (#1457)", async () => {
     const access = new FakeRoomAccess();
     const { w, calls, events, socket } = watcher(undefined, access);

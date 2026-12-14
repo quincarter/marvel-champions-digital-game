@@ -24,6 +24,7 @@ import type {
 import type { Snapshot } from "../engine/session-core.js";
 import { currentRoomDevice } from "../platform/room-device.js";
 import { recordWatchedGame, wasSeatedInGame } from "../platform/watch-history.js";
+import type { RoomPasswordsMode } from "../live/room-health.js";
 import { INITIAL_LIVE_STATE, type LiveState, type LiveWatchEvent } from "../live/watch-events.js";
 import { followPlan, isFollowing } from "../live/watch-follow.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -48,8 +49,10 @@ export interface WatchLinkOptions {
   readonly table?: string;
   /** What the viewer typed for a locked room (#1454); said in the hello, kept nowhere. */
   readonly roomPassword?: string;
-  /** The server is not the official one: the worker reads its health and the hello says it knows room passwords unless it answered without them. */
-  readonly roomPasswords?: "ask";
+  /** What the worker does about the `room-password` cap: read the server's health (`ask`), or use an earlier answer; absent: no cap. */
+  readonly roomPasswords?: RoomPasswordsMode;
+  /** Told what the worker's health read said, so a retry of this opening can pass it back as `roomPasswords`. */
+  readonly onHealth?: (answer: "yes" | "no") => void;
 }
 
 export interface ReplayBackend {
@@ -129,6 +132,7 @@ export class WorkerReplayBackend implements ReplayBackend {
   readonly #pending = new Map<number, Pending>();
   #nextId = 1;
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
+  #healthListener: ((answer: "yes" | "no") => void) | null = null;
 
   constructor(
     factory: () => Worker = () =>
@@ -141,6 +145,10 @@ export class WorkerReplayBackend implements ReplayBackend {
     this.#worker.addEventListener("message", (event: MessageEvent<ReplayResponse>) => {
       if (event.data.kind === "live") {
         this.#liveListener?.(event.data.event);
+        return;
+      }
+      if (event.data.kind === "health") {
+        this.#healthListener?.(event.data.answer);
         return;
       }
       const pending = this.#pending.get(event.data.id);
@@ -174,6 +182,7 @@ export class WorkerReplayBackend implements ReplayBackend {
     link?: WatchLinkOptions,
   ): Promise<ReplayOpened> {
     const device = currentRoomDevice();
+    this.#healthListener = link?.onHealth ?? null;
     const response = await this.#request(
       {
         kind: "watch",
@@ -186,7 +195,7 @@ export class WorkerReplayBackend implements ReplayBackend {
         ...(link?.name ? { name: link.name } : {}),
         ...(link?.table ? { table: link.table } : {}),
         ...(link?.roomPassword ? { roomPassword: link.roomPassword } : {}),
-        ...(link?.roomPasswords ? { roomPasswords: "ask" as const } : {}),
+        ...(link?.roomPasswords ? { roomPasswords: link.roomPasswords } : {}),
       },
       feed ? [feed] : [],
     );

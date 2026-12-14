@@ -361,6 +361,36 @@ describe("POST /room { lobby: true, password } (#1454)", () => {
     expect(env.GAME_ROOM.instances.size).toBe(1);
   });
 
+  it("stops reading an endless create body at the cap and cancels it", async () => {
+    const { call, env } = setup({ ROOMS_ENABLED: "true", ROOM_PASSWORDS: "true" });
+    const chunk = new TextEncoder().encode("x".repeat(256));
+    let pulled = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const res = await call(
+      new Request("https://sync.test/room", {
+        method: "POST",
+        headers: { Origin: ORIGIN },
+        body: endless,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as RoomCreated).code).toBeUndefined();
+    expect(env.GAME_ROOM.instances.size).toBe(1);
+    // The cap is 1024 characters: five chunks pass it, and a read that went on would never end on this stream.
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThanOrEqual(8);
+  });
+
   it("does not apply the rule on a server without room passwords", async () => {
     const { call } = setup({ ROOMS_ENABLED: "true", ROOMS_NEED_PASSWORD: "true" });
     expect((await call(withPassword())).status).toBe(201);

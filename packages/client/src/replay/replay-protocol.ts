@@ -3,6 +3,7 @@ import type { CardPool } from "../engine/host.js";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
 import type { Snapshot } from "../engine/session-core.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import type { RoomPasswordsMode } from "../live/room-health.js";
 import type { LiveWatchEvent } from "../live/watch-events.js";
 import type { ReplayOpenErrorCode, ReplayOpenSource } from "./replay-core.js";
 import type { ReplayInfo } from "./replay-session.js";
@@ -27,10 +28,11 @@ export type ReplayRequest =
       /** A watch link's own socket: the password the viewer typed for a locked room (#1454); memory only, never stored. */
       readonly roomPassword?: string;
       /**
-       * A watch link's own socket: the server is not the official one, so the worker reads its `/health` and the hello
-       * says it knows room passwords unless the server answered without them (#1454).
+       * A watch link's own socket (#1454): `ask` reads the server's `/health` and the hello carries the `room-password` cap
+       * unless the server answered without it; `yes` / `no` are that answer from an earlier try of the same opening.
+       * Absent: no cap (the official server).
        */
-      readonly roomPasswords?: "ask";
+      readonly roomPasswords?: RoomPasswordsMode;
     }
   | { readonly kind: "snapshot"; readonly id: number; readonly n: number; readonly played: boolean }
   | { readonly kind: "export"; readonly id: number }
@@ -39,6 +41,8 @@ export type ReplayRequest =
 export type ReplayResponse =
   /** A change in a live game being followed (issue #876); not the answer to any request, so it has no id. */
   | { readonly kind: "live"; readonly event: LiveWatchEvent }
+  /** What a watch's `/health` read said about room passwords, sent before the watch settles (kept for its retries). */
+  | { readonly kind: "health"; readonly id: number; readonly answer: "yes" | "no" }
   | { readonly kind: "opened"; readonly id: number; readonly cardPool: CardPool; readonly info: ReplayInfo }
   | { readonly kind: "snapshot"; readonly id: number; readonly snapshot: Snapshot }
   | { readonly kind: "exported"; readonly id: number; readonly bytes: Uint8Array; readonly name: string }

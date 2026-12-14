@@ -1390,6 +1390,7 @@ export const en = {
   "room.refusal.roomPassword": "That room needs its password.",
   "room.problem.roomPassword": "That room has a password, and none was entered.",
   "watch.link.roomPassword": "That game's room has a password, and none was entered.",
+  "watch.link.rateLimited": "Too many tries at this room's password. Wait a minute and try again.",
   "room.lock.title": "This room has a password",
   "room.lock.body": "This room asks for a password. Type it to come in.",
   "room.refusal.passwordRequired": "This server asks for a password in every room.",

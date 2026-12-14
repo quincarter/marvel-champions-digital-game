@@ -2074,6 +2074,17 @@ export class RoomSession {
       this.#askRoomPassword();
       return;
     }
+    if (
+      message.ch === "room" &&
+      message.kind === "refused" &&
+      message.reason === "rate-limited" &&
+      this.state().connection === "connecting"
+    ) {
+      // Before the room's welcome this is the hello's own: too many tries at the room's password (#1454). The room closes
+      // the socket, which would reconnect and try again, and say nothing, so the join ends here with its reason.
+      this.#over("rate-limited");
+      return;
+    }
     if (this.#mover.takeRefusal(message)) return;
     if (message.ch === "room" && message.kind === "seat-moved") {
       // Spent, unless another tab of this browser took the seats with the claim secret this one had.

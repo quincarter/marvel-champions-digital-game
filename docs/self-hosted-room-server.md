@@ -318,7 +318,9 @@ server's own machine, as the files above do.
   Only someone new is asked for it: people already in the room stay while they are connected, and the host, a seat holder
   coming back and an Epic table's host never need it. When someone in the room without a seat, such as a watcher,
   loses their connection and it comes back (a phone going to sleep, a restart of the server), their game sends the
-  password they typed again by itself; they are asked only if you changed the password in the meantime. It is asked after
+  password they typed again by itself, and a player in the lobby is asked again if you changed the password in the
+  meantime. Someone watching from a watch link is not asked in the middle of a game: the refusal ends their view of it,
+  and they open the link again, where they are asked. It is asked after
   the server's own password, and it is the room's alone, so give it to players the way you give them the room code. Only a room with a code can be named or locked. Wrong guesses are slowed down: a few
   tries from one connection (or one IPv6 network), then one every ten seconds, and the room as a whole takes about one a
   second. Each try costs the server a moment of work, so on a small machine such as a Raspberry Pi, someone with the

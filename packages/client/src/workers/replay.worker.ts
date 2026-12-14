@@ -8,7 +8,7 @@ import { CLIENT_VERSION } from "../version.js";
 import { buildCommit } from "../view/app-version.js";
 import { ReplayCore, ReplayOpenError } from "../replay/replay-core.js";
 import type { ReplayRequest, ReplayResponse } from "../replay/replay-protocol.js";
-import { serverKnowsRoomPasswords } from "../live/room-health.js";
+import { roomPasswordsDecision } from "../live/room-health.js";
 import { LiveWatcher, type LiveFeedPort } from "../live/watch-controller.js";
 
 /** The client compiles with the DOM lib, so this names the members of the worker global actually used. */
@@ -39,8 +39,10 @@ async function handle(request: ReplayRequest): Promise<void> {
         return;
       }
       case "watch": {
-        // The server's health is read here, off the main thread (one read a minute, never the official server).
-        const passwords = request.roomPasswords === "ask" && (await serverKnowsRoomPasswords(request.syncUrl, null));
+        // The server's health is read here, off the main thread, once for a link's opening: what it said goes back to
+        // main, which hands it to the retries (`roomPasswords: "yes" | "no"`).
+        const passwords = await roomPasswordsDecision(request.roomPasswords, request.syncUrl);
+        if (passwords.learned) worker.postMessage({ kind: "health", id: request.id, answer: passwords.learned });
         watcher?.dispose();
         // The socket lives here, in the worker that rebuilds the game: the main thread only gets the events.
         watcher = new LiveWatcher({
@@ -51,7 +53,7 @@ async function handle(request: ReplayRequest): Promise<void> {
           ...(request.name ? { name: request.name } : {}),
           ...(request.table ? { table: request.table } : {}),
           ...(request.roomPassword ? { roomPassword: request.roomPassword } : {}),
-          ...(passwords ? { roomPasswords: true as const } : {}),
+          ...(passwords.cap ? { roomPasswords: true as const } : {}),
           packs: request.packs,
           // The browser's MessagePort, narrowed to the few members the watcher uses.
           ...(request.feed ? { feed: request.feed as unknown as LiveFeedPort } : {}),

@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReplayOpenError, type ReplayOpenErrorCode } from "../replay/replay-core.js";
 import type { ReplayHost } from "../replay/replay-host.js";
-import { loadLiveWatch, loadWatchLink, type WatchLinkDeps, type WatchOpenDeps } from "./watch-open.js";
+import {
+  loadLiveWatch,
+  loadWatchLink,
+  roomPasswordsRequest,
+  watchFailureKey,
+  type WatchHealthMemo,
+  type WatchLinkDeps,
+  type WatchOpenDeps,
+} from "./watch-open.js";
 
 describe("loadLiveWatch", () => {
   it("opens the watch on the server it started with, even if the setting changes while the packs load (#1395)", async () => {
@@ -91,7 +99,7 @@ describe("loadWatchLink (#1456)", () => {
   it("opens an official link on the official server, also while the player's rooms use another", async () => {
     const { ask, open, load } = setUp({ inUse: MINE });
     expect(await load(null)).toMatchObject({ ok: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith(ROOM, OFFICIAL, undefined);
+    expect(open).toHaveBeenCalledExactlyOnceWith(ROOM, OFFICIAL, undefined, undefined, {});
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -103,7 +111,7 @@ describe("loadWatchLink (#1456)", () => {
     });
     expect(await theirs.load(THEIRS)).toMatchObject({ ok: true });
     expect(theirs.ask).toHaveBeenCalledExactlyOnceWith(THEIRS);
-    expect(theirs.open).toHaveBeenCalledExactlyOnceWith(ROOM, THEIRS, undefined);
+    expect(theirs.open).toHaveBeenCalledExactlyOnceWith(ROOM, THEIRS, undefined, undefined, {});
 
     const mine = setUp({ inUse: MINE });
     expect(await mine.load(MINE)).toMatchObject({ ok: true });
@@ -114,7 +122,7 @@ describe("loadWatchLink (#1456)", () => {
     const { ask, open, load } = setUp({ inUse: MINE, lan: THEIRS });
     expect(await load(THEIRS)).toMatchObject({ ok: true });
     expect(ask).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledExactlyOnceWith(ROOM, THEIRS, undefined);
+    expect(open).toHaveBeenCalledExactlyOnceWith(ROOM, THEIRS, undefined, undefined, {});
   });
 
   it("connects nowhere when the player backs out", async () => {
@@ -190,5 +198,53 @@ describe("loadWatchLink (#1456)", () => {
         }),
       ).toEqual({ ok: false, message: "watch.link.roomPassword" });
     });
+  });
+});
+
+describe("the cap request for a server (#1454)", () => {
+  const OFFICIAL = "https://official.example";
+
+  it("asks nothing of the official server, reads a new one's health, and passes a known answer on", () => {
+    expect(roomPasswordsRequest(OFFICIAL, OFFICIAL)).toBeUndefined();
+    expect(roomPasswordsRequest(OFFICIAL, OFFICIAL, "yes")).toBeUndefined();
+    expect(roomPasswordsRequest("https://new.example", OFFICIAL)).toBe("ask");
+    // A LAN game's server is read like any other: it answers 200 without the field, which the worker reads as no.
+    expect(roomPasswordsRequest("http://192.168.1.2:8787", OFFICIAL)).toBe("ask");
+    expect(roomPasswordsRequest("https://new.example", OFFICIAL, "yes")).toBe("yes");
+    expect(roomPasswordsRequest("https://new.example", OFFICIAL, "no")).toBe("no");
+    expect(roomPasswordsRequest("https://new.example", null)).toBe("ask");
+  });
+
+  it("keeps what the worker learned across one link's password retries", async () => {
+    const memo: WatchHealthMemo[] = [];
+    const open = vi.fn(
+      async (_id: string, _server: string, _table?: string, password?: string, health?: WatchHealthMemo) => {
+        memo.push({ ...health });
+        // The worker's first read says the server knows room passwords.
+        if (health) health.known = "yes";
+        if (password !== "right") throw new ReplayOpenError("room-password");
+        return {} as ReplayHost;
+      },
+    );
+    const askRoomPassword = vi.fn(async (): Promise<string | null> => "right");
+    const deps: WatchLinkDeps = {
+      official: () => "https://official.example",
+      inUse: () => "https://mine.example",
+      isLan: async () => false,
+      open,
+      packsPending: () => false,
+      packsLoaded: async () => {},
+    };
+    const result = await loadWatchLink(
+      { target: "room12345678", server: "https://mine.example" },
+      { staying: async () => {}, ask: async () => true, onLoadingMods: () => {}, askRoomPassword },
+      deps,
+    );
+    expect(result).toMatchObject({ ok: true });
+    expect(memo).toEqual([{}, { known: "yes" }]);
+  });
+
+  it("names a refused password try as its own failure", () => {
+    expect(watchFailureKey(new ReplayOpenError("rate-limited"))).toBe("watch.link.rateLimited");
   });
 });
