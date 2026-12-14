@@ -7,11 +7,14 @@ import { describe, expect, test, vi } from "vitest";
 import type { CardId } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
 import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
+import { LocalEngineHost } from "../../engine/local-host.js";
+import { startEnchantressGame } from "../../store/dev-enchantress-game.js";
+import { SessionStore } from "../../store/session-store.js";
 
-const session = { store: { state: { config: null as unknown, game: null as unknown } } };
+const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 
-const { modelOf } = await import("./subject.js");
+const { modelOf, sideToggleOf } = await import("./subject.js");
 
 describe("Inspect's printed-card subject", () => {
   const scheme = [...currentCardsById().values()].find(
@@ -48,5 +51,20 @@ describe("Inspect's printed-card subject", () => {
   test("shows it in a game not played blind", () => {
     session.store.state = { config: null, game: null };
     expect(modelOf(subject, null)?.name).not.toBe(hiddenStageName());
+  });
+});
+
+describe("Inspect's side toggle in a game (issue #1493)", () => {
+  test("offers no other side for a card whose reverse no player may look at yet", async () => {
+    // Enchantress attaches a Hypnotic Gaze to each identity with its Trance side hidden (MC55 p. 7).
+    const store = new SessionStore(new LocalEngineHost());
+    await startEnchantressGame(store);
+    const game = store.state.game!;
+    const identity = game.instances[game.players[0]!.identity.instanceId]!;
+    const gaze = identity.attachments.map((id) => game.instances[id]!).find((instance) => instance.reverseHidden)!;
+    session.store.state = { ...store.state };
+    const subject = { instanceId: gaze.instanceId, card: undefined, reference: undefined, sideStep: 0 };
+    expect(sideToggleOf(subject)).toBeNull();
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe("Hypnotic Gaze");
   });
 });

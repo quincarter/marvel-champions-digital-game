@@ -4,51 +4,160 @@
  * - a main scheme's "Show A side" / "Show B side" (issue #295): a scheme in play shows its B side, and a player who
  *   wants to read what the A side did (its Setup, the text they missed) flips the sheet over;
  * - a hero identity's Hero, Alter-Ego and extra hero forms (issue #532): the hero picker opens an identity on its hero
- *   side, and a player who does not own the pack reads the other sides before picking it.
+ *   side, and a player who does not own the pack reads the other sides before picking it;
+ * - every other double-sided card (issue #1493): a card with a `flipSide` (Criminal Enterprise, the Hydra Campaign
+ *   upgrades, Phoenix Force), a card whose other face is a card of its own (`otherFaceId`: Chief Tactical Officer and
+ *   Tactical Officer's Aid, the Mad Titan's Shadow side schemes that flip into an ally), a villain printed on two or
+ *   three sides (Norman Osborn / Green Goblin), and a separated identity's support or upgrade side (SP//dr). RRG 1.8
+ *   "Double-Sided Card" (p. 17): either side of such a card may be looked at, except where a card says otherwise
+ *   (`otherFaceVisible`, which the sheet asks before offering the toggle in a game).
  *
  * Pure decisions only: whether the sheet offers the toggle, which face it then shows and what the button says. The
  * scene keeps one counter (how many presses since it opened) and asks here; nothing about a card's rules is decided.
  */
 
-import type { AnyCard, HeroIdentityCard } from "@mc/content";
+import type { AnyCard, HeroIdentityCard, VillainCard } from "@mc/content";
 import type { CardFace } from "../art/art-source.js";
 import { heroFaceNameAt } from "./hero-names.js";
 
 export interface CardSideToggle {
   /** The face the sheet draws now: the face it opened on, or another side after `step` presses. */
   readonly face: CardFace;
+  /**
+   * The card `face` is a face of, when it is not the subject itself: the other face of a double-sided card printed as a
+   * card of its own (`otherFaceId`), or the identity a separated identity's support or upgrade side is the back of.
+   */
+  readonly cardId?: string;
   /** The button's label: the side a press switches to. */
   readonly label: string;
 }
+
+/** Finds a card by id: the other face of a card printed as a card of its own. */
+export type CardLookup = (id: string) => AnyCard | undefined;
+
+const noLookup: CardLookup = () => undefined;
+
+/** The label of a side whose name says nothing the face showing does not. */
+const OTHER_SIDE = "Show other side";
 
 /**
  * The toggle for a sheet whose subject is `card` opened on `face`, `step` presses later, or null when none is offered.
  * A main scheme stage steps between its A and B sides, except a stage whose other face is a separate card
  * (`otherFaceId`, a stage that flips to an environment), which has no A/B scans of its own. A hero identity steps
- * through Hero, Alter-Ego and each of its `additionalHeroForms`, in that order, starting from the face it opened on.
+ * through Hero, Alter-Ego and each of its `additionalHeroForms`, in that order, starting from the face it opened on. A
+ * villain steps through its sides at the stage it opened on; any other double-sided card steps between its two faces,
+ * finding a face printed as a card of its own with `lookup`. A facedown card offers nothing: its face is not shown.
  */
-export function cardSideToggle(card: AnyCard | undefined, face: CardFace, step: number): CardSideToggle | null {
-  if (card?.type === "hero_identity") return identityToggle(card, face, step);
-  if (card?.type !== "main_scheme" || face.kind !== "mainSchemeStage") return null;
-  const stage = card.stages[face.stageIndex] ?? card.stages[0];
-  if (!stage || stage.otherFaceId !== undefined) return null;
-  const showing = step % 2 === 1 ? (face.side === "A" ? "B" : "A") : face.side;
+export function cardSideToggle(
+  card: AnyCard | undefined,
+  face: CardFace,
+  step: number,
+  lookup: CardLookup = noLookup,
+): CardSideToggle | null {
+  if (!card || face.kind === "back") return null;
+  if (card.type === "hero_identity") return identityToggle(card, face, step);
+  if (card.type === "main_scheme") {
+    if (face.kind !== "mainSchemeStage") return null;
+    const stage = card.stages[face.stageIndex] ?? card.stages[0];
+    if (!stage || stage.otherFaceId !== undefined) return null;
+    const showing = step % 2 === 1 ? (face.side === "A" ? "B" : "A") : face.side;
+    return {
+      face: { kind: "mainSchemeStage", stageIndex: face.stageIndex, side: showing },
+      label: showing === "B" ? "Show A side" : "Show B side",
+    };
+  }
+  if (card.type === "villain") return villainToggle(card, face, step);
+  if ("flipSide" in card && card.flipSide) return flipSideToggle(card, card.flipSide.name, face, step);
+  return otherCardToggle(card, face, step, lookup);
+}
+
+/** A villain printed on more than one side: its sides in order, from the one it opened on, at the same stage. */
+function villainToggle(card: VillainCard, face: CardFace, step: number): CardSideToggle | null {
+  if (card.sides.length < 2 || face.kind !== "villainStage") return null;
+  const at = (offset: number): number => (face.sideIndex + offset) % card.sides.length;
+  const next = card.sides[at(step + 1)]!;
+  // Norman Osborn / Green Goblin name their sides; sides that share a name are told apart by their letter.
+  const shared = card.sides.filter((side) => side.name === next.name).length > 1;
   return {
-    face: { kind: "mainSchemeStage", stageIndex: face.stageIndex, side: showing },
-    label: showing === "B" ? "Show A side" : "Show B side",
+    face: { kind: "villainStage", sideIndex: at(step), stageIndex: face.stageIndex },
+    label: shared ? `Show ${next.side} side` : `Show ${next.name}`,
+  };
+}
+
+/** A card with a `flipSide`: its front and that face, from the one it opened on. */
+function flipSideToggle(card: AnyCard, flipName: string, face: CardFace, step: number): CardSideToggle | null {
+  if (face.kind !== "front" && face.kind !== "flipSide") return null;
+  const flipped = face.kind === "flipSide" ? step % 2 === 0 : step % 2 === 1;
+  return {
+    face: flipped ? { kind: "flipSide" } : { kind: "front" },
+    label: card.name === flipName ? OTHER_SIDE : `Show ${flipped ? card.name : flipName}`,
   };
 }
 
 /**
- * In a game: the side to read as printed, when the toggle has stepped an identity off the side it is on. The live
- * sheet's stats, traits, keywords, timing and usable abilities all belong to the side in play, so another side is
- * read from the card alone (`cardInspectModel`), as the hero picker reads it. Null on the live side, after the toggle
- * wraps back to it, and for anything but an identity (a scheme's other side keeps the live sheet).
+ * A card whose other face is a card of its own (`otherFaceId`), or a separated identity's support or upgrade side,
+ * whose other face is a face of the identity. A main scheme or villain on the other face is left to that card's own
+ * sheet: a stage the players have not reached is not shown from an environment's back (a game played blind masks it).
  */
-export function printedIdentitySide(card: AnyCard | undefined, liveFace: CardFace, step: number): CardFace | null {
-  if (card?.type !== "hero_identity" || step === 0) return null;
-  const face = identityToggle(card, liveFace, step).face;
-  return heroFormIndexOf(face) === heroFormIndexOf(liveFace) ? null : face;
+function otherCardToggle(card: AnyCard, face: CardFace, step: number, lookup: CardLookup): CardSideToggle | null {
+  if (face.kind !== "front") return null;
+  const other = otherFaceOf(card, lookup);
+  if (!other) return null;
+  const flipped = step % 2 === 1;
+  const named = other.name === card.name ? OTHER_SIDE : `Show ${flipped ? card.name : other.name}`;
+  return flipped ? { face: other.face, cardId: other.card.id as string, label: named } : { face, label: named };
+}
+
+/** The separated identity side a card in play is (`${identityId}:heroCardOtherSide`, engine `separatedSideCardId`). */
+const SEPARATED_SIDE = /^(.+):(heroCardOtherSide|alterEgoCardOtherSide)$/;
+
+function otherFaceOf(
+  card: AnyCard,
+  lookup: CardLookup,
+): { readonly card: AnyCard; readonly face: CardFace; readonly name: string } | null {
+  if (card.otherFaceId !== undefined) {
+    const other = lookup(card.otherFaceId as string);
+    if (!other || other.type === "main_scheme" || other.type === "villain" || other.type === "hero_identity")
+      return null;
+    return { card: other, face: { kind: "front" }, name: other.name };
+  }
+  const separated = SEPARATED_SIDE.exec(card.id as string);
+  const identity = separated ? lookup(separated[1]!) : undefined;
+  if (!separated || identity?.type !== "hero_identity" || !identity.separatedIdentity) return null;
+  // The SP//dr Suit's support side is the back of its hero side; Peni Parker's upgrade side is the back of her alter-ego.
+  return separated[2] === "heroCardOtherSide"
+    ? { card: identity, face: { kind: "hero" }, name: heroFaceNameAt(identity, 0) ?? identity.name }
+    : { card: identity, face: { kind: "alterEgo" }, name: identity.alterEgo.faceName };
+}
+
+/**
+ * In a game: the card and face to read as printed, when the toggle shows a side the card is not on. The live sheet's
+ * stats, traits, keywords, timing and usable abilities all belong to the side in play, so another side is read from
+ * the card alone (`cardInspectModel`), as a picker reads it. Null on the live side, after the toggle wraps back to it,
+ * with no toggle, and for a main scheme (its other side keeps the live sheet, with that face's text).
+ */
+export function printedSideOf(
+  card: AnyCard | undefined,
+  liveFace: CardFace,
+  toggle: CardSideToggle | null,
+  lookup: CardLookup,
+): { readonly card: AnyCard; readonly face: CardFace } | null {
+  if (!card || !toggle) return null;
+  if (toggle.cardId !== undefined) {
+    const other = lookup(toggle.cardId);
+    return other ? { card: other, face: toggle.face } : null;
+  }
+  if (card.type === "main_scheme") return null;
+  if (card.type === "hero_identity")
+    return heroFormIndexOf(toggle.face) === heroFormIndexOf(liveFace) ? null : { card, face: toggle.face };
+  return sameFace(toggle.face, liveFace) ? null : { card, face: toggle.face };
+}
+
+/** Whether two faces are the same side (a villain's side at its stage, a flip side, the front). */
+function sameFace(a: CardFace, b: CardFace): boolean {
+  if (a.kind === "villainStage" && b.kind === "villainStage")
+    return a.sideIndex === b.sideIndex && a.stageIndex === b.stageIndex;
+  return a.kind === b.kind;
 }
 
 /** Every face of an identity, in the order the toggle steps through them. */

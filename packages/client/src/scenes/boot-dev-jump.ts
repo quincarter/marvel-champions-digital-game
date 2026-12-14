@@ -1606,6 +1606,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.inspect, data: { instanceId: lad, siblings: [lad] } satisfies InspectData };
   }
 
+  // `?screen=inspect&cardId=50183a`: a card's printed sheet from the content alone, as a picker opens it (a
+  // double-sided card's side toggle, #1493).
+  if (screen === "inspect" && params.get("cardId")) {
+    const { defaultFaceFor } = await import("../art/art-source.js");
+    const card = POOL_CARDS.find((c) => (c.id as string) === params.get("cardId"));
+    if (card) return { key: SCENES.inspect, data: { card: { cardId: card.id, face: defaultFaceFor(card) } } };
+  }
+
   // `?screen=inspect[&card=N]`: the Inspect sheet over a live board, open on
   // the Nth card of the opening hand (default the first), for checking the
   // sheet against D08/P14/T06 at every size without clicking through a game.

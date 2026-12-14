@@ -41,3 +41,11 @@ describe("cardInspectModel: flipSide face, against a real Enhanced S.H.I.E.L.D. 
     expect(flipped.art?.url).toMatch(/27182b/);
   });
 });
+
+describe("cardInspectModel: a villain printed on two sides (#1493)", () => {
+  it("names each side by its own printed name", () => {
+    const norman = CARDS_BY_ID.get("02001a")!;
+    expect(cardInspectModel(norman, { kind: "villainStage", sideIndex: 0, stageIndex: 0 }).name).toBe("Norman Osborn");
+    expect(cardInspectModel(norman, { kind: "villainStage", sideIndex: 1, stageIndex: 0 }).name).toBe("Green Goblin");
+  });
+});
