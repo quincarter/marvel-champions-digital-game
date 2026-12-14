@@ -1,0 +1,310 @@
+import { describe, expect, it } from "vitest";
+import {
+  NO_ROOM,
+  type ReadyCheckState,
+  type RoomParticipant,
+  type RoomSeat,
+  type RoomState,
+} from "../live/room-state.js";
+import { readyCheckView } from "./ready-check-model.js";
+import {
+  READY_LINGER_CANCELLED_MS,
+  READY_LINGER_GUEST_MS,
+  READY_LINGER_HOST_MS,
+  ReadyCheckSoundGate,
+  ReadyToastTracker,
+  readyKeySlot,
+  readyToastBox,
+  readyToastContent,
+  readyToastFrame,
+  type Say,
+} from "./ready-toast-model.js";
+import { ROOM_TOAST_HEIGHT, roomToastRects } from "./room-toast.js";
+
+/** Words as `key` or `key{params}`, so a test reads which message and which values. */
+const say: Say = (key, params) => (params ? `${key}${JSON.stringify(params)}` : key);
+
+const person = (id: string, over: Partial<RoomParticipant> = {}): RoomParticipant => ({
+  id,
+  name: id.toUpperCase(),
+  role: "watcher",
+  me: false,
+  buildMatches: true,
+  seats: [],
+  readyCheck: true,
+  ...over,
+});
+const seat = (id: string, holder: string | null): RoomSeat =>
+  ({ id, holder, holderName: holder?.toUpperCase() ?? null }) as RoomSeat;
+const check = (over: Partial<ReadyCheckState> = {}): ReadyCheckState => ({
+  id: 1,
+  durationMs: 30_000,
+  leftMs: 30_000,
+  answers: {},
+  ...over,
+});
+
+/** Host `h` and guests `a`, `b`, one seat each; `me` is who this device is. */
+const room = (me: string, got: ReadyCheckState | null, over: Partial<RoomState> = {}): RoomState => ({
+  ...NO_ROOM,
+  role: me === "h" ? "host" : "guest",
+  connection: "connected",
+  readyCheckOffered: true,
+  participants: [
+    person("h", { role: "host", me: me === "h" }),
+    person("a", { me: me === "a" }),
+    person("b", { me: me === "b" }),
+    person("w", { me: me === "w" }),
+  ],
+  seats: [seat("s1", "h"), seat("s2", "a"), seat("s3", "b"), seat("s4", null)],
+  readyCheck: got ? { check: got, receivedAt: 1000 } : null,
+  ...over,
+});
+const view = (me: string, got: ReadyCheckState | null, now = 1000, over: Partial<RoomState> = {}) =>
+  readyCheckView(room(me, got, over), now)!;
+
+describe("a seated guest's toast", () => {
+  it("asks with the host's name, the time left and Ready / Not yet, neither picked", () => {
+    const content = readyToastContent(view("a", check({ leftMs: 18_000 }), 1000), say)!;
+    expect(content.heading).toBe("room.ready.heading");
+    expect(content.detail).toBe('room.ready.ask{"name":"H"}');
+    expect(content.time).toBe('room.ready.left{"seconds":18}');
+    expect(content.fraction).toBeCloseTo(18 / 30);
+    expect(content.rows).toEqual([]);
+    expect(content.buttons.map((b) => [b.action, b.label, b.primary, b.selected])).toEqual([
+      ["ready", "room.ready.yes", true, false],
+      ["not-yet", "room.ready.notYet", false, false],
+    ]);
+    expect(content.closeName).toBeNull();
+  });
+
+  it("marks the answer given, and says it in words", () => {
+    const ready = readyToastContent(view("a", check({ answers: { s2: "ready" } })), say)!;
+    expect(ready.buttons.map((b) => b.selected)).toEqual([true, false]);
+    expect(ready.detail).toContain('room.ready.yourAnswer{"answer":"room.ready.status.ready"}');
+    const notYet = readyToastContent(view("a", check({ answers: { s2: "not-yet" } })), say)!;
+    expect(notYet.buttons.map((b) => b.selected)).toEqual([false, true]);
+    expect(notYet.detail).toContain("room.ready.status.notYet");
+  });
+
+  it("puts the glyphs on the first and second button", () => {
+    const content = readyToastContent(view("a", check()), say, { first: "Y", second: "N" })!;
+    expect(content.buttons.map((b) => b.glyph)).toEqual(["Y", "N"]);
+  });
+
+  it("counts the time down from when it arrived, rounding up", () => {
+    const content = readyToastContent(view("a", check({ leftMs: 30_000 }), 1000 + 10_500), say)!;
+    expect(content.time).toBe('room.ready.left{"seconds":20}');
+  });
+
+  it("is hidden from a spectator, a watch-only viewer and a build that cannot answer", () => {
+    expect(readyToastContent(view("w", check()), say)).toBeNull();
+    const withMe = (over: Partial<RoomParticipant>): RoomState => {
+      const base = room("a", check());
+      return { ...base, participants: base.participants.map((p) => (p.me ? { ...p, ...over } : p)) };
+    };
+    expect(readyToastContent(readyCheckView(withMe({ watchOnly: true }), 1000)!, say)).toBeNull();
+    const { readyCheck: _dropped, ...older } = person("a", { me: true });
+    const base = room("a", check());
+    const old: RoomState = {
+      ...base,
+      participants: base.participants.map((p) => (p.id === "a" ? (older as RoomParticipant) : p)),
+    };
+    expect(readyToastContent(readyCheckView(old, 1000)!, say)).toBeNull();
+  });
+
+  it("ends with 'Everyone is ready' for four seconds, and any other end closes it", () => {
+    const done = view("a", check({ ended: "all-ready", leftMs: 0, answers: { s2: "ready", s3: "ready" } }));
+    const content = readyToastContent(done, say)!;
+    expect(content.heading).toBe("room.ready.everyone");
+    expect(content.buttons).toEqual([]);
+    expect(content.closeName).toBe("room.ready.close");
+    expect(READY_LINGER_GUEST_MS).toBe(4000);
+    for (const ended of ["timeout", "cancelled", "started", "host-changed"] as const) {
+      expect(readyToastContent(view("a", check({ ended, leftMs: 0 })), say)).toBeNull();
+    }
+  });
+
+  it("closes when time runs out on this device before the room says so", () => {
+    expect(readyToastContent(view("a", check({ leftMs: 5000 }), 1000 + 6000), say)).toBeNull();
+  });
+});
+
+describe("the host's toast", () => {
+  it("shows the count, each person's answer in words and Cancel while it runs", () => {
+    const content = readyToastContent(view("h", check({ answers: { s2: "ready", s3: "not-yet" } })), say)!;
+    expect(content.heading).toBe("room.ready.heading");
+    expect(content.detail).toBe('room.ready.count{"ready":2,"asked":3}');
+    expect(content.rows.map((r) => [r.name, r.status, r.tone])).toEqual([
+      ["H", "room.ready.status.ready", "ready"],
+      ["A", "room.ready.status.ready", "ready"],
+      ["B", "room.ready.status.notYet", "not-yet"],
+    ]);
+    expect(content.buttons.map((b) => b.action)).toEqual(["cancel"]);
+    expect(content.time).toBe('room.ready.left{"seconds":30}');
+  });
+
+  it("an empty seat adds no row", () => {
+    expect(readyToastContent(view("h", check()), say)!.rows).toHaveLength(3);
+  });
+
+  it("when everyone is ready, says so and offers Ask again and Close", () => {
+    const content = readyToastContent(
+      view("h", check({ ended: "all-ready", leftMs: 0, answers: { s2: "ready", s3: "ready" } })),
+      say,
+      { first: "Y", second: "N" },
+    )!;
+    expect(content.heading).toBe("room.ready.everyone");
+    expect(content.detail).toBe('room.ready.count{"ready":3,"asked":3}');
+    expect(content.buttons.map((b) => [b.action, b.primary, b.glyph])).toEqual([
+      ["ask-again", true, "Y"],
+      ["close", false, "N"],
+    ]);
+    expect(content.time).toBeNull();
+  });
+
+  it("when time is up, names who did not answer", () => {
+    const content = readyToastContent(
+      view("h", check({ ended: "timeout", leftMs: 0, answers: { s2: "ready" } })),
+      say,
+    )!;
+    expect(content.heading).toBe("room.ready.timeUp");
+    expect(content.detail).toBe('room.ready.noAnswerFrom{"names":"B"}');
+    expect(content.rows.find((r) => r.name === "B")!.status).toBe("room.ready.status.noAnswer");
+    expect(content.buttons.map((b) => b.action)).toEqual(["ask-again", "close"]);
+  });
+
+  it("a check that ran out on this device reads as time's up before the room says so", () => {
+    const content = readyToastContent(view("h", check({ leftMs: 1000 }), 1000 + 2000), say)!;
+    expect(content.heading).toBe("room.ready.timeUp");
+  });
+
+  it("a cancelled check leaves a brief note with no buttons", () => {
+    const cancelled = view("h", check({ ended: "cancelled", leftMs: 0 }));
+    const content = readyToastContent(cancelled, say)!;
+    expect(content.heading).toBe("room.ready.cancelled");
+    expect(content.buttons).toEqual([]);
+    expect(READY_LINGER_CANCELLED_MS).toBeLessThan(READY_LINGER_HOST_MS);
+  });
+
+  it("closes at once when a game started or the host role moved", () => {
+    for (const ended of ["started", "host-changed"] as const) {
+      expect(readyToastContent(view("h", check({ ended, leftMs: 0 })), say)).toBeNull();
+    }
+  });
+});
+
+describe("keys", () => {
+  it("each hand answers with its own pair, and never the other hand's letters", () => {
+    expect(readyKeySlot("y", "left")).toBe(0);
+    expect(readyKeySlot("n", "left")).toBe(1);
+    expect(readyKeySlot("r", "right")).toBe(0);
+    expect(readyKeySlot("t", "right")).toBe(1);
+    // Right hand's Y / N are Team Up and the recap on the board; left hand's R / T are Peek and Team Up.
+    expect(readyKeySlot("y", "right")).toBeNull();
+    expect(readyKeySlot("n", "right")).toBeNull();
+    expect(readyKeySlot("r", "left")).toBeNull();
+    expect(readyKeySlot("t", "left")).toBeNull();
+  });
+});
+
+describe("the box", () => {
+  const guest = readyToastContent(view("a", check()), say)!;
+  const host = readyToastContent(view("h", check()), say)!;
+
+  it("stands in the room toasts' column on a desktop, 340 wide at the right", () => {
+    const box = readyToastBox(1280, 800, 0, guest);
+    const slot = roomToastRects(1280, 1)[0]!;
+    expect([box.x, box.y, box.width]).toEqual([slot.x, slot.y, slot.width]);
+    expect(box.width).toBe(340);
+  });
+
+  it("is full width less the gutters on a phone", () => {
+    const box = readyToastBox(375, 667, 0, guest);
+    expect(box.x).toBe(8);
+    expect(box.width).toBe(375 - 16);
+  });
+
+  it("sits under the room toasts without overlapping them", () => {
+    for (const stacked of [1, 2, 3]) {
+      const rects = roomToastRects(1280, stacked);
+      const last = rects[stacked - 1]!;
+      const box = readyToastBox(1280, 900, stacked, guest);
+      expect(box.y).toBeGreaterThanOrEqual(last.y + ROOM_TOAST_HEIGHT);
+    }
+  });
+
+  it("grows with its rows but never past the foot of the screen", () => {
+    expect(readyToastBox(1280, 900, 0, host).height).toBeGreaterThan(readyToastBox(1280, 900, 0, guest).height - 80);
+    const small = readyToastBox(375, 300, 0, host);
+    expect(small.y + small.height).toBeLessThanOrEqual(300 - 8);
+  });
+});
+
+describe("the frame", () => {
+  it("slides and fades in, then fades out over the end of its linger", () => {
+    expect(readyToastFrame(0, null, false)).toEqual({ alpha: 0, slide: 1 });
+    expect(readyToastFrame(1000, null, false)).toEqual({ alpha: 1, slide: 0 });
+    expect(readyToastFrame(1000, 130, false).alpha).toBeCloseTo(0.5);
+    expect(readyToastFrame(1000, 0, false).alpha).toBe(0);
+  });
+  it("does neither under reduced motion", () => {
+    expect(readyToastFrame(0, 0, true)).toEqual({ alpha: 1, slide: 0 });
+  });
+});
+
+describe("the tracker", () => {
+  it("lingers an ended check for its time from when it was first seen ended, then drops it", () => {
+    const tracker = new ReadyToastTracker();
+    const running = view("a", check());
+    tracker.update(running, 0);
+    expect(tracker.shows(running, 100, say)).toBe(true);
+    const done = view("a", check({ ended: "all-ready", leftMs: 0 }));
+    tracker.update(done, 5000);
+    expect(tracker.shows(done, 5000 + READY_LINGER_GUEST_MS - 1, say)).toBe(true);
+    expect(tracker.shows(done, 5000 + READY_LINGER_GUEST_MS, say)).toBe(false);
+  });
+
+  it("stays closed once closed, until a new check id arrives", () => {
+    const tracker = new ReadyToastTracker();
+    const ended = view("h", check({ ended: "timeout", leftMs: 0 }));
+    tracker.update(ended, 0);
+    expect(tracker.shows(ended, 10, say)).toBe(true);
+    tracker.close();
+    expect(tracker.shows(ended, 20, say)).toBe(false);
+    const next = view("h", check({ id: 2 }));
+    tracker.update(next, 30);
+    expect(tracker.shows(next, 40, say)).toBe(true);
+    expect(tracker.shownMs(70)).toBe(40);
+  });
+
+  it("shows nothing for a view it has not been told about", () => {
+    const tracker = new ReadyToastTracker();
+    expect(tracker.shows(view("a", check()), 0, say)).toBe(false);
+    expect(tracker.shows(null, 0, say)).toBe(false);
+  });
+});
+
+describe("the sound", () => {
+  it("plays once for a guest asked, again only for the next check", () => {
+    const gate = new ReadyCheckSoundGate();
+    expect(gate.take(room("a", null), 1000)).toBe(false);
+    expect(gate.take(room("a", check()), 1000)).toBe(true);
+    expect(gate.take(room("a", check({ answers: { s2: "ready" } })), 1000)).toBe(false);
+    expect(gate.take(room("a", check({ id: 2 })), 1000)).toBe(true);
+  });
+
+  it("is silent for a spectator and for the host while the check runs", () => {
+    const gate = new ReadyCheckSoundGate();
+    expect(gate.take(room("w", check()), 1000)).toBe(false);
+    expect(gate.take(room("h", check()), 1000)).toBe(false);
+  });
+
+  it("plays once for the host when everyone is ready", () => {
+    const gate = new ReadyCheckSoundGate();
+    const all = check({ ended: "all-ready", leftMs: 0, answers: { s2: "ready", s3: "ready" } });
+    expect(gate.take(room("h", all), 1000)).toBe(true);
+    expect(gate.take(room("h", all), 1000)).toBe(false);
+    expect(gate.take(room("h", check({ id: 2, ended: "timeout", leftMs: 0 })), 1000)).toBe(false);
+  });
+});

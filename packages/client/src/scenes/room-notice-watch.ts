@@ -80,8 +80,25 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
       hostFeed = stillWanted ? m.startRoomHostFeed() : null;
     });
   };
+  // The ready check's feed (#1490, `scenes/room-ready-toast.ts`) loads the same way, only for a room that offers ready
+  // checks: single player and offline play never fetch it.
+  let readyFeed: (() => void) | "loading" | null = null;
+  const watchReadyChecks = (state: RoomState): void => {
+    if (state.role === "none" || !state.readyCheckOffered) {
+      if (typeof readyFeed === "function") readyFeed();
+      if (readyFeed !== "loading") readyFeed = null;
+      return;
+    }
+    if (readyFeed !== null) return;
+    readyFeed = "loading";
+    void import("./room-ready-toast.js").then((m) => {
+      const now = roomState();
+      readyFeed = now.role !== "none" && now.readyCheckOffered ? m.startReadyCheckFeed(game) : null;
+    });
+  };
   const off = onRoomState((state) => {
     watchHostNotice(state);
+    watchReadyChecks(state);
     const before = previous;
     previous = state;
     if (before) {
@@ -131,5 +148,8 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
       showToasts();
     };
   }
-  return off;
+  return () => {
+    off();
+    if (typeof readyFeed === "function") readyFeed();
+  };
 }

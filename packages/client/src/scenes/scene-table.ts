@@ -90,6 +90,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.controls]: () => import("./controls.js").then((m) => m.ControlsOverlay),
   [SCENES.padToast]: () => import("./pad-toast.js").then((m) => m.PadToastScene),
   [SCENES.roomToast]: () => import("./room-toast.js").then((m) => m.RoomToastScene),
+  [SCENES.roomReadyToast]: () => import("./room-ready-toast.js").then((m) => m.RoomReadyToastScene),
   [SCENES.backfillToast]: () => import("./backfill-toast.js").then((m) => m.BackfillToastScene),
   [SCENES.saveData]: () => import("./save-data.js").then((m) => m.SaveDataOverlay),
   [SCENES.syncData]: () => import("./sync-data.js").then((m) => m.SyncDataOverlay),
