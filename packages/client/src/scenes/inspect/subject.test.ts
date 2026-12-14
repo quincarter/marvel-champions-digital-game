@@ -76,7 +76,8 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
       card: { cardId: cardId as CardId, face: { kind: "front" } as const, ...(fromGame ? { fromGame } : {}) },
     });
     for (const cardId of ["55007a", "55009a"]) expect(sideToggleOf(printed(cardId, true))).toBeNull();
-    // Whichever screen opens it over the running table (Pause's log and rules links pass no flag), it is the game's.
+    // printedCardOf marks a card opened over the running table as the game's. That Inspect calls it for every card it
+    // opens (Pause's log and rules links pass no flag) is checked end to end in e2e/enchantress.spec.ts.
     const fromPause = { ...printed("55007a"), card: printedCardOf(printed("55007a").card, true) };
     expect(sideToggleOf(fromPause)).toBeNull();
     // A picker's sheet is not the game's, even while the store still holds the last game: the card's other side is

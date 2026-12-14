@@ -141,9 +141,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
 
   create(data: InspectData): void {
     this.#guideStamp = new GuideStampGlide();
+    const card = data.card && this.#ownCard(data.card);
     this.#subject = {
       instanceId: data.instanceId ?? null,
-      card: data.card && this.#ownCard(data.card),
+      card,
       reference: data.reference,
       sideStep: 0,
     };
@@ -155,7 +156,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
-    this.#home = data.card ? { card: data.card, deckCopies: this.#deckCopies } : null;
+    // The marked card, so a link chain back to it still reads it as the game's.
+    this.#home = card ? { card, deckCopies: this.#deckCopies } : null;
     this.#note = data.note;
     this.#expanded = false;
 
