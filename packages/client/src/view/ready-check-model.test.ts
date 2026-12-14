@@ -48,6 +48,9 @@ describe("who may ask", () => {
     expect(mayAskReadyCheck(room({ readyCheckOffered: false }))).toBe(false);
     expect(mayAskReadyCheck(room({ seats: [seat("s1", "h"), seat("s2", null)] }))).toBe(false);
   });
+  it("is nobody when everyone else left their seat mid-game", () => {
+    expect(mayAskReadyCheck(room({ seats: [seat("s1", "h"), { ...seat("s2", "a"), left: true }] }))).toBe(false);
+  });
   it("is not a guest or a watch-only viewer, and not while disconnected", () => {
     const guest = room({ participants: [person("h", { role: "host" }), person("a", { me: true })] });
     expect(mayAskReadyCheck(guest)).toBe(false);

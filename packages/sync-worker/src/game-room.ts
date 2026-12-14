@@ -5274,6 +5274,14 @@ export class GameRoomLogic {
     if (changed) this.storeReady();
   }
 
+  /** One seat's answer goes (its holder left it mid-game), the holder's other seats keep theirs. */
+  private readyDropSeatAnswer(seatId: string): void {
+    const row = this.readyRunning();
+    if (!row || row.answers[seatId] === undefined) return;
+    delete row.answers[seatId];
+    this.storeReady();
+  }
+
   /** `ready-check-start`: the host (the organizer in an Epic room) asks. A running check is replaced by a fresh one. */
   private async readyStart(socket: RoomSocket, who: Participant): Promise<void> {
     if (this.meta?.code === undefined || !mayAskReady(who, this.epic())) return this.refuse(socket, "not-allowed");
@@ -6057,6 +6065,8 @@ export class GameRoomLogic {
           if (!handover && (await gameLive(seat))) {
             // Leaving a seat mid-game with handover off: it stays reserved for them (their token keeps working).
             seat.left = true;
+            // Not asked while left, and Waiting again once they take it back: its ready check answer goes now (#1490).
+            this.readyDropSeatAnswer(seat.id);
             delete seat.takenOver;
           } else await this.freeSeat(seat);
           persist = true;

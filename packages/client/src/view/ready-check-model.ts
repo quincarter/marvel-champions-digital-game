@@ -64,7 +64,8 @@ export function mayAskReadyCheck(state: RoomState): boolean {
   if (!state.readyCheckOffered || state.connection !== "connected") return false;
   const me = state.participants.find((p) => p.me);
   if (!me || me.watchOnly || !mayAskReady(toParticipant(me), isEpic(state))) return false;
-  return state.seats.some((seat) => seat.holder !== null && seat.holder !== me.id);
+  // A seat its holder left during a game is not asked (the room skips it too).
+  return state.seats.some((seat) => seat.holder !== null && seat.holder !== me.id && seat.left !== true);
 }
 
 /**

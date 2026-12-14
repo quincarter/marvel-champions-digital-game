@@ -390,6 +390,22 @@ describe("ending", () => {
     expect(t.host.check!.ended).toBe("all-ready");
   });
 
+  it("asks a player who left mid-game again when they take the seat back, their old answer gone", async () => {
+    const t = await lobby();
+    await t.send(t.host, { kind: "lobby-set", settings: { handover: false } });
+    await t.send(t.host, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" } as never);
+    await t.begin();
+    await t.answer(t.ann, "ready");
+    await t.send(t.ann, { kind: "seat-release", seat: "s2" });
+    await t.send(t.ann, { kind: "seat-request", seat: "s2" });
+    expect(
+      (t.host.last("lobby")!.seats as { id: string; left?: boolean }[]).find((s) => s.id === "s2")!.left,
+    ).toBeUndefined();
+    expect(t.host.check!.answers).toEqual({});
+    await t.answer(t.bea, "ready");
+    expect(t.host.check!.ended).toBeUndefined();
+  });
+
   it("is not by a same-game repair: the host resending its game's start on a reconnect leaves a check running", async () => {
     const t = await lobby();
     await t.send(t.host, { ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" } as never);
