@@ -1047,6 +1047,9 @@ function localizedSheet(sheet: InspectModel, card: AnyCard, face: CardFace): Ins
 /** The name printed on this face, unqualified. */
 function printedFaceNameOf(card: AnyCard, face: CardFace): string {
   if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) return card.flipSide.name;
+  // A villain printed on two sides names each (Norman Osborn / Green Goblin, #1493).
+  if (face.kind === "villainStage" && card.type === "villain")
+    return (card.sides[face.sideIndex] ?? card.sides[0]).name;
   if (card.type !== "hero_identity") return card.name;
   return face.kind === "alterEgo" ? card.alterEgo.faceName : heroFaceOf(card, face).faceName;
 }
@@ -1100,6 +1103,9 @@ export function footerLeftOf(card: AnyCard, face: CardFace): string {
 
 function faceNameOf(card: AnyCard, face: CardFace): string {
   if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) return card.flipSide.name;
+  // A villain printed on two sides names each (Norman Osborn / Green Goblin, #1493).
+  if (face.kind === "villainStage" && card.type === "villain")
+    return (card.sides[face.sideIndex] ?? card.sides[0]).name;
   if (card.type !== "hero_identity") return card.name;
   return face.kind === "alterEgo" ? card.alterEgo.faceName : qualifiedHeroName(card, heroFaceOf(card, face).faceName);
 }
