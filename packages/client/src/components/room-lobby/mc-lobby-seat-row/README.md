@@ -18,3 +18,4 @@ Events: each button raises `mc-pressed` with its command (`seat`, `seat-play`, `
 `mod-store`, or `blocked`); this element's own `FeatureRelay` turns it into the one `mc-room-lobby` event. The picture raises
 `mc-card-hover`, `mc-card-hover-end` and `mc-card-inspect` (`watchCard`). Stops are the model's (`LOBBY_STOP.seat(id)` and
 the rest). Needs `mc-picture-tile` (`import "@mc/ui"`).
+Each seat model may carry `ready` (the holder's ready-check answer in words), drawn as a boxed `.ready` line under the holder (#1490).

@@ -39,6 +39,8 @@ export const LOBBY_STOP = {
   chatField: "chat-field",
   chatSend: "chat-send",
   start: "start",
+  /** The host's Ready check / Ask again, beside Start (#1490). */
+  readyCheck: "ready-check",
   stay: "stay",
   close: "close",
   backTitle: "back-title",

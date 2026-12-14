@@ -97,6 +97,7 @@ export const roomConnectionKey = (): string => JSON.stringify(roomConnectionOf()
 /** The stops the section draws, in order (the focus route's). */
 export function pauseRoomStops(input: PauseRoomInput): readonly string[] {
   return [
+    ...(input.ready ? [input.ready.row.stop] : []),
     ...input.coHosts.rows.map((row) => row.stop),
     ...input.handOver.rows.map((row) => row.stop),
     ...(input.handOver.confirm ? [input.handOver.confirm.yes.stop, input.handOver.confirm.cancel.stop] : []),

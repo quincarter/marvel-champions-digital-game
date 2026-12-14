@@ -256,7 +256,7 @@ export class PauseOverlay extends Phaser.Scene {
    * player and offline never fetch it (#884, docs/host-migration.md section 0). The section stays hidden until it is in.
    */
   #loadRoomHost(): void {
-    if (this.#actions.roomHost || !roomState().succession) return;
+    if (this.#actions.roomHost || !(roomState().succession || roomState().readyCheckOffered)) return;
     void import("./pause/pause-room-host.js").then((module) => {
       this.#actions.roomHost = module;
       if (this.sys.isActive()) this.#draw();

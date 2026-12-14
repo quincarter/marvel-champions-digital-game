@@ -99,6 +99,7 @@ export class LobbyActions {
   #footer(action: Extract<LobbyEvent, { type: "footer" }>["action"]): void {
     const { st } = this.#d;
     if (action === "start") void this.#d.flows.start();
+    else if (action === "ready-check") this.#d.api.startReadyCheck();
     else if (action === "stay") {
       st.confirmLeave = false;
       this.#d.redraw();

@@ -28,6 +28,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
 import { button, type ModelCtx } from "./lobby-buttons.js";
+import { readyAnswerForSeat, readyAnswersOf } from "./lobby-ready.js";
 import { bindFailedNote, campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
 
 /** Where the face usually is in a hero picture: the upper third. */
@@ -90,6 +91,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
     requestedByMe: row.requestedByMe ? t("room.seat.requestedByMe") : null,
     holdingUp: seatHoldingUp(ctx, row.id),
     mismatch: row.mismatch ? t("room.differentVersion") : null,
+    ready: readyAnswerForSeat(ctx.st.room, row.id),
     action: action
       ? button(
           LOBBY_STOP.seat(row.id),
@@ -185,6 +187,7 @@ export function seatRowModels(ctx: ModelCtx, only?: readonly string[]): readonly
 }
 
 export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
+  const answers = readyAnswersOf(ctx.st.room);
   return {
     heading: t("room.people"),
     compact,
@@ -194,6 +197,7 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
       if (person.differentVersion) more.push(t(person.buildBadge));
       const seats = person.seats.length > 0 ? ` · ${person.seats.join(", ")}` : "";
       const ping = person.ping === null ? null : pingShort(person.ping);
+      const ready = answers.get(person.id) ?? null;
       return {
         id: person.id,
         name,
@@ -203,7 +207,8 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         more: more.length > 0 ? more.join(" · ") : null,
         ping,
         pingQuality: person.ping === null ? null : pingQuality(person.ping),
-        line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}`,
+        line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}${ready === null ? "" : ` · ${ready}`}`,
+        ready,
       };
     }),
   };

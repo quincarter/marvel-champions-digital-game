@@ -75,7 +75,8 @@ export class McLobbySeatRow extends LitElement {
       </span>
       ${row.requestedByMe ? html`<span slot="words" class="asked">${row.requestedByMe}</span>` : nothing}
       ${row.holdingUp ? html`<span slot="words" class="holding">${row.holdingUp}</span>` : nothing}
-      ${row.mismatch ? html`<span slot="words" class="mismatch">${row.mismatch}</span>` : nothing}`;
+      ${row.mismatch ? html`<span slot="words" class="mismatch">${row.mismatch}</span>` : nothing}
+      ${row.ready ? html`<span slot="words" class="ready" data-ready=${row.ready}>${row.ready}</span>` : nothing}`;
   }
 
   #buttons(row: LobbySeatRowModel) {

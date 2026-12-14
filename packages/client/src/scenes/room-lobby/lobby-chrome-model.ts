@@ -20,6 +20,7 @@ import {
 import { appSession } from "../../session.js";
 import { isLanRoom, lanRoomReachable } from "../../view/lan-room.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
+import { readyButtonModel, readyFooterWords } from "./lobby-ready.js";
 import type { LobbyTable } from "./lobby-table.js";
 
 /** The narrowest lobby header that fits the host's Live now toggle beside the code and Copy link. */
@@ -168,11 +169,15 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
   st.activity = null;
   const block = table.startWords();
   const resultNote = st.startResult ? wordsText(st.startResult.headline) : null;
+  // The ready check's count (or, idle in Competitive, its note) goes before why Start is off; it is advice and never blocks Start.
+  const ready = readyFooterWords(room);
+  const readyButton = readyButtonModel(room);
   return {
     ...base,
-    words: note ?? resultNote ?? (block ? wordsText(block) : ""),
+    words: note ?? resultNote ?? [ready ?? "", block ? wordsText(block) : ""].filter((part) => part !== "").join(" · "),
     bold: note !== null || resultNote !== null,
     buttons: [
+      ...(readyButton ? [readyButton] : []),
       button(
         LOBBY_STOP.start,
         st.starting ? t("room.starting") : t(room.settings?.campaign ? "room.campaign.open" : "room.start"),

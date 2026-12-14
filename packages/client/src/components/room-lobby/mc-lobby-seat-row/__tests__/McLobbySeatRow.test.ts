@@ -187,4 +187,12 @@ describe("mc-lobby-seat-row", () => {
     deckPart(element).querySelector("mc-picture-tile")!.dispatchEvent(enter);
     expect(seen).toEqual(["01001a"]);
   });
+
+  it("says the holder's ready-check answer in words, and nothing when there is none", async () => {
+    const element = await mount({ ...ROW, ready: "Not yet" });
+    const ready = element.shadowRoot!.querySelector("mc-deck-row .ready");
+    expect(ready?.textContent).toBe("Not yet");
+    document.body.replaceChildren();
+    expect((await mount(ROW)).shadowRoot!.querySelector(".ready")).toBeNull();
+  });
 });
