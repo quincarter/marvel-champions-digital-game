@@ -67,14 +67,18 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     expect(sideToggleOf(subject)).toBeNull();
     expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe("Hypnotic Gaze");
 
-    // Nor when its name in the log opens it as a printed card (the stand-in's front, or any Gaze's).
+    // Nor when the game opens it as a printed card (its name in the log, a search): the stand-in's front, or any Gaze's.
+    const printed = (cardId: string, fromGame?: true) => ({
+      ...subject,
+      instanceId: null,
+      card: { cardId: cardId as CardId, face: { kind: "front" } as const, ...(fromGame ? { fromGame } : {}) },
+    });
     for (const cardId of ["55007a", "55009a"]) {
-      const logged = { cardId: cardId as CardId, face: { kind: "front" } as const, fromGame: true as const };
-      expect(sideToggleOf({ ...subject, instanceId: null, card: logged })).toBeNull();
-      // Outside the game the card's other side is printed card data, as in any card list.
-      const { fromGame: _, ...picked } = logged;
-      expect(sideToggleOf({ ...subject, instanceId: null, card: picked })).not.toBeNull();
+      expect(sideToggleOf(printed(cardId, true))).toBeNull();
+      expect(sideToggleOf(printed(cardId))).toBeNull();
     }
+    // With no game running, the card's other side is printed card data, as in any card list.
     session.store.state = { config: null, game: null };
+    expect(sideToggleOf(printed("55009a"))).not.toBeNull();
   });
 });

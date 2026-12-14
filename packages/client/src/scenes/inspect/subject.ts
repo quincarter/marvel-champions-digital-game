@@ -53,7 +53,7 @@ export function sideToggleOf(subject: Subject): CardSideToggle | null {
   const game = tableGame(appSession().store.state.game);
   if (subject.card) {
     const card = cardById(subject.card.cardId as string);
-    if (subject.card.fromGame && game && card && reverseHiddenInGame(game, card)) return null;
+    if (game && card && reverseHiddenInGame(game, card)) return null;
     return cardSideToggle(card, subject.card.face, subject.sideStep, cardById);
   }
   if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
@@ -81,8 +81,9 @@ const poolOf =
     game.cardPool[id] ?? cardById(id);
 
 /**
- * A card named in the log of a game where a card with the same front still has its reverse hidden (the Hypnotic Gaze,
- * MC55 p. 7): the log names it by its front or by the stand-in, and neither one's other side is the hidden card's.
+ * A printed card opened while a game is running (its name in the log, a search, a choice) whose front is shared by a
+ * card in the game with its reverse still hidden (the Hypnotic Gaze, MC55 p. 7): the sheet names it by its front or by
+ * the stand-in, and stepping through the others' backs would say which reverses are left.
  */
 function reverseHiddenInGame(
   game: { readonly instances: Readonly<Record<string, { readonly cardId: CardId; readonly reverseHidden?: boolean }>> },
