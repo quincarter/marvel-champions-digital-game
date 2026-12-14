@@ -48,6 +48,7 @@ import {
   readyToastPlace,
   type ReadyAction,
   type ReadyToastContent,
+  readyFoldStep,
 } from "../view/ready-toast-model.js";
 import { roomToasts } from "../view/room-toast.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -57,7 +58,6 @@ import { sceneLoader } from "./scene-loader.js";
 const SOURCE = "room-ready-toast";
 
 /** How long a prompt takes to fold away (the toast's `ready-close` animation lasts 200 ms). */
-const FOLD_MS = 240;
 
 /** What this device has done with the toast on screen; shared by the feed (to start the scene) and the scene. */
 const tracker = new ReadyToastTracker();
@@ -213,22 +213,21 @@ export class RoomReadyToastScene extends Phaser.Scene {
   }
 
   /**
-   * The check is over for this device (put away, ended, cancelled): the last prompt folds up over `FOLD_MS`, then the
+   * The check is over for this device (put away, ended, cancelled): the last prompt folds up over `READY_FOLD_MS`, then the
    * scene stops. With reduced motion, or nothing drawn yet, it stops at once.
    */
   #fold(now: number): void {
-    if (!this.#last || this.#last.still) {
+    const step = readyFoldStep(this.#last, this.#foldedAt, now);
+    if (step === "stop") {
       this.scene.stop();
       return;
     }
-    if (this.#foldedAt === null) {
+    if (step === "start" && this.#last) {
       this.#foldedAt = now;
       this.#buttons = [];
       this.#closeName = null;
       releasePadButtons(SCENES.roomReadyToast);
       setToasts(SOURCE, [{ ...this.#last, closing: true }]);
-    } else if (now - this.#foldedAt >= FOLD_MS) {
-      this.scene.stop();
     }
   }
 
@@ -238,6 +237,8 @@ export class RoomReadyToastScene extends Phaser.Scene {
 
   /** Draws nothing and answers nothing while something else (Pause) has the screen. */
   #hide(): void {
+    // Nothing is drawn under Pause, so nothing folds if the check ends meanwhile: no old prompt flashes over Pause.
+    this.#last = null;
     this.#buttons = [];
     this.#closeName = null;
     this.#debug = null;

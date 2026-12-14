@@ -15,6 +15,8 @@ import {
   READY_LINGER_HOST_MS,
   ReadyCheckSoundGate,
   ReadyToastTracker,
+  readyFoldStep,
+  READY_FOLD_MS,
   NO_GLYPHS,
   READY_PAD_BUTTON,
   readyKeyGlyph,
@@ -510,5 +512,18 @@ describe("the sound", () => {
     expect(gate.take(room("h", all), 1000)).toBe(true);
     expect(gate.take(room("h", all), 1000)).toBe(false);
     expect(gate.take(room("h", check({ id: 2, ended: "timeout", leftMs: 0 })), 1000)).toBe(false);
+  });
+});
+
+describe("readyFoldStep", () => {
+  it("stops at once with nothing drawn or with reduced motion", () => {
+    expect(readyFoldStep(null, null, 0)).toBe("stop");
+    expect(readyFoldStep({ still: true }, null, 0)).toBe("stop");
+  });
+
+  it("starts the fold, waits while it folds, and stops once READY_FOLD_MS has passed", () => {
+    expect(readyFoldStep({}, null, 100)).toBe("start");
+    expect(readyFoldStep({}, 100, 100 + READY_FOLD_MS - 1)).toBe("wait");
+    expect(readyFoldStep({}, 100, 100 + READY_FOLD_MS)).toBe("stop");
   });
 });

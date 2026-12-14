@@ -127,12 +127,23 @@ export const ReadyToastStyles = css`
     color: var(--mc-text-paper);
     animation: ready-mark-pop 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
   }
+  /* Its own keyframes, so a change from Ready to Not yet (or back) restarts the pop on the same row. */
   .ready-row.not-yet .mark {
     background: var(--mc-fill-red);
     color: var(--mc-text-paper);
-    animation: ready-mark-pop 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+    animation: ready-mark-pop-no 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
   }
   @keyframes ready-mark-pop {
+    from {
+      transform: scale(0.2) rotate(-40deg);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes ready-mark-pop-no {
     from {
       transform: scale(0.2) rotate(-40deg);
       opacity: 0;

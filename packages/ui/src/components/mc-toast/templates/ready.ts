@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import "../../mc-button/mc-button.js";
 import type { ReadyToast, ReadyToastRow } from "../mc-toast.types.js";
@@ -65,7 +66,7 @@ export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
                   : nothing
               }
               <ul class="ready-rows" aria-live="polite">
-                ${toast.rows.map(rowTemplate)}
+                ${repeat(toast.rows, (row) => row.key, rowTemplate)}
               </ul>
             </div>`
       }

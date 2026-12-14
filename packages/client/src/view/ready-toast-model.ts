@@ -424,3 +424,20 @@ export class ReadyCheckSoundGate {
     return false;
   }
 }
+
+/** How long a prompt that is over takes to fold up before its scene stops. */
+export const READY_FOLD_MS = 240;
+
+/**
+ * One frame of a prompt that is over (put away, ended, cancelled): `stop` at once when nothing was drawn or motion is
+ * reduced, `start` the fold on its first frame, `wait` while it folds, `stop` once `READY_FOLD_MS` has passed.
+ */
+export function readyFoldStep(
+  drawn: { readonly still?: boolean } | null,
+  foldedAt: number | null,
+  now: number,
+): "start" | "wait" | "stop" {
+  if (!drawn || drawn.still) return "stop";
+  if (foldedAt === null) return "start";
+  return now - foldedAt >= READY_FOLD_MS ? "stop" : "wait";
+}
