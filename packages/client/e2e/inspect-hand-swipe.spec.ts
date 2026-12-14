@@ -120,6 +120,19 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
   expect(await position(page)).toBe(`Card 1 of ${hand.length}`);
   expect(await shownName(page)).toBe(firstName);
 
+  // A swipe over the card's picture itself, inside the sheet's scrolling body, steps too (and back).
+  expect(
+    await page.locator(`${PAGE} mc-inspect-sheet .body`).evaluate((el) => el.scrollHeight > el.clientHeight),
+    "the body scrolls here, so the swipe is tested inside a scroller",
+  ).toBe(true);
+  const art = await page.locator(`${PAGE} mc-inspect-sheet .art`).boundingBox();
+  expect(art, "the card's picture is drawn").not.toBeNull();
+  const onArt = { x: art!.x + art!.width * 0.8, y: art!.y + art!.height / 2 };
+  await swipe(page, onArt, { x: onArt.x - art!.width * 0.6, y: onArt.y + 6 });
+  expect(await position(page), "a swipe over the picture shows the next card").toBe(`Card 2 of ${hand.length}`);
+  await swipe(page, { x: art!.x + art!.width * 0.2, y: onArt.y }, { x: art!.x + art!.width * 0.8, y: onArt.y - 6 });
+  expect(await position(page), "and back").toBe(`Card 1 of ${hand.length}`);
+
   // Scrolling the card's text up and down is not a step, even with some sideways drift.
   const body = await page.locator(`${PAGE} mc-inspect-sheet .body`).boundingBox();
   expect(body, "the sheet's text is drawn").not.toBeNull();

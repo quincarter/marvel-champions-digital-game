@@ -65,6 +65,8 @@ export const McInspectSheetStyles = [
     .body {
       flex: 1 1 auto;
       min-height: 0;
+      /* A scroller sets its own panning: up and down only, so a sideways finger reaches the page's swipe (#1498). */
+      touch-action: pan-y pinch-zoom;
       padding: 0 14px 12px;
       display: flex;
       flex-direction: column;
