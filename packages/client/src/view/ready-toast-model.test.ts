@@ -413,6 +413,17 @@ describe("the tracker", () => {
     expect(tracker.shownMs(70)).toBe(40);
   });
 
+  it("comes back for a guest who put it away after answering, once a deck change clears their answer", () => {
+    const tracker = new ReadyToastTracker();
+    const answered = view("a", check({ answers: { s2: "ready" } }));
+    tracker.update(answered, 0, "ROOM");
+    tracker.close();
+    expect(tracker.shows(answered, 10, say)).toBe(false);
+    const cleared = view("a", check());
+    tracker.update(cleared, 20, "ROOM");
+    expect(tracker.shows(cleared, 30, say)).toBe(true);
+  });
+
   it("a bar put away still shows the outcome when the check ends", () => {
     const tracker = new ReadyToastTracker();
     const running = view("h", check());

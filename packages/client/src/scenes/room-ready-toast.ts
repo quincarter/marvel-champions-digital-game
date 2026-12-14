@@ -138,8 +138,9 @@ export class RoomReadyToastScene extends Phaser.Scene {
       this.scene.stop();
       return;
     }
-    // Pause's Room section already shows the count and Ask again: the toast gives way while it is up.
-    if (this.scene.manager.isActive(SCENES.pause)) {
+    // Pause's Room section already shows the asker the count and Ask again: their toast gives way while it is up. A
+    // guest's question stays up over Pause, since Pause has no way to answer it.
+    if (view.mine.asker && this.scene.manager.isActive(SCENES.pause)) {
       this.#hide();
       return;
     }

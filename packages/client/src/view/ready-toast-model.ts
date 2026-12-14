@@ -345,6 +345,8 @@ export class ReadyToastTracker {
       this.#closedEnded = false;
     }
     if (view.ended !== null && this.#endedAt === null) this.#endedAt = now;
+    // A guest put away after answering is asked again once their answer is cleared (a deck change): it comes back.
+    if (view.ended === null && view.mine.mayAnswer && view.mine.answer === null) this.#closedRunning = false;
   }
 
   /** Forgets everything: the player left the room. */
