@@ -1688,6 +1688,12 @@ export class GameRoomLogic {
     // An Epic table's token is also the `table-host-token` a table host's session is built from (section 2.11).
     if (stored) this.sendTo(claimantId, { v: 1, ch: "room", kind: "table-host-token", table: slot, token });
     this.broadcast({ v: 1, ch: "room", kind: "host-changed", slot, gen, host: claimantId, hostSeat: seat });
+    // The room's host changed (not an Epic table's, whose host never asks): a running ready check is over (#1490). Here
+    // and not only in `makeHost`, because a successor whose old host has already gone becomes host by its `hello`.
+    if (!stored) {
+      await this.loadReady();
+      this.endReady("host-changed");
+    }
     // Receipts and presentation state of the old generation: proposal results held for seats, id successors, the cursor.
     this.dropResults(table, 0);
     this.heldAcceptances.delete(table.id);
@@ -2048,6 +2054,9 @@ export class GameRoomLogic {
       host: claimant.id,
       hostSeat: seat,
     });
+    // The organizer changed: a running ready check is over (#1490), whether or not the old one is still connected.
+    await this.loadReady();
+    this.endReady("host-changed");
     this.broadcastLobby(lobby);
     this.broadcastRoster();
     this.broadcastHostState(lobby, ORGANIZER_SLOT);
@@ -5238,11 +5247,23 @@ export class GameRoomLogic {
   }
 
   /** A seat's answer is Waiting again (its holder changed deck). Told with the lobby that follows. */
+  /**
+   * A seat's holder changed deck: they are Waiting again. Every seat they hold loses its answer, since a person's answer
+   * stands on each of their seats and any Ready among them would still count.
+   */
   private readyClearSeat(seatId: string): void {
     const row = this.readyRunning();
-    if (!row || row.answers[seatId] === undefined) return;
-    delete row.answers[seatId];
-    this.storeReady();
+    if (!row) return;
+    const holder = this.lobby?.seats.find((s) => s.id === seatId)?.holder;
+    const seats =
+      holder === undefined ? [seatId] : (this.lobby?.seats.filter((s) => s.holder === holder) ?? []).map((s) => s.id);
+    let changed = false;
+    for (const id of seats) {
+      if (row.answers[id] === undefined) continue;
+      delete row.answers[id];
+      changed = true;
+    }
+    if (changed) this.storeReady();
   }
 
   /** `ready-check-start`: the host (the organizer in an Epic room) asks. A running check is replaced by a fresh one. */

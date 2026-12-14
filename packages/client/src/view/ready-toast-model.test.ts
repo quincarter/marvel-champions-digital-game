@@ -144,6 +144,14 @@ describe("the host's toast", () => {
     expect(content.time).toBe('room.ready.left{"seconds":30}');
   });
 
+  it("shows to a host who holds no seat, with only the seated people as rows", () => {
+    const seats = [seat("s1", "a"), seat("s2", "b")];
+    const content = readyToastContent(view("h", check({ answers: { s1: "ready" } }), 1000, { seats }), say)!;
+    expect(content.detail).toBe('room.ready.count{"ready":1,"asked":2}');
+    expect(content.rows.map((r) => r.name)).toEqual(["A", "B"]);
+    expect(content.buttons.map((b) => b.action)).toEqual(["cancel"]);
+  });
+
   it("an empty seat adds no row", () => {
     expect(readyToastContent(view("h", check()), say)!.rows).toHaveLength(3);
   });

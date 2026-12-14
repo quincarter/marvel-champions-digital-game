@@ -412,6 +412,42 @@ describe("ending", () => {
     expect(t.bea.check).toMatchObject({ id: 1, ended: "host-changed" });
   });
 
+  it("is by the host role moving when the old host has already gone before the successor claims", async () => {
+    const t = await lobby();
+    await t.send(t.host, { kind: "host-order", slot: "t1", order: ["s2"] });
+    await t.room.message(
+      t.host,
+      JSON.stringify({ v: 1, ch: "game", kind: "start", table: "t1", header: { h: 1 }, gid: "g1" }),
+    );
+    await t.room.message(
+      t.host,
+      JSON.stringify({
+        v: 1,
+        ch: "game",
+        kind: "commands",
+        table: "t1",
+        from: 0,
+        commands: [{ n: 0 }],
+        checksums: { "0": "s0", "1": "s1" },
+      }),
+    );
+    await t.begin();
+    await t.send(t.host, { kind: "host-handoff", slot: "t1", to: "s2" });
+    // The old host's socket is gone before Ann claims: no `makeHost` demotes it.
+    await t.room.close(t.host);
+    expect(t.bea.check!.ended).toBeUndefined();
+    const row = (await t.storage.get<{ e: number }>("t1:header"))!;
+    await t.send(t.ann, {
+      kind: "host-claim",
+      slot: "t1",
+      gen: 0,
+      stamp: { gid: "g1", epoch: row.e, count: 1, sum: "s0" },
+      mods: [],
+    });
+    expect(t.ann.of("host-token")).toHaveLength(1);
+    expect(t.bea.check).toMatchObject({ id: 1, ended: "host-changed" });
+  });
+
   it("is by time running out: the timer tells everyone, with no message to prompt it", async () => {
     vi.useFakeTimers();
     const t = await lobby();
@@ -524,6 +560,19 @@ describe("who is back, who is new", () => {
     await t.answer(t.bea, "ready");
     expect(t.host.check!.ended).toBeUndefined();
     await t.answer(t.ann, "ready");
+    expect(t.host.check!.ended).toBe("all-ready");
+  });
+
+  it("resets every seat of a person who changes the deck on one of them, so they no longer count as ready", async () => {
+    const t = await lobby();
+    await t.begin();
+    await t.answer(t.bea, "ready");
+    // Bea holds s3 and s4: a new deck on s4 sets her back to Waiting on both.
+    await t.send(t.bea, { kind: "seat-deck", seat: "s4", deck: deck("Two") });
+    expect(t.host.check!.answers).toEqual({});
+    await t.answer(t.ann, "ready");
+    expect(t.host.check!.ended).toBeUndefined();
+    await t.answer(t.bea, "ready");
     expect(t.host.check!.ended).toBe("all-ready");
   });
 

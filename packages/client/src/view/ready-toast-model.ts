@@ -110,7 +110,7 @@ export function readyToastContent(
   glyphs: ReadyGlyphs = NO_GLYPHS,
 ): ReadyToastContent | null {
   const { mine } = view;
-  if (!mine.asked) return null;
+  if (!mine.asked && !mine.asker) return null;
   const close = say("room.ready.close");
   if (mine.asker) {
     if (view.running) {

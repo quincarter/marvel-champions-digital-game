@@ -6,7 +6,7 @@ import {
   type RoomSeat,
   type RoomState,
 } from "../live/room-state.js";
-import { mayAskReadyCheck, readyCheckView } from "./ready-check-model.js";
+import { READY_CHECK_LINGER_MS, mayAskReadyCheck, readyCheckView } from "./ready-check-model.js";
 
 const person = (id: string, over: Partial<RoomParticipant> = {}): RoomParticipant => ({
   id,
@@ -93,6 +93,15 @@ describe("the running check", () => {
     const again = { ...first, readyCheck: { check: check({ leftMs: 8000 }), receivedAt: 15_000 } };
     expect(readyCheckView(first, 15_000)?.secondsLeft).toBe(5);
     expect(readyCheckView(again, 15_000)?.secondsLeft).toBe(8);
+  });
+
+  it("lets an ended check go after the linger, from the room's word or this device's own timeout", () => {
+    const ended = room({}, check({ leftMs: 0, ended: "all-ready", answers: { s2: "ready", s3: "ready" } }), 1000);
+    expect(readyCheckView(ended, 1000 + READY_CHECK_LINGER_MS)).not.toBeNull();
+    expect(readyCheckView(ended, 1001 + READY_CHECK_LINGER_MS)).toBeNull();
+    const timedOut = room({}, check({ leftMs: 2000 }), 0);
+    expect(readyCheckView(timedOut, 2000 + READY_CHECK_LINGER_MS)?.ended).toBe("timeout");
+    expect(readyCheckView(timedOut, 2001 + READY_CHECK_LINGER_MS)).toBeNull();
   });
 
   it("keeps the room's own end and reads zero seconds", () => {
@@ -204,6 +213,11 @@ describe("this device's own part", () => {
       status: "ready",
       mayAnswer: false,
     });
+  });
+
+  it("keeps a host who holds no seat the asker, so they still see the result", () => {
+    const unseated = room({ seats: [seat("s1", "a"), seat("s2", "b")] });
+    expect(readyCheckView(unseated, 1000)!.mine).toMatchObject({ asked: false, asker: true, mayAnswer: false });
   });
 
   it("never asks a spectator, and not a watch-only viewer holding no seat", () => {

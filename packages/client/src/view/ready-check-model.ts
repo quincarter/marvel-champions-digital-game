@@ -67,6 +67,12 @@ export function mayAskReadyCheck(state: RoomState): boolean {
   return state.seats.some((seat) => seat.holder !== null && seat.holder !== me.id);
 }
 
+/**
+ * How long an ended check still shows its answers (the lobby's seat rows and count, the host's result), in ms. After that
+ * every device reads none, as a device that joins or reconnects then does (the room sends only a running check).
+ */
+export const READY_CHECK_LINGER_MS = 10_000;
+
 /** The ready check as this device shows it at `now` (device clock, ms), or null when none runs or lingers. */
 export function readyCheckView(state: RoomState, now: number): ReadyCheckView | null {
   const got = state.readyCheck;
@@ -74,6 +80,9 @@ export function readyCheckView(state: RoomState, now: number): ReadyCheckView | 
   const { check, receivedAt } = got;
   const left = check.ended ? 0 : check.leftMs - Math.max(0, now - receivedAt);
   const ended: ReadyCheckEnd | null = check.ended ?? (left <= 0 ? "timeout" : null);
+  // When it ended on this device's clock: the room's word arrived at `receivedAt`; a local timeout at its deadline.
+  const endedAt = check.ended ? receivedAt : receivedAt + check.leftMs;
+  if (ended !== null && now - endedAt > READY_CHECK_LINGER_MS) return null;
   const running = ended === null;
   const participants = state.participants.map(toParticipant);
   const people = readyCheckPeople(
@@ -88,6 +97,8 @@ export function readyCheckView(state: RoomState, now: number): ReadyCheckView | 
   );
   const me = state.participants.find((p) => p.me);
   const person = me && !me.watchOnly ? people.find((p) => p.holder === me.id) : undefined;
+  // The asker need not hold a seat (an Epic organizer without a table, a host who sits out): they still see the result.
+  const asker = me !== undefined && !me.watchOnly && mayAskReady(toParticipant(me), isEpic(state));
   const own = person ? person.seats.map((seat) => check.answers[seat]) : [];
   const answer: ReadyCheckAnswer | null = own.includes("not-yet") ? "not-yet" : own.includes("ready") ? "ready" : null;
   return {
@@ -102,7 +113,7 @@ export function readyCheckView(state: RoomState, now: number): ReadyCheckView | 
     allReady: everyoneReady(people),
     mine: {
       asked: person !== undefined,
-      asker: person?.asker ?? false,
+      asker,
       answer,
       status: person?.status ?? null,
       mayAnswer: running && person !== undefined && !person.asker && person.status !== "cannot-answer",
