@@ -145,6 +145,19 @@ describe("the network page", () => {
     ]);
   });
 
+  it("drops results that Behind a proxy has made out of date, and keeps them through any other save", async () => {
+    const { start, send, network, answer } = setUp();
+    await start();
+    const run = send({ type: "test-address" });
+    await vi.advanceTimersByTimeAsync(0);
+    await answer(TEST);
+    await run;
+    await send({ type: "save-settings", change: { liveList: false } });
+    expect(network()!.test.checks).not.toEqual([]);
+    await send({ type: "save-settings", change: { proxy: true } });
+    expect(network()!.test).toMatchObject({ checks: [], button: "Test the address" });
+  });
+
   it("does not test without a saved address", async () => {
     const { start, send, state, network } = setUp();
     state.settings = { ...SETTINGS, address: "" };

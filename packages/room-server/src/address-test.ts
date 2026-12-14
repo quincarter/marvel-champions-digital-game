@@ -172,12 +172,16 @@ export async function testAddress(
         `${secure ? "wss" : "ws"}://${url.host}${prefix}${PROBE_PATH}?${PROBE_QUERY}=${probe.value}`,
       );
       const opened = budget > 0 ? await tried(() => deps.socket(live, budget, STAY_MS)) : null;
-      // Open on the other end only counts when it was this server that took it.
-      arrival = opened?.opened && opened.stayed ? probe.arrival() : null;
+      const came = probe.arrival();
+      // `/health` says that a room server answers, not which one. Somebody took the connection and it was not this server: the
+      // address leads to another one, such as the machine this server was moved from.
+      if (opened?.opened && !came) ours = false;
+      arrival = opened?.stayed ? came : null;
     } finally {
       probe.close();
     }
-    checks.push({ key: "live", result: arrival ? "ok" : "failed" });
+    if (!ours) checks.splice(-1, 1, { key: "server", result: "failed", other: true });
+    checks.push({ key: "live", result: !ours ? "skipped" : arrival ? "ok" : "failed" });
   }
 
   // "Behind a proxy" set as the connection came in. Turning it on where players can also come in directly would let
@@ -324,7 +328,6 @@ export const networkDeps: AddressTestDeps = {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const ws = new WebSocket(url, {
         followRedirects: false,
-        handshakeTimeout: timeoutMs,
         maxPayload: 1024,
         perMessageDeflate: false,
         lookup: connectLookup,
@@ -337,7 +340,10 @@ export const networkDeps: AddressTestDeps = {
         ws.terminate();
         resolve({ opened, stayed });
       };
+      // `handshakeTimeout` starts again with every byte that comes in, so a slow answer could hold the test for hours.
+      timer = setTimeout(() => settle(false), timeoutMs);
       ws.on("open", () => {
+        clearTimeout(timer);
         opened = true;
         timer = setTimeout(() => settle(true), stayMs);
       });

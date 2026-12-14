@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { WebSocket } from "ws";
-import { ROOM_ACCESS_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
+import { ROOM_ACCESS_CLOSE_CODE, ROOM_BLOCKED_CLOSE_CODE } from "@mc/sync-worker/room-access-protocol";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { networkDeps, PROBE_OPEN_MS, PROBE_PATH, PROBE_QUERY, testAddress } from "./address-test.js";
 import { createRoomServer, type RoomServer } from "./server.js";
@@ -27,8 +27,8 @@ async function start(options: Partial<Parameters<typeof createRoomServer>[0]> = 
 type Message = Record<string, unknown>;
 
 /** A socket that keeps what it was sent. */
-function open(url: string, protocols: string[] = [...PROTOCOLS]) {
-  const ws = new WebSocket(url, protocols, { headers: { Origin: ORIGIN } });
+function open(url: string, protocols: string[] = [...PROTOCOLS], headers: Record<string, string> = {}) {
+  const ws = new WebSocket(url, protocols, { headers: { Origin: ORIGIN, ...headers } });
   const messages: Message[] = [];
   ws.on("message", (data) => {
     const text = data.toString();
@@ -193,6 +193,50 @@ describe("Behind a proxy turned on and off while the server runs (#1454)", () =>
     });
     expect(limiters(server)).toContain("ip:8.8.8.8");
   });
+
+  it("counts for people who were already connected: a block reaches the one it is for, and nobody else", async () => {
+    const { server, base, ws } = await start();
+    const made = await fetch(`${base}/room`, {
+      method: "POST",
+      headers: { ...ENTERED, Origin: ORIGIN },
+      body: '{"lobby":true}',
+    });
+    const room = (await made.json()) as RoomCreated;
+    const join = async (name: string, from: string, token?: string) => {
+      const socket = open(`${ws}/room/${room.roomId}/ws`, undefined, { "X-Forwarded-For": from });
+      await socket.ready;
+      const hello = {
+        kind: "hello",
+        name,
+        build: BUILD,
+        caps: ["watch", "chat", "seats"],
+        ...(token ? { token } : {}),
+      };
+      socket.ws.send(JSON.stringify({ v: 1, ch: "room", ...hello }));
+      await vi.waitFor(() => expect(socket.messages.some((m) => m.kind === "welcome")).toBe(true));
+      const closed = new Promise<number>((resolve) => socket.ws.once("close", resolve));
+      return { ...socket, closed };
+    };
+    const host = await join("Ana", "1.1.1.1", room.hostToken);
+    const good = await join("Ben", "2.2.2.2");
+    const troll = await join("Troll", "3.3.3.3");
+    const people = async () => (await server.admin.rooms())[0]!.people;
+    const addresses = async () => (await people()).map(({ name, address }) => `${name} ${address}`).sort();
+    await vi.waitFor(async () =>
+      expect(await addresses()).toEqual(["Ana 127.0.0.1", "Ben 127.0.0.1", "Troll 127.0.0.1"]),
+    );
+
+    server.configure({ access: ACCESS, trustProxy: true });
+    await vi.waitFor(async () => expect(await addresses()).toEqual(["Ana 1.1.1.1", "Ben 2.2.2.2", "Troll 3.3.3.3"]));
+    const { id } = (await people()).find(({ name }) => name === "Troll")!;
+    await server.admin.removePerson(room.roomId, id, { scope: "server", by: "quin" });
+    await troll.closed;
+    server.configure({ access: ACCESS });
+    expect([host.ws.readyState, good.ws.readyState]).toEqual([WebSocket.OPEN, WebSocket.OPEN]);
+    const back = open(`${ws}/room/${room.roomId}/ws`, undefined, { "X-Forwarded-For": "3.3.3.3" });
+    expect(await new Promise((resolve) => back.ws.once("close", resolve))).toBe(ROOM_BLOCKED_CLOSE_CODE);
+    for (const socket of [host, good]) socket.ws.close();
+  });
 });
 
 describe("the address test's WebSocket (#1454)", () => {
@@ -287,6 +331,23 @@ describe("the address test's WebSocket (#1454)", () => {
     const proxied = await testAddress({ address: base, reach: "home", proxy: true, port, probe: server.probe });
     expect(proxied.checks.at(-1)).toEqual({ key: "proxy", result: "check", turn: "off" });
   }, 15_000);
+
+  it("finds that the address leads to another room server, rather than blaming live connections", async () => {
+    const here = await start();
+    const old = await start();
+    const test = await testAddress({
+      address: old.base,
+      reach: "home",
+      proxy: false,
+      port: here.port,
+      probe: here.server.probe,
+    });
+    expect(test.checks).toEqual([
+      { key: "server", result: "failed", other: true },
+      { key: "live", result: "skipped" },
+      { key: "proxy", result: "skipped" },
+    ]);
+  }, 15_000);
 });
 
 describe("what the address test does with the network (#1454)", () => {
@@ -327,6 +388,27 @@ describe("what the address test does with the network (#1454)", () => {
     const free = await other(() => {});
     await new Promise((done) => others.pop()!.close(done));
     await expect(networkDeps.get(new URL(`http://127.0.0.1:${free.port}/health`), 1_000, 4_096)).rejects.toThrow();
+  });
+
+  it("gives up in time on a WebSocket answer that comes a few bytes at a time", async () => {
+    const server = createServer();
+    others.push(server);
+    server.on("upgrade", (_req, socket) => {
+      socket.on("error", () => {});
+      socket.write("HTTP/1.1 101 Switching Protocols\r\n");
+      let line = 0;
+      const drip = setInterval(() => socket.write(`X-Slow-${line++}: 1\r\n`), 50);
+      socket.once("close", () => clearInterval(drip));
+    });
+    const port = await new Promise<number>((resolve) =>
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port)),
+    );
+    const began = Date.now();
+    expect(await networkDeps.socket(new URL(`ws://127.0.0.1:${port}${PROBE_PATH}`), 300, 100)).toEqual({
+      opened: false,
+      stayed: false,
+    });
+    expect(Date.now() - began).toBeLessThan(2_000);
   });
 
   it("never connects to a link-local address, such as a cloud host's metadata service", async () => {

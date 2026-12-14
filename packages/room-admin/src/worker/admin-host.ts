@@ -290,8 +290,10 @@ export class AdminHost {
   }
 
   #take(settings: AdminSettings): void {
-    // What was tried was another address: its results, and a test still under way, say nothing about this one.
-    if (this.#settings && this.#settings.address !== settings.address) this.#cancelTest();
+    // What was tried was another address, or the server read players' addresses the other way: those results, and a test
+    // still under way, say nothing about how it is set now.
+    const before = this.#settings;
+    if (before && (before.address !== settings.address || before.proxy !== settings.proxy)) this.#cancelTest();
     this.#settings = settings;
     this.#show({ serverName: settings.name });
   }

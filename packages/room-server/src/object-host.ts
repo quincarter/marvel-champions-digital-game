@@ -49,11 +49,16 @@ export class HostedSocket implements WebSocketLike {
 
   constructor(
     private readonly raw: RawSocket,
-    /** The network address it came from, for the server's admins; kept only as long as the socket. */
-    readonly address?: string,
+    /** Where it came from, as the server reads that now (`RoomServer.configure` can change how). */
+    private readonly from?: () => string,
     /** Who the official service says it is, when the server asks for that. */
     readonly player?: KnownPlayer,
   ) {}
+
+  /** The network address it came from, for the server's admins; kept only as long as the socket. */
+  get address(): string | undefined {
+    return this.from?.();
+  }
 
   send(message: string): void {
     if (!this.open) throw new Error("socket closed");

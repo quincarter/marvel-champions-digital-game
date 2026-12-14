@@ -187,10 +187,14 @@ describe("the address test (#1454)", () => {
   });
 
   it("counts a WebSocket as live only when it stayed open and this server saw its one-time value", async () => {
-    const elsewhere = network({ arrival: null });
-    const lost = await testAddress(input(elsewhere.probe), elsewhere.deps);
-    expect(results(lost).slice(3)).toEqual(["live:failed", "proxy:skipped"]);
-    expect(elsewhere.probes[0]?.closed).toBe(true);
+    // Another room server takes the connection and then turns it away for its password.
+    for (const stays of [true, false]) {
+      const elsewhere = network({ arrival: null, stays });
+      const lost = await testAddress(input(elsewhere.probe), elsewhere.deps);
+      expect(lost.checks[2]).toEqual({ key: "server", result: "failed", other: true });
+      expect(results(lost).slice(3)).toEqual(["live:skipped", "proxy:skipped"]);
+      expect(elsewhere.probes[0]?.closed).toBe(true);
+    }
 
     const dropped = network({ stays: false });
     expect(results(await testAddress(input(dropped.probe), dropped.deps)).slice(3)).toEqual([

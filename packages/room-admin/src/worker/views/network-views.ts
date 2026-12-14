@@ -104,7 +104,8 @@ const block = (label: string, code: string, help = ""): CopyBlockView => ({ labe
 function waysOf(settings: AdminSettings, format: Format): readonly OutsideWayView[] {
   const { access: t } = format.text.network;
   const { port, address, reach, homeAddresses, inContainer } = settings;
-  const host = hostOf(address);
+  // A name on the home network gets no public certificate, so it is not the one to put in a Caddyfile.
+  const host = reach === "home" ? EXAMPLE_HOST : hostOf(address);
   const target = targetOf(settings);
   // `homeAddresses` already hold whole addresses, with their port.
   const home = reach === "home" && address !== "" ? address : (homeAddresses[0] ?? "");

@@ -36,6 +36,9 @@ describe("the text to copy", () => {
     const [caddy] = view().ways;
     expect(caddy!.blocks[0]!.code).toBe("rooms.example.org {\n  reverse_proxy room-server:8787\n}");
     expect(view({ address: "" }).ways[0]!.blocks[0]!.code).toContain(`${EXAMPLE_HOST} {`);
+    const home = view({ reach: "home", address: "http://gamebox.local:8787" }).ways[0]!;
+    expect(home.blocks[0]!.code, "a home name gets no public certificate").toContain(`${EXAMPLE_HOST} {`);
+    expect(home.intro).not.toContain("gamebox.local");
   });
 
   it("names the compose service inside a container and this machine outside one, with the real port", () => {

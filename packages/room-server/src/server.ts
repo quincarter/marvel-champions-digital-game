@@ -703,15 +703,21 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
-  const hostedOf = (ws: WebSocket, address: string, player: KnownPlayer | undefined): HostedSocket =>
-    new HostedSocket(
+  const hostedOf = (ws: WebSocket, req: IncomingMessage, player: KnownPlayer | undefined): HostedSocket => {
+    // Both are read now, since a closed connection no longer has an address. Which one counts follows "Behind a proxy" as it
+    // is when asked: people connected before it was turned on are not left with the proxy's address, or a block on one
+    // of them would turn everyone away.
+    const own = clientAddressOf(req, false);
+    const proxied = clientAddressOf(req, true);
+    return new HostedSocket(
       {
         send: (message) => void sendBudget.send(ws, message),
         close: (code, reason) => ws.close(code, reason),
       },
-      address,
+      () => (trustProxy ? proxied : own),
       player,
     );
+  };
 
   /**
    * Upgrades a socket for an object inside ONE event on it, as the Worker's `fetch` admits and accepts in one call, so
@@ -749,7 +755,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
             turnAway(ws, why);
             return done();
           }
-          const hosted = hostedOf(ws, caller.ip, admits(caller.token)?.player ?? undefined);
+          const hosted = hostedOf(ws, req, admits(caller.token)?.player ?? undefined);
           wire(ns, objectName, ws, hosted, caller.token, room);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
