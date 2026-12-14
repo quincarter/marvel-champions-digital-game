@@ -4355,11 +4355,16 @@ export class BoardScene extends Phaser.Scene {
    * given (your discard pile), else through the hand when the card came from there.
    */
   #inspect(id: InstanceId, siblings?: readonly InstanceId[]): void {
-    const list = siblings ?? this.#model?.hand.map((card) => card.instanceId) ?? [];
+    const list = siblings ?? this.handRowIds();
     this.scene.launch(SCENES.inspect, {
       instanceId: id,
-      ...(list.includes(id) ? { siblings: list } : {}),
+      ...(list.includes(id) ? { siblings: list, handRow: siblings === undefined } : {}),
     });
+  }
+
+  /** The cards in the hand row as drawn now (with any playable from elsewhere, an Arrow on the Quiver): Inspect steps it. */
+  handRowIds(): readonly InstanceId[] {
+    return this.#model?.hand.map((card) => card.instanceId) ?? [];
   }
 
   /**

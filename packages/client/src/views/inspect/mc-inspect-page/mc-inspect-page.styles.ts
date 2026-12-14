@@ -7,6 +7,10 @@ export const McInspectPageStyles = css`
     inset: 0;
     container-type: size;
     --strip: 0px;
+    /* The browser pans only up and down here (the sheet's text): a sideways finger is a swipe to the next card (#1498). */
+    /* Older WebKit drops a pan-y pinch-zoom it cannot read; pan-y alone still leaves the sideways move to the swipe. */
+    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
   .scrim {
     position: absolute;

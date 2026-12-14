@@ -150,6 +150,24 @@ export interface InspectRulesInput {
   readonly actions: InspectActionsInput;
 }
 
+/**
+ * Where the card stands in the list the sheet steps through (the hand it was opened from, a pile, a host's tucked cards):
+ * the stepper's words, and how the card that just came in slides (#1498).
+ */
+export interface InspectStepperInput {
+  /** "Card 2 of 5". */
+  readonly position: string;
+  /** "Swipe left or right for the other cards": on a touch screen, where the gesture is. */
+  readonly swipeHint: string | null;
+  readonly previousLabel: string;
+  readonly nextLabel: string;
+  /** Which way the last step went (1 next, -1 previous; 0 the card the sheet opened on) and its count, so each slides. */
+  readonly entered: -1 | 0 | 1;
+  readonly turn: number;
+  /** Off under reduced motion: the new card just appears. */
+  readonly motion: boolean;
+}
+
 /** The phone's bottom sheet. */
 export interface InspectSheetInput {
   readonly card: InspectCardInput;
@@ -167,6 +185,8 @@ export interface InspectSheetInput {
   readonly closeGlyph: ControlGlyph | null;
   /** A facedown card has no text to expand: Close is the only quiet button. */
   readonly hidden: boolean;
+  /** The previous / next stepper over the sheet, when it was opened on a list of more than one card (#1498). */
+  readonly stepper: InspectStepperInput | null;
 }
 
 /** What the page draws. */
@@ -179,4 +199,6 @@ export interface InspectPageInput {
   readonly hint: { readonly lead: string; readonly close: string; readonly glyph: ControlGlyph | null };
   /** Height reserved at the foot for the guide strip the canvas draws (0: none). */
   readonly stripHeight: number;
+  /** The list the sheet steps through, when there is one: a sideways swipe on the page steps it (#1498). */
+  readonly stepper: InspectStepperInput | null;
 }

@@ -27,6 +27,8 @@ export interface InspectData {
   readonly reference?: { readonly title: string; readonly text: string; readonly art: ArtSource | null };
   /** Cards the arrow keys step through: the hand, when inspect was opened from it. */
   readonly siblings?: readonly InstanceId[];
+  /** The siblings are the board's hand row: the list follows that row as it changes while the sheet is open (#1498). */
+  readonly handRow?: boolean;
   /**
    * Set when the sheet was opened from an open decision. The card is then an *answer*, not a card on the table, so the
    * sheet offers that answer directly: the whole point of blowing it up on a phone, where the option itself is a

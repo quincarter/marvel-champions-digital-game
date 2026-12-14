@@ -58,8 +58,37 @@ const panels = (over: Partial<InspectPageInput> = {}): InspectPageInput => ({
   sheet: null,
   hint: { lead: "click anywhere to dismiss", close: "", glyph: null },
   stripHeight: 0,
+  stepper: null,
   ...over,
 });
+
+const stepper = {
+  position: "Card 2 of 5",
+  swipeHint: "Swipe left or right for the other cards",
+  previousLabel: "Previous card",
+  nextLabel: "Next card",
+  entered: 0,
+  turn: 0,
+  motion: false,
+} as const;
+
+/** A pointer pressed on `target` at the first point, moved through the middle ones and lifted at the last. */
+function drag(target: Element, points: readonly (readonly [number, number])[], pointerType = "touch"): void {
+  points.forEach(([clientX, clientY], index) => {
+    const type = index === 0 ? "pointerdown" : index === points.length - 1 ? "pointerup" : "pointermove";
+    const init = {
+      bubbles: true,
+      composed: true,
+      clientX,
+      clientY,
+      pointerId: 7,
+      button: 0,
+      isPrimary: true,
+      pointerType,
+    };
+    target.dispatchEvent(new PointerEvent(type, init));
+  });
+}
 
 async function page(input: InspectPageInput) {
   const el = document.createElement("mc-inspect-page");
@@ -100,6 +129,7 @@ describe("mc-inspect-page", () => {
       closeLabel: "Close",
       closeGlyph: null,
       hidden: false,
+      stepper: null,
     };
     const el = await page({ ...panels(), mode: "sheet", rules: null, sheet, stripHeight: 64 });
     expect(el.getAttribute("mode")).toBe("sheet");
@@ -117,5 +147,87 @@ describe("mc-inspect-page", () => {
     scrim.dispatchEvent(new PointerEvent("pointerdown", at));
     scrim.dispatchEvent(new PointerEvent("pointerup", at));
     expect(seen).toEqual([{ type: "dismiss" }]);
+  });
+
+  describe("a sideways swipe steps the list the sheet was opened from (#1498)", () => {
+    const steps = async (over: Partial<InspectPageInput>) => {
+      const el = await page(panels(over));
+      const seen: InspectEventDetail[] = [];
+      el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+      return { el, seen, card: el.shadowRoot!.querySelector("mc-inspect-card")! };
+    };
+
+    it("a finger swiped left shows the next card, swiped right the previous one, and never dismisses", async () => {
+      const { seen, card } = await steps({ stepper });
+      drag(card, [
+        [300, 200],
+        [270, 204],
+        [200, 210],
+      ]);
+      drag(card, [
+        [100, 200],
+        [130, 198],
+        [220, 196],
+      ]);
+      expect(seen).toEqual([
+        { type: "step", direction: 1 },
+        { type: "step", direction: -1 },
+      ]);
+    });
+
+    it("a swipe that starts and lifts on the scrim steps, and does not dismiss", async () => {
+      const { el, seen } = await steps({ stepper });
+      drag(el.shadowRoot!.querySelector(".scrim")!, [
+        [300, 20],
+        [260, 22],
+        [180, 24],
+      ]);
+      expect(seen).toEqual([{ type: "step", direction: 1 }]);
+    });
+
+    it("a drag that starts vertical (scrolling the text) never steps, however far it goes sideways after", async () => {
+      const { seen, card } = await steps({ stepper });
+      // It locks vertical on its first move, then ends 150px left and only 50px up: judged whole, that would be a swipe.
+      drag(card, [
+        [200, 300],
+        [202, 280],
+        [50, 250],
+      ]);
+      expect(seen).toEqual([]);
+    });
+
+    it("a sideways nudge too short even for a flick springs back", async () => {
+      const { seen, card } = await steps({ stepper });
+      drag(card, [
+        [200, 200],
+        [186, 200],
+        [176, 200],
+      ]);
+      expect(seen).toEqual([]);
+    });
+
+    it("the mouse drags nothing: it keeps the arrows and keys", async () => {
+      const { seen, card } = await steps({ stepper });
+      drag(
+        card,
+        [
+          [300, 200],
+          [270, 200],
+          [180, 200],
+        ],
+        "mouse",
+      );
+      expect(seen).toEqual([]);
+    });
+
+    it("a card opened on its own, with no list, ignores the swipe", async () => {
+      const { seen, card } = await steps({ stepper: null });
+      drag(card, [
+        [300, 200],
+        [270, 200],
+        [180, 200],
+      ]);
+      expect(seen).toEqual([]);
+    });
   });
 });

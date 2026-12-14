@@ -53,6 +53,10 @@ export const McInspectRulesStyles = [
     .body {
       flex: 1 1 auto;
       min-height: 0;
+      /* A scroller sets its own panning: up and down only, so a sideways finger reaches the page's swipe (#1498). */
+      /* Older WebKit drops a pan-y pinch-zoom it cannot read; pan-y alone still leaves the sideways move to the swipe. */
+      touch-action: pan-y;
+      touch-action: pan-y pinch-zoom;
       display: flex;
       flex-direction: column;
       gap: 16px;

@@ -61,6 +61,7 @@ import { formFactorFor, isTabbed, type Rect } from "../view/layout.js";
 import { linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
+import { steppedListOf } from "./inspect/siblings.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import type { BoardScene } from "./board.js";
 import { scanPictureOf, ScanSizes, textureSizeOf } from "./inspect/art.js";
@@ -104,6 +105,10 @@ function linkedChipsOf(card: AnyCard): LinkedChips | null {
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
+  /** The siblings are the board's hand row: the list then follows the row as it changes (#1498). */
+  #handRow = false;
+  /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
+  #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
   #choice: InspectData["choice"] = undefined;
   #note: string | undefined = undefined;
   #unsubscribe: (() => void) | null = null;
@@ -114,6 +119,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #leases = new PictureLeases();
   /** Whether the last draw worded its close controls for a controller. */
   #padWording = false;
+  /** Whether the last draw named the swipe (a touch) rather than the arrow keys. */
+  #touchWording = false;
   /** What each button's id runs this rebuild, and what Enter presses. */
   #runs: ReadonlyMap<string, () => void> = new Map();
   #primary: string | null = null;
@@ -153,6 +160,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#siblings =
       data.siblings ??
       (game && data.instanceId && !data.choice && !data.card ? [...tuckedSiblings(game, data.instanceId)] : []);
+    this.#handRow = data.handRow === true;
+    this.#stepped = { direction: 0, turn: 0 };
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
@@ -194,7 +203,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     region.setHoles(() => this.#holes());
     // The close wording follows the input in use: a pad press (or a key) redraws the sheet when that changes it.
     const offInput = onInputDeviceChange(() => {
-      if (this.#padInUse() !== this.#padWording && this.sys.isActive()) this.#rebuild();
+      const changed = this.#padInUse() !== this.#padWording || this.#touchInUse() !== this.#touchWording;
+      if (changed && this.sys.isActive()) this.#rebuild();
     });
 
     const { store } = appSession();
@@ -288,6 +298,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     );
   }
 
+  /** Whether the last input was a touch (the stepper's hints name the swipe, not the arrow keys). */
+  #touchInUse(): boolean {
+    return inputDevice().mode === "touch";
+  }
+
   /** Whether the hints are the controller's right now (the close wording says B, not Esc or click). */
   #padInUse(): boolean {
     const settings = appSession().settings;
@@ -338,6 +353,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       case "side":
         this.#stepSide();
         break;
+      case "step":
+        this.#step(detail.direction);
+        break;
       case "expand":
         this.#expanded = !this.#expanded;
         this.#rebuild();
@@ -374,7 +392,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #openCard(id: InstanceId): void {
     if (id === this.#subject.instanceId) return;
     const game = tableGame(appSession().store.state.game);
-    if (!this.#siblings.includes(id) && game) this.#siblings = [...tuckedSiblings(game, id)];
+    if (!this.#siblings.includes(id) && game) {
+      this.#siblings = [...tuckedSiblings(game, id)];
+      this.#handRow = false;
+    }
     this.#show(id);
   }
 
@@ -391,6 +412,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     };
     this.#deckCopies = home ? home.deckCopies : null;
     this.#siblings = [];
+    this.#handRow = false;
     this.#hover?.suppress();
     this.#show(null);
   }
@@ -402,10 +424,14 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const at = this.#siblings.indexOf(current);
     if (at < 0) return;
     const next = this.#siblings[(at + direction + this.#siblings.length) % this.#siblings.length];
-    if (next) this.#show(next);
+    if (!next) return;
+    this.#stepped = { direction: direction < 0 ? -1 : 1, turn: this.#stepped.turn + 1 };
+    this.#show(next, true);
   }
 
-  #show(id: InstanceId | null): void {
+  /** Shows `id`; `stepped` when it came in by a step through the siblings, which then slides it in from that side. */
+  #show(id: InstanceId | null, stepped = false): void {
+    if (!stepped) this.#stepped = { direction: 0, turn: this.#stepped.turn };
     this.#subject = { ...this.#subject, instanceId: id, sideStep: 0 };
     this.#expanded = false;
     this.#loadYourPlay();
@@ -492,6 +518,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       howItWorksOn: guidePrefs().level !== "off",
       largeCardText: appSession().settings.largeCardText,
       siblingCount: this.#siblings.length,
+      siblingIndex: instanceId === null ? -1 : this.#siblings.indexOf(instanceId),
+      stepped: this.#stepped,
+      touchWording: this.#touchWording,
+      reducedMotion: appSession().settings.reducedMotion,
       padWording: this.#padWording,
       glyphs,
     };
@@ -511,12 +541,20 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #rebuild(): void {
     // The overlay is on its way out: redrawing it now would fight the exit.
     if (!this.overlay || this.leaving) return;
+    // A hand changes under the sheet (a discard, a draw): the stepper counts and steps the hand as it is now.
+    // The Board subscribed to the store before this sheet opened, so its hand row is already the new one here.
+    this.#siblings = steppedListOf(
+      this.#siblings,
+      this.#handRow ? (this.#boardScene()?.handRowIds() ?? null) : null,
+      this.#subject.instanceId,
+    );
     const model = modelOf(this.#subject, this.#boardScene());
     if (!model) return;
     // Re-claimed every rebuild so a later villain-phase/choice claim in the same tick never wins.
     this.scene.bringToTop(SCENES.inspect);
     destroyChildren(this);
     this.#padWording = this.#padInUse();
+    this.#touchWording = this.#touchInUse();
     this.#lastPlayRect = null;
 
     const { width, height } = this.scale.gameSize;
