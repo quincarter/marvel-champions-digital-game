@@ -30,6 +30,14 @@ import { settledActions } from "../../view/pending-targets.js";
 /** Every card by id (the installed packs' included), for the sheets opened before a game exists. */
 export const cardById = (id: string): AnyCard | undefined => currentCardsById().get(id);
 
+/**
+ * A printed card's subject, marked as the game's (`fromGame`) when the sheet opens over the running table, whoever
+ * opened it: the game's protections (a hidden reverse, a blind game's unreached stages) then reach it.
+ */
+export function printedCardOf(card: NonNullable<Subject["card"]>, overGame: boolean): NonNullable<Subject["card"]> {
+  return overGame && !card.fromGame ? { ...card, fromGame: true } : card;
+}
+
 /** What the scene was opened on, and how far its side toggle has been pressed. */
 export interface Subject {
   readonly instanceId: InstanceId | null;

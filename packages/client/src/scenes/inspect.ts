@@ -69,7 +69,14 @@ import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
 import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
-import { modelOf, playSubjectOf, showsPrintedSide, sideToggleOf, type Subject } from "./inspect/subject.js";
+import {
+  modelOf,
+  playSubjectOf,
+  printedCardOf,
+  showsPrintedSide,
+  sideToggleOf,
+  type Subject,
+} from "./inspect/subject.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
@@ -134,7 +141,12 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
 
   create(data: InspectData): void {
     this.#guideStamp = new GuideStampGlide();
-    this.#subject = { instanceId: data.instanceId ?? null, card: data.card, reference: data.reference, sideStep: 0 };
+    this.#subject = {
+      instanceId: data.instanceId ?? null,
+      card: data.card && this.#ownCard(data.card),
+      reference: data.reference,
+      sideStep: 0,
+    };
     // Opened on a card with cards under it (or on one of those): the arrows step through the host and what is tucked under it.
     const game = tableGame(appSession().store.state.game);
     this.#siblings =
@@ -346,6 +358,18 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     }
   }
 
+  /**
+   * A printed card's sheet, marked as the game's when it opens over the running table (the log, Pause, a search, a
+   * choice or a card linked from one): the game's protections then apply to it, a hidden reverse (#1493) and a blind
+   * game's unreached stages, whichever screen opened it. The table is stopped when its game is left, so a picker's
+   * sheet never counts.
+   */
+  #ownCard(card: NonNullable<InspectData["card"]>): NonNullable<InspectData["card"]> {
+    const table = this.scene;
+    const overGame = table.isActive(SCENES.board) || table.isPaused(SCENES.board) || table.isSleeping(SCENES.board);
+    return printedCardOf(card, overGame);
+  }
+
   /** Opens another card's sheet in place (a link from the host to an attachment, or back), stepping through its group. */
   #openCard(id: InstanceId): void {
     if (id === this.#subject.instanceId) return;
@@ -361,14 +385,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const home = this.#home?.card.cardId === card.id ? this.#home : null;
     this.#subject = {
       instanceId: null,
-      // A card linked from a sheet the game opened is the game's too (its hidden reverses stay hidden, #1493).
-      card: home
-        ? home.card
-        : {
-            cardId: card.id,
-            face: defaultFaceFor(card),
-            ...(this.#subject.instanceId !== null || this.#subject.card?.fromGame ? { fromGame: true as const } : {}),
-          },
+      card: home ? home.card : this.#ownCard({ cardId: card.id, face: defaultFaceFor(card) }),
       reference: undefined,
       sideStep: 0,
     };

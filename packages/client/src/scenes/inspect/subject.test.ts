@@ -15,7 +15,7 @@ import { SessionStore } from "../../store/session-store.js";
 const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 
-const { modelOf, showsPrintedSide, sideToggleOf } = await import("./subject.js");
+const { modelOf, printedCardOf, showsPrintedSide, sideToggleOf } = await import("./subject.js");
 
 describe("Inspect's printed-card subject", () => {
   const scheme = [...currentCardsById().values()].find(
@@ -75,6 +75,9 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
       card: { cardId: cardId as CardId, face: { kind: "front" } as const, ...(fromGame ? { fromGame } : {}) },
     });
     for (const cardId of ["55007a", "55009a"]) expect(sideToggleOf(printed(cardId, true))).toBeNull();
+    // Whichever screen opens it over the running table (Pause's log and rules links pass no flag), it is the game's.
+    const fromPause = { ...printed("55007a"), card: printedCardOf(printed("55007a").card, true) };
+    expect(sideToggleOf(fromPause)).toBeNull();
     // A picker's sheet is not the game's, even while the store still holds the last game: the card's other side is
     // printed card data there, as in any card list.
     expect(sideToggleOf(printed("55009a"))?.label).toBe("Show Trance of Pride");
