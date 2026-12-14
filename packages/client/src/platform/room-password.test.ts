@@ -86,7 +86,19 @@ describe("a room question's key (#1454)", () => {
     const [room, open] = passwordWaits();
     expect(room!.who).toBe("room");
     expect(passwordWaitKey(room!)).not.toBe(passwordWaitKey(open!));
+  });
+
+  it("is one per waiter even for the same room, as an answer goes only to the waiter the dialog opened for", () => {
+    setPasswordWait("open", MINE, "ask", "LINKROOM");
     setPasswordWait("room", MINE, "ask", "LINKROOM");
-    expect(passwordWaitKey(passwordWaits()[0]!)).toBe(passwordWaitKey(passwordWaits()[1]!));
+    const [room, open] = passwordWaits();
+    expect(passwordWaitKey(room!)).not.toBe(passwordWaitKey(open!));
+  });
+
+  it("is one for everyone who waits for the server's own password", () => {
+    setPasswordWait("stream", MINE);
+    setPasswordWait("room", MINE);
+    const [room, stream] = passwordWaits();
+    expect(passwordWaitKey(room!)).toBe(passwordWaitKey(stream!));
   });
 });

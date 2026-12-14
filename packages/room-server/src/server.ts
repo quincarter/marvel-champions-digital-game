@@ -248,6 +248,8 @@ export interface Health {
   readonly password: boolean;
   /** A host must choose a password for the room as it opens one (#1454); left out when that is not asked. */
   readonly roomPassword?: "required";
+  /** The server knows room passwords (#1454), so a watcher may send the `room-password` cap; left out otherwise (a LAN game). */
+  readonly roomPasswords?: true;
   /** What it asks of players besides, and the id their passes are made for; left out when that is only a name. */
   readonly join?: Exclude<WhoCanJoin, "name">;
   readonly id?: string;
@@ -397,6 +399,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
     password: access !== null,
+    ...(env.ROOM_PASSWORDS === "true" ? { roomPasswords: true as const } : {}),
     ...(env.ROOMS_NEED_PASSWORD === "true" ? { roomPassword: "required" as const } : {}),
     ...(access && access.join !== "name" ? { join: access.join, ...(passes ? { id: passes.id } : {}) } : {}),
     rooms: store.countObjects("GAME_ROOM"),

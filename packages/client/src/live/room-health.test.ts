@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRoomPasswordRule } from "./room-health.js";
+import { serverKnowsRoomPasswords } from "./watch-open.js";
 
 const answering = (body: unknown, status = 200): typeof fetch =>
   (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
@@ -21,5 +22,46 @@ describe("a server's rule that every room has a password (#1454)", () => {
     expect(
       await readRoomPasswordRule((async () => Promise.reject(new Error("down"))) as typeof fetch, "https://s.example"),
     ).toBe(false);
+  });
+});
+
+describe("whether a watch hello may carry the room-password cap (#1454)", () => {
+  const OFFICIAL = "https://official.example";
+  const asked = (body: unknown) => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify(body));
+    }) as unknown as typeof fetch;
+    return { fetchFn, urls };
+  };
+
+  it("is not sent to the official server, which is not asked", async () => {
+    const d = asked({ roomPasswords: true });
+    expect(await serverKnowsRoomPasswords(OFFICIAL, OFFICIAL, d.fetchFn)).toBe(false);
+    expect(d.urls).toEqual([]);
+  });
+
+  it("is not sent to a LAN game or a server built before room passwords, which say nothing of them", async () => {
+    expect(await serverKnowsRoomPasswords("http://192.168.1.2:8787", OFFICIAL, asked({ ok: true }).fetchFn)).toBe(
+      false,
+    );
+    expect(
+      await serverKnowsRoomPasswords("https://old.example", OFFICIAL, asked({ ok: true, password: false }).fetchFn),
+    ).toBe(false);
+  });
+
+  it("is sent to a server that says it knows them, with or without the every-room rule", async () => {
+    const d = asked({ ok: true, roomPasswords: true });
+    expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, d.fetchFn)).toBe(true);
+    expect(d.urls).toEqual(["https://new.example/health"]);
+    expect(
+      await serverKnowsRoomPasswords("https://new.example", OFFICIAL, asked({ roomPassword: "required" }).fetchFn),
+    ).toBe(true);
+  });
+
+  it("is not sent when the server cannot be read", async () => {
+    const down = (async () => Promise.reject(new Error("down"))) as typeof fetch;
+    expect(await serverKnowsRoomPasswords("https://new.example", OFFICIAL, down)).toBe(false);
   });
 });

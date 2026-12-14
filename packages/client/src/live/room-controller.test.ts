@@ -692,6 +692,31 @@ describe("joining a room", () => {
       expect(stale.last()).toMatchObject({ roomPasswordAsk: "create", roomPasswordRequired: true });
     });
 
+    it("takes the lobby's word once it has arrived, so a rule turned off later offers Remove password again", async () => {
+      const calls: CreateRoomDeps[] = [];
+      const t = setup({ createRoom: needsOne(calls), roomPasswordRequired: async () => true });
+      t.controller.onRoomCommand({ kind: "room-host", name: "Hosty" });
+      await flush();
+      t.controller.onRoomCommand({ kind: "room-password", password: "open sesame" });
+      await flush();
+      const socket = FakeSocket.all[0]!;
+      socket.open();
+      socket.receive({
+        v: 1,
+        ch: "room",
+        kind: "welcome",
+        you: { id: "me", role: "host", name: "Hosty" },
+        caps: ["watch", "room-password"],
+        participants: [{ id: "me", role: "host", name: "Hosty", build: BUILD }],
+        tables: [],
+      });
+      expect(t.last().roomPasswordRequired).toBe(true);
+      socket.receive({ ...lobbyMessage(), locked: true, passwordRequired: true });
+      expect(t.last().roomPasswordRequired).toBe(true);
+      socket.receive({ ...lobbyMessage(), locked: true });
+      expect(t.last().roomPasswordRequired).toBeUndefined();
+    });
+
     it("backs out without an error when the host cancels", async () => {
       const calls: CreateRoomDeps[] = [];
       const t = setup({ createRoom: needsOne(calls) });

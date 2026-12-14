@@ -815,6 +815,7 @@ export class LiveRoomController {
       ...(this.#deps.fetch ? { fetch: this.#deps.fetch } : {}),
       ...(room.createRoom ? { createRoom: room.createRoom } : {}),
       // A self-hosted server may ask for a password in every room: its health says so before the host opens one (#1454).
+      // The official server never does, so it is not asked.
       roomPasswordRequired: (baseUrl) =>
         room.roomPasswordRequired
           ? room.roomPasswordRequired(baseUrl)

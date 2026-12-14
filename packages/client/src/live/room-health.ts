@@ -1,8 +1,10 @@
 /**
- * Whether a self-hosted room server asks for a password in every room (#1454): its `/health` says `roomPassword:
- * "required"`. Read before a host opens a room, so the host is asked for the password first rather than after a refused
- * create. The server is not trusted: the read is capped and timed, and any failure answers "not required", which leaves
- * the create's own refusal (400 `password-required`) to ask later.
+ * What a self-hosted room server says about room passwords (#1454) in its `/health`: `roomPasswords: true` when it
+ * knows them (a watcher may then send the `room-password` cap; a server built before them would refuse it) and
+ * `roomPassword: "required"` when it asks for one in every room. Read before a host opens a room, so the host is asked
+ * for the password first rather than after a refused create, and before a watcher joins. The server is not trusted: the
+ * read is capped and timed, and any failure answers false for both, which leaves the create's own refusal (400
+ * `password-required`) to ask later and a watcher on the plain hello.
  */
 import { readCapped } from "./capped-body.js";
 
@@ -10,19 +12,37 @@ import { readCapped } from "./capped-body.js";
 const HEALTH_BYTES = 16 * 1024;
 const HEALTH_MS = 5_000;
 
-export async function readRoomPasswordRule(fetchFn: typeof fetch, server: string): Promise<boolean> {
+export interface RoomPasswordHealth {
+  /** The server knows room passwords. */
+  readonly knows: boolean;
+  /** The server asks for a password in every room. */
+  readonly required: boolean;
+}
+
+const NOTHING: RoomPasswordHealth = { knows: false, required: false };
+
+export async function readRoomPasswordHealth(fetchFn: typeof fetch, server: string): Promise<RoomPasswordHealth> {
   try {
     const response = await fetchFn(`${server}/health`, {
       signal: AbortSignal.timeout(HEALTH_MS),
       credentials: "omit",
       redirect: "error",
     });
-    if (!response.ok) return false;
+    if (!response.ok) return NOTHING;
     const bytes = await readCapped(response, HEALTH_BYTES);
-    if (!bytes) return false;
-    const health = JSON.parse(new TextDecoder().decode(bytes)) as { readonly roomPassword?: unknown };
-    return health.roomPassword === "required";
+    if (!bytes) return NOTHING;
+    const health = JSON.parse(new TextDecoder().decode(bytes)) as {
+      readonly roomPassword?: unknown;
+      readonly roomPasswords?: unknown;
+    };
+    const required = health.roomPassword === "required";
+    return { knows: required || health.roomPasswords === true, required };
   } catch {
-    return false;
+    return NOTHING;
   }
+}
+
+/** Whether the server asks for a password in every room. */
+export async function readRoomPasswordRule(fetchFn: typeof fetch, server: string): Promise<boolean> {
+  return (await readRoomPasswordHealth(fetchFn, server)).required;
 }

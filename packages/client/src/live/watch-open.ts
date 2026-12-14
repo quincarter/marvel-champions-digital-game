@@ -7,6 +7,7 @@ import type { MessageKey } from "../i18n/translate.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
 import { ReplayOpenError } from "../replay/replay-core.js";
+import { readRoomPasswordHealth } from "./room-health.js";
 import { parseWatchTarget, type WatchLink } from "./watch-link.js";
 import { replayErrorKey } from "../replay/replay-files.js";
 import { ReplayHost, WorkerReplayBackend } from "../replay/replay-host.js";
@@ -58,6 +59,20 @@ export interface WatchLinkScreen {
   readonly onLoadingMods: () => void;
 }
 
+/**
+ * Whether a watch hello may carry the `room-password` cap (#1454): only when the server said in its `/health` that it
+ * knows room passwords, as a server built before them would refuse a nameless watcher that sends it. The official server
+ * and a LAN game say nothing, and take the plain hello.
+ */
+export async function serverKnowsRoomPasswords(
+  syncUrl: string,
+  official: string | null,
+  fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
+): Promise<boolean> {
+  if (syncUrl === official) return false;
+  return (await readRoomPasswordHealth(fetchFn, syncUrl)).knows;
+}
+
 const linkDeps: WatchLinkDeps = {
   official: syncServiceUrl,
   inUse: roomServerSetting,
@@ -67,11 +82,10 @@ const linkDeps: WatchLinkDeps = {
     try {
       // The viewer's online name, so a room game's lobby lists them by it (#1021); none set, the room gives a stand-in.
       const name = appSession().settings.onlineName.trim();
-      // Only a self-hosted room server knows room passwords: the official server and a LAN game take a plain watch hello.
-      const selfHosted = syncUrl !== syncServiceUrl() && (await lanServerAt(syncUrl)) !== "lan";
+      const passwords = await serverKnowsRoomPasswords(syncUrl, syncServiceUrl());
       await host.watch(roomId, syncUrl, loadedPacks(), undefined, false, undefined, {
         ...(name ? { name } : {}),
-        ...(selfHosted ? { roomPasswords: true as const } : {}),
+        ...(passwords ? { roomPasswords: true as const } : {}),
         ...(table ? { table } : {}),
         ...(roomPassword ? { roomPassword } : {}),
       });

@@ -235,7 +235,8 @@ describe("the rule that every new room needs a password (#1454)", () => {
       headers: { ...entered, Origin: GAME, "Content-Type": "application/json" },
       body: JSON.stringify({ lobby: true, ...(password === undefined ? {} : { password }) }),
     });
-  const health = async () => (await (await fetch(`http://${players}/health`)).json()) as { roomPassword?: string };
+  const health = async () =>
+    (await (await fetch(`http://${players}/health`)).json()) as { roomPassword?: string; roomPasswords?: true };
 
   it("is kept and shown by the settings, logged, and named by /health while it is on", async () => {
     const ask = as("quin");
@@ -244,6 +245,7 @@ describe("the rule that every new room needs a password (#1454)", () => {
     expect((await ask("PATCH", "/api/settings", { roomsNeedPassword: true })).body.roomsNeedPassword).toBe(true);
     expect((await ask("GET", "/api/settings")).body.roomsNeedPassword).toBe(true);
     expect((await health()).roomPassword).toBe("required");
+    expect((await health()).roomPasswords).toBe(true);
     // Saying it again is no change and logs nothing more.
     await ask("PATCH", "/api/settings", { roomsNeedPassword: true });
     expect((await as("mara")("PATCH", "/api/settings", { roomsNeedPassword: false })).status).toBe(403);

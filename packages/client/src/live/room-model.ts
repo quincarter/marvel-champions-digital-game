@@ -836,7 +836,8 @@ export class RoomModel {
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
       ...(lobby?.name ? { roomName: lobby.name } : {}),
       ...(lobby?.locked ? { roomHasPassword: true as const } : {}),
-      ...(this.#passwordRequired || lobby?.passwordRequired ? { roomPasswordRequired: true as const } : {}),
+      // Once the room's lobby has arrived its word wins: the owner may have turned the rule off since the create.
+      ...((lobby ? !!lobby.passwordRequired : this.#passwordRequired) ? { roomPasswordRequired: true as const } : {}),
       problem: this.#problem,
       roomId: this.#roomId,
       code,

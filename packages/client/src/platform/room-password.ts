@@ -66,9 +66,12 @@ export const passwordWaits = (): PasswordWait[] =>
     return wait === undefined ? [] : [{ who, ...wait }];
   });
 
-/** What one question stands for: the same server and the same password (the server's, or one room's in the same state). */
+/**
+ * What one question stands for: the same server and the same password. The server's covers everyone who waits for it; a
+ * room's own answer goes only to the waiter the dialog opened for (`answerRoomQuestion`), so each waiter's is its own.
+ */
 export const passwordWaitKey = (wait: PasswordWait): string =>
-  `${wait.server}|${wait.room ?? ""}|${wait.roomRef ?? ""}`;
+  `${wait.server}|${wait.room ?? ""}|${wait.roomRef ?? ""}|${wait.room ? wait.who : ""}`;
 
 /** The server passwords that wait: the questions Cancel leaves open to be offered again. */
 const serverWaits = (): PasswordWait[] => passwordWaits().filter((wait) => wait.room === undefined);
