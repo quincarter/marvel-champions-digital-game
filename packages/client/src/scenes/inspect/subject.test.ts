@@ -75,7 +75,9 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     // Found only through the game's pool: the card data has no such card. Both faces share a name, so "other side".
     expect(sideToggleOf(subject)).toMatchObject({ face: { kind: "front" }, label: "Show other side" });
     expect(sideToggleOf({ ...subject, sideStep: 1 })).toMatchObject({ cardId: "31001a", face: { kind: "hero" } });
-    expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe(modelOf(subject, null)?.name);
+    // The same name on both faces, so the type line tells them apart: the live support, then the printed hero face.
+    expect(modelOf(subject, null)?.typeLine).toMatch(/^SUPPORT/);
+    expect(modelOf({ ...subject, sideStep: 1 }, null)?.typeLine).toMatch(/^HERO/);
   });
 
   test("offers no other side for a card whose reverse no player may look at yet", async () => {
