@@ -65,6 +65,11 @@ export class McAdminPicture extends LitElement {
     this.failed = false;
   }
 
+  /** A form or a picture is on its way. */
+  get #waiting(): boolean {
+    return this.state.busy || this.work !== null;
+  }
+
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("pictureId") || changed.has("picture")) this.failed = false;
   }
@@ -74,14 +79,14 @@ export class McAdminPicture extends LitElement {
     if (changed.has("pictureId") && this.pictureId === "") {
       this.#lost = false;
       this.renderRoot.querySelector<HTMLElementTagNameMap["mc-button"]>(".choose")?.focus();
-    } else if (changed.has("state") && !this.state.busy) {
+    } else if (!this.#waiting) {
       // It failed, so the button is still there.
       this.#lost = false;
     }
   }
 
   #choose = (): void => {
-    if (!this.state.busy) this.renderRoot.querySelector<HTMLInputElement>("input")?.click();
+    if (!this.#waiting) this.renderRoot.querySelector<HTMLInputElement>("input")?.click();
   };
 
   #picked = (event: Event): void => {
@@ -89,13 +94,13 @@ export class McAdminPicture extends LitElement {
     const file = input.files?.[0];
     // So the same file can be picked again after it was refused.
     input.value = "";
-    if (!file || this.state.busy) return;
+    if (!file || this.#waiting) return;
     const detail: AdminPicturePickDetail = { picture: this.picture, file };
     this.dispatchEvent(new CustomEvent("mc-admin-picture-pick", { detail, bubbles: true, composed: true }));
   };
 
   #remove = (): void => {
-    if (this.state.busy) return;
+    if (this.#waiting) return;
     this.#lost = true;
     const detail: AdminPictureRemoveDetail = { picture: this.picture };
     this.dispatchEvent(new CustomEvent("mc-admin-picture-remove", { detail, bubbles: true, composed: true }));
@@ -118,10 +123,11 @@ export class McAdminPicture extends LitElement {
     const words = t[this.picture];
     const has = this.pictureId !== "";
     const shown = has && !this.failed;
-    const { busy, field, error, done } = this.state;
+    const { field, error, done } = this.state;
+    const waiting = this.#waiting;
     const mine = field === this.picture;
     const doing = this.work?.picture === this.picture ? this.work : null;
-    const status = doing ? (doing.remove ? t.removing : t.saving)[this.picture] : mine && !busy ? done : "";
+    const status = doing ? (doing.remove ? t.removing : t.saving)[this.picture] : mine && !waiting ? done : "";
     return html`<div class="row">
       <div class="preview ${this.picture} ${shown ? "" : "empty"}" part="preview" aria-hidden="true">
         ${this.#preview(shown)}
@@ -137,7 +143,7 @@ export class McAdminPicture extends LitElement {
             tabbable
             .label=${has ? t.replace : t.choose}
             .accessibleLabel=${(has ? t.replaceNamed : t.chooseNamed)(words.noun)}
-            .disabled=${busy}
+            .disabled=${waiting}
             @mc-press=${this.#choose}
           ></mc-button>
           ${
@@ -149,7 +155,7 @@ export class McAdminPicture extends LitElement {
                   tabbable
                   .label=${t.remove}
                   .accessibleLabel=${t.removeNamed(words.noun)}
-                  .disabled=${busy}
+                  .disabled=${waiting}
                   @mc-press=${this.#remove}
                 ></mc-button>`
               : nothing

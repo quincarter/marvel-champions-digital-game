@@ -55,6 +55,18 @@ describe("mc-admin-picture", () => {
     expect(element.renderRoot.querySelector(".preview")!.textContent!.trim()).toBe("GN");
   });
 
+  it("waits while either picture is on its way", async () => {
+    const { element, buttons, removed, press } = await make("logo", ID);
+    element.work = { picture: "background", remove: false };
+    await element.updateComplete;
+    expect(buttons().map(({ disabled }) => disabled)).toEqual([true, true]);
+    press(buttons()[1]!);
+    expect(removed).toEqual([]);
+    element.work = null;
+    await element.updateComplete;
+    expect(buttons().map(({ disabled }) => disabled)).toEqual([false, false]);
+  });
+
   it("reports a picked file, and a remove", async () => {
     const { element, buttons, picked, removed, press } = await make("logo", ID);
     const input = element.renderRoot.querySelector<HTMLInputElement>("input")!;

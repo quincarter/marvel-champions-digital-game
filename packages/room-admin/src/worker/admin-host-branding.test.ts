@@ -40,16 +40,17 @@ const drawing = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-function setUp(put: (init: RequestInit) => Response | Promise<Response>) {
+function setUp(put: (init: RequestInit) => Response | Promise<Response>, draw = drawing) {
   const state = {
     branding: {} as Record<string, string>,
     asked: [] as string[],
     signedIn: true,
     types: [] as string[],
+    who: OWNER,
   };
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const host = new AdminHost({
-    drawing,
+    drawing: draw,
     now: () => 0,
     post: ({ patch }) => void (shown = { ...shown, ...structuredClone(patch) }),
     fetch: async (path, init) => {
@@ -57,7 +58,11 @@ function setUp(put: (init: RequestInit) => Response | Promise<Response>) {
       state.asked.push(at);
       if (at === "GET /api/server") return json({ name: "Attic", branding: state.branding });
       if (!state.signedIn) return json({ reason: "signed-out" }, 401);
-      if (at === "GET /api/me") return json({ user: OWNER });
+      if (at === "GET /api/me") return json({ user: state.who });
+      if (at === "POST /api/sign-out") {
+        state.signedIn = false;
+        return new Response(null, { status: 204 });
+      }
       if (at === "GET /api/settings") return json(SETTINGS);
       if (at === "PUT /api/branding/logo") {
         state.types.push(new Headers(init.headers).get("content-type") ?? "");
@@ -126,5 +131,79 @@ describe("the branding", () => {
     await t.host.handle({ type: "remove-picture", picture: "logo" });
     await vi.waitFor(() => expect(t.shown().branding).toEqual({ background: ID }));
     expect(t.shown().gate).toBe("sign-in");
+  });
+});
+
+describe("an upload on its way", () => {
+  /** A PUT that waits to be answered, and notes whether it was ended. */
+  function slow() {
+    const held = { release: () => {}, aborted: false };
+    const put = (init: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          held.aborted = true;
+          reject(new DOMException("aborted", "AbortError"));
+        });
+        held.release = () => resolve(json({ branding: { logo: ID } }));
+      });
+    return { held, put };
+  }
+
+  it("lets the pages and the forms carry on, and keeps only the branding rows waiting", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    expect(t.shown()).toMatchObject({ picturing: { picture: "logo" }, form: { busy: false } });
+    await t.host.handle({ type: "route", route: { page: "overview" } });
+    expect(t.state.asked).toContain("GET /api/rooms");
+    // One at a time: a second press while it is on its way does nothing.
+    await t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    expect(t.state.types).toHaveLength(1);
+    held.release();
+    await upload;
+    expect(t.shown()).toMatchObject({
+      picturing: null,
+      branding: { logo: ID },
+      form: { field: "logo", done: "Logo saved." },
+    });
+  });
+
+  it("is ended by signing out, and says nothing of it afterwards", async () => {
+    const { held, put } = slow();
+    const t = setUp(put);
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    await vi.waitFor(() => expect(t.state.types).toHaveLength(1));
+    await t.host.handle({ type: "sign-out" });
+    expect(t.shown().gate).toBe("sign-in");
+    await upload;
+    expect(held.aborted).toBe(true);
+    expect(t.shown()).toMatchObject({ picturing: null, form: { field: null, done: "", error: "" } });
+    // Signing in is not held up by it.
+    t.state.signedIn = true;
+    await t.host.handle({ type: "sign-in", name: "admin", password: "pw" });
+    expect(t.state.asked).toContain("POST /api/sign-in");
+  });
+
+  it("is not sent under whoever signed in meanwhile", async () => {
+    let drawn = () => {};
+    const waiting = new Promise<void>((resolve) => (drawn = resolve));
+    const t = setUp(() => json({ branding: { logo: ID } }), {
+      open: async () => {
+        await waiting;
+        return drawing.open();
+      },
+    });
+    await t.start();
+    const upload = t.host.handle({ type: "set-picture", picture: "logo", file: FILE });
+    // Another person signs in, in another tab: the next question says so.
+    t.state.who = { ...OWNER, name: "other" };
+    await t.host.handle({ type: "route", route: { page: "overview" } });
+    drawn();
+    await upload;
+    expect(t.state.asked.filter((at) => at.startsWith("PUT"))).toEqual([]);
+    expect(t.shown()).toMatchObject({ picturing: null, form: { field: null, done: "" } });
   });
 });

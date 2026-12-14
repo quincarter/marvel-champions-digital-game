@@ -149,18 +149,19 @@ export class AdminApi {
   testAddress(signal?: AbortSignal): Promise<AdminAddressTest> {
     return this.#call("POST", "/api/network/test", signal, undefined, TEST_TIMEOUT_MS);
   }
-  async setPicture(picture: RoomPicture, bytes: Uint8Array, type: string): Promise<RoomBranding> {
+  async setPicture(picture: RoomPicture, bytes: Uint8Array, type: string, signal?: AbortSignal): Promise<RoomBranding> {
     const answer = await this.#call<{ branding: unknown }>(
       "PUT",
       `/api/branding/${picture}`,
-      undefined,
+      signal,
       { bytes, type },
       PICTURE_TIMEOUT_MS,
     );
     return roomBrandingOf(answer.branding);
   }
-  async removePicture(picture: RoomPicture): Promise<RoomBranding> {
-    return roomBrandingOf((await this.#call<{ branding: unknown }>("DELETE", `/api/branding/${picture}`)).branding);
+  async removePicture(picture: RoomPicture, signal?: AbortSignal): Promise<RoomBranding> {
+    const answer = await this.#call<{ branding: unknown }>("DELETE", `/api/branding/${picture}`, signal);
+    return roomBrandingOf(answer.branding);
   }
   async signIn(name: string, password: string): Promise<AdminMe> {
     return (await this.#call<{ user: AdminMe }>("POST", "/api/sign-in", undefined, { name, password })).user;

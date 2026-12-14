@@ -8,7 +8,7 @@
  * redraws nothing.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
-import { type RoomBranding, type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
+import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import type {
   AdminBlock,
   AdminChatLine,
@@ -97,6 +97,8 @@ export class AdminHost {
   /** Counts the sign-outs. */
   #session = 0;
   #sending = Promise.resolve();
+  /** The picture on its way, ended by whoever signs out. */
+  #uploading: AbortController | null = null;
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
@@ -403,6 +405,8 @@ export class AdminHost {
     this.#session += 1;
     this.#kept = undefined;
     void this.#keeper?.clear();
+    this.#uploading?.abort();
+    this.#uploading = null;
     this.#user = null;
     this.#overview = null;
     this.#rooms = null;
@@ -415,7 +419,7 @@ export class AdminHost {
     this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
-    this.#show({ user: null, setup: null, view: null, dialog: null });
+    this.#show({ user: null, setup: null, view: null, dialog: null, picturing: null });
   }
 
   #refuse(field: FormState["field"], error: string): void {
@@ -488,14 +492,8 @@ export class AdminHost {
   #formFailed(error: unknown): void {
     const { error: t } = this.#format.text;
     if (error instanceof NoAnswer) return this.#refuse(null, t.offline);
-    if (error instanceof PictureRefused) return this.#refuse(null, this.#format.text.branding.problem[error.problem]);
     if (!(error instanceof Refusal)) return this.#refuse(null, t.server);
     switch (error.reason) {
-      case "too-large":
-        return this.#refuse(null, this.#format.text.branding.problem["server-too-large"]);
-      case "image-only":
-      case "bad-picture":
-        return this.#refuse(null, this.#format.text.branding.problem["not-picture"]);
       case "wrong-password":
         return this.#refuse("password", t.wrong);
       case "too-many-tries":
@@ -607,34 +605,66 @@ export class AdminHost {
     );
   }
 
-  /** Sends the picked file, shrunk, or takes the picture off (`file` null). One at a time, and one press of each counts once. */
-  #changePicture(picture: RoomPicture, file: Blob | null): Promise<void> {
+  /**
+   * Sends the picked file, shrunk, or takes the picture off (`file` null). One at a time, and it holds nothing else up:
+   * the forms, the pages and signing in carry on meanwhile, and only the branding rows wait (`picturing`). Signing out, or
+   * in as someone else, ends it, and then nothing it came to is said.
+   */
+  async #changePicture(picture: RoomPicture, file: Blob | null): Promise<void> {
+    if (this.#uploading) return;
     const t = this.#format.text.branding;
     const session = this.#session;
-    return this.#queue(
-      `picture ${picture}`,
-      async () => {
-        this.#show({ picturing: { picture, remove: file === null } });
-        try {
-          const branding = file ? await this.#upload(picture, file) : await this.#api.removePicture(picture);
-          // Whoever signed in since is not told what the one before did.
-          if (this.#session === session) this.#show({ branding });
-        } finally {
-          this.#show({ picturing: null });
-        }
-      },
-      { field: picture, done: file ? t.saved[picture] : t.removed[picture] },
-    );
+    const control = new AbortController();
+    const { signal } = control;
+    this.#uploading = control;
+    this.#show({ picturing: { picture, remove: file === null } });
+    // Still this one, signed in as the same person.
+    const current = (): boolean => !signal.aborted && this.#session === session;
+    let result: Partial<FormState> = { done: file ? t.saved[picture] : t.removed[picture] };
+    try {
+      const prepared = file ? await preparePicture(picture, file, this.#drawing) : null;
+      if (!current()) return;
+      const branding = prepared
+        ? await this.#api.setPicture(picture, prepared.bytes, prepared.type, signal)
+        : await this.#api.removePicture(picture, signal);
+      if (!current()) return;
+      this.#show({ branding });
+    } catch (error) {
+      if (!current()) return;
+      result = { error: this.#pictureError(error, file !== null) };
+    } finally {
+      if (this.#uploading === control) {
+        this.#uploading = null;
+        this.#show({ picturing: null });
+      }
+    }
+    if (!current()) return;
+    // Beside its own row; whatever a form is doing meanwhile stays as it is.
+    const { form } = this.#shown;
+    this.#show({ form: { ...form, field: picture, error: "", done: "", ...result, attempt: form.attempt + 1 } });
+    await this.#refresh();
   }
 
-  async #upload(picture: RoomPicture, file: Blob): Promise<RoomBranding> {
-    const { bytes, type } = await preparePicture(picture, file, this.#drawing);
-    try {
-      return await this.#api.setPicture(picture, bytes, type);
-    } catch (error) {
-      // A server that refuses a picture may close the connection before the body is sent: that is a refusal, not a server
-      // that is gone. The refresh after it says whether it is.
-      throw error instanceof NoAnswer ? new PictureRefused("upload-failed") : error;
+  /** What went wrong with a picture, in words; a refusal of the session turns the person away. */
+  #pictureError(error: unknown, upload: boolean): string {
+    const { error: e, branding } = this.#format.text;
+    if (error instanceof PictureRefused) return branding.problem[error.problem];
+    // A server that refuses a picture may close the connection before the body is sent: not a server that is gone.
+    if (error instanceof NoAnswer) return upload ? branding.problem["upload-failed"] : e.offline;
+    if (!(error instanceof Refusal)) return e.server;
+    switch (error.reason) {
+      case "too-large":
+        return branding.problem["server-too-large"];
+      case "image-only":
+      case "bad-picture":
+        return branding.problem["not-picture"];
+      case "owners-only":
+        return "";
+      case "signed-out":
+        this.#turnAway();
+        return "";
+      default:
+        return e.server;
     }
   }
 
