@@ -13,8 +13,7 @@ import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
-import { cardSideToggle, printedSideOf, type CardSideToggle } from "../../view/card-side-toggle.js";
-import { t } from "../../i18n/translate.js";
+import { cardSideToggle, printedSideOf, sideLabelText, type CardSideToggle } from "../../view/card-side-toggle.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
@@ -74,25 +73,18 @@ function rawSideToggleOf(subject: Subject): CardSideToggle | null {
   );
 }
 
-/** The button's words in the card language: a face named by its printed name reads that name in the language too. */
+/**
+ * The button's words in the card language: a face named by its printed name reads that name in the language too, as
+ * the sheet's own title does. A hero form keeps the English name its qualifier was built on ("Giant Ant-Man"), since
+ * the card language's name alone would not tell the forms apart.
+ */
 function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
   const says = toggle.says;
-  switch (says.kind) {
-    case "letter":
-      return t("inspect.side.letter", { letter: says.letter });
-    case "other":
-      return t("inspect.side.other");
-    case "hero":
-      return t("inspect.side.hero");
-    case "alterEgo":
-      return t("inspect.side.alterEgo");
-    case "name": {
-      if (artLanguageNow() === "en") return t("inspect.side.named", { name: says.name });
-      const game = subject.card ? null : tableGame(appSession().store.state.game);
-      const card = (game ? poolOf(game) : cardById)(says.cardId);
-      return t("inspect.side.named", { name: card ? cardInspectModel(card, says.face).name : says.name });
-    }
-  }
+  if (says.kind !== "name" || artLanguageNow() === "en") return toggle.label;
+  const game = subject.card ? null : tableGame(appSession().store.state.game);
+  const card = (game ? poolOf(game) : cardById)(says.cardId);
+  if (!card || card.type === "hero_identity") return toggle.label;
+  return sideLabelText(says, cardInspectModel(card, says.face).name);
 }
 
 /** Whether `subject` is stepped to a side read as printed, not the live one: its hand and tucked actions are not this side's. */

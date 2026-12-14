@@ -99,6 +99,10 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     setArtLanguage("es");
     try {
       expect(sideToggleOf(sheet)?.label).toBe("Ver cara A");
+      // A hero form keeps the qualifier that tells it from the identity's other hero form.
+      const antMan = { ...sheet, card: { cardId: "12001a" as CardId, face: { kind: "alterEgo" } as const } };
+      expect(sideToggleOf(antMan)?.label).toBe("Ver Giant Ant-Man");
+      expect(sideToggleOf({ ...antMan, sideStep: 1 })?.label).toBe("Ver Tiny Ant-Man");
     } finally {
       setArtLanguage("en");
       vi.unstubAllGlobals();

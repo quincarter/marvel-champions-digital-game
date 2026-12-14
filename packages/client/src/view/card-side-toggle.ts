@@ -20,6 +20,7 @@ import type { AnyCard, HeroIdentityCard, VillainCard } from "@mc/content";
 import { separatedSideOf } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { heroFaceNameAt } from "./hero-names.js";
+import { t } from "../i18n/translate.js";
 
 export interface CardSideToggle {
   /** The face the sheet draws now: the face it opened on, or another side after `step` presses. */
@@ -29,9 +30,9 @@ export interface CardSideToggle {
    * card of its own (`otherFaceId`), or the identity a separated identity's support or upgrade side is the back of.
    */
   readonly cardId?: string;
-  /** The button's label in English: the side a press switches to. */
+  /** The button's label: the side a press switches to, named by its printed (English) name. */
   readonly label: string;
-  /** What the label says, for the sheet to word in the card language (`label` is its English). */
+  /** What the label says, for the sheet to name the face in the card language. */
   readonly says: SideLabel;
 }
 
@@ -46,26 +47,29 @@ export type SideLabel =
   | { readonly kind: "alterEgo" }
   | { readonly kind: "name"; readonly name: string; readonly cardId: string; readonly face: CardFace };
 
-/** The English words for `says`. */
-export function englishSideLabel(says: SideLabel): string {
+/**
+ * The button's words for `says` in the card language. `name` is the face's name as the sheet shows it (the card
+ * language's, where the caller has it); a hero form keeps the qualifier `heroFaceNameAt` gave it.
+ */
+export function sideLabelText(says: SideLabel, name: string = says.kind === "name" ? says.name : ""): string {
   switch (says.kind) {
     case "letter":
-      return `Show ${says.letter} side`;
+      return t("inspect.side.letter", { letter: says.letter });
     case "other":
-      return "Show other side";
+      return t("inspect.side.other");
     case "hero":
-      return "Show Hero";
+      return t("inspect.side.hero");
     case "alterEgo":
-      return "Show Alter-Ego";
+      return t("inspect.side.alterEgo");
     case "name":
-      return `Show ${says.name}`;
+      return t("inspect.side.named", { name });
   }
 }
 
 const toggle = (face: CardFace, says: SideLabel, cardId?: string): CardSideToggle => ({
   face,
   ...(cardId !== undefined ? { cardId } : {}),
-  label: englishSideLabel(says),
+  label: sideLabelText(says),
   says,
 });
 
