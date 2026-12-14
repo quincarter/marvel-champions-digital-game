@@ -1,6 +1,7 @@
 import { cancelPressesWithin } from "@mc/ui";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { swipeAxisOf, swipeStepOf, type SwipeAxis } from "../view/swipe-step.js";
+import type { DragAxis } from "../view/drag-axis.js";
+import { swipeAxisOf, swipeStepOf } from "../view/swipe-step.js";
 
 /** The host the controller listens on: a custom element that is in the page while it can be swiped. */
 type SwipeHost = ReactiveControllerHost & HTMLElement;
@@ -41,7 +42,7 @@ function onSidewaysScroller(event: PointerEvent, host: HTMLElement): boolean {
 export class SwipeStepController implements ReactiveController {
   readonly #host: SwipeHost;
   readonly #options: SwipeStepOptions;
-  #press: { id: number; x: number; y: number; at: number; axis: SwipeAxis | null } | null = null;
+  #press: { id: number; x: number; y: number; at: number; axis: DragAxis | null } | null = null;
 
   constructor(host: SwipeHost, options: SwipeStepOptions) {
     this.#host = host;
@@ -81,7 +82,7 @@ export class SwipeStepController implements ReactiveController {
     const press = this.#press;
     if (!press || press.id !== event.pointerId || press.axis !== null) return;
     press.axis = swipeAxisOf(event.clientX - press.x, event.clientY - press.y);
-    if (press.axis === "horizontal") cancelPressesWithin(this.#host);
+    if (press.axis === "x") cancelPressesWithin(this.#host);
   };
 
   readonly #up = (event: PointerEvent): void => {
@@ -90,7 +91,7 @@ export class SwipeStepController implements ReactiveController {
     this.#press = null;
     // A lift with no move event before it (a fast flick) still has its whole travel to judge.
     const axis = press.axis ?? swipeAxisOf(event.clientX - press.x, event.clientY - press.y);
-    if (axis !== "horizontal" || !this.#options.enabled()) return;
+    if (axis !== "x" || !this.#options.enabled()) return;
     const step = swipeStepOf(event.clientX - press.x, event.timeStamp - press.at);
     if (step !== 0) this.#options.onStep(step);
   };

@@ -46,7 +46,7 @@ export interface BuiltPage {
  * The stepper over the list the sheet was opened from (the hand, a pile, a host's tucked cards), when it holds more than
  * one card and the card shown is one of them (#1498). A linked card opened from a chip is not, and gets none.
  */
-function stepperOf(ctx: InspectContext): InspectStepperInput | null {
+export function stepperOf(ctx: InspectContext): InspectStepperInput | null {
   if (ctx.siblingCount < 2 || ctx.siblingIndex < 0) return null;
   return {
     position: t("inspect.stepper.position", { at: ctx.siblingIndex + 1, count: ctx.siblingCount }),
@@ -59,7 +59,7 @@ function stepperOf(ctx: InspectContext): InspectStepperInput | null {
   };
 }
 
-function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
+export function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
   const stepper =
     ctx.siblingCount > 1 ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper") : "";
   // A controller closes with B: the glyph stands where "click anywhere" was, after the card stepper's words.

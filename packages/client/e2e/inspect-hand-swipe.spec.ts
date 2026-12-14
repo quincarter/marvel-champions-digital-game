@@ -152,3 +152,37 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
 
   expect(await trail(), "nothing was played and no turn ended").toBe(commands);
 });
+
+test.describe("on a touch tablet", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+  test("a swipe over the card panel's text steps through the hand too (#1498)", async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a finger, once");
+    test.setTimeout(240_000);
+    await startSlingshot(page);
+    const hand = await facts(page, (game) => game.players[0].hand as string[]);
+    // A touch first, so the page words its hints for a finger; then the hand's card view, as a hand tap opens it.
+    await page.touchscreen.tap(4, 760);
+    await page.evaluate(
+      (ids) =>
+        (window as any).__mcGame.scene
+          .getScene("Board")
+          .scene.launch("InspectOverlay", { instanceId: ids[0], siblings: ids }),
+      hand,
+    );
+    await waitFor(async () => ((await inspectOpen(page)) ? true : null), "the card view opens");
+    await settle(page, { quietMs: 400, maxMs: 2500 });
+    await expect(page.locator(`${PAGE} .hint`)).toContainText(/swipe for the previous or next card/i);
+
+    const name = () => page.locator(`${PAGE} mc-inspect-card h2.name`).innerText();
+    const first = await name();
+    const text = await page.locator(`${PAGE} mc-inspect-card .text`).boundingBox();
+    expect(text, "the card panel's text is drawn").not.toBeNull();
+    const at = { x: text!.x + text!.width * 0.8, y: text!.y + Math.min(40, text!.height / 2) };
+    await swipe(page, at, { x: text!.x + text!.width * 0.2, y: at.y + 4 });
+    expect(await inspectOpen(page), "the swipe did not dismiss").toBe(true);
+    expect(await name(), "the next card in hand is shown").not.toBe(first);
+    await swipe(page, { x: text!.x + text!.width * 0.2, y: at.y }, { x: at.x, y: at.y - 4 });
+    expect(await name(), "and back").toBe(first);
+  });
+});

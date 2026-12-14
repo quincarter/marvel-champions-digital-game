@@ -7,16 +7,16 @@ describe("swipeAxisOf (#1498)", () => {
   });
 
   test("a mostly sideways move locks sideways, either way", () => {
-    expect(swipeAxisOf(-30, 8)).toBe("horizontal");
-    expect(swipeAxisOf(30, -12)).toBe("horizontal");
+    expect(swipeAxisOf(-30, 8)).toBe("x");
+    expect(swipeAxisOf(30, -12)).toBe("x");
   });
 
   test("a mostly vertical move (scrolling the card text) locks vertical", () => {
-    expect(swipeAxisOf(8, 40)).toBe("vertical");
+    expect(swipeAxisOf(8, 40)).toBe("y");
   });
 
   test("a diagonal move is a scroll, not a step", () => {
-    expect(swipeAxisOf(20, 20)).toBe("vertical");
+    expect(swipeAxisOf(20, 20)).toBe("y");
   });
 });
 

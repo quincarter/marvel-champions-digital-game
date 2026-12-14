@@ -1,9 +1,11 @@
-import { glyphLabelShift, type PressEvent } from "@mc/ui";
+import { glyphLabelShift } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import "../mc-inspect-sections/mc-inspect-sections.js";
 import "../mc-inspect-actions/mc-inspect-actions.js";
-import { sayInspect } from "../shared/inspect-events.types.js";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { INSPECT_FEATURE } from "../shared/inspect-events.feature.js";
+import { sayInspect, type InspectEventDetail } from "../shared/inspect-events.types.js";
 import type { InspectSheetInput } from "../shared/inspect.types.js";
 import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
 
@@ -37,12 +39,15 @@ export class McInspectSheet extends LitElement {
   declare input: InspectSheetInput | null;
   declare expanded: boolean;
   declare stacked: boolean;
+  /** The stepper's arrows raise their step as the one `mc-inspect-page` event. */
+  readonly #relay = new FeatureRelay<InspectEventDetail>(this, INSPECT_FEATURE);
 
   constructor() {
     super();
     this.input = null;
     this.expanded = false;
     this.stacked = false;
+    void this.#relay;
   }
 
   /** The body's scroller: the pad's stick scrolls it. */
@@ -68,21 +73,16 @@ export class McInspectSheet extends LitElement {
   #top(input: InspectSheetInput) {
     const stepper = input.stepper;
     if (!stepper) return html`<div class="handle"><span class="pill"></span></div>`;
-    const step = (event: PressEvent): void => {
-      const direction = event.detail.action;
-      if (direction === 1 || direction === -1) sayInspect(this, { type: "step", direction });
-    };
     return html`<div class="steps">
       <mc-stepper
         plain
         label=${stepper.position}
         prev-stop="step:previous"
         next-stop="step:next"
-        .prevAction=${-1}
-        .nextAction=${1}
+        .prevAction=${{ type: "step", direction: -1 }}
+        .nextAction=${{ type: "step", direction: 1 }}
         prev-aria-label=${stepper.previousLabel}
         next-aria-label=${stepper.nextLabel}
-        @mc-pressed=${step}
       ></mc-stepper>
       ${stepper.swipeHint ? html`<p class="swipe">${stepper.swipeHint}</p>` : nothing}
     </div>`;

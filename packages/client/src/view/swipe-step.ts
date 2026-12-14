@@ -4,23 +4,21 @@
  * the slop (a vertical drag scrolls the text and never steps, however far it drifts sideways later), then, at the lift,
  * whether the sideways travel was far or fast enough to count.
  */
+import { dragAxisOf, type DragAxis } from "./drag-axis.js";
+import { TAP_SLOP_PX } from "./press-arm.js";
 
-/** Movement under this (px) is still a press, not a swipe: the same slop a tap allows (`view/press-arm.ts`). */
-export const SWIPE_AXIS_SLOP_PX = 10;
-/** A sideways move must be this many times the vertical one to lock sideways: a loose thumb arc still counts. */
-export const SWIPE_AXIS_RATIO = 1.2;
 /** A sideways swipe this long (px) steps at any speed. */
 export const SWIPE_STEP_MIN_PX = 56;
 /** A flick at least this fast (px per ms) and `SWIPE_FLICK_MIN_PX` long steps too. */
 export const SWIPE_FLICK_SPEED = 0.45;
 export const SWIPE_FLICK_MIN_PX = 28;
 
-export type SwipeAxis = "horizontal" | "vertical";
-
-/** The axis a move of (`dx`, `dy`) from the press locks, or null while it is still inside the slop. */
-export function swipeAxisOf(dx: number, dy: number): SwipeAxis | null {
-  if (Math.hypot(dx, dy) <= SWIPE_AXIS_SLOP_PX) return null;
-  return Math.abs(dx) >= Math.abs(dy) * SWIPE_AXIS_RATIO ? "horizontal" : "vertical";
+/**
+ * The axis a move of (`dx`, `dy`) from the press locks, or null while it is still a press: the app's one axis rule
+ * (`view/drag-axis.ts`), from the moment the finger leaves the tap slop, past which no press can fire anyway.
+ */
+export function swipeAxisOf(dx: number, dy: number): DragAxis | null {
+  return dragAxisOf(dx, dy, TAP_SLOP_PX);
 }
 
 /**

@@ -165,7 +165,10 @@ describe("mc-inspect-sheet", () => {
     expect(root.querySelector(".swipe")!.textContent).toBe("Swipe left or right for the other cards");
     const seen: InspectEventDetail[] = [];
     el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
-    for (const action of [1, -1])
+    for (const action of [
+      { type: "step", direction: 1 },
+      { type: "step", direction: -1 },
+    ])
       control.dispatchEvent(
         new CustomEvent("mc-pressed", { detail: { action, hold: false }, bubbles: true, composed: true }),
       );
