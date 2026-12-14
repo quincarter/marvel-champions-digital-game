@@ -24,6 +24,8 @@ export interface Hosted {
   admin(): RoomAdmin;
   /** Changes who can join, as Settings in its panel does. */
   asksFor(join: WhoCanJoin): void;
+  /** Turns its Live now list on or off, as Network in its panel does. */
+  listsRooms(liveList: boolean): void;
   restart(password: string): Promise<void>;
   /** Starts again with no rooms, as after every one of them has closed; the password and players' access stay. */
   restartEmpty(): Promise<void>;
@@ -65,6 +67,7 @@ export async function hosted(
     address,
     admin: () => server!.admin,
     asksFor: (join) => server!.configure({ access, join }),
+    listsRooms: (liveList) => server!.configure({ access, liveList }),
     down,
     listRoom: async (name) => {
       const entered = new RoomAccess(access).signIn(access.password, "e2e", 0);

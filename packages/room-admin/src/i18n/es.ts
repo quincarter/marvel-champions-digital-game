@@ -14,6 +14,7 @@ export const es: Text = {
     overview: "Resumen",
     people: "Personas",
     rooms: "Salas",
+    network: "Red",
     settings: "Ajustes",
     more: "Más",
   },
@@ -53,7 +54,7 @@ export const es: Text = {
     steps: "Pasos de la configuración",
     step: { own: "Cuenta", name: "Nombre", network: "Red", password: "Acceso", join: "Quién entra", invite: "Invitar" },
     name: { title: "Ponle nombre al servidor", intro: "Los jugadores ven este nombre cuando añaden tu servidor." },
-    network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Ajustes." },
+    network: { title: "Cómo llegan los jugadores", intro: "Puedes cambiarlo más tarde en Red." },
     password: {
       title: "Una contraseña para los jugadores",
       intro: "Nadie entra sin ella. Quédate con la que creó el servidor o escribe la tuya.",
@@ -114,6 +115,173 @@ export const es: Text = {
     locked: (variable) => `Lo fija ${variable} donde se inicia el servidor. Cámbialo allí.`,
     save: "Guardar cambios",
     saved: "Guardado.",
+    networkNote: "Cómo llegan los jugadores a este servidor y quién puede encontrarlo está en Red.",
+    networkLink: "Abrir Red",
+  },
+  network: {
+    title: "Red",
+    subtitle: "Cómo llegan los jugadores a este servidor, desde casa y desde fuera.",
+    address: "Dirección pública",
+    on: "Sí",
+    off: "No",
+    test: {
+      button: "Probar la dirección",
+      again: "Probar otra vez",
+      running: "Probando...",
+      runningNote: "Probando la dirección. Puede tardar hasta 15 segundos.",
+      noAddress: "Guarda primero una dirección. Después podrás probarla.",
+      results: "Resultados",
+      tested: (address, when) => `Se probó ${address}, ${when}`,
+      marks: { ok: "Bien", check: "Revisar", failed: "Fallo", skipped: "Sin probar" },
+      failedNoteDocker:
+        "En Docker el servidor no ve tu red de casa desde dentro, así que un fallo aquí puede no significar nada.",
+      failedNote:
+        "El servidor lo probó desde dentro de tu red, y algunos routers no lo permiten. Prueba también la dirección desde un móvil con datos.",
+      busy: "Ya hay una prueba en marcha. Espera un momento y vuelve a intentarlo.",
+    },
+    checks: {
+      name: {
+        ok: (to) => ({
+          title: `El nombre apunta a ${to}`,
+          detail: "Los dispositivos de los jugadores pueden encontrar esta dirección.",
+        }),
+        check: (to) => ({
+          title: `El nombre apunta a ${to}`,
+          detail: "Comprueba que es la de tu router o la de esta máquina.",
+        }),
+        failed: {
+          title: "El nombre no lleva a ninguna parte",
+          detail: "Revisa su registro DNS. Uno nuevo puede tardar un rato en extenderse.",
+        },
+        skipped: { title: "No se probó el nombre", detail: "" },
+      },
+      https: {
+        ok: (until) => ({
+          title: until === "" ? "HTTPS funciona" : `HTTPS funciona. El certificado es válido hasta el ${until}`,
+          detail:
+            "Los navegadores confían en él, así que la web del juego y las aplicaciones de móvil pueden conectarse.",
+        }),
+        check: (until) => ({
+          title: `HTTPS funciona. El certificado caduca el ${until}`,
+          detail: "Renuévalo pronto. Caddy y Cloudflare lo hacen solos.",
+        }),
+        failed: {
+          title: "HTTPS no funciona en esta dirección",
+          detail:
+            "Falta el certificado, es incorrecto o no es de confianza. La web del juego y las aplicaciones de móvil necesitan HTTPS.",
+        },
+        skipped: { title: "No se probó HTTPS", detail: "Primero tiene que funcionar el nombre." },
+      },
+      server: {
+        ok: { title: "Este servidor responde en esta dirección", detail: "" },
+        check: { title: "Este servidor responde en esta dirección", detail: "" },
+        failed: {
+          title: "Nada responde en esta dirección",
+          detail: "Comprueba que tu router o tu proxy la envía a esta máquina.",
+        },
+        other: {
+          title: "Otra cosa responde en esta dirección",
+          detail: "Respondió otro programa u otro servidor. Comprueba que tu router o tu proxy apunta aquí.",
+        },
+        skipped: { title: "No se probó el servidor", detail: "Primero tiene que funcionar HTTPS." },
+      },
+      live: {
+        ok: { title: "Las conexiones en vivo llegan", detail: "Las salas pueden seguir abiertas en esta dirección." },
+        check: { title: "Las conexiones en vivo llegan", detail: "" },
+        failed: {
+          title: "Las conexiones en vivo no llegan",
+          detail:
+            "La dirección responde, pero cierra o bloquea las conexiones en vivo. Permite WebSockets en tu proxy.",
+        },
+        skipped: { title: "No se probaron las conexiones en vivo", detail: "Primero tiene que responder el servidor." },
+      },
+      proxy: {
+        ok: { title: "Detrás de un proxy está bien configurado", detail: "" },
+        check: { title: "Detrás de un proxy está bien configurado", detail: "" },
+        header: {
+          title: "Tu proxy no dice quién se conecta",
+          detail:
+            "Haz que envíe la cabecera X-Forwarded-For y después activa Detrás de un proxy. Mientras tanto todos parecen la misma dirección, y bloquear a una persona bloquea a todos.",
+        },
+        on: {
+          title: "Tu proxy oculta las direcciones de los jugadores. Activa Detrás de un proxy.",
+          detail: "Mientras tanto todos parecen la misma dirección, y bloquear a una persona bloquea a todos.",
+        },
+        off: {
+          title: "Detrás de un proxy está activado, pero la conexión llegó directa. Desactívalo.",
+          detail: "Cualquiera que se conecte directamente podría hacerse pasar por cualquier dirección.",
+        },
+        failed: { title: "No se pudieron comprobar las direcciones de los jugadores", detail: "" },
+        skipped: {
+          title: "No se comprobaron las direcciones de los jugadores",
+          detail: "Primero tienen que funcionar las conexiones en vivo.",
+        },
+      },
+      port: (port) => ({
+        title: `El puerto ${port} también responde aquí sin HTTPS`,
+        detail:
+          "El servidor solo puede probarlo desde dentro. Comprueba que tu router o tu cortafuegos lo mantiene cerrado; si no, la gente podría conectarse sin cifrado, contraseñas incluidas.",
+      }),
+    },
+    access: {
+      heading: "Preparar el acceso desde fuera",
+      question: "¿Cómo entrarán los jugadores desde fuera?",
+      options: {
+        caddy: { label: "Caddy", detail: "Un servidor web pequeño que consigue el certificado HTTPS por ti." },
+        tunnel: {
+          label: "Cloudflare Tunnel",
+          detail: "No hay que abrir nada en el router. Cloudflare se conecta contigo.",
+        },
+        home: {
+          label: "Solo red de casa",
+          detail: "Sin acceso desde fuera. Los jugadores tienen que estar en tu red.",
+        },
+      },
+      proxyNext: "Cuando funcione y sea la única entrada, activa Detrás de un proxy en esta página.",
+      caddy: {
+        intro: (host) =>
+          `Haz que ${host} apunte a la dirección pública de tu casa y redirige los puertos 80 y 443 del router a la máquina que ejecuta Caddy. Después añade esto a su Caddyfile.`,
+        file: "Caddyfile",
+        fileHelp: (port) =>
+          `Es para un Caddy en el mismo archivo de Docker Compose. Si se ejecuta en la propia máquina, usa localhost:${port}.`,
+      },
+      tunnel: {
+        intro: (target) =>
+          `En el panel de Cloudflare, crea un túnel y añádele una aplicación publicada, con tu dominio y la URL de servicio ${target}. Después ejecuta el túnel junto a este servidor con este servicio.`,
+        introHost: (target) =>
+          `En el panel de Cloudflare, crea un túnel y añádele una aplicación publicada, con tu dominio y la URL de servicio ${target}. Después ejecuta el túnel en esta máquina con este comando.`,
+        command: "Comando",
+        file: "Servicio de Docker Compose",
+        token:
+          "Pon el token que te muestra Cloudflare en lugar de paste-your-token-here. Mantenlo en privado y no lo escribas nunca en este panel.",
+      },
+      home: {
+        intro: "No hay que abrir nada en el router. Los jugadores de tu red se conectan directamente a esta máquina.",
+        port: "Puerto de Docker Compose",
+        portHelp: "Publica el puerto en tu red, sin 127.0.0.1.",
+        address: "Dirección para los jugadores",
+        addressHelp: "Los jugadores usan la aplicación de escritorio con esta dirección.",
+      },
+    },
+    find: {
+      heading: "Quién puede encontrarlo",
+      label: "Lista En vivo",
+      on: "Los anfitriones pueden listar sus salas para todos los que usen este servidor.",
+      off: "Ninguna sala de este servidor está en la lista.",
+      official: "Las salas de aquí nunca aparecen en la lista En vivo oficial.",
+    },
+    connections: {
+      heading: "Conexiones",
+      proxy: "Detrás de un proxy",
+      proxyHelp:
+        "Actívalo solo cuando tu proxy sea la única entrada. Si no, cualquiera que se conecte directamente puede hacerse pasar por cualquier dirección.",
+      origins: "Sitios web que pueden conectarse",
+      originsDefault: "Los sitios y las aplicaciones del juego",
+      originsSet: (origins) => `${origins} (lo fija ALLOWED_ORIGINS)`,
+      panel: "Puerto del panel de administración",
+      panelHelp:
+        "Se fija en los ajustes de Docker o del servidor, no aquí. Lo mejor es entrar por una VPN, no desde internet.",
+    },
   },
   invite: {
     title: "Invitar a jugadores",
@@ -129,6 +297,7 @@ export const es: Text = {
     noAddress:
       "Todavía falta la dirección. Los jugadores la necesitan para encontrar tu servidor: añádela y envía esto.",
     copy: "Copiar",
+    copyNamed: (name) => `Copiar ${name}`,
     copied: "Copiado.",
   },
   error: {
@@ -189,6 +358,8 @@ export const es: Text = {
     "remove-user": (target) => `Quitó a ${target}`,
     "rename-server": (target) => `Llamó al servidor ${target}`,
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
+    "change-live-list": () => "Cambió la lista En vivo",
+    "change-proxy": () => "Cambió Detrás de un proxy",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
     "change-who-can-join": () => "Cambió quién puede entrar",
     "remove-person": (target) => `Echó a ${target}`,

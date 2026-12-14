@@ -1,5 +1,6 @@
 /** The admin port, as the worker calls it. The session is a cookie no script can read, so there is nothing to keep here. */
 import {
+  type AdminAddressTest,
   type AdminBlock,
   type AdminChatLine,
   type AdminChatLineRef,
@@ -15,6 +16,8 @@ import {
 } from "../api/admin-api.types.js";
 
 const TIMEOUT_MS = 15_000;
+/** The address test itself takes up to 15 seconds, so it gets a little longer than that. */
+const TEST_TIMEOUT_MS = 25_000;
 
 /** The room's id comes from the page's address, so it can be anything. */
 const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
@@ -53,8 +56,14 @@ export class AdminApi {
     return this.#now() + this.#skew;
   }
 
-  async #call<T>(method: string, path: string, signal?: AbortSignal, body?: object): Promise<T> {
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  async #call<T>(
+    method: string,
+    path: string,
+    signal?: AbortSignal,
+    body?: object,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<T> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     let response: Response;
     let answer: unknown;
     try {
@@ -125,6 +134,10 @@ export class AdminApi {
   }
   changeSettings(change: AdminSettingsChange): Promise<AdminSettings> {
     return this.#call("PATCH", "/api/settings", undefined, change);
+  }
+  /** The server tries the saved address from where it is; it answers 409 with none saved, or while another test runs. */
+  testAddress(signal?: AbortSignal): Promise<AdminAddressTest> {
+    return this.#call("POST", "/api/network/test", signal, undefined, TEST_TIMEOUT_MS);
   }
   async signIn(name: string, password: string): Promise<AdminMe> {
     return (await this.#call<{ user: AdminMe }>("POST", "/api/sign-in", undefined, { name, password })).user;

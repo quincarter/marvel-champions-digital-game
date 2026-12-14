@@ -1446,6 +1446,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.listed.headerOff": "Mostrar en En vivo",
   "room.listed.headerOn": "Visible en En vivo",
   "room.listed.title": "Listar esta sala en En vivo",
+  "room.listed.serverOff": "Este servidor no lista salas.",
+  "room.listed.serverOffDetail":
+    "Quien gestiona este servidor desactivó su lista En vivo, así que ninguna sala se muestra. Comparte el código o el enlace de la sala.",
   "room.listed.detail":
     "Cualquiera puede ver el nombre de la sala, el modo, el escenario y los asientos, y entrar a mirar o pedir un asiento. El código sigue siendo la forma de entrar, y quien lo haya visto puede seguir usándolo después de quitarla de la lista.",
   "room.chatSetting.title": "Chat",

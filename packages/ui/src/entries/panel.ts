@@ -5,6 +5,7 @@
  */
 export { McButton } from "../components/mc-button/mc-button.js";
 export { McPressCard } from "../components/controls/mc-press-card/mc-press-card.js";
+export { McSwitchRow } from "../components/controls/mc-switch-row/mc-switch-row.js";
 export { McCheckRow } from "../components/controls/mc-check-row/mc-check-row.js";
 export { McIconButton } from "../components/controls/mc-icon-button/mc-icon-button.js";
 export { McChip } from "../components/controls/mc-chip/mc-chip.js";

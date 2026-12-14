@@ -260,7 +260,9 @@ export type RoomCapability =
   /** A player can move their own seats to another of their devices (#886, docs/seat-moves.md). Every lobby room has it. */
   | "seat-move"
   /** The people who run this server can read the chat (a self-hosted one, #1454): the game says so beside it. */
-  | "admin-reads-chat";
+  | "admin-reads-chat"
+  /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
+  | "no-live-list";
 
 /**
  * Why the room closed, or closed to one person: its games are over, nobody played for 12 hours, rooms were switched off,

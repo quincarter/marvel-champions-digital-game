@@ -16,7 +16,9 @@
  * made with `access: null`: it has no password, and takes connections from its own network only.
  */
 
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { clientKey } from "@mc/sync-worker/client-key";
@@ -41,6 +43,7 @@ import type { AdminBlock, AdminRoom } from "@mc/room-admin/api";
 import type { RoomPersonRemoved } from "@mc/sync-worker/room-admin-view";
 import { type ChatLine, ROOM_ID_PATTERN, ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import { type Entered, type KnownPlayer, RoomAccess, type ServerPassword } from "./access.js";
+import { type NetworkProbe, PROBE_OPEN_MS, PROBE_PATH, PROBE_QUERY, type ProbeArrival } from "./address-test.js";
 import { Blocks } from "./blocks.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
@@ -210,6 +213,8 @@ export interface RoomServerOptions {
   readonly allowedOrigins?: string;
   /** Take the client's address from `X-Forwarded-For` (behind a reverse proxy you run); off by default. */
   readonly trustProxy?: boolean;
+  /** False: this server does not list rooms in "Live now" (a self-hosted server's owner turned it off, #1454). On by default. */
+  readonly liveList?: boolean;
   readonly maxRoomParticipants?: number;
   readonly maxRoomMessageBytes?: number;
   readonly maxRoomLogBytes?: number;
@@ -279,7 +284,16 @@ export interface RoomServer {
     readonly name?: string;
     readonly access: Pick<ServerPassword, "password" | "key">;
     readonly join?: WhoCanJoin;
+    /** Hosts' rooms are listed in Live now, or the list is empty and rooms say so; left out: as it is. */
+    readonly liveList?: boolean;
+    /** Read the client's address from `X-Forwarded-For`; left out: as it is. */
+    readonly trustProxy?: boolean;
   }): void;
+  /**
+   * One-time value for the admin panel's address test (`address-test.ts`): a WebSocket that opens `PROBE_PATH` with it
+   * is accepted, once, and the probe says it arrived. Anything else on that path is refused as any unknown path is.
+   */
+  probe(): NetworkProbe;
   /** Starts listening; resolves with the port actually bound (0 asks for any free port). */
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
@@ -320,6 +334,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     LIST_ALL_ROOMS: options.access === null ? "true" : "false",
     // A LAN game has no admin port, and its host sits at the table.
     ADMIN_READS_CHAT: options.access === null ? "false" : "true",
+    // Only a self-hosted server with a password can stop listing: a LAN game's list is how the network finds it.
+    LIVE_LIST: options.access !== null && options.liveList === false ? "false" : "true",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -328,7 +344,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   } as Env & Record<string, unknown>;
   const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
   const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
-  const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state), hostOptions);
+  const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state, env), hostOptions);
   const roomRates = {
     ...(options.roomsPerIpPerDay ? { roomsPerDay: options.roomsPerIpPerDay } : {}),
     ...(options.roomLookupsPerIpPerHour ? { lookupsPerHour: options.roomLookupsPerIpPerHour } : {}),
@@ -404,7 +420,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   };
 
   /** The caller's address, as the Worker reads it from `CF-Connecting-IP`; a client never sets that header here. */
-  const clientIp = (req: IncomingMessage): string => clientAddressOf(req, options.trustProxy);
+  let trustProxy = options.trustProxy;
+  const clientIp = (req: IncomingMessage): string => clientAddressOf(req, trustProxy);
 
   const headersOf = (req: IncomingMessage): Headers => {
     const headers = new Headers();
@@ -574,6 +591,22 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     maxPayload: 1024,
     handleProtocols: (offered) => (offered.has(ROOM_SUBPROTOCOL) ? ROOM_SUBPROTOCOL : false),
   });
+  /** The address test's own sockets: they say nothing and are cut off soon. */
+  const probeSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  /** Test values made and not closed yet, and the connection each has had. */
+  const probes = new Map<string, { arrival: ProbeArrival | null }>();
+  const probe = (): NetworkProbe => {
+    const value = randomBytes(16).toString("hex");
+    const entry: { arrival: ProbeArrival | null } = { arrival: null };
+    probes.set(value, entry);
+    return { value, arrival: () => entry.arrival, close: () => void probes.delete(value) };
+  };
+  /** A proxy passed the connection on: the last `X-Forwarded-For` entry, the one it added, is an address. */
+  const forwarded = (req: IncomingMessage): boolean => {
+    const header = req.headers["x-forwarded-for"];
+    const last = (Array.isArray(header) ? header.join(",") : header)?.split(",").at(-1)?.trim();
+    return last !== undefined && isIP(last) !== 0;
+  };
   const alive = new WeakMap<WebSocket, boolean>();
   const turnAway = (ws: WebSocket, why: "password" | RoomBlockScope): void => {
     ws.close(why === "password" ? ROOM_ACCESS_CLOSE_CODE : ROOM_BLOCKED_CLOSE_CODE, why);
@@ -670,15 +703,21 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ws.on("error", (error) => void ns.socketError(objectName, hosted, error));
   };
 
-  const hostedOf = (ws: WebSocket, address: string, player: KnownPlayer | undefined): HostedSocket =>
-    new HostedSocket(
+  const hostedOf = (ws: WebSocket, req: IncomingMessage, player: KnownPlayer | undefined): HostedSocket => {
+    // Both are read now, since a closed connection no longer has an address. Which one counts follows "Behind a proxy" as it
+    // is when asked: people connected before it was turned on are not left with the proxy's address, or a block on one
+    // of them would turn everyone away.
+    const own = clientAddressOf(req, false);
+    const proxied = clientAddressOf(req, true);
+    return new HostedSocket(
       {
         send: (message) => void sendBudget.send(ws, message),
         close: (code, reason) => ws.close(code, reason),
       },
-      address,
+      () => (trustProxy ? proxied : own),
       player,
     );
+  };
 
   /**
    * Upgrades a socket for an object inside ONE event on it, as the Worker's `fetch` admits and accepts in one call, so
@@ -716,7 +755,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
             turnAway(ws, why);
             return done();
           }
-          const hosted = hostedOf(ws, caller.ip, admits(caller.token)?.player ?? undefined);
+          const hosted = hostedOf(ws, req, admits(caller.token)?.player ?? undefined);
           wire(ns, objectName, ws, hosted, caller.token, room);
           Promise.resolve(accept(object, hosted)).then(
             () => done(),
@@ -738,6 +777,21 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       const url = new URL(req.url ?? "/", "http://room-server");
       const origin = req.headers.origin;
       if (origin && !originAllowed(origin, allowedOrigins)) return refuse(socket, 403);
+      // The address test's WebSocket carries no password, but a value only the test knows, good for one connection. Any other
+      // call on this path (an unknown value, a second try) falls through to be treated as any unknown path is.
+      const probing =
+        url.pathname === PROBE_PATH && req.method === "GET"
+          ? probes.get(url.searchParams.get(PROBE_QUERY) ?? "")
+          : undefined;
+      if (probing && !probing.arrival) {
+        probing.arrival = { forwarded: forwarded(req) };
+        probeSockets.handleUpgrade(req, socket, head, (ws) => {
+          ws.on("error", () => ws.terminate());
+          const cutOff = setTimeout(() => ws.terminate(), PROBE_OPEN_MS);
+          ws.once("close", () => clearTimeout(cutOff));
+        });
+        return;
+      }
       if (env.ROOMS_ENABLED !== "true") return refuse(socket, 503);
 
       const join = /^\/room\/([^/]*)\/ws$/.exec(url.pathname);
@@ -828,6 +882,15 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const configure: RoomServer["configure"] = (change) => {
     name = nameOf(change.name);
     if (!access) return;
+    if (change.trustProxy !== undefined) trustProxy = change.trustProxy;
+    if (change.liveList !== undefined) {
+      const listing = change.liveList ? "true" : "false";
+      if (env.LIVE_LIST !== listing) {
+        env.LIVE_LIST = listing;
+        // The open live-list sockets keep their connection and are sent the new list: empty while it is off.
+        void directory.post("live", "live list", (dir) => dir.refreshSockets(now()));
+      }
+    }
     access.change(change.access, change.join ?? "name");
     cutOffKeptOut();
   };
@@ -874,6 +937,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     health,
     admin,
     configure,
+    probe,
     listen: (port, host) =>
       new Promise((resolve, reject) => {
         http.once("error", reject);
@@ -886,7 +950,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       clearInterval(heartbeat);
       clearInterval(sweep);
       for (const ns of namespaces) ns.shutdown();
-      for (const ws of [...wss.clients, ...turnedAway.clients]) ws.terminate();
+      for (const ws of [...wss.clients, ...turnedAway.clients, ...probeSockets.clients]) ws.terminate();
       const closed = new Promise<void>((resolve) => http.close(() => resolve()));
       http.closeAllConnections();
       await closed;

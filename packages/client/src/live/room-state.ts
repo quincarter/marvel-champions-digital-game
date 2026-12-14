@@ -612,6 +612,8 @@ export interface RoomState {
   readonly succession: boolean;
   /** Whoever runs this server can read the chat (the `admin-reads-chat` capability): the chat says so. */
   readonly adminReadsChat: boolean;
+  /** This server does not list rooms in Live now (the `no-live-list` capability, a self-hosted server, #1454): the host's listing switch is off. */
+  readonly liveListOff: boolean;
   /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
   readonly hostSlots: Readonly<Record<string, HostSlotView>>;
   /** An offer to host that is aimed at this device and still open, or null. */
@@ -656,6 +658,7 @@ export const NO_ROOM: RoomState = {
   competitive: null,
   succession: false,
   adminReadsChat: false,
+  liveListOff: false,
   hostSlots: {},
   hostOffer: null,
   seatMove: NO_SEAT_MOVE,

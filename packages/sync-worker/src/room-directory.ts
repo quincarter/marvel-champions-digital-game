@@ -83,14 +83,19 @@ export class LiveRoomSockets {
 }
 
 export class RoomDirectoryLogic {
-  /** `onChange` gets the new visible list after any change to it; a refresh that only bumps `updatedAt` is not one. */
+  /**
+   * `onChange` gets the new visible list after any change to it; a refresh that only bumps `updatedAt` is not one.
+   * `hidden`: the server does not list rooms right now (a self-hosted one whose owner turned Live now off, #1454). The
+   * entries are kept, so the list is back as it was when it is turned on, but nobody is shown any.
+   */
   constructor(
     private readonly storage: KeyValueStorage,
     private readonly onChange?: (rooms: LiveRoomEntry[]) => void | Promise<void>,
+    private readonly hidden: () => boolean = () => false,
   ) {}
 
   private async changed(now: number): Promise<void> {
-    if (this.onChange) await this.onChange(await this.list(now));
+    if (this.onChange && !this.hidden()) await this.onChange(await this.list(now));
   }
 
   /** The visible list as text: codes, order and every visible field, never the refresh time. */
@@ -136,6 +141,7 @@ export class RoomDirectoryLogic {
 
   /** The newest entries (at most `LIVE_LIST_MAX`), skipping any whose time has passed. Writes nothing. */
   async list(now: number): Promise<LiveRoomEntry[]> {
+    if (this.hidden()) return [];
     return this.newest(await this.entries(), now);
   }
 

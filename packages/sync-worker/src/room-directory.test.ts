@@ -197,6 +197,53 @@ describe("live list broadcast", () => {
   });
 });
 
+describe("a directory whose server does not list rooms (LIVE_LIST false, #1454)", () => {
+  const entry = (text: string | undefined) => (text === undefined ? [] : codesIn(text));
+  const setUp = () => {
+    const env = { LIVE_LIST: "true" } as unknown as Parameters<typeof makeEnv>[0] & { LIVE_LIST: string };
+    const open: WebSocketLike[] = [];
+    const dir = new RoomDirectory(
+      { storage: new MemoryStorage(), acceptWebSocket: (ws) => open.push(ws), getWebSockets: () => open },
+      env as never,
+    );
+    const publish = (code: string) =>
+      dir.fetch(new Request("https://directory/upsert", { method: "POST", body: JSON.stringify(input(code)) }));
+    const list = async () =>
+      (
+        (await (await dir.fetch(new Request("https://directory/list"))).json()) as { rooms: { code: string }[] }
+      ).rooms.map((r) => r.code);
+    return { env, dir, open, publish, list };
+  };
+
+  it("lists nothing while it is off, keeps what rooms published, and has it back when it is on", async () => {
+    const { env, publish, list } = setUp();
+    await publish("AAAAAA");
+    expect(await list()).toEqual(["AAAAAA"]);
+    env.LIVE_LIST = "false";
+    await publish("BBBBBB");
+    expect(await list()).toEqual([]);
+    env.LIVE_LIST = "true";
+    expect((await list()).sort()).toEqual(["AAAAAA", "BBBBBB"]);
+  });
+
+  it("sends open sockets an empty list when it goes off and the list when it comes back, and none while it is off", async () => {
+    const { env, dir, open, publish } = setUp();
+    const socket = fakeSocket();
+    open.push(socket);
+    await publish("AAAAAA");
+    expect(socket.sent.map(entry).at(-1)).toEqual(["AAAAAA"]);
+    env.LIVE_LIST = "false";
+    await dir.refreshSockets(1_000);
+    expect(socket.sent.map(entry).at(-1)).toEqual([]);
+    const sent = socket.sent.length;
+    await publish("BBBBBB");
+    expect(socket.sent, "a room publishing meanwhile tells the sockets nothing").toHaveLength(sent);
+    env.LIVE_LIST = "true";
+    await dir.refreshSockets(Date.now());
+    expect(socket.sent.map(entry).at(-1)?.sort()).toEqual(["AAAAAA", "BBBBBB"]);
+  });
+});
+
 describe("RoomDirectory socket", () => {
   const upgrade = () => new Request("https://directory/rooms/live/ws", { headers: { Upgrade: "websocket" } });
   const make = (open: WebSocketLike[]) =>

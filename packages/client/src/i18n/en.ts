@@ -1425,6 +1425,9 @@ export const en = {
   "room.listed.title": "List this room in Live now",
   "room.listed.detail":
     "Anyone can see the room's name, mode, scenario and seats, and join to watch or ask for a seat. The code stays the way in, and anyone who saw it can still use it after you unlist.",
+  "room.listed.serverOff": "This server does not list rooms.",
+  "room.listed.serverOffDetail":
+    "The person who runs this server turned its Live now list off, so no room here is listed. Share the room code or link instead.",
   "room.chatSetting.title": "Chat",
   "room.chatSetting.detail": "Lets everyone in the room write to each other.",
   "room.on": "On",

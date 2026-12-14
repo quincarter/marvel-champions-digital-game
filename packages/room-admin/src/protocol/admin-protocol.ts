@@ -4,7 +4,12 @@
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import type { DataColumn, DataRow } from "@mc/ui/panel";
-import type { AdminChatLineRef, AdminSettings, AdminSettingsChange } from "../api/admin-api.types.js";
+import type {
+  AdminAddressResult,
+  AdminChatLineRef,
+  AdminSettings,
+  AdminSettingsChange,
+} from "../api/admin-api.types.js";
 import type { Language } from "../i18n/index.js";
 import type { Route } from "../shared/route.js";
 
@@ -31,6 +36,8 @@ export type AdminCommand =
   | { readonly type: "choose-password"; readonly next: string; readonly again: string }
   /** On the settings page, or a step of the setup, which then goes on to the next. */
   | { readonly type: "save-settings"; readonly change: AdminSettingsChange }
+  /** On the network page: tries the saved address from the server. Does nothing while a test runs. */
+  | { readonly type: "test-address" }
   | { readonly type: "setup-back" }
   /** Done with the setup, or skipping the rest of it. */
   | { readonly type: "finish-setup" }
@@ -67,7 +74,8 @@ export interface SetupView {
 /** A form's state while it is being sent, and what came of it. */
 export interface FormState {
   readonly busy: boolean;
-  readonly field: "name" | "password" | "again" | "reach" | "address" | "join" | null;
+  /** Which field was refused, or which switch was just saved; null for the form as a whole. */
+  readonly field: "name" | "password" | "again" | "reach" | "address" | "join" | "liveList" | "proxy" | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
   readonly done: string;
@@ -168,7 +176,83 @@ export interface SettingsView extends PageHead {
   readonly invitation: InvitationView;
 }
 
-export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView;
+/** One line of the address test's results. */
+export interface AddressCheckView {
+  readonly key: string;
+  readonly result: AdminAddressResult;
+  /** The word for the result, shown with its mark: the result is never told by colour alone. */
+  readonly mark: string;
+  readonly title: string;
+  /** "" when there is nothing to add. */
+  readonly detail: string;
+}
+
+export interface AddressTestView {
+  /** A test is on its way. */
+  readonly running: boolean;
+  /** There is a saved address to test. */
+  readonly canTest: boolean;
+  readonly button: string;
+  /** Why the button is off, or "". */
+  readonly reason: string;
+  /** What a screen reader is told while the test runs, or "". */
+  readonly status: string;
+  /** Why the test could not be done, or "". */
+  readonly error: string;
+  readonly checks: readonly AddressCheckView[];
+  /** When the results are from, or "". */
+  readonly tested: string;
+  /** What a failure from inside proves, and doesn't: only with a failed check. */
+  readonly note: string;
+}
+
+export type OutsideWay = "caddy" | "tunnel" | "home";
+
+/** Text to copy, with what it is. */
+export interface CopyBlockView {
+  readonly label: string;
+  readonly code: string;
+  readonly help: string;
+}
+
+export interface OutsideWayView {
+  readonly key: OutsideWay;
+  readonly label: string;
+  readonly detail: string;
+  /** One or two plain sentences. */
+  readonly intro: string;
+  readonly blocks: readonly CopyBlockView[];
+  /** What to do once it works, after the blocks; "" for none. */
+  readonly outro: string;
+}
+
+/** A setting that is on or off. */
+export interface SwitchView {
+  readonly key: "liveList" | "proxy";
+  readonly label: string;
+  readonly on: boolean;
+  readonly detail: string;
+  /** A line that is true in either state, under the detail; "" for none. */
+  readonly note: string;
+  /** Set where the server is started: what says so, or "" when it can be changed here. */
+  readonly locked: string;
+}
+
+/** Owners only. */
+export interface NetworkView extends PageHead {
+  readonly page: "network";
+  readonly settings: AdminSettings;
+  readonly test: AddressTestView;
+  /** Which way to set up is shown at first. */
+  readonly firstWay: OutsideWay;
+  readonly ways: readonly OutsideWayView[];
+  readonly liveList: SwitchView;
+  readonly proxy: SwitchView;
+  /** What can't be changed here. */
+  readonly facts: readonly { readonly label: string; readonly value: string }[];
+}
+
+export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView;
 
 export interface AdminSnapshot {
   readonly gate: Gate;

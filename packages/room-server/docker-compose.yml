@@ -24,7 +24,8 @@ services:
       # Write a $ in it as $$: Compose reads a single one as the start of a variable's name.
       # SERVER_PASSWORD: ""
       # WHO_CAN_JOIN: "code"   # ask for a recovery code or an account too ("account": only an account; "name": neither)
-      # TRUST_PROXY: "true"   # only when a reverse proxy you run is the ONLY way in (see the guide)
+      # TRUST_PROXY: "true"   # only when a reverse proxy you run is the ONLY way in (see the guide). "true" or "false" locks
+      #                       # the panel's Behind a proxy switch; leave it out to use the switch.
       # Many players on one network share one address: raise these for a game night or a tournament.
       # ROOMS_PER_IP_PER_DAY: "200"            # default 20
       # ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"   # default 60 (every join by code is one)

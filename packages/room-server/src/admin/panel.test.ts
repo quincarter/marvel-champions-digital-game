@@ -8,6 +8,7 @@ import type { AdminSettingsChange } from "@mc/room-admin/api";
 import { AdminHost } from "@mc/room-admin/host";
 import type { AdminSnapshot } from "@mc/room-admin/protocol";
 import { WebSocket } from "ws";
+import { testAddress } from "../address-test.js";
 import { createRoomServer, type RoomServer } from "../server.js";
 import { ACCESS, newSettings } from "../test-access.js";
 import { ensureFirstAdmin } from "./first-admin.js";
@@ -30,6 +31,8 @@ let admin: AdminServer;
 let base: string;
 let firstPassword: string;
 let removeSettings: () => void;
+/** Where the rooms really answer: no address an owner can save leads to this machine, so a test that tries one goes here. */
+let roomsAt: string | null;
 
 beforeEach(async () => {
   store = new AdminStore(":memory:");
@@ -42,7 +45,15 @@ beforeEach(async () => {
     name: "Game night",
     log: () => {},
   });
-  admin = createAdminServer({ store, rooms, settings, panel: PANEL, log: () => {} });
+  roomsAt = null;
+  admin = createAdminServer({
+    store,
+    rooms,
+    settings,
+    panel: PANEL,
+    testAddress: (input) => testAddress({ ...input, address: roomsAt ?? input.address }),
+    log: () => {},
+  });
   base = `http://127.0.0.1:${await admin.listen(0)}`;
 });
 
@@ -55,7 +66,7 @@ afterEach(async () => {
 
 describe("the panel's files", () => {
   it("serves the page at each of its addresses, always fresh and never framed", async () => {
-    for (const path of ["/", "/people", "/rooms/abc?x=1", "/constructor"]) {
+    for (const path of ["/", "/people", "/network", "/rooms/abc?x=1", "/constructor"]) {
       const res = await fetch(base + path);
       expect(res.status, path).toBe(200);
       expect(await res.text()).toContain("<title>Panel</title>");
@@ -123,87 +134,129 @@ async function host(): Promise<{ readonly made: RoomCreated; readonly leave: () 
 const personOf = async ({ roomId }: RoomCreated): Promise<string> =>
   (await rooms.admin.rooms()).find(({ id }) => id === roomId)!.people[0]!.id;
 
+/** The panel's worker against the admin port, keeping its cookie as a browser does, and what it shows now. */
+function openPanel() {
+  let cookie = "";
+  let shown = {} as AdminSnapshot;
+  const panel = new AdminHost({
+    fetch: async (path, init) => {
+      const headers = { ...(init.headers as Record<string, string>), ...(cookie ? { Cookie: cookie } : {}) };
+      const res = await fetch(base + path, { ...init, headers });
+      cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
+      return res;
+    },
+    post: ({ patch }) => void (shown = { ...shown, ...patch }),
+  });
+  return { panel, shown: () => shown, cookie: () => cookie };
+}
+
 describe("the panel's worker against a real admin port", () => {
+  it("tests the address with a connection that comes back to this server, and turns the two switches", async () => {
+    const { panel, shown } = openPanel();
+    const network = () => {
+      const { view } = shown();
+      if (view?.page !== "network") throw new Error("not on the network page");
+      return view;
+    };
+    const results = () => network().test.checks.map(({ key, result }) => `${key} ${result}`);
+    const save = (change: AdminSettingsChange) => panel.handle({ type: "save-settings", change });
+    try {
+      await panel.handle({ type: "start", language: "en", route: { page: "network" }, visible: true });
+      await panel.handle({ type: "sign-in", name: "admin", password: firstPassword });
+      await panel.handle({ type: "choose-password", next: PASSWORD, again: PASSWORD });
+      await panel.handle({ type: "finish-setup" });
+      await panel.handle({ type: "route", route: { page: "network" } });
+      expect(network()).toMatchObject({ test: { canTest: false }, liveList: { on: true }, proxy: { on: false } });
+
+      await save({ reach: "home", address: "http://192.168.1.20:8787" });
+      roomsAt = `http://127.0.0.1:${await rooms.listen(0, "127.0.0.1")}`;
+      await panel.handle({ type: "test-address" });
+      expect(network().test.error).toBe("");
+      expect(results()).toEqual(["server ok", "live ok", "proxy ok"]);
+
+      await save({ proxy: true });
+      await save({ liveList: false });
+      expect(network()).toMatchObject({ liveList: { on: false }, proxy: { on: true } });
+      await panel.handle({ type: "test-address" });
+      expect(results(), "no proxy passed this one on").toEqual(["server ok", "live ok", "proxy check"]);
+    } finally {
+      panel.dispose();
+    }
+  });
+
   it("signs in, sets the server up, shows a room and signs out", async () => {
     let made = {} as RoomCreated;
     let leave = async (): Promise<void> => {};
-    let cookie = "";
-    let shown = {} as AdminSnapshot;
-    const panel = new AdminHost({
-      fetch: async (path, init) => {
-        const headers = { ...(init.headers as Record<string, string>), ...(cookie ? { Cookie: cookie } : {}) };
-        const res = await fetch(base + path, { ...init, headers });
-        cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
-        return res;
-      },
-      post: ({ patch }) => void (shown = { ...shown, ...patch }),
-    });
+    const { panel, shown, cookie } = openPanel();
     try {
       await panel.handle({ type: "start", language: "en", route: { page: "overview" }, visible: true });
-      expect(shown).toMatchObject({ gate: "sign-in", serverName: "Game night" });
+      expect(shown()).toMatchObject({ gate: "sign-in", serverName: "Game night" });
       await panel.handle({ type: "sign-in", name: "admin", password: "not this one" });
-      expect(shown.form).toMatchObject({ field: "password", error: "That name and password don't match." });
+      expect(shown().form).toMatchObject({ field: "password", error: "That name and password don't match." });
       await panel.handle({ type: "sign-in", name: "admin", password: firstPassword });
-      expect(shown.gate).toBe("choose-password");
+      expect(shown().gate).toBe("choose-password");
       await panel.handle({ type: "choose-password", next: firstPassword, again: firstPassword });
-      expect(shown.form.field).toBe("password");
+      expect(shown().form.field).toBe("password");
       await panel.handle({ type: "choose-password", next: PASSWORD, again: PASSWORD });
-      expect(shown).toMatchObject({ gate: "setup", setup: { step: "name", settings: { name: "Room server" } } });
+      expect(shown()).toMatchObject({ gate: "setup", setup: { step: "name", settings: { name: "Room server" } } });
 
       const save = (change: AdminSettingsChange) => panel.handle({ type: "save-settings", change });
       await save({ name: " " });
-      expect(shown).toMatchObject({ setup: { step: "name" }, form: { field: "name" } });
+      expect(shown()).toMatchObject({ setup: { step: "name" }, form: { field: "name" } });
       await save({ name: "Attic" });
-      expect(shown).toMatchObject({ serverName: "Attic", setup: { step: "network" } });
+      expect(shown()).toMatchObject({ serverName: "Attic", setup: { step: "network" } });
       await save({ reach: "internet", address: "http://192.168.1.20" });
-      expect(shown).toMatchObject({ setup: { step: "network" }, form: { field: "address" } });
+      expect(shown()).toMatchObject({ setup: { step: "network" }, form: { field: "address" } });
       await save({ reach: "internet", address: "rooms.example.com" });
       await panel.handle({ type: "setup-back" });
-      expect(shown.setup?.step).toBe("network");
+      expect(shown().setup?.step).toBe("network");
       await save({ reach: "internet", address: "https://rooms.example.com" });
       await save({ password: JOIN_PASSWORD });
-      expect(shown.setup?.step).toBe("join");
+      expect(shown().setup?.step).toBe("join");
       await save({ join: "code" });
-      expect(shown, "this one knows no official service").toMatchObject({
+      expect(shown(), "this one knows no official service").toMatchObject({
         setup: { step: "join" },
         form: { field: "join" },
       });
       await save({ join: "name" });
-      expect(shown.setup?.step).toBe("invite");
+      expect(shown().setup?.step).toBe("invite");
       for (const part of ["Attic", "Address: https://rooms.example.com", `Password: ${JOIN_PASSWORD}`]) {
-        expect(shown.setup?.invitation.message).toContain(part);
+        expect(shown().setup?.invitation.message).toContain(part);
       }
       await panel.handle({ type: "finish-setup" });
-      expect(shown).toMatchObject({ gate: "open", setup: null, view: { page: "overview" } });
+      expect(shown()).toMatchObject({ gate: "open", setup: null, view: { page: "overview" } });
 
       await panel.handle({ type: "route", route: { page: "settings" } });
-      expect(shown.view).toMatchObject({ page: "settings", settings: { name: "Attic" } });
+      expect(shown().view).toMatchObject({ page: "settings", settings: { name: "Attic" } });
       await save({ name: "Attic", password: "short" });
-      expect(shown.form).toMatchObject({ field: "password", done: "" });
+      expect(shown().form).toMatchObject({ field: "password", done: "" });
       await save({ name: "Cellar" });
-      expect(shown).toMatchObject({ serverName: "Cellar", form: { field: null, done: "Saved." } });
+      expect(shown()).toMatchObject({ serverName: "Cellar", form: { field: null, done: "Saved." } });
 
       ({ made, leave } = await host());
       // The server answers with the same rooms for a moment (`ROOMS_FRESH_MS`).
       await vi.waitFor(async () => {
         await panel.handle({ type: "route", route: { page: "room", id: made.roomId } });
-        const { view } = shown;
+        const { view } = shown();
         expect(view?.title).toBe(made.code);
         expect(view?.page === "room" && view.people?.rows[0]?.cells[0]).toEqual({ text: "Mara", detail: "Host" });
       }, 3_000);
       const mara = { room: made.roomId, person: await personOf(made), block: "server" } as const;
       await panel.handle({ type: "ask", question: { kind: "remove", ...mara } });
-      expect(shown.dialog).toMatchObject({ title: "Remove Mara?", blocks: { first: "server", room: null } });
+      expect(shown().dialog).toMatchObject({ title: "Remove Mara?", blocks: { first: "server", room: null } });
       await panel.handle({ type: "confirm", block: "server" });
-      expect(shown).toMatchObject({ dialog: null, form: { error: "" }, view: { people: null, chat: null } });
+      expect(shown()).toMatchObject({ dialog: null, form: { error: "" }, view: { people: null, chat: null } });
       await panel.handle({ type: "route", route: { page: "people" } });
-      const blockedNow = () => (shown.view?.page === "people" ? shown.view.blocked!.rows.map(({ key }) => key) : null);
+      const blockedNow = () => {
+        const { view } = shown();
+        return view?.page === "people" ? view.blocked!.rows.map(({ key }) => key) : null;
+      };
       expect(blockedNow()).toHaveLength(1);
       await panel.handle({ type: "unblock", id: Number(blockedNow()![0]) });
       expect(blockedNow()).toEqual([]);
       await panel.handle({ type: "sign-out" });
-      expect(shown).toMatchObject({ gate: "sign-in", view: null });
-      expect((await fetch(`${base}/api/rooms`, { headers: { Cookie: cookie } })).status).toBe(401);
+      expect(shown()).toMatchObject({ gate: "sign-in", view: null });
+      expect((await fetch(`${base}/api/rooms`, { headers: { Cookie: cookie() } })).status).toBe(401);
     } finally {
       panel.dispose();
       await leave();

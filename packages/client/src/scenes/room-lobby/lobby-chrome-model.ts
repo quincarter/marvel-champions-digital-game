@@ -35,7 +35,9 @@ export function headerModel(
   const room = st.room;
   const settings = room.settings;
   const connection = connectionWords(room);
-  const on = settings?.listed === true;
+  // A server that does not list rooms (#1454) shows the switch off and fixed, whatever the room's own setting says.
+  const serverOff = room.liveListOff;
+  const on = settings?.listed === true && !serverOff;
   const lan = isLanRoom(room);
   return {
     title: t("room.title"),
@@ -62,7 +64,11 @@ export function headerModel(
             t(on ? "room.listed.headerOn" : "room.listed.headerOff"),
             "onInk",
             () => ctx.api.setLobby({ settings: { listed: !on } }),
-            { selected: on, enabled: room.connection !== "ended" },
+            {
+              selected: on,
+              enabled: room.connection !== "ended" && !serverOff,
+              ...(serverOff ? { reason: t("room.listed.serverOff") } : {}),
+            },
           )
         : null,
     // A LAN room's server lists every room to the network whatever Live now says, so there is no toggle; the QR code is how others join (#956).

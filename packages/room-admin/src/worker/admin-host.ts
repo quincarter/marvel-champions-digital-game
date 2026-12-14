@@ -38,6 +38,7 @@ import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 import { dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
+import { type AddressTestState, networkView } from "./views/network-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
 
 export const POLL_MS = 5_000;
@@ -46,12 +47,25 @@ export const SLOWEST_POLL_MS = 60_000;
 /** The server's own limits (`@mc/room-server`'s `passwords.ts`), checked here first to save a round trip. */
 const PASSWORD_LENGTH = { min: 12, max: 128 };
 
+/** How a form is sent: what to say once it was taken, and which switch it came from. */
+interface SendHow {
+  readonly done?: string;
+  readonly keepError?: boolean;
+  readonly field?: "liveList" | "proxy" | null;
+}
+
 export interface AdminHostDeps {
   readonly fetch: Fetch;
   readonly post: (update: AdminUpdate) => void;
   /** Where the last answers wait for the next visit; without one, nothing is kept. */
   readonly keeper?: AnswerKeeper;
   readonly now?: () => number;
+}
+
+/** The one switch a change is about, when it is only that. */
+function switched(change: AdminSettingsChange): "liveList" | "proxy" | undefined {
+  const keys = Object.keys(change);
+  return keys.length === 1 && (keys[0] === "liveList" || keys[0] === "proxy") ? keys[0] : undefined;
 }
 
 export class AdminHost {
@@ -84,6 +98,10 @@ export class AdminHost {
   /** Never kept for the next visit: the players' password is in them. */
   #settings: AdminSettings | null = null;
   #step: SetupStep = SETUP_STEPS[0];
+  /** What the address test came to, for the address it was started on; gone with the page, or the address. */
+  #test: AddressTestState | null = null;
+  /** The test under way: ended, and so its answer unwanted, by leaving the page or changing the address. */
+  #testing: AbortController | null = null;
   /** `#rooms` is what was kept from the last visit: a room missing from it may be newer, not closed. */
   #recalled = false;
   #failures = 0;
@@ -116,6 +134,7 @@ export class AdminHost {
         return this.#refresh();
       case "route":
         this.#route = command.route;
+        if (command.route.page !== "network") this.#cancelTest();
         this.#ask(null);
         this.#clearForm();
         this.#draw();
@@ -148,6 +167,8 @@ export class AdminHost {
         return this.#choosePassword(command.next, command.again);
       case "save-settings":
         return this.#saveSettings(command.change);
+      case "test-address":
+        return this.#testAddress();
       case "setup-back":
         this.#clearForm();
         this.#goToStep(-1);
@@ -162,6 +183,7 @@ export class AdminHost {
 
   /** Stops asking the server anything. */
   dispose(): void {
+    this.#cancelTest();
     this.#rest();
   }
 
@@ -241,7 +263,7 @@ export class AdminHost {
     const route = this.#route;
     const { page } = route;
     if (page === "more" || page === "missing") return;
-    if (page === "settings") return role === "owner" ? this.#loadSettings(signal) : undefined;
+    if (page === "settings" || page === "network") return role === "owner" ? this.#loadSettings(signal) : undefined;
     const [rooms, overview, log, lines, blocks] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
@@ -268,6 +290,10 @@ export class AdminHost {
   }
 
   #take(settings: AdminSettings): void {
+    // What was tried was another address, or the server read players' addresses the other way: those results, and a test
+    // still under way, say nothing about how it is set now.
+    const before = this.#settings;
+    if (before && (before.address !== settings.address || before.proxy !== settings.proxy)) this.#cancelTest();
     this.#settings = settings;
     this.#show({ serverName: settings.name });
   }
@@ -313,6 +339,7 @@ export class AdminHost {
     if (user.role !== "owner" && (this.#log || this.#settings)) {
       this.#log = null;
       this.#settings = null;
+      this.#cancelTest();
       this.#draw();
     }
   }
@@ -351,6 +378,7 @@ export class AdminHost {
     this.#blocks = null;
     this.#question = null;
     this.#settings = null;
+    this.#cancelTest();
     this.#step = SETUP_STEPS[0];
     this.#query = "";
     this.#filter = "all";
@@ -395,25 +423,25 @@ export class AdminHost {
   }
 
   /** Sends a form once; a second press while the first is on its way does nothing. `done` is said when it was taken. */
-  #send(work: () => Promise<void>, how: { readonly done?: string; readonly keepError?: boolean } = {}): Promise<void> {
+  #send(work: () => Promise<void>, how: SendHow = {}): Promise<void> {
     if (this.#shown.form.busy) return Promise.resolve();
     this.#sending = this.#sendNow(work, how);
     return this.#sending;
   }
 
-  async #sendNow(
-    work: () => Promise<void>,
-    { done = "", keepError = false }: { readonly done?: string; readonly keepError?: boolean },
-  ): Promise<void> {
+  async #sendNow(work: () => Promise<void>, { done = "", keepError = false, field = null }: SendHow): Promise<void> {
     this.#show({ form: { ...(keepError ? this.#shown.form : this.#cleared()), busy: true } });
     // A refresh that was asked before this must not speak for the session that comes after it.
     this.#rest();
     try {
       await work();
       // Read now: another page, another question or signing out has cleared it.
-      this.#answerForm({ done, ...(keepError ? { error: this.#shown.form.error } : {}) });
+      this.#answerForm({ done, field, ...(keepError ? { error: this.#shown.form.error } : {}) });
     } catch (error) {
       this.#formFailed(error);
+      // A switch says for itself what went wrong with it.
+      const { form } = this.#shown;
+      if (field && form.field === null && form.error !== "") this.#show({ form: { ...form, field } });
       // Nobody is signed in, so there is nothing to ask until the next try.
       if (this.#shown.gate === "sign-in") return;
     }
@@ -533,8 +561,49 @@ export class AdminHost {
         if (gate === "setup") this.#goToStep(1);
         this.#draw();
       },
-      { done: saved },
+      { done: saved, field: switched(news) ?? null },
     );
+  }
+
+  /** Tries the saved address from the server, once at a time. */
+  async #testAddress(): Promise<void> {
+    const address = this.#settings?.address ?? "";
+    if (address === "" || this.#testing) return;
+    const testing = new AbortController();
+    this.#testing = testing;
+    this.#test = { status: "running" };
+    this.#draw();
+    let test: AddressTestState | null;
+    try {
+      test = { status: "done", result: await this.#api.testAddress(testing.signal) };
+    } catch (error) {
+      if (testing.signal.aborted) return;
+      test = this.#testRefused(error);
+    }
+    // Left, or the address changed, while it ran: it says nothing now.
+    if (testing.signal.aborted) return;
+    this.#testing = null;
+    this.#test = test;
+    this.#draw();
+  }
+
+  #testRefused(error: unknown): AddressTestState | null {
+    const { error: t, network } = this.#format.text;
+    if (error instanceof Refusal && error.status === 401) {
+      this.#turnAway();
+      return null;
+    }
+    if (error instanceof NoAnswer) return { status: "refused", error: t.offline };
+    if (error instanceof Refusal && error.status === 409) {
+      return { status: "refused", error: error.reason === "no-address" ? network.test.noAddress : network.test.busy };
+    }
+    return { status: "refused", error: t.server };
+  }
+
+  #cancelTest(): void {
+    this.#testing?.abort();
+    this.#testing = null;
+    if (this.#test) this.#test = null;
   }
 
   async #finishSetup(): Promise<void> {
@@ -582,6 +651,9 @@ export class AdminHost {
 
   #viewOf(route: Route): PageView | null {
     if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
+    if (route.page === "network") {
+      return this.#settings && networkView(this.#settings, this.#test, this.#format, this.#api.serverNow());
+    }
     const rooms = this.#rooms;
     if (!rooms) return null;
     const now = this.#api.serverNow();

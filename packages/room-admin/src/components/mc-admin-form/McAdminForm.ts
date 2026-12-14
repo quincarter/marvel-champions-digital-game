@@ -124,6 +124,8 @@ export class McAdminForm extends LitElement {
 
   override render() {
     const { busy, field: refused, error, done } = this.state;
+    // A switch on the same page says for itself what became of it.
+    const mine = refused === null || this.fields.some(({ key }) => key === refused);
     return html`<div class="form" role="form" aria-label=${this.label} @mc-submit=${this.#submit}>
       ${repeat(
         this.fields,
@@ -141,7 +143,7 @@ export class McAdminForm extends LitElement {
           @mc-press=${this.#submit}
         ></mc-button>
       </div>
-      <p class="done" role="status">${this.edited ? "" : done}</p>
+      <p class="done" role="status">${this.edited || !mine ? "" : done}</p>
     </div>`;
   }
 }

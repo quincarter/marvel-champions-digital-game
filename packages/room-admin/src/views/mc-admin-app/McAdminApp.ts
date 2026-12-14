@@ -71,9 +71,9 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     return view?.page === route.page ? view : null;
   }
 
-  /** The settings are an owner's: to anyone else there is no such page. */
+  /** The network and the settings are an owner's: to anyone else there are no such pages. */
   #mayOpen(page: Route["page"]): boolean {
-    return page !== "settings" || (adminStore.user.get()?.owner ?? false);
+    return (page !== "settings" && page !== "network") || (adminStore.user.get()?.owner ?? false);
   }
 
   #headingOf(route: Route): string {
@@ -102,6 +102,8 @@ export class McAdminApp extends SignalWatcher(LitElement) {
         return html`<mc-admin-rooms-view .view=${view}></mc-admin-rooms-view>`;
       case "room":
         return html`<mc-admin-room-view .view=${view} .error=${error}></mc-admin-room-view>`;
+      case "network":
+        return html`<mc-admin-network-view .view=${view} .state=${adminStore.form.get()}></mc-admin-network-view>`;
       case "settings":
         return html`<mc-admin-settings-view .view=${view} .state=${adminStore.form.get()}></mc-admin-settings-view>`;
       default:

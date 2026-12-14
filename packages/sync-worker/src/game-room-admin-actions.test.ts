@@ -233,6 +233,14 @@ describe("an admin and a room's chat", () => {
     const here = await setUp({ adminReadsChat: true });
     expect(here.host.last("welcome")?.caps).toContain("admin-reads-chat");
   });
+
+  it("is told to players where the server does not list rooms, and only there", async () => {
+    const lists = await setUp({ liveList: true });
+    expect(lists.host.last("welcome")?.caps).not.toContain("no-live-list");
+    expect((await setUp()).host.last("welcome")?.caps).not.toContain("no-live-list");
+    const doesNot = await setUp({ liveList: false });
+    expect(doesNot.host.last("welcome")?.caps).toContain("no-live-list");
+  });
 });
 
 describe("an admin closing a room", () => {

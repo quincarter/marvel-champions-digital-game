@@ -173,6 +173,12 @@ export interface GameRoomLimits {
   readonly listAll?: boolean;
   /** The server's admins can read the chat (a self-hosted server, #1454): the room says so with the `admin-reads-chat` capability. */
   readonly adminReadsChat?: boolean;
+  /**
+   * False: this server does not list rooms in "Live now" (a self-hosted server whose owner turned the list off, #1454), and
+   * the room says so with the `no-live-list` capability. Absent or true: as always. The wrapper may make it a getter, so a
+   * room that is already open answers the next joiner with what the owner has set now.
+   */
+  readonly liveList?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -3774,6 +3780,7 @@ export class GameRoomLogic {
             ...LOBBY_ROOM_CAPS,
             ...(this.limits.hostMigration ? (["succession"] as const) : []),
             ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
+            ...(this.limits.liveList === false ? (["no-live-list"] as const) : []),
           ]
         : ROOM_CAPS,
       participants: this.rosterList(),
