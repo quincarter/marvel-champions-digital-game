@@ -1507,6 +1507,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.ready.noteCompetitive":
     "Pregunta a quien tiene asiento si está frente a la pantalla. El «Listo» de cada equipo para su escenario sellado va aparte.",
   "room.ready.noteGame": "Pregunta a quien tiene asiento si está a punto. No cambia nada de la partida.",
+  "room.ready.status.asking": "Pregunta",
   "room.ready.status.waiting": "Esperando",
   "room.ready.status.ready": "A punto",
   "room.ready.status.notYet": "Aún no",

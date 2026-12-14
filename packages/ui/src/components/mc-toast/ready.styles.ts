@@ -24,7 +24,7 @@ export const ReadyToastStyles = css`
     position: static;
     flex: 1 1 auto;
   }
-  .ready-body.has-close {
+  .panel.ready .ready-body.has-close {
     padding-right: 56px;
   }
   .ready-text {
@@ -63,6 +63,25 @@ export const ReadyToastStyles = css`
     width: calc(var(--fraction, 0) * 100%);
     background: var(--mc-fill-caution);
   }
+  /* Everyone's status in one box: the count over the rows, which scroll inside it when there are many. */
+  .ready-box {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 4px 10px;
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--mc-fill-paper) 8%, transparent);
+  }
+  .ready-count {
+    flex: none;
+    padding: 2px 0 3px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  }
   .ready-rows {
     flex: 1 1 auto;
     min-height: 0;
@@ -75,17 +94,97 @@ export const ReadyToastStyles = css`
   }
   .ready-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
-    padding: 3px 0;
+    padding: 3px 4px;
+    margin: 0 -4px;
+    border-radius: 4px;
     font-size: 13px;
     line-height: 1.3;
+    transition: background-color 280ms ease;
   }
+  /* The answer's mark: a plain glyph while waiting, a filled badge once answered (a check, a cross) that pops in. */
   .ready-row .mark {
     flex: none;
-    width: 1.1em;
+    width: 1.5em;
+    height: 1.5em;
+    line-height: 1.5em;
+    border-radius: 50%;
     text-align: center;
     font-weight: 800;
+    transition:
+      background-color 280ms ease,
+      color 280ms ease;
+  }
+  .ready-row.ready {
+    background: color-mix(in srgb, var(--mc-fill-heal) 38%, transparent);
+  }
+  .ready-row.not-yet {
+    background: color-mix(in srgb, var(--mc-fill-red) 38%, transparent);
+  }
+  .ready-row.ready .mark {
+    background: var(--mc-fill-heal);
+    color: var(--mc-text-paper);
+    animation: ready-mark-pop 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  .ready-row.not-yet .mark {
+    background: var(--mc-fill-red);
+    color: var(--mc-text-paper);
+    animation: ready-mark-pop 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  @keyframes ready-mark-pop {
+    from {
+      transform: scale(0.2) rotate(-40deg);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  /* The prompt opens from its top edge when it appears and folds back up when it goes. */
+  .panel.ready {
+    transform-origin: top center;
+    animation: ready-open 240ms ease-out both;
+  }
+  .panel.ready.closing {
+    animation: ready-close 200ms ease-in both;
+    pointer-events: none;
+  }
+  @keyframes ready-open {
+    from {
+      opacity: 0;
+      transform: scaleY(0.4) translateY(-6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes ready-close {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: scaleY(0.4) translateY(-6px);
+    }
+  }
+  /* Reduced motion, the system's or the game's own (\`still\`): the same states, instantly and in place. */
+  .panel.ready.still,
+  .panel.ready.still *,
+  .panel.ready.still .mark {
+    animation: none !important;
+    transition: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel.ready,
+    .panel.ready *,
+    .ready-row .mark {
+      animation: none !important;
+      transition: none !important;
+    }
   }
   .ready-row .who {
     flex: 1;
@@ -99,10 +198,6 @@ export const ReadyToastStyles = css`
     flex: none;
     max-width: 55%;
     text-align: right;
-  }
-  .ready-row.ready .mark,
-  .ready-row.ready .status {
-    color: var(--mc-text-caution);
   }
   .ready-row.not-yet .status {
     text-decoration: underline;

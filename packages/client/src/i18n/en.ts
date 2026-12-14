@@ -1483,6 +1483,7 @@ export const en = {
   "room.ready.noteCompetitive":
     "Asks everyone seated if they're at their screens. Each team's Ready for its sealed scenario stays separate.",
   "room.ready.noteGame": "Asks everyone seated if they're ready. It changes nothing in the game.",
+  "room.ready.status.asking": "Asking",
   "room.ready.status.waiting": "Waiting",
   "room.ready.status.ready": "Ready",
   "room.ready.status.notYet": "Not yet",

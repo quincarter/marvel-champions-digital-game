@@ -79,7 +79,13 @@ describe("a seated guest's toast", () => {
     expect(content.detail).toBe('room.ready.ask{"name":"H"}');
     expect(content.time).toBe('room.ready.left{"seconds":18}');
     expect(content.fraction).toBeCloseTo(18 / 30);
-    expect(content.rows).toEqual([]);
+    // The same status box the host sees: everyone asked, the asker as asking, and the count.
+    expect(content.count).toBe('room.ready.count{"ready":1,"asked":3}');
+    expect(content.rows.map((r) => [r.name, r.status, r.tone])).toEqual([
+      ["H", "room.ready.status.asking", "ready"],
+      ["A", "room.ready.status.waiting", "waiting"],
+      ["B", "room.ready.status.waiting", "waiting"],
+    ]);
     expect(content.buttons.map((b) => [b.action, b.label, b.primary, b.selected])).toEqual([
       ["ready", "room.ready.yes", true, false],
       ["not-yet", "room.ready.notYet", false, false],
@@ -95,6 +101,17 @@ describe("a seated guest's toast", () => {
     const notYet = readyToastContent(view("a", check({ answers: { s2: "not-yet" } })), say)!;
     expect(notYet.buttons.map((b) => b.selected)).toEqual([false, true]);
     expect(notYet.detail).toContain("room.ready.status.notYet");
+  });
+
+  it("keeps the box, and updates it, after the guest has answered and as others answer", () => {
+    const content = readyToastContent(view("a", check({ answers: { s2: "ready", s3: "not-yet" } })), say)!;
+    expect(content.count).toBe('room.ready.count{"ready":2,"asked":3}');
+    expect(content.rows.map((r) => r.status)).toEqual([
+      "room.ready.status.asking",
+      "room.ready.status.ready",
+      "room.ready.status.notYet",
+    ]);
+    expect(content.buttons.map((b) => b.selected)).toEqual([true, false]);
   });
 
   it("puts the glyphs on the first and second button", () => {
@@ -129,6 +146,8 @@ describe("a seated guest's toast", () => {
     expect(content.heading).toBe("room.ready.everyone");
     expect(content.buttons).toEqual([]);
     expect(content.closeName).toBe("room.ready.close");
+    expect(content.count).toBe('room.ready.count{"ready":3,"asked":3}');
+    expect(content.rows).toHaveLength(3);
     expect(READY_LINGER_GUEST_MS).toBe(4000);
     for (const ended of ["timeout", "cancelled", "started", "host-changed"] as const) {
       expect(readyToastContent(view("a", check({ ended, leftMs: 0 })), say)).toBeNull();
@@ -146,7 +165,7 @@ describe("the host's toast", () => {
     expect(content.heading).toBe("room.ready.heading");
     expect(content.detail).toBe('room.ready.count{"ready":2,"asked":3}');
     expect(content.rows.map((r) => [r.name, r.status, r.tone])).toEqual([
-      ["H", "room.ready.status.ready", "ready"],
+      ["H", "room.ready.status.asking", "ready"],
       ["A", "room.ready.status.ready", "ready"],
       ["B", "room.ready.status.notYet", "not-yet"],
     ]);
@@ -298,6 +317,11 @@ describe("the box outside a game", () => {
     expect(box.width).toBe(375 - 16);
   });
 
+  it("never takes more than 80% of the screen's height", () => {
+    expect(readyToastBox(375, 667, 0).height).toBeLessThanOrEqual(Math.round(667 * 0.8));
+    expect(readyToastBox(1440, 900, 0).height).toBeLessThanOrEqual(720);
+  });
+
   it("sits under the room toasts without overlapping them", () => {
     for (const stacked of [1, 2, 3]) {
       const rects = roomToastRects(1280, stacked);
@@ -321,10 +345,11 @@ describe("the one-line bar during a game", () => {
     expect(readyToastPlace(1440, 900, 2, slot)).toEqual({ anchor: "box", box: slot, compact: true });
   });
 
-  it("is a guest's heading, time and the two buttons, with no sentence and no rows", () => {
+  it("is a guest's heading, time, the count and the two buttons, with no sentence and no rows", () => {
     const content = readyToastContent(view("a", check({ leftMs: 18_000 })), say, NO_GLYPHS, true)!;
     expect(content.heading).toBe("room.ready.heading");
-    expect(content.detail).toBeNull();
+    expect(content.detail).toBe('room.ready.count{"ready":1,"asked":3}');
+    expect(content.count).toBeNull();
     expect(content.rows).toEqual([]);
     expect(content.time).toBe('room.ready.left{"seconds":18}');
     expect(content.buttons.map((b) => b.action)).toEqual(["ready", "not-yet"]);

@@ -75,6 +75,69 @@ describe("mc-toast ready variant", () => {
     expect(root.querySelectorAll(".ready-buttons mc-button")).toHaveLength(2);
   });
 
+  it("puts the count and the rows in one box, a guest's view with its buttons below", async () => {
+    const { root } = await toast({ ...model, detail: "The host asks.", count: "1 of 2 ready" });
+    const box = root.querySelector(".ready-box")!;
+    expect(box.querySelector(".ready-count")!.textContent).toBe("1 of 2 ready");
+    expect(box.querySelectorAll(".ready-row")).toHaveLength(2);
+    expect(root.querySelectorAll(".ready-buttons mc-button")).toHaveLength(2);
+  });
+
+  it("draws no count line when there is none", async () => {
+    const { root } = await toast(model);
+    expect(root.querySelector(".ready-box")).not.toBeNull();
+    expect(root.querySelector(".ready-count")).toBeNull();
+  });
+
+  it("marks each row by its answer: a check for Ready, a cross for Not yet, neutral otherwise", async () => {
+    const rows = [
+      { key: "a", name: "Ana", status: "Ready", tone: "ready" as const },
+      { key: "b", name: "Bo", status: "Not yet", tone: "not-yet" as const },
+      { key: "c", name: "Cy", status: "Waiting", tone: "waiting" as const },
+      { key: "d", name: "Di", status: "Away", tone: "away" as const },
+      { key: "e", name: "Ed", status: "No answer", tone: "none" as const },
+    ];
+    const { root } = await toast({ ...model, rows });
+    const seen = [...root.querySelectorAll(".ready-row")].map((r) => [
+      r.classList.contains("ready") ? "ready" : r.classList.contains("not-yet") ? "not-yet" : "neutral",
+      r.querySelector(".mark")!.textContent,
+    ]);
+    expect(seen).toEqual([
+      ["ready", "\u2713"],
+      ["not-yet", "\u2715"],
+      ["neutral", "\u2026"],
+      ["neutral", "\u2013"],
+      ["neutral", ""],
+    ]);
+  });
+
+  it("moves a row to its new state when the answer arrives, keeping the row", async () => {
+    const el = document.createElement("mc-toast");
+    el.variant = "ready";
+    const waiting = { key: "b", name: "Bo", status: "Waiting", tone: "waiting" as const };
+    el.model = { ...model, rows: [waiting] };
+    document.body.append(el);
+    await el.updateComplete;
+    const row = el.shadowRoot!.querySelector(".ready-row")!;
+    expect(row.classList.contains("ready")).toBe(false);
+    el.model = { ...model, rows: [{ ...waiting, status: "Ready", tone: "ready" }] };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".ready-row")).toBe(row);
+    expect(row.classList.contains("ready")).toBe(true);
+    expect(row.querySelector(".mark")!.textContent).toBe("\u2713");
+  });
+
+  it("folds away when closing and takes no motion when still", async () => {
+    const plain = (await toast(model)).root.querySelector(".panel.ready")!;
+    expect(plain.classList.contains("closing")).toBe(false);
+    expect(plain.classList.contains("still")).toBe(false);
+    document.body.replaceChildren();
+    const { root } = await toast({ ...model, closing: true, still: true });
+    const panel = root.querySelector(".panel.ready")!;
+    expect(panel.classList.contains("closing")).toBe(true);
+    expect(panel.classList.contains("still")).toBe(true);
+  });
+
   it("is not compact by default", async () => {
     const { root } = await toast(model);
     expect(root.querySelector(".panel.ready")!.classList.contains("compact")).toBe(false);

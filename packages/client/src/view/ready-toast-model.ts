@@ -27,7 +27,7 @@ const OUT_MS = 260;
 /** What a ready check toast shows, without its place (`ToastBase`). */
 export type ReadyToastContent = Pick<
   ReadyToast,
-  "heading" | "detail" | "time" | "fraction" | "rows" | "buttons" | "closeName"
+  "heading" | "detail" | "count" | "time" | "fraction" | "rows" | "buttons" | "closeName"
 >;
 
 /** The glyph drawn beside the first and the second button: a key or a pad button's label, or null for none (touch). */
@@ -92,6 +92,8 @@ const STATUS_KEY: Readonly<Record<ReadyCheckStatus, MessageKey>> = {
   away: "room.ready.status.away",
   "cannot-answer": "room.ready.status.cannotAnswer",
 };
+/** The asker is shown as asking, whatever they count as in the tally (the host's seats count as ready). */
+const ASKING_KEY: MessageKey = "room.ready.status.asking";
 
 const TONE: Readonly<Record<ReadyCheckStatus, ReadyToastRow["tone"]>> = {
   waiting: "waiting",
@@ -117,7 +119,7 @@ const rowsOf = (view: ReadyCheckView, say: Say): ReadyToastRow[] =>
   view.people.map((p) => ({
     key: p.holder,
     name: p.name,
-    status: say(STATUS_KEY[p.status]),
+    status: say(p.asker ? ASKING_KEY : STATUS_KEY[p.status]),
     tone: TONE[p.status],
   }));
 
@@ -155,7 +157,8 @@ export function readyToastContent(
  */
 function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): ReadyToastContent {
   const { mine } = view;
-  let detail: string | null = null;
+  // A guest's bar has no room for rows either: it tells the count.
+  let detail: string | null = mine.asker ? null : (content.count ?? null);
   if (mine.asker && view.ended !== "cancelled") {
     detail = content.detail;
     if (view.running) {
@@ -165,7 +168,7 @@ function compacted(content: ReadyToastContent, view: ReadyCheckView, say: Say): 
       detail = [countOf(view, say), ...notYet].join(" · ");
     }
   }
-  return { ...content, detail, rows: [] };
+  return { ...content, detail, count: null, rows: [] };
 }
 
 /**
@@ -197,6 +200,7 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
       return {
         heading: say("room.ready.heading"),
         detail: countOf(view, say),
+        count: null,
         time: say("room.ready.left", { seconds: view.secondsLeft }),
         fraction: fractionOf(view),
         rows: rowsOf(view, say),
@@ -214,6 +218,7 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
       return {
         heading: say("room.ready.cancelled"),
         detail: null,
+        count: null,
         time: null,
         fraction: null,
         rows: [],
@@ -229,6 +234,7 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
         timedOut && silent.length > 0
           ? say("room.ready.noAnswerFrom", { names: silent.join(", ") })
           : countOf(view, say),
+      count: null,
       time: null,
       fraction: null,
       rows: rowsOf(view, say),
@@ -249,9 +255,11 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
     return {
       heading: say("room.ready.heading"),
       detail: said ? `${ask} ${said}` : ask,
+      // Everyone sees how the table stands, before and after answering, as the host does.
+      count: countOf(view, say),
       time: say("room.ready.left", { seconds: view.secondsLeft }),
       fraction: fractionOf(view),
-      rows: [],
+      rows: rowsOf(view, say),
       buttons: [
         button("ready", say("room.ready.yes"), true, glyphs.first, mine.answer === "ready"),
         button("not-yet", say("room.ready.notYet"), false, glyphs.second, mine.answer === "not-yet"),
@@ -264,9 +272,10 @@ function fullContent(view: ReadyCheckView, say: Say, glyphs: ReadyGlyphs): Ready
   return {
     heading: say("room.ready.everyone"),
     detail: null,
+    count: countOf(view, say),
     time: null,
     fraction: null,
-    rows: [],
+    rows: rowsOf(view, say),
     buttons: [],
     closeName: close,
   };
@@ -276,16 +285,20 @@ const fractionOf = (view: ReadyCheckView): number =>
   view.durationSeconds <= 0 ? 0 : Math.min(1, Math.max(0, view.secondsLeft / view.durationSeconds));
 
 const SCREEN_GUTTER = 8;
+/** The most of the screen's height the toast may take outside a game. */
+const MAX_SHARE = 0.8;
 
 /**
  * Where the toast stands outside a game (the lobby, the deck picker, Play online): in the room toasts' column
  * (`roomToastRects`: top right on a desktop or tablet, full width less the gutters on a phone), under the `stacked`
  * room toasts up now so the two never overlap. The panel is as tall as its words (the layer anchors it by `y`), so
- * `height` is the most it may take: down to the foot of the screen, where its rows scroll.
+ * `height` is the most it may take: down to the foot of the screen (at most 80% of its height), where its rows scroll.
  */
 export function readyToastBox(width: number, height: number, stacked: number): ChromeBox {
   const slot = roomToastRects(width, stacked + 1)[stacked]!;
-  return { x: slot.x, y: slot.y, width: slot.width, height: Math.max(0, height - slot.y - SCREEN_GUTTER) };
+  // Never the whole screen: past this its rows scroll inside their box.
+  const room = Math.min(height - slot.y - SCREEN_GUTTER, Math.round(height * MAX_SHARE));
+  return { x: slot.x, y: slot.y, width: slot.width, height: Math.max(0, room) };
 }
 
 /** Where and how the toast is drawn: `compact` in the Board's slot during a game, else the room toasts' column. */

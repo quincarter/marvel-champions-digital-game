@@ -159,6 +159,8 @@ export interface ReadyToast extends ToastBase {
   readonly heading: string;
   /** "The host asks if you're ready to play." or "2 of 3 ready". */
   readonly detail: string | null;
+  /** "2 of 3 ready" heading the status box of a guest's view (the host's is its `detail`); absent or null: none. */
+  readonly count?: string | null;
   /** "18 s left", or null once it has ended. */
   readonly time: string | null;
   /** The time left as a share of the whole, 0 to 1, for a thin bar; null: no bar. */
@@ -172,6 +174,10 @@ export interface ReadyToast extends ToastBase {
    * covers no card during a game. Absent: the panel sizes itself to its words, from `box.y` down (anchor `top`).
    */
   readonly compact?: boolean;
+  /** Folding away: the scene keeps the last content a moment so it can close instead of vanishing. */
+  readonly closing?: boolean;
+  /** No motion (the game's own reduced-motion setting; the system's is read in CSS): states change at once. */
+  readonly still?: boolean;
 }
 
 export type ChromeToast =

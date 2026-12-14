@@ -56,6 +56,9 @@ import { sceneLoader } from "./scene-loader.js";
 
 const SOURCE = "room-ready-toast";
 
+/** How long a prompt takes to fold away (the toast's `ready-close` animation lasts 200 ms). */
+const FOLD_MS = 240;
+
 /** What this device has done with the toast on screen; shared by the feed (to start the scene) and the scene. */
 const tracker = new ReadyToastTracker();
 
@@ -97,6 +100,10 @@ export class RoomReadyToastScene extends Phaser.Scene {
   /** The bar's close (x), when it has one: the key's third slot and, where the pad has no other use for it, R3. */
   #closeName: string | null = null;
   #debug: unknown = null;
+  /** The model last drawn, kept so the prompt can fold away instead of vanishing. */
+  #last: ReadyToast | null = null;
+  /** When it began to fold away (performance.now), or null. */
+  #foldedAt: number | null = null;
 
   constructor() {
     super(SCENES.roomReadyToast);
@@ -104,10 +111,13 @@ export class RoomReadyToastScene extends Phaser.Scene {
 
   create(): void {
     this.#alive = true;
+    this.#last = null;
+    this.#foldedAt = null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
       this.#buttons = [];
       this.#closeName = null;
+      this.#last = null;
       releasePadButtons(SCENES.roomReadyToast);
       setToasts(SOURCE, []);
     });
@@ -135,7 +145,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
     tracker.update(view, now, state.roomId);
     const say = t;
     if (!view || !tracker.shows(view, now, say)) {
-      this.scene.stop();
+      this.#fold(now);
       return;
     }
     // Pause's Room section already shows the asker the count and Ask again: their toast gives way while it is up. A
@@ -150,9 +160,10 @@ export class RoomReadyToastScene extends Phaser.Scene {
     const place = readyToastPlace(width, height, roomToasts.toasts.length, slot);
     const plain = readyToastContent(view, say, undefined, place.compact);
     if (!plain) {
-      this.scene.stop();
+      this.#fold(now);
       return;
     }
+    this.#foldedAt = null;
     const content: ReadyToastContent = {
       ...plain,
       buttons: plain.buttons.map((button, index) => ({
@@ -181,8 +192,10 @@ export class RoomReadyToastScene extends Phaser.Scene {
       dx: slides && !phone ? frame.slide * (place.box.width + 24) : 0,
       dy: slides && phone ? -frame.slide * (place.box.y + 160) : 0,
       shield: true,
+      still: appSession().settings.reducedMotion,
       ...content,
     };
+    this.#last = model;
     this.#debug = {
       heading: content.heading,
       detail: content.detail,
@@ -197,6 +210,26 @@ export class RoomReadyToastScene extends Phaser.Scene {
       if (action === "dismiss") tracker.close();
       else perform(action as ReadyAction, now2);
     });
+  }
+
+  /**
+   * The check is over for this device (put away, ended, cancelled): the last prompt folds up over `FOLD_MS`, then the
+   * scene stops. With reduced motion, or nothing drawn yet, it stops at once.
+   */
+  #fold(now: number): void {
+    if (!this.#last || this.#last.still) {
+      this.scene.stop();
+      return;
+    }
+    if (this.#foldedAt === null) {
+      this.#foldedAt = now;
+      this.#buttons = [];
+      this.#closeName = null;
+      releasePadButtons(SCENES.roomReadyToast);
+      setToasts(SOURCE, [{ ...this.#last, closing: true }]);
+    } else if (now - this.#foldedAt >= FOLD_MS) {
+      this.scene.stop();
+    }
   }
 
   #content(): Pick<ReadyToastContent, "buttons" | "closeName"> {

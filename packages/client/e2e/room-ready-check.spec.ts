@@ -138,6 +138,10 @@ test("the host asks, a seated guest answers Ready, and the host sees it in words
     await expect(answerButton(guest.page, "not-yet")).toBeVisible();
     const asked = await waitFor(() => toastState(guest.page), "the guest's prompt state", 15000);
     expect(asked.time).toMatch(/\d+ s left/);
+    // The guest sees the same status box as the host: the count, the asker as asking, and their own row waiting.
+    await expect(toast(guest.page).locator(".ready-count")).toHaveText("1 of 2 ready");
+    await expect(toast(guest.page).locator(`[data-row] .who:text-is("${HOST_NAME}") + .status`)).toHaveText("Asking");
+    await expect(toast(guest.page).locator(`[data-row] .who:text-is("${GUEST_NAME}") + .status`)).toHaveText("Waiting");
     // The host sees the check running on its footer.
     await expect(lobby(host.page).locator('[data-key="footer-words"]')).toContainText("1 of 2 ready");
 
@@ -145,6 +149,9 @@ test("the host asks, a seated guest answers Ready, and the host sees it in words
     await expect(guestSeatReady(host.page)).toContainText("Waiting", { timeout: 30000 });
 
     await answerButton(guest.page, "ready").click();
+    // Answering keeps the box up, and it moves with the answer.
+    await expect(toast(guest.page).locator(".ready-count")).toHaveText("2 of 2 ready");
+    await expect(toast(guest.page).locator(`[data-row] .who:text-is("${GUEST_NAME}") + .status`)).toHaveText("Ready");
 
     // The guest's answer reaches the host in words on the guest's seat row, and the toast ends with everyone ready.
     await expect(guestSeatReady(host.page)).toContainText("Ready", { timeout: 30000 });

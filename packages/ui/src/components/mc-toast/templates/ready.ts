@@ -22,13 +22,13 @@ function rowTemplate(row: ReadyToastRow): TemplateResult {
 }
 
 /**
- * The room's ready check: a prompt (buttons) or the host's status (rows). By default one panel that is as tall as its
+ * The room's ready check: a prompt (buttons) and everyone's status (rows in a box, with the count). By default one panel that is as tall as its
  * words and scrolls its rows past its largest height; `compact` (over a game's top bar) is one fixed line with no rows.
  */
 export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
   const asks = toast.buttons.length > 0;
   return html`<div
-    class="panel round ready ${toast.compact ? "compact" : ""}"
+    class="panel round ready ${toast.compact ? "compact" : ""} ${toast.closing ? "closing" : ""} ${toast.still ? "still" : ""}"
     role=${asks ? "alertdialog" : "group"}
     aria-label=${toast.heading}
     aria-describedby=${toast.detail ? "ready-detail" : nothing}
@@ -58,9 +58,16 @@ export function readyTemplate(toast: ReadyToast, say: Say): TemplateResult {
       ${
         toast.rows.length === 0
           ? nothing
-          : html`<ul class="ready-rows" aria-live="polite">
-              ${toast.rows.map(rowTemplate)}
-            </ul>`
+          : html`<div class="ready-box">
+              ${
+                toast.count
+                  ? html`<div class="ready-count" data-ready-count aria-live="polite">${toast.count}</div>`
+                  : nothing
+              }
+              <ul class="ready-rows" aria-live="polite">
+                ${toast.rows.map(rowTemplate)}
+              </ul>
+            </div>`
       }
       ${
         asks
