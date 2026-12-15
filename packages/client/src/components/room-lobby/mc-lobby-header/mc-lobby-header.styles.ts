@@ -31,6 +31,20 @@ export const McLobbyHeaderStyles = css`
     text-transform: uppercase;
     opacity: 0.7;
   }
+  .name {
+    margin-inline-start: 8px;
+    font-size: var(--mc-small-12, 12px);
+    letter-spacing: 0.4px;
+    text-transform: none;
+    overflow-wrap: anywhere;
+  }
+  .lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: 8px;
+    font-size: var(--mc-small-11, 11px);
+  }
   .code {
     grid-area: code;
     font-family: var(--mc-font-display);

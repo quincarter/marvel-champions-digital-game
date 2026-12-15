@@ -356,6 +356,10 @@ export const en = {
     differ: "The two passwords aren't the same.",
     gone: "That is gone already.",
     noAddress: "They have just left, so there is no address to block.",
+    roomPasswordLong: "Use at most 64 characters.",
+    roomPasswordBlank: "Type a password with at least one visible character.",
+    roomPasswordBad: "That password has characters that can't be used. Try another.",
+    noCode: "Only a room with a code can have a name or a password.",
     offline: "The server isn't answering. Check that it's running and try again.",
     server: "Something went wrong on the server. Its log says more.",
   },
@@ -404,6 +408,16 @@ export const en = {
     unblock: (target) => `Unblocked ${target}`,
     "remove-chat-line": (target) => `Removed a chat line by ${target}`,
     "close-room": (target) => `Closed room ${target}`,
+    "rename-room": (target) => `Renamed room ${target}`,
+    "set-room-password": (target) => `Set a password on room ${target}`,
+    "remove-room-password": (target) => `Removed the password from room ${target}`,
+    // The server logs "on" or "off".
+    "change-room-rules": (target): string =>
+      target === "on"
+        ? "Made a password required in new rooms"
+        : target === "off"
+          ? "Made a password optional in new rooms"
+          : "Changed the rules for new rooms",
     "set-logo": () => "Changed the logo",
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",
@@ -429,7 +443,20 @@ export const en = {
     scenarioUnknown: "Unknown",
     noHost: "Away",
     listed: "On Live now",
+    listedLocked: "On Live now, with a password",
     codeOnly: "Code only",
+    codeAndPassword: "Code and password",
+    locked: "Password",
+    hostsRoom: (host: string) => `${host}'s room`,
+    rules: {
+      heading: "Rules for new rooms",
+      note: "Rooms already open keep theirs",
+      needPassword: "Every game room needs a password",
+      needPasswordDetail:
+        "Hosts choose the password when they open a game room. Rooms that only stream a game to watchers are not covered.",
+      save: "Save rules",
+      saved: "Rules saved.",
+    },
     states: { lobby: "In lobby", playing: "Playing", ended: "Ended" },
   },
   room: {
@@ -449,6 +476,25 @@ export const en = {
     closeNote:
       "This ends the room and deletes its game log and chat from the server. Each player keeps the game as a single-player save.",
     close: "Close and delete",
+    nameHeading: "Name",
+    nameNote: "Players see the name in the lobby and on Live now, with the code. Only a room with a code can have one.",
+    nameLabel: "Room name",
+    nameHelp: "Up to 40 characters. Leave it empty for none.",
+    saveName: "Save name",
+    removeName: "Remove name",
+    nameSaved: "Name saved.",
+    nameRemoved: "Name removed.",
+    passwordHeading: "Password",
+    passwordOpen: "Anyone with the code can join",
+    passwordAsked: "Joining asks for a password",
+    passwordNote: "The host can change it in the lobby too. People already in the room stay in.",
+    passwordLabel: "Room password",
+    passwordHelp: "Up to 64 characters. Share it with your players yourself.",
+    setPassword: "Set password",
+    changePassword: "Change password",
+    removePassword: "Remove password",
+    passwordSaved: "Password saved.",
+    passwordRemoved: "Password removed.",
   },
   chat: {
     title: "Chat",

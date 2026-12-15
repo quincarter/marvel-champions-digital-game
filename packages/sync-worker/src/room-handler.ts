@@ -17,11 +17,17 @@ import { generateRoomCode, type RandomBytes } from "./room-code.js";
 import { CODE_ALPHABET, normalizeCodeInput } from "./protocol.js";
 import {
   FIRST_TABLE,
+  isWellFormedText,
   LOBBY_CODE_LENGTH,
   ROOM_ID_PATTERN,
   ROOM_CODE_MARGIN_MS,
   ROOM_IDLE_MS,
+  roomPasswordInRange,
+  roomPasswordUsable,
+  ROOM_DOOR_BODY_MAX,
   type LiveRoomList,
+  type RoomDoorError,
+  type RoomDoorReason,
   type RoomCodeResolved,
   type RoomCreated,
   type RoomError,
@@ -31,9 +37,10 @@ import { turnstileOk } from "./turnstile.js";
 
 /**
  * `/room` (create), `/room/<id>/ws` (join) and `/room/code/<code>` (resolve a lobby code). Group 1 is the code, group 2
- * the id; both are absent for a create. (A room id is 12 characters and ends in `/ws`, so the two never overlap.)
+ * the id (group 3 is `ws` or `door`); all are absent for a create. (A room id is 12 characters and ends in `/ws` or
+ * `/door`, so the two never overlap.)
  */
-export const ROOM_PATH = /^\/room(?:\/code\/([^/]*)|\/([^/]*)\/ws)?$/;
+export const ROOM_PATH = /^\/room(?:\/code\/([^/]*)|\/([^/]*)\/(ws|door))?$/;
 
 /** `GET /rooms/live/ws`: the live list as a WebSocket (#1392). */
 export const LIVE_ROOMS_SOCKET = /^\/rooms\/live\/ws$/;
@@ -104,7 +111,10 @@ export async function handleRoom(
     if (id === undefined && code === undefined && request.method === "POST") {
       return await create(request, env, deps, cors);
     }
-    if (id !== undefined && request.method === "GET") return await join(request, env, cors, id);
+    if (id !== undefined && match[3] === "door" && request.method === "POST") {
+      return await door(request, env, cors, id);
+    }
+    if (id !== undefined && match[3] === "ws" && request.method === "GET") return await join(request, env, cors, id);
   } catch {
     return fail("server", cors);
   }
@@ -189,6 +199,21 @@ export async function handleLiveRoomsSocket(
 
 async function create(request: Request, env: Env, deps: HandlerDeps, cors: Record<string, string>): Promise<Response> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  // A server without room passwords (the official one) takes none: it is neither stored nor sent on, and its body is
+  // read only after the allowance, as before passwords existed.
+  const passwordsOn = env.ROOM_PASSWORDS === "true";
+  // On a server with room passwords, what the request asks is judged before anything is spent: a refused create takes
+  // no allowance and no code.
+  let asked = passwordsOn ? await createRequestOf(request) : undefined;
+  if (asked) {
+    if (asked.malformed) return fail("bad-request", cors);
+    // A server that asks a password of every lobby room (#1454) refuses one without a usable password, before any code
+    // is claimed. `password-required` is not in `RoomErrorReason`, so the body is written here.
+    if (asked.lobby && env.ROOMS_NEED_PASSWORD === "true" && !asked.password) {
+      const body = { reason: "password-required", error: "This server needs a password on every room." };
+      return Response.json(body, { status: 400, headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+  }
   // The secret is shared with transfers, replays and sync, so rooms check it only when ROOMS_TURNSTILE opts in (the
   // game's room client sends no token yet).
   if (env.ROOMS_TURNSTILE === "true" && env.TURNSTILE_SECRET) {
@@ -207,7 +232,9 @@ async function create(request: Request, env: Env, deps: HandlerDeps, cors: Recor
   }
   if (!allowance.ok) return fail("server", cors);
 
-  const lobby = await wantsLobby(request);
+  asked ??= await createRequestOf(request);
+  const lobby = asked.lobby;
+  const password = passwordsOn ? asked.password : undefined;
   const hostToken = generateHostToken(deps.randomBytes);
   const hostTokenHash = await sha256Hex(hostToken);
   for (let attempt = 0; attempt < MAX_ID_ATTEMPTS; attempt++) {
@@ -226,6 +253,7 @@ async function create(request: Request, env: Env, deps: HandlerDeps, cors: Recor
           "X-Now": String(now),
           "X-Host-Hash": hostTokenHash,
           ...(code ? { "X-Code": code, "X-Room-Id": roomId } : {}),
+          ...(password ? { "X-Room-Password": encodeURIComponent(password) } : {}),
         },
       }),
     );
@@ -240,15 +268,45 @@ async function create(request: Request, env: Env, deps: HandlerDeps, cors: Recor
   return fail("server", cors);
 }
 
-/** `{ "lobby": true }` in the body; a missing, empty or unreadable body is a plain watch room, as before lobbies. */
-async function wantsLobby(request: Request): Promise<boolean> {
+const CREATE_BODY_MAX = 1024;
+
+/** The body as text, or null when it is longer than `max` characters: a declared length is checked first, and the stream is cut at the cap. */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > max * 4) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    if (text.length > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  text += decoder.decode();
+  return text.length > max ? null : text;
+}
+
+/**
+ * `{ "lobby": true, "password": "..." }` in the body; a missing, empty or unreadable body is a plain watch room, as
+ * before lobbies. The password counts only for a lobby room on a server with room passwords, and only when usable.
+ */
+async function createRequestOf(request: Request): Promise<{ lobby: boolean; password?: string; malformed?: true }> {
   try {
-    const text = await request.text();
-    if (text.length === 0 || text.length > 1024) return false;
-    const body = JSON.parse(text) as { lobby?: unknown } | null;
-    return body !== null && typeof body === "object" && body.lobby === true;
+    const text = await readCapped(request, CREATE_BODY_MAX);
+    if (text === null || text.length === 0) return { lobby: false };
+    const body = JSON.parse(text) as { lobby?: unknown; password?: unknown } | null;
+    if (body === null || typeof body !== "object" || body.lobby !== true) return { lobby: false };
+    // Text with a lone surrogate cannot be sent on or hashed: refused, not dropped as if none had been given.
+    if (typeof body.password === "string" && !isWellFormedText(body.password)) return { lobby: true, malformed: true };
+    const password = roomPasswordUsable(body.password) ? body.password : undefined;
+    return { lobby: true, ...(password ? { password } : {}) };
   } catch {
-    return false;
+    return { lobby: false };
   }
 }
 
@@ -317,6 +375,62 @@ async function resolveCode(
   if (!found.ok) return fail("not-found", cors);
   const { roomId } = (await found.json()) as RoomCodeResolved;
   return Response.json({ roomId } satisfies RoomCodeResolved, { headers: { ...cors, "Cache-Control": "no-store" } });
+}
+
+const DOOR_MESSAGES: Record<RoomDoorReason, string> = {
+  "wrong-password": "That is not this room's password.",
+  "rate-limited": "Too many tries at this room's password from this network. Try again later.",
+  "room-busy": "This room is checking a lot of passwords. Try again in a moment.",
+  "not-found": "No room matches that link. It may have closed.",
+  "watch-only": "This room has no password.",
+  "bad-request": "That request was not understood.",
+  disabled: "Live game rooms are turned off right now.",
+  server: "Live game rooms hit a problem. Try again.",
+};
+
+/**
+ * `POST /room/<id>/door` (#1454, `RoomDoorRequest`): the room's password is checked here once and the answer is a signed
+ * ticket the `hello` carries. A server without room passwords answers 404 without reading the body. The room judges the
+ * tries (address, room, server) before it hashes; this reads a capped body and checks its shape first.
+ */
+async function door(request: Request, env: Env, cors: Record<string, string>, id: string): Promise<Response> {
+  const answerWith = (status: number, body: Record<string, unknown>): Response => {
+    const reason = body.reason as RoomDoorReason | undefined;
+    const retryAfterMs = typeof body.retryAfterMs === "number" ? body.retryAfterMs : undefined;
+    const out: Record<string, unknown> =
+      reason === undefined ? body : ({ ...body, reason, error: DOOR_MESSAGES[reason] } satisfies RoomDoorError);
+    return Response.json(out, {
+      status,
+      headers: {
+        ...cors,
+        "Cache-Control": "no-store",
+        ...(retryAfterMs === undefined ? {} : { "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))) }),
+      },
+    });
+  };
+  if (env.ROOM_PASSWORDS !== "true" || !ROOM_ID_PATTERN.test(id)) return answerWith(404, { reason: "not-found" });
+  let password: unknown;
+  try {
+    const text = await readCapped(request, ROOM_DOOR_BODY_MAX);
+    const body = text === null ? null : (JSON.parse(text) as { password?: unknown } | null);
+    password = body?.password;
+  } catch {
+    return answerWith(400, { reason: "bad-request" });
+  }
+  if (!roomPasswordInRange(password)) return answerWith(400, { reason: "bad-request" });
+  const ip = request.headers.get("CF-Connecting-IP");
+  const res = await env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(
+    new Request("https://room/door", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(ip && ip !== "unknown" ? { "X-Client-Address": ip } : {}) },
+      body: JSON.stringify({ password }),
+    }),
+  );
+  try {
+    return answerWith(res.status, (await res.json()) as Record<string, unknown>);
+  } catch {
+    return answerWith(500, { reason: "server" });
+  }
 }
 
 async function join(request: Request, env: Env, cors: Record<string, string>, id: string): Promise<Response> {

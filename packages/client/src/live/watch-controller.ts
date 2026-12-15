@@ -9,7 +9,10 @@ import type { PackRuntime } from "../packs/pack-runtime.js";
 import { ReplayOpenError, type ReplayOpened, type ReplayOpenSource } from "../replay/replay-core.js";
 import type { ReplayInfo } from "../replay/replay-session.js";
 import type { RoomFeedIn, RoomFeedOut } from "./live-room-protocol.js";
+import { deviceRoomAccess, noRoomAccess } from "./room-access.js";
+import { DoorTicket, knockAtDoor, passDoor, type DoorOutcome } from "./room-door.js";
 import { RoomSocket, type RoomSocketDeps } from "./room-socket.js";
+import { WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS } from "./watch-deadlines.js";
 import type { LiveWatchEvent } from "./watch-events.js";
 import { WatchFeed, type WatchAction } from "./watch-feed.js";
 
@@ -54,17 +57,34 @@ export interface LiveWatcherOptions {
    * Absent: the first table, and every table's log is sent as before.
    */
   readonly table?: string;
+  /**
+   * What the viewer typed for a locked room (#1454). It goes only to the room's door (`live/room-door.ts`), which answers a
+   * ticket that the hello of this watcher's own socket carries; the password is never said in a hello, and never stored.
+   */
+  readonly roomPassword?: string;
+  /**
+   * The hello also says `room-password`: set by the replay worker unless the server answered its `/health` without
+   * `roomPasswords` (a failed read or a proxy's error sends it; the official server is never asked). Deployed servers take a nameless hello as an anonymous watcher only when every capability is `watch`.
+   */
+  readonly roomPasswords?: true;
+  /**
+   * The room's door said everyone's tries at its password together are spent (`room-busy`, #1454): told true while the
+   * watcher waits to ask the door again, false once it stops. The wait is bounded, and past it the opening says it is busy.
+   */
+  readonly onBusy?: (busy: boolean) => void;
+  /** `fetch` for the door; the global one when absent. */
+  readonly fetch?: typeof fetch;
+  /** Wall clock in ms, for the door's ticket and budget; `Date.now` when absent. */
+  readonly now?: () => number;
   /** How long to wait for the room to answer with the game before calling it gone. */
   readonly openTimeoutMs?: number;
   /** How long to wait for a host that has not started the game yet. */
   readonly waitTimeoutMs?: number;
 }
 
-/** A room that has not sent its game by then is closed, unknown, or unreachable. */
-export const WATCH_OPEN_TIMEOUT_MS = 15_000;
-/** A room that exists but whose host has not started the game yet is waited for this long instead. */
-export const WATCH_WAIT_TIMEOUT_MS = 45_000;
-const CAPS: readonly RoomCapability[] = ["watch"];
+export { WATCH_OPEN_TIMEOUT_MS, WATCH_WAIT_TIMEOUT_MS };
+const WATCH_CAPS: readonly RoomCapability[] = ["watch"];
+const SELF_HOSTED_CAPS: readonly RoomCapability[] = ["watch", "room-password"];
 
 export class LiveWatcher {
   readonly #o: LiveWatcherOptions;
@@ -77,18 +97,31 @@ export class LiveWatcher {
   #disposed = false;
   /** The room has answered: an open that fails from then on is not the server's silence. */
   #answered = false;
+  /** The ticket the room's door gave for the typed password (#1454): kept in memory, sent in each hello until it lapses. */
+  readonly #ticket: DoorTicket;
+  /** The ticket was got for the connection being made and no welcome has come since: a refusal now is a wrong password. */
+  #ticketFresh = false;
+  /** Counts the door walks, so one that was overtaken (the watcher closed) ends without effect. */
+  #doorWalk = 0;
+  #stopDoorWait: (() => void) | null = null;
   /** The newest presence the room reported, held while the game is still being opened. */
   #presence: LiveWatchEvent | null = null;
 
   constructor(options: LiveWatcherOptions) {
     this.#o = options;
     this.#feed = new WatchFeed(options.table);
+    this.#ticket = new DoorTicket(options.now ?? (() => Date.now()));
   }
 
   /** Connects and settles once the game has arrived and is open; rejects with `missing` when the room is not there, `unreachable` when nothing answered. */
   open(): Promise<ReplayOpened> {
     return new Promise((resolve, reject) => {
       this.#opening = { resolve, reject };
+      // A password in hand (a retry after the viewer typed it) goes to the door first, so the room is not asked twice.
+      if (this.#o.roomPassword && this.#o.roomPasswords && !this.#o.feed) {
+        void this.#goThroughDoor();
+        return;
+      }
       this.#arm(this.#o.openTimeoutMs ?? WATCH_OPEN_TIMEOUT_MS);
       this.#connect();
     });
@@ -96,6 +129,9 @@ export class LiveWatcher {
 
   dispose(): void {
     this.#disposed = true;
+    this.#doorWalk++;
+    this.#stopDoorWait?.();
+    this.#ticket.clear();
     if (this.#o.feed) {
       this.#o.feed.onmessage = null;
       this.#o.feed.close();
@@ -142,10 +178,16 @@ export class LiveWatcher {
     const socket = new RoomSocket({
       baseUrl: this.#o.baseUrl,
       roomId: this.#o.roomId,
-      caps: CAPS,
+      caps: this.#o.roomPasswords ? SELF_HOSTED_CAPS : WATCH_CAPS,
       ...(this.#o.device ? { device: this.#o.device } : {}),
       ...(this.#o.name ? { name: this.#o.name } : {}),
       ...(this.#o.table ? { follow: [this.#o.table] } : {}),
+      roomTicket: () => {
+        const ticket = this.#ticket.current();
+        // A hello that carries no ticket cannot have its ticket refused: its refusal is not a wrong password.
+        if (ticket === null) this.#ticketFresh = false;
+        return ticket;
+      },
       ...(this.#o.deps ? { deps: this.#o.deps } : {}),
       onGone: (why) => {
         // The room cannot be reached for good: before the game opened the open fails, after it the feed is lost.
@@ -161,13 +203,88 @@ export class LiveWatcher {
         else this.#o.emit({ type: "locked", locked });
       },
       onConnection: (connected) => {
-        if (connected) this.#answered = true;
-        else this.#queue(this.#feed.onDisconnected());
+        if (connected) {
+          this.#answered = true;
+          this.#ticketFresh = false;
+        } else this.#queue(this.#feed.onDisconnected());
       },
-      onMessage: (message: ServerMessage) => this.#queue(this.#feed.onMessage(message)),
+      onMessage: (message: ServerMessage) => {
+        if (message.ch === "room" && message.kind === "refused" && message.reason === "room-password") {
+          this.#locked();
+          return;
+        }
+        this.#queue(this.#feed.onMessage(message));
+      },
     });
     this.#socket = socket;
     socket.connect();
+  }
+
+  /**
+   * The room is locked (#1454) and the hello brought no ticket, or one it no longer takes (it lapsed, or the password
+   * changed). With the viewer's password in hand the door is gone through again; without it, or when a ticket got for this
+   * very connection is refused, the opener is told (`room-password`) and asks the viewer, who is told if it was wrong.
+   */
+  #locked(): void {
+    const refusedFresh = this.#ticketFresh;
+    this.#ticketFresh = false;
+    this.#ticket.clear();
+    // The room closes this socket next, which would retry the same hello: it is closed here first.
+    this.#socket?.close();
+    if (this.#o.roomPassword && this.#o.roomPasswords && !refusedFresh) {
+      void this.#goThroughDoor();
+      return;
+    }
+    this.#fail(new ReplayOpenError("room-password"));
+  }
+
+  /** Fails the opening with `error`, or, once the game is open, ends the following. */
+  #fail(error: ReplayOpenError): void {
+    if (this.#opening) this.#failOpening(error);
+    else this.#failFollowing();
+  }
+
+  /** Gives the viewer's password to the room's door and connects with the ticket it answers. */
+  async #goThroughDoor(): Promise<void> {
+    const password = this.#o.roomPassword;
+    if (!password || this.#disposed) return;
+    const walk = ++this.#doorWalk;
+    const current = (): boolean => walk === this.#doorWalk && !this.#disposed;
+    const deps = {
+      fetch: this.#o.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args)),
+      // The socket's own rule: a watcher given its own deps (a test's) has the access they name, else none.
+      access: this.#o.deps ? (this.#o.deps.access ?? noRoomAccess) : deviceRoomAccess,
+    };
+    const setTimer = this.#o.deps?.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+    const clearTimer = this.#o.deps?.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReplayHandle));
+    const outcome = await passDoor({
+      knock: () => knockAtDoor(deps, this.#o.baseUrl, this.#o.roomId, password),
+      wait: (ms) =>
+        new Promise<void>((resolve) => {
+          const timer = setTimer(resolve, ms);
+          this.#stopDoorWait = () => {
+            clearTimer(timer);
+            resolve();
+          };
+        }),
+      alive: current,
+      random: this.#o.deps?.random ?? Math.random,
+      now: this.#o.now ?? (() => Date.now()),
+      ...(this.#o.onBusy ? { onBusy: this.#o.onBusy } : {}),
+    });
+    this.#stopDoorWait = null;
+    if (!current()) return;
+    const failure = doorFailure(outcome);
+    if (failure) {
+      this.#fail(failure);
+      return;
+    }
+    if (outcome.kind !== "ticket") return;
+    this.#ticket.hold(outcome.ticket);
+    this.#ticketFresh = true;
+    // Time to open starts now that the door is passed: the door has its own bounds.
+    if (this.#opening) this.#arm(this.#o.openTimeoutMs ?? WATCH_OPEN_TIMEOUT_MS);
+    this.#connect();
   }
 
   #queue(actions: readonly WatchAction[]): void {
@@ -277,3 +394,29 @@ export class LiveWatcher {
 }
 
 type ReplayHandle = ReturnType<typeof setTimeout>;
+
+/** How a door that was not passed ends an opening: the line the viewer reads follows from the code. Null: it was passed. */
+function doorFailure(outcome: DoorOutcome): ReplayOpenError | null {
+  switch (outcome.kind) {
+    case "ticket":
+    case "cancelled":
+      return null;
+    // The opener asks the viewer for the password again, and says the last was not right.
+    case "wrong-password":
+      return new ReplayOpenError("room-password");
+    // The server's own password: the opener asks for it as it does for a socket the server turned away.
+    case "server-password":
+      return new ReplayOpenError("password");
+    case "blocked":
+      return new ReplayOpenError("blocked");
+    case "rate-limited":
+      return new ReplayOpenError("rate-limited");
+    case "room-busy":
+      return new ReplayOpenError("room-busy");
+    case "not-found":
+      return new ReplayOpenError("missing");
+    case "disabled":
+    case "unavailable":
+      return new ReplayOpenError("unreachable");
+  }
+}

@@ -38,6 +38,7 @@ const room = (over: Partial<AdminRoom> = {}): AdminRoom => ({
   mode: "standard",
   playMode: "strict",
   listed: true,
+  locked: false,
   state: "playing",
   seats: [
     { id: "s1", holder: "p1", holderName: "Mara" },
@@ -470,7 +471,7 @@ describe("what is kept for the next visit", () => {
     expect(shown()).toMatchObject({ gate: "open", view: null });
     answer(json({ rooms: [room({ id: "r2", code: "NEW234" })] }));
     await started;
-    expect(shown().view).toMatchObject({ title: "NEW234" });
+    expect(shown().view).toMatchObject({ title: "Mara's room (NEW234)" });
   });
 
   it("is never shown before the server says who is signed in, nor to anyone else", async () => {
@@ -561,7 +562,7 @@ describe("the pages", () => {
     const { start, shown, state } = setUp();
     await start({ page: "room", id: "r1" });
     expect(shown().view).toMatchObject({
-      title: "ABC234",
+      title: "Mara's room (ABC234)",
       peopleNote: "2 seated, 1 watching",
       facts: expect.arrayContaining([{ label: "Open for", value: "1 h 12 min" }]),
     });
@@ -886,7 +887,7 @@ describe("what can be done in a room", () => {
     const { start, host, shown, state } = setUp();
     await start({ page: "room", id: "r1" });
     await host.handle({ type: "ask", question: { kind: "close", room: "r1" } });
-    expect(shown().dialog).toMatchObject({ title: "Close ABC234?", blocks: null });
+    expect(shown().dialog).toMatchObject({ title: "Close Mara's room (ABC234)?", blocks: null });
     state.answers["DELETE /api/rooms/r1"] = () => {
       state.rooms = [];
       state.answers["GET /api/rooms/r1/chat"] = () => json({ reason: "not-found" }, 404);
@@ -894,6 +895,140 @@ describe("what can be done in a room", () => {
     };
     await host.handle({ type: "confirm", block: null });
     expect(shown()).toMatchObject({ dialog: null, offline: false, view: { people: null, chat: null } });
+  });
+
+  describe("a room's name and password", () => {
+    const patch = (state: ReturnType<typeof setUp>["state"], status = 204) => {
+      state.answers["PATCH /api/rooms/r1"] = () =>
+        status === 204
+          ? new Response(null, { status })
+          : json({ reason: status === 409 ? "no-code" : "not-found" }, status);
+    };
+
+    it("names the room, and shows the name before the code and a lock for a locked room", async () => {
+      const { start, host, shown, state } = setUp();
+      patch(state);
+      await start({ page: "room", id: "r1" });
+      // Nobody named it, so it carries its host's name, as every viewer works it out.
+      expect(shown().view).toMatchObject({ title: "Mara's room (ABC234)", access: { name: "", locked: false } });
+      state.rooms = [room({ name: "Friday", locked: true })];
+      await host.handle({ type: "change-room", room: "r1", change: { name: "  Friday  " } });
+      expect(state.sent).toEqual([{ name: "Friday" }]);
+      expect(shown().form).toMatchObject({ error: "", done: "Name saved." });
+      expect(shown().view).toMatchObject({ title: "Friday (ABC234)", access: { name: "Friday", locked: true } });
+      await host.handle({ type: "route", route: { page: "rooms" } });
+      const cell = (shown().view as { rooms: TableView }).rooms.rows[0]!.cells[0]!;
+      expect(cell).toMatchObject({ text: "Friday", detail: "ABC234 \u00b7 \u{1F512} Password" });
+    });
+
+    it("sets, changes and removes the password, in words of the panel's language", async () => {
+      const { start, host, shown, state } = setUp();
+      patch(state);
+      await start({ page: "room", id: "r1" }, "es");
+      await host.handle({ type: "change-room", room: "r1", change: { password: "pass word" } });
+      await host.handle({ type: "change-room", room: "r1", change: { password: null } });
+      expect(state.sent).toEqual([{ password: "pass word" }, { password: null }]);
+      expect(shown().form.done).toBe("Contraseña quitada.");
+    });
+
+    it("refuses an empty or too long password and a too long name without asking the server", async () => {
+      const { start, host, shown, state } = setUp();
+      await start({ page: "room", id: "r1" });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "" } });
+      const blank = "Type a password with at least one visible character.";
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: blank });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "   " } });
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: blank });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "\ud800" } });
+      expect(shown().form).toMatchObject({
+        field: "roomPassword",
+        error: "That password has characters that can't be used. Try another.",
+      });
+      await host.handle({ type: "change-room", room: "r1", change: { password: "x".repeat(65) } });
+      expect(shown().form).toMatchObject({ field: "roomPassword", error: "Use at most 64 characters." });
+      await host.handle({ type: "change-room", room: "r1", change: { name: "n".repeat(41) } });
+      expect(shown().form).toMatchObject({ field: "roomName", error: "Use at most 40 characters." });
+      expect(state.asked.filter((at) => at.startsWith("PATCH"))).toEqual([]);
+    });
+
+    it("says why the server refused: no code, a closed room, or a session that ended", async () => {
+      const { start, host, shown, state } = setUp();
+      await start({ page: "room", id: "r1" });
+      patch(state, 409);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().form.error).toBe("Only a room with a code can have a name or a password.");
+      patch(state, 404);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().form.error).toBe("That is gone already.");
+      state.answers["PATCH /api/rooms/r1"] = () => json({ reason: "signed-out" }, 401);
+      await host.handle({ type: "change-room", room: "r1", change: { name: "A" } });
+      expect(shown().gate).toBe("sign-in");
+    });
+  });
+
+  describe("the rooms page", () => {
+    const SETTINGS = {
+      name: "Attic",
+      reach: null,
+      address: "",
+      password: "open sesame",
+      join: "name",
+      canConfirm: false,
+      locked: {},
+      liveList: true,
+      proxy: false,
+      roomsNeedPassword: false,
+      origins: null,
+      port: 8787,
+      homeAddresses: [],
+      inContainer: false,
+    };
+    const rows = (view: unknown) => (view as { rooms: TableView }).rooms.rows;
+
+    it("names a room after its host, and says who can find it and what joining takes", async () => {
+      const { start, shown, state } = setUp();
+      const { code: _code, ...watchRoom } = room({ id: "r4", listed: false, people: [] });
+      state.rooms = [
+        room({ listed: true, locked: true }),
+        room({ id: "r2", code: "XYZ789", listed: false, locked: true, name: "Friday", people: [] }),
+        room({ id: "r3", code: "QRS456", listed: false, people: [{ id: "p9", role: "host" }] }),
+        watchRoom,
+      ];
+      await start({ page: "rooms" }, "es");
+      const cells = rows(shown().view).map(({ cells }) => [cells[0], cells[6]!.text]);
+      expect(cells).toMatchObject([
+        [{ text: "Sala de Mara", detail: "ABC234 \u00b7 \u{1F512} Contraseña" }, "Visible en En vivo, con contraseña"],
+        [{ text: "Friday" }, "Código y contraseña"],
+        [{ text: "QRS456", mono: true }, "Solo con código"],
+        [{ text: "Sala para mirar" }, "Solo con código"],
+      ]);
+    });
+
+    it("gives an owner the rule for new rooms and saves it alone", async () => {
+      const { start, host, shown, state } = setUp();
+      let held = SETTINGS;
+      state.answers["GET /api/settings"] = () => json(held);
+      state.answers["PATCH /api/settings"] = () => json((held = { ...SETTINGS, roomsNeedPassword: true }));
+      await start({ page: "rooms" });
+      expect(shown().view).toMatchObject({
+        rules: { heading: "Rules for new rooms", note: "Rooms already open keep theirs", on: false },
+      });
+      await host.handle({ type: "save-settings", change: { roomsNeedPassword: true } });
+      expect(state.sent).toEqual([{ roomsNeedPassword: true }]);
+      expect(shown().form).toMatchObject({ field: "roomRules", done: "Rules saved.", error: "" });
+      expect(shown().view).toMatchObject({ rules: { on: true } });
+    });
+
+    it("shows a moderator no rules, and still lists the rooms where the settings can't be had", async () => {
+      const moderator = setUp({ ...OWNER, role: "moderator" });
+      moderator.state.answers["GET /api/settings"] = () => json({ reason: "owners-only" }, 403);
+      await moderator.start({ page: "rooms" });
+      expect(moderator.shown().view).toMatchObject({ page: "rooms", rules: null });
+      const owner = setUp();
+      await owner.start({ page: "rooms" });
+      expect(owner.shown().view).toMatchObject({ page: "rooms", rules: null });
+      expect(rows(owner.shown().view)).toHaveLength(1);
+    });
   });
 
   it("shows the chat, with a way to take out each line that is still there", async () => {

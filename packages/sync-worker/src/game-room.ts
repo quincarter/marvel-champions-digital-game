@@ -25,6 +25,7 @@
  * by participant id and takes the newest socket object it is handed for that id.
  */
 
+import { clientKey } from "./client-key.js";
 import type { KeyValueStorage } from "./env.js";
 import {
   COLLECT_SEAT,
@@ -133,6 +134,11 @@ import {
   SEAT_CODE_TTL_MS,
   cleanDevice,
   parseClientMessage,
+  cleanRoomName,
+  normalizeRoomPassword,
+  roomPasswordInRange,
+  roomPasswordUsable,
+  ROOM_TICKET_LIFETIME_MS,
   type ChatLine,
   type RoomClosedReason,
   type ClientMessage,
@@ -166,6 +172,11 @@ export interface RoomSocket {
   setParticipant(participant: Participant): void;
   /** Forgets the participant on the socket, so a wake does not bring a replaced host back. */
   clearParticipant(): void;
+  /**
+   * Where the connection came from, when the host of the socket knows (the self-hosted room server does; a Cloudflare
+   * Durable Object is not told). Password guesses are counted at the door, which is told the address with the request.
+   */
+  readonly address?: string | undefined;
 }
 
 export interface GameRoomLimits {
@@ -188,6 +199,16 @@ export interface GameRoomLimits {
    * room that is already open answers the next joiner with what the owner has set now.
    */
   readonly liveList?: boolean;
+  /**
+   * A self-hosted server's admins can name a room and lock it with a password (#1454): the room says so with the
+   * `room-password` capability. Without it the room never has either, as on the official server.
+   */
+  readonly roomPasswords?: boolean;
+  /**
+   * The server's owner asks a password of every lobby room (#1454): a `room-set` cannot take it away. Only meaningful with
+   * `roomPasswords`. The wrapper may make it a getter, so an open room follows the rule as it stands now.
+   */
+  readonly roomsNeedPassword?: boolean;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -266,6 +287,63 @@ interface RoomMeta {
   endedAt?: number;
   /** The table reached the log cap and was ended by the room. */
   overflow?: boolean;
+  /** The name an admin gave the room (#1454). */
+  name?: string;
+  /** The room's password as a salted PBKDF2 hash (#1454). The password itself is never stored or sent. */
+  password?: StoredPassword;
+  /**
+   * The key that signs door tickets (#1454): 32 random bytes in hex, made when first needed and replaced whenever the
+   * password is set, changed or removed, so every ticket given before stops opening the room at once.
+   */
+  ticketKey?: string;
+}
+
+/** A room password as kept: hex salt and hash, and the iteration count it was made with. */
+interface StoredPassword {
+  readonly salt: string;
+  readonly hash: string;
+  readonly iterations: number;
+}
+
+/** Cloudflare's Workers allow at most this many PBKDF2 iterations. */
+const PASSWORD_ITERATIONS = 100_000;
+
+/** The protocol's own rule for a room password (something visible, well-formed, 64 code points at most). */
+export { roomPasswordUsable };
+
+const toHex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function derivePassword(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(normalizeRoomPassword(password)),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+  return toHex(new Uint8Array(bits));
+}
+
+async function hashPassword(password: string): Promise<StoredPassword> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return {
+    salt: toHex(salt),
+    hash: await derivePassword(password, salt, PASSWORD_ITERATIONS),
+    iterations: PASSWORD_ITERATIONS,
+  };
+}
+
+/** Whether a typed password is the stored one. Every byte is compared, so the time says nothing about how near a guess was. */
+async function passwordMatches(stored: StoredPassword, typed: string): Promise<boolean> {
+  const salt = Uint8Array.from(stored.salt.match(/../g) ?? [], (h) =>
+    Number.parseInt(h, 16),
+  ) as Uint8Array<ArrayBuffer>;
+  const got = await derivePassword(typed, salt, stored.iterations);
+  if (got.length !== stored.hash.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ stored.hash.charCodeAt(i);
+  return diff === 0;
 }
 
 /** A seat as stored: the public `LobbySeat` plus the hash of the token that restores it. */
@@ -323,6 +401,92 @@ const SEAT_GUESS_BURST = 5;
 const SEAT_GUESS_REFILL_SECONDS = 10;
 const ROOM_GUESS_BURST = 60;
 const ROOM_GUESS_REFILL_SECONDS = 0.2;
+/**
+ * Tries at a locked room's password at its door (#1454), each one a PBKDF2 run: a burst per address, then one every this
+ * many seconds, the room's own share on top (the address may be many), and the whole server's share on top of that.
+ */
+const PASSWORD_GUESS_BURST = 5;
+const PASSWORD_GUESS_REFILL_SECONDS = 10;
+const ROOM_PASSWORD_GUESS_BURST = 30;
+const ROOM_PASSWORD_GUESS_REFILL_SECONDS = 1;
+/** The address buckets kept at most; past it the full ones (nothing to remember) are dropped. */
+const PASSWORD_GUESS_ADDRESSES = 512;
+/**
+ * Every room in this process shares this many hashes: a burst of 40, then 10 a second. One PBKDF2 at 100,000 iterations
+ * is some 30 ms of one core, so 10 a second keeps hashing to about a third of a core however many rooms are guessed at
+ * (a Cloudflare isolate has its own copy of the budget, which is what limits it there). A joiner behind the burst waits a
+ * moment; nobody types a password forty times in a second.
+ */
+const SERVER_HASH_BURST = 40;
+const SERVER_HASH_PER_SECOND = 10;
+const serverHash = { tokens: SERVER_HASH_BURST, at: 0 };
+
+/** Fills the server-wide hash budget again; for tests, which share one module. */
+export function resetServerHashBudget(): void {
+  serverHash.tokens = SERVER_HASH_BURST;
+  serverHash.at = 0;
+}
+
+/** Spends the whole server-wide hash budget at `now`; for tests. */
+export function spendServerHashBudget(now: number): void {
+  takeServerHash(now);
+  serverHash.tokens = 0;
+}
+
+/** Takes one hash from the server-wide budget: 0 when taken, else the milliseconds until one is free. */
+function takeServerHash(now: number): number {
+  const at = Math.max(now, serverHash.at); // a clock that stepped back refills nothing and takes nothing away
+  serverHash.tokens = Math.min(
+    SERVER_HASH_BURST,
+    serverHash.tokens + (serverHash.at === 0 ? 0 : ((at - serverHash.at) / 1000) * SERVER_HASH_PER_SECOND),
+  );
+  serverHash.at = at;
+  if (serverHash.tokens >= 1) {
+    serverHash.tokens -= 1;
+    return 0;
+  }
+  return Math.ceil(((1 - serverHash.tokens) / SERVER_HASH_PER_SECOND) * 1000);
+}
+
+/** How long until a bucket holds a token again, after `takeToken` refused: the deficit at its refill rate. */
+function waitForToken(buckets: Map<string, { tokens: number }>, id: string, perSecond: number): number {
+  const tokens = buckets.get(id)?.tokens ?? 0;
+  return Math.max(1, Math.ceil(((1 - tokens) / perSecond) * 1000));
+}
+
+const toBase64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | null => {
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
+  try {
+    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
+  } catch {
+    return null;
+  }
+};
+
+/** A ticket's MAC key from a room's hex ticket key. */
+const ticketHmac = (keyHex: string, usage: KeyUsage): Promise<CryptoKey> =>
+  crypto.subtle.importKey(
+    "raw",
+    Uint8Array.from(keyHex.match(/../g) ?? [], (h) => Number.parseInt(h, 16)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [usage],
+  );
+/** What a ticket vouches for: this room (its code and id) until this time. */
+const ticketMessage = (code: string, roomId: string, expiresAt: number): Uint8Array<ArrayBuffer> =>
+  new TextEncoder().encode(`door1\n${code}\n${roomId}\n${expiresAt}`);
+
+/** What the door answers: the status, and the JSON body. */
+export interface DoorAnswer {
+  readonly status: 200 | 400 | 401 | 404 | 409 | 429;
+  readonly body: Record<string, unknown>;
+}
 /** Seats moved in the whole room: each writes the lobby row, and a player's two devices could pass one back and forth. */
 const SEAT_MOVE_BURST = 8;
 const SEAT_MOVE_REFILL_SECONDS = 10;
@@ -797,6 +961,8 @@ export class GameRoomLogic {
   /** Moving a seat (#886): codes asked for, and tries at one (per participant, and `room` for everyone). Memory only. */
   private readonly seatCodeBuckets = new Map<string, { tokens: number; at: number }>();
   private readonly seatGuessBuckets = new Map<string, { tokens: number; at: number }>();
+  /** Tries at the room's password at its door: one bucket per address, and `"room"` for the whole room (#1454). */
+  private readonly passwordGuessBuckets = new Map<string, { tokens: number; at: number }>();
   /** The `seat-elsewhere` each participant was last sent, so it goes out only when it changes. Memory only. */
   private readonly elsewhereSent = new Map<string, string>();
   private readonly seatMoveBucket = new Map<string, { tokens: number; at: number }>();
@@ -923,6 +1089,8 @@ export class GameRoomLogic {
       host: host.name,
       mode: lobby.settings.playMode,
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
+      ...(meta.name ? { name: meta.name } : {}),
+      ...(meta.password ? { locked: true as const } : {}),
       seatsTaken: lobby.seats.filter((seat) => seat.holder !== undefined).length,
       seatsTotal: lobby.seats.length,
       started: this.startedSeen,
@@ -2680,6 +2848,12 @@ export class GameRoomLogic {
       rev: lobby.rev ?? 0,
       settings: settingsOut,
       seats,
+      ...(this.meta?.name ? { name: this.meta.name } : {}),
+      ...(this.meta?.password ? { locked: true as const } : {}),
+      // A live read of the rule: this view is only built for a lobby room (a room with a code).
+      ...(this.limits.roomPasswords && this.limits.roomsNeedPassword && this.meta?.code !== undefined
+        ? { passwordRequired: true as const }
+        : {}),
       ...(tables ? { tables, pods: [...(lobby.pods ?? [])] } : {}),
       // Only flags: a team's scenario itself is never part of the lobby.
       ...(competitive
@@ -2778,6 +2952,8 @@ export class GameRoomLogic {
     const ended = meta.ended === true || meta.roomEndedAt !== undefined;
     return {
       ...(meta.code ? { code: meta.code } : {}),
+      ...(meta.name ? { name: meta.name } : {}),
+      locked: meta.password !== undefined,
       createdAt: meta.createdAt,
       lastHostAt: Math.max(this.lastHostMessageAt ?? 0, meta.lastHostAt ?? meta.createdAt),
       ...(lobby ? { mode: lobby.settings.mode ?? "standard", playMode: lobby.settings.playMode } : {}),
@@ -2888,6 +3064,103 @@ export class GameRoomLogic {
     return { ...(name ? { name } : {}), closed: false };
   }
 
+  /**
+   * An admin names the room, or takes its name away (null, or a name with nothing visible). False for no such room or a
+   * room without a code: only a lobby room has a lobby to show it in.
+   */
+  adminSetName(name: string | null): Promise<boolean> {
+    return this.changeRoomNameAndPassword({ name });
+  }
+
+  /**
+   * An admin sets, changes or removes (null) the room's password. False for no such room or a room without a code. A
+   * password with nothing in it, or one longer than the protocol allows, is refused with false: the caller checks first.
+   * Whoever is connected stays; only a new `hello` is asked for it.
+   */
+  adminSetPassword(password: string | null): Promise<boolean> {
+    return this.changeRoomNameAndPassword({ password });
+  }
+
+  /**
+   * The one place a room's name and password change, for an admin and for the host's `room-set` alike. A field left out
+   * stays; the password is hashed here and never kept. False for no such room, a room without a code, or a password
+   * that is blank or too long (nothing is changed then).
+   */
+  private async changeRoomNameAndPassword(change: {
+    name?: string | null;
+    password?: string | null;
+  }): Promise<boolean> {
+    const meta = await this.loadMeta();
+    if (!meta?.code) return false;
+    let stored: StoredPassword | undefined;
+    if (typeof change.password === "string") {
+      if (!roomPasswordUsable(change.password)) return false;
+      stored = await hashPassword(change.password);
+    }
+    let next: RoomMeta = this.meta ?? meta;
+    if (change.name !== undefined) {
+      const clean = cleanRoomName(change.name);
+      const { name: _old, ...rest } = next;
+      next = clean === null ? rest : { ...rest, name: clean };
+    }
+    if (change.password !== undefined) {
+      const { password: _old, ...rest } = next;
+      // A new key with every set, change or removal: tickets given for the old word stop opening the room at once.
+      next = {
+        ...rest,
+        ...(stored ? { password: stored } : {}),
+        ticketKey: toHex(crypto.getRandomValues(new Uint8Array(32))),
+      };
+    }
+    this.meta = next;
+    await this.storage.put("meta", this.meta);
+    await this.announceRoomChange();
+    return true;
+  }
+
+  /**
+   * The organizer names the room or sets its password from the lobby (#1454). Only on a server that offers room
+   * passwords, only in a lobby room, and only the organizer; a server that asks a password of every room does not let
+   * it be taken away.
+   */
+  private roomSetIn(
+    socket: RoomSocket,
+    who: Participant,
+    message: Extract<ClientMessage, { kind: "room-set" }>,
+  ): Promise<void> {
+    return this.lobbyLock(async () => {
+      // The role is read again inside the turn, as for the other host-only lobby messages.
+      const current = this.participants.get(who.id);
+      if (!current) return;
+      const meta = await this.loadMeta();
+      if (!this.limits.roomPasswords || meta?.code === undefined || !this.isOrganizer(current)) {
+        return this.refuse(socket, "not-allowed");
+      }
+      // Hashing a password is the costly step, so a loop of these is limited like any lobby message.
+      if (!takeToken(this.lobbyBuckets, who.id, LOBBY_MESSAGE_BURST, 2, this.clock())) {
+        return this.refuse(socket, "rate-limited");
+      }
+      if (message.password === null && this.limits.roomsNeedPassword) return this.refuse(socket, "password-required");
+      // A new password is hashed, so it spends from the same server-wide budget as the door.
+      if (typeof message.password === "string" && takeServerHash(this.clock()) > 0) {
+        return this.refuse(socket, "rate-limited");
+      }
+      const changed = await this.changeRoomNameAndPassword({
+        ...(message.name === undefined ? {} : { name: message.name }),
+        ...(message.password === undefined ? {} : { password: message.password }),
+      });
+      if (!changed) this.refuse(socket, "bad-message");
+    });
+  }
+
+  /** Shows a new name or lock to everyone in the lobby and in "Live now". */
+  private async announceRoomChange(): Promise<void> {
+    const lobby = await this.loadLobby();
+    if (lobby) this.broadcastLobby(lobby);
+    // The entry names the room and its lock, so it differs from the one last sent and goes out at the next flush.
+    this.scheduleListing();
+  }
+
   /** The server's admin ends the room: as when its host does, every player keeps the game on their own device. */
   async adminClose(): Promise<boolean> {
     if (!(await this.loadMeta())) return false;
@@ -2899,12 +3172,22 @@ export class GameRoomLogic {
    * Makes the room: false when it already exists (the caller draws another id). One row, plus the idle alarm. A lobby
    * room also takes its `code` and its own id (the lobby row is written lazily, when the host first changes something).
    */
-  async create(hostTokenHash: string, now: number, lobby?: { code: string; roomId: string }): Promise<boolean> {
+  async create(
+    hostTokenHash: string,
+    now: number,
+    lobby?: { code: string; roomId: string },
+    password?: string,
+  ): Promise<boolean> {
     if (await this.loadMeta()) return false;
+    // The host's own password (#1454): only a lobby room on a server with room passwords takes one, and one that is blank
+    // or too long is not kept (the front door refuses those first when the server asks for a password).
+    const stored =
+      lobby && this.limits.roomPasswords && roomPasswordUsable(password) ? await hashPassword(password) : undefined;
     const meta: RoomMeta = {
       hostTokenHash,
       createdAt: now,
       ...(lobby ? { code: lobby.code, roomId: lobby.roomId } : {}),
+      ...(stored ? { password: stored, ticketKey: toHex(crypto.getRandomValues(new Uint8Array(32))) } : {}),
     };
     await this.storage.put("meta", meta);
     this.meta = meta;
@@ -3506,6 +3789,7 @@ export class GameRoomLogic {
     if (message.ch === "room" && message.kind === "ready-check-answer") return this.readyAnswer(socket, who, message);
     if (message.ch === "room" && message.kind === "ready-check-cancel") return this.readyCancel(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-copy") return this.campaignCopyIn(socket, who, message);
+    if (message.ch === "room" && message.kind === "room-set") return this.roomSetIn(socket, who, message);
     if (message.ch === "room" && message.kind === "campaign-between")
       return this.campaignBetweenIn(socket, who, message);
     if (
@@ -3667,6 +3951,144 @@ export class GameRoomLogic {
     return holder !== "bad-code" && holder !== "rate-limited";
   }
 
+  /**
+   * Whether a hello that holds no place in a locked room brings a good ticket from the room's door (#1454), answering
+   * the socket when it does not. A client that never says `room-password` cannot go to the door and would reconnect
+   * forever on that refusal, so it gets the `full` one, which every build treats as final. Anything else without a
+   * ticket the room's current key signs, unexpired and for this room, is refused `room-password` and the client goes to
+   * the door. Nothing here hashes, so a flood of these costs the room one HMAC each.
+   */
+  private async passwordAdmits(
+    socket: RoomSocket,
+    message: Extract<ClientMessage, { kind: "hello" }>,
+  ): Promise<boolean> {
+    if (!message.caps.includes("room-password")) {
+      this.refuse(socket, "full");
+      socket.close(1013, "full");
+      return false;
+    }
+    if (message.roomTicket !== undefined && (await this.ticketGood(message.roomTicket))) return true;
+    this.refuse(socket, "room-password");
+    socket.close(1008, "room password");
+    return false;
+  }
+
+  /** Whether a ticket was signed by this room's current key for this room and has not run out. Constant-time MAC check. */
+  private async ticketGood(ticket: string): Promise<boolean> {
+    const meta = await this.loadMeta();
+    if (!meta?.ticketKey || !meta.code || !meta.roomId) return false;
+    const [expires, mac, ...rest] = ticket.split(".");
+    if (rest.length > 0 || expires === undefined || mac === undefined || !/^\d{1,16}$/.test(expires)) return false;
+    const expiresAt = Number(expires);
+    if (!(expiresAt > this.clock())) return false;
+    const given = fromBase64Url(mac);
+    if (!given) return false;
+    const key = await ticketHmac(meta.ticketKey, "verify");
+    return crypto.subtle.verify("HMAC", key, given, ticketMessage(meta.code, meta.roomId, expiresAt));
+  }
+
+  /** The room's ticket key, made and kept the first time it is needed (a room stored before tickets has none yet). */
+  private async ensureTicketKey(): Promise<string | null> {
+    const meta = await this.loadMeta();
+    if (!meta) return null;
+    if (meta.ticketKey) return meta.ticketKey;
+    // Another caller may have made it while this one waited.
+    const key = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    const current = this.meta ?? meta;
+    if (current.ticketKey) return current.ticketKey;
+    this.meta = { ...current, ticketKey: key };
+    await this.storage.put("meta", this.meta);
+    return key;
+  }
+
+  /**
+   * The room's door (#1454, `RoomDoorRequest`): a typed password in, a ticket out. The address says where the request
+   * came from when the server knows (a Durable Object is told by the Worker). Tries are paid in this order, and a refused
+   * one stops there: the address's own bucket (`rate-limited`), then the room's (only charged for an address that may
+   * try), then the whole server's hash budget (`room-busy`), and only then is anything hashed.
+   */
+  async door(password: unknown, address: string | undefined): Promise<DoorAnswer> {
+    const meta = await this.loadMeta();
+    if (!meta || !this.limits.roomPasswords) return { status: 404, body: { reason: "not-found" } };
+    if (meta.code === undefined) return { status: 409, body: { reason: "watch-only" } };
+    if (!roomPasswordInRange(password)) return { status: 400, body: { reason: "bad-request" } };
+    const stored = meta.password;
+    if (stored) {
+      // A blank password is none anyone could have set: refused without a hash or a try.
+      if (!roomPasswordUsable(password)) return { status: 401, body: { reason: "wrong-password" } };
+      const now = this.clock();
+      this.trimDoorBuckets(now);
+      const mine =
+        address === undefined ||
+        takeToken(
+          this.passwordGuessBuckets,
+          `ip:${clientKey(address)}`,
+          PASSWORD_GUESS_BURST,
+          1 / PASSWORD_GUESS_REFILL_SECONDS,
+          now,
+        );
+      if (!mine) {
+        const retryAfterMs = waitForToken(
+          this.passwordGuessBuckets,
+          `ip:${clientKey(address!)}`,
+          1 / PASSWORD_GUESS_REFILL_SECONDS,
+        );
+        return { status: 429, body: { reason: "rate-limited", retryAfterMs } };
+      }
+      if (
+        !takeToken(
+          this.passwordGuessBuckets,
+          "room",
+          ROOM_PASSWORD_GUESS_BURST,
+          1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS,
+          now,
+        )
+      ) {
+        const retryAfterMs = waitForToken(this.passwordGuessBuckets, "room", 1 / ROOM_PASSWORD_GUESS_REFILL_SECONDS);
+        return { status: 429, body: { reason: "room-busy", retryAfterMs } };
+      }
+      const serverWait = takeServerHash(now);
+      if (serverWait > 0) return { status: 429, body: { reason: "room-busy", retryAfterMs: serverWait } };
+      const right = await passwordMatches(stored, password);
+      // The password was set again while it was hashed: this answer was for the old one.
+      if (!right || (this.meta ?? meta).password !== stored) return { status: 401, body: { reason: "wrong-password" } };
+    }
+    const keyHex = await this.ensureTicketKey();
+    if (!keyHex) return { status: 404, body: { reason: "not-found" } };
+    const current = this.meta ?? meta;
+    if (current.password !== stored) return { status: 401, body: { reason: "wrong-password" } };
+    const expiresAt = this.clock() + ROOM_TICKET_LIFETIME_MS;
+    const mac = await crypto.subtle.sign(
+      "HMAC",
+      await ticketHmac(keyHex, "sign"),
+      ticketMessage(current.code ?? meta.code, current.roomId ?? meta.roomId ?? "", expiresAt),
+    );
+    // The key may have been replaced while this signed: such a ticket is already dead, so the player is sent round again.
+    if ((this.meta ?? meta).ticketKey !== keyHex) return { status: 401, body: { reason: "wrong-password" } };
+    return { status: 200, body: { ticket: `${expiresAt}.${toBase64Url(new Uint8Array(mac))}`, expiresAt } };
+  }
+
+  /** Forgets address buckets nobody needs, so a flood of addresses cannot hold memory. */
+  private trimDoorBuckets(now: number): void {
+    if (this.passwordGuessBuckets.size > PASSWORD_GUESS_ADDRESSES) {
+      for (const [id, bucket] of this.passwordGuessBuckets) {
+        if (
+          id !== "room" &&
+          bucket.tokens + (now - bucket.at) / 1000 / PASSWORD_GUESS_REFILL_SECONDS >= PASSWORD_GUESS_BURST
+        ) {
+          this.passwordGuessBuckets.delete(id);
+        }
+      }
+    }
+    // Hard bound: past twice the cap (many fresh addresses at once) the oldest address buckets go, the room's stays.
+    if (this.passwordGuessBuckets.size > PASSWORD_GUESS_ADDRESSES * 2) {
+      for (const id of [...this.passwordGuessBuckets.keys()]) {
+        if (this.passwordGuessBuckets.size <= PASSWORD_GUESS_ADDRESSES) break;
+        if (id !== "room") this.passwordGuessBuckets.delete(id);
+      }
+    }
+  }
+
   private async hello(socket: RoomSocket, message: Extract<ClientMessage, { kind: "hello" }>): Promise<void> {
     if (socket.getParticipant()) return this.refuse(socket, "bad-message");
     const meta = await this.loadMeta();
@@ -3687,7 +4109,8 @@ export class GameRoomLogic {
       (message.seatTokens ?? []).length === 0 &&
       (message.tableTokens ?? []).length === 0 &&
       message.caps.length > 0 &&
-      message.caps.every((cap) => cap === "watch");
+      message.caps.includes("watch") &&
+      message.caps.every((cap) => cap === "watch" || cap === "room-password");
     const name = anonymousWatcher ? WATCH_LINK_NAME : given;
     if (lobbyRoom && !hasVisible(name)) {
       this.refuse(socket, "name-required");
@@ -3713,6 +4136,10 @@ export class GameRoomLogic {
       const hashes = await Promise.all(message.tableTokens.map(sha256Hex));
       tableHashes = hashes;
       tokenTable = lobby.tables.find((t) => t.hostTokenHash !== undefined && hashes.includes(t.hostTokenHash))?.id;
+    }
+    // A locked room asks its password of anyone who holds no place in it, before any room is made for them (#1454).
+    if (meta.password && !isRoomToken && tokenTable === undefined && !this.holdsSeat(lobby, seatHashes, seatIdent)) {
+      if (!(await this.passwordAdmits(socket, message))) return;
     }
     for (const table of this.tables.values()) await this.ensureLoaded(table);
     // A latched adjusted whose header write failed is retried before anyone is welcomed with the table.
@@ -3768,6 +4195,7 @@ export class GameRoomLogic {
       this.participants.set(you.id, you);
       this.joining.add(you.id);
     };
+    let turnedAway = false;
     if (isRoomToken && this.limits.hostMigration && lobbyRoom) {
       // Host succession (#884): the hash was judged before the awaits above, and a hand-over may have committed since
       // (even the first one, when there was no row to see). It is judged again inside a lobby turn, together with the
@@ -3775,6 +4203,15 @@ export class GameRoomLogic {
       // socket; it is let in as a plain participant (and meets the `full` check) instead.
       await this.lobbyLock(async () => {
         isRoomToken = tokenOpensSlot(this.lobby?.hosting?.[this.rootSlot()], meta.hostTokenHash, presentedHash!);
+        // The token no longer counts (a hand-over revoked it since the password was judged): this joiner holds no place
+        // in the room, so a locked room asks its password now, by the room's current word and seats.
+        const current = this.meta ?? meta;
+        if (!isRoomToken && current.password && !this.holdsSeat(this.lobby ?? lobby, seatHashes, seatIdent)) {
+          if (!(await this.passwordAdmits(socket, message))) {
+            turnedAway = true;
+            return;
+          }
+        }
         await admit();
         // The host is back (inside the grace) or arrived (after a hand-over): the vacancy and the reattach window end.
         if (isRoomToken && this.lobby && !full)
@@ -3783,6 +4220,7 @@ export class GameRoomLogic {
     } else {
       await admit();
     }
+    if (turnedAway) return;
     if (full) {
       this.refuse(socket, "full");
       socket.close(1013, "full");
@@ -3839,6 +4277,7 @@ export class GameRoomLogic {
             ...(this.limits.hostMigration ? (["succession"] as const) : []),
             ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
             ...(this.limits.liveList === false ? (["no-live-list"] as const) : []),
+            ...(this.limits.roomPasswords ? (["room-password"] as const) : []),
           ]
         : ROOM_CAPS,
       participants: this.rosterList(),
@@ -5888,6 +6327,7 @@ export class GameRoomLogic {
         kind:
           | "hello"
           | "room-close"
+          | "room-set"
           | "host-activity"
           | "villain-cursor"
           | "table-plan"
@@ -5916,6 +6356,7 @@ export class GameRoomLogic {
         kind:
           | "hello"
           | "room-close"
+          | "room-set"
           | "host-activity"
           | "villain-cursor"
           | "table-plan"
@@ -7130,6 +7571,7 @@ export class GameRoomLogic {
       this.deckBuckets.clear();
       this.seatCodeBuckets.clear();
       this.seatGuessBuckets.clear();
+      this.passwordGuessBuckets.clear();
       this.seatMoveBucket.clear();
       this.elsewhereSent.clear();
       this.joining.clear();

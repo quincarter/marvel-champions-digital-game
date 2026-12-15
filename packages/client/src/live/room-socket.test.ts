@@ -114,6 +114,35 @@ describe("room socket", () => {
     expect(socket.send({ v: 1, ch: "game", kind: "end", table: "t1", outcome: null })).toBe(true);
   });
 
+  it("says the room's ticket in each hello, read afresh, and never a password (#1454)", () => {
+    FakeSocket.all = [];
+    const timers: { run: () => void }[] = [];
+    let ticket: string | null = null;
+    const socket = new RoomSocket({
+      baseUrl: "https://sync.example",
+      roomId: "abcdefghijkl",
+      roomTicket: () => ticket,
+      onConnection: () => undefined,
+      onMessage: () => undefined,
+      deps: {
+        WebSocket: FakeSocket,
+        setTimer: (run) => timers.push({ run }),
+        clearTimer: () => undefined,
+        random: () => 0.5,
+      },
+    });
+    socket.connect();
+    FakeSocket.all[0]!.open();
+    expect(JSON.parse(FakeSocket.all[0]!.sent[0]!)).not.toHaveProperty("roomTicket");
+    ticket = "1767225600000.abc_DEF-123";
+    FakeSocket.all[0]!.drop();
+    timers[0]!.run();
+    FakeSocket.all[1]!.open();
+    const hello = JSON.parse(FakeSocket.all[1]!.sent[0]!);
+    expect(hello.roomTicket).toBe("1767225600000.abc_DEF-123");
+    expect(hello).not.toHaveProperty("roomPassword");
+  });
+
   it("ignores unknown channels, kinds, versions and junk", () => {
     const { socket, messages } = setup();
     socket.connect();
@@ -222,6 +251,24 @@ describe("createRoom", () => {
       ok: true,
       room,
     });
+  });
+  it("sends the host's password with a lobby room, and names a server that asks for one", async () => {
+    const bodies: unknown[] = [];
+    const sees = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(room), { status: 201 });
+    }) as unknown as typeof fetch;
+    await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: sees, lobby: true, password: "open sesame" });
+    await createRoom({ access: noRoomAccess, baseUrl: "https://s", fetch: sees, lobby: true });
+    expect(bodies).toEqual([{ lobby: true, password: "open sesame" }, { lobby: true }]);
+    expect(
+      await createRoom({
+        access: noRoomAccess,
+        baseUrl: "https://s",
+        fetch: respond(400, { reason: "password-required" }),
+        lobby: true,
+      }),
+    ).toEqual({ ok: false, failure: "password-required" });
   });
   it("maps failures", async () => {
     expect(await createRoom({ access: noRoomAccess, baseUrl: null, fetch: respond(201, room) })).toEqual({

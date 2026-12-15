@@ -27,6 +27,8 @@ interface Kept {
   readonly setUp?: boolean;
   /** Hosts can list their rooms under Live now; on unless an owner turned it off. */
   readonly liveList?: boolean;
+  /** Every new lobby room needs a password its host chooses (#1454); off unless an owner turned it on. */
+  readonly roomsNeedPassword?: boolean;
   /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
   readonly proxy?: boolean;
 }
@@ -35,7 +37,7 @@ export const isReach = (value: unknown): value is AdminReach => value === "inter
 
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
-  const { name, reach, address, join, id, setUp, liveList, proxy } = (value ?? {}) as {
+  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy } = (value ?? {}) as {
     readonly [K in keyof Kept]: unknown;
   };
   return {
@@ -46,6 +48,7 @@ function keptFrom(value: unknown): Kept {
     ...(typeof id === "string" && SERVER_ID_PATTERN.test(id) ? { id } : {}),
     ...(setUp === true ? { setUp } : {}),
     ...(typeof liveList === "boolean" ? { liveList } : {}),
+    ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
   };
 }
@@ -155,6 +158,11 @@ export class ServerSettings {
     return this.#kept.liveList ?? true;
   }
 
+  /** New lobby rooms need a password their host chooses. */
+  get roomsNeedPassword(): boolean {
+    return this.#kept.roomsNeedPassword ?? false;
+  }
+
   /** The client's address is read from `X-Forwarded-For`: `TRUST_PROXY` says, else the owner. */
   get proxy(): boolean {
     return this.#setProxy ?? this.#kept.proxy ?? false;
@@ -190,6 +198,7 @@ export class ServerSettings {
       },
       liveList: this.liveList,
       proxy: this.proxy,
+      roomsNeedPassword: this.roomsNeedPassword,
       origins: this.#origins,
       port: this.listening,
     };
@@ -197,7 +206,7 @@ export class ServerSettings {
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, join, setUp, liveList, proxy } = change;
+    const { password, join, setUp, liveList, roomsNeedPassword, proxy } = change;
     const before = this.view();
     const lockedOut = (["name", "password", "join"] as const).some(
       (key) => change[key] !== undefined && before.locked[key],
@@ -235,13 +244,14 @@ export class ServerSettings {
         ...(setUp ? { setUp } : {}),
         // Kept even while `TRUST_PROXY` locks it: it counts again once that is taken out.
         ...(liveList !== undefined ? { liveList } : {}),
+        ...(roomsNeedPassword !== undefined ? { roomsNeedPassword } : {}),
         ...(proxy !== undefined && !before.locked.proxy ? { proxy } : {}),
       }),
     );
     if (password !== undefined) this.#access = choosePassword(this.#accessFile, password);
 
     const after = this.view();
-    return (["name", "reach", "address", "password", "join", "liveList", "proxy"] as const).filter(
+    return (["name", "reach", "address", "password", "join", "liveList", "roomsNeedPassword", "proxy"] as const).filter(
       (key) => after[key] !== before[key],
     );
   }

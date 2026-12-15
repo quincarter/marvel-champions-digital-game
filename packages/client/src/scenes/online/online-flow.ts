@@ -526,8 +526,9 @@ export class OnlineFlow {
           if (store.joining) forgetRoom(store.joining, Date.now(), state.server ?? store.joiningServer);
           leaveRoom();
         }
+        // A host who backed out of choosing the password its server asks for in every room chose that: nothing to report.
         this.#say(
-          wordsText(problemWords(state.problem ?? "unavailable")),
+          state.problem === "cancelled" ? null : wordsText(problemWords(state.problem ?? "unavailable")),
           // A self-hosted server that is down may not be where this room is either. A row said where its room is.
           !this.#fromRow &&
             (state.problem === "not-found" ||

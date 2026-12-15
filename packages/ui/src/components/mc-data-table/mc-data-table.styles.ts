@@ -20,7 +20,8 @@ export const McDataTableStyles = css`
   td {
     padding: 10px 16px 10px 0;
     vertical-align: middle;
-    overflow-wrap: anywhere;
+    /* A long token breaks only when it alone overflows, so a short name never splits mid-word to make room. */
+    overflow-wrap: break-word;
   }
   thead th {
     padding-block: 8px;

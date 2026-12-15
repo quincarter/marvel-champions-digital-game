@@ -61,6 +61,8 @@ export interface AdminSettings {
   readonly liveList: boolean;
   /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
   readonly proxy: boolean;
+  /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
+  readonly roomsNeedPassword: boolean;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
   readonly origins: string | null;
   /** The port players' connections come in on, as the server itself sees it. */
@@ -79,6 +81,7 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly roomsNeedPassword?: boolean;
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
@@ -160,7 +163,11 @@ export type AdminAction =
   | "block-from-server"
   | "unblock"
   | "remove-chat-line"
-  | "close-room";
+  | "close-room"
+  | "rename-room"
+  | "set-room-password"
+  | "remove-room-password"
+  | "change-room-rules";
 
 export interface AdminLogEntry {
   readonly id: number;
@@ -198,6 +205,15 @@ export interface AdminRoom extends Omit<RoomAdminView, "people"> {
 /** A line of a room's chat. One an admin took out is here without its words, until the server restarts. */
 export interface AdminChatLine extends Pick<ChatLine, "from" | "name" | "text" | "at"> {
   readonly removedBy?: string;
+}
+
+/**
+ * `PATCH /api/rooms/<id>` (#1454): a new name or password for a room with a code. A field left out stays as it is; null
+ * takes the name or the password away. A name is cleaned as `cleanRoomName` does, and one with nothing visible is null.
+ */
+export interface AdminRoomChange {
+  readonly name?: string | null;
+  readonly password?: string | null;
 }
 
 /** Which line to take out: the room has no number for it. */

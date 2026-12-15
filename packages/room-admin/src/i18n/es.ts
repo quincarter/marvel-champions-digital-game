@@ -368,6 +368,10 @@ export const es: Text = {
     differ: "Las dos contraseñas no son iguales.",
     gone: "Eso ya no está.",
     noAddress: "Acaba de irse, así que no hay ninguna dirección que bloquear.",
+    roomPasswordLong: "Usa 64 caracteres como máximo.",
+    roomPasswordBlank: "Escribe una contraseña con al menos un carácter visible.",
+    roomPasswordBad: "Esa contraseña tiene caracteres que no se pueden usar. Prueba con otra.",
+    noCode: "Solo una sala con código puede tener nombre o contraseña.",
     offline: "El servidor no responde. Comprueba que está en marcha y prueba otra vez.",
     server: "Algo ha fallado en el servidor. Su registro dice más.",
   },
@@ -416,6 +420,16 @@ export const es: Text = {
     unblock: (target) => `Desbloqueó a ${target}`,
     "remove-chat-line": (target) => `Quitó un mensaje de ${target}`,
     "close-room": (target) => `Cerró la sala ${target}`,
+    "rename-room": (target) => `Cambió el nombre de la sala ${target}`,
+    "set-room-password": (target) => `Puso contraseña a la sala ${target}`,
+    "remove-room-password": (target) => `Quitó la contraseña de la sala ${target}`,
+    // El servidor registra "on" u "off".
+    "change-room-rules": (target): string =>
+      target === "on"
+        ? "Hizo obligatoria la contraseña en las salas nuevas"
+        : target === "off"
+          ? "Hizo opcional la contraseña en las salas nuevas"
+          : "Cambió las reglas de las salas nuevas",
     "set-logo": () => "Cambió el logotipo",
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",
@@ -442,7 +456,20 @@ export const es: Text = {
     scenarioUnknown: "Desconocido",
     noHost: "Ausente",
     listed: "Visible en En vivo",
+    listedLocked: "Visible en En vivo, con contraseña",
     codeOnly: "Solo con código",
+    codeAndPassword: "Código y contraseña",
+    locked: "Contraseña",
+    hostsRoom: (host) => `Sala de ${host}`,
+    rules: {
+      heading: "Reglas de las salas nuevas",
+      note: "Las salas ya abiertas conservan las suyas",
+      needPassword: "Todas las salas de juego necesitan contraseña",
+      needPasswordDetail:
+        "El anfitrión elige la contraseña al abrir una sala de juego. Las salas que solo transmiten una partida a espectadores no están incluidas.",
+      save: "Guardar reglas",
+      saved: "Reglas guardadas.",
+    },
     states: { lobby: "En espera", playing: "Jugando", ended: "Terminada" },
   },
   room: {
@@ -462,6 +489,26 @@ export const es: Text = {
     closeNote:
       "Termina la sala y borra del servidor su registro de partida y su chat. Cada jugador conserva la partida como guardado de un jugador.",
     close: "Cerrar y borrar",
+    nameHeading: "Nombre",
+    nameNote:
+      "Los jugadores ven el nombre en la sala de espera y en En vivo, junto al código. Solo una sala con código puede tenerlo.",
+    nameLabel: "Nombre de la sala",
+    nameHelp: "Hasta 40 caracteres. Déjalo vacío para no poner ninguno.",
+    saveName: "Guardar nombre",
+    removeName: "Quitar nombre",
+    nameSaved: "Nombre guardado.",
+    nameRemoved: "Nombre quitado.",
+    passwordHeading: "Contraseña",
+    passwordOpen: "Entra cualquiera que tenga el código",
+    passwordAsked: "Para entrar hay que escribir una contraseña",
+    passwordNote: "El anfitrión también puede cambiarla en la sala de espera. Quien ya está en la sala se queda.",
+    passwordLabel: "Contraseña de la sala",
+    passwordHelp: "Hasta 64 caracteres. Dísela tú a tus jugadores.",
+    setPassword: "Poner contraseña",
+    changePassword: "Cambiar contraseña",
+    removePassword: "Quitar contraseña",
+    passwordSaved: "Contraseña guardada.",
+    passwordRemoved: "Contraseña quitada.",
   },
   chat: {
     title: "Chat",

@@ -156,6 +156,9 @@ export class RoomModel {
   #code: string | null;
   #connection: RoomConnection = "connecting";
   #locked = false;
+  /** The room's own password is being asked for (#1454); null: it is not. */
+  #passwordAsk: "ask" | "wrong" | "create" | null = null;
+  #busy = false;
   #problem: RoomProblem | null = null;
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
@@ -195,6 +198,9 @@ export class RoomModel {
   #adminReadsChat = false;
   /** The room advertised `no-live-list`: this server does not list rooms in Live now (#1454). */
   #liveListOff = false;
+  #roomPasswords = false;
+  /** This device's host was asked for a password because the server wants one in every room (#1454). */
+  #passwordRequired = false;
   readonly #hostSlots = new Map<string, HostSlotView>();
   #hostOffer: HostOfferView | null = null;
   /** Seats asked for and not yet answered: the room keeps requests in memory only, so they are sent again after a wake. */
@@ -456,9 +462,26 @@ export class RoomModel {
     this.#locked = locked;
   }
 
+  /** The server asks for a password in every room, as the host's create found (#1454): the lobby does not offer to remove it. */
+  setPasswordRequired(on: boolean): void {
+    this.#passwordRequired = on;
+  }
+
+  /** The room's own password tries are spent by everyone's guesses (`room-busy`): the join waits and asks the door again, a few times. */
+  setBusy(busy: boolean): void {
+    this.#busy = busy;
+  }
+
+  /** The room wants its password (`wrong`: the one sent was refused), or (null) the player has typed one. */
+  setPasswordAsk(ask: "ask" | "wrong" | "create" | null): void {
+    this.#passwordAsk = ask;
+  }
+
   /** Nothing more will come: `problem` says why. */
   ended(problem: RoomProblem): void {
     this.#locked = false;
+    this.#passwordAsk = null;
+    this.#busy = false;
     this.#connection = "ended";
     this.#problem = problem;
   }
@@ -541,6 +564,7 @@ export class RoomModel {
       case "welcome":
         this.#requests = [];
         this.#welcomed = true;
+        this.#busy = false;
         // A ping belongs to its connection (#1419): the reconnecting line keeps the last one as "Last ping", but a new
         // connection measures afresh, and one to a server without the ping capability never shows a stale one as current.
         this.#myPing = null;
@@ -550,6 +574,7 @@ export class RoomModel {
         this.#succession = message.caps.includes("succession");
         this.#adminReadsChat = message.caps.includes("admin-reads-chat");
         this.#liveListOff = message.caps.includes("no-live-list");
+        this.#roomPasswords = message.caps.includes("room-password");
         this.#readyCheckOffered = message.caps.includes("ready-check");
         this.#hostSlots.clear();
         this.#hostOffer = null;
@@ -713,6 +738,9 @@ export class RoomModel {
           ...(message.tables ? { tables: message.tables } : {}),
           ...(message.pods ? { pods: message.pods } : {}),
           ...(message.competitive ? { competitive: message.competitive } : {}),
+          ...(message.name ? { name: message.name } : {}),
+          ...(message.locked ? { locked: true as const } : {}),
+          ...(message.passwordRequired ? { passwordRequired: true as const } : {}),
         };
         this.#code = message.code;
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
@@ -826,6 +854,12 @@ export class RoomModel {
       role: this.#role,
       connection: this.#connection,
       locked: this.#locked,
+      ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
+      ...(this.#busy ? { roomBusy: true as const } : {}),
+      ...(lobby?.name ? { roomName: lobby.name } : {}),
+      ...(lobby?.locked ? { roomHasPassword: true as const } : {}),
+      // Once the room's lobby has arrived its word wins: the owner may have turned the rule off since the create.
+      ...((lobby ? !!lobby.passwordRequired : this.#passwordRequired) ? { roomPasswordRequired: true as const } : {}),
       problem: this.#problem,
       roomId: this.#roomId,
       code,
@@ -867,6 +901,7 @@ export class RoomModel {
       succession: this.#succession,
       adminReadsChat: this.#adminReadsChat,
       liveListOff: this.#liveListOff,
+      roomPasswords: this.#roomPasswords,
       hostSlots: Object.fromEntries(this.#hostSlots),
       hostOffer: this.hostOffer,
       epic: epicStateOf({

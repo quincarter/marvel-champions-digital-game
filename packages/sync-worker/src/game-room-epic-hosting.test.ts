@@ -8,7 +8,13 @@ const TOKEN = "T".repeat(32);
 const BUILD: RoomBuild = { appVersion: "1.2.3", contentVersion: "c9" };
 const GRACE = 60_000;
 const OFFER = 20_000;
-const LIMITS = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, hostMigration: true };
+const LIMITS = {
+  maxParticipants: 25,
+  maxMessageBytes: 64 * 1024,
+  maxLogBytes: 8 * 1024 * 1024,
+  hostMigration: true,
+  roomPasswords: true,
+};
 
 class FakeSocket implements RoomSocket {
   readonly sent: ServerMessage[] = [];
@@ -64,7 +70,7 @@ async function epic({ orderT2 = ["s4"], orgHostsT1 = false }: { orderT2?: string
     await send(s, {
       ch: "room",
       kind: "hello",
-      caps: ["watch", "chat", "seats", "play", "tables", "succession"],
+      caps: ["watch", "chat", "seats", "play", "tables", "succession", "room-password"],
       name,
       build: BUILD,
       ...opts,
@@ -242,6 +248,32 @@ describe("a table's host drops and its co-host takes over while the other table 
     // The old host's token no longer opens the table.
     const old = await t.join("Bo", { tableTokens: [t.tokens.t2] });
     expect(old.attachment).toMatchObject({ role: "watcher" });
+  });
+
+  it("a locked room lets a table's host in with its table token, and asks the old token's bearer for the password", async () => {
+    const t = await epic();
+    expect(await t.room.adminSetPassword("pw")).toBe(true);
+    // The Epic table host's token opens its table without the password (nothing else it holds does).
+    await t.drop(t.bo);
+    const back = await t.join("Bo", { tableTokens: [t.tokens.t2] });
+    expect(back.attachment).toMatchObject({ role: "host", table: "t2" });
+    // After a hand-over the revoked token holds no place: it is asked, and a stranger without it is turned away.
+    await t.drop(back);
+    await t.at(GRACE);
+    await t.claim(t.bea, "t2");
+    const old = await t.join("Bo", { tableTokens: [t.tokens.t2] });
+    expect(old.attachment).toBeNull();
+    expect(old.refusals).toEqual(["room-password"]);
+    expect(
+      (
+        await t.join("Bo", {
+          tableTokens: [t.tokens.t2],
+          roomTicket: (await t.room.door("pw", undefined)).body.ticket as string,
+        })
+      ).attachment,
+    ).toMatchObject({
+      role: "watcher",
+    });
   });
 
   it("the old table host returning inside the grace resumes; no offer is made", async () => {

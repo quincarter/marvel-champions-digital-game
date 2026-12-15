@@ -24,6 +24,8 @@ import type {
 import type { Snapshot } from "../engine/session-core.js";
 import { currentRoomDevice } from "../platform/room-device.js";
 import { recordWatchedGame, wasSeatedInGame } from "../platform/watch-history.js";
+import type { RoomPasswordsMode } from "../live/room-health.js";
+import { WATCH_REQUEST_DEADLINE_MS } from "../live/watch-deadlines.js";
 import { INITIAL_LIVE_STATE, type LiveState, type LiveWatchEvent } from "../live/watch-events.js";
 import { followPlan, isFollowing } from "../live/watch-follow.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -46,6 +48,14 @@ export interface WatchLinkOptions {
   readonly name?: string;
   /** An Epic room's table other than the first; absent follows the first table. */
   readonly table?: string;
+  /** What the viewer typed for a locked room (#1454); said to its door in the worker, never in a hello, kept nowhere. */
+  readonly roomPassword?: string;
+  /** What the worker does about the `room-password` cap: read the server's health (`ask`), or use an earlier answer; absent: no cap. */
+  readonly roomPasswords?: RoomPasswordsMode;
+  /** Told what the worker's health read said, so a retry of this opening can pass it back as `roomPasswords`. */
+  readonly onHealth?: (answer: "yes" | "no") => void;
+  /** Told while the room's door says its password tries are spent and the watch waits to ask again (`true`), and when it stops. */
+  readonly onBusy?: (busy: boolean) => void;
 }
 
 export interface ReplayBackend {
@@ -118,6 +128,8 @@ type Pending = { readonly resolve: (response: ReplayResponse) => void; readonly 
 /** How long the worker may take to rebuild a replay, and to answer anything after: far past a real game's needs. */
 export const OPEN_DEADLINE_MS = 60_000;
 export const STEP_DEADLINE_MS = 20_000;
+/** A watch link's opening is bounded by its own clocks (health, door, open, wait): the page's deadline covers them all. */
+export const WATCH_DEADLINE_MS = Math.max(OPEN_DEADLINE_MS, WATCH_REQUEST_DEADLINE_MS);
 
 /** The replay worker, started when the replay opens and terminated when it closes. */
 export class WorkerReplayBackend implements ReplayBackend {
@@ -125,6 +137,8 @@ export class WorkerReplayBackend implements ReplayBackend {
   readonly #pending = new Map<number, Pending>();
   #nextId = 1;
   #liveListener: ((event: LiveWatchEvent) => void) | null = null;
+  #healthListener: ((answer: "yes" | "no") => void) | null = null;
+  #busyListener: ((busy: boolean) => void) | null = null;
 
   constructor(
     factory: () => Worker = () =>
@@ -137,6 +151,15 @@ export class WorkerReplayBackend implements ReplayBackend {
     this.#worker.addEventListener("message", (event: MessageEvent<ReplayResponse>) => {
       if (event.data.kind === "live") {
         this.#liveListener?.(event.data.event);
+        return;
+      }
+      if (event.data.kind === "health") {
+        this.#healthListener?.(event.data.answer);
+        return;
+      }
+      if (event.data.kind === "busy") {
+        // The room's door is busy (#1454): the watcher waits a bounded while to ask again, inside this request's deadline.
+        this.#busyListener?.(event.data.busy);
         return;
       }
       const pending = this.#pending.get(event.data.id);
@@ -170,6 +193,8 @@ export class WorkerReplayBackend implements ReplayBackend {
     link?: WatchLinkOptions,
   ): Promise<ReplayOpened> {
     const device = currentRoomDevice();
+    this.#healthListener = link?.onHealth ?? null;
+    this.#busyListener = link?.onBusy ?? null;
     const response = await this.#request(
       {
         kind: "watch",
@@ -181,6 +206,8 @@ export class WorkerReplayBackend implements ReplayBackend {
         ...(device ? { device } : {}),
         ...(link?.name ? { name: link.name } : {}),
         ...(link?.table ? { table: link.table } : {}),
+        ...(link?.roomPassword ? { roomPassword: link.roomPassword } : {}),
+        ...(link?.roomPasswords ? { roomPasswords: link.roomPasswords } : {}),
       },
       feed ? [feed] : [],
     );
@@ -228,7 +255,7 @@ export class WorkerReplayBackend implements ReplayBackend {
           for (const pending of this.#pending.values()) pending.reject(error);
           this.#pending.clear();
         },
-        request.kind === "open" || request.kind === "watch" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
+        request.kind === "watch" ? WATCH_DEADLINE_MS : request.kind === "open" ? OPEN_DEADLINE_MS : STEP_DEADLINE_MS,
       );
       this.#pending.set(request.id, {
         resolve: (response) => {

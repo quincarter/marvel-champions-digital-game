@@ -1,16 +1,21 @@
 import { EventEmitter } from "node:events";
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onPasswordDeclined, setPasswordWait } from "../platform/room-password.js";
+import { askLinkRoomPassword, onPasswordDeclined, setPasswordWait } from "../platform/room-password.js";
 import { SCENES } from "./keys.js";
 import { roomPasswordDialog, startRoomPasswordWatch } from "./room-password.js";
 import type { RoomServerData } from "./room-server.js";
+import type { RoomTextData } from "./room-text.js";
 
 const heard = vi.hoisted(() => ({
-  room: null as null | ((state: { locked: boolean; server?: string | null }) => void),
+  room: null as
+    | null
+    | ((state: { locked?: boolean; server?: string | null; roomPasswordAsk?: "ask" | "wrong" | "create" }) => void),
+  answers: [] as (string | null)[],
   stream: null as null | ((status: { locked: string | null }) => void),
 }));
 vi.mock("../platform/room.js", () => ({
+  answerRoomPassword: (password: string | null) => heard.answers.push(password),
   onRoomState: (fn: typeof heard.room) => {
     heard.room = fn;
     return () => void (heard.room = null);
@@ -29,20 +34,21 @@ const OTHER = "https://other.example";
 /** The scenes that are up, and what the dialog was opened with over which of them. */
 function fakeGame(...up: string[]) {
   const asked: { over: string; data: RoomServerData }[] = [];
+  const texts: { over: string; data: RoomTextData }[] = [];
   let dialog = false;
   const events = new EventEmitter();
   const game = {
     events,
     scene: {
-      isActive: (key: string) => key === SCENES.roomServer && dialog,
+      isActive: (key: string) => (key === SCENES.roomServer || key === SCENES.roomText) && dialog,
       getScenes: () =>
         up.map((key) => ({
           scene: {
             key,
-            launch: (scene: string, data: RoomServerData) => {
-              expect(scene).toBe(SCENES.roomServer);
+            launch: (scene: string, data: RoomServerData & RoomTextData) => {
               dialog = true;
-              asked.push({ over: key, data });
+              if (scene === SCENES.roomText) texts.push({ over: key, data });
+              else asked.push({ over: key, data });
             },
           },
         })),
@@ -52,6 +58,7 @@ function fakeGame(...up: string[]) {
     game: game as unknown as Phaser.Game,
     up,
     asked,
+    texts,
     events,
     frame: () => events.emit("poststep"),
     /** The dialog closes, by itself or (`cancel`) because the player backed out. */
@@ -69,7 +76,8 @@ const start = (...up: string[]) => {
   return fake;
 };
 beforeEach(() => {
-  for (const who of ["room", "stream", "watch"] as const) setPasswordWait(who, null);
+  for (const who of ["room", "stream", "watch", "open"] as const) setPasswordWait(who, null);
+  heard.answers = [];
 });
 afterEach(() => {
   stop?.();
@@ -187,5 +195,113 @@ describe("asking for a room server's password", () => {
       waiting: "game",
     });
     off();
+  });
+});
+
+describe("asking for a room's own password (#1454), through the same queue", () => {
+  it("asks a guest over the screen on top, never the chrome, and gives the room what was typed", () => {
+    const { texts, asked, frame } = start("Online", SCENES.themeButton);
+    heard.room!({ server: MINE });
+    frame();
+    expect(texts).toEqual([]);
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    expect(asked).toEqual([]);
+    expect(texts.map(({ over, data }) => [over, data.wrong, data.mode])).toEqual([["Online", false, undefined]]);
+    texts[0]!.data.onDone("open sesame");
+    expect(heard.answers).toEqual(["open sesame"]);
+  });
+
+  it("does not ask twice for one question, and asks again, saying so, for a wrong password", () => {
+    const { texts, frame, close } = start("Online");
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    close();
+    // A state published before the room heard the answer.
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    expect(texts).toHaveLength(1);
+    heard.room!({ roomPasswordAsk: "wrong", server: MINE });
+    frame();
+    expect(texts.map(({ data }) => data.wrong)).toEqual([false, true]);
+  });
+
+  it("tells the room when the player backs out, and does not decline the server's password", () => {
+    const declined = vi.fn();
+    const off = onPasswordDeclined(declined);
+    const { texts, frame } = start("Online");
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    texts[0]!.data.onCancel();
+    expect(heard.answers).toEqual([null]);
+    expect(declined).not.toHaveBeenCalled();
+    off();
+  });
+
+  it("is never offered again: it is not a server password wait", () => {
+    start("Online");
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    expect(roomPasswordDialog("room")).toBeNull();
+  });
+
+  it("asks a host to choose the password its server wants in every room", () => {
+    const { texts, frame } = start("Online");
+    heard.room!({ roomPasswordAsk: "create", server: MINE });
+    frame();
+    expect(texts.map(({ data }) => data.mode)).toEqual(["create"]);
+    texts[0]!.data.onDone("chosen");
+    expect(heard.answers).toEqual(["chosen"]);
+  });
+
+  it("asks the server's password first and the room's after it, one dialog at a time", () => {
+    const { asked, texts, frame, close } = start(SCENES.online);
+    heard.room!({ locked: true, server: MINE });
+    frame();
+    expect(asked).toHaveLength(1);
+    // Entered: the room goes on to its own password.
+    close();
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    expect(asked).toHaveLength(1);
+    expect(texts).toHaveLength(1);
+  });
+
+  it("holds the room's question while another dialog is up", () => {
+    const { texts, frame, close } = start(SCENES.board);
+    heard.stream!({ locked: MINE });
+    frame();
+    heard.room!({ roomPasswordAsk: "ask", server: OTHER });
+    frame();
+    expect(texts).toHaveLength(0);
+    close();
+    frame();
+    expect(texts).toHaveLength(1);
+  });
+
+  it("closes the question when the room is over without the player", () => {
+    const { texts, frame } = start("Online");
+    heard.room!({ roomPasswordAsk: "ask", server: MINE });
+    frame();
+    const close = vi.fn();
+    const off = texts[0]!.data.closeWhen!(close);
+    heard.room!({ server: MINE });
+    expect(close).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it("asks over Boot's loading screen for a watch link's room, and gives the answer to the link", async () => {
+    const { texts, frame, close } = start(SCENES.boot);
+    const typed = askLinkRoomPassword(MINE, false);
+    frame();
+    expect(texts.map(({ over, data }) => [over, data.wrong])).toEqual([[SCENES.boot, false]]);
+    texts[0]!.data.onDone("sesame");
+    close();
+    expect(await typed).toBe("sesame");
+    expect(heard.answers, "not to the room session").toEqual([]);
+    const again = askLinkRoomPassword(MINE, true);
+    frame();
+    texts[1]!.data.onCancel();
+    expect(await again).toBeNull();
+    expect(texts.map(({ data }) => data.wrong)).toEqual([false, true]);
   });
 });

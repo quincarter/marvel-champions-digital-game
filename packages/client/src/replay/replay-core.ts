@@ -50,6 +50,12 @@ export type ReplayOpenErrorCode =
   | "missingPacks"
   | "full"
   | "password"
+  /** The room has its own password (#1454) and none, or a wrong one, was sent. */
+  | "room-password"
+  /** The room's door refused this address's password tries as too many (#1454): wait, then try again. */
+  | "rate-limited"
+  /** The room's door kept saying its own password tries were spent (#1454) until the wait ran out. */
+  | "room-busy"
   | "blocked";
 
 export class ReplayOpenError extends Error {

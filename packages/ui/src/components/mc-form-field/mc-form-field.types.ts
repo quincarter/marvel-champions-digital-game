@@ -4,6 +4,8 @@ export interface McFormFieldProps {
   readonly value: string;
   readonly type: "text" | "email" | "password";
   readonly autocomplete: string;
+  /** Faint text in the empty field. */
+  readonly placeholder: string;
   /** The line under the field; `error` takes its place. */
   readonly help: string;
   readonly error: string;

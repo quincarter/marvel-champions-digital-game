@@ -17,6 +17,8 @@
  *   POST   /api/password {next, current?}       200 {user: AdminMe}; `current` is needed unless the password is a one-time one
  *   GET    /api/overview                        200 AdminOverview
  *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
+ *   PATCH  /api/rooms/<id> AdminRoomChange      204, a new name and/or password for a room with a code; null takes it away;
+ *                                               400 bad-request, 409 no-code (a watch room)
  *   DELETE /api/rooms/<id>                      204, the room is closed and everything it kept deleted
  *   POST   /api/rooms/<id>/people/remove AdminRemoval     200 AdminRemoved; 409 when there is no address to block
  *   GET    /api/rooms/<id>/chat                 200 {lines}, oldest first
@@ -51,6 +53,7 @@ import {
   type AdminMe,
   type AdminOverview,
   type AdminRemoved,
+  type AdminRoomChange,
   type AdminRoom,
   type AdminServerName,
   type AdminSettings,
@@ -66,7 +69,13 @@ import {
   type RoomPicture,
 } from "@mc/sync-worker/room-branding";
 import { clientKey } from "@mc/sync-worker/client-key";
-import { CHAT_BACKLOG_LINES, MAX_CHAT_LENGTH } from "@mc/sync-worker/room-protocol";
+import {
+  CHAT_BACKLOG_LINES,
+  cleanRoomName,
+  MAX_CHAT_LENGTH,
+  MAX_ROOM_NAME_LENGTH,
+  roomPasswordUsable,
+} from "@mc/sync-worker/room-protocol";
 import { type AddressTestInput, testAddress } from "../address-test.js";
 import { clientAddressOf } from "../client-address.js";
 import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
@@ -153,13 +162,13 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, proxy } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, proxy } = body;
   const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, proxy])
+  for (const on of [liveList, roomsNeedPassword, proxy])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -167,6 +176,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(join ? { join } : {}),
     ...(setUp ? { setUp } : {}),
     ...(typeof liveList === "boolean" ? { liveList } : {}),
+    ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
   };
 };
@@ -477,6 +487,45 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return { status: 204 };
   };
 
+  const changeRoom = async (call: Call, actor: AdminUser, id: string): Promise<Answer> => {
+    // Checked field by field below, as a body is whatever the browser sent.
+    const { name, password } = call.body as AdminRoomChange;
+    if (name === undefined && password === undefined) throw new Refused(400, "bad-request");
+    if (name !== undefined && name !== null && (typeof name !== "string" || name.length > MAX_ROOM_NAME_LENGTH * 4)) {
+      throw new Refused(400, "bad-request");
+    }
+    // The protocol's own rule, the one the room applies: nothing but spaces, a lone surrogate or past 64 characters is refused.
+    if (password !== undefined && password !== null && !roomPasswordUsable(password)) {
+      throw new Refused(400, "bad-request");
+    }
+    // A name with nothing visible in it takes the name away, as the room itself would keep it.
+    const newName = name === undefined ? undefined : cleanRoomName(name);
+    // A fresh look: a room made since the last one is not in it yet.
+    look = null;
+    const room = (await currentRooms()).find((one) => one.id === id);
+    if (!room) throw new Refused(404, "not-found");
+    if (room.code === undefined) throw new Refused(409, "no-code");
+    const done: AdminAction[] = [];
+    await inRoom(
+      call,
+      actor,
+      id,
+      async () => {
+        if (newName !== undefined) {
+          found(await rooms.admin.rename(id, newName));
+          done.push("rename-room");
+        }
+        if (password !== undefined) {
+          found(await rooms.admin.setPassword(id, password as string | null));
+          done.push(password === null ? "remove-room-password" : "set-room-password");
+        }
+        return null;
+      },
+      () => done.map((action) => [action, action === "rename-room" && newName ? newName : undefined] as const),
+    );
+    return { status: 204 };
+  };
+
   const chat = async ({ token }: Call, id: string): Promise<Answer> => {
     const said = found(await rooms.admin.chat(id));
     if (!token || !store.session(token, now(), false)) throw new Refused(401, "signed-out");
@@ -538,6 +587,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
       if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      if (changed.includes("roomsNeedPassword")) {
+        done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
+      }
       if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
@@ -548,6 +600,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         access: settings.access,
         join: settings.join,
         liveList: settings.liveList,
+        roomsNeedPassword: settings.roomsNeedPassword,
         trustProxy: settings.proxy,
       });
     }
@@ -648,6 +701,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (room) {
       const [, id = "", what = ""] = room;
       if (what === "" && req.method === "DELETE") return closeRoom(call, user, id);
+      if (what === "" && req.method === "PATCH") return changeRoom(call, user, id);
       if (what === "/people/remove" && req.method === "POST") return removePerson(call, user, id);
       if (what === "/chat" && req.method === "GET") return chat(call, id);
       if (what === "/chat/remove" && req.method === "POST") return removeChatLine(call, user, id);

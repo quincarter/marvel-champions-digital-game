@@ -14,6 +14,7 @@ import {
   connectionWords,
   myPingText,
   participantRows,
+  roomTitleOf,
   wordsText,
   chatOn,
 } from "../../view/room-lobby-model.js";
@@ -48,6 +49,8 @@ export function headerModel(
     role: t(participantRows(room).find((p) => p.me)?.roleKey ?? "room.role.watcher"),
     eyebrow: t("room.title").toUpperCase(),
     code: codeShown(room.code),
+    ...(roomTitleOf(room) ? { roomName: roomTitleOf(room)! } : {}),
+    ...(room.roomHasPassword ? { lock: t("room.lock.badge") } : {}),
     copy: button(
       LOBBY_STOP.copy,
       st.linkCopied ? t("room.linkCopied") : t("room.copyLink"),

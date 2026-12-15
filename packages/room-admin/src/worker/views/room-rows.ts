@@ -9,7 +9,40 @@ import type { Format } from "../format.js";
 
 export const isOpen = (room: AdminRoom): boolean => room.state !== "ended";
 
-export const roomName = (room: AdminRoom, { text }: Format): string => room.code ?? text.rooms.watchRoom;
+/**
+ * What a room shows as its name: the host's own, else "<host>'s room" from whoever hosts it (nothing is stored: every
+ * viewer works it out), else null, and the code stands alone.
+ */
+function shownName(room: AdminRoom, { text }: Format): string | null {
+  if (room.name) return room.name;
+  const host = room.people.find((person) => person.role === "host")?.name;
+  return host && room.code ? text.rooms.hostsRoom(host) : null;
+}
+
+/** What a room is called in a sentence or a heading: its name first, then its code. */
+export function roomName(room: AdminRoom, format: Format): string {
+  const name = shownName(room, format);
+  return name && room.code ? `${name} (${room.code})` : (room.code ?? format.text.rooms.watchRoom);
+}
+
+/** A room's cell in a table: the name (or the code) on top, then the code and a lock mark for a locked room. */
+export function roomCell(room: AdminRoom, format: Format, extra = ""): DataCell {
+  const name = shownName(room, format);
+  const lock = room.locked ? `\u{1F512} ${format.text.rooms.locked}` : "";
+  const detail = [name && room.code ? room.code : "", lock, extra].filter(Boolean).join(" \u00b7 ");
+  return {
+    text: name ?? roomName(room, format),
+    href: roomPath(room.id),
+    mono: room.code !== undefined && !name,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+/** Who can find it and what joining takes, in one phrase. */
+export function accessOf({ listed, locked }: AdminRoom, { text }: Format): string {
+  const t = text.rooms;
+  return listed ? (locked ? t.listedLocked : t.listed) : locked ? t.codeAndPassword : t.codeOnly;
+}
 
 /**
  * The scenario in the panel's language. One from a community pack has only the name the host's game gave it, or its id
@@ -73,7 +106,7 @@ export function roomsTable(
     const watching = peopleIn([room]).filter(isWatching).length;
     const seats = seatsOf(room, format);
     const cells: DataCell[] = [
-      { text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined },
+      roomCell(room, format),
       { text: scenarioOf(room, format) },
       { text: hostOf(room, format) },
       seats
@@ -88,7 +121,7 @@ export function roomsTable(
       { text: t.states[room.state], stamp: STAMP[room.state] },
     ];
     if (!options.short) {
-      cells.push({ text: format.duration(now - room.createdAt) }, { text: room.listed ? t.listed : t.codeOnly });
+      cells.push({ text: format.duration(now - room.createdAt) }, { text: accessOf(room, format) });
     }
     return { key: room.id, cells };
   };
@@ -165,9 +198,7 @@ export function peopleTable(
     const block: DataAction = { key: "block", label: t.block, name: t.blockName(name) };
     const cells: DataCell[] = [
       options.inRoom ? { text: name, detail: place } : { text: name },
-      ...(options.inRoom
-        ? []
-        : [{ text: roomName(room, format), href: roomPath(room.id), mono: room.code !== undefined, detail: place }]),
+      ...(options.inRoom ? [] : [roomCell(room, format, place)]),
       {
         text: one.away
           ? t.away

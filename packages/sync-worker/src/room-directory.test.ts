@@ -89,6 +89,16 @@ describe("RoomDirectoryLogic", () => {
     expect(cleanLiveInput({ ...input("SHORT") })).toBeNull();
     expect(cleanLiveInput(null)).toBeNull();
   });
+
+  it("keeps a room's name and lock (#1454), and drops a lock that is not true", () => {
+    expect(cleanLiveInput({ ...input("AAAAAA"), name: "  Friday \n night ", locked: true })).toMatchObject({
+      name: "Friday night",
+      locked: true,
+    });
+    const plain = cleanLiveInput({ ...input("AAAAAA"), name: "   ", locked: "yes" });
+    expect(plain).not.toHaveProperty("name");
+    expect(plain).not.toHaveProperty("locked");
+  });
 });
 
 function fakeSocket(): WebSocketLike & { sent: string[]; closed: boolean } {

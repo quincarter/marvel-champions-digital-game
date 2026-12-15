@@ -82,6 +82,7 @@ const COVERING_SCENES = [
   // Move to another device (#886): the claim code sheet over Pause.
   SCENES.seatMove,
   SCENES.roomServer,
+  SCENES.roomText,
 ];
 
 export class PauseOverlay extends Phaser.Scene {

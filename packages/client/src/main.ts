@@ -363,7 +363,7 @@ watchStartup(game);
 startPadToastWatch(game);
 // The room's join toasts and sounds (`scenes/room-notice-watch.ts`), idle outside a room.
 startRoomNoticeWatch(game);
-// A self-hosted server's password, asked for over any screen (`scenes/room-password.ts`).
+// A self-hosted server's password, and a room's own (#1454), asked for over any screen (`scenes/room-password.ts`).
 startRoomPasswordWatch(game);
 startDiscordPresence(game);
 startLiveWatch();

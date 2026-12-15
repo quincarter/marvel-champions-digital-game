@@ -141,4 +141,14 @@ describe("mc-online-live", () => {
     chips(el)[0]!.click();
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "lan-look" });
   });
+
+  it("marks a room with a password with its lock label where the server badge would be (#1454)", async () => {
+    const m = model();
+    const el = await mount({ ...m, rows: [{ ...m.rows[1]!, lock: "Password" }, m.rows[0]!] });
+    const rows = [
+      ...el.shadowRoot!.querySelectorAll<HTMLElement & { model: { stamp?: { label: string } } }>("mc-list-row"),
+    ];
+    expect(rows[0]!.model.stamp?.label).toBe("Password");
+    expect(rows[1]!.model.stamp).toBeUndefined();
+  });
 });

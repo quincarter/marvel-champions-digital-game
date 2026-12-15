@@ -29,6 +29,7 @@ import { appCodeOfHash } from "../sync/account/callback-url.js";
 import type { RejoinData } from "./rejoin.js";
 import type { OnlineData } from "./online.js";
 import type { RoomServerData } from "./room-server.js";
+import { askLinkRoomPassword } from "../platform/room-password.js";
 import { loadWatchLink } from "../live/watch-open.js";
 import { loadSharedReplay, type SharedReplayResult } from "../replay/shared-replay.js";
 import type { ReplayVersusData } from "./replay-versus.js";
@@ -114,7 +115,9 @@ export class BootScene extends Phaser.Scene {
         ? loadWatchLink(watchLink, {
             staying: () => replayScreen.appChoice(),
             ask: (server) => this.#askWatchServer(server, replayScreen),
+            askRoomPassword: askLinkRoomPassword,
             onLoadingMods: () => replayScreen.loadingMods(),
+            onBusy: (busy) => replayScreen.busy(busy),
           })
         : null;
     if (sharedLink && sharedLink !== "invalid") this.#preloadBoard();

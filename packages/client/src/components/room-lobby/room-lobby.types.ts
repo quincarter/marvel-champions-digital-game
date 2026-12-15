@@ -150,6 +150,10 @@ export interface LobbyHeaderModel {
   /** "ROOM", the strip's small heading, and the code as shown. */
   readonly eyebrow: string;
   readonly code: string;
+  /** The name an admin of a self-hosted server gave the room (#1454), shown after "ROOM"; absent or null: none. */
+  readonly roomName?: string | null;
+  /** The room has a password (#1454): the label of the small lock mark ("Password"); absent or null: it has none. */
+  readonly lock?: string | null;
   readonly copy: LobbyButtonModel;
   /** The host's Live now toggle, when the strip has room for it (else it leads the settings). */
   readonly listed: LobbyButtonModel | null;

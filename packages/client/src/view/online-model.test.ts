@@ -88,3 +88,11 @@ describe("both servers' rooms in one list (#1456)", () => {
     ]);
   });
 });
+
+describe("named and locked rooms (#1454)", () => {
+  it("carries a public room's name and lock into its row, and none for rooms without", () => {
+    const [named, plain] = liveRowsOf([], [entry("NAM234", { name: "Friday night", locked: true }), entry("PLN234")]);
+    expect([named!.name, named!.locked]).toEqual(["Friday night", true]);
+    expect([plain!.name, plain!.locked]).toEqual([null, false]);
+  });
+});

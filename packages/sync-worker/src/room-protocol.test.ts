@@ -9,6 +9,11 @@ import {
   MAX_CAMPAIGN_BETWEEN_BYTES,
   MAX_CAMPAIGN_BETWEEN_ITEMS,
   MAX_CAMPAIGN_KEY_CHARS,
+  cleanRoomName,
+  MAX_ROOM_PASSWORD_LENGTH,
+  MAX_ROOM_TICKET_LENGTH,
+  roomPasswordTooLong,
+  roomPasswordUsable,
   MAX_CAMPAIGN_REQUEST_BYTES,
   parseClientMessage,
 } from "./room-protocol.js";
@@ -265,5 +270,45 @@ describe("host succession: parsing", () => {
     expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2, why: "x".repeat(33) })).toBeNull();
     expect(parse({ ch: "room", kind: "host-decline", slot: "t1", gen: 2, why: "No pack!" })).toBeNull();
     expect(parse({ ch: "room", kind: "host-decline", slot: "t1", why: "x" })).toBeNull();
+  });
+});
+
+describe("room names and passwords (#1454)", () => {
+  it("cleans a name as a player's name is: NFC, no format characters, nothing visible left is no name", () => {
+    expect(cleanRoomName("\u200B")).toBeNull();
+    expect(cleanRoomName("\u200B\u202E \u2066")).toBeNull();
+    expect(cleanRoomName("Fri\u200Bday  night")).toBe("Friday night");
+    expect(cleanRoomName("Cafe\u0301")).toBe("Caf\u00e9");
+  });
+
+  it("has one password rule: 64 code points, well-formed, something visible", () => {
+    expect(roomPasswordUsable("tesseract")).toBe(true);
+    expect(roomPasswordUsable("\u{1F600}".repeat(MAX_ROOM_PASSWORD_LENGTH))).toBe(true);
+    expect(roomPasswordTooLong("\u{1F600}".repeat(MAX_ROOM_PASSWORD_LENGTH))).toBe(false);
+    expect(roomPasswordTooLong("\u{1F600}".repeat(MAX_ROOM_PASSWORD_LENGTH + 1))).toBe(true);
+    expect(roomPasswordUsable("x".repeat(MAX_ROOM_PASSWORD_LENGTH + 1))).toBe(false);
+    expect(roomPasswordUsable("   ")).toBe(false);
+    expect(roomPasswordUsable("\ud800")).toBe(false);
+    expect(roomPasswordUsable("ok\udc00")).toBe(false);
+    expect(roomPasswordUsable(7)).toBe(false);
+  });
+
+  it("parses a hello only with a ticket in shape and a room-set only with a password in range", () => {
+    const hello = (roomTicket: string) =>
+      parse({
+        ch: "room",
+        kind: "hello",
+        caps: ["watch"],
+        build: { appVersion: "1", contentVersion: "c" },
+        roomTicket,
+      });
+    // A hello carries a ticket, never a password, and only one of the right shape and length.
+    expect(hello(`1799999999999.${"A".repeat(43)}`)).not.toBeNull();
+    expect(hello("x".repeat(MAX_ROOM_TICKET_LENGTH + 1))).toBeNull();
+    expect(hello("not a ticket")).toBeNull();
+    expect(hello("\ud800")).toBeNull();
+    expect(parse({ ch: "room", kind: "room-set", password: "\ud800" })).toBeNull();
+    expect(parse({ ch: "room", kind: "room-set", password: "x".repeat(MAX_ROOM_PASSWORD_LENGTH + 1) })).toBeNull();
+    expect(parse({ ch: "room", kind: "room-set", password: "fine" })).not.toBeNull();
   });
 });

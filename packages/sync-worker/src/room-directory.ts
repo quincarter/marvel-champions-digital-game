@@ -38,11 +38,15 @@ export function cleanLiveInput(v: unknown): LiveRoomInput | null {
   const host = clip(r.host);
   if (host === "") return null;
   const scenario = typeof r.scenario === "string" ? clip(r.scenario) : "";
+  // A self-hosted server's admin may name a room and lock it (#1454); the official server's rooms never carry either.
+  const name = typeof r.name === "string" ? clip(r.name) : "";
   return {
     code: r.code,
     host,
     mode: r.mode,
     ...(scenario ? { scenario } : {}),
+    ...(name ? { name } : {}),
+    ...(r.locked === true ? { locked: true as const } : {}),
     seatsTaken: taken,
     seatsTotal: total,
     started: r.started,

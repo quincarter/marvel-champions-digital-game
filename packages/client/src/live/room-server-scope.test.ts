@@ -94,6 +94,7 @@ function setup(store: MemoryRoomStore, syncUrl: string, officialUrl = OFFICIAL, 
       onDecks: () => undefined,
       onSalvage: () => undefined,
       createRoom,
+      roomPasswordRequired: async () => false,
       resolveRoomCode,
     },
   });

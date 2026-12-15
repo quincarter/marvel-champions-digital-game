@@ -15,6 +15,7 @@ import type { McFormFieldProps } from "./mc-form-field.types.js";
  * @attr value - The text.
  * @attr type - text (default) | email | password.
  * @attr autocomplete - The browser's autofill hint (`username`, `current-password`, `new-password`).
+ * @attr placeholder - Faint text in the empty field.
  * @attr help - The line under the field.
  * @attr error - Why the text was refused; shown instead of `help`.
  * @attr disabled - Inert while its form is being sent.
@@ -30,6 +31,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
     value: { type: String },
     type: { type: String },
     autocomplete: { type: String },
+    placeholder: { type: String },
     help: { type: String },
     error: { type: String },
     disabled: { type: Boolean, reflect: true },
@@ -40,6 +42,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
   declare value: string;
   declare type: McFormFieldProps["type"];
   declare autocomplete: string;
+  declare placeholder: string;
   declare help: string;
   declare error: string;
   declare disabled: boolean;
@@ -51,6 +54,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
     this.value = "";
     this.type = "text";
     this.autocomplete = "off";
+    this.placeholder = "";
     this.help = "";
     this.error = "";
     this.disabled = false;
@@ -71,6 +75,7 @@ export class McFormField extends LitElement implements McFormFieldProps {
         .value=${this.value}
         .type=${this.type}
         .autocomplete=${this.autocomplete}
+        .placeholder=${this.placeholder}
         .description=${note}
         .invalid=${this.error !== ""}
         .disabled=${this.disabled || this.locked}

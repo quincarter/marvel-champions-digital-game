@@ -14,6 +14,7 @@ const settings: AdminSettings = {
   homeAddresses: [],
   inContainer: false,
   liveList: true,
+  roomsNeedPassword: false,
   proxy: false,
   origins: null,
   port: 8787,

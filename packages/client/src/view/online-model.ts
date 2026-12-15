@@ -49,6 +49,10 @@ export interface LiveRow {
   /** A public room: the host's name, how it is played, its seats and whether the game has started. Null otherwise. */
   readonly host: string | null;
   readonly mode: "strict" | "host" | null;
+  /** The name an admin of a self-hosted server gave the room (#1454), or null. */
+  readonly name: string | null;
+  /** Joining asks for a password (#1454). */
+  readonly locked: boolean;
   readonly seatsTotal: number | null;
   readonly started: boolean;
   /** Which server the room is on, when both are listed; undefined when there is only the one in use. */
@@ -83,6 +87,8 @@ export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly Li
     target: room.code,
     host: null,
     mode: null,
+    name: null,
+    locked: false,
     seatsTotal: null,
     started: false,
     server: room.server,
@@ -105,6 +111,8 @@ export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly Li
       target: entry.code,
       host: entry.host,
       mode: entry.mode,
+      name: entry.name ?? null,
+      locked: entry.locked === true,
       seatsTotal: entry.seatsTotal,
       started: entry.started,
       server: entry.server,

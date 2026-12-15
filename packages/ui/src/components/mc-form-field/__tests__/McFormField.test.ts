@@ -29,6 +29,12 @@ describe("mc-form-field", () => {
     element.remove();
   });
 
+  it("shows its placeholder in the empty input", async () => {
+    const { element, input } = await field({ label: "Room name", placeholder: "Priya's room" });
+    expect(input.placeholder).toBe("Priya's room");
+    element.remove();
+  });
+
   it("passes on what is typed, and Enter", async () => {
     const { element, input } = await field({ label: "User name" });
     const heard: string[] = [];

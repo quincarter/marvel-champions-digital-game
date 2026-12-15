@@ -126,4 +126,14 @@ describe("mc-lobby-header", () => {
     expect(element.hasAttribute("hidden")).toBe(true);
     expect(element.shadowRoot!.querySelector(".listed")).toBeNull();
   });
+
+  it("shows the name an admin gave the room and a lock mark when it has a password (#1454), and neither otherwise", async () => {
+    const element = await mount({ ...MODEL, roomName: "Friday night", lock: "Password" });
+    expect(element.shadowRoot!.querySelector('[data-key="room-name"]')!.textContent).toBe("Friday night");
+    expect(element.shadowRoot!.querySelector('[data-key="room-lock"]')!.textContent).toContain("Password");
+    expect(element.shadowRoot!.querySelector('[data-key="room-lock"] svg')).not.toBeNull();
+    const plain = await mount(MODEL);
+    expect(plain.shadowRoot!.querySelector('[data-key="room-name"]')).toBeNull();
+    expect(plain.shadowRoot!.querySelector('[data-key="room-lock"]')).toBeNull();
+  });
 });

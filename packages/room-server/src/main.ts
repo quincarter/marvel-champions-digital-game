@@ -114,6 +114,7 @@ const server = createRoomServer({
   branding: new Branding(dataDir),
   trustProxy: settings.proxy,
   liveList: settings.liveList,
+  roomsNeedPassword: settings.roomsNeedPassword,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
   ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),

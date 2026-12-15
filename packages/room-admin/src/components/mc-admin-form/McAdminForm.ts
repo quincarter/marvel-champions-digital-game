@@ -116,6 +116,7 @@ export class McAdminForm extends LitElement {
       .type=${field.type}
       .autocomplete=${field.autocomplete}
       .help=${field.help ?? ""}
+      .placeholder=${field.placeholder ?? ""}
       .error=${refused === field.key ? error : ""}
       .locked=${field.locked ?? false}
       @mc-input=${(event: CustomEvent<McInputDetail>) => this.#edit(field.key, event.detail.value)}

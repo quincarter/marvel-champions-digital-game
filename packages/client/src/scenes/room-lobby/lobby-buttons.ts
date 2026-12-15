@@ -18,6 +18,8 @@ export interface LobbyOps {
   watchTable(table: string): void;
   dropTable(table: string): void;
   retryStart(): void;
+  /** The host types a room name or password in the small dialog over the lobby (#1454); an empty name takes the name away. */
+  askRoomText(mode: "name" | "change", value: string, done: (text: string) => void): void;
   confirm(title: string, body: string, confirm: string, run: () => void): void;
   openModePicker(current: RoomModeId, choose: (mode: RoomModeId) => void): void;
   pickHostSide(team: TeamId): void;

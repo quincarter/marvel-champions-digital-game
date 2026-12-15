@@ -14,6 +14,8 @@ import "./components/mc-admin-invitation/mc-admin-invitation.js";
 import "./components/mc-admin-page/mc-admin-page.js";
 import "./components/mc-admin-outside-access/mc-admin-outside-access.js";
 import "./components/mc-admin-panel/mc-admin-panel.js";
+import "./components/mc-admin-room-access/mc-admin-room-access.js";
+import "./components/mc-admin-room-rules/mc-admin-room-rules.js";
 import "./components/mc-admin-settings-form/mc-admin-settings-form.js";
 import "./components/mc-admin-shell/mc-admin-shell.js";
 import "./components/mc-admin-steps/mc-admin-steps.js";

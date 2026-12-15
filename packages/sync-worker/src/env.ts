@@ -154,6 +154,10 @@ export interface Env {
   LIST_ALL_ROOMS?: string;
   /** "true" tells players that this server's admins can read the chat: a self-hosted server (#1454). Off by default. */
   ADMIN_READS_CHAT?: string;
+  /** "true" lets a self-hosted server's admins name rooms and lock them with a password (#1454). Off by default. */
+  ROOM_PASSWORDS?: string;
+  /** "true" asks a password of every lobby room, chosen by its host as it opens (needs ROOM_PASSWORDS, #1454). Off by default. */
+  ROOMS_NEED_PASSWORD?: string;
   /** "false" means this server does not list rooms in "Live now": the list is empty and rooms say so (a self-hosted server, #1454). */
   LIVE_LIST?: string;
   ALLOWED_ORIGINS?: string;

@@ -3,12 +3,13 @@ import { BaseStyles, BlockStyles, type DataActionDetail, InkTextStyles } from "@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import type { AdminRemoveLineDetail } from "../../components/mc-admin-chat/mc-admin-chat.types.js";
 import { tableTemplate } from "../../components/table-template.js";
-import type { RoomView, TableView } from "../../protocol/admin-protocol.js";
+import { type FormState, NO_FORM, type RoomView, type TableView } from "../../protocol/admin-protocol.js";
 import { ColumnsStyles } from "../../shared/columns.styles.js";
 import { NotesStyles } from "../../shared/notes.styles.js";
 import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { PATHS } from "../../shared/route.js";
 import { askToRemove, send, text } from "../../store/admin.store.js";
+import type { AdminRoomChangeDetail } from "../../components/mc-admin-room-access/mc-admin-room-access.types.js";
 import { McAdminRoomViewStyles } from "./mc-admin-room-view.styles.js";
 
 /**
@@ -28,13 +29,20 @@ export class McAdminRoomView extends LitElement {
     NotesStyles,
     McAdminRoomViewStyles,
   ];
-  static override properties: PropertyDeclarations = { view: { attribute: false }, error: { type: String } };
+  static override properties: PropertyDeclarations = {
+    view: { attribute: false },
+    error: { type: String },
+    state: { attribute: false },
+  };
   declare view: RoomView;
   declare error: string;
+  /** The form answers of the name and the password. */
+  declare state: FormState;
 
   constructor() {
     super();
     this.error = "";
+    this.state = NO_FORM;
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -50,10 +58,13 @@ export class McAdminRoomView extends LitElement {
   #removeLine = ({ detail }: CustomEvent<AdminRemoveLineDetail>): void =>
     send({ type: "remove-line", room: this.view.id, line: detail.line });
 
+  #change = ({ detail }: CustomEvent<AdminRoomChangeDetail>): void =>
+    send({ type: "change-room", room: this.view.id, change: detail });
+
   #close = (): void => send({ type: "ask", question: { kind: "close", room: this.view.id } });
 
   #sections(people: TableView) {
-    const { peopleNote, facts, chat } = this.view;
+    const { peopleNote, facts, chat, access } = this.view;
     const { room: t, chat: c } = text;
     return html`<div class="columns">
       <div class="main">
@@ -72,6 +83,17 @@ export class McAdminRoomView extends LitElement {
       </div>
       <div class="beside">
         <mc-admin-panel .heading=${t.about}><mc-admin-facts .facts=${facts}></mc-admin-facts></mc-admin-panel>
+        ${
+          access
+            ? html`<mc-admin-room-access
+                .name=${access.name}
+                .fallback=${access.fallback}
+                .locked=${access.locked}
+                .state=${this.state}
+                @mc-admin-room-change=${this.#change}
+              ></mc-admin-room-access>`
+            : nothing
+        }
         <mc-admin-panel .heading=${t.closeHeading}>
           <p class="note">${t.closeNote}</p>
           <mc-button tabbable .label=${t.close} @mc-press=${this.#close}></mc-button>

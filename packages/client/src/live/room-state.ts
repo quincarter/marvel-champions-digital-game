@@ -76,8 +76,11 @@ export type RoomConnection = "idle" | "connecting" | "connected" | "reconnecting
  * Why the room is `ended` or never came up:
  * - `no-name`: no online name set yet (ask for it, then call again);
  * - `no-service`: this build has no sync service; `unavailable`: it did not answer; `rate-limited`, `disabled`: the
- *   service said so (rooms are off, or too many made or looked up from this address);
+ *   service said so (rooms are off, or too many made or looked up from this address); `room-busy`: a room with a password kept
+ *   answering its door that everyone's tries together are spent (#1454);
  * - `not-found`: the code or link names no open room (wrong, expired or closed); `full`: the room has no space;
+ *   `room-password`: the room has a password (#1454) and the player backed out of typing it; `cancelled`: a host backed out of
+ *   choosing the password a server asks for in every room (no error: the lobby just closes);
  * - `gone`: the room vanished or no longer honours the host token; `replaced`: another device took over as host;
  * - `closed-ended` / `closed-idle` / `closed-disabled`: the room closed itself (all games over, idle for 12 hours,
  *   switched off); `closed-host`: the host closed it; `closed-admin`: whoever runs the (self-hosted) server did;
@@ -91,9 +94,12 @@ export type RoomProblem =
   | "unavailable"
   | "local-network"
   | "rate-limited"
+  | "room-busy"
   | "disabled"
   | "not-found"
   | "full"
+  | "room-password"
+  | "cancelled"
   | "gone"
   | "replaced"
   | "closed-ended"
@@ -549,10 +555,26 @@ export interface RoomState {
   readonly role: RoomRole;
   readonly connection: RoomConnection;
   /**
-   * The server (`server`) wants its password, or has a new one. Nothing of the room is lost: it goes on connecting by
+   * The SERVER (`server`) wants its password, or has a new one: a wait of the device, not of the room (not to be confused with
+   * `roomHasPassword`, the room's own, or `roomPasswordAsk`, the room's own password being asked for). Nothing of the room is lost: it goes on connecting by
    * itself once the player has entered it (`scenes/room-password.ts` asks).
    */
   readonly locked: boolean;
+  /**
+   * The room's own password (#1454) is being asked for: of a guest who has not given it or gave a wrong one (`wrong`), or of
+   * a host choosing the one its server asks for in every room (`create`). `platform/room-password.ts` queues the question,
+   * `scenes/room-text.ts` asks it, and the room goes on once it is answered. Absent when nothing is asked, which is every
+   * room on the official server and on a LAN.
+   */
+  readonly roomPasswordAsk?: "ask" | "wrong" | "create";
+  /** The room's door said everyone's tries at its password together are spent (`room-busy`, #1454): the door is asked again by itself. */
+  readonly roomBusy?: true;
+  /** The name an admin of a self-hosted server gave the room (#1454), from the lobby; absent when it has none. */
+  readonly roomName?: string;
+  /** The room asks for a password of whoever joins or watches it (#1454), from the lobby. */
+  readonly roomHasPassword?: true;
+  /** The server asks for a password in every room (#1454), as the host's create or the lobby (`passwordRequired`) found out: the lobby does not offer to remove it. */
+  readonly roomPasswordRequired?: true;
   readonly problem: RoomProblem | null;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */
@@ -640,6 +662,8 @@ export interface RoomState {
   readonly adminReadsChat: boolean;
   /** This server does not list rooms in Live now (the `no-live-list` capability, a self-hosted server, #1454): the host's listing switch is off. */
   readonly liveListOff: boolean;
+  /** The server has room passwords (the `room-password` capability, #1454, a self-hosted server): the host's lobby offers a name and a password. */
+  readonly roomPasswords: boolean;
   /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
   readonly hostSlots: Readonly<Record<string, HostSlotView>>;
   /** An offer to host that is aimed at this device and still open, or null. */
@@ -687,6 +711,7 @@ export const NO_ROOM: RoomState = {
   succession: false,
   adminReadsChat: false,
   liveListOff: false,
+  roomPasswords: false,
   hostSlots: {},
   hostOffer: null,
   seatMove: NO_SEAT_MOVE,

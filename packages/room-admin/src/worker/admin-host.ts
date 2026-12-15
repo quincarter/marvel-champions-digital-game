@@ -8,6 +8,13 @@
  * redraws nothing.
  */
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
+import {
+  cleanRoomName,
+  MAX_ROOM_NAME_LENGTH,
+  MAX_ROOM_PASSWORD_LENGTH,
+  normalizeRoomPassword,
+  roomPasswordUsable,
+} from "@mc/sync-worker/room-protocol";
 import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import type {
   AdminBlock,
@@ -16,6 +23,7 @@ import type {
   AdminMe,
   AdminOverview,
   AdminRoom,
+  AdminRoomChange,
   AdminSettings,
   AdminServerName,
   AdminSettingsChange,
@@ -54,7 +62,7 @@ const PASSWORD_LENGTH = { min: 12, max: 128 };
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: "liveList" | "proxy" | null;
+  readonly field?: "liveList" | "proxy" | "roomRules" | null;
 }
 
 export interface AdminHostDeps {
@@ -68,9 +76,14 @@ export interface AdminHostDeps {
 }
 
 /** The one switch a change is about, when it is only that. */
-function switched(change: AdminSettingsChange): "liveList" | "proxy" | undefined {
+function switched(change: AdminSettingsChange): "liveList" | "proxy" | "roomRules" | undefined {
   const keys = Object.keys(change);
-  return keys.length === 1 && (keys[0] === "liveList" || keys[0] === "proxy") ? keys[0] : undefined;
+  if (keys.length !== 1) return undefined;
+  return keys[0] === "liveList" || keys[0] === "proxy"
+    ? keys[0]
+    : keys[0] === "roomsNeedPassword"
+      ? "roomRules"
+      : undefined;
 }
 
 export class AdminHost {
@@ -170,6 +183,8 @@ export class AdminHost {
         return this.#queue(`line ${command.room} ${JSON.stringify(command.line)}`, () =>
           this.#api.removeChatLine(command.room, command.line),
         );
+      case "change-room":
+        return this.#changeRoom(command.room, command.change);
       case "unblock":
         return this.#queue(`unblock ${command.id}`, () => this.#api.unblock(command.id));
       case "sign-in":
@@ -281,14 +296,17 @@ export class AdminHost {
     if (page === "settings" || page === "network") {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
     }
-    const [rooms, overview, log, lines, blocks] = await Promise.all([
+    const [rooms, overview, log, lines, blocks, settings] = await Promise.all([
       this.#api.rooms(signal),
       page === "overview" ? this.#api.overview(signal) : null,
       page === "overview" && role === "owner" ? this.#api.log(signal) : null,
       page === "room" ? this.#api.chat(route.id, signal) : null,
       page === "people" ? this.#api.blocks(signal) : null,
+      // The rules for new rooms sit under the list, for an owner. The list does not wait on them failing.
+      page === "rooms" && role === "owner" ? this.#api.settings(signal).catch(() => null) : null,
     ]);
     if (signal.aborted) return;
+    if (settings) this.#take(settings);
     this.#rooms = rooms;
     this.#recalled = false;
     this.#chat = page === "room" && lines ? { room: route.id, lines } : null;
@@ -529,6 +547,8 @@ export class AdminHost {
         return this.#refuse(null, t.gone);
       case "no-address":
         return this.#refuse(null, t.noAddress);
+      case "no-code":
+        return this.#refuse(null, t.noCode);
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -585,6 +605,42 @@ export class AdminHost {
     });
   }
 
+  /**
+   * A room's name or password (#1454). The words are checked here first, as the server checks them: a name is cut to the
+   * length the lobby has room for, and a password is never empty (taking it away is `null`).
+   */
+  async #changeRoom(room: string, change: AdminRoomChange): Promise<void> {
+    const { error, room: t } = this.#format.text;
+    const { name, password } = change;
+    if (typeof name === "string" && [...name.trim()].length > MAX_ROOM_NAME_LENGTH) {
+      return this.#refuse("roomName", error.nameLong);
+    }
+    if (typeof password === "string") {
+      // The server's own rule, so a password this panel sends is one the room can keep.
+      if (!roomPasswordUsable(password)) {
+        if (normalizeRoomPassword(password) === "") return this.#refuse("roomPassword", error.roomPasswordBlank);
+        if ([...password].length > MAX_ROOM_PASSWORD_LENGTH) {
+          return this.#refuse("roomPassword", error.roomPasswordLong);
+        }
+        return this.#refuse("roomPassword", error.roomPasswordBad);
+      }
+    }
+    // A name with nothing visible in it takes the name away, as the server reads it.
+    const sent: AdminRoomChange = {
+      ...(name === undefined ? {} : { name: name === null ? null : cleanRoomName(name) }),
+      ...(password === undefined ? {} : { password }),
+    };
+    const done =
+      name !== undefined
+        ? sent.name === null
+          ? t.nameRemoved
+          : t.nameSaved
+        : password === null
+          ? t.passwordRemoved
+          : t.passwordSaved;
+    return this.#send(() => this.#api.changeRoom(room, sent), { done });
+  }
+
   // --- the settings -----------------------------------------------------------------------------------------------
 
   /** Sends only what is new, so nothing another owner changed meanwhile is put back. */
@@ -595,14 +651,16 @@ export class AdminHost {
     const news = Object.fromEntries(
       Object.entries(change).filter(([key, value]) => value !== known[key as keyof AdminSettings]),
     );
-    const saved = gate === "setup" ? "" : this.#format.text.settings.saved;
+    const { settings, rooms } = this.#format.text;
+    const field = switched(change) ?? null;
+    const saved = gate === "setup" ? "" : field === "roomRules" ? rooms.rules.saved : settings.saved;
     return this.#send(
       async () => {
         if (Object.keys(news).length > 0) this.#take(await this.#api.changeSettings(news));
         if (gate === "setup") this.#goToStep(1);
         this.#draw();
       },
-      { done: saved, field: switched(news) ?? null },
+      { done: saved, field },
     );
   }
 
@@ -768,7 +826,7 @@ export class AdminHost {
       case "people":
         return peopleView(rooms, this.#query, this.#filter, this.#blocks, this.#format, now);
       case "rooms":
-        return roomsView(rooms, this.#format, now);
+        return roomsView(rooms, this.#format, now, this.#user?.role === "owner" ? this.#settings : null);
       case "room": {
         const room = rooms.find(({ id }) => id === route.id);
         if (!room && this.#recalled) return null;

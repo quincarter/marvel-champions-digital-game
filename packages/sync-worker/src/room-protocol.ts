@@ -315,6 +315,10 @@ export interface LiveRoomEntry {
   readonly mode: LobbyPlayMode;
   /** The scenario the host picked, when it has said. */
   readonly scenario?: string;
+  /** The room's name, when an admin of a self-hosted server gave it one (#1454). */
+  readonly name?: string;
+  /** Joining asks for a password (#1454). */
+  readonly locked?: true;
   readonly seatsTaken: number;
   readonly seatsTotal: number;
   readonly started: boolean;
@@ -335,6 +339,8 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
   if (!text(r.code) || r.code.length !== LOBBY_CODE_LENGTH || !text(r.host) || r.host.trim() === "") return null;
   if (r.mode !== "strict" && r.mode !== "host") return null;
   if (r.scenario !== undefined && !text(r.scenario)) return null;
+  if (r.name !== undefined && !text(r.name)) return null;
+  if (r.locked !== undefined && r.locked !== true) return null;
   const n = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 99;
   if (!n(r.seatsTaken) || !n(r.seatsTotal) || typeof r.started !== "boolean") return null;
   if (typeof r.updatedAt !== "number" || !Number.isFinite(r.updatedAt)) return null;
@@ -343,6 +349,8 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
     host: r.host,
     mode: r.mode,
     ...(r.scenario ? { scenario: r.scenario } : {}),
+    ...(r.name ? { name: r.name } : {}),
+    ...(r.locked ? { locked: true as const } : {}),
     seatsTaken: r.seatsTaken,
     seatsTotal: r.seatsTotal,
     started: r.started,
@@ -376,11 +384,113 @@ export type RoomCapability =
   /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
   | "no-live-list"
   /**
+   * Room names and passwords (a self-hosted server, #1454). From the server: its admins can name a room and lock it with
+   * a password, so the lobby may carry `name` and `locked`, and its `POST /room/<id>/door` answers a password with a ticket
+   * (`RoomDoorTicket`). From a client: it can go to the door when `hello` is refused `room-password`, and sends the ticket
+   * it got as `hello.roomTicket`. The password itself never goes in a `hello`.
+   */
+  | "room-password"
+  /**
    * Ready checks (#1490): the host may ask everyone seated whether they are ready (`ready-check-start`). A client lists
    * it in `hello` when it can answer one, and the room marks that participant `readyCheck`; a host gets the Ready check
    * button only from a room that lists it in `welcome`.
    */
   | "ready-check";
+
+/** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
+export const MAX_ROOM_NAME_LENGTH = 40;
+/** A room's password (#1454): what a player types, at most this many code points (an emoji counts once). */
+export const MAX_ROOM_PASSWORD_LENGTH = 64;
+/** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
+export const MAX_ROOM_PASSWORD_UNITS = MAX_ROOM_PASSWORD_LENGTH * 2;
+
+/**
+ * The door (#1454): a locked room's password is checked once over HTTP, `POST /room/<room id>/door`, and the `hello`
+ * carries the short signed ticket it answers with. The path takes the room id (what `GET /room/code/<code>` resolves a
+ * lobby code to, and what `/ws` takes), so no second lookup of the code is needed.
+ *
+ * Request: `RoomDoorRequest`, JSON, at most `ROOM_DOOR_BODY_MAX` characters. Answers (JSON, `Cache-Control: no-store`):
+ * 200 `RoomDoorTicket` for the right password, and also for a room with no password (so a client has one path; the
+ * ticket then opens nothing until a password is set, which replaces the room's ticket key); 401 `wrong-password`; 429
+ * `rate-limited` (this address's own tries are spent) or `room-busy` (the room's, or the server's, are), both with
+ * `retryAfterMs` and a `Retry-After` header; 404 `not-found` for no such open room, or a server without room passwords;
+ * 409 `watch-only` for a room that is not a lobby room (it has no password to give); 400 `bad-request` for a body that is
+ * not `{ "password": <string within the length rule> }`. Wrong guesses cost: see `DOOR_*` in game-room.ts.
+ */
+export interface RoomDoorRequest {
+  readonly password: string;
+}
+export interface RoomDoorTicket {
+  /** `<expiresAt>.<base64url HMAC-SHA256>`: sent as `hello.roomTicket`. Opaque to the client. */
+  readonly ticket: string;
+  /** Epoch ms after which the room no longer takes the ticket. */
+  readonly expiresAt: number;
+}
+export type RoomDoorReason =
+  | "wrong-password"
+  | "rate-limited"
+  | "room-busy"
+  | "not-found"
+  | "watch-only"
+  | "bad-request"
+  | "disabled"
+  | "server";
+export interface RoomDoorError {
+  readonly reason: RoomDoorReason;
+  readonly error?: string;
+  readonly retryAfterMs?: number;
+}
+/** How long a ticket lasts: a reconnect inside it needs no password, after it the game goes to the door again. */
+export const ROOM_TICKET_LIFETIME_MS = 60 * 60_000;
+/** The longest `hello.roomTicket`: 16 digits, a dot and a 43 character MAC fit with room to spare. */
+export const MAX_ROOM_TICKET_LENGTH = 96;
+/** The door's body, in characters: a password at its widest in JSON escapes plus the key. */
+export const ROOM_DOOR_BODY_MAX = 1024;
+
+/** A lone surrogate: not text a URL or a hash can take. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+/** Whether a string holds no lone surrogate (so `encodeURIComponent` and a TextEncoder take it as it is). */
+export const isWellFormedText = (text: string): boolean => !LONE_SURROGATE.test(text);
+
+/** Whether a password is over `MAX_ROOM_PASSWORD_LENGTH` code points: the one length rule the panel and the game share. */
+export const roomPasswordTooLong = (text: string): boolean => [...text].length > MAX_ROOM_PASSWORD_LENGTH;
+
+/** A password as typed, made comparable: the same trim and NFKC on both sides of a match. */
+export const normalizeRoomPassword = (password: string): string => password.trim().normalize("NFKC");
+
+/** Whether a password can be carried and compared at all: well-formed text within the limit (it may still be empty). */
+export const roomPasswordInRange = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= MAX_ROOM_PASSWORD_UNITS &&
+  !roomPasswordTooLong(value) &&
+  isWellFormedText(value);
+
+/** Whether a password can be set on a room: in range, and something visible is left after the trim. The one rule everywhere. */
+export const roomPasswordUsable = (value: unknown): value is string =>
+  roomPasswordInRange(value) && normalizeRoomPassword(value) !== "";
+
+/** The shape of a ticket (`<digits>.<base64url>`), cheap to check before the room looks at it. */
+export const isRoomTicket = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= MAX_ROOM_TICKET_LENGTH && /^\d{1,16}\.[A-Za-z0-9_-]{1,64}$/.test(value);
+
+/** A room's name as it is kept and shown: spaces run together, trimmed, cut; null when nothing visible is left. */
+export function cleanRoomName(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > MAX_ROOM_NAME_LENGTH * 4) return null;
+  const name = [
+    ...value
+      .normalize("NFC")
+      // Format characters (zero-width, bidi overrides) vanish, as they do from a player's name.
+      .replace(/\p{Cf}/gu, "")
+      .replace(/\s+/g, " ")
+      .replace(/\p{Cc}/gu, "")
+      .trim(),
+  ]
+    .slice(0, MAX_ROOM_NAME_LENGTH)
+    .join("")
+    .trim();
+  return name === "" ? null : name;
+}
 
 /**
  * Why the room closed, or closed to one person: its games are over, nobody played for 12 hours, rooms were switched off,
@@ -451,6 +561,12 @@ export interface RoomCreated {
 /** The body of `POST /room`. Optional; a body that is not this (or is empty) creates a plain watch room. */
 export interface RoomCreateRequest {
   readonly lobby?: boolean;
+  /**
+   * A lobby room's password, chosen by its host as it opens (#1454): at most `MAX_ROOM_PASSWORD_LENGTH` code points, and something
+   * visible. A self-hosted server whose admin asks for one in every room refuses a lobby room without it, 400
+   * `password-required`; a server without room passwords (the official one, a LAN game) ignores it.
+   */
+  readonly password?: string;
 }
 
 /** `GET /room/code/:code` answers 200 with this, or 404 `not-found` (an unknown, expired or closed code). */
@@ -1050,6 +1166,12 @@ export interface LobbyState {
   readonly pods?: readonly LobbyPod[];
   /** Competitive rooms only. */
   readonly competitive?: CompetitiveLobby;
+  /** The name an admin of this self-hosted server gave the room (#1454); absent when it has none. */
+  readonly name?: string;
+  /** The room asks for a password of whoever joins or watches it from now on (#1454). Never the password itself. */
+  readonly locked?: true;
+  /** This server's rule is that every game room has a password, so it cannot be removed (#1454). Absent otherwise. */
+  readonly passwordRequired?: true;
 }
 
 /** One line of chat as the room relays it. */
@@ -1135,6 +1257,13 @@ export type ClientMessage =
       readonly seatCode?: string;
       /** Tables to receive logs of: `all` (the default) or the given ids. */
       readonly follow?: "all" | readonly string[];
+      /**
+       * The ticket the room's door gave for its password (#1454, `RoomDoorTicket`). Only someone who brings nothing that
+       * already holds a place in the room needs it: the host's or a table's token, a seat token or a seat key of a seat they
+       * hold, come in without it. A missing, expired, forged or outdated ticket (the password changed since) is refused
+       * `room-password`; the game then goes to the door again.
+       */
+      readonly roomTicket?: string;
       readonly caps: readonly RoomCapability[];
     }
   /** Choose which tables' logs you receive (`all` or a list). The room then sends the logs of newly followed tables. */
@@ -1160,6 +1289,19 @@ export type ClientMessage =
        * has moved on refuses it with `lobby-changed` and stores nothing; absent, the change applies as before.
        */
       readonly ifRev?: number;
+    }
+  /**
+   * The organizer only, in a lobby room on a server with `room-password` (#1454): name the room or take its name away
+   * (null), and set, change or take away (null) its password. A field left out stays as it is. Refused `not-allowed`
+   * elsewhere, `password-required` for taking the password away where the server asks for one in every room, and
+   * `bad-message` for a password with nothing visible in it. Whoever is already in the room stays.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "room-set";
+      readonly name?: string | null;
+      readonly password?: string | null;
     }
   /** Host only: closes the room for everyone (`closed` with reason `host`, every socket closed, the code released). */
   | { readonly v: 1; readonly ch: "room"; readonly kind: "room-close" }
@@ -2191,6 +2333,10 @@ export type RefusalReason =
   | "full"
   | "rate-limited"
   | "name-required"
+  /** `hello` at a locked room without a good ticket from its door (#1454); the socket is closed after it. */
+  | "room-password"
+  /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
+  | "password-required"
   | "build-mismatch"
   | "multi-seat"
   | "not-seated"
@@ -2510,6 +2656,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
+          (m.roomTicket === undefined || isRoomTicket(m.roomTicket)) &&
           (m.follow === undefined || isFollow(m.follow)),
       );
     case "room:latency":
@@ -2673,6 +2820,12 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "room:seat-decks-request":
     case "room:room-close":
       return ok(true);
+    case "room:room-set":
+      return ok(
+        (m.name !== undefined || m.password !== undefined) &&
+          (m.name === undefined || m.name === null || shortString(m.name, MAX_ROOM_NAME_LENGTH * 4)) &&
+          (m.password === undefined || m.password === null || roomPasswordInRange(m.password)),
+      );
     case "room:deck-refused":
       return ok(
         isSeatId(m.seat) &&

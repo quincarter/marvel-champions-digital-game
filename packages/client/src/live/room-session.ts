@@ -37,6 +37,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "@mc/sync-worker/room-protocol";
+import { DoorTicket, knockAtDoor, passDoor } from "./room-door.js";
 import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from "./epic-coordinator.js";
 import { seatsAt, withEpicStart } from "./epic-start.js";
 import {
@@ -172,6 +173,11 @@ export interface RoomSessionDeps {
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly createRoom?: (deps: CreateRoomDeps) => Promise<CreateRoomResult>;
+  /**
+   * Whether the server asks for a password in every room (its `/health`, #1454): the host then chooses one before the room is
+   * made. Absent: not known, and a refused create asks instead.
+   */
+  readonly roomPasswordRequired?: (baseUrl: string) => Promise<boolean>;
   readonly resolveRoomCode?: (deps: CreateRoomDeps, code: string) => Promise<ResolveCodeResult>;
   readonly socket?: RoomSocketDeps;
   /**
@@ -187,9 +193,10 @@ export interface RoomSessionDeps {
   readonly previousGameWon?: () => Promise<boolean>;
 }
 
-const CAPS = ["watch", "chat", "seats", "tables", "teams", "ready-check"] as const;
+/** `room-password` (#1454): this client asks for a locked room's password when `hello` is refused for it. */
+const CAPS = ["watch", "chat", "seats", "tables", "teams", "ready-check", "room-password"] as const;
 /** A host also judges seat holders' proposals (issue #881). */
-const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams", "ready-check"] as const;
+const HOST_CAPS = ["watch", "chat", "seats", "play", "tables", "teams", "ready-check", "room-password"] as const;
 /** A table host token is kept beside the seat tokens under this prefix (a seat id never has a colon). */
 const TABLE_KEY = "table:";
 /** The secret of a claim on the player's seats (#886), kept here until the lobby shows which seats it opens. */
@@ -227,6 +234,22 @@ export class RoomSession {
   /** Secrets this session let go of that another tab may be using: no save takes one out of the store, under any key. */
   readonly #letGo = new Set<string>();
   #seatKey: string | null = null;
+  /**
+   * What the player typed for a locked room (#1454), kept so the door can be gone through again when its ticket lapses or
+   * the room's password changes. Memory only: never stored, put in an address or posted to another page, sent only to the
+   * room's door (never in a hello), and gone when the session is.
+   */
+  #roomPassword: string | null = null;
+  /** The ticket the room's door gave for that password (#1454): the hello carries it, and it lapses by itself. */
+  readonly #roomTicket: DoorTicket;
+  /** The ticket was got for the connection being made and no welcome has come since: a refusal now is a wrong password. */
+  #ticketFresh = false;
+  /** Counts the door walks, so one that was overtaken (the session left, a new question) ends without effect. */
+  #doorWalk = 0;
+  /** Stops the wait between two knocks at a busy door. */
+  #stopDoorWait: (() => void) | null = null;
+  /** The answer to the host's "choose a password" question (#1454), while it stands. */
+  #answerCreate: ((password: string | null) => void) | null = null;
   readonly #mover: SeatMover;
   readonly #unsentAccepts: Body[] = [];
   #hooks: GameHooks | null = null;
@@ -314,6 +337,7 @@ export class RoomSession {
     this.#deps = deps;
     this.#timers = deps.socket ?? defaultSocketDeps();
     this.#access = this.#timers.access ?? noRoomAccess;
+    this.#roomTicket = new DoorTicket(() => (this.#deps.now ?? Date.now)());
     this.#model = new RoomModel({
       role,
       name,
@@ -443,12 +467,32 @@ export class RoomSession {
     const baseUrl = this.#deps.syncUrl;
     if (!baseUrl) return this.#fail("no-service");
     const create = this.#deps.createRoom ?? defaultCreateRoom;
-    const result = await this.#entered(baseUrl, generation, () =>
-      create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access }),
-    );
-    if (!result || generation !== this.#generation) return;
+    let password: string | undefined;
+    let result: Awaited<ReturnType<typeof create>> | null;
+    // A server that says so up front is not asked first without one; a stale answer is caught by the refusal below.
+    if ((await this.#deps.roomPasswordRequired?.(baseUrl)) === true) {
+      if (generation !== this.#generation) return;
+      this.#model.setPasswordRequired(true);
+      const chosen = await this.#chooseRoomPassword();
+      if (generation !== this.#generation) return;
+      if (chosen === null) return this.#fail("cancelled");
+      password = chosen;
+    }
+    for (;;) {
+      result = await this.#entered(baseUrl, generation, () =>
+        create({ baseUrl, fetch: this.#fetch(), lobby: true, access: this.#access, ...(password ? { password } : {}) }),
+      );
+      if (!result || generation !== this.#generation) return;
+      if (result.ok || result.failure !== "password-required") break;
+      // The server asks for a password in every room and its health had not said so (#1454): the host chooses it now.
+      this.#model.setPasswordRequired(true);
+      const chosen = await this.#chooseRoomPassword();
+      if (generation !== this.#generation) return;
+      if (chosen === null) return this.#fail("cancelled");
+      password = chosen;
+    }
     if (!result.ok) {
-      return this.#fail(result.failure === "rejected" ? "unavailable" : result.failure);
+      return this.#fail(result.failure === "rejected" ? "unavailable" : (result.failure as RoomProblem));
     }
     this.#hostToken = result.room.hostToken;
     this.#model.setRoom(result.room.roomId, result.room.code);
@@ -539,6 +583,10 @@ export class RoomSession {
     if (options.closeRoom && this.role === "host" && !this.#closed) this.#say({ ch: "room", kind: "room-close" });
     this.#generation++;
     this.#closed = true;
+    this.#roomPassword = null;
+    this.#roomTicket.clear();
+    this.#doorWalk++;
+    this.#stopDoorWait?.();
     this.#stopWaiting?.();
     this.#stopWaiting = null;
     this.#clearGapTimer();
@@ -596,6 +644,21 @@ export class RoomSession {
       // The room drops a seat's `player` unless every `lobby-set` repeats it: seat n plays engine player p<n> (the order
       // setup built the game's players in), so a spec without one gets it from its position.
       ...(seats ? { seats: this.#withPlayers(seats) } : {}),
+    });
+  }
+
+  /**
+   * Host: the room's own name and password (#1454, a server with `room-password`): a string sets it, null takes it away, a
+   * field left out stays. Never sent to a room that did not advertise the capability.
+   */
+  roomSet(change: { readonly name?: string | null; readonly password?: string | null }): void {
+    if (this.role !== "host" || !this.#model.state().roomPasswords) return;
+    if (change.name === undefined && change.password === undefined) return;
+    this.#say({
+      ch: "room",
+      kind: "room-set",
+      ...(change.name !== undefined ? { name: change.name } : {}),
+      ...(change.password !== undefined ? { password: change.password } : {}),
     });
   }
 
@@ -1602,12 +1665,19 @@ export class RoomSession {
         return this.#seatKey;
       },
       seatCode: () => this.#mover.helloCode(),
+      roomTicket: () => {
+        const ticket = this.#roomTicket.current();
+        // A hello that carries no ticket cannot have its ticket refused: its refusal is not a wrong password.
+        if (ticket === null) this.#ticketFresh = false;
+        return ticket;
+      },
       tableTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => key.startsWith(TABLE_KEY))
           .map(([, token]) => token),
       deps: this.#timers,
       onConnection: (connected) => {
+        if (this.#socket === socket && connected) this.#ticketFresh = false;
         if (this.#socket !== socket || connected) return;
         this.#model.dropped();
         this.#followSent = "";
@@ -1661,6 +1731,149 @@ export class RoomSession {
     // Codes are used again: another room's means this one is closed.
     if (result.ok) return result.roomId === roomId;
     return result.failure === "not-found" ? false : null;
+  }
+
+  /**
+   * The room is locked (#1454) and `hello` brought no ticket, or one it no longer takes (it lapsed, or the password
+   * changed): the door is gone through with the password the player typed, or the player is asked (`roomPasswordAsk`) when
+   * none is remembered. The socket is closed here, before the room's own close makes it retry the same hello.
+   */
+  #roomLocked(): void {
+    const roomId = this.#model.roomId;
+    // A ticket got for this very connection and still refused: the password changed in between, or the room does not
+    // honour it. Going back to the door would loop, so the player is asked again instead.
+    const refusedFresh = this.#ticketFresh;
+    this.#ticketFresh = false;
+    this.#roomTicket.clear();
+    this.#socket?.close();
+    this.#socket = null;
+    if (refusedFresh) this.#roomPassword = null;
+    if (this.#roomPassword === null || !roomId) {
+      this.#model.setBusy(false);
+      this.#model.setPasswordAsk(refusedFresh ? "wrong" : "ask");
+      this.#publish();
+      return;
+    }
+    void this.#goThroughDoor(roomId);
+  }
+
+  /**
+   * Gives the remembered password to the room's door and connects with the ticket it answers (#1454). Busy answers are
+   * waited out a few times (the lobby says so), then the join ends busy; a wrong password asks the player again; too many
+   * tries end the join; no such room, a server that has switched rooms off, or no answer end it as those do.
+   */
+  async #goThroughDoor(roomId: string): Promise<void> {
+    const baseUrl = this.#deps.syncUrl;
+    const password = this.#roomPassword;
+    if (!baseUrl || password === null || this.#closed) return;
+    const walk = ++this.#doorWalk;
+    const current = (): boolean => walk === this.#doorWalk && !this.#closed;
+    const deps = { fetch: this.#fetch(), access: this.#access };
+    const { setTimer, clearTimer } = this.#timers;
+    const outcome = await passDoor({
+      knock: () => knockAtDoor(deps, baseUrl, roomId, password),
+      wait: (ms) =>
+        new Promise<void>((resolve) => {
+          const timer = setTimer(resolve, ms);
+          this.#stopDoorWait = () => {
+            clearTimer(timer);
+            resolve();
+          };
+        }),
+      alive: current,
+      random: this.#timers.random,
+      now: () => (this.#deps.now ?? Date.now)(),
+      onBusy: (busy) => {
+        if (!current()) return;
+        this.#model.setBusy(busy);
+        this.#publish();
+      },
+    });
+    this.#stopDoorWait = null;
+    if (!current()) return;
+    switch (outcome.kind) {
+      case "ticket":
+        this.#roomTicket.hold(outcome.ticket);
+        this.#ticketFresh = true;
+        this.#connect(roomId);
+        return;
+      case "server-password": {
+        // The server's own password (not the room's) stands in the way: wait for it as the socket does, then knock again.
+        await new Promise<void>((resolve) => {
+          const stop = onceEntered(this.#access, baseUrl, outcome.refused, resolve);
+          this.#stopWaiting = () => {
+            stop();
+            resolve();
+          };
+          this.#lock(true);
+        });
+        if (!current()) return;
+        this.#stopWaiting = null;
+        this.#lock(false);
+        return this.#goThroughDoor(roomId);
+      }
+      case "blocked":
+        return this.#over("blocked");
+      case "wrong-password":
+        this.#roomPassword = null;
+        this.#model.setPasswordAsk("wrong");
+        this.#publish();
+        return;
+      case "rate-limited":
+        return this.#over("rate-limited");
+      case "room-busy":
+        return this.#over("room-busy");
+      case "disabled":
+        return this.#over("disabled");
+      case "not-found":
+        return this.#over(this.role === "host" ? "gone" : "not-found");
+      case "unavailable":
+        return this.#over("unavailable");
+      case "cancelled":
+        return;
+    }
+  }
+
+  /**
+   * The player's answer to the question: the password they typed, or null when they backed out (the room then ends for them
+   * as a refused join does). Without a question open it does nothing.
+   */
+  enterRoomPassword(password: string | null): void {
+    // The host's own question, before its room exists (#1454): the answer goes to the create call waiting for it.
+    if (this.#model.state().roomPasswordAsk === "create") {
+      this.#answerCreate?.(password === "" ? null : password);
+      return;
+    }
+    const roomId = this.#model.roomId;
+    if (this.#closed || !roomId || !this.#model.state().roomPasswordAsk) return;
+    if (password === null || password === "") {
+      this.#over("room-password");
+      return;
+    }
+    this.#roomPassword = password;
+    this.#model.setPasswordAsk(null);
+    this.#publish();
+    void this.#goThroughDoor(roomId);
+  }
+
+  /**
+   * The host is asked for a password for the room it is opening (`roomPasswordAsk` `create`): resolves with what it typed,
+   * or null when it backed out (or the session was left while the question stood).
+   */
+  #chooseRoomPassword(): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
+      const done = (password: string | null): void => {
+        this.#answerCreate = null;
+        this.#stopWaiting = null;
+        this.#model.setPasswordAsk(null);
+        this.#publish();
+        resolve(password);
+      };
+      this.#answerCreate = done;
+      this.#stopWaiting = () => done(null);
+      this.#model.setPasswordAsk("create");
+      this.#publish();
+    });
   }
 
   /** Nothing more will come from the room: say why, stop the socket and the game's stream. */
@@ -1981,6 +2194,10 @@ export class RoomSession {
     }
     if (message.ch === "room" && message.kind === "fact-request") {
       void this.#answerFacts(message.req);
+      return;
+    }
+    if (message.ch === "room" && message.kind === "refused" && message.reason === "room-password") {
+      this.#roomLocked();
       return;
     }
     if (this.#mover.takeRefusal(message)) return;

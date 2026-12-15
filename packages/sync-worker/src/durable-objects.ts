@@ -44,6 +44,17 @@ const nowOf = (request: Request): number => {
   return Number.isFinite(header) && header > 0 ? header : Date.now();
 };
 
+/** The password a lobby room is created with (#1454): percent-encoded in an internal header, so any text travels. */
+const passwordOf = (request: Request): string | undefined => {
+  const header = request.headers.get("X-Room-Password");
+  if (header === null) return undefined;
+  try {
+    return decodeURIComponent(header);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The page's end of a new socket. A page with a password kept for a self-hosted server at this address offers
  * subprotocols, and a browser hangs up on a server that then names none.
@@ -504,6 +515,11 @@ export class GameRoom {
         hostMigration: env?.HOST_MIGRATION !== "false",
         listAll: env?.LIST_ALL_ROOMS === "true",
         adminReadsChat: env?.ADMIN_READS_CHAT === "true",
+        roomPasswords: env?.ROOM_PASSWORDS === "true",
+        // Read at each use, like the list: the rule applies to the host of a room that is already open too (#1454).
+        get roomsNeedPassword() {
+          return env?.ROOMS_NEED_PASSWORD === "true";
+        },
         // Read at each use: a self-hosted server's owner can turn the list on or off while rooms are open (#1454).
         get liveList() {
           return env?.LIVE_LIST !== "false";
@@ -530,6 +546,10 @@ export class GameRoom {
         getParticipant: () => (ws.deserializeAttachment() as Participant | null) ?? null,
         setParticipant: (participant) => ws.serializeAttachment(participant),
         clearParticipant: () => ws.serializeAttachment(null),
+        // Only the self-hosted room server's sockets know where they came from; a Durable Object's do not.
+        get address() {
+          return (ws as { address?: string }).address;
+        },
       };
       this.adapted.set(ws, socket);
     }
@@ -544,8 +564,22 @@ export class GameRoom {
         request.headers.get("X-Host-Hash") ?? "",
         nowOf(request),
         code ? { code, roomId: request.headers.get("X-Room-Id") ?? "" } : undefined,
+        passwordOf(request),
       );
       return new Response(null, { status: created ? 201 : 409 });
+    }
+    if (pathname === "/door" && request.method === "POST") {
+      // The Worker validated and re-wrote the body; the address is the one it saw (a client cannot set this header: the
+      // Worker builds this request itself).
+      let password: unknown;
+      try {
+        password = ((await request.json()) as { password?: unknown } | null)?.password;
+      } catch {
+        password = undefined;
+      }
+      const address = request.headers.get("X-Client-Address") ?? undefined;
+      const answer = await this.room.door(password, address);
+      return Response.json(answer.body, { status: answer.status });
     }
     if (pathname.endsWith("/ws")) {
       if (!(await this.room.exists())) return new Response(null, { status: 404 });
@@ -589,6 +623,14 @@ export class GameRoom {
 
   adminClose(): Promise<boolean> {
     return this.room.adminClose();
+  }
+
+  adminSetName(name: string | null): Promise<boolean> {
+    return this.room.adminSetName(name);
+  }
+
+  adminSetPassword(password: string | null): Promise<boolean> {
+    return this.room.adminSetPassword(password);
   }
 
   /**

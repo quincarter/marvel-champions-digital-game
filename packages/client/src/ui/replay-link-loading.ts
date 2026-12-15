@@ -46,6 +46,8 @@ export class SharedReplayLoading {
   #locked = false;
   /** Waiting on the installed mod packs (`loadingMods`). */
   #mods = false;
+  /** The live game's room says its password tries are spent and the opening is trying again by itself (#1454). */
+  #busy = false;
   /** Boot has the fonts and the player's progress: Title can start, so the button can show. */
   #ready = false;
   /** When `ready` showed the buttons (wall clock). */
@@ -130,6 +132,13 @@ export class SharedReplayLoading {
   loadingMods(): void {
     if (this.#failure !== null || this.#locked) return;
     this.#mods = true;
+    this.draw();
+  }
+
+  /** The room says its password tries are spent (`true`) or stops saying so: the line says the opening is trying again. */
+  busy(on: boolean): void {
+    if (this.#failure !== null || this.#locked || this.#busy === on) return;
+    this.#busy = on;
     this.draw();
   }
 
@@ -238,11 +247,13 @@ export class SharedReplayLoading {
                   ? this.#live
                     ? "watch.link.opening"
                     : "replay.link.opening"
-                  : this.#mods
-                    ? "replay.link.mods"
-                    : this.#live
-                      ? "watch.link.loading"
-                      : "replay.link.loading"),
+                  : this.#busy
+                    ? "watch.link.busy"
+                    : this.#mods
+                      ? "replay.link.mods"
+                      : this.#live
+                        ? "watch.link.loading"
+                        : "replay.link.loading"),
         ),
         textStyle(typeRole.body, surface.paper.hex, 0.9),
       )

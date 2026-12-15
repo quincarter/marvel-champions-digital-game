@@ -49,6 +49,7 @@ import { seatKeyFor } from "./seat-key.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
 import { loadRoomBranding } from "./room-branding.js";
+import { readRoomPasswordRule } from "./room-health.js";
 import { RoomBrandingFeed, type RoomBrandingOut } from "./room-branding-feed.js";
 import { NO_ROOM, type RoomProblem, type RoomState, type SeatDeckEntry } from "./room-state.js";
 
@@ -110,6 +111,8 @@ export interface LiveRoomControllerDeps {
     /** Git Gud's fact from this device's own history (`RoomSessionDeps.previousGameWon`). */
     readonly previousGameWon?: RoomSessionDeps["previousGameWon"];
     readonly createRoom?: RoomSessionDeps["createRoom"];
+    /** Whether a server asks for a password in every room (#1454); default: read its `/health`. */
+    readonly roomPasswordRequired?: RoomSessionDeps["roomPasswordRequired"];
     readonly resolveRoomCode?: RoomSessionDeps["resolveRoomCode"];
     /** Host hand-over (#884): the hand-over events for main, `room-host-token` already stripped of its token. */
     readonly onHostEvent?: (event: LiveRoomHostOut | LiveRoomLogCountOut) => void;
@@ -150,7 +153,13 @@ const HOST_ROOM_OVER: ReadonlySet<string> = new Set([
 ]);
 
 /** Problems of this device with a room that goes on without it, so what it saved of the room stays. */
-const KEEPS_RECORDS: ReadonlySet<RoomProblem> = new Set(["replaced", "unavailable", "blocked", "blocked-room"]);
+const KEEPS_RECORDS: ReadonlySet<RoomProblem> = new Set([
+  "replaced",
+  "unavailable",
+  "room-busy",
+  "blocked",
+  "blocked-room",
+]);
 
 /** Refusals of a host claim that a later try can beat: the room could not save, or its lobby moved first. */
 /** The claim of the organizer's slot names no game, so its stamp is a placeholder the room does not judge. */
@@ -477,6 +486,12 @@ export class LiveRoomController {
       }
       case "room-leave":
         this.#closeSession(message.closeRoom === true, message.keepRoom === true);
+        return;
+      case "room-password":
+        this.#session?.enterRoomPassword(message.password);
+        return;
+      case "room-set":
+        this.#session?.roomSet(message);
         return;
       case "room-lobby":
         this.#session?.lobbySet(message);
@@ -814,6 +829,14 @@ export class LiveRoomController {
       ...(this.#deps.now ? { now: this.#deps.now } : {}),
       ...(this.#deps.fetch ? { fetch: this.#deps.fetch } : {}),
       ...(room.createRoom ? { createRoom: room.createRoom } : {}),
+      // A self-hosted server may ask for a password in every room: its health says so before the host opens one (#1454).
+      // The official server never does, so it is not asked.
+      roomPasswordRequired: (baseUrl) =>
+        room.roomPasswordRequired
+          ? room.roomPasswordRequired(baseUrl)
+          : baseUrl === this.#official
+            ? Promise.resolve(false)
+            : readRoomPasswordRule(this.#deps.fetch ?? ((...args) => globalThis.fetch(...args)), baseUrl),
       ...(room.resolveRoomCode ? { resolveRoomCode: room.resolveRoomCode } : {}),
       ...(this.#deps.socket ? { socket: this.#deps.socket } : {}),
       ...(room.onSalvage ? { onSalvage: room.onSalvage } : {}),
@@ -1618,7 +1641,9 @@ export class LiveRoomController {
   #postRoom(state: RoomState, server: string | null | undefined = this.#session?.server): void {
     // The state says which server it is on, so the main thread stamps recent rooms with the one the session used.
     const stamped =
-      state.roomId !== null || state.code !== null || state.locked ? { ...state, server: server ?? null } : state;
+      state.roomId !== null || state.code !== null || state.locked || state.roomPasswordAsk
+        ? { ...state, server: server ?? null }
+        : state;
     this.#roomState = stamped;
     this.#deps.room?.onState(stamped);
     this.#branding.onRoom(stamped, server ?? null);

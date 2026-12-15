@@ -52,6 +52,7 @@ import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
 import { HostedSocket, ObjectNamespace } from "./object-host.js";
 import type { ServerPasses } from "./server-passes.js";
+import { SignInLimiter } from "./sign-in-limiter.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -220,6 +221,8 @@ export interface RoomServerOptions {
   readonly trustProxy?: boolean;
   /** False: this server does not list rooms in "Live now" (a self-hosted server's owner turned it off, #1454). On by default. */
   readonly liveList?: boolean;
+  /** True: a lobby room opens only with a password its host chooses (a self-hosted server's rule, #1454). Off by default. */
+  readonly roomsNeedPassword?: boolean;
   readonly maxRoomParticipants?: number;
   readonly maxRoomMessageBytes?: number;
   readonly maxRoomLogBytes?: number;
@@ -244,6 +247,13 @@ export interface Health {
   readonly protocol: number;
   /** The game asks for the server's password before it saves the server. */
   readonly password: boolean;
+  /** A host must choose a password for the room as it opens one (#1454); left out when that is not asked. */
+  readonly roomPassword?: "required";
+  /**
+   * The server has room passwords (#1454), and with them the door: `POST /room/<id>/door` (`RoomDoorRequest`) is where a
+   * locked room's password is checked, and `hello` carries the ticket it gives. Left out otherwise (a LAN game).
+   */
+  readonly roomPasswords?: true;
   /** What it asks of players besides, and the id their passes are made for; left out when that is only a name. */
   readonly join?: Exclude<WhoCanJoin, "name">;
   readonly id?: string;
@@ -267,6 +277,10 @@ export interface RoomAdmin {
    */
   removePerson(room: string, person: string, block: Blocking | null): Promise<RoomPersonRemoved | "no-address" | null>;
   closeRoom(room: string): Promise<boolean>;
+  /** Names a room with a code (`GameRoomLogic.adminSetName`), or takes its name away with null. False: no such room, or no code. */
+  rename(room: string, name: string | null): Promise<boolean>;
+  /** Locks a room with a code with a password (`GameRoomLogic.adminSetPassword`), or unlocks it with null. */
+  setPassword(room: string, password: string | null): Promise<boolean>;
   blocks(): AdminBlock[];
   unblock(id: number): AdminBlock | null;
 }
@@ -295,6 +309,8 @@ export interface RoomServer {
     readonly join?: WhoCanJoin;
     /** Hosts' rooms are listed in Live now, or the list is empty and rooms say so; left out: as it is. */
     readonly liveList?: boolean;
+    /** The rule for new rooms: they need a password. Rooms already open keep theirs; left out: as it is. */
+    readonly roomsNeedPassword?: boolean;
     /** Read the client's address from `X-Forwarded-For`; left out: as it is. */
     readonly trustProxy?: boolean;
   }): void;
@@ -343,8 +359,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     LIST_ALL_ROOMS: options.access === null ? "true" : "false",
     // A LAN game has no admin port, and its host sits at the table.
     ADMIN_READS_CHAT: options.access === null ? "false" : "true",
+    // Only the admin panel names and locks rooms, and a LAN game has none.
+    ROOM_PASSWORDS: options.access === null ? "false" : "true",
     // Only a self-hosted server with a password can stop listing: a LAN game's list is how the network finds it.
     LIVE_LIST: options.access !== null && options.liveList === false ? "false" : "true",
+    // The rule for new rooms; it is the owner's, so a LAN game never has it.
+    ROOMS_NEED_PASSWORD: options.access !== null && options.roomsNeedPassword === true ? "true" : "false",
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -383,6 +403,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     version: SERVER_VERSION,
     protocol: ROOM_PROTOCOL_VERSION,
     password: access !== null,
+    ...(env.ROOM_PASSWORDS === "true" ? { roomPasswords: true as const } : {}),
+    ...(env.ROOMS_NEED_PASSWORD === "true" ? { roomPassword: "required" as const } : {}),
     ...(access && access.join !== "name" ? { join: access.join, ...(passes ? { id: passes.id } : {}) } : {}),
     rooms: store.countObjects("GAME_ROOM"),
     sockets: rooms.socketCount + directory.socketCount,
@@ -488,6 +510,26 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     if (!meetsWhoCanJoin(claims.via, join)) return refused(403, ROOM_JOIN_REASON);
     const player = { via: claims.via, player: claims.player };
     return blocks.on({ ip, player }) ? refused(403, ROOM_BLOCKED_REASON) : player;
+  };
+
+  /**
+   * Room passwords are guessed at the door (#1454). Beside the room's own buckets, each address (as the limits count it,
+   * with a wider allowance per IPv6 /48) gets the server password's floor: ten wrong guesses in 15 minutes. Only a wrong
+   * password costs a try, as with the server's own.
+   */
+  const doorLimiter = new SignInLimiter();
+  const DOOR_PATH = /^\/room\/([^/]*)\/door$/;
+  const door = async (id: string, request: Request, ip: string): Promise<Response> => {
+    if (!roomExists(id)) return Response.json({ reason: "not-found" }, { status: 404 });
+    const address = clientKey(ip);
+    const wait = doorLimiter.take(address, now());
+    if (wait > 0) {
+      const headers = { "Retry-After": String(Math.ceil(wait / 1000)) };
+      return Response.json({ reason: "rate-limited", retryAfterMs: wait }, { status: 429, headers });
+    }
+    const answer = await handleRequest(request, env, deps);
+    if (answer.status !== 401) doorLimiter.giveBack(address);
+    return answer;
   };
 
   const signIn = async (body: Uint8Array | undefined, ip: string): Promise<Response> => {
@@ -612,6 +654,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         headers: headersOf(req),
         ...(body ? { body: body as BodyInit } : {}),
       });
+      const doorOf =
+        req.method === "POST" && env.ROOM_PASSWORDS === "true" ? DOOR_PATH.exec(url.pathname)?.[1] : undefined;
+      if (doorOf !== undefined) {
+        await send(res, forPage(await door(doorOf, request, clientIp(req)), origin));
+        return;
+      }
       await send(res, await handleRequest(request, env, deps));
     } catch (error) {
       onError(error, "request");
@@ -935,6 +983,11 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         void directory.post("live", "live list", (dir) => dir.refreshSockets(now()));
       }
     }
+    if (change.roomsNeedPassword !== undefined) {
+      // An open room's host is held to the rule too (its limits read this), but a password it has stays and a room
+      // without one stays open: only a room opened afterwards is asked for one.
+      env.ROOMS_NEED_PASSWORD = change.roomsNeedPassword ? "true" : "false";
+    }
     access.change(change.access, change.join ?? "name");
     cutOffKeptOut();
   };
@@ -968,6 +1021,9 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       roomExists(id) ? rooms.run(id, "admin chat", (room) => room.adminRemoveChatLine(line)) : null,
     removePerson,
     closeRoom: async (id) => roomExists(id) && rooms.run(id, "admin close", (room) => room.adminClose()),
+    rename: async (id, name) => roomExists(id) && rooms.run(id, "admin rename", (room) => room.adminSetName(name)),
+    setPassword: async (id, password) =>
+      roomExists(id) && rooms.run(id, "admin password", (room) => room.adminSetPassword(password)),
     blocks: () => {
       blocks.prune(roomExists);
       return blocks.list();
