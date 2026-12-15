@@ -255,8 +255,9 @@ for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "10
 `MAX_ROOM_PARTICIPANTS`, `ROOMS_PER_IP_PER_DAY` and `ROOM_LOOKUPS_PER_IP_PER_HOUR` can also be set in the panel, on the
 Rooms page under **Rules for new rooms**, without a restart. A variable you set wins: the panel shows that number as set
 by the variable and can't change it, and the number you saved there counts again once you take the variable out. The panel
-takes whole numbers: 2 to 100 people in a room, 1 to 10,000 rooms a day, 1 to 100,000 lookups an hour (a variable that is a whole
-number above zero is used as given, even outside those ranges; any other value is ignored). The two per-network numbers apply from the next call. The number of people applies to rooms opened after the
+takes whole numbers: 2 to 100 people in a room, 1 to 10,000 rooms a day, 1 to 100,000 lookups an hour (a variable is read up to its
+first character that isn't a digit and used if that number is above zero, even outside those ranges; otherwise it is
+ignored). The two per-network numbers apply from the next call. The number of people applies to rooms opened after the
 change: a room that is open keeps the number it opened with, and after a restart every room has the current one.
 
 **When you change the password**, in the panel or with `SERVER_PASSWORD`, everyone is asked for the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
