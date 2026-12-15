@@ -845,6 +845,8 @@ function cleanDeck(deck: RoomDeck): RoomDeck | null {
     mods: deck.mods.map((m) => ({ id: text(m.id, 64), version: text(m.version, 32) })),
     ...(deck.deckId ? { deckId: text(deck.deckId, 64) } : {}),
     ...(deck.identityPrinting ? { identityPrinting: text(deck.identityPrinting, 64) } : {}),
+    // Validated by `isDeck` already; the host checks what a pack could grant before it seats the deck.
+    ...(deck.deckLifts ? { deckLifts: deck.deckLifts } : {}),
   };
 }
 

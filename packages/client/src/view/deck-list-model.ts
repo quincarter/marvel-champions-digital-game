@@ -10,7 +10,15 @@
  * screen can render without itself knowing a rule.
  */
 import { deckFromStarterDeck, type AnyCard, type CardId, type Deck, type StarterDeck } from "@mc/content";
-import { unscriptedCards, validateDeck, type CardPool, type DeckProblem, type EngineDeps } from "@mc/engine";
+import { currentDeckLifts } from "../packs/deck-availability.js";
+import {
+  unscriptedCards,
+  validateDeck,
+  type CardPool,
+  type DeckLiftSettings,
+  type DeckProblem,
+  type EngineDeps,
+} from "@mc/engine";
 import { isNotReadyCard } from "@mc/cards";
 import { POOL_VERSION, currentStarterDecks } from "../content/pool.js";
 import { qualifiedHeroName } from "./hero-names.js";
@@ -36,6 +44,8 @@ export interface DeckOption {
   readonly blockedReason: string | null;
   /** Named unscripted cards, shown alongside an otherwise-seatable deck so the player knows before they sit down. Null when nothing is unscripted. */
   readonly warning: string | null;
+  /** The engine's non-blocking notes (`pack_setting_off`, `pack_card_limited`; issue #1443 §1): the deck stays seatable. Absent when none. */
+  readonly warnings?: readonly DeckProblem[];
   /** True on a stand-in drawn while a worker is still checking the deck (`pendingDeckOption`): never legal, never seatable, and replaced by the real status when the answer arrives. */
   readonly checking?: true;
 }
@@ -46,6 +56,17 @@ export type DeckVerdict = Omit<DeckOption, "deck">;
 const cardName = (pool: CardPool, id: CardId): string | undefined => {
   const card = Array.isArray(pool) ? pool.find((c) => c.id === id) : (pool as Record<string, AnyCard>)[id as string];
   return card?.name;
+};
+
+/** A deck's pack-limit note (`pack_setting_off`, `pack_card_limited`), which a tile shortens to "Pack limit applies". */
+const PACK_LIMIT_WARNING = "Playable, with a pack limit:";
+
+const packLimitMessage = (warnings: readonly DeckProblem[], pool: CardPool): string | null => {
+  const ids = [...new Set(warnings.flatMap((w) => w.cardIds))];
+  if (ids.length === 0) return null;
+  const names = ids.map((id) => cardName(pool, id) ?? id).slice(0, 3);
+  const suffix = ids.length > names.length ? `, and ${ids.length - names.length} more` : "";
+  return `${PACK_LIMIT_WARNING} ${names.join(", ")}${suffix} (a pack setting is off, or the pack limits the card).`;
 };
 
 const unscriptedMessage = (unscripted: readonly CardId[], pool: CardPool): string | null => {
@@ -60,7 +81,9 @@ const unscriptedMessage = (unscripted: readonly CardId[], pool: CardPool): strin
  * shelf tile's one line (the full sentence stays on `DeckOption.warning` for roomier surfaces). Other text passes through.
  */
 export function shortWarningOf(warning: string | null, lang: CardLanguage = "en"): string | null {
-  return warning !== null && warning.startsWith("Playable, but") ? t("deckStatus.partly", undefined, lang) : warning;
+  if (warning === null) return null;
+  if (warning.startsWith("Playable, but")) return t("deckStatus.partly", undefined, lang);
+  return warning.startsWith(PACK_LIMIT_WARNING) ? t("deckStatus.packLimit", undefined, lang) : warning;
 }
 
 /** The same deck objects every time, so `deckOptionOf` can remember their status. */
@@ -82,17 +105,38 @@ export function preconDecks(poolVersion: string = POOL_VERSION): readonly Deck[]
  * is saved, and checking every deck afresh on each redraw of Decks & Collection froze its first visit for seconds on a
  * slow device (#223).
  */
+/**
+ * The player's deck builder lifts (issue #1443 §1), read on the main thread (`packs/deck-availability.ts`). A status is
+ * worked out, and remembered, under the lifts it was asked with: other lifts are another question. The worker's
+ * `verdictOf` is given them by the request instead.
+ */
+const liftsSource = (): DeckLiftSettings | undefined => currentDeckLifts();
+
 const options = new WeakMap<
   Deck,
-  { readonly pool: CardPool; readonly version: string; readonly deps: EngineDeps; readonly option: DeckOption }
+  {
+    readonly pool: CardPool;
+    readonly version: string;
+    readonly deps: EngineDeps;
+    readonly lifts: DeckLiftSettings | undefined;
+    readonly option: DeckOption;
+  }
 >();
 
 /** One deck's full status. `pool` is a real card pool (a list or `GameState.cardPool`-shaped record); `currentPoolVersion` is today's `POOL_VERSION` (or whatever the app is running). */
 export function deckOptionOf(deck: Deck, pool: CardPool, currentPoolVersion: string, deps: EngineDeps): DeckOption {
   const known = options.get(deck);
-  if (known && known.pool === pool && known.version === currentPoolVersion && known.deps === deps) return known.option;
-  const option = checkDeck(deck, pool, currentPoolVersion, deps);
-  options.set(deck, { pool, version: currentPoolVersion, deps, option });
+  const lifts = liftsSource();
+  if (
+    known &&
+    known.pool === pool &&
+    known.version === currentPoolVersion &&
+    known.deps === deps &&
+    known.lifts === lifts
+  )
+    return known.option;
+  const option = checkDeck(deck, pool, currentPoolVersion, deps, lifts);
+  options.set(deck, { pool, version: currentPoolVersion, deps, lifts, option });
   return option;
 }
 
@@ -104,7 +148,11 @@ export function cachedDeckOption(
   deps: EngineDeps,
 ): DeckOption | null {
   const known = options.get(deck);
-  return known && known.pool === pool && known.version === currentPoolVersion && known.deps === deps
+  return known &&
+    known.pool === pool &&
+    known.version === currentPoolVersion &&
+    known.deps === deps &&
+    known.lifts === liftsSource()
     ? known.option
     : null;
 }
@@ -118,7 +166,7 @@ export function primeDeckOption(
   verdict: DeckVerdict,
 ): DeckOption {
   const option: DeckOption = { ...verdict, deck };
-  options.set(deck, { pool, version: currentPoolVersion, deps, option });
+  options.set(deck, { pool, version: currentPoolVersion, deps, lifts: liftsSource(), option });
   return option;
 }
 
@@ -145,8 +193,14 @@ export function pendingDeckOption(deck: Deck, pool: CardPool): DeckOption {
   };
 }
 
-function checkDeck(deck: Deck, pool: CardPool, currentPoolVersion: string, deps: EngineDeps): DeckOption {
-  return { ...verdictOf(deck, pool, currentPoolVersion, deps), deck };
+function checkDeck(
+  deck: Deck,
+  pool: CardPool,
+  currentPoolVersion: string,
+  deps: EngineDeps,
+  lifts?: DeckLiftSettings,
+): DeckOption {
+  return { ...verdictOf(deck, pool, currentPoolVersion, deps, lifts), deck };
 }
 
 /** The short verdict for a deck whose hero's pack is not finished. */
@@ -166,8 +220,15 @@ export function leadsNotReadyHero(deck: Deck, pool: CardPool): boolean {
 }
 
 /** Everything `deckOptionOf` reports about a deck except the deck itself (which is the same object the caller already holds). */
-export function verdictOf(deck: Deck, pool: CardPool, currentPoolVersion: string, deps: EngineDeps): DeckVerdict {
-  const verdict = validateDeck(deck, pool);
+export function verdictOf(
+  deck: Deck,
+  pool: CardPool,
+  currentPoolVersion: string,
+  deps: EngineDeps,
+  lifts?: DeckLiftSettings,
+): DeckVerdict {
+  const verdict = validateDeck(deck, pool, lifts ? { lifts } : undefined);
+  const warnings = verdict.warnings ?? [];
   const legal = verdict.ok;
   const problems = verdict.ok ? [] : verdict.problems;
   const unscripted = legal ? unscriptedCards(deck, pool, deps) : [];
@@ -178,11 +239,21 @@ export function verdictOf(deck: Deck, pool: CardPool, currentPoolVersion: string
   const notReady = leadsNotReadyHero(deck, pool);
   const seatable = legal && !notReady;
   const blockedReason = notReady ? NOT_READY_REASON : legal ? null : (problems[0]?.message ?? NOT_LEGAL_REASON);
-  const warning = unscriptedMessage(unscripted, pool);
+  const warning = unscriptedMessage(unscripted, pool) ?? packLimitMessage(warnings, pool);
 
   const identityName = identityNameOf(deck, pool);
 
-  return { identityName, legal, problems, unscripted, poolChanged, seatable, blockedReason, warning };
+  return {
+    identityName,
+    legal,
+    problems,
+    unscripted,
+    poolChanged,
+    seatable,
+    blockedReason,
+    warning,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }
 
 /** Every option (precons first, in `POOL_STARTER_DECKS` order, then saved decks in the order given), each with its status. */

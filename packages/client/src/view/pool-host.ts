@@ -6,7 +6,7 @@
  * worked out. Importing this evaluates the whole card pool, so the worker loads it only when the first request arrives.
  */
 import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
-import { requiredIdentitySet, validateDeck, type EngineDeps } from "@mc/engine";
+import { requiredIdentitySet, validateDeck, type DeckCardOffer, type EngineDeps } from "@mc/engine";
 import { packsClashingWithRun, poolWithRunPacks } from "../campaign/run-packs.js";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION, poolViewWithPacks } from "../content/pool.js";
 import {
@@ -24,6 +24,7 @@ import { verdictOf } from "./deck-list-model.js";
 import { deckStatsOf } from "./deck-stats.js";
 import { POOL_STATS_NAMES } from "./player-stats-names.js";
 import type {
+  PoolOffer,
   BlobName,
   BlobRef,
   BuilderAnswer,
@@ -53,6 +54,8 @@ export interface PoolSource {
   cards(): readonly AnyCard[];
   /** The engine deps for the loaded packs, which a verdict's "unscripted cards" reads. */
   deps(): EngineDeps;
+  /** The deck builder availability and campaign the questions are asked under; none when absent. */
+  offer?(): PoolOffer | undefined;
 }
 
 /** The pool a spec describes, built from the base game here in the worker. Cached by `spec.key`. */
@@ -79,7 +82,7 @@ export function sourceOfSpec(): { set(spec: PoolSpec): void; source: PoolSource 
     set: (spec) => {
       current = spec;
     },
-    source: { cards: () => build().cards, deps: () => build().deps },
+    source: { cards: () => build().cards, deps: () => build().deps, offer: () => current?.offer },
   };
 }
 
@@ -88,6 +91,7 @@ interface Ctx {
   readonly cards: readonly AnyCard[];
   readonly byId: ReadonlyMap<string, AnyCard>;
   readonly deps: EngineDeps;
+  readonly offer: PoolOffer | undefined;
   identity(id: string): HeroIdentityCard;
   ranking(ref: BlobRef): ReadonlyMap<string, number> | undefined;
   insights(name: "insights" | "againstInsights", ref: BlobRef): DeckInsights | null;
@@ -100,6 +104,15 @@ const byIdOf = (cards: readonly AnyCard[]): ReadonlyMap<string, AnyCard> => {
   return map;
 };
 
+/** The engine's per-card offer for this question (issue #1443 §1); undefined when there is none. */
+const cardOffer = (ctx: Ctx): DeckCardOffer | undefined =>
+  ctx.offer && (ctx.offer.lifts?.on || ctx.offer.campaignId !== undefined)
+    ? {
+        ...(ctx.offer.lifts?.on ? { lifts: ctx.offer.lifts.on } : {}),
+        ...(ctx.offer.campaignId !== undefined ? { campaignId: ctx.offer.campaignId } : {}),
+      }
+    : undefined;
+
 const count = (deck: Deck, cardId: string): number =>
   deck.cards.find((line) => (line.cardId as string) === cardId)?.quantity ?? 0;
 
@@ -109,7 +122,17 @@ function builder(ctx: Ctx, a: BuilderArgs): BuilderAnswer {
   const { deck } = a;
   const held = new Set(a.held);
   const ranking = ctx.ranking(a.ranking);
-  const listed = browsablePool(ctx.cards, identity, deck.aspects, a.filter, a.sort, a.packs, held, ranking);
+  const listed = browsablePool(
+    ctx.cards,
+    identity,
+    deck.aspects,
+    a.filter,
+    a.sort,
+    a.packs,
+    held,
+    ranking,
+    cardOffer(ctx),
+  );
   // The search answers the text: only its matches stay, in the chosen sort.
   const searched = ranking ? listed.filter((card) => ranking.has(card.id as string)) : listed;
   // "Hidden" signature cards stay in the deck but leave the pool list, except one the deck holds fewer of than its set's count.
@@ -125,7 +148,7 @@ function builder(ctx: Ctx, a: BuilderArgs): BuilderAnswer {
   let outside = new Map<string, CoreAspect>();
   if (a.searched) {
     const found = [
-      ...outsideAspectMatches(ctx.cards, identity, deck.aspects, a.filter, a.sort, a.packs, ranking),
+      ...outsideAspectMatches(ctx.cards, identity, deck.aspects, a.filter, a.sort, a.packs, ranking, cardOffer(ctx)),
     ].filter(([card]) => !ranking || ranking.has(card.id as string));
     if (found.length > 0) {
       const folded = foldOutsideAspects(legal, found);
@@ -145,7 +168,7 @@ function builder(ctx: Ctx, a: BuilderArgs): BuilderAnswer {
 }
 
 function deckState(ctx: Ctx, a: DeckStateArgs): DeckStateAnswer {
-  return { validation: legalityOf(a.deck, ctx.cards), stats: deckStatsOf(a.deck, ctx.cards) };
+  return { validation: legalityOf(a.deck, ctx.cards, ctx.offer?.lifts), stats: deckStatsOf(a.deck, ctx.cards) };
 }
 
 /** The refusal functions built for a deck, kept while the same deck and rules are asked about. */
@@ -155,12 +178,18 @@ const REFUSAL_CACHES = new WeakMap<
 >();
 
 function refusals(ctx: Ctx, a: RefusalsArgs): RefusalsAnswer {
-  const key = JSON.stringify([a.identityId, a.deck.cards, a.deck.aspects, a.rules]);
+  const key = JSON.stringify([a.identityId, a.deck.cards, a.deck.aspects, a.rules, ctx.offer?.lifts]);
   let cached = REFUSAL_CACHES.get(ctx.cards);
   if (cached?.key !== key) {
     cached = {
       key,
-      fn: deckRuleRefusals(a.deck, ctx.identity(a.identityId), ctx.cards, a.rules as DeckBuildingRules),
+      fn: deckRuleRefusals(
+        a.deck,
+        ctx.identity(a.identityId),
+        ctx.cards,
+        a.rules as DeckBuildingRules,
+        ctx.offer?.lifts,
+      ),
     };
     REFUSAL_CACHES.set(ctx.cards, cached);
   }
@@ -172,13 +201,27 @@ function refusals(ctx: Ctx, a: RefusalsArgs): RefusalsAnswer {
 
 function choices(ctx: Ctx, a: ChoicesArgs): ChoicesAnswer {
   const identity = ctx.identity(a.identityId);
-  const { packs, cycles } = packFilterChoices(ctx.cards, identity, a.aspects, a.filter, a.packs);
-  return { traits: traitFilterChoices(ctx.cards, identity, a.aspects, a.filter, a.packs), packs, cycles };
+  const { packs, cycles } = packFilterChoices(ctx.cards, identity, a.aspects, a.filter, a.packs, cardOffer(ctx));
+  return {
+    traits: traitFilterChoices(ctx.cards, identity, a.aspects, a.filter, a.packs, cardOffer(ctx)),
+    packs,
+    cycles,
+  };
 }
 
 /** `decks-pool-model`'s `poolCardsOf`: the selected deck's browsable pool, searched and sorted. */
 function decksPool(ctx: Ctx, a: DecksPoolArgs): DecksPoolAnswer {
-  const browsable = browsablePool(ctx.cards, ctx.identity(a.identityId), a.deck.aspects, a.filter);
+  const browsable = browsablePool(
+    ctx.cards,
+    ctx.identity(a.identityId),
+    a.deck.aspects,
+    a.filter,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    cardOffer(ctx),
+  );
   const inDeck = new Set(a.deck.cards.map((entry) => entry.cardId as string));
   const inScope = a.deckListOnly ? browsable.filter((card) => inDeck.has(card.id as string)) : browsable;
   const ranking = ctx.ranking(a.ranking);
@@ -206,17 +249,30 @@ function games(ctx: Ctx, a: GamesArgs): GamesAnswer {
       ? againstVillainOf(source, a.against.villain, identityCardId, held, a.deck.aspects, POOL_STATS_NAMES)
       : null;
   const listed = a.listed
-    ? browsablePool(ctx.cards, ctx.identity(a.identityId), a.deck.aspects, {}).map((card) => card.id as string)
+    ? browsablePool(
+        ctx.cards,
+        ctx.identity(a.identityId),
+        a.deck.aspects,
+        {},
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        cardOffer(ctx),
+      ).map((card) => card.id as string)
     : null;
   return { view, against, listed };
 }
 
 function campaign(ctx: Ctx, a: CampaignArgs): DeckValidation {
-  return validateDeck(a.deck, ctx.cards, { campaign: a.context });
+  return validateDeck(a.deck, ctx.cards, {
+    campaign: a.context,
+    ...(ctx.offer?.lifts ? { lifts: ctx.offer.lifts } : {}),
+  });
 }
 
 function verdicts(ctx: Ctx, a: VerdictsArgs): readonly DeckVerdict[] {
-  return a.decks.map((deck) => verdictOf(deck, ctx.cards, POOL_VERSION, ctx.deps));
+  return a.decks.map((deck) => verdictOf(deck, ctx.cards, POOL_VERSION, ctx.deps, ctx.offer?.lifts));
 }
 
 const OPS: { readonly [K in PoolOpName]: (ctx: Ctx, args: PoolArgs<K>) => PoolAnswer<K> } = {
@@ -270,6 +326,7 @@ export class PoolHost {
       cards,
       byId,
       deps: this.#source.deps(),
+      offer: this.#source.offer?.(),
       identity: (id) => {
         const card = byId.get(id);
         if (card?.type !== "hero_identity") throw new Error(`pool worker: ${id} is not a hero identity`);

@@ -73,7 +73,8 @@ import {
   withRequiredPacks,
   type PackRuntime,
 } from "../packs/pack-runtime.js";
-import { onlyItsPrintings } from "../packs/game-packs.js";
+import { onlyItsPrintings, withSeatDeckLifts } from "../packs/game-packs.js";
+import { deckLiftsOf } from "../packs/deck-availability.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { setupVariantOn, setupVariantsOffered, withSetupVariant } from "../view/campaign-setup-variant-model.js";
@@ -528,7 +529,13 @@ export class CampaignService {
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
     const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
-    const players = withoutCutPrintings(config.players, missing);
+    // Each seat records the player's own deck builder lifts for its deck (issue #1443 §1), so a non-Fantastic Four hero
+    // can play a card its pack's setting opened up; the run's later games read the setting as it is at each launch.
+    const players = withSeatDeckLifts(
+      withoutCutPrintings(config.players, missing),
+      deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
+      () => undefined,
+    );
     const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and

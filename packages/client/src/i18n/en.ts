@@ -2323,6 +2323,7 @@ export const en = {
   "deckStatus.checking": "Checking…",
   "deckStatus.illegal": "Illegal",
   "deckStatus.partly": "Partly playable",
+  "deckStatus.packLimit": "Pack limit applies",
   "deckStatus.poolChanged": "Pool changed",
   "deckStatus.legal": "Legal",
   "common.back": "Back",
@@ -2622,6 +2623,10 @@ export const en = {
   "deckBuilder.legal": "Legal — {count}.",
   "deckBuilder.problemOne": "{count} problem: {list}",
   "deckBuilder.problems": "{count} problems: {list}",
+  "deckBuilder.warnPackSettingOff":
+    "Pack setting off: {cards}. The deck stays playable, but the card's own limit applies in a game.",
+  "deckBuilder.warnPackCardLimited":
+    "Limited by its pack: {cards}. This deck is outside that limit; it can stay in the deck.",
   "deckBuilder.unsaved": "Unsaved changes.",
   "deckBuilder.notSaved": "Not saved yet.",
   "deckBuilder.filters": "Filters",
@@ -4143,6 +4148,8 @@ export const en = {
   "briefing.problem.copy_limit": "Too many copies",
   "briefing.problem.unique_match": "Duplicate unique card",
   "briefing.problem.missing_card_data": "Card data missing",
+  "briefing.problem.pack_setting_off": "A pack setting is off",
+  "briefing.problem.pack_card_limited": "Card limited by its pack",
   "briefing.problem.generic": "Deck not legal",
   "briefing.problem.size": "Has {have} cards, needs {min}-{max}",
   "briefing.handledRow.grants": "Setup cards start in play",

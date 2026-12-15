@@ -4,6 +4,7 @@
  * campaign's deck edit builds against `campaignPool()`, the open run's own pack copies on top.
  */
 import { openRunPacksNow } from "../campaign/run-packs.js";
+import { currentDeckLifts } from "../packs/deck-availability.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PoolSource } from "../view/pool-host.js";
 import type { PoolSpec } from "../view/pool-protocol.js";
@@ -11,14 +12,23 @@ import { campaignPool } from "./campaign-pool.js";
 import { currentDeps, currentPool, currentPoolKey } from "./pool.js";
 
 /** What the worker builds its pool from; the key is `currentPoolKey()` (and the run's packs in a campaign). */
-export function poolSpecOf(campaign: boolean): PoolSpec {
+export function poolSpecOf(campaign: boolean, campaignId?: string): PoolSpec {
   const loaded = loadedPacks();
-  if (!campaign) return { key: currentPoolKey(), loaded, run: null };
+  const lifts = currentDeckLifts();
+  const offer =
+    lifts || campaignId !== undefined
+      ? { ...(lifts ? { lifts } : {}), ...(campaignId !== undefined ? { campaignId } : {}) }
+      : undefined;
+  // The offer is part of the question: a changed setting or campaign is a new spec.
+  const offered = offer ? `|offer:${JSON.stringify(offer)}` : "";
+  const withOffer = offer ? { offer } : {};
+  if (!campaign) return { key: `${currentPoolKey()}${offered}`, loaded, run: null, ...withOffer };
   const run = openRunPacksNow();
   return {
-    key: `${currentPoolKey()}|run:${run.map((pack) => `${pack.id}@${pack.version}`).join(",")}`,
+    key: `${currentPoolKey()}|run:${run.map((pack) => `${pack.id}@${pack.version}`).join(",")}${offered}`,
     loaded,
     run,
+    ...withOffer,
   };
 }
 

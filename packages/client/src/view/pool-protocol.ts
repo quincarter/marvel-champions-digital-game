@@ -9,7 +9,7 @@
  * Types only: `pool-host.ts` does the work, `pool-client.ts` is the main-thread side.
  */
 import type { CoreAspect, Deck } from "@mc/content";
-import type { CampaignDeckContext, DeckValidation } from "@mc/engine";
+import type { CampaignDeckContext, DeckLiftSettings, DeckValidation } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { DeckBuildingRules, PackInfo, PoolFilter, PoolSort, FilterChoice } from "./deck-builder-model.js";
 import type { AgainstVillain, FromYourGames } from "./deck-insights.js";
@@ -22,9 +22,21 @@ import type { DeckVerdict } from "./deck-list-model.js";
  * keeps the pool it has when the key is unchanged. The worker has the base game itself; only packs travel.
  */
 export interface PoolSpec {
+  /** Names the pool AND the offer below, so a changed setting is a new question and a resent spec. */
   readonly key: string;
+  /**
+   * The player's own deck builder availability (`packs/deck-availability.ts`) and the campaign the deck is built for
+   * (issue #1443 §1): what `cardOfferedToDeck` and `validateDeck` read beside the pool. Absent: none.
+   */
+  readonly offer?: PoolOffer;
   readonly loaded: readonly PackRuntime[];
   readonly run: readonly PackRuntime[] | null;
+}
+
+/** What a pool question reads besides the cards: the lifts the player's settings give, and the campaign. */
+export interface PoolOffer {
+  readonly lifts?: DeckLiftSettings;
+  readonly campaignId?: string;
 }
 
 /** The blobs a request can name: sent once, replaced when the value changes. */

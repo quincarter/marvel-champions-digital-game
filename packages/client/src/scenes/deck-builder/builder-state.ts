@@ -32,7 +32,8 @@ import {
   type CampaignDeckEditRow,
   type BeforeLoad,
 } from "../../view/campaign-deck-edit-model.js";
-import { aspectOutsideDeck } from "@mc/engine";
+import { aspectOutsideDeck, type DeckCardOffer } from "@mc/engine";
+import { cardOfferOf, currentDeckLifts } from "../../packs/deck-availability.js";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { PoolClient, rankingBlob, type PoolTransport, type Read } from "../../view/pool-client.js";
@@ -190,7 +191,9 @@ export class BuilderState {
       return true;
     const card = cardById().get(cardId as string);
     return (
-      card !== undefined && this.identity !== null && aspectOutsideDeck(card, this.identity, deck.aspects) !== null
+      card !== undefined &&
+      this.identity !== null &&
+      aspectOutsideDeck(card, this.identity, deck.aspects, this.offer()) !== null
     );
   }
 
@@ -205,6 +208,11 @@ export class BuilderState {
   campaignModelNow(): CampaignDeckEditModel | null {
     const { campaign, deck } = this;
     return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
+  }
+
+  /** The player's own deck builder availability and this deck's campaign, as the engine's per-card questions take it. */
+  offer(): DeckCardOffer | undefined {
+    return cardOfferOf(currentDeckLifts(), this.campaign?.context.campaignId);
   }
 
   /** The deck-building rule settings (Settings > Gameplay, issue #531). Campaign decks follow their campaign's rules. */
@@ -224,7 +232,10 @@ export class BuilderState {
   makeClient(transport: PoolTransport): PoolClient {
     return new PoolClient(
       transport,
-      { spec: () => poolSpecOf(this.campaign !== null), source: () => poolSourceOf(() => this.campaign !== null) },
+      {
+        spec: () => poolSpecOf(this.campaign !== null, this.campaign?.context.campaignId),
+        source: () => poolSourceOf(() => this.campaign !== null),
+      },
       () => this.onAnswer(),
     );
   }
@@ -243,7 +254,7 @@ export class BuilderState {
   /** The same verdict, worked out here at once: for a press that acts on it, which must not read a stale answer. */
   ruleRefusalNow(deck: Deck, cardId: CardId, step: 1 | -1): string | null {
     if (!this.identity) return null;
-    return deckRuleRefusal(deck, this.identity, this.pool(), cardId, step, this.rules());
+    return deckRuleRefusal(deck, this.identity, this.pool(), cardId, step, this.rules(), currentDeckLifts());
   }
 
   /**
