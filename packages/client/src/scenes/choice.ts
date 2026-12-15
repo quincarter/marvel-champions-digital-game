@@ -39,6 +39,8 @@ import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-d
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
+  decisionAfterLogDock,
+  decisionLogPress,
   onPeekTableDockChange,
   peekTableDock,
   choiceCollapseButtonRect,
@@ -496,8 +498,15 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A log the log's key opened shut (its key, its line, its close button): the decision comes back (issue #1514).
     const offTableDock = onPeekTableDockChange(() => {
       if (this.#peekingAt === null) return;
-      if (this.#peekForLog && this.#boardScene()?.tableLogOpen() !== true) this.#setPeek(null);
-      else this.#rebuild();
+      const board = this.#boardScene();
+      const next = decisionAfterLogDock({
+        peekForLog: this.#peekForLog,
+        logOpen: board?.tableLogOpen() === true,
+        shutByLogControl: board?.logShutByItsControls() === true,
+      });
+      if (next === "back") return this.#setPeek(null);
+      if (next === "forget") this.#peekForLog = false;
+      this.#rebuild();
     });
     const onResize = (): void => this.#rebuild();
     /**
@@ -4213,14 +4222,14 @@ export class ChoiceOverlay extends Phaser.Scene {
   #toggleLog(): void {
     const board = this.#boardScene();
     if (!board || this.#motion.leaving) return;
-    if (this.scene.isActive(SCENES.villainPhase)) {
-      board.toggleLog();
-      return;
-    }
     const key = this.#logPeekKey;
-    // A sheet with no way to the table (a docked one has it in view already) leaves the log where it is.
-    if (key === null) return;
-    if (this.#peekingAt !== null) {
+    const press = decisionLogPress({
+      villainPhase: this.scene.isActive(SCENES.villainPhase),
+      canPeekTable: key !== null,
+      peeking: this.#peekingAt !== null,
+    });
+    if (press === "none") return;
+    if (press !== "openAndPeek" || key === null) {
       board.toggleLog();
       return;
     }

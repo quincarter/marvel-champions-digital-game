@@ -153,3 +153,38 @@ export function defendHeaderControls(
   }
   return { peek, collapse, left: peek || collapse ? right + 8 : null };
 }
+
+/** What the log's key, or a press of the title bar's log line, does while a decision sheet is up (issue #1514). */
+export type DecisionLogPress =
+  /** The villain phase has the screen: its own log view (`BoardScene#toggleLog`). */
+  | "phase"
+  /** The sheet has no way to the table (a docked sheet, a defend or accuse sheet): nothing, the log would show nowhere. */
+  | "none"
+  /** Already peeking: the table's log opens or shuts beside the banner. */
+  | "toggle"
+  /** A full sheet: the table's log opens, and the sheet steps aside for it as PEEK AT TABLE does. */
+  | "openAndPeek";
+
+export function decisionLogPress(at: {
+  readonly villainPhase: boolean;
+  readonly canPeekTable: boolean;
+  readonly peeking: boolean;
+}): DecisionLogPress {
+  if (at.villainPhase) return "phase";
+  if (!at.canPeekTable) return "none";
+  return at.peeking ? "toggle" : "openAndPeek";
+}
+
+/**
+ * The table's log moved or shut while the sheet peeks: whether the decision comes back. Only a peek the log's key or
+ * line began, and only when the log's own controls shut it (its key, its line, CLOSE): a table tab picked on a phone
+ * shuts the log too, and then the player asked for that tab, so the peek stays and forgets the log (issue #1514).
+ */
+export function decisionAfterLogDock(at: {
+  readonly peekForLog: boolean;
+  readonly logOpen: boolean;
+  readonly shutByLogControl: boolean;
+}): "back" | "forget" | "stay" {
+  if (!at.peekForLog || at.logOpen) return "stay";
+  return at.shutByLogControl ? "back" : "forget";
+}

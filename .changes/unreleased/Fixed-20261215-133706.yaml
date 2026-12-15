@@ -1,3 +1,3 @@
 kind: Fixed
-body: The log's key and the title bar's log line open the game log while a decision is up, the sheet stepping aside as Peek at table does (#1514)
+body: The log's key and the title bar's log line open the game log while a decision is up, the sheet stepping aside as Peek at table does; over the villain phase the key opens its log, as the line already did (#1514)
 time: 2026-12-15T13:37:06.0454817-05:00

@@ -3,6 +3,8 @@ import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 import {
   CHOICE_PEEK_STRIP,
+  decisionAfterLogDock,
+  decisionLogPress,
   choiceCollapseButtonRect,
   choicePeekBannerLayout,
   choicePeekButtonRect,
@@ -140,5 +142,26 @@ describe("the peek banner keeps clear of the open game log (issue #1511)", () =>
     setPeekTableDock(log);
     expect(calls).toBe(3);
     setPeekTableDock(null);
+  });
+});
+
+describe("the log's key and line under a decision (issue #1514)", () => {
+  it("goes to the villain phase's log over the phase, nowhere on a sheet with no way to the table", () => {
+    expect(decisionLogPress({ villainPhase: true, canPeekTable: false, peeking: false })).toBe("phase");
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: false, peeking: false })).toBe("none");
+  });
+
+  it("steps a full sheet aside for the log, and toggles the log once the sheet peeks", () => {
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: true, peeking: false })).toBe("openAndPeek");
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: true, peeking: true })).toBe("toggle");
+  });
+
+  it("brings the decision back only when the log's own controls shut a log its key opened", () => {
+    expect(decisionAfterLogDock({ peekForLog: true, logOpen: false, shutByLogControl: true })).toBe("back");
+    // A tab picked over the log on a phone: the player asked for that tab, the peek stays.
+    expect(decisionAfterLogDock({ peekForLog: true, logOpen: false, shutByLogControl: false })).toBe("forget");
+    // A manual PEEK AT TABLE stays put whatever the log does; an open log that moved only redraws.
+    expect(decisionAfterLogDock({ peekForLog: false, logOpen: false, shutByLogControl: true })).toBe("stay");
+    expect(decisionAfterLogDock({ peekForLog: true, logOpen: true, shutByLogControl: false })).toBe("stay");
   });
 });

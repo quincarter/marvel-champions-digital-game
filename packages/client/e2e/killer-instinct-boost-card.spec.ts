@@ -166,6 +166,30 @@ test("the log's key and the title bar's log line open the log while a decision i
   await sheetUp();
   await expect(log).toBeHidden();
 
+  // The log's CLOSE brings the decision back too.
+  const reopen = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, reopen!.x + reopen!.width / 2, reopen!.y + reopen!.height / 2);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  await log.getByText("CLOSE").click();
+  await settle(page);
+  expect(await logOpen(), "CLOSE shuts the log").toBe(false);
+  await sheetUp();
+  await expect(log).toBeHidden();
+
+  if (phone) {
+    // A table tab picked over the log shows that tab: the sheet stays stepped aside, as it does after PEEK AT TABLE.
+    const line = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+    await press(page, phone, line!.x + line!.width / 2, line!.y + line!.height / 2);
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const tab = await waitFor(async () => (await findText(page, "ENEMIES", "Board"))[0] ?? null, "the Enemies tab");
+    await press(page, phone, tab.x + tab.w / 2, tab.y + tab.h / 2);
+    await settle(page);
+    expect(await logOpen(), "the tab shuts the log").toBe(false);
+    expect(await sheetRect(page, "peek-back"), "the sheet stays stepped aside for the tab").toBeTruthy();
+  }
+
   if (!phone) {
     // The log's key (Shift+B under the left hand) does the same, both ways.
     await page.keyboard.press("Shift+KeyB");

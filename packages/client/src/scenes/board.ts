@@ -3091,8 +3091,10 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
     if (!this.#model || (!this.#logOpen && this.logLocked())) return;
-    if (this.#logOpen) this.#shutLog();
-    else {
+    if (this.#logOpen) {
+      this.#shutLog();
+      this.#logShutByToggle = true;
+    } else {
       this.#logOpen = true;
       this.#logFocused = focus;
       this.#scrollBeforeLog = this.#tableScroll;
@@ -3115,8 +3117,19 @@ export class BoardScene extends Phaser.Scene {
     return this.#guide?.logGate().locked === true;
   }
 
+  /**
+   * Whether the log last shut by its own controls (its key, its line, CLOSE: `toggleLog`) rather than a tab picked over
+   * it: a decision that stepped aside for the log comes back only then (issue #1514).
+   */
+  #logShutByToggle = false;
+
+  logShutByItsControls(): boolean {
+    return this.#logShutByToggle;
+  }
+
   /** The tab under the log is back (a tab press), or the villain phase has the screen. */
   #shutLog(): void {
+    this.#logShutByToggle = false;
     if (this.#logOpen) this.#tableScroll = this.#scrollBeforeLog;
     this.#logOpen = false;
     this.#logFocused = false;
