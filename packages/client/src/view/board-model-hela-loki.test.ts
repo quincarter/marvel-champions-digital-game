@@ -54,7 +54,8 @@ describe("Hela: Odin attached to the main scheme", () => {
     const store = await afterSetup(HELA);
     const model = boardModel(store.state.game!, store.state.perspectiveId!, POOL_DEPS);
     expect(model.mainScheme.attachments.map((a) => a.name)).toContain("Odin");
-    expect(model.mainScheme.subtitle).toContain("Odin");
+    // The scheme row draws attachments as strips (#1443), so the subtitle no longer names them.
+    expect(model.mainScheme.subtitle).not.toContain("Odin");
   });
 });
 

@@ -1972,11 +1972,9 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     const scheme = mainSchemeStateOf(state, id) ?? state.mainScheme;
     const stage = mainSchemeStageOf(state, scheme);
     const accel = scheme.accelerationTokens;
+    // Odin (Hela, docs/phase7-wave4.md §3.8) and Focused Defense (Tower Defense, §3.2) attach to a main scheme rather
+    // than a character: each is drawn on its own strip on the scheme (`scenes/board/schemes.ts`, #1443).
     const attachments = attachmentChipsOf(state, instance, deps);
-    // Odin (Hela, docs/phase7-wave4.md §3.8) and Focused Defense (Tower Defense, §3.2) are printed abilities that
-    // attach to a main scheme rather than a character — the subtitle line is the only room a scheme panel has for
-    // this, the same "· X tucked" pattern already appends here.
-    const attachedNote = attachments.length > 0 ? ` · ${attachments.map((a) => a.name).join(", ")}` : "";
     // What step one of the next villain phase places here (issue #765): the subtitle says "+N per round" in place of
     // the bare token count, and the hover lists the sources.
     const perRound = perRoundThreatOf(state, deps, id);
@@ -1984,7 +1982,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     return {
       instanceId: id,
       name: stage.name ?? card?.name ?? "Main scheme",
-      subtitle: `Main scheme ${printedStageOf(stage)}${perRoundNote}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}${attachedNote}`,
+      subtitle: `Main scheme ${printedStageOf(stage)}${perRoundNote}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}`,
       threat: instance.threat,
       // The engine's own target (`mainSchemeValue`): scaled per player, and for a printed "X" (Apocalypse's scheme)
       // the ability-defined value, not the 0 the card data prints.

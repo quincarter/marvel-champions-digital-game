@@ -15,7 +15,14 @@ import { McScrollRegion } from "../../ui/scroll-region.js";
 import { ink, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped, label, paintPanel, paintThreatMeter } from "../../ui/widgets.js";
-import { scenarioAreaTag, type BoardModel, type SchemePanel } from "../../view/board-model.js";
+import {
+  attachmentChipDamageTag,
+  attachmentChipText,
+  scenarioAreaTag,
+  type BoardModel,
+  type SchemePanel,
+} from "../../view/board-model.js";
+import { environmentAttachmentStrips } from "../../view/environment-layout.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import {
   focusSliceOf,
@@ -37,6 +44,7 @@ import { dimAlpha, focusKey, targetState } from "./selection.js";
 import { drawTuckedRow } from "./tucked-row.js";
 import { addTapTarget } from "./tap-target.js";
 import type { InstanceId } from "@mc/engine";
+import { t } from "../../i18n/translate.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
 import { McButton, fitText } from "../../ui/widgets.js";
 import { tallGrowthFor } from "../../view/threat-meter-layout.js";
@@ -529,6 +537,29 @@ export function drawScheme(
         );
     }
   }
+  // Cards attached to the scheme (Juston Seyfert on a side scheme, Odin and Focused Defense on a main scheme; #1443):
+  // each on its own strip on the scheme it is attached to, `▶` when it has an ability usable now, and a tap opens it,
+  // where its ability is one press away. Before this a side scheme's attachments were drawn nowhere and a main
+  // scheme's only named in its subtitle, so using one meant opening the scheme, then the card from there. A strip
+  // too short for the band still shows one, as an environment's do (`environmentAttachmentStrips`). A row with no room
+  // above its meter for even a short strip (a phone held sideways) names them in its subtitle instead, as it used to,
+  // and the scheme's Inspect steps on to them.
+  let attachmentTargets: (() => void) | null = null;
+  if (scheme.attachments.length > 0 && meter.y - 4 - abilityTop < SCHEME_ATTACHMENT_MIN) {
+    subtitleText.setText(`${subtitleText.text} · ${scheme.attachments.map((a) => a.name).join(", ")}`);
+    fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);
+  } else if (scheme.attachments.length > 0) {
+    const room: Rect = {
+      x: textLeft,
+      y: abilityTop,
+      width: textWidth,
+      height: Math.min(meter.y - 4 - abilityTop, SCHEME_ATTACHMENT_ROWS * (FOOT_STRIP_HEIGHT + 3) - 3),
+    };
+    const strips = environmentAttachmentStrips(room, scheme.attachments.length, SCHEME_ATTACHMENT_ROWS);
+    attachmentTargets = drawSchemeAttachments(ctx, strips, scheme.attachments, dim);
+    const last = strips[strips.length - 1];
+    if (last) abilityTop = Math.max(abilityTop, last.y + last.height + 3);
+  }
   // A name that does not fit one row wraps to two lines when the room above the meter allows, and only otherwise is
   // fitted to one row (the full text is the Inspect pop-up's).
   if (abilityTop > firstLineTop) textBottom = Math.max(textBottom, abilityTop - 3);
@@ -624,6 +655,60 @@ export function drawScheme(
     tap?.drag,
   );
   tuckedTargets?.();
+  attachmentTargets?.();
   for (const target of areaTargets) target();
   return rect.y + rect.height;
+}
+
+/** At most this many attachment strips on a scheme; past it the last strip stands for the rest ("+2 attached"). */
+const SCHEME_ATTACHMENT_ROWS = 2;
+/** The shortest attachment strip a scheme draws above its meter; with less room it names them in its subtitle. */
+const SCHEME_ATTACHMENT_MIN = 14;
+
+/**
+ * Draws a scheme's attachment strips, and returns what registers their tap targets: called after the scheme's own
+ * target, so a strip's press is the attached card's and not the scheme's. A strip is the card's hover spot too.
+ */
+function drawSchemeAttachments(
+  ctx: BoardDrawContext,
+  strips: readonly Rect[],
+  attachments: SchemePanel["attachments"],
+  dim: number,
+): () => void {
+  const usable = (id: InstanceId): boolean =>
+    ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
+  const targets: (() => void)[] = [];
+  strips.forEach((strip, index) => {
+    const summary = index === strips.length - 1 && attachments.length > strips.length;
+    const attachment = attachments[index]!;
+    if (summary) {
+      const rest = attachments.slice(index).map((chip) => chip.instanceId);
+      drawFootStrip(
+        ctx.scene,
+        strip,
+        t(index === 0 ? "attached.count" : "attached.more", { count: rest.length }),
+        "note",
+        dim,
+      );
+      // The "+N attached" strip opens the first of them, stepping through the rest.
+      targets.push(() => ctx.makeTapTarget(strip, attachment.instanceId, () => ctx.inspect(rest[0]!, rest)));
+      return;
+    }
+    const ready = usable(attachment.instanceId);
+    drawFootStrip(
+      ctx.scene,
+      strip,
+      `${ready ? "▶ " : ""}${attachmentChipText(attachment)}`,
+      ready ? "ability" : "note",
+      dim,
+      attachmentChipDamageTag(attachment),
+    );
+    ctx.frame.hitRects.set(attachment.instanceId, strip);
+    targets.push(() =>
+      ctx.makeTapTarget(strip, attachment.instanceId, () => ctx.controller.onCharacterTap(attachment.instanceId)),
+    );
+  });
+  return () => {
+    for (const target of targets) target();
+  };
 }
