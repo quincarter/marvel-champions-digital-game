@@ -45,6 +45,7 @@ import {
   onTableLogLineChange,
   onTableLogShut,
   peekLogPress,
+  bannerStepBackToLog,
   tableLogLine,
   peekTableDock,
   choiceCollapseButtonRect,
@@ -721,6 +722,13 @@ export class ChoiceOverlay extends Phaser.Scene {
    * The log's card names are marked while a key or the pad drives the log beside the peek, as a focused log's are on the
    * table (#1340): not for a log opened by a click or a tap, until a key or the pad reaches it (issue #1516).
    */
+  /** A key or the pad drives the log beside the peek: its names are marked from now on (`#syncLogCue`). */
+  #markLog(): void {
+    if (this.#logByKeys) return;
+    this.#logByKeys = true;
+    this.#syncLogCue();
+  }
+
   #syncLogCue(): void {
     if (!this.#peekLogOpen()) this.#logByKeys = false;
     this.#boardScene()?.setDecisionLogCue(this.#logByKeys);
@@ -4198,11 +4206,17 @@ export class ChoiceOverlay extends Phaser.Scene {
               ? choiceFocusKey(this.#focus)
               : null;
           const next = spatialStep(keys, (key) => this.#screenRect(key), current, direction);
-          // Beside the table's open log, a step off the peek banner's edge (no control that way) gives the controller
-          // back to the log's card names, as stepping past the last name reached the banner (issue #1516).
-          // Only sideways, the way the log's names are stepped: a stray Up or Down keeps the banner's focus.
-          const sideways = intent === "left" || intent === "right";
-          const backToLog = sideways && current !== null && next === current && this.#peekLogOpen();
+          // Beside the table's open log, a sideways step off the peek banner's edge goes back to the log's card names
+          // (`bannerStepBackToLog`, issue #1516). Its names are marked first, so the step lands on a name it shows.
+          const stayed = current !== null && next === current;
+          const logBeside = this.#peekLogOpen();
+          if (stayed && logBeside && (intent === "left" || intent === "right")) this.#markLog();
+          const backToLog = bannerStepBackToLog({
+            intent,
+            stayed,
+            logBeside,
+            nameInView: this.#boardScene()?.logCueShown() === true,
+          });
           this.#focus = next === null || backToLog ? null : (this.#route[keys.indexOf(next)] ?? null);
         } else {
           const at = this.#route.findIndex((target) => sameChoiceTarget(target, this.#focus));
@@ -4287,17 +4301,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       peeking: this.#peekingAt !== null && this.#bannerOnly,
       logOpen: board.tableLogOpen(),
       bannerFocused: focus !== null && this.#route.some((target) => sameChoiceTarget(target, focus)),
+      marked: this.#logByKeys,
       intent,
     });
-    // A key or the pad reaching a log opened by a click or a tap marks its names first: an arrow only shows the mark on the
-    // newest name, as the table's log does when it takes the focus; Enter / A and Inspect act on it at once.
-    if (press !== "sheet" && !this.#logByKeys) {
-      this.#logByKeys = true;
-      this.#syncLogCue();
-      // With no name in view there is nothing to show: the arrow goes on to the banner, as it did before.
-      if (press === "stepCue") return board.logCueShown();
-    }
+    // A key or the pad reaching the log marks its names (`peekLogPress`).
+    if (press !== "sheet") this.#markLog();
     switch (press) {
+      case "markCue":
+        // With no name in view there is nothing to show: the arrow goes on to the banner, as it did before.
+        return board.logCueShown();
       case "stepCue":
         return board.moveLogCue(intent === "left" ? -1 : 1);
       case "openCue":
