@@ -25,14 +25,17 @@ export function choicePeekBannerLayout(
   edge: PeekEdge = peekEdge(),
   /** Seats in a multi-seat game: the banner adds a row to switch whose side of the table shows (`view/seat-peek.ts`). */
   seatCount = 0,
+  /** A panel of the table's the banner keeps clear of (the open game log, `peekTableDock`), or null. */
+  docked: Rect | null = null,
 ): ChoicePeekBannerLayout {
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-  const top = viewport.y + peekTopClear(formFactor);
-  const bottom = viewport.y + viewport.height - INSET;
+  const screen = peekViewportClearOf(viewport, docked);
+  const top = Math.max(screen.y, viewport.y + peekTopClear(formFactor));
+  const bottom = screen.y + screen.height - INSET;
   const area: Rect = {
-    x: viewport.x + INSET,
+    x: screen.x + INSET,
     y: top,
-    width: Math.max(0, viewport.width - INSET * 2),
+    width: Math.max(0, screen.width - INSET * 2),
     height: Math.max(0, bottom - top),
   };
   return peekBannerLayout(area, edge, phone, 720, seatCount);
@@ -62,6 +65,53 @@ export function setChoicePeeking(next: boolean): void {
 /** True while the decision sheet has stepped aside for its banner. */
 export function choicePeeking(): boolean {
   return peeking;
+}
+
+/**
+ * The part of the screen the banner is laid out in, clear of a panel of the table's (the open game log). The log stays
+ * shown while the sheet peeks (issue #1511), and a panel's DOM draws over the canvas, so a banner reaching under it would
+ * lose its question and BACK. A panel docked down the right side (the long table) leaves the screen left of it; one
+ * across the width (the log in a tabbed layout's tab area) leaves the screen below it, where the hand and the action bar
+ * are, at either edge the player picked.
+ */
+export function peekViewportClearOf(viewport: Rect, docked: Rect | null): Rect {
+  if (!docked || docked.width <= 0 || docked.height <= 0) return viewport;
+  const right = viewport.x + viewport.width;
+  const bottom = viewport.y + viewport.height;
+  if (docked.x > viewport.x + viewport.width / 2 && docked.x < right) {
+    return { ...viewport, width: docked.x - viewport.x };
+  }
+  const below = docked.y + docked.height;
+  if (below <= viewport.y || below >= bottom) return viewport;
+  return { ...viewport, y: below, height: bottom - below };
+}
+
+let tableDock: Rect | null = null;
+const tableDockListeners = new Set<() => void>();
+
+/** The table's docked panel (the open game log), or null: the Board says so on each draw, the sheet's banner keeps clear of it. */
+export function setPeekTableDock(rect: Rect | null): void {
+  const same =
+    rect === tableDock ||
+    (rect !== null &&
+      tableDock !== null &&
+      rect.x === tableDock.x &&
+      rect.y === tableDock.y &&
+      rect.width === tableDock.width &&
+      rect.height === tableDock.height);
+  if (same) return;
+  tableDock = rect;
+  for (const listener of [...tableDockListeners]) listener();
+}
+
+export function peekTableDock(): Rect | null {
+  return tableDock;
+}
+
+/** Calls `listener` whenever the table's docked panel opens, closes or moves; returns the unsubscribe. */
+export function onPeekTableDockChange(listener: () => void): () => void {
+  tableDockListeners.add(listener);
+  return () => tableDockListeners.delete(listener);
 }
 
 /** COLLAPSE's place in the sheet's title bar, at its right end, when the sheet was EXPANDed out of a dock. */

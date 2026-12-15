@@ -4930,6 +4930,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "trigger.boostCount.counted": "{name} (ya contada)",
   "trigger.boostCount.soFar_one": "Contado hasta ahora: {count} icono de Aumento",
   "trigger.boostCount.soFar_other": "Contado hasta ahora: {count} iconos de Aumento",
+  "choice.sourcePanel.caption": "CARTA DE ORIGEN",
+  "choice.boostPanel.caption": "CARTA DE AUMENTO",
+  "choice.boostPanel.turningUp_one": "Se pone boca arriba como carta de Aumento · {count} icono de Aumento",
+  "choice.boostPanel.turningUp_other": "Se pone boca arriba como carta de Aumento · {count} iconos de Aumento",
+  "choice.boostPanel.turnedUp_one": "Puesta boca arriba como carta de Aumento · {count} icono de Aumento",
+  "choice.boostPanel.turnedUp_other": "Puesta boca arriba como carta de Aumento · {count} iconos de Aumento",
   // Issue #1343: cards going toward a loss (Operation Zero Tolerance, The Collection).
   "lossCallout.underOne": "{card} fue debajo de {host}",
   "lossCallout.underMany": "{count} cartas fueron debajo de {host}",

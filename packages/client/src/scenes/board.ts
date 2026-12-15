@@ -148,7 +148,7 @@ import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
-import { choicePeeking } from "../view/choice-peek.js";
+import { choicePeeking, setPeekTableDock } from "../view/choice-peek.js";
 import { villainDockRects, type VillainDockRects, type VillainDockRequest } from "../view/villain-dock.js";
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
@@ -741,7 +741,10 @@ export class BoardScene extends Phaser.Scene {
     holdGameArt(this);
     this.#replay = activeReplay();
     this.#visit = new AbortController();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#visit.abort());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#visit.abort();
+      setPeekTableDock(null);
+    });
     this.#leaving = false;
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
@@ -2584,6 +2587,8 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     this.#logRect = logRect;
+    // A decision sheet peeking at the table lays its banner out clear of the open log (issue #1511).
+    setPeekTableDock(logRect);
     // Every zone is laid out: a scrolling row this draw left off the table (the phone's other tabs) stops coasting and
     // stops counting as drawn, before the RT layer's glyphs and pages are worked out from what is drawn.
     this.#playAreaScroll.endDraw();

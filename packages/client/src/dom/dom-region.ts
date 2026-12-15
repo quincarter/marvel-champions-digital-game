@@ -53,6 +53,11 @@ export interface SceneLike {
   readonly visible: boolean;
   /** Draws its own scrim and panel in the DOM (`DomRegion`'s `overlay`), so a panel under it stays shown. */
   readonly overlay?: boolean;
+  /**
+   * Draws only a banner over part of the screen just now (`setSceneBannerOnly`), so a panel under it stays shown and
+   * takes presses, as under a `shownUnder` scene.
+   */
+  readonly banner?: boolean;
 }
 
 /**
@@ -95,6 +100,22 @@ export function ringZIndex(scenes: readonly { readonly key: string }[], key: str
 /** Scene keys whose live region is an overlay (`DomRegion`'s `overlay` option). */
 const overlayScenes = new Set<string>();
 
+/** Scene keys drawing only a banner for now (`setSceneBannerOnly`). */
+const bannerScenes = new Set<string>();
+
+/**
+ * A scene that usually covers the screen steps aside for a banner (the decision sheet's PEEK AT TABLE), or comes back.
+ * While it is a banner the panels under it (the table's game log) stay shown and take presses, rather than hiding as
+ * under a full sheet: the log read blank while the player peeked at the table from a decision (issue #1511). The
+ * banner itself is the scene's to keep clear of those panels, since a panel's DOM sits over the canvas.
+ */
+export function setSceneBannerOnly(key: string, bannerOnly: boolean): void {
+  if (bannerScenes.has(key) === bannerOnly) return;
+  if (bannerOnly) bannerScenes.add(key);
+  else bannerScenes.delete(key);
+  resyncLiveRegions();
+}
+
 /**
  * The holes (a Phaser text field) each overlay region leaves, by scene key. A Phaser DOM element sits under every
  * panel, so a panel below the overlay is cut at the same places, or it would cover the field through the hole.
@@ -133,7 +154,14 @@ export function coveredAbove(
   if (at < 0) return false;
   for (let index = at + 1; index < scenes.length; index++) {
     const scene = scenes[index]!;
-    if (scene.active && scene.visible && !chrome.has(scene.key) && !passes.has(scene.key) && !scene.overlay)
+    if (
+      scene.active &&
+      scene.visible &&
+      !chrome.has(scene.key) &&
+      !passes.has(scene.key) &&
+      !scene.overlay &&
+      !scene.banner
+    )
       return true;
   }
   return false;
@@ -165,6 +193,7 @@ function sceneLikes(scene: Phaser.Scene): SceneLike[] {
     active: other.sys.isActive() || other.sys.isPaused(),
     visible: other.sys.settings.visible,
     overlay: overlayScenes.has(other.sys.settings.key),
+    banner: bannerScenes.has(other.sys.settings.key),
   }));
 }
 

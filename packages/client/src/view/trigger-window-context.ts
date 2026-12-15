@@ -25,7 +25,7 @@ import {
 } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
 import { t, tPlural } from "../i18n/translate.js";
-import { abilityFirst, sourceCardPanelFor } from "./choice-source-panel.js";
+import { abilityFirst, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { triggerLabel } from "./inspect-model.js";
 import { cardName, faceUpName, playerName } from "./names.js";
@@ -508,6 +508,30 @@ export function offeredAgainLater(state: GameState, choice: TriggerChoiceLike): 
 /** The decline button's label for a choice: "Not now" for the early round of a combined window, else "Decline". */
 export function declineLabelOf(state: GameState | null, choice: TriggerChoiceLike): string {
   return state && offeredAgainLater(state, choice) ? "Not now" : "Decline";
+}
+
+/**
+ * The card a trigger window is about, when that card is not the offered ability's own and has nowhere else on screen to
+ * be read: a boost card being turned faceup (Killer Instinct 63001a, Wraith 22012, Preemptive Strike). Outside the
+ * villain phase that card sits on no table zone, so a sheet whose card panel showed the ability's source (Elektra) left
+ * the player choosing blind (issue #1511). Null for any other window, and for a card the viewer cannot see.
+ */
+export function triggerSubjectPanelOf(
+  state: GameState,
+  choice: PendingChoice,
+  viewer: PlayerId,
+  deps: EngineDeps,
+): ChoiceSourcePanel | null {
+  if (choice.prompt.kind !== "chooseTriggers") return null;
+  const event = answeredEventsOf(state, choice).find((answered) => answered.kind === "boostCardTurnedFaceup");
+  if (event?.kind !== "boostCardTurnedFaceup") return null;
+  const boost = event.boostInstanceId;
+  if (!faceVisible(state, boost)) return null;
+  const line = tPlural(
+    choice.prompt.timing === "interrupt" ? "choice.boostPanel.turningUp" : "choice.boostPanel.turnedUp",
+    event.boostIcons,
+  );
+  return { ...sourceCardPanelFor(state, boost, viewer, deps, line), caption: t("choice.boostPanel.caption") };
 }
 
 /**

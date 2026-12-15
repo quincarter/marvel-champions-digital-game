@@ -119,6 +119,7 @@ export default defineConfig({
       testMatch: [
         "app-sign-in.spec.ts",
         "attack-targets-loading.spec.ts",
+        "killer-instinct-boost-card.spec.ts",
         "spdr-recover-undo-1441.spec.ts",
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",

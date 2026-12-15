@@ -20,6 +20,7 @@ import type { SourcePanelPlacement } from "../view/choice-source-panel-layout.js
 import { RULES_TEXT_TABLE_LINES, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { bindHoldTarget } from "./hold-target.js";
+import { t } from "../i18n/translate.js";
 import { textStyle } from "./theme.js";
 import { fitText, label, paintPanel } from "./widgets.js";
 
@@ -80,7 +81,15 @@ export function drawSourceCardPanel(
   // The compact strip has no height to spare for the caption: the name and rules text matter more there.
   let cursorY = textY;
   if (placement.mode === "rail") {
-    label(scene, textX, textY, "SOURCE CARD", typeRole.label, surface.ink.hex, ink.label);
+    label(
+      scene,
+      textX,
+      textY,
+      panel.caption ?? t("choice.sourcePanel.caption"),
+      typeRole.label,
+      surface.ink.hex,
+      ink.label,
+    );
     cursorY += 13;
   }
 

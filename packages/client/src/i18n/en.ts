@@ -4840,6 +4840,12 @@ export const en = {
   "trigger.boostCount.counted": "{name} (counted)",
   "trigger.boostCount.soFar_one": "Counted so far: {count} boost icon",
   "trigger.boostCount.soFar_other": "Counted so far: {count} boost icons",
+  "choice.sourcePanel.caption": "SOURCE CARD",
+  "choice.boostPanel.caption": "BOOST CARD",
+  "choice.boostPanel.turningUp_one": "Being turned up as a boost card · {count} boost icon",
+  "choice.boostPanel.turningUp_other": "Being turned up as a boost card · {count} boost icons",
+  "choice.boostPanel.turnedUp_one": "Turned up as a boost card · {count} boost icon",
+  "choice.boostPanel.turnedUp_other": "Turned up as a boost card · {count} boost icons",
   // Issue #1343: cards going toward a loss (Operation Zero Tolerance, The Collection).
   "lossCallout.underOne": "{card} went under {host}",
   "lossCallout.underMany": "{count} cards went under {host}",
