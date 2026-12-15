@@ -8,7 +8,7 @@ import type {
   HeroSwitchOffer,
   LogValue,
 } from "../campaign.js";
-import { cardLegalForIdentity, copiesUpToLimit, type CardPool } from "../deck.js";
+import { cardLegalForIdentity, copiesUpToLimit, type CardPool, type DeckCardOffer } from "../deck.js";
 import { EngineInvariantError } from "../errors.js";
 import { cardsMatch, isUnique } from "../unique.js";
 import { sameIdentity } from "./ops.js";
@@ -70,7 +70,10 @@ export function switchSeatHero(
     }
     fields[write.field] = logValueOf(declared.type.kind, write.value, write.field);
   }
-  const kept = keptGrants(offer.keepGrants ?? "legal", seat.grants, deck, pool);
+  // Judged inside this campaign, so a card its pack limits to this campaign (`limitedTo.campaign`, #1443) is kept.
+  const kept = keptGrants(offer.keepGrants ?? "legal", seat.grants, deck, pool, {
+    campaignId: definition.campaignId as string,
+  });
   const switched: CampaignSeat = {
     seatNumber: seat.seatNumber,
     identityCardId: offer.identityCardId as CardId,
@@ -131,6 +134,7 @@ function keptGrants(
   grants: readonly CampaignGrant[],
   deck: CampaignSeat["deck"],
   pool: CardPool,
+  within: DeckCardOffer,
 ): { readonly grants: readonly CampaignGrant[]; readonly cards: readonly DeckCardEntry[] } {
   let cards: DeckCardEntry[] = deck.cards.map((line) => ({ ...line }));
   if (mode === "none") return { grants: [], cards };
@@ -139,7 +143,7 @@ function keptGrants(
   const identity = identityCard?.type === "hero_identity" ? identityCard : undefined;
   const kept: CampaignGrant[] = [];
   for (const grant of grants) {
-    if (mode === "legal" && !grantLegalFor(index.get(grant.cardId), identity, cards, grant, pool)) continue;
+    if (mode === "legal" && !grantLegalFor(index.get(grant.cardId), identity, cards, grant, pool, within)) continue;
     kept.push(grant);
     if (grant.leftOut) continue;
     cards = cards.some((line) => line.cardId === grant.cardId)
@@ -155,6 +159,7 @@ function grantLegalFor(
   cards: readonly DeckCardEntry[],
   grant: CampaignGrant,
   pool: CardPool,
+  within: DeckCardOffer,
 ): boolean {
   if (!card || !identity) return false;
   // Given by the campaign rather than chosen in deckbuilding, so not bound to a hero or aspect: kept unless it is the
@@ -164,7 +169,7 @@ function grantLegalFor(
   }
   // Another hero's card, a Team-Up for others, a unique match. Not the aspect: granted copies are exempt from the
   // deck's aspect restriction, as `validateDeck` judges them (MC27 p. 22, "from any aspect").
-  if (!cardLegalForIdentity(card, identity)) return false;
+  if (!cardLegalForIdentity(card, identity, within)) return false;
   // A copy the player left out is not in the deck, so it takes no copy-limit slot.
-  return grant.leftOut === true || copiesUpToLimit(cards, card.id, identity, pool) > 0;
+  return grant.leftOut === true || copiesUpToLimit(cards, card.id, identity, pool, within) > 0;
 }

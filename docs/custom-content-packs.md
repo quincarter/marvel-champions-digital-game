@@ -353,6 +353,8 @@ player cards while the toggle is on: `{ "kind": "deckBuilderAvailability", "card
   out.
 - `mc-pack validate` refuses a `cards` entry that is not one of the pack's non-identity player cards, or that has none
   of the limits in `lift`; a `lift` value that no covered card has; and an empty or repeated list.
+- An older app that does not know the effect drops it with the setting (`parsePackSettings` refuses an unknown effect
+  kind), so the cards behave as printed there: Team-Up names and identity traits apply.
 
 ```json
 {
@@ -380,7 +382,10 @@ player cards while the toggle is on: `{ "kind": "deckBuilderAvailability", "card
 **A pack's own limit on a card (`limitedTo` on a card record, #1443).** A player card may say which decks it belongs in,
 beyond the printed rules: `"limitedTo": { "campaign": "<campaign id>" }` (only a deck built for that campaign) and/or
 `"limitedTo": { "identities": ["<identity a code>", ...] }` (only a deck for one of those identities). Every field named
-must hold. Not on an identity set's cards (refused). It is card data released apps do not know, so a pack that uses it
+must hold. Not on an identity set's cards (refused). `identities` entries are identity `a` codes; `mc-pack validate`
+refuses any other. When the pack brings campaigns, `campaign` must be one of them; a pack with none may name another
+pack's campaign (the Fantastic Four campaign cards ship apart from the campaign box), which the validator cannot
+check. It is card data released apps do not know, so a pack that uses it
 declares `card:limitedTo` in `requires.dslFeatures` (§6). Odysseus' aspect cards for his Namor, and the Fantastic Four
 campaign's cards:
 
@@ -403,13 +408,16 @@ a deck illegal. A game records each seat's lifts at setup, cut to its deck (`dec
 `CorePlayer.deckLifts` / `PlayerSetup.deckLifts`), and the play check for `identityTrait` reads that record
 (`PlayerState.deckLifts`), never the live setting, so a resume and a replay play the same and an older save (with
 none) plays as before. Online, each seat's lifts travel with its own deck, so a guest's settings count for the guest.
+Inside a campaign the campaign's own choices and grants judge cards with the campaign's id, so a card limited to that
+campaign is offered and kept there; a campaign seat records no setting lifts yet.
 
 **Checklist and `houseRuleScope`.** A checklist's one effect so far, `{ "kind": "houseRuleScope" }`, lets a house-rule
 pack (§11.11) apply only to the parts the switched-on options name. An option's `scope` names them; today only
 `"identities"`, a list of hero identity codes (the `a` code of the card, `01001a`), is read, and the schema leaves room
 for `cards` and `changes` parts later. An option that is off removes its identities' trait additions and the identity
 printings derived from them (§11.11); an identity no option names stays on, as does any addition on a card that is no
-identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's effects are `hideModularSets` and `deckBuilderAvailability`).
+identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's effects are `hideModularSets` and
+`deckBuilderAvailability`).
 `mc-pack validate` refuses an identity named by two options, and one that none of the pack's `houseRule.traitAdditions`
 covers (a `b` alter-ego addition counts under its `a`), and the pack needs a `houseRule` with `traitAdditions`.
 

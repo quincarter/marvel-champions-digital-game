@@ -43,7 +43,7 @@ import type {
   PlayerCard,
   Trait,
 } from "@mc/content";
-import { withIdentityPrinting } from "@mc/content";
+import { DECK_LIFT_KINDS, withIdentityPrinting } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { CampaignCardFace, GrantDeckSizeRule } from "./campaign.js";
 import { printedResources } from "./resources.js";
@@ -264,13 +264,13 @@ export function deckLiftSettingsProblem(value: unknown): string | null {
       return `${key} must be a record of card ids`;
     for (const [cardId, kinds] of Object.entries(lifts as Record<string, unknown>)) {
       if (!Array.isArray(kinds) || !kinds.every((kind) => DECK_LIFT_KIND_SET.has(kind as DeckLiftKind)))
-        return `${key}.${cardId} must be a list of teamUp, identityTrait, limitedTo`;
+        return `${key}.${cardId} must be a list of ${DECK_LIFT_KINDS.join(", ")}`;
     }
   }
   return null;
 }
 
-const DECK_LIFT_KIND_SET: ReadonlySet<DeckLiftKind> = new Set<DeckLiftKind>(["teamUp", "identityTrait", "limitedTo"]);
+const DECK_LIFT_KIND_SET: ReadonlySet<DeckLiftKind> = new Set<DeckLiftKind>(DECK_LIFT_KINDS);
 
 /**
  * Whether a card's pack limit (`PlayerCard.limitedTo`) is met by a deck for `identityId` built for `campaignId`: every
@@ -785,7 +785,11 @@ export function cardOfferedToDeck(
  * both their own identity and the other player's identity") is a table-level rule: it is
  * recognized only when `context.otherSeatIdentityIds` says who else is seated.
  */
-export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckContext): DeckValidation {
+export function validateDeck(
+  deck: DeckContents & { readonly identityPrinting?: CardId },
+  pool: CardPool,
+  context?: DeckContext,
+): DeckValidation {
   const cards = indexPool(pool);
   const problems: DeckProblem[] = [];
   const add = (code: DeckProblemCode, message: string, cardIds: readonly CardId[] = []): void => {
@@ -1572,6 +1576,26 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
   }
 
   // ---- Pack limits (issue #1443 §1) ------------------------------------------------------
+  /**
+   * The traits the deck's identity has as the game would seat it, on any of its faces: the printing the deck chose
+   * (`identityPrinting`, a Lost Traits printing included) over the pool's record, which already carries a switched-on
+   * house rule's trait additions. The play check (`traitsOf`) reads the face in play and gained traits too, which no
+   * deck check can know, so a card is warned about only when no face of the identity has the trait.
+   */
+  let identityTraitsRead: readonly Trait[] | undefined;
+  const identityTraits = (): readonly Trait[] => {
+    if (identityTraitsRead) return identityTraitsRead;
+    if (!identity) return (identityTraitsRead = []);
+    const seated =
+      (deck.identityPrinting !== undefined ? withIdentityPrinting(identity, deck.identityPrinting) : undefined) ??
+      identity;
+    identityTraitsRead = [
+      ...seated.hero.traits,
+      ...seated.alterEgo.traits,
+      ...(seated.additionalHeroForms ?? []).flatMap((form) => form.traits),
+    ];
+    return identityTraitsRead;
+  };
   // Not RRG rules: a pack's own limits (`PlayerCard.limitedTo`) and the identity trait a pack card needs to be played,
   // which a pack setting may lift. Breaking one only warns (call 3a): the deck builder stops offering the card, but a
   // deck that already holds it stays playable and nothing is removed.
@@ -1613,8 +1637,7 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
       trait !== undefined &&
       deckLiftHas(liftsOff, card.id, "identityTrait") &&
       !deckLiftHas(liftsOn, card.id, "identityTrait") &&
-      !identity.hero.traits.includes(trait) &&
-      !identity.alterEgo.traits.includes(trait)
+      !identityTraits().includes(trait)
     )
       warn(
         "pack_setting_off",

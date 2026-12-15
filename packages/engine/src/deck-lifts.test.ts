@@ -28,6 +28,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { stubAlly, stubEvent, stubIdentity, stubUpgrade } from "./testing/fixtures.js";
 import { DEFAULT_CARDS, giveCard, MAIN_SCHEME, settle, TREACHERY, VILLAIN } from "./testing/scenario.js";
+import { playerCardIntoPlay } from "./testing/wave3.js";
 
 const P1 = playerId("p1");
 const FF = trait("FANTASTIC FOUR");
@@ -263,5 +264,84 @@ describe("a game records each seat's lifts (#1443 §1, determinism)", () => {
     expect(deckLiftsForDeck(ON, [BRAINSTORM.id])).toEqual({ on: { [BRAINSTORM.id]: ["identityTrait"] } });
     expect(deckLiftsForDeck(ON, ["filler-0"])).toBeUndefined();
     expect(deckLiftsForDeck(undefined, [BRAINSTORM.id])).toBeUndefined();
+  });
+});
+
+describe("the Team-Up play requirement survives the teamUp lift (#1443 §1, call 2a)", () => {
+  // RRG 1.8 "Team-Up" (p. 43): the keyword's deckbuilding half ("You cannot include this card in your deck unless your
+  // alter-ego or hero title matches name 1 or name 2") is what a setting lifts; its play half (both named characters
+  // friendly and in play) is printed rules the setting leaves alone.
+  const deps = depsOf(ACTION);
+  const TORCH_ALLY = {
+    ...stubAlly({ id: "torch-ally", cost: 0, atk: 1, thw: 1, hp: 2 }),
+    name: "Human Torch",
+  } as AnyCard;
+  const THING_ALLY = {
+    ...stubAlly({ id: "thing-ally", cost: 0, atk: 1, thw: 1, hp: 2 }),
+    name: "The Thing",
+  } as AnyCard;
+  const filler = FILLER.flatMap((card) => [card.id, card.id, card.id]) as CardId[];
+  const started = (): GameState => {
+    const result = createGame(
+      {
+        seed: 7,
+        cards: [...POOL, TORCH_ALLY, THING_ALLY],
+        villainCardId: VILLAIN.id,
+        mainSchemeCardId: MAIN_SCHEME.id,
+        encounterDeck: Array.from({ length: 20 }, () => TREACHERY.id),
+        players: [
+          {
+            identityCardId: SPIDEY.id,
+            deck: [...filler, LIGHT_IT_UP.id, TORCH_ALLY.id, THING_ALLY.id],
+            aspects: [],
+            deckLifts: ON,
+          },
+        ],
+        requireLegalDecks: true,
+      },
+      deps,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    return settle(result.state, undefined, deps);
+  };
+  const play = (state: GameState) => {
+    const given = giveCard(state, P1, LIGHT_IT_UP.id);
+    return applyCommand(
+      given.state,
+      { type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null },
+      deps,
+    );
+  };
+
+  it("is legal in a Spider-Man deck with the lift, fails with neither named character in play, plays with both", () => {
+    const state = started();
+    expect(play(state)).toMatchObject({ ok: false, error: { code: "no_valid_target" } });
+    const one = playerCardIntoPlay(state, TORCH_ALLY.id).state;
+    expect(play(one)).toMatchObject({ ok: false, error: { code: "no_valid_target" } });
+    const both = playerCardIntoPlay(one, THING_ALLY.id).state;
+    expect(play(both).ok).toBe(true);
+  });
+});
+
+describe("the identity-trait warning reads the identity as it would be seated (#1443 §1)", () => {
+  const LOST = {
+    ...SPIDEY,
+    id: "spidey-lost" as CardId,
+    alternatePrintings: [{ id: "spidey-lost-ff" as CardId, name: "Lost Traits", hero: { traits: [FF] } }],
+  } as HeroIdentityCard;
+  const pool = [...POOL, LOST];
+  const deck = deckOf(LOST, BRAINSTORM);
+
+  it("warns the main printing, which lacks the trait, but not a printing that has it", () => {
+    expect(codes(validateDeck(deck, pool, { lifts: OFF })).warnings).toEqual(["pack_setting_off"]);
+    expect(validateDeck({ ...deck, identityPrinting: "spidey-lost-ff" as CardId }, pool, { lifts: OFF })).toEqual({
+      ok: true,
+    });
+  });
+
+  it("does not warn an identity whose pool record carries the trait (a switched-on trait addition)", () => {
+    const added = { ...SPIDEY, alterEgo: { ...SPIDEY.alterEgo, traits: [FF] } } as HeroIdentityCard;
+    const withAddition = [...POOL.filter((card) => card.id !== SPIDEY.id), added];
+    expect(validateDeck(deckOf(SPIDEY, BRAINSTORM), withAddition, { lifts: OFF })).toEqual({ ok: true });
   });
 });

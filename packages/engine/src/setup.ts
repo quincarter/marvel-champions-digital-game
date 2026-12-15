@@ -118,11 +118,17 @@ export interface PlayerSetup {
 }
 
 /** A seat's expanded deck list collapsed into decklist lines, in first-appearance order. */
-const deckContentsOf = (setup: PlayerSetup): DeckContents => {
+const deckContentsOf = (setup: PlayerSetup): DeckContents & { readonly identityPrinting?: CardId } => {
   const quantities = new Map<CardId, number>();
   for (const id of setup.deck) quantities.set(id, (quantities.get(id) ?? 0) + 1);
   const cards: DeckCardEntry[] = [...quantities].map(([cardId, quantity]) => ({ cardId, quantity }));
-  return { identityCardId: setup.identityCardId, aspects: setup.aspects ?? [], cards };
+  return {
+    identityCardId: setup.identityCardId,
+    aspects: setup.aspects ?? [],
+    cards,
+    // Read only for the identity's traits (a pack card's `pack_setting_off` warning); never what the deck may hold.
+    ...(setup.identityPrinting !== undefined ? { identityPrinting: setup.identityPrinting } : {}),
+  };
 };
 
 /**

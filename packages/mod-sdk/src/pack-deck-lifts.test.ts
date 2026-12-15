@@ -133,6 +133,26 @@ describe("deckBuilderAvailability setting effect (#1443 §1)", () => {
     expect(await bad({ campaign: "ff" })).not.toContain("limitedTo");
   });
 
+  it("names identities by their a code, and a campaign of the pack's own when it brings any", async () => {
+    const messagesOf = async (limitedTo: unknown, campaigns?: unknown[]) => {
+      const pack = await packWith([], [basic("08", { limitedTo })]);
+      return validatePack(campaigns ? { ...pack, campaigns: campaigns as never } : pack)
+        .map((issue) => issue.message)
+        .join("\n");
+    };
+    expect(await messagesOf({ identities: ["x.namor-ody.01"] })).toContain(
+      'limitedTo.identities names "x.namor-ody.01", which is not a hero identity\'s `a` face code',
+    );
+    expect(await messagesOf({ identities: ["x.namor-ody.01a"] })).not.toContain("limitedTo");
+    // No campaign of its own: another pack's campaign may be named (the FF campaign cards ship apart from the box).
+    expect(await messagesOf({ campaign: "ff-campaign" })).not.toContain("limitedTo");
+    const own = [{ id: "my-campaign" }];
+    expect(await messagesOf({ campaign: "ff-campaign" }, own)).toContain(
+      'limitedTo.campaign names "ff-campaign", which is not one of this pack\'s campaigns',
+    );
+    expect(await messagesOf({ campaign: "my-campaign" }, own)).not.toContain("limitedTo.campaign names");
+  });
+
   it("records a card's limitedTo as the card:limitedTo feature, so an older app refuses the pack", async () => {
     const pack = await packWith([], [LIMITED]);
     const undeclared = {

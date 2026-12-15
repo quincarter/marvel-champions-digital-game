@@ -446,6 +446,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   for (const message of packSettingProblems(input.manifest.settings)) add("pack.json settings", message);
   checkSettingEffects(input, add);
   checkDeckBuilderAvailability(input, cards, add);
+  checkLimitedTo(input, cards, add);
   for (const message of packLinkProblems(input.manifest.links)) add("pack.json links", message);
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
@@ -516,6 +517,30 @@ function checkDeckBuilderAvailability(input: PackInput, cards: readonly Obj[], a
       if (covered.length > 0 && !covered.some((card) => deckLimitsOf(card).includes(kind as DeckLiftKind)))
         add(at, `effect.lift "${kind}" lifts a limit none of the cards it covers has`);
   });
+}
+
+/**
+ * A card's `limitedTo` (#1443 §1; the shape is the content schema's): `identities` are hero identity `a` codes, and a
+ * `campaign` names one of the pack's own campaigns when the pack brings any. A pack with none may name another pack's
+ * campaign (the Fantastic Four campaign cards ship apart from the campaign box), which cannot be checked here.
+ */
+function checkLimitedTo(input: PackInput, cards: readonly Obj[], add: Add): void {
+  const campaigns = new Set(
+    (Array.isArray(input.campaigns) ? (input.campaigns as unknown[]) : []).flatMap((one) =>
+      isObj(one) && typeof one.id === "string" ? [one.id] : [],
+    ),
+  );
+  for (const card of cards) {
+    const limit = card.limitedTo;
+    if (!isObj(limit)) continue;
+    const at = `cards/${String(card.id)}`;
+    if (Array.isArray(limit.identities))
+      for (const code of limit.identities as unknown[])
+        if (typeof code === "string" && !code.endsWith("a"))
+          add(at, `limitedTo.identities names "${code}", which is not a hero identity's \`a\` face code`);
+    if (typeof limit.campaign === "string" && campaigns.size > 0 && !campaigns.has(limit.campaign))
+      add(at, `limitedTo.campaign names "${limit.campaign}", which is not one of this pack's campaigns`);
+  }
 }
 
 /** The identity codes (`a` face) a house rule's trait additions name; a `b` alter-ego addition counts under its `a`. */
