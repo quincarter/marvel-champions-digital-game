@@ -199,7 +199,10 @@ function buildModel(
     }
     // A deck the left-out cards would leave illegal is refused at Deal: say so here, naming them, before the press.
     if (config && held.length > 0) {
-      const refused = illegalDecksOf(config);
+      // The seats' own pack cards are in the game's pool (`withLoadedPacks` carries the packs the seats use) but not in a
+      // preview built for a base scenario, so the deck is judged over the loaded pool, the preview's own cards on top.
+      const pool = Object.fromEntries([...cards, ...config.cards.map((card) => [card.id as string, card] as const)]);
+      const refused = illegalDecksOf(config, pool);
       if (refused.length > 0) {
         dealBlocked = t("tableSetup.switchedOffBlocks", {
           names: held.map((id) => (cards.get(id) ? cardDisplayName(cards.get(id)!) : id)).join(", "),
