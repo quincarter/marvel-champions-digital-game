@@ -317,8 +317,9 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
   or `{ "en": "...", "es": "..." }` with `es` optional (the game falls back to `en`). Lengths count after trimming.
 - A toggle's `default` is a boolean; a choice's `default` is one of its option values.
 - A toggle may carry an `effect` (#1443), a declarative action the game takes itself while the toggle is on, with no
-  pack code (type `PackSettingEffect`, so more kinds can follow). `effect` on a choice is refused. The one kind today,
-  `hideModularSets`, leaves modular sets out of the optional modular choices in scenario setup: the picker, the Random
+  pack code (type `PackSettingEffect`, so more kinds can follow). `effect` on a choice is refused. There are two kinds,
+  `hideModularSets` (below) and `deckBuilderAvailability` (see "Deck builder availability" after this list).
+  `hideModularSets` leaves modular sets out of the optional modular choices in scenario setup: the picker, the Random
   draw and the set-aside steppers. `sets` (optional) lists which; without it every modular set the pack brings is hidden.
   A modular set the pack brings is one of its own encounter sets that is no hero's nemesis set, is not `scenarioBound`
   and is not named by a pack scenario's `standardEncounterSetIds` or `expertEncounterSetIds` (a scenario's own set
@@ -339,12 +340,76 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
   }
   ```
 
+**Deck builder availability (`deckBuilderAvailability`, #1443).** A toggle effect that lifts limits on the pack's own
+player cards while the toggle is on: `{ "kind": "deckBuilderAvailability", "cards": [...], "lift": [...] }`.
+
+- `lift` (required) lists the limits to lift, each once: `"teamUp"` (the Team-Up keyword's deckbuilding check, RRG 1.8
+  "Team-Up", p. 43, so a deck for any identity may hold the card; playing it still needs both named characters friendly
+  and in play, as printed), `"identityTrait"` (`playRestrictions.requiresIdentityTrait`, "Play only if your identity
+  has the X trait", checked when the card is played) and `"limitedTo"` (the card's own `limitedTo`, below).
+- `cards` (optional) lists the pack's own player cards it covers (not an identity set's cards); without it every player
+  card the pack brings. A card is lifted only from the listed limits it has, so name only the cards meant: the Fantastic
+  Four toggle names its Team-Up events and its two FANTASTIC FOUR allies, and leaves Force Majeure (which needs PSIONIC)
+  out.
+- `mc-pack validate` refuses a `cards` entry that is not one of the pack's non-identity player cards, or that has none
+  of the limits in `lift`; a `lift` value that no covered card has; and an empty or repeated list.
+
+```json
+{
+  "id": "ff-for-every-hero",
+  "kind": "toggle",
+  "default": false,
+  "label": { "en": "FF cards for every hero", "es": "Cartas de los 4F para todos" },
+  "effect": {
+    "kind": "deckBuilderAvailability",
+    "cards": [
+      "x.ff-player-cards-dh.01",
+      "x.ff-player-cards-dh.05",
+      "x.ff-player-cards-dh.07",
+      "x.ff-player-cards-dh.08",
+      "x.ff-player-cards-dh.09",
+      "x.ff-player-cards-dh.10",
+      "x.ff-player-cards-dh.11",
+      "x.ff-player-cards-dh.12"
+    ],
+    "lift": ["teamUp", "identityTrait"]
+  }
+}
+```
+
+**A pack's own limit on a card (`limitedTo` on a card record, #1443).** A player card may say which decks it belongs in,
+beyond the printed rules: `"limitedTo": { "campaign": "<campaign id>" }` (only a deck built for that campaign) and/or
+`"limitedTo": { "identities": ["<identity a code>", ...] }` (only a deck for one of those identities). Every field named
+must hold. Not on an identity set's cards (refused). It is card data released apps do not know, so a pack that uses it
+declares `card:limitedTo` in `requires.dslFeatures` (§6). Odysseus' aspect cards for his Namor, and the Fantastic Four
+campaign's cards:
+
+```json
+{ "id": "x.ody-aspect-cards.01", "...": "...", "limitedTo": { "identities": ["x.namor-ody.01a"] } }
+{ "id": "x.ff-campaign-cards-dh.30", "...": "...", "limitedTo": { "campaign": "<the FF campaign's id>" } }
+```
+
+The deck builder offers such a card only where its limit holds (or where a switched-on `deckBuilderAvailability`
+toggle lifts `limitedTo` for it). A saved deck that already holds it elsewhere is not refused: it gets a warning and
+stays playable, and nothing is taken out of it (the owner's call, #1443).
+
+How the game uses both (engine, `@mc/engine` `deck.ts`): the client works out the lifts from every loaded pack and the
+player's values (`packDeckLifts` in `@mc/mod-sdk`): `on` from toggles that are on, `off` from toggles that are off. The
+deck builder passes them to `validateDeck` (`DeckContext.lifts`) and to its per-card questions (`cardOfferedToDeck`,
+`cardLegalForIdentity`, `copiesUpToLimit`, `aspectOutsideDeck`, as `DeckCardOffer`). A deck that breaks a limit a
+switched-off toggle would lift is warned (`pack_setting_off`) and a deck holding a `limitedTo` card outside its limit
+with no toggle to lift it is warned too (`pack_card_limited`); warnings sit in `DeckValidation.warnings` and never make
+a deck illegal. A game records each seat's lifts at setup, cut to its deck (`deckLiftsForDeck`, as
+`CorePlayer.deckLifts` / `PlayerSetup.deckLifts`), and the play check for `identityTrait` reads that record
+(`PlayerState.deckLifts`), never the live setting, so a resume and a replay play the same and an older save (with
+none) plays as before. Online, each seat's lifts travel with its own deck, so a guest's settings count for the guest.
+
 **Checklist and `houseRuleScope`.** A checklist's one effect so far, `{ "kind": "houseRuleScope" }`, lets a house-rule
 pack (§11.11) apply only to the parts the switched-on options name. An option's `scope` names them; today only
 `"identities"`, a list of hero identity codes (the `a` code of the card, `01001a`), is read, and the schema leaves room
 for `cards` and `changes` parts later. An option that is off removes its identities' trait additions and the identity
 printings derived from them (§11.11); an identity no option names stays on, as does any addition on a card that is no
-identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's `effect` stays `hideModularSets`).
+identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's effects are `hideModularSets` and `deckBuilderAvailability`).
 `mc-pack validate` refuses an identity named by two options, and one that none of the pack's `houseRule.traitAdditions`
 covers (a `b` alter-ego addition counts under its `a`), and the pack needs a `houseRule` with `traitAdditions`.
 
@@ -460,7 +525,8 @@ What this means in practice:
 - The client keeps a list of the DSL features it supports (generated from the engine's effect/cost/trigger kinds),
   and refuses a pack whose scripts use a kind it doesn't know, by walking the JSON before the game starts.
 - **Card data** a released app would read past without a word is recorded in `requires.dslFeatures` too
-  (`CARD_DATA_FEATURES` in `@mc/mod-sdk`): `card:completionToCardText` (a main scheme stage, #1192),
+  (`CARD_DATA_FEATURES` in `@mc/mod-sdk`): `card:completionToCardText` (a main scheme stage, #1192), `card:limitedTo`
+  (a pack's own limit on a player card's decks, #1443),
   `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
   #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
   `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a

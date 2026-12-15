@@ -819,15 +819,18 @@ function customScenario(
     players: options.players.map((seat) => {
       if ("starterDeckId" in seat) {
         const setup = playableStarterDeckSetup(seat.starterDeckId);
-        return seat.identityPrinting !== undefined
-          ? { ...setup, identityPrinting: seat.identityPrinting as CardId }
-          : setup;
+        return {
+          ...setup,
+          ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting as CardId } : {}),
+          ...(seat.deckLifts !== undefined ? { deckLifts: seat.deckLifts } : {}),
+        };
       }
       return {
         identityCardId: seat.identityCardId as CardId,
         deck: seat.deck as readonly CardId[],
         ...(seat.aspects ? { aspects: seat.aspects } : {}),
         ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting as CardId } : {}),
+        ...(seat.deckLifts !== undefined ? { deckLifts: seat.deckLifts } : {}),
       };
     }),
     requireIdentitySets: true,

@@ -1,3 +1,4 @@
+import { deckLimitsOf, isLiftablePlayerCard } from "./pack-deck-lifts.js";
 import { packModularSetIds } from "./pack-modular-sets.js";
 import {
   PLAYABLE_DEPS,
@@ -36,6 +37,7 @@ import {
   validateStarterDeck,
   webpSize,
   type AnyCard,
+  type DeckLiftKind,
   type EncounterSet,
   type PackIdentityPrinting,
   type PackManifest,
@@ -443,6 +445,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   checkAchievements(input, cards, packId, add);
   for (const message of packSettingProblems(input.manifest.settings)) add("pack.json settings", message);
   checkSettingEffects(input, add);
+  checkDeckBuilderAvailability(input, cards, add);
   for (const message of packLinkProblems(input.manifest.links)) add("pack.json links", message);
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
@@ -469,6 +472,49 @@ function checkSettingEffects(input: PackInput, add: Add): void {
       for (const id of effect.sets)
         if (typeof id === "string" && !own.has(id))
           add(at, `effect.sets names "${id}", which is not a modular set this pack brings`);
+  });
+}
+
+/**
+ * A `deckBuilderAvailability` effect (issue #1443 §1) names only the pack's own player-deck cards (none of an identity
+ * set), every lift meets a limit of at least one card it covers, and every card it names has a limit it lifts (the shape
+ * is `packSettingProblems`').
+ */
+function checkDeckBuilderAvailability(input: PackInput, cards: readonly Obj[], add: Add): void {
+  const settings: unknown = input.manifest.settings;
+  if (!Array.isArray(settings)) return;
+  const own = new Map(cards.filter(isLiftablePlayerCard).map((card) => [String(card.id), card] as const));
+  settings.forEach((setting: unknown, index) => {
+    if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
+    const effect = setting.effect;
+    if (effect.kind !== "deckBuilderAvailability" || !Array.isArray(effect.lift)) return;
+    const at = `pack.json settings[${index}]`;
+    const lift = (effect.lift as unknown[]).filter((kind): kind is string => typeof kind === "string");
+    let covered: Obj[];
+    if (Array.isArray(effect.cards)) {
+      covered = [];
+      for (const code of effect.cards as unknown[]) {
+        if (typeof code !== "string") continue;
+        const card = own.get(code);
+        if (!card) {
+          add(
+            at,
+            `effect.cards names "${code}", which is not a player card of this pack (identity set cards excluded)`,
+          );
+          continue;
+        }
+        covered.push(card);
+        if (!deckLimitsOf(card).some((kind) => lift.includes(kind)))
+          add(at, `effect.cards names "${code}", which has none of the limits the effect lifts (${lift.join(", ")})`);
+      }
+    } else {
+      covered = [...own.values()];
+      if (covered.length === 0)
+        add(at, "effect deckBuilderAvailability covers every player card the pack brings, but it brings none");
+    }
+    for (const kind of lift)
+      if (covered.length > 0 && !covered.some((card) => deckLimitsOf(card).includes(kind as DeckLiftKind)))
+        add(at, `effect.lift "${kind}" lifts a limit none of the cards it covers has`);
   });
 }
 

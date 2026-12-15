@@ -2,6 +2,7 @@ import type { AnyCard, CardId, EvidenceCombination, Trait, VillainSideLetter } f
 import type { CampaignGameInput, CampaignInGameWrites, CampaignWindow } from "./campaign.js";
 import type { EncounterDeckId, FrameId, GameAreaId, GroupId, InstanceId, PlayerId, TeamId } from "./ids.js";
 import type { PendingChoice } from "./choices.js";
+import type { DeckLifts } from "./deck.js";
 import type { OutsideFacts } from "./outside-facts.js";
 import type { RngState } from "./rng.js";
 import type { StackFrame } from "./stack.js";
@@ -398,6 +399,13 @@ export interface PlayerState {
    * one it is; the printing's data is already the identity's record in `cardPool`. Absent: the main printing.
    */
   readonly identityPrinting?: CardId;
+  /**
+   * The limits switched-on pack settings lifted for this seat's cards when the game was set up
+   * (`PlayerSetup.deckLifts.on`, cut to the seat's deck; issue #1443 §1). A setup input that never changes: play-time
+   * checks read it (a lifted `identityTrait` lets the card be played by any identity), never a live setting, so a
+   * resume or replay is identical. Absent: none, which is every game set up before it existed.
+   */
+  readonly deckLifts?: DeckLifts;
 }
 
 /**

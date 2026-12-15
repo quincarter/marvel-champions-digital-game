@@ -15,11 +15,14 @@ import { withIdentityPrinting } from "@mc/content";
 import { DEFAULT_DEPS, type EngineDeps, type RuleSpec } from "./abilities.js";
 import { NO_CAMPAIGN_WRITES, type CampaignGameInput } from "./campaign.js";
 import {
+  deckLiftSettingsProblem,
+  deckLiftsForDeck,
   isPermanentCard,
   isSeparateDeckCard,
   unbuildableSeparateDeck,
   validateDeck,
   type DeckContext,
+  type DeckLiftSettings,
 } from "./deck.js";
 import { createCtx, emit, setStep, type Ctx } from "./ctx.js";
 import { engineError, type EngineError, type IllegalDeck } from "./errors.js";
@@ -105,6 +108,13 @@ export interface PlayerSetup {
    * (`withIdentityPrinting`), so every rule reads the printing's hero face, hit points and abilities as printed.
    */
   readonly identityPrinting?: CardId;
+  /**
+   * What the packs' `deckBuilderAvailability` settings said about this seat's deck when the game was set up (issue
+   * #1443 §1; `DeckLiftSettings`), the seat's own whoever hosts (call 4a). Deck legality reads both halves
+   * (`illegalDecksOf`: a lifted limit is no problem, a switched-off one only a warning), and the game keeps `on`, cut to
+   * the seat's deck, in `PlayerState.deckLifts` for the play-time checks. Absent: no lift, as every game before it.
+   */
+  readonly deckLifts?: DeckLiftSettings;
 }
 
 /** A seat's expanded deck list collapsed into decklist lines, in first-appearance order. */
@@ -868,7 +878,9 @@ export function illegalDecksOf(
     // The other seats' identities, for Appendix I's Team-Up replacement (RRG 1.8 p. 50; `DeckContext`).
     const otherSeatIdentityIds = config.players.flatMap((other, i) => (i === seatIndex ? [] : [other.identityCardId]));
     const campaign = config.campaign ? campaignDeckContextOf(config.campaign, seatIndex, pool) : undefined;
-    const context = otherSeatIdentityIds.length > 0 ? { ...campaign, otherSeatIdentityIds } : campaign;
+    const tabled = otherSeatIdentityIds.length > 0 ? { ...campaign, otherSeatIdentityIds } : campaign;
+    // The seat's own pack-setting lifts (issue #1443 §1); absent leaves the context exactly as before.
+    const context = setup.deckLifts ? { ...tabled, lifts: setup.deckLifts } : tabled;
     const verdict = validateDeck(deckContentsOf(setup), pool, context);
     return verdict.ok ? [] : [{ seatIndex, playerId: playerId(`p${seatIndex + 1}`), problems: verdict.problems }];
   });
@@ -1265,6 +1277,10 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
     if (wonPreviousGame !== undefined && typeof wonPreviousGame !== "boolean") {
       return invalid(`${id}'s outsideFacts.wonPreviousGame must be true or false, not ${String(wonPreviousGame)}`);
     }
+    // Like `outsideFacts`, the lifts may come from a save file or another device.
+    const liftsProblem = deckLiftSettingsProblem(setup.deckLifts);
+    if (liftsProblem !== null) return invalid(`${id}'s deckLifts ${liftsProblem}`);
+    const usedLifts = deckLiftsForDeck(setup.deckLifts, setup.deck)?.on;
     seatedIdentities.push({ playerId: id, card: identityCard });
     const identityInstanceId = nextId();
     instances[identityInstanceId] = {
@@ -1407,6 +1423,7 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
       ...(extraMulligans > 0 ? { extraMulligans } : {}),
       ...(wonPreviousGame === true ? { outsideFacts: { wonPreviousGame } } : {}),
       ...(setup.identityPrinting !== undefined ? { identityPrinting: setup.identityPrinting } : {}),
+      ...(usedLifts ? { deckLifts: usedLifts } : {}),
     });
   }
 

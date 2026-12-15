@@ -171,3 +171,4 @@ export function campaignGameWithPacks(
 }
 
 export { hideModularSetIdsOf, packModularSetIds } from "./pack-modular-sets.js";
+export { deckLiftsOfSetting, deckLimitsOf, packDeckLifts, type LiftingPack } from "./pack-deck-lifts.js";

@@ -1,4 +1,5 @@
 import { abilityId as asAbilityId, requirementResources, type AbilityId, type AnyCard, type CardId } from "@mc/content";
+import { deckLiftHas } from "./deck.js";
 import { displayNameOf } from "./visibility.js";
 import { outstandingForcedActions } from "./legal.js";
 import {
@@ -891,7 +892,13 @@ export function playRestrictionFault(
   }
   const player = mustPlayer(state, playerId);
   const required = restrictions.requiresIdentityTrait;
-  if (required && !traitsOf(state, player.identity.instanceId, deps).includes(required)) {
+  // A pack setting may lift the trait for its own cards (issue #1443 §1, call 2a), read from the lifts the seat recorded
+  // at setup (`PlayerState.deckLifts`), never a live setting, so a replay plays the same.
+  if (
+    required &&
+    !deckLiftHas(player.deckLifts, card.id, "identityTrait") &&
+    !traitsOf(state, player.identity.instanceId, deps).includes(required)
+  ) {
     return { code: "no_valid_target", message: `play only if your identity has the ${required} trait` };
   }
   const characterTrait = restrictions.requiresControlledCharacterTrait;

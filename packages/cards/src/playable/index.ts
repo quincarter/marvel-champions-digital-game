@@ -240,18 +240,24 @@ export function playableScenario(
 }
 
 /**
- * Each seat's chosen identity printing (`CorePlayer.identityPrinting`, issue #1186) on its `PlayerSetup`, attached here
- * for every wave's builder alike, as `stack` is. Builders keep the seats in order, one setup per seat.
+ * Each seat's chosen identity printing (`CorePlayer.identityPrinting`, issue #1186) and pack-setting lifts
+ * (`CorePlayer.deckLifts`, issue #1443 §1) on its `PlayerSetup`, attached here for every wave's builder alike, as
+ * `stack` is. Builders keep the seats in order, one setup per seat.
  */
 function withSeatPrintings(built: GameSetupConfig, players: readonly CorePlayer[]): GameSetupConfig {
-  if (!players.some((seat) => "identityPrinting" in seat && seat.identityPrinting !== undefined)) return built;
+  if (!players.some((seat) => seat.identityPrinting !== undefined || seat.deckLifts !== undefined)) return built;
   return {
     ...built,
     players: built.players.map((setup, index) => {
       const seat = players[index];
-      return seat && "identityPrinting" in seat && seat.identityPrinting !== undefined
-        ? { ...setup, identityPrinting: seat.identityPrinting as NonNullable<PlayerSetup["identityPrinting"]> }
-        : setup;
+      if (!seat) return setup;
+      return {
+        ...setup,
+        ...(seat.identityPrinting !== undefined
+          ? { identityPrinting: seat.identityPrinting as NonNullable<PlayerSetup["identityPrinting"]> }
+          : {}),
+        ...(seat.deckLifts !== undefined ? { deckLifts: seat.deckLifts } : {}),
+      };
     }),
   };
 }
