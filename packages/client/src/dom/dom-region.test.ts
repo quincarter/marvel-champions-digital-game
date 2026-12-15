@@ -157,6 +157,23 @@ describe("coveredAbove, scenes a panel stays shown under", () => {
   });
 });
 
+describe("coveredAbove under a scene drawing only a banner (issue #1511)", () => {
+  const chrome = new Set<string>();
+  const sheet = { key: "ChoiceOverlay", active: true, visible: true };
+  const board = { key: "Board", active: true, visible: true };
+
+  it("keeps the table's log shown and pressable while the decision sheet peeks, and hides it under the full sheet", () => {
+    expect(coveredAbove([board, sheet], "Board", chrome), "the full sheet covers it").toBe(true);
+    expect(coveredAbove([board, { ...sheet, banner: true }], "Board", chrome)).toBe(false);
+    expect(inputCoveredAbove([board, { ...sheet, banner: true }], "Board", chrome)).toBe(false);
+  });
+
+  it("still hides under another scene above the banner", () => {
+    const pause = { key: "Pause", active: true, visible: true };
+    expect(coveredAbove([board, { ...sheet, banner: true }, pause], "Board", chrome)).toBe(true);
+  });
+});
+
 describe("clipWithHoles", () => {
   const box = { x: 100, y: 50, width: 400, height: 300 };
 

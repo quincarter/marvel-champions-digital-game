@@ -39,6 +39,9 @@ import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-d
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
+  onPeekTableDockChange,
+  peekTableDock,
+  peekViewportClearOf,
   choiceCollapseButtonRect,
   defendHeaderControls,
   choicePeekButtonRect,
@@ -56,7 +59,12 @@ import {
   VIEW_TABLE_LABEL,
   viewTableWidth,
 } from "../view/seat-peek.js";
-import { declineLabelOf, triggerWindowContextOf, type TriggerWindowContext } from "../view/trigger-window-context.js";
+import {
+  declineLabelOf,
+  triggerSubjectPanelOf,
+  triggerWindowContextOf,
+  type TriggerWindowContext,
+} from "../view/trigger-window-context.js";
 import Phaser from "phaser";
 import {
   cardOf,
@@ -212,6 +220,7 @@ import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { bindExtraInput, openPauseOverBoard } from "./extra-input.js";
 import type { VillainPhaseOverlay } from "./villain-phase.js";
 import type { BoardScene } from "./board.js";
+import { setSceneBannerOnly } from "../dom/dom-region.js";
 import { SCENES } from "./keys.js";
 import { reportSlots } from "../ui/report-slot.js";
 import { chromeBarBottom, topClearOfBar } from "../view/report-button.js";
@@ -469,6 +478,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#wasCovered = false;
     this.#peekingAt = null;
     setChoicePeeking(false);
+    setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
     // Before the subscribe: it runs the first draw, whose cards the popover below reads.
@@ -476,6 +486,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#unsubscribe = store.subscribe(() => this.#rebuild());
     // The Board's own questions (an action's cost picked from cards in play) come and go without a store update.
     this.#unsubscribeLocal = onLocalChoiceChange(() => this.#rebuild());
+    // The game log opened or shut while the sheet peeks: the banner moves clear of it.
+    const offTableDock = onPeekTableDockChange(() => {
+      if (this.#peekingAt !== null) this.#rebuild();
+    });
     const onResize = (): void => this.#rebuild();
     /**
      * The resize listener MUST be removed on shutdown.
@@ -555,6 +569,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       setChoicePeeking(false);
+      setSceneBannerOnly(SCENES.choice, false);
+      offTableDock();
       this.#hover?.destroy();
       this.#hover = null;
       this.#focusRing?.destroy();
@@ -641,7 +657,22 @@ export class ChoiceOverlay extends Phaser.Scene {
     return onScreen;
   }
 
+  /**
+   * Whether the last draw was PEEK AT TABLE's banner alone: the table's panels under the sheet (the game log) stay shown
+   * then (`setSceneBannerOnly`). Set by `#draw`, which a sheet of another kind leaves early.
+   */
+  #bannerOnly = false;
+
   #rebuild(): void {
+    this.#bannerOnly = false;
+    try {
+      this.#rebuildSheet();
+    } finally {
+      setSceneBannerOnly(SCENES.choice, this.#bannerOnly);
+    }
+  }
+
+  #rebuildSheet(): void {
     resetHoverCards(this);
     this.#hoverScrolled.clear();
     this.#fallbackStops = null;
@@ -998,7 +1029,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The card (and, where it can be pinned down, the ability and cost) this choice is actually about, ready to
     // *show* rather than only name — the reported gap this panel exists to close (`view/choice-source-panel.ts`'s
     // own doc comment). Null exactly when there is no single source to show (a mulligan, discard to hand size).
-    const sourcePanel = choiceSourcePanelOf(state.game, choice, state.perspectiveId ?? choice.playerId, gameDeps());
+    // A boost card being turned faceup is shown in its place: the options already show the ability's own card, and
+    // the boost card is on no table zone to look at (issue #1511).
+    const viewer = state.perspectiveId ?? choice.playerId;
+    const sourcePanel =
+      triggerSubjectPanelOf(state.game, choice, viewer, gameDeps()) ??
+      choiceSourcePanelOf(state.game, choice, viewer, gameDeps());
     // No source *card* doesn't always mean nothing to show: a campaign/scenario setup instruction with no card of
     // its own (MC27 p. 22's reputation node 9) still names itself on the frame it pushed (`choiceInstructionOf`),
     // so the panel slot shows that instruction's own text/citation instead of going blank.
@@ -1023,6 +1059,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padExpand = () => phase()?.padExpand();
     }
     setChoicePeeking(peekingNow);
+    this.#bannerOnly = peekingNow;
     if (peekingNow) {
       const question = choiceHeaderOf(
         state.game,
@@ -1794,7 +1831,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     const viewing = store.state.peekSeat ?? home;
     // A multi-seat game: one button per seat switches whose side of the table shows, hand and all (`view/seat-peek.ts`).
     const seats = seatPeekChips(game, viewing, home, (id) => shortSeatName(game, id, null));
-    const layout = choicePeekBannerLayout({ x: 0, y: 0, width, height }, formFactor, undefined, seats.length);
+    // Clear of the game log when it is open beside the table: it stays shown while the sheet peeks (issue #1511).
+    const viewport = peekViewportClearOf({ x: 0, y: 0, width, height }, peekTableDock());
+    const layout = choicePeekBannerLayout(viewport, formFactor, undefined, seats.length);
     this.add
       .zone(layout.banner.x, layout.banner.y, layout.banner.width, layout.banner.height)
       .setOrigin(0, 0)

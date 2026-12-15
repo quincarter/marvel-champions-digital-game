@@ -1236,6 +1236,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=killer-instinct`: the same game on to Elektra's attack on Klaw, at the Killer Instinct offer on her
+  // turned-up boost card, which the prompt shows (`store/dev-killer-instinct-game.ts`, issue #1511).
+  if (screen === "board" && params.get("fixture") === "killer-instinct") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startKillerInstinctGame } = await import("../store/dev-killer-instinct-game.js");
+      await startKillerInstinctGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=status-target`: Iron Man and Spider-Man against Rhino, on Repulsor Blast's choose-an-enemy with a tough
   // Sandman and a stunned Shocker, so each tile shows its statuses (`store/dev-status-target-game.ts`, issue #1243).
   if (screen === "board" && params.get("fixture") === "status-target") {

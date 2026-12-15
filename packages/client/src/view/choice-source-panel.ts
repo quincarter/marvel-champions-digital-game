@@ -46,6 +46,8 @@ export interface ChoiceSourcePanel {
    * `enemyScheme` activation, or a played/revealed card with no triggered ability).
    */
   readonly abilityLine: string | null;
+  /** The rail's caption over the name, when the card is not the choice's source ("BOOST CARD"); absent, "SOURCE CARD". */
+  readonly caption?: string;
 }
 
 /**

@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+import { findText, installPageHelpers, pressAt, settle, waitFor } from "./helpers.js";
+import { trackErrors } from "./wave6-helpers-a.js";
+import { hook, type Rect } from "./wave6-helpers-b.js";
+import { SHOT } from "./x-men-helpers.js";
+
+/**
+ * Issue #1511 (@GarethMagi): Elektra's attack turns up her villainous boost card (Weapons Runner) and offers Killer
+ * Instinct. The decision's card panel showed Elektra, so the player could not see the card they were deciding on, and
+ * peeking at the table to open the log showed an empty log panel. The panel now shows the boost card, hover and all,
+ * and the log reads while the sheet peeks. The `killer-instinct` dev fixture replays the reported game to that offer
+ * (`store/dev-killer-instinct-game.ts`).
+ */
+
+interface ChoiceDebug {
+  hoverRects(): [string, Rect][];
+  hoverShown(): string | null;
+  allRects(): [string, Rect | null][];
+}
+
+const hoverRects = (page: Page): Promise<[string, Rect][]> =>
+  page.evaluate(() => (window as unknown as { __mcChoiceDebug?: ChoiceDebug }).__mcChoiceDebug?.hoverRects() ?? []);
+const hoverShown = (page: Page): Promise<string | null> =>
+  page.evaluate(() => (window as unknown as { __mcChoiceDebug?: ChoiceDebug }).__mcChoiceDebug?.hoverShown() ?? null);
+const sheetRect = (page: Page, key: string): Promise<Rect | null> =>
+  page.evaluate(
+    (wanted) =>
+      (window as unknown as { __mcChoiceDebug?: ChoiceDebug }).__mcChoiceDebug
+        ?.allRects()
+        .find(([k]) => k === wanted)?.[1] ?? null,
+    key,
+  );
+
+/** The instance id of the card named `name` in the running game. */
+const instanceNamed = (page: Page, name: string): Promise<string | null> =>
+  page.evaluate(async (wanted) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { instances: Record<string, { cardId: string }> } } } };
+    };
+    const { gameCardsById } = (await import("/src/content/game-deps.ts")) as unknown as {
+      gameCardsById: () => Map<string, { name: string }>;
+    };
+    const { instances } = appSession().store.state.game;
+    const cards = gameCardsById();
+    return Object.keys(instances).find((id) => cards.get(instances[id]!.cardId)?.name === wanted) ?? null;
+  }, name);
+
+/** A tap on a phone, a click on desktop. */
+async function press(page: Page, phone: boolean, x: number, y: number): Promise<void> {
+  if (phone) await page.touchscreen.tap(x, y);
+  else await pressAt(page, x, y);
+}
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("Killer Instinct's decision shows the boost card being turned up, and the log reads while peeking", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  await waitFor(
+    async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+    "the boost card's panel on the Killer Instinct decision",
+    120_000,
+  );
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  expect(await findText(page, "SOURCE CARD", "ChoiceOverlay"), "Elektra's panel is gone").toEqual([]);
+
+  // The boost card's picture opens the hover popover on desktop (the standing card-hover rule).
+  const runner = await instanceNamed(page, "Weapons Runner");
+  expect(runner).not.toBeNull();
+  const rect = (await hoverRects(page)).find(([id]) => id === runner)?.[1];
+  expect(rect, "the sheet registers the boost card with the popover").toBeDefined();
+  if (!phone) {
+    await page.mouse.move(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+    await page.mouse.move(rect!.x + rect!.width / 2 + 4, rect!.y + rect!.height / 2 + 4, { steps: 4 });
+    await waitFor(async () => ((await hoverShown(page)) === runner ? true : null), "the popover on the boost card");
+  }
+  const name = `killer-instinct-boost-card-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(name) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+  await page.mouse.move(2, 2);
+
+  // PEEK AT TABLE, then the log: its lines are there, not an empty panel.
+  const peek = (await findText(page, phone ? "Peek" : "PEEK AT TABLE", "ChoiceOverlay"))[0];
+  expect(peek, "the sheet offers PEEK AT TABLE").toBeDefined();
+  await press(page, phone, peek!.x + peek!.w / 2, peek!.y + peek!.h / 2);
+  await settle(page);
+  const ticker = await waitFor(
+    () => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"),
+    "the log's line in the title bar",
+  );
+  await press(page, phone, ticker.x + ticker.width / 2, ticker.y + ticker.height / 2);
+  await settle(page);
+  expect(await hook<boolean>(page, "__mcBoardDebug", "logOpen"), "the log opens while the sheet peeks").toBe(true);
+  const log = page.locator("#mc-ui [data-scene=Board] mc-game-log");
+  await expect(log.getByText("GAME LOG")).toBeVisible();
+  await expect(log.locator(".text .card", { hasText: "Weapons Runner" }).first()).toBeVisible();
+
+  // The banner keeps clear of the log, so BACK is still there to press.
+  const back = await sheetRect(page, "peek-back");
+  const panel = await hook<Rect | null>(page, "__mcBoardDebug", "logRect");
+  expect(back, "the peek banner's BACK").toBeTruthy();
+  expect(panel).not.toBeNull();
+  expect(overlaps(back!, panel!), "the open log does not cover the banner's BACK").toBe(false);
+  const peekName = `killer-instinct-peek-log-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(peekName) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${peekName}` });
+
+  // Back to the decision: the sheet covers the table again, and the log's panel with it.
+  await press(page, phone, back!.x + back!.width / 2, back!.y + back!.height / 2);
+  await settle(page);
+  await waitFor(
+    async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+    "the decision sheet back",
+  );
+  await expect(log).toBeHidden();
+  expect(errors).toEqual([]);
+});

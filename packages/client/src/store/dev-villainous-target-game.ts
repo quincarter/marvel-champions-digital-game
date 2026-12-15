@@ -23,7 +23,7 @@ export const VILLAINOUS_TARGET_CONFIG: SessionConfig = {
 };
 
 /** The reported game's commands up to Elektra's round-3 basic attack on Melter (its 33rd command). */
-const COMMANDS = [
+export const VILLAINOUS_TARGET_COMMANDS = [
   { type: "resolveChoice", playerId: "p1", choiceId: "c1", selectedOptionIds: [] },
   {
     type: "playCard",
@@ -73,5 +73,5 @@ const COMMANDS = [
 /** Starts the game and plays it forward to Elektra's turn, before her basic attack. */
 export async function startVillainousTargetGame(store: SessionStore): Promise<void> {
   await store.start(VILLAINOUS_TARGET_CONFIG);
-  for (const command of COMMANDS) await store.dispatch(command);
+  for (const command of VILLAINOUS_TARGET_COMMANDS) await store.dispatch(command);
 }

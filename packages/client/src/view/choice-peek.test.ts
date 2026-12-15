@@ -9,7 +9,11 @@ import {
   choicePeekLabel,
   choicePeeking,
   defendHeaderControls,
+  onPeekTableDockChange,
+  peekTableDock,
+  peekViewportClearOf,
   setChoicePeeking,
+  setPeekTableDock,
 } from "./choice-peek.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
@@ -87,5 +91,42 @@ describe("defendHeaderControls: the full-screen defend sheet over the docked pha
     expect(overlaps(controls.peek!, controls.collapse!)).toBe(false);
     expect(controls.peek!.x).toBeLessThan(controls.collapse!.x);
     expect(controls.left).toBe(controls.peek!.x);
+  });
+});
+
+describe("the peek banner keeps clear of the open game log (issue #1511)", () => {
+  const viewport: Rect = { x: 0, y: 0, width: 1440, height: 980 };
+  const log: Rect = { x: 920, y: 44, width: 520, height: 936 };
+
+  it("on the long table the banner lays out left of the log docked down the right side", () => {
+    const clear = peekViewportClearOf(viewport, log);
+    expect(clear).toEqual({ x: 0, y: 0, width: 920, height: 980 });
+    const layout = choicePeekBannerLayout(clear, "desktop");
+    expect(overlaps(layout.banner, log)).toBe(false);
+    expect(overlaps(choicePeekBannerLayout(viewport, "desktop").banner, log), "it used to reach under the log").toBe(
+      true,
+    );
+  });
+
+  it("leaves the screen as it is with no log, or a log across the width (the tab area)", () => {
+    expect(peekViewportClearOf(viewport, null)).toBe(viewport);
+    const phone: Rect = { x: 0, y: 0, width: 390, height: 844 };
+    expect(peekViewportClearOf(phone, { x: 0, y: 120, width: 390, height: 500 })).toBe(phone);
+  });
+
+  it("tells the sheet when the log opens, moves or shuts, and not for the same rect again", () => {
+    let calls = 0;
+    const off = onPeekTableDockChange(() => calls++);
+    setPeekTableDock(log);
+    setPeekTableDock({ ...log });
+    expect(calls).toBe(1);
+    expect(peekTableDock()).toEqual(log);
+    setPeekTableDock({ ...log, x: 900 });
+    setPeekTableDock(null);
+    expect(calls).toBe(3);
+    off();
+    setPeekTableDock(log);
+    expect(calls).toBe(3);
+    setPeekTableDock(null);
   });
 });
