@@ -548,6 +548,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
       // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
       onViewTap: () => this.#padAction("peek"),
+      // The right stick reads the table's log while it is open beside the peek banner (issue #1514).
+      onScroll: (_dx: number, dy: number) => {
+        if (this.#peekingAt !== null) this.#boardScene()?.scrollLog(dy);
+      },
       // A trigger or a bumper held with a face button picks a target tile outright, as on the table's targeting panel.
       onLayer: (layer: PadLayer | null) => this.#hints.setLayer(layer),
       // With no target tiles drawn (a yes / no popup, a paged list) the press is not ours: it keeps its own meaning.
@@ -4194,9 +4198,9 @@ export class ChoiceOverlay extends Phaser.Scene {
           appSession().store.endSeatPeek();
           break;
         }
-        // A log the log's key, line or a held View opened: Escape / B shuts it first, as on the table, and the
-        // decision comes back with it (`onTableLogShut`, issue #1514).
-        if (this.#peekingAt !== null && this.#peekForLog && this.#boardScene()?.tableLogOpen()) {
+        // The table's log open beside the peek: Escape / B shuts it first, as on the table (issue #1514). The decision
+        // comes back with it when opening the log is what stepped the sheet aside (`decisionAfterLogShut`).
+        if (this.#peekingAt !== null && this.#boardScene()?.tableLogOpen()) {
           this.#boardScene()?.toggleLog();
           break;
         }

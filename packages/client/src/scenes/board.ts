@@ -3108,6 +3108,11 @@ export class BoardScene extends Phaser.Scene {
     if (shutting) noteTableLogShut("control");
   }
 
+  /** The right stick over the open log, from a decision sheet peeking beside it (its input holds the table's). */
+  scrollLog(dy: number): void {
+    if (this.#logOpen) this.#logPanel.onPadScroll(dy);
+  }
+
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */
   tableLogOpen(): boolean {
     return this.#logOpen;
