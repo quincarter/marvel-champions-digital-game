@@ -158,6 +158,33 @@ describe("a precon seat and the run's rule printing (issue #1443)", () => {
     expect(on.heroPacks?.[0]?.houseRule?.traitAdditions).toHaveLength(2);
   });
 
+  test("a rule pack copied in after a deck edit (rule off) keeps just the additions its printing covers", async () => {
+    const id = groot as string;
+    const pack = {
+      ...withPrinting(),
+      houseRule: {
+        description: "x",
+        traitAdditions: [
+          { code: id, traits: ["TEST"] },
+          { code: "02002a", traits: ["OTHER"] },
+        ],
+      },
+    } as unknown as PackRuntime;
+    let installed: readonly PackRuntime[] = [];
+    const campaigns = service(() => installed);
+    const printed = { ...ROSTER[0]!.deck, identityPrinting: `x.lost-traits.${id}` as never };
+    const signed = await campaigns.start({
+      campaignId: "trors",
+      seats: [{ ...ROSTER[0]!, deck: printed }, ROSTER[1]!],
+      poolVersion: POOL_VERSION,
+      seed: 7,
+    });
+    expect(signed.heroPacks ?? []).toEqual([]);
+    installed = [pack];
+    const edited = await campaigns.setSeatDeck(signed, 1, printed);
+    expect(edited.heroPacks?.[0]?.houseRule?.traitAdditions?.map((one) => one.code)).toEqual([id]);
+  });
+
   test("a seat that chose a printing, or built its own deck, keeps it", async () => {
     const campaigns = service(() => [withPrinting()]);
     const chosen = { ...ROSTER[0]!, deck: { ...ROSTER[0]!.deck, identityPrinting: "x.mine" as never } };

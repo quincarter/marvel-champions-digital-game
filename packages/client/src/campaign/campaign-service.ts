@@ -931,7 +931,9 @@ export class CampaignService {
       const clash = this.#packVersionClash(previous, bad, wanted, runPacks);
       throw new Error(clash ? t("campaign.deck.packVersionClash", clash) : `pack "${bad.id}" clashes with this run`);
     }
-    const heroPacks = [...had, ...added];
+    // A house-rule pack copied in only for a seat's printing (the run's rule is off) applies nothing pool-wide.
+    const rules = previous.houseRules ?? [];
+    const heroPacks = [...had, ...added.map((pack) => (rules.includes(pack.id) ? pack : onlyItsPrintings(pack)))];
     setOpenRunPacks(carriedPacksOf({ ...previous, heroPacks }));
     return heroPacks;
   }
