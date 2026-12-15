@@ -77,6 +77,11 @@ export interface SchemeListInput {
    * added to the normal height; a row grown past that already has the room, and a compact main row does without.
    */
   readonly mainExtra?: number;
+  /**
+   * Per side scheme (in order), the pixels its row needs past the normal side height for its own lines (the attachment
+   * strips, `view/scheme-attachment-layout.ts`, #1443). A side scheme with none stays a normal row; missing entries are 0.
+   */
+  readonly sideExtras?: readonly number[];
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -101,11 +106,14 @@ export function schemeListLayout(rect: Rect, input: SchemeListInput): SchemeList
   const width = rect.width - pad * 2;
   const inner = rect.height - pad * 2;
   const total = mains + sides;
+  const sideExtras = Array.from({ length: sides }, (_unused, at) => Math.max(0, input.sideExtras?.[at] ?? 0));
+  const sideExtraTotal = sum(sideExtras);
   const gaps = gap * Math.max(0, total - 1);
   const rowRect = (y: number, height: number): Rect => ({ x, y, width, height });
 
   // 1 and 2: everything fits in the panel without scrolling.
-  const fitsAt = (mainHeight: number): boolean => mains * mainHeight + sides * SIDE_SCHEME_HEIGHT + gaps <= inner;
+  const fitsAt = (mainHeight: number): boolean =>
+    mains * mainHeight + sides * SIDE_SCHEME_HEIGHT + sideExtraTotal + gaps <= inner;
   const fitMain = fitsAt(MAIN_SCHEME_HEIGHT)
     ? MAIN_SCHEME_HEIGHT
     : fitsAt(MAIN_COMPACT_HEIGHT)
@@ -119,20 +127,20 @@ export function schemeListLayout(rect: Rect, input: SchemeListInput): SchemeList
         ? fitMain
         : Math.max(
             MAIN_SCHEME_HEIGHT,
-            Math.min(MAIN_SCHEME_MAX_HEIGHT, (available - sides * SIDE_SCHEME_HEIGHT) / mains),
+            Math.min(MAIN_SCHEME_MAX_HEIGHT, (available - sides * SIDE_SCHEME_HEIGHT - sideExtraTotal) / mains),
           );
     const sideHeight =
       tabbed || sides === 0
         ? SIDE_SCHEME_HEIGHT
         : Math.max(
             SIDE_SCHEME_HEIGHT,
-            Math.min(SIDE_SCHEME_MAX_HEIGHT, Math.floor((available - mainHeight * mains) / sides)),
+            Math.min(SIDE_SCHEME_MAX_HEIGHT, Math.floor((available - mainHeight * mains - sideExtraTotal) / sides)),
           );
     const rows: SchemeRowSlot[] = [];
     let y = rect.y + pad;
     for (let index = 0; index < total; index++) {
       const kind = index < mains ? "main" : "side";
-      const height = kind === "main" ? mainHeight : sideHeight;
+      const height = kind === "main" ? mainHeight : sideHeight + sideExtras[index - mains]!;
       rows.push({ index, kind, pinned: true, rect: rowRect(y, height), scrollIndex: -1 });
       y += height + gap;
     }
@@ -181,7 +189,7 @@ export function schemeListLayout(rect: Rect, input: SchemeListInput): SchemeList
   let y = firstTop;
   scrolling.forEach((index, at) => {
     const kind = index < mains ? "main" : "side";
-    const height = kind === "main" ? MAIN_COMPACT_HEIGHT : SIDE_SCHEME_HEIGHT;
+    const height = kind === "main" ? MAIN_COMPACT_HEIGHT : SIDE_SCHEME_HEIGHT + sideExtras[index - mains]!;
     rows.push({ index, kind, pinned: false, rect: rowRect(y, height), scrollIndex: at });
     const lead = at === 0 ? firstTop - viewport.y : 0;
     const trail = at === scrolling.length - 1 ? pad - VIEWPORT_EDGE : gap;

@@ -23,6 +23,11 @@ import {
   type SchemePanel,
 } from "../../view/board-model.js";
 import { environmentAttachmentStrips } from "../../view/environment-layout.js";
+import {
+  SCHEME_ATTACHMENT_ROWS,
+  schemeAttachmentReserve,
+  schemeAttachmentRoom,
+} from "../../view/scheme-attachment-layout.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import {
   focusSliceOf,
@@ -79,8 +84,17 @@ export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const counts = {
     mains: 1 + model.extraMainSchemes.length,
     sides: model.sideSchemes.length,
-    // Room for the scenario area lines (`SchemeAreaNote`) between the subtitle and the meter.
-    mainExtra: (model.mainScheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3),
+    // Room for the scenario area lines (`SchemeAreaNote`) and the attachment strips between the subtitle and the meter,
+    // for the tallest main scheme (the rows share a height).
+    mainExtra: Math.max(
+      ...[model.mainScheme, ...model.extraMainSchemes].map(
+        (scheme) =>
+          (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3) +
+          schemeAttachmentReserve(scheme.attachments.length),
+      ),
+    ),
+    // A side scheme with attachments (#1443) is a taller row than the rest, by the strips it needs.
+    sideExtras: model.sideSchemes.map((scheme) => schemeAttachmentReserve(scheme.attachments.length)),
   };
   // Stack schemes: one large card at the front, the rest behind it like a deck (a lone scheme is just the large card).
   // A prompt that can pick a scheme hidden past the stack's bands lists every scheme instead, for as long as it is up.
@@ -115,6 +129,7 @@ function largeInfoExtra(ctx: BoardDrawContext, scheme: SchemePanel): number {
   // Strips wrap (`footStripLayout`), so each is reserved at its wrapped height; 160 is a narrow-text estimate.
   for (const token of schemeTokenStrips(scheme)) extra += footStripLayout(token.text, 160).height + 3;
   extra += (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3);
+  extra += schemeAttachmentReserve(scheme.attachments.length);
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel) extra += (scheme.targetNote ? 14 : 0) + FOOT_STRIP_HEIGHT + 3;
   if (ctx.controller.abilityLine(scheme.instanceId) ?? ctx.controller.formLockedAbilityLine(scheme.instanceId))
     extra += FOOT_STRIP_HEIGHT + 2;
@@ -282,6 +297,7 @@ function drawScrollingRows(
   // row wholly scrolled off has none, so a ring or a beat is never drawn out of the panel.
   let armed = false;
   let hint: ((offset: number) => void) | null = null;
+  const registered: { readonly id: InstanceId; readonly rect: Rect; hover?: boolean }[] = [];
   const place = (offset: number): void => {
     rows.forEach((row, at) => {
       const id = ids[at]!;
@@ -293,6 +309,16 @@ function drawScrollingRows(
       if (slice) ctx.frame.hitRects.set(id, slice);
       else ctx.frame.hitRects.delete(id);
     });
+    for (const { id, rect: target, hover } of registered) {
+      const slice = visibleSlice(target, offset, viewport);
+      const key = focusKey({ kind: "card", instanceId: id });
+      if (slice) ctx.frame.focusRects.set(key, slice);
+      else ctx.frame.focusRects.delete(key);
+      if (hover) {
+        if (slice) ctx.frame.hitRects.set(id, slice);
+        else ctx.frame.hitRects.delete(id);
+      }
+    }
     hint?.(offset);
     if (armed) ctx.onRegionScroll();
   };
@@ -307,7 +333,18 @@ function drawScrollingRows(
   ctx.frame.regions.push(region);
   if (list.heights.reduce((sum, height) => sum + height, 0) > viewport.height) ctx.frame.innerScroll.push(viewport);
   const before = scene.children.list.length;
-  for (const row of rows) drawScheme(ctx, row.rect, all[row.index]!, shape);
+  // Every other target a scheme row registers (an attachment's or a tucked card's strip) moves with the scroll too, as
+  // the environment row's do (`zones.ts`): remembered at scroll 0 and re-placed by `place`.
+  const rowCtx: BoardDrawContext = {
+    ...ctx,
+    makeTapTarget: (target, id, onTap, drag, onHover, clip, modeTap) => {
+      if (!ids.includes(id)) registered.push({ id, rect: target });
+      ctx.makeTapTarget(target, id, onTap, drag, onHover, clip, modeTap);
+    },
+  };
+  for (const row of rows) drawScheme(rowCtx, row.rect, all[row.index]!, shape);
+  // Which of them also stand as their card's hover rect (an attachment's strip does, by identity).
+  for (const entry of registered) entry.hover = ctx.frame.hitRects.get(entry.id) === entry.rect;
   region.content.add(scene.children.list.slice(before));
   hint = drawScrollHint(ctx, viewport, list.heights);
   region.syncInteractivity();
@@ -544,21 +581,30 @@ export function drawScheme(
   // too short for the band still shows one, as an environment's do (`environmentAttachmentStrips`). A row with no room
   // above its meter for even a short strip (a phone held sideways) names them in its subtitle instead, as it used to,
   // and the scheme's Inspect steps on to them.
+  // The ability line is drawn after the strips but is the one that must stay: the room the strips may use leaves it its
+  // line (a scheme's own printed ability matters more than a card that is also one tap away in Inspect).
   let attachmentTargets: (() => void) | null = null;
-  if (scheme.attachments.length > 0 && meter.y - 4 - abilityTop < SCHEME_ATTACHMENT_MIN) {
-    subtitleText.setText(`${subtitleText.text} · ${scheme.attachments.map((a) => a.name).join(", ")}`);
-    fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);
-  } else if (scheme.attachments.length > 0) {
-    const room: Rect = {
-      x: textLeft,
-      y: abilityTop,
-      width: textWidth,
-      height: Math.min(meter.y - 4 - abilityTop, SCHEME_ATTACHMENT_ROWS * (FOOT_STRIP_HEIGHT + 3) - 3),
-    };
-    const strips = environmentAttachmentStrips(room, scheme.attachments.length, SCHEME_ATTACHMENT_ROWS);
-    attachmentTargets = drawSchemeAttachments(ctx, strips, scheme.attachments, dim);
-    const last = strips[strips.length - 1];
-    if (last) abilityTop = Math.max(abilityTop, last.y + last.height + 3);
+  if (scheme.attachments.length > 0) {
+    // With nothing drawn above them the strips start right under the subtitle, as the token strips do, on any row.
+    if (abilityTop === firstLineTop)
+      abilityTop = Math.min(abilityTop, subtitleTop + Math.ceil(subtitleText.visible ? subtitleText.height : 0) + 2);
+    const abilityReserve = abilityLine ? FOOT_STRIP_HEIGHT + 3 : 0;
+    const placed = schemeAttachmentRoom(scheme.attachments.length, meter.y - 4 - abilityTop - abilityReserve);
+    if (placed.kind === "subtitle") {
+      subtitleText.setText(`${subtitleText.text} · ${scheme.attachments.map((a) => a.name).join(", ")}`);
+      fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);
+      // The refitted subtitle may be a line taller: what is drawn under it starts below it, and the Threat bar's growth
+      // is limited by it.
+      const subtitleBottom = subtitleTop + Math.ceil(subtitleText.height);
+      abilityTop = Math.max(abilityTop, subtitleBottom + 2);
+      textBottom = Math.max(textBottom, subtitleBottom);
+    } else if (placed.kind === "strips") {
+      const room: Rect = { x: textLeft, y: abilityTop, width: textWidth, height: placed.height };
+      const strips = environmentAttachmentStrips(room, scheme.attachments.length, SCHEME_ATTACHMENT_ROWS);
+      attachmentTargets = drawSchemeAttachments(ctx, strips, scheme.attachments, dim, tap?.drag);
+      const last = strips[strips.length - 1];
+      if (last) abilityTop = Math.max(abilityTop, last.y + last.height + 3);
+    }
   }
   // A name that does not fit one row wraps to two lines when the room above the meter allows, and only otherwise is
   // fitted to one row (the full text is the Inspect pop-up's).
@@ -660,11 +706,6 @@ export function drawScheme(
   return rect.y + rect.height;
 }
 
-/** At most this many attachment strips on a scheme; past it the last strip stands for the rest ("+2 attached"). */
-const SCHEME_ATTACHMENT_ROWS = 2;
-/** The shortest attachment strip a scheme draws above its meter; with less room it names them in its subtitle. */
-const SCHEME_ATTACHMENT_MIN = 14;
-
 /**
  * Draws a scheme's attachment strips, and returns what registers their tap targets: called after the scheme's own
  * target, so a strip's press is the attached card's and not the scheme's. A strip is the card's hover spot too.
@@ -674,6 +715,7 @@ function drawSchemeAttachments(
   strips: readonly Rect[],
   attachments: SchemePanel["attachments"],
   dim: number,
+  drag?: RowDrag,
 ): () => void {
   const usable = (id: InstanceId): boolean =>
     ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
@@ -691,7 +733,20 @@ function drawSchemeAttachments(
         dim,
       );
       // The "+N attached" strip opens the first of them, stepping through the rest.
-      targets.push(() => ctx.makeTapTarget(strip, attachment.instanceId, () => ctx.inspect(rest[0]!, rest)));
+      // Standing for several cards, it always opens them to choose from, even in a prompt (`modeTap: "own"`, as the
+      // character panel's does), and is the first one's hover spot.
+      if (!ctx.frame.hitRects.has(attachment.instanceId)) ctx.frame.hitRects.set(attachment.instanceId, strip);
+      targets.push(() =>
+        ctx.makeTapTarget(
+          strip,
+          attachment.instanceId,
+          () => ctx.inspect(rest[0]!, rest),
+          drag,
+          undefined,
+          undefined,
+          "own",
+        ),
+      );
       return;
     }
     const ready = usable(attachment.instanceId);
@@ -705,7 +760,7 @@ function drawSchemeAttachments(
     );
     ctx.frame.hitRects.set(attachment.instanceId, strip);
     targets.push(() =>
-      ctx.makeTapTarget(strip, attachment.instanceId, () => ctx.controller.onCharacterTap(attachment.instanceId)),
+      ctx.makeTapTarget(strip, attachment.instanceId, () => ctx.controller.onCharacterTap(attachment.instanceId), drag),
     );
   });
   return () => {
