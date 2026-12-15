@@ -682,6 +682,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       // A draw that throws (a pack card's data the sheet cannot read, #943) has already torn the sheet down, with the
       // engine still waiting on this decision: record it and offer the plain answers, so the game can go on.
       recordError(cause, "decision sheet");
+      // The fallback is a full sheet, whatever the failed draw had got to: the table's panels hide under it.
+      this.#bannerOnly = false;
       this.#drawFallback(cause);
       return;
     }
