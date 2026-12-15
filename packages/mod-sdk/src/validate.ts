@@ -495,7 +495,13 @@ function checkHouseRuleScope(setting: Obj, at: string, additions: ReadonlySet<st
     const scope = isObj(option) ? option.scope : undefined;
     if (!isObj(scope) || !Array.isArray(scope.identities)) return;
     for (const code of scope.identities)
-      if (typeof code === "string" && !additions.has(code))
+      if (typeof code !== "string") continue;
+      else if (!code.endsWith("a"))
+        add(
+          `${at}.options[${index}]`,
+          `scope.identities names "${code}", which is not a hero identity's \`a\` face code`,
+        );
+      else if (!additions.has(code))
         add(
           `${at}.options[${index}]`,
           `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`,

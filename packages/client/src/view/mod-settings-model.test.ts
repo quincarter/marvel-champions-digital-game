@@ -139,13 +139,29 @@ describe("mod settings model", () => {
         value: { "spider-man": true, hulk: true },
       });
       expect(allOff!.action).toMatchObject({ value: { "spider-man": false, hulk: false } });
-      expect(rows[2]).toMatchObject({ stop: "mod:lost:heroes:spider-man", title: "Spider-Man", on: true });
+      expect(rows[2]).toMatchObject({ stop: "mod:lost:heroes:opt:spider-man", title: "Spider-Man", on: true });
       expect(rows[2]).toMatchObject({ action: { value: { "spider-man": false, hulk: false } } });
       expect(rows[3]).toMatchObject({
         title: "Hulk",
         on: false,
         action: { value: { "spider-man": true, hulk: true } },
       });
+      expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    });
+
+    it("keeps an option named all-on or all out of the strip's ids and stops", () => {
+      const odd: PackSetting = {
+        ...(heroes as Extract<PackSetting, { kind: "checklist" }>),
+        options: [
+          { value: "all", label: "All" },
+          { value: "all-on", label: "All on" },
+        ],
+      };
+      const rows = modSettingsRowsOf([{ id: "lost", name: "L", settings: [odd] }], () => undefined, "en");
+      const stops = rows.flatMap((row) =>
+        row.kind === "switch" ? [row.stop] : row.kind === "choice" ? row.options.map((option) => option.stop) : [],
+      );
+      expect(new Set(stops).size).toBe(stops.length);
       expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
     });
 

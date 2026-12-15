@@ -64,10 +64,12 @@ import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, se
 import { t } from "../i18n/translate.js";
 
 import {
-  cutHouseRulePrintings,
+  hasHouseRuleScope,
   houseRulePrintingsOf,
+  offRulePrintings,
   scopedHouseRulePack,
   setupHouseRules,
+  withoutCutPrintings,
   withRequiredPacks,
   type PackRuntime,
 } from "../packs/pack-runtime.js";
@@ -312,12 +314,17 @@ export class CampaignService {
     // The run's copy of a house rule is cut to the identities its checklist leaves on (issue #1443), read once now; a
     // seat whose deck stored the printing of a switched-off one plays the printed identity.
     const scopedOf = (runtime: PackRuntime): PackRuntime =>
-      scopedHouseRulePack(runtime, this.#settingValuesOf(runtime));
-    const cutPrintings = new Set<string>();
-    const allScoped = this.#installedPacks().map((pack) => [pack, scopedOf(pack)] as const);
-    for (const [pack, copy] of allScoped) for (const id of cutHouseRulePrintings(pack, copy)) cutPrintings.add(id);
+      scopedHouseRulePack(runtime, hasHouseRuleScope(runtime) ? this.#settingValuesOf(runtime) : undefined);
+    const cutPrintings = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack));
+    // A seat whose deck stored a cut printing plays the printed identity, and carries no rule pack for it.
+    const seats = input.seats.map((seat) => {
+      const { identityPrinting, ...rest } = seat.deck;
+      return identityPrinting !== undefined && cutPrintings.has(identityPrinting as string)
+        ? { ...seat, deck: rest as Deck }
+        : seat;
+    });
     // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
-    const heroPacks = this.#heroPacksOf(input.seats)
+    const heroPacks = this.#heroPacksOf(seats)
       .filter((runtime) => !ownIds.has(runtime.id))
       .map((runtime) => {
         const copy = scopedOf(runtime);
@@ -336,14 +343,8 @@ export class CampaignService {
     };
     const log = createCampaignLog(definition, {
       id: this.#newId(),
-      seats: input.seats.map((seat, index) => {
-        const stored = seat.deck.identityPrinting;
-        const kept = stored !== undefined && cutPrintings.has(stored as string) ? undefined : stored;
-        const printing =
-          kept ??
-          (stored === undefined || !cutPrintings.has(stored as string)
-            ? rulePrintingFor(seat, houseRulePacks)
-            : undefined);
+      seats: seats.map((seat, index) => {
+        const printing = seat.deck.identityPrinting ?? rulePrintingFor(seat, houseRulePacks);
         return {
           seatNumber: index + 1,
           identityCardId: seat.identityCardId,
@@ -394,7 +395,7 @@ export class CampaignService {
     const cut = withRequiredPacks(
       rules.filter((rule) => kept.includes(rule.id)),
       installed,
-    ).map((pack) => scopedHouseRulePack(pack, this.#settingValuesOf(pack)));
+    ).map((pack) => scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? this.#settingValuesOf(pack) : undefined));
     const empty = new Set(
       cut
         .filter((pack) => kept.includes(pack.id) && (pack.houseRule?.traitAdditions?.length ?? 0) === 0)
@@ -526,7 +527,9 @@ export class CampaignService {
     // A run's game carries the run's own pack content (its campaign's and its heroes'), never what is installed now
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
-    const withPacks = packs.length > 0 ? { ...config, packs } : config;
+    const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
+    const players = withoutCutPrintings(config.players, missing);
+    const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
     // wonLostTraits, and the tracker export, read it, as for a single game).
@@ -977,7 +980,14 @@ export class CampaignService {
     }
     // A house-rule pack copied in only for a seat's printing (the run's rule is off) applies nothing pool-wide.
     const rules = previous.houseRules ?? [];
-    const heroPacks = [...had, ...added.map((pack) => (rules.includes(pack.id) ? pack : onlyItsPrintings(pack)))];
+    // Newly copied in, a pack is cut to the checklist's values as they are now (issue #1443), as at signing.
+    const heroPacks = [
+      ...had,
+      ...added.map((pack) => {
+        const copy = scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? this.#settingValuesOf(pack) : undefined);
+        return rules.includes(pack.id) ? copy : onlyItsPrintings(copy);
+      }),
+    ];
     setOpenRunPacks(carriedPacksOf({ ...previous, heroPacks }));
     return heroPacks;
   }
@@ -1109,8 +1119,25 @@ export class CampaignService {
       ...bare
     } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
     const heroPacks = this.#heroPacksAfter(previous, bare);
+    // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped, so the
+    // next game never asks the engine for a printing it was not given (issue #1443).
+    const missing = offRulePrintings(
+      this.#installedPacks(),
+      (pack) => this.#settingValuesOf(pack),
+      carriedPacksOf({ ...previous, heroPacks }),
+    );
+    const seats = bare.seats.some(
+      (seat) => seat.identityPrinting !== undefined && missing.has(seat.identityPrinting as string),
+    )
+      ? bare.seats.map((seat) => {
+          if (seat.identityPrinting === undefined || !missing.has(seat.identityPrinting as string)) return seat;
+          const { identityPrinting: _cut, ...rest } = seat;
+          return rest;
+        })
+      : bare.seats;
     const next: CampaignRecord = {
       ...bare,
+      seats,
       recordSchema: previous.recordSchema,
       name: previous.name,
       box: previous.box,

@@ -248,6 +248,12 @@ describe("house-rule packs: a houseRuleScope checklist (#1443)", () => {
     expect(issuesWith([checklist([["01001a"], ["01001a"]])])).toMatch(/is already named by options\[0\]/);
   });
 
+  it("refuses a code that is not an identity's a face", () => {
+    expect(issuesWith([checklist([["01001a"], ["14001b"]])])).toMatch(
+      /"14001b", which is not a hero identity's `a` face/,
+    );
+  });
+
   it("needs trait additions on the pack's houseRule, and takes only one scope checklist", () => {
     const modeOnly = assemblePack(
       source({ houseRule: { enablesMode: "balanced" }, settings: [checklist([["01001a"]])] as never }),

@@ -1,6 +1,7 @@
 /** The identity printing picker (issue #1186), as the page takes it: the main printing and each alternate, one marked. */
 import { identityPrintingChoices, type Deck, type HeroIdentityCard, type Trait } from "@mc/content";
 import { t } from "../../i18n/translate.js";
+import { openRunPacksNow } from "../../campaign/run-packs.js";
 import { switchedOffRulePrintings } from "../../packs/game-packs.js";
 import { formatCount } from "../../view/number-format.js";
 import { traitLabelOf } from "../../view/deck-builder-model.js";
@@ -24,7 +25,11 @@ function alterEgoTraitsNote(card: HeroIdentityCard, main: HeroIdentityCard): str
 export function printingPickerModel(state: BuilderState, deck: Deck, env: ModelEnv): PrintingPickerModel | null {
   const chosen = (deck.identityPrinting as string | undefined) ?? null;
   // A printing a house rule's checklist switches off is not offered (issue #1443); one the deck already has stays shown.
-  const off = (env.switchedOffPrintings ?? switchedOffRulePrintings)();
+  const off = (
+    env.switchedOffPrintings ??
+    // In a campaign the run's own copies decide: a hero switched off at signing has no printing there, even if it is on now.
+    (() => switchedOffRulePrintings(undefined, state.campaign !== null ? openRunPacksNow() : undefined))
+  )();
   const choices = identityPrintingChoices(state.identity ?? undefined).filter(
     (choice) => choice.id === null || !off.has(choice.id as string) || (choice.id as string) === chosen,
   );

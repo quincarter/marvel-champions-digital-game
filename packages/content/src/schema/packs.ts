@@ -745,11 +745,17 @@ export function parsePackSettings(data: unknown): readonly PackSetting[] {
   if (!Array.isArray(data)) return [];
   const out: PackSetting[] = [];
   const seen = new Set<string>();
+  let scoped = false;
   for (const entry of data as unknown[]) {
     if (out.length >= PACK_SETTINGS_MAX) break;
     if (settingShapeProblems(entry).length > 0) continue;
     const one = entry as PackSetting;
     if (seen.has(one.id)) continue;
+    // At most one houseRuleScope per pack: a later one is dropped, as `packSettingProblems` refuses it.
+    if (one.kind === "checklist" && one.effect?.kind === "houseRuleScope") {
+      if (scoped) continue;
+      scoped = true;
+    }
     seen.add(one.id);
     out.push(structuredClone(one));
   }

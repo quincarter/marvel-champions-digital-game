@@ -5,6 +5,8 @@ import { currentStarterDecks } from "../content/pool.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
   cutHouseRulePrintings,
+  hasHouseRuleScope,
+  offRulePrintings,
   packEnablingMode,
   packsOwningContent,
   packsUsedBySeats,
@@ -45,7 +47,9 @@ export function withLoadedPacks(
   const { packs: _old, houseRules: chosen, players: seatsAsAsked, ...restOfConfig } = config;
   const loaded = loadedPacks();
   const scoped = new Map(
-    setupHouseRules(loaded).map((pack) => [pack, scopedHouseRulePack(pack, valuesOf(pack))] as const),
+    setupHouseRules(loaded).map(
+      (pack) => [pack, scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? valuesOf(pack) : undefined)] as const,
+    ),
   );
   const cut = new Set<string>();
   for (const [pack, copy] of scoped) for (const id of cutHouseRulePrintings(pack, copy)) cut.add(id);
@@ -88,17 +92,19 @@ export function withLoadedPacks(
 export function scopedLoadedPacks(
   valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
 ): readonly PackRuntime[] {
-  return loadedPacks().map((pack) => scopedHouseRulePack(pack, valuesOf(pack)));
+  return loadedPacks().map((pack) => scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? valuesOf(pack) : undefined));
 }
 
-/** The ids of the derived printings the player's checklists switch off now (`cutHouseRulePrintings` over the loaded packs). */
+/**
+ * The ids of the derived printings the deck builder must not offer now (`offRulePrintings` over the loaded packs): the
+ * player's checklists, and for a run (`carried`) what its copies lack. Only packs with a `houseRuleScope` or a carried
+ * copy are looked at, so nothing reads the settings store for the rest.
+ */
 export function switchedOffRulePrintings(
   valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+  carried?: readonly PackRuntime[],
 ): ReadonlySet<string> {
-  const cut = new Set<string>();
-  for (const pack of loadedPacks())
-    for (const id of cutHouseRulePrintings(pack, scopedHouseRulePack(pack, valuesOf(pack)))) cut.add(id);
-  return cut;
+  return offRulePrintings(loadedPacks(), valuesOf, carried);
 }
 
 /** The installed house rules Table setup offers as toggles (`setupHouseRules`): loaded packs that add traits. */

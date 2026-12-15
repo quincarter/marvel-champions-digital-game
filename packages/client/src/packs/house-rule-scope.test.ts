@@ -19,6 +19,7 @@ import { setLoadedPacks } from "./pack-registry.js";
 import {
   cutHouseRulePrintings,
   houseRuleIdentitiesOff,
+  offRulePrintings,
   scopedHouseRulePack,
   withoutCutPrintings,
   type PackRuntime,
@@ -216,5 +217,61 @@ describe("signing a campaign with a scoped house rule", () => {
     expect(codes(record.houseRulePacks![0]!)).toEqual(["01019a", "01005"]);
     expect(printingIds(record.houseRulePacks![0]!)).toEqual(["x.lost.01019a"]);
     expect(record.seats[0]!.identityPrinting).toBeUndefined();
+  });
+});
+
+describe("a run signed with a hero switched off, who is switched back on later", () => {
+  const groot = preconDecks(POOL_VERSION).find((candidate) => (candidate.id as string).includes("groot"))!;
+  const rocket = preconDecks(POOL_VERSION).find((candidate) => (candidate.id as string).includes("rocket"))!;
+  const additions = [
+    { code: groot.identityCardId as string, traits: ["Tester"] },
+    { code: rocket.identityCardId as string, traits: ["Tester"] },
+  ];
+  const setting: PackSetting = {
+    id: "heroes",
+    kind: "checklist",
+    label: "Heroes",
+    effect: { kind: "houseRuleScope" },
+    options: [
+      { value: "groot", label: "Groot", scope: { identities: [groot.identityCardId as string] } },
+      { value: "rocket", label: "Rocket", scope: { identities: [rocket.identityCardId as string] } },
+    ],
+  };
+  const pack: PackRuntime = {
+    ...lostTraits([setting]),
+    houseRule: { description: "x", traitAdditions: additions },
+    printings: houseRulePrintings("lost", "Lost Traits", additions, CARDS_BY_ID),
+  };
+  const printing = `x.lost.${groot.identityCardId as string}`;
+
+  it("never offers or keeps the printing the run's copy lacks, and drops it from the next game's seats", async () => {
+    let values: Record<string, boolean> = { groot: false, rocket: true };
+    const campaigns = new CampaignService({
+      storage: new MemoryCampaignStorage(),
+      campaignDeps: { pool: Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card])) },
+      engineDeps: {} as never,
+      installedPacks: () => [pack],
+      settingValuesOf: () => ({ heroes: values }),
+      now: () => 1,
+      newId: () => "run-1",
+    });
+    const signed = await campaigns.start({
+      campaignId: "trors",
+      seats: [{ identityCardId: groot.identityCardId, deck: groot }],
+      poolVersion: POOL_VERSION,
+      seed: 1,
+      houseRules: ["lost"],
+    });
+    expect(printingIds(signed.houseRulePacks![0]!)).not.toContain(printing);
+    // The player switches Groot back on in Extras; the run's copy still has no printing for him.
+    values = { groot: true, rocket: true };
+    expect(offRulePrintings([pack], () => ({ heroes: values }), signed.houseRulePacks)).toEqual(new Set([printing]));
+    expect(switchedOffRulePrintings(() => ({ heroes: values }), signed.houseRulePacks)).toEqual(new Set());
+    setLoadedPacks([pack]);
+    expect(switchedOffRulePrintings(() => ({ heroes: values }), signed.houseRulePacks)).toEqual(new Set([printing]));
+    // A seat that stored the printing (a hero switch offered it) loses it on the next write, and in the launch config.
+    const stored = { ...signed, seats: signed.seats.map((seat) => ({ ...seat, identityPrinting: printing as never })) };
+    const written = await campaigns.setSeatDeck(stored, 1, groot);
+    expect(written.seats[0]!.identityPrinting).toBeUndefined();
   });
 });

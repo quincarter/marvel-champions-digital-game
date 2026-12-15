@@ -404,6 +404,11 @@ describe("pack settings", () => {
       );
     });
 
+    it("parses only the first houseRuleScope checklist", () => {
+      const second = { ...list, id: "more" };
+      expect(parsePackSettings([list, second]).map((setting) => setting.id)).toEqual(["heroes"]);
+    });
+
     it("keeps houseRuleScope off a toggle", () => {
       expect(packSettingProblems([{ ...toggle, effect: { kind: "houseRuleScope" } }]).join()).toMatch(
         /effect.kind must be one of hideModularSets/,

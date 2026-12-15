@@ -103,6 +103,10 @@ export const houseRulePrintingsOf = (pack: PackRuntime): readonly PackIdentityPr
 /** The identity a trait addition's code belongs to: an alter-ego `b` face counts under its identity's `a` code. */
 const identityCodeOf = (code: string): string => (code.endsWith("b") ? `${code.slice(0, -1)}a` : code);
 
+/** Whether the pack declares a `houseRuleScope` checklist (so its values are worth reading). */
+export const hasHouseRuleScope = (pack: Pick<PackRuntime, "settings">): boolean =>
+  (pack.settings ?? []).some((setting) => setting.kind === "checklist" && setting.effect?.kind === "houseRuleScope");
+
 /**
  * The identity codes a house-rule pack's `houseRuleScope` checklist switches off, from the player's `values` (setting id
  * to value; undefined: every option at its declared default). Empty when the pack has no such checklist.
@@ -123,29 +127,33 @@ export function houseRuleIdentitiesOff(
 }
 
 /**
- * The pack with its house rule cut to what the player's `houseRuleScope` checklist leaves on (issue #1443): the trait
- * additions of an identity an option switched off are dropped, and so are the printings derived from them
- * (`houseRulePrintingsOf`). An identity no option names stays on, and the pack's own (non-derived) printings are never
- * cut. Pure, and the pack itself when nothing is cut, so a game is scoped once, when it is set up: the engine only sees
- * the copy, and a save or replay carrying an older full copy applies everything as it always did.
+ * The pack with its house rule cut to what the player's `houseRuleScope` checklist leaves on (issue #1443): the
+ * switched-off identities' derived printings (`x.<pack id>.<identity code>`) are dropped, with the trait additions those
+ * printings cover (an identity's own `a` face and its `b` alter-ego face). An addition on any other card (an ally's
+ * trait) always stays, since a replay rebuilds the pool from the installed full pack and a pool-wide change here would
+ * diverge from it. The pack's own authored printings are never cut. Pure, and the pack itself when nothing is cut, so a
+ * game is scoped once, when it is set up: the engine only sees the copy, and a save or replay carrying an older full
+ * copy applies everything as it always did.
  */
 export function scopedHouseRulePack(pack: PackRuntime, values?: Readonly<Record<string, unknown>>): PackRuntime {
   const off = houseRuleIdentitiesOff(pack, values);
   const additions = pack.houseRule?.traitAdditions;
   if (off.size === 0 || !pack.houseRule || !additions) return pack;
-  // Only a printing the additions derived (`x.<pack id>.<identity code>`) is cut, never one the pack authored itself.
-  const kept = pack.printings?.filter(
-    (printing) =>
-      (printing.id as string) !== `x.${pack.id}.${printing.identityCardId as string}` ||
-      !off.has(printing.identityCardId as string),
+  const derivedOff = (printing: { readonly id: unknown; readonly identityCardId: unknown }): boolean =>
+    (printing.id as string) === `x.${pack.id}.${printing.identityCardId as string}` &&
+    off.has(printing.identityCardId as string);
+  // Only an identity that has a derived printing is cut: an addition outside printings stays.
+  const covered = new Set(
+    (pack.printings ?? []).filter(derivedOff).map((printing) => printing.identityCardId as string),
   );
+  if (covered.size === 0) return pack;
   return {
     ...pack,
     houseRule: {
       ...pack.houseRule,
-      traitAdditions: additions.filter((addition) => !off.has(identityCodeOf(addition.code))),
+      traitAdditions: additions.filter((addition) => !covered.has(identityCodeOf(addition.code))),
     },
-    ...(kept ? { printings: kept } : {}),
+    printings: (pack.printings ?? []).filter((printing) => !derivedOff(printing)),
   };
 }
 
@@ -153,6 +161,25 @@ export function scopedHouseRulePack(pack: PackRuntime, values?: Readonly<Record<
 export function cutHouseRulePrintings(original: PackRuntime, scoped: PackRuntime): ReadonlySet<string> {
   const kept = new Set((scoped.printings ?? []).map((printing) => printing.id as string));
   return new Set((original.printings ?? []).map((printing) => printing.id as string).filter((id) => !kept.has(id)));
+}
+
+/**
+ * The derived printings of the installed house rules that a game or run must not use: those the player's checklist
+ * switches off now (`valuesOf`) and, for a rule the run already carries (`carried`, by id), those its carried copy lacks,
+ * whatever the settings say now (a hero switched back on later has no printing in a copy cut at signing).
+ */
+export function offRulePrintings(
+  installed: readonly PackRuntime[],
+  valuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined,
+  carried?: readonly PackRuntime[],
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  for (const pack of setupHouseRules(installed)) {
+    const mine = carried?.find((one) => one.id === pack.id);
+    const copy = mine ?? scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? valuesOf(pack) : undefined);
+    for (const id of cutHouseRulePrintings(pack, copy)) off.add(id);
+  }
+  return off;
 }
 
 /** `seats` without an identity printing in `cut`: the deck plays its printed identity. Same array when none is cut. */

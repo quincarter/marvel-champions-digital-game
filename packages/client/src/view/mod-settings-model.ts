@@ -99,8 +99,8 @@ function checklistRowsOf(
       const on = value[option.value] === true;
       return {
         kind: "switch",
-        id: `${id}:${option.value}`,
-        stop: `mod:${id}:${option.value}`,
+        id: `${id}:opt:${option.value}`,
+        stop: `mod:${id}:opt:${option.value}`,
         title: resolvePackText(option.label, lang),
         detail: "",
         state: t(on ? "settings.toggleOn" : "settings.toggleOff"),
