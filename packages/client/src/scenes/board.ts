@@ -148,7 +148,7 @@ import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
-import { choicePeeking, noteTableLogShut, setPeekTableDock } from "../view/choice-peek.js";
+import { choicePeeking, noteTableLogShut, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
 import { villainDockRects, type VillainDockRects, type VillainDockRequest } from "../view/villain-dock.js";
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
@@ -744,6 +744,7 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#visit.abort();
       setPeekTableDock(null);
+      setTableLogLine(null);
     });
     this.#leaving = false;
     this.#villainPhaseOpen = false;
@@ -2520,6 +2521,8 @@ export class BoardScene extends Phaser.Scene {
       if (zones.tabs) this.#drawTabs(zones.tabs, model);
       // Where the room's ready check prompt stands over this layout: a strip of chrome, never a card (#1490).
       setReadyBarSlot(this.scene.key, readyBarRect(layout.formFactor, this.#turnBandRect, this.#logTickerRect));
+      // A decision sheet over the table keeps its press over the line (issue #1514).
+      setTableLogLine(this.#logTickerRect);
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
       // Where the note is drawn now; on the board's first draw it has not been placed yet, so its slot stands in.
       // A replay's bar hides the row (`view/report-button.ts`), so there only a drawn note is a stop.
@@ -3108,11 +3111,6 @@ export class BoardScene extends Phaser.Scene {
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */
   tableLogOpen(): boolean {
     return this.#logOpen;
-  }
-
-  /** The title bar's log line as last drawn, or null: a decision sheet over the table takes its press (issue #1514). */
-  logLineRect(): Rect | null {
-    return this.#logTickerRect;
   }
 
   /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */

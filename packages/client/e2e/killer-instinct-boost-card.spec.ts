@@ -3,6 +3,7 @@ import { findText, installPageHelpers, pressAt, settle, waitFor } from "./helper
 import { trackErrors } from "./wave6-helpers-a.js";
 import { hook, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
+import { installPad, PAD, padHold, padRelease, padTap, padWake } from "./pad-e2e-helpers.js";
 
 /**
  * Issue #1511 (@GarethMagi): Elektra's attack turns up her villainous boost card (Weapons Runner) and offers Killer
@@ -217,5 +218,51 @@ test("the log's key and the title bar's log line open the log while a decision i
     await sheetUp();
     await expect(log).toBeHidden();
   }
+  expect(errors).toEqual([]);
+});
+
+/** Issue #1514 on a controller: over a decision View tapped steps the sheet aside, View held opens the log. */
+test("a held View opens the log over a decision, and a tap of it is still Peek at table", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop matter");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  const sheetUp = (): Promise<unknown> =>
+    waitFor(
+      async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+      "the Killer Instinct decision sheet",
+      120_000,
+    );
+  await sheetUp();
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const logOpen = (): Promise<boolean> => hook<boolean>(page, "__mcBoardDebug", "logOpen");
+  await padWake(page);
+
+  // A tap: PEEK AT TABLE, the log left shut.
+  await padTap(page, PAD.view);
+  await settle(page);
+  expect(await sheetRect(page, "peek-back"), "a tap of View peeks").toBeTruthy();
+  expect(await logOpen()).toBe(false);
+  // A tap again: BACK.
+  await padTap(page, PAD.view);
+  await settle(page);
+  await sheetUp();
+
+  // A hold: the log, beside the table.
+  await padHold(page, PAD.view);
+  await page.waitForTimeout(700);
+  await padRelease(page, PAD.view);
+  await settle(page);
+  expect(await logOpen(), "a held View opens the log over a decision").toBe(true);
+  expect(await sheetRect(page, "peek-back")).toBeTruthy();
+  // Held again: the log shuts and the decision is back.
+  await padHold(page, PAD.view);
+  await page.waitForTimeout(700);
+  await padRelease(page, PAD.view);
+  await settle(page);
+  expect(await logOpen(), "a second hold shuts the log").toBe(false);
+  await sheetUp();
   expect(errors).toEqual([]);
 });

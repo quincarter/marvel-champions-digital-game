@@ -86,32 +86,68 @@ export function peekViewportClearOf(viewport: Rect, docked: Rect | null): Rect {
   return { ...viewport, y: below, height: bottom - below };
 }
 
-let tableDock: Rect | null = null;
-const tableDockListeners = new Set<() => void>();
+/** A rect of the table's the Board sets on each draw and the decision sheet reads: listeners hear only real changes. */
+function rectChannel(): {
+  set(rect: Rect | null): void;
+  get(): Rect | null;
+  listen(listener: () => void): () => void;
+} {
+  let current: Rect | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    set(rect) {
+      const same =
+        rect === current ||
+        (rect !== null &&
+          current !== null &&
+          rect.x === current.x &&
+          rect.y === current.y &&
+          rect.width === current.width &&
+          rect.height === current.height);
+      if (same) return;
+      current = rect;
+      for (const listener of [...listeners]) listener();
+    },
+    get: () => current,
+    listen(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+const tableDock = rectChannel();
 
 /** The table's docked panel (the open game log), or null: the Board says so on each draw, the sheet's banner keeps clear of it. */
 export function setPeekTableDock(rect: Rect | null): void {
-  const same =
-    rect === tableDock ||
-    (rect !== null &&
-      tableDock !== null &&
-      rect.x === tableDock.x &&
-      rect.y === tableDock.y &&
-      rect.width === tableDock.width &&
-      rect.height === tableDock.height);
-  if (same) return;
-  tableDock = rect;
-  for (const listener of [...tableDockListeners]) listener();
+  tableDock.set(rect);
 }
 
 export function peekTableDock(): Rect | null {
-  return tableDock;
+  return tableDock.get();
 }
 
 /** Calls `listener` whenever the table's docked panel opens, closes or moves; returns the unsubscribe. */
 export function onPeekTableDockChange(listener: () => void): () => void {
-  tableDockListeners.add(listener);
-  return () => tableDockListeners.delete(listener);
+  return tableDock.listen(listener);
+}
+
+const logLine = rectChannel();
+
+/**
+ * The title bar's log line as the Board last drew it, or null: a full decision sheet keeps its press over the line
+ * (issue #1514). The line's width follows the room's chat button and watchers badge, so the sheet hears each change.
+ */
+export function setTableLogLine(rect: Rect | null): void {
+  logLine.set(rect);
+}
+
+export function tableLogLine(): Rect | null {
+  return logLine.get();
+}
+
+export function onTableLogLineChange(listener: () => void): () => void {
+  return logLine.listen(listener);
 }
 
 /** COLLAPSE's place in the sheet's title bar, at its right end, when the sheet was EXPANDed out of a dock. */

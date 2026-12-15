@@ -42,7 +42,9 @@ import {
   decisionAfterLogShut,
   decisionLogPress,
   onPeekTableDockChange,
+  onTableLogLineChange,
   onTableLogShut,
+  tableLogLine,
   peekTableDock,
   choiceCollapseButtonRect,
   defendHeaderControls,
@@ -500,6 +502,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const offTableDock = onPeekTableDockChange(() => {
       if (this.#peekingAt !== null) this.#rebuild();
     });
+    // The line moved or changed width (a watcher joined, the chat button came): the full sheet's press follows it.
+    const offLogLine = onTableLogLineChange(() => {
+      if (this.#logPeekKey !== null && this.#peekingAt === null) this.#rebuild();
+    });
     const offLogShut = onTableLogShut((cause) => {
       if (this.#peekingAt === null) return;
       const next = decisionAfterLogShut({ peekForLog: this.#peekForLog, cause });
@@ -592,6 +598,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       setSceneBannerOnly(SCENES.choice, false);
       offTableDock();
       offLogShut();
+      offLogLine();
       this.#hover?.destroy();
       this.#hover = null;
       this.#focusRing?.destroy();
@@ -4254,7 +4261,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** The title bar's log line, over the full sheet's modal zone: a press of it is the log's key (issue #1514). */
   #drawLogLineTap(): void {
     const board = this.#boardScene();
-    const rect = board?.logLineRect();
+    const rect = tableLogLine();
     // A lesson's lock leaves the line without a press on the table too.
     if (!board || !rect || this.#logPeekKey === null || (board.logLocked() && !board.tableLogOpen())) return;
     const zone = this.add

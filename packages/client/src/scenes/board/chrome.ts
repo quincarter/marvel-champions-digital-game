@@ -105,7 +105,7 @@ export interface ChromeOptions {
   readonly menuHintWhen?: (set: "keyboard" | "pad") => boolean;
   /** The game log's latest line (`view/log-dock.ts`) and what pressing it does (issue #550). */
   readonly log: LogTicker & { readonly open: boolean; readonly onPress: () => void };
-  /** Hears where the line was drawn, for the e2e specs. */
+  /** Hears where the line was drawn: the ready check bar and a decision sheet over the table read it (issue #1514). */
   readonly onLogRect?: (rect: Rect) => void;
   /** Hears the whose-turn row's free band (clear of the Chat button), where the ready check bar stands (#1490). */
   readonly onTurnBand?: (rect: Rect) => void;
