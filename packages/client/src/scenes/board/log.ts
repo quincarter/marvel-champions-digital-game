@@ -163,6 +163,11 @@ export class LogPanel {
     return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
   }
 
+  /** Whether a card name is marked now (`cueCards`): none is while no name is in view. */
+  hasCue(): boolean {
+    return this.#rect !== null && (this.#region?.element.cuedCard ?? null) !== null;
+  }
+
   /** Left / right with the log focused: the mark steps to the card name before or after it (true when it moved). */
   moveCue(step: 1 | -1): boolean {
     return this.#rect !== null && (this.#region?.element.moveCue(step) ?? false);

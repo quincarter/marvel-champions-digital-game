@@ -3133,6 +3133,11 @@ export class BoardScene extends Phaser.Scene {
     if (this.#model && this.scene.isActive()) this.#drawFocusRing();
   }
 
+  /** Whether the open log marks a card name for a decision peeking beside it (none while no name is in view). */
+  logCueShown(): boolean {
+    return this.#logOpen && this.#logPanel.hasCue();
+  }
+
   /** Left / right from a decision peeking beside the open log: the marked card name steps (true when it moved). */
   moveLogCue(step: 1 | -1): boolean {
     return this.#logOpen && this.#logPanel.moveCue(step);

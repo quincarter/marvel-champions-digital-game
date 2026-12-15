@@ -4294,7 +4294,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (press !== "sheet" && !this.#logByKeys) {
       this.#logByKeys = true;
       this.#syncLogCue();
-      if (press === "stepCue") return true;
+      // With no name in view there is nothing to show: the arrow goes on to the banner, as it did before.
+      if (press === "stepCue") return board.logCueShown();
     }
     switch (press) {
       case "stepCue":
