@@ -48,6 +48,25 @@ describe("the identity printing picker's model (issue #1186)", () => {
     expect(main!.stats).toContain(`HP ${hero.hp}`);
   });
 
+  test("shows the alter-ego traits of a printing that changes only those (Lost Traits, issue #1443)", () => {
+    const identity: HeroIdentityCard = {
+      ...hero,
+      alternatePrintings: [
+        {
+          id: cardId("x.lt.1"),
+          name: "Lost Traits",
+          alterEgo: { id: cardId("x.lt.1b"), traits: [...hero.alterEgo.traits, trait("tester")] },
+        },
+      ],
+    };
+    const state = stateFor(identity);
+    const [main, lost] = printingPickerModel(state, state.deck!, env)!.options;
+    expect(main!.traits).not.toContain("Tester");
+    expect(lost!.traits).toContain("Alter-ego:");
+    expect(lost!.traits).toContain("Tester");
+    expect(lost!.traits).not.toBe(main!.traits);
+  });
+
   test("marks the printing the deck saved, and locks the choice in a frozen campaign deck", () => {
     const state = stateFor(withPrinting);
     state.deck = setIdentityPrinting(state.deck!, cardId("x.t.1g"));

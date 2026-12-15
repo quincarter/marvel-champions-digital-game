@@ -27,6 +27,7 @@
 import type { AnyCard, ArtRef, ImageRef } from "@mc/content";
 import { availableCardLanguages, cardLanguage, type CardLanguage } from "./card-language.js";
 import { announceLanguageChange } from "../language-change.js";
+import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
@@ -52,7 +53,7 @@ export interface HouseRuleFaceSource {
    * The pack's rebuilt face of `code`, only when the rule may rebuild that code (`houseRuleMayRebuild`) and, when
    * `version` is given, only when the installed pack is that version.
    */
-  face(packId: string, code: string, lang: CardLanguage, version?: string): ArtSource | null;
+  face(packId: string, code: string, lang: CardLanguage, version?: string, rule?: HouseRuleFace): ArtSource | null;
   packEnabling(mode: string): string | undefined;
 }
 
@@ -66,9 +67,9 @@ export function setHouseRuleFaceSource(source: HouseRuleFaceSource): void {
  * The house rules whose rebuilt faces show now: the trait rules the current game carries (`art/house-rule-art.ts` sets
  * it while a game screen is up, and clears it after). Empty otherwise, so every other screen shows the printed cards.
  */
-let shownHouseRules: readonly { readonly id: string; readonly version: string }[] = [];
+let shownHouseRules: readonly HouseRuleFace[] = [];
 
-export function setShownHouseRules(rules: readonly { readonly id: string; readonly version: string }[]): void {
+export function setShownHouseRules(rules: readonly HouseRuleFace[]): void {
   shownHouseRules = rules;
 }
 
@@ -321,8 +322,8 @@ function promoOrFace(refPath: string): ArtSource {
     if (rebuilt) return rebuilt;
   }
   // A trait house rule the game has on (Lost Traits): its rebuilt face, which prints the added trait.
-  for (const { id, version } of shownHouseRules) {
-    const rebuilt = houseRuleFaces?.face(id, scan, artLanguage, version);
+  for (const rule of shownHouseRules) {
+    const rebuilt = houseRuleFaces?.face(rule.id, scan, artLanguage, rule.version, rule);
     if (rebuilt) return rebuilt;
   }
   return shownPromos.get(scan) ?? faceSource(refPath);

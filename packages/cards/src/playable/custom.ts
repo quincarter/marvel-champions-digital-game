@@ -817,7 +817,12 @@ function customScenario(
         }
       : {}),
     players: options.players.map((seat) => {
-      if ("starterDeckId" in seat) return playableStarterDeckSetup(seat.starterDeckId);
+      if ("starterDeckId" in seat) {
+        const setup = playableStarterDeckSetup(seat.starterDeckId);
+        return seat.identityPrinting !== undefined
+          ? { ...setup, identityPrinting: seat.identityPrinting as CardId }
+          : setup;
+      }
       return {
         identityCardId: seat.identityCardId as CardId,
         deck: seat.deck as readonly CardId[],

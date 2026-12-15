@@ -63,7 +63,8 @@ import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
-import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import { houseRulePrintingsOf, setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import { onlyItsPrintings } from "../packs/game-packs.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { setupVariantOn, setupVariantsOffered, withSetupVariant } from "../view/campaign-setup-variant-model.js";
@@ -98,6 +99,19 @@ const heroPacksCarriedBy = (log: object): readonly PackRuntime[] | undefined =>
 export const CAMPAIGN_RECORDS: Readonly<Record<string, Campaign>> = Object.fromEntries(
   CONTENT_CAMPAIGNS.map((campaign) => [campaign.id as string, campaign]),
 );
+
+/**
+ * The printing a precon seat gets from the run's house rules (issue #1443): the first rule whose pack derived a printing
+ * of its identity. A seat with a deck of its own, or a printing already, is never changed.
+ */
+function rulePrintingFor(seat: CampaignSeatChoice, rulePacks: readonly PackRuntime[]): CardId | undefined {
+  if (seat.deck.source.kind !== "precon" || seat.deck.identityPrinting !== undefined) return undefined;
+  for (const pack of rulePacks) {
+    const found = houseRulePrintingsOf(pack).find((printing) => printing.identityCardId === seat.identityCardId);
+    if (found) return found.id;
+  }
+  return undefined;
+}
 
 /** A new campaign's seat: the identity locked for the campaign, and the campaign's own copy of a deck. */
 export interface CampaignSeatChoice {
@@ -279,8 +293,11 @@ export class CampaignService {
     const pack = CAMPAIGN_RECORDS[input.campaignId] ? undefined : this.#packOf(input.campaignId);
     if (!content || !definition) throw new Error(`campaign "${input.campaignId}" is not playable in this build`);
     const ownIds = new Set((pack?.packs ?? []).map((runtime) => runtime.id));
-    const heroPacks = this.#heroPacksOf(input.seats).filter((runtime) => !ownIds.has(runtime.id));
     const { houseRules, houseRulePacks } = this.#houseRulesOf(input.houseRules);
+    // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
+    const heroPacks = this.#heroPacksOf(input.seats)
+      .filter((runtime) => !ownIds.has(runtime.id))
+      .map((runtime) => (houseRules.includes(runtime.id) ? runtime : onlyItsPrintings(runtime)));
     // One choice for both halves: the mode gates between-game steps, the seeded fields the rules in a game.
     const balanced = input.campaignId === BALANCED_CAMPAIGN_ID ? input.balanced : undefined;
     // Expert campaign is a modification of *campaign* mode (`CampaignModeRef.expertCampaign`), which is where
@@ -294,14 +311,17 @@ export class CampaignService {
     };
     const log = createCampaignLog(definition, {
       id: this.#newId(),
-      seats: input.seats.map((seat, index) => ({
-        seatNumber: index + 1,
-        identityCardId: seat.identityCardId,
-        // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
-        deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
-        // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
-        ...(seat.deck.identityPrinting !== undefined ? { identityPrinting: seat.deck.identityPrinting } : {}),
-      })),
+      seats: input.seats.map((seat, index) => {
+        const printing = seat.deck.identityPrinting ?? rulePrintingFor(seat, houseRulePacks);
+        return {
+          seatNumber: index + 1,
+          identityCardId: seat.identityCardId,
+          // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
+          deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
+          // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
+          ...(printing !== undefined ? { identityPrinting: printing } : {}),
+        };
+      }),
       modes,
       ...(balanced ? { hiddenFields: gmwBalancedHiddenFields({ enabled: true, toggles: balanced.toggles }) } : {}),
       poolVersion: input.poolVersion,
@@ -911,7 +931,9 @@ export class CampaignService {
       const clash = this.#packVersionClash(previous, bad, wanted, runPacks);
       throw new Error(clash ? t("campaign.deck.packVersionClash", clash) : `pack "${bad.id}" clashes with this run`);
     }
-    const heroPacks = [...had, ...added];
+    // A house-rule pack copied in only for a seat's printing (the run's rule is off) applies nothing pool-wide.
+    const rules = previous.houseRules ?? [];
+    const heroPacks = [...had, ...added.map((pack) => (rules.includes(pack.id) ? pack : onlyItsPrintings(pack)))];
     setOpenRunPacks(carriedPacksOf({ ...previous, heroPacks }));
     return heroPacks;
   }

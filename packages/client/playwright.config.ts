@@ -162,6 +162,7 @@ export default defineConfig({
         "release-history.spec.ts",
         "deck-builder-quick-filters.spec.ts",
         "deck-builder-identity-card.spec.ts",
+        "house-rule-printing.spec.ts",
         "victory-display.spec.ts",
         "scheme-stack-fan.spec.ts",
         "deck-builder-search-help.spec.ts",
