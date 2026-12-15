@@ -9,6 +9,7 @@ export const McDeckActionsStyles = css`
   :host([layout="row"]) {
     flex-direction: row;
     flex-wrap: wrap;
+    container-type: inline-size;
   }
   mc-button {
     height: 52px;
@@ -25,6 +26,16 @@ export const McDeckActionsStyles = css`
   }
   :host([layout="row"]) .start {
     flex: 1 1 100%;
+  }
+  /* A footer wide enough (a tablet, a phone held sideways, where height is short) keeps the three on one line. */
+  @container (min-width: 560px) {
+    :host([layout="row"]) .edit,
+    :host([layout="row"]) .showcase {
+      flex: 0 0 150px;
+    }
+    :host([layout="row"]) .start {
+      flex: 1 1 0;
+    }
   }
   .status {
     flex: 1 1 100%;
