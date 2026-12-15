@@ -23,6 +23,8 @@ import { appSession, campaignService } from "../session.js";
 import type { BetweenSession } from "../campaign/between-session.js";
 import { assignCandidates } from "../view/room-lobby-model.js";
 import { campaignSeatId } from "../live/campaign-room.js";
+import { loadedPacks } from "../packs/pack-registry.js";
+import { openRunPacksNow } from "../campaign/run-packs.js";
 import {
   assignSeat,
   onCampaignBetweenAck,
@@ -68,7 +70,13 @@ function wiringOf(): BetweenRoomWiring {
         const definition = campaignDefinitionIn(record.campaignId as string, record);
         const content = campaignRecordOf(record.campaignId as string, record);
         return definition && content
-          ? campaignDeckJudgeOf({ record, definition, content, pool: campaignPool() })
+          ? campaignDeckJudgeOf({
+              record,
+              definition,
+              content,
+              pool: campaignPool(),
+              liftPacks: [...loadedPacks(), ...openRunPacksNow()],
+            })
           : refusingJudge;
       },
       pool: campaignPool,

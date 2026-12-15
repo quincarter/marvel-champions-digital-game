@@ -56,7 +56,7 @@ function cardModel(
   const outsideAspect = state.outsideAspects.get(cardId) ?? null;
   // A search match of another aspect says so instead of "not allowed in this deck".
   const outsideNote = outsideAspect ? t("deckBuilder.outsideAspect", { aspect: t(`aspect.${outsideAspect}`) }) : null;
-  const note = outsideNote ?? (state.campaign ? null : poolRowNote(card, state.identity!, deck.aspects));
+  const note = outsideNote ?? (state.campaign ? null : poolRowNote(card, state.identity!, deck.aspects, state.offer()));
   // Card view's caption: why a card is offered, or what the campaign says of it, else its type line.
   const caption = campaignRow?.locked
     ? t("deckBuilder.campaignGrant")

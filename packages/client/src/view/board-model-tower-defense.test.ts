@@ -72,7 +72,8 @@ describe("Tower Defense: two main schemes, one attached", () => {
     const model = boardModel(state, store.state.perspectiveId!, POOL_DEPS);
     const [extra] = model.extraMainSchemes;
     expect(extra!.attachments.map((a) => a.name)).toContain("Focused Defense");
-    expect(extra!.subtitle).toContain("Focused Defense");
+    // The scheme row draws attachments as strips (#1443), so the subtitle no longer names them.
+    expect(extra!.subtitle).not.toContain("Focused Defense");
   });
 
   test("both villains are in play (Proxima Midnight and Corvus Glaive)", async () => {

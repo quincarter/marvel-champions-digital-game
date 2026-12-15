@@ -9,6 +9,8 @@ export type DeckCheckEventDetail =
   | { readonly type: "back" }
   /** Edit deck. */
   | { readonly type: "edit" }
+  /** Showcase: make a picture of the whole deck. */
+  | { readonly type: "showcase" }
   /** Start game. */
   | { readonly type: "start" }
   /** The card list's sort button. */

@@ -80,6 +80,8 @@ export interface PackCardData {
  * released app's content schema does not know and so would ignore, playing the pack wrongly instead of refusing it.
  * Every build that reads them supports them all, so `SUPPORTED_DSL_FEATURES` lists every one.
  * - `card:completionToCardText`: a main scheme stage that neither loses nor advances on its own (#1192);
+ * - `card:limitedTo`: a pack's own limit on the decks a player card may go in (`PlayerCard.limitedTo`, #1443). An older
+ *   app would offer the card to every deck;
  * - `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect`: deckbuilding
  *   rules on an identity's `deckbuilding`;
  * - `identity:alternatePrintings`: an identity's own alternate printings (#1186);
@@ -104,6 +106,7 @@ export const CARD_DATA_FEATURES: readonly string[] = [
   "campaign-story:comic",
   "campaign-story:translations",
   "card:completionToCardText",
+  "card:limitedTo",
   "keyword:focus",
   "identity:alliesShareTrait",
   "identity:alternatePrintings",
@@ -185,6 +188,7 @@ function collectCardData(data: PackCardData, found: Set<string>): void {
       if (card.stages.some((stage) => isRecord(stage) && stage.completionToCardText !== undefined))
         found.add("card:completionToCardText");
     }
+    if (card.limitedTo !== undefined) found.add("card:limitedTo");
     if (card.type !== "hero_identity") continue;
     if (card.alternatePrintings !== undefined) found.add("identity:alternatePrintings");
     const rules = card.deckbuilding;

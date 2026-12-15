@@ -11,7 +11,7 @@ import {
   type PlayModes,
   type ScenarioSetupOptions,
 } from "@mc/content";
-import type { GameMode, GameSetupConfig, PlayerSetup, SetupStack } from "@mc/engine";
+import type { DeckLiftSettings, GameMode, GameSetupConfig, PlayerSetup, SetupStack } from "@mc/engine";
 import { PLAYABLE_ENCOUNTER_SETS, chosenModularSetIds } from "../modular-pool.js";
 
 export { chosenModularSetIds };
@@ -65,6 +65,11 @@ export type CorePlayer =
        * engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
        */
       readonly identityPrinting?: string;
+      /**
+       * What the packs' `deckBuilderAvailability` settings said about this deck when the game was set up (issue #1443
+       * §1), a rules input: `playableScenario` hands it to the engine as `PlayerSetup.deckLifts`. Absent: no lift.
+       */
+      readonly deckLifts?: DeckLiftSettings;
     }
   | {
       readonly identityCardId: string;
@@ -81,6 +86,11 @@ export type CorePlayer =
        * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
        */
       readonly identityPrinting?: string;
+      /**
+       * What the packs' `deckBuilderAvailability` settings said about this deck when the game was set up (issue #1443
+       * §1), a rules input: `playableScenario` hands it to the engine as `PlayerSetup.deckLifts`. Absent: no lift.
+       */
+      readonly deckLifts?: DeckLiftSettings;
     };
 
 export interface CoreScenarioOptions {

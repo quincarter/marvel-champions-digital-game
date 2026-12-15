@@ -168,3 +168,38 @@ describe("sourceOfSpec builds the pool the app builds", () => {
     expect(here.some((c) => idOf(c) === "x.other.01")).toBe(true);
   });
 });
+
+describe("the offer the worker answers under (issue #1443 §1)", () => {
+  const teamUp = {
+    ...POOL_CARDS.find((card) => card.type === "event" && (card as { aspect?: string }).aspect === "basic")!,
+    id: "x.fan-ff.team-up",
+    name: "Light It Up",
+    keywords: [{ name: "teamUp", names: ["Human Torch", "The Thing"] }],
+  } as unknown as AnyCard;
+  const cards = [...POOL_CARDS, teamUp];
+  const asked = (offer?: { lifts?: object }) =>
+    new PoolHost({ cards: () => cards, deps: () => POOL_DEPS, offer: () => offer as never }).run("decksPool", {
+      identityId: hero.id as string,
+      deck,
+      filter: {},
+      ranking: null,
+      deckListOnly: false,
+      byCost: false,
+    }).ids;
+
+  test("a lifted Team-Up card is listed, and not without the lift", () => {
+    expect(asked()).not.toContain(teamUp.id);
+    expect(asked({ lifts: { off: { [teamUp.id as string]: ["teamUp"] } } })).not.toContain(teamUp.id);
+    expect(asked({ lifts: { on: { [teamUp.id as string]: ["teamUp"] } } })).toContain(teamUp.id);
+  });
+
+  test("the deck's verdict warns, and stays legal, when the setting is off", () => {
+    const withCard = { ...deck, cards: [...deck.cards, { cardId: teamUp.id, quantity: 1 }] } as never;
+    const answer = new PoolHost({
+      cards: () => cards,
+      deps: () => POOL_DEPS,
+      offer: () => ({ lifts: { off: { [teamUp.id as string]: ["teamUp"] } } }),
+    }).run("deckState", { deck: withCard });
+    expect((answer.validation.warnings ?? []).map((w) => w.code)).toContain("pack_setting_off");
+  });
+});

@@ -35,7 +35,7 @@ import type {
   LogWriteMode,
   ResolvedInstruction,
 } from "../campaign.js";
-import { cardLegalForIdentity, copiesUpToLimit, type CardPool } from "../deck.js";
+import { cardLegalForIdentity, copiesUpToLimit, type CardPool, type DeckCardOffer } from "../deck.js";
 import { EngineInvariantError } from "../errors.js";
 import { createRng, nextInt, nextUint32 } from "../rng.js";
 import type { TargetCategory } from "../spec.js";
@@ -698,14 +698,16 @@ export function resolveChoiceSource(
       return usable(cardsOfSet(run, setId, granted, source.filter, seat));
     }
     case "collection": {
-      // A deckbuilding choice for this seat's hero: only cards legal for its identity (Q8, decided 2026-09-25).
+      // A deckbuilding choice for this seat's hero: only cards legal for its identity (Q8, decided 2026-09-25). Inside
+      // this campaign, so a card its pack limits to this campaign (`limitedTo.campaign`, #1443) is offered.
       const identity = identityOf(run, seat);
+      const offer = campaignOffer(run);
       return usable(
         poolCards(run.deps.pool)
           .filter(
             (card) =>
               matchesDeckbuildingFilter(run, card, source.filter, seat) &&
-              (seat === undefined || cardLegalForIdentity(card, identity)),
+              (seat === undefined || cardLegalForIdentity(card, identity, offer)),
           )
           .map((card) => card.id),
       );
@@ -898,8 +900,14 @@ function grantCard(
 function maximumGrant(run: CampaignRun, seatNumber: number, cardId: string): number {
   const seat = run.working.seats.find((candidate) => candidate.seatNumber === seatNumber);
   if (!seat) return 0;
-  return copiesUpToLimit(seat.deck.cards, cardId, identityOf(run, seat), run.deps.pool);
+  return copiesUpToLimit(seat.deck.cards, cardId, identityOf(run, seat), run.deps.pool, campaignOffer(run));
 }
+
+/**
+ * The deck builder's per-card context inside this campaign (`DeckCardOffer`, #1443 §1): the campaign's id, which a
+ * card's `limitedTo.campaign` names. A campaign seat records no pack-setting lifts yet, so none are passed.
+ */
+const campaignOffer = (run: CampaignRun): DeckCardOffer => ({ campaignId: run.definition.campaignId as string });
 
 function revokeCard(run: CampaignRun, seatNumber: number, cardId: CardId): void {
   updateSeat(run, seatNumber, (seat) => {

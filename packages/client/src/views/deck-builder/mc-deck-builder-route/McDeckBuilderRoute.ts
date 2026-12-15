@@ -275,7 +275,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#actions = new BuilderActions(host);
     state.campaign = data.campaign ?? null;
     state.returnTo = data.returnTo ?? null;
-    setCampaignMode(state.campaign !== null);
+    setCampaignMode(state.campaign !== null, state.campaign?.context.campaignId);
     const given = data.deck ?? null;
     // A precon is never edited in place (issue #217): the builder edits the player's own copy of it.
     state.deck =

@@ -61,7 +61,18 @@ export interface DeckCheckPageModel {
   /** The wide layout's ink panel. */
   readonly panel: { readonly heading: string; readonly groups: readonly LineListGroup[]; readonly more: string };
   readonly sortLabel: string;
-  readonly actions: { readonly editLabel: string; readonly startLabel: string; readonly startUnavailable: string };
+  readonly actions: {
+    readonly editLabel: string;
+    readonly showcaseLabel: string;
+    /** True while the deck picture is being made. */
+    readonly showcaseBusy: boolean;
+    readonly showcaseBusyLabel: string;
+    /** A one-line result ("Saved and copied to the clipboard"); empty for none. */
+    readonly showcaseStatus: string;
+    readonly showcaseTone: "success" | "error" | "";
+    readonly startLabel: string;
+    readonly startUnavailable: string;
+  };
   /** The deck's cards (wide always, narrow on the Cards tab). */
   readonly cards: {
     readonly faces: readonly DeckFaceGroupModel[];

@@ -25,15 +25,77 @@ pub async fn save_text_file(
   filter_name: Option<String>,
   extension: Option<String>,
 ) -> Result<Option<String>, String> {
-  // The save data's own wording and extension unless the caller names others (a replay, a game log).
-  let extension = extension.unwrap_or_else(|| "json".to_string());
+  save_bytes_as(
+    &window,
+    &file_name,
+    contents.as_bytes(),
+    title.as_deref(),
+    filter_name.as_deref(),
+    extension.as_deref(),
+  )
+}
+
+/// The same Save dialog for a binary file (Deck check's Showcase picture, #1443). The bytes come as the request's raw
+/// body rather than a JSON number array, and the wording in headers: `x-file-name` (URI-encoded), and optionally
+/// `x-title`, `x-filter-name` and `x-extension`.
+#[tauri::command]
+pub async fn save_bytes_file(
+  window: tauri::WebviewWindow,
+  request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
+  let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+    return Err("The file's bytes are missing".to_string());
+  };
+  let header = |name: &str| -> Option<String> {
+    let value = request.headers().get(name)?.to_str().ok()?;
+    Some(percent_decode(value).unwrap_or_else(|| value.to_string()))
+  };
+  let file_name = header("x-file-name").ok_or_else(|| "The file's name is missing".to_string())?;
+  save_bytes_as(
+    &window,
+    &file_name,
+    bytes,
+    header("x-title").as_deref(),
+    header("x-filter-name").as_deref(),
+    header("x-extension").as_deref(),
+  )
+}
+
+/// `%XX` escapes decoded as UTF-8 (the page sends `encodeURIComponent`), or None when they don't make UTF-8.
+fn percent_decode(value: &str) -> Option<String> {
+  let bytes = value.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut i = 0;
+  while i < bytes.len() {
+    if bytes[i] == b'%' && i + 2 < bytes.len() {
+      let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+      out.push(u8::from_str_radix(hex, 16).ok()?);
+      i += 3;
+    } else {
+      out.push(bytes[i]);
+      i += 1;
+    }
+  }
+  String::from_utf8(out).ok()
+}
+
+fn save_bytes_as(
+  window: &tauri::WebviewWindow,
+  file_name: &str,
+  contents: &[u8],
+  title: Option<&str>,
+  filter_name: Option<&str>,
+  extension: Option<&str>,
+) -> Result<Option<String>, String> {
+  // The save data's own wording and extension unless the caller names others (a replay, a game log, a picture).
+  let extension = extension.unwrap_or("json");
   let mut dialog = window
     .dialog()
     .file()
-    .set_parent(&window)
-    .set_title(title.as_deref().unwrap_or("Export save data"))
-    .set_file_name(&file_name)
-    .add_filter(filter_name.as_deref().unwrap_or("Save data"), &[extension.as_str()]);
+    .set_parent(window)
+    .set_title(title.unwrap_or("Export save data"))
+    .set_file_name(file_name)
+    .add_filter(filter_name.unwrap_or("Save data"), &[extension]);
   if let Ok(downloads) = window.path().download_dir() {
     dialog = dialog.set_directory(downloads);
   }
@@ -43,7 +105,7 @@ pub async fn save_text_file(
   let mut path = chosen.into_path().map_err(|e| e.to_string())?;
   // Windows adds it through the filter; macOS and Linux may not, and Import only offers files of that extension.
   if path.extension().is_none() {
-    path.set_extension(&extension);
+    path.set_extension(extension);
   }
   std::fs::write(&path, contents).map_err(|e| e.to_string())?;
   Ok(Some(path.to_string_lossy().into_owned()))
@@ -83,4 +145,22 @@ pub async fn open_file(
   }
   let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
   Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::percent_decode;
+
+  #[test]
+  fn decodes_what_encode_uri_component_sends() {
+    assert_eq!(percent_decode("spider-man%20deck.png").as_deref(), Some("spider-man deck.png"));
+    assert_eq!(percent_decode("mazo%20Ara%C3%B1a.png").as_deref(), Some("mazo Araña.png"));
+    assert_eq!(percent_decode("plain.png").as_deref(), Some("plain.png"));
+  }
+
+  #[test]
+  fn refuses_escapes_that_are_not_utf8_or_not_hex() {
+    assert_eq!(percent_decode("%FF"), None);
+    assert_eq!(percent_decode("%zz"), None);
+  }
 }

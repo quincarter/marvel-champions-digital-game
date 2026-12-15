@@ -73,6 +73,16 @@ export interface DeckCheckModelInput {
   readonly desktop: boolean;
   readonly backGlyph: ControlGlyph | undefined;
   readonly tabsGlyph: ControlGlyph | undefined;
+  /** The Showcase picture (#1443): being made, and what came of the last one. */
+  readonly showcase?: ShowcaseState;
+}
+
+export interface ShowcaseState {
+  readonly busy: boolean;
+  /** Made on a phone, waiting for the press that opens the share sheet: the button says "Share picture". */
+  readonly ready?: boolean;
+  readonly status: string;
+  readonly tone: "success" | "error" | "";
 }
 
 export interface DeckCheckModelResult {
@@ -274,6 +284,11 @@ export function deckCheckPageModel(input: DeckCheckModelInput): DeckCheckModelRe
       editLabel: t("deckCheck.editDeck"),
       startLabel: t("deckCheck.startGame"),
       startUnavailable: input.canStart ? "" : t("deckCheck.startUnavailable"),
+      showcaseLabel: t(input.showcase?.ready ? "deckCheck.showcaseShare" : "deckCheck.showcase"),
+      showcaseBusy: input.showcase?.busy ?? false,
+      showcaseBusyLabel: t("deckCheck.showcaseBusy"),
+      showcaseStatus: input.showcase?.status ?? "",
+      showcaseTone: input.showcase?.tone ?? "",
     },
     cards: {
       faces: faceGroups,

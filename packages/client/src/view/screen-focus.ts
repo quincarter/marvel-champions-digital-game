@@ -276,6 +276,7 @@ export function deckCheckFocusOrder(input: DeckCheckFocusInput): readonly string
       ...cardStops,
       ...sort,
       "edit-deck",
+      "showcase",
       "start",
     ];
   return [
@@ -285,6 +286,7 @@ export function deckCheckFocusOrder(input: DeckCheckFocusInput): readonly string
     "tab:aspect",
     ...(input.activeTab === "cards" ? [...sort, ...cardStops] : []),
     "edit-deck",
+    "showcase",
     "start",
   ];
 }

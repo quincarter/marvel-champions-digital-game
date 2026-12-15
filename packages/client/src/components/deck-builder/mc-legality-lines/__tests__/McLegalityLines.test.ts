@@ -39,4 +39,13 @@ describe("mc-legality-lines", () => {
     expect(inner(el, ".dirty")!.textContent).toBe("Unsaved changes");
     expect(inner(el, ".status")!.textContent).toBe("Saved");
   });
+
+  it("lists the engine's warnings as their own lines beside a legal verdict, each with its own key", async () => {
+    const el = await mount<McLegalityLines>("mc-legality-lines", {
+      model: model({ warnings: ["Pack setting off: Light It Up.", "Limited by its pack: Moloid."] }),
+    });
+    expect(inner(el, ".verdict")!.classList.contains("ok")).toBe(true);
+    expect(el.shadowRoot!.querySelector('[data-key="warning-0"]')!.textContent).toBe("Pack setting off: Light It Up.");
+    expect(el.shadowRoot!.querySelector('[data-key="warning-1"]')!.textContent).toBe("Limited by its pack: Moloid.");
+  });
 });

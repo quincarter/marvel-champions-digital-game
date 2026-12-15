@@ -9,7 +9,8 @@
  */
 import { isNotReadyCard, type CorePlayer } from "@mc/cards";
 import { cardId, identityPrintingOf, type AnyCard, type CoreAspect, type Deck, type DeckContents } from "@mc/content";
-import { cardsMatch, validateDeck } from "@mc/engine";
+import { cardsMatch, deckLiftSettingsProblem, deckLiftsForDeck, validateDeck, type DeckLiftSettings } from "@mc/engine";
+import { clampDeckLifts, maxDeckLifts } from "../packs/deck-availability.js";
 import type { DeckRefusalCode, LobbyMod, RoomDeck } from "@mc/sync-worker/room-protocol";
 import { MAX_SEAT_DECK_BYTES } from "@mc/sync-worker/room-protocol";
 import { poolWithPacks, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
@@ -24,7 +25,12 @@ const clip = (text: string, max: number): string => {
  * deck that large is not a deck). `heroName` is the identity's display name (the lobby shows it without a pool);
  * `packs` are this device's loaded custom packs, which say which ones the deck's hero and cards come from.
  */
-export function roomDeckOf(deck: Deck, heroName: string, packs: readonly PackRuntime[]): RoomDeck | null {
+export function roomDeckOf(
+  deck: Deck,
+  heroName: string,
+  packs: readonly PackRuntime[],
+  lifts?: DeckLiftSettings,
+): RoomDeck | null {
   const identity = deck.identityCardId as string;
   // The deck's own line order, duplicates and all, so the host's shuffle matches what the local path would deal.
   const cards = deck.cards
@@ -40,6 +46,11 @@ export function roomDeckOf(deck: Deck, heroName: string, packs: readonly PackRun
         (printing !== undefined && (pack.printings ?? []).some((one) => (one.id as string) === printing)),
     )
     .map((pack) => ({ id: pack.id, version: pack.version }));
+  // The holder's own deck builder availability travels with the deck (issue #1443 §1), cut to this deck's cards.
+  const deckLifts = deckLiftsForDeck(
+    lifts,
+    cards.map((line) => line.cardId),
+  );
   const result: RoomDeck = {
     name: clip(deck.name, 80) || "Deck",
     hero: identity,
@@ -50,12 +61,13 @@ export function roomDeckOf(deck: Deck, heroName: string, packs: readonly PackRun
     // A precon keeps its starter deck id, the stable attribution key a local precon seat has; a custom deck its own id.
     deckId: deck.source.kind === "precon" ? (deck.source.starterDeckId as string) : (deck.id as string),
     ...(printing !== undefined ? { identityPrinting: printing } : {}),
+    ...(deckLifts ? { deckLifts } : {}),
   };
   return new TextEncoder().encode(JSON.stringify(result)).length > MAX_SEAT_DECK_BYTES ? null : result;
 }
 
 /** A room deck as a seat of the host's game: the same explicit list a saved deck becomes (`corePlayerFromDeck`). */
-export function playerOfRoomDeck(deck: RoomDeck): CorePlayer {
+export function playerOfRoomDeck(deck: RoomDeck, deckLifts?: DeckLiftSettings): CorePlayer {
   return {
     identityCardId: deck.hero,
     deck: deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId)),
@@ -63,12 +75,19 @@ export function playerOfRoomDeck(deck: RoomDeck): CorePlayer {
     deckName: deck.name,
     ...(deck.deckId ? { deckId: deck.deckId } : {}),
     ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
+    // Always set in a room, `{}` for none, so the host's own settings are never read for a guest's seat.
+    deckLifts: deckLifts ?? {},
   };
 }
 
 /** The verdict on one seat's deck. */
 export type SeatDeckVerdict =
-  | { readonly seat: string; readonly ok: true }
+  | {
+      readonly seat: string;
+      readonly ok: true;
+      /** The seat's own lifts, cut to what a loaded pack's setting could grant (the engine takes any card id). */
+      readonly deckLifts?: DeckLiftSettings;
+    }
   | { readonly seat: string; readonly ok: false; readonly code: DeckRefusalCode; readonly reason: string };
 
 export interface RoomDeckCheckInput {
@@ -107,6 +126,8 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
   } catch (cause) {
     poolError = cause instanceof Error ? cause.message : "the allowed custom packs conflict";
   }
+  // What a loaded pack's own settings could grant its own cards: a seat's claimed lifts are cut to it.
+  const maxLifts = maxDeckLifts(allowedPacks);
   const known = pool ? new Set(pool.map((card) => card.id as string)) : new Set<string>();
 
   const byId = new Map<string, AnyCard>();
@@ -151,8 +172,12 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
       cards: dealt.map((line) => ({ cardId: cardId(line.cardId), quantity: line.quantity })),
     };
     // The other seats' heroes: Appendix I's Team-Up replacement (RRG 1.8 p. 50) is judged for this table.
+    const liftsProblem = deckLiftSettingsProblem(deck.deckLifts);
+    if (liftsProblem !== null) return refuse("illegal", `The deck's availability settings ${liftsProblem}.`);
+    const deckLifts = clampDeckLifts(deck.deckLifts as DeckLiftSettings | undefined, maxLifts);
     const verdict = validateDeck(contents, pool, {
       otherSeatIdentityIds: input.seats.filter((o) => o.seat !== seat).flatMap((o) => (o.deck ? [o.deck.hero] : [])),
+      ...(deckLifts ? { lifts: deckLifts } : {}),
     });
     if (!verdict.ok) {
       const messages = verdict.problems.map((p) => p.message);
@@ -170,6 +195,6 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
     const clash = mine ? seated.find((taken) => cardsMatch(taken, mine)) : undefined;
     if (clash) return refuse("illegal", `${clash.name} is already at the table.`);
     if (mine) seated.push(mine);
-    return { seat, ok: true };
+    return { seat, ok: true, ...(deckLifts ? { deckLifts } : {}) };
   });
 }

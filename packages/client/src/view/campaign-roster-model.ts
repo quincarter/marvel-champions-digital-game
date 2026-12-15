@@ -9,6 +9,7 @@
  */
 import type { AnyCard, CardId, Deck } from "@mc/content";
 import { type CardPool, validateDeck } from "@mc/engine";
+import { currentDeckLifts } from "../packs/deck-availability.js";
 import { NOT_READY_REASON, leadsNotReadyHero, preconDecks } from "./deck-list-model.js";
 import { currentPool } from "../content/pool.js";
 import { type AspectStamp, aspectName, aspectStampsOf } from "./aspect-stamp.js";
@@ -135,6 +136,8 @@ export function rosterDeckOptions(
 }
 
 export function rosterModelOf(seats: readonly (Deck | null)[], pool: CardPool): RosterModel {
+  const lifts = currentDeckLifts();
+  const context = lifts ? { lifts } : undefined;
   const filled = seats
     .map((deck, index) => ({ deck, seatNumber: index + 1 }))
     .filter((seat): seat is { deck: Deck; seatNumber: number } => seat.deck !== null);
@@ -159,11 +162,11 @@ export function rosterModelOf(seats: readonly (Deck | null)[], pool: CardPool): 
       identityName: identityNameOf(deck, pool),
       aspectsLabel: aspectsLabelOf(deck),
       deckName: savedDeckNameOf(deck),
-      legal: validateDeck(deck, pool).ok && !leadsNotReadyHero(deck, pool),
+      legal: validateDeck(deck, pool, context).ok && !leadsNotReadyHero(deck, pool),
     };
   });
 
-  const allLegal = filled.every((seat) => validateDeck(seat.deck, pool).ok);
+  const allLegal = filled.every((seat) => validateDeck(seat.deck, pool, context).ok);
   const anyNotReady = filled.some((seat) => leadsNotReadyHero(seat.deck, pool));
 
   let blockedReason: string | null = null;

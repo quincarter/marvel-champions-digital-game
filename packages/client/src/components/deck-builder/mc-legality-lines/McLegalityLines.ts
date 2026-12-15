@@ -34,6 +34,7 @@ export class McLegalityLines extends LitElement {
     if (!model) return nothing;
     const verdictClass = ["verdict", model.ok ? "ok" : "", model.neutral ? "neutral" : ""].filter(Boolean).join(" ");
     return html`<p class=${verdictClass} data-key="legality">${model.text}</p>
+      ${(model.warnings ?? []).map((line, index) => html`<p class="warning" data-key=${`warning-${index}`}>${line}</p>`)}
       ${model.frozen ? html`<p class="frozen">${model.frozen}</p>` : nothing}
       ${model.dirty ? html`<p class="dirty">${model.dirty}</p>` : nothing}
       ${model.status ? html`<p class="status" data-key="status">${model.status}</p>` : nothing}`;

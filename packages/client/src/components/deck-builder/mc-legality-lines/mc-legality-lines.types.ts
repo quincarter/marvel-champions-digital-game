@@ -9,6 +9,11 @@ export interface LegalityModel {
   readonly ok: boolean;
   /** The verdict is on its way (just after an edit): the last words dimmed, no legal or illegal look, until it lands or "Checking" takes over. */
   readonly neutral?: boolean;
+  /**
+   * Non-blocking notes from the engine's verdict (`DeckValidation.warnings`, issue #1443 §1): the deck stays playable.
+   * Each is a full sentence, so it never rests on colour. Absent or empty: none.
+   */
+  readonly warnings?: readonly string[];
   /** A campaign's reason the deck cannot be edited; null otherwise. */
   readonly frozen: string | null;
   /** "Unsaved changes" / "Not saved yet"; null when saved or when a status shows. */

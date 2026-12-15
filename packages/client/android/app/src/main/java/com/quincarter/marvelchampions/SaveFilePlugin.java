@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -18,7 +19,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Saves a text file where the player chooses, through Android's own Save dialog (#534).
+ * Saves a file (text, or binary sent as base64) where the player chooses, through Android's own Save dialog (#534).
  *
  * The WebView has no Web Share API and drops a page's blob downloads (Capacitor sets no download listener), so the
  * save-data Export and the report panel's Download log did nothing in the app. `save` opens the Storage Access
@@ -55,7 +56,17 @@ public class SaveFilePlugin extends Plugin {
             call.reject("A Save dialog is already open");
             return;
         }
-        pending = contents.getBytes(StandardCharsets.UTF_8);
+        // A binary file (Deck check's Showcase picture, #1443) comes as base64: a plugin call's data is JSON.
+        if (call.getBoolean("base64", false)) {
+            try {
+                pending = Base64.decode(contents, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                call.reject("The file's contents are not base64");
+                return;
+            }
+        } else {
+            pending = contents.getBytes(StandardCharsets.UTF_8);
+        }
         call.getData().remove("contents");
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
