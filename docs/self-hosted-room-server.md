@@ -252,6 +252,13 @@ apply a change. What you set this way wins over the panel's, which then shows it
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
 
+`MAX_ROOM_PARTICIPANTS`, `ROOMS_PER_IP_PER_DAY` and `ROOM_LOOKUPS_PER_IP_PER_HOUR` can also be set in the panel, on the
+Rooms page under **Rules for new rooms**, without a restart. A variable you set wins: the panel shows that number as set
+by the variable and can't change it, and the number you saved there counts again once you take the variable out. The panel
+takes whole numbers: 2 to 100 people in a room, 1 to 10,000 rooms a day, 1 to 100,000 lookups an hour (a variable is used
+as it is). The two per-network numbers apply from the next call. The number of people applies to rooms opened after the
+change: a room that is open keeps the number it opened with, and after a restart every room has the current one.
+
 **When you change the password**, in the panel or with `SERVER_PASSWORD`, everyone is asked for the new one, also players who are in a room at the time; their rooms and seats wait for them. After ten wrong
 passwords in 15 minutes, a network address has to wait before it can try again, even with the right one. Players who are
 already in are not affected. Behind a proxy, set `TRUST_PROXY` as above, or all players count as one address.
@@ -350,7 +357,8 @@ password, as yours is. You can still rename a room or change its password from t
 room open with a password its host chooses, and a host can't take it away. Watch-only rooms, where a solo game is only
 streamed to watchers, are not covered. Rooms already open keep what they have: a room
 without a password stays open to everyone, though its host can't take away one it has while the rule is on. Turn the
-switch off and hosts may again open and unlock rooms. Players' games learn of the rule from `/health` (`roomPassword`
+switch off and hosts may again open and unlock rooms. The same card has the three numbers above (people in one room, rooms one network can open
+per day, room code lookups per network per hour). Players' games learn of the rule from `/health` (`roomPassword`
 is `required` while it is on; `roomPasswords: true` says the server has room passwords, and with them the door), so they ask the host for a password before they open a room.
 
 A block is by IP address (for IPv6, the /64 it is in), so it also keeps out anyone who shares that connection, such as

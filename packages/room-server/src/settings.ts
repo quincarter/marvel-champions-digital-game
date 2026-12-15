@@ -8,13 +8,57 @@
  */
 import { randomBytes } from "node:crypto";
 import { join as pathOf } from "node:path";
-import type { AdminReach, AdminSettings, AdminSettingsChange, AdminSettingsProblem } from "@mc/room-admin/api";
+import type {
+  AdminReach,
+  AdminRoomLimit,
+  AdminRoomLimitSetting,
+  AdminSettings,
+  AdminSettingsChange,
+  AdminSettingsProblem,
+} from "@mc/room-admin/api";
 import { isWhoCanJoin, SERVER_ID_PATTERN, WHO_CAN_JOIN, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
+import { DEFAULT_MAX_ROOM_PARTICIPANTS, DEFAULT_ROOMS_PER_IP_PER_DAY } from "@mc/sync-worker/room-protocol";
 import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { choosePassword, type ServerPassword, serverPassword, serverPasswordProblem } from "./access.js";
 import { hostReach } from "./host-reach.js";
 import { readKept, writeKept } from "./kept-file.js";
 import { DEFAULT_SERVER_NAME } from "./server.js";
+
+/**
+ * The numbers for rooms (#1454): the variable that sets each one, what it is when nothing does, and the whole numbers an
+ * owner may save. A variable's own value is used as it is, whatever it is, so it may be outside the range.
+ * `lookups` has the official server's 60 (`ROOM_LOOKUPS_PER_IP_PER_HOUR` in the Worker's rate limiter).
+ */
+export const ROOM_LIMITS = {
+  maxRoomParticipants: {
+    env: "MAX_ROOM_PARTICIPANTS",
+    default: DEFAULT_MAX_ROOM_PARTICIPANTS,
+    min: 2,
+    max: 100,
+    problem: "participants-range",
+  },
+  roomsPerIpPerDay: {
+    env: "ROOMS_PER_IP_PER_DAY",
+    default: DEFAULT_ROOMS_PER_IP_PER_DAY,
+    min: 1,
+    max: 10_000,
+    problem: "rooms-per-day-range",
+  },
+  roomLookupsPerIpPerHour: {
+    env: "ROOM_LOOKUPS_PER_IP_PER_HOUR",
+    default: 60,
+    min: 1,
+    max: 100_000,
+    problem: "lookups-per-hour-range",
+  },
+} as const satisfies Record<AdminRoomLimit, object>;
+const LIMIT_KEYS = Object.keys(ROOM_LIMITS) as AdminRoomLimit[];
+
+/** A variable's whole number above zero, or undefined when it is not set to one. */
+function limitFrom(set: string | undefined): number | undefined {
+  const parsed = Number.parseInt(set ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
 
 interface Kept {
   readonly name?: string;
@@ -31,12 +75,20 @@ interface Kept {
   readonly roomsNeedPassword?: boolean;
   /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
   readonly proxy?: boolean;
+  /** The numbers for rooms an owner saved (#1454), each within its `ROOM_LIMITS` range. */
+  readonly maxRoomParticipants?: number;
+  readonly roomsPerIpPerDay?: number;
+  readonly roomLookupsPerIpPerHour?: number;
 }
+
+const inRange = (key: AdminRoomLimit, value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= ROOM_LIMITS[key].min && (value as number) <= ROOM_LIMITS[key].max;
 
 export const isReach = (value: unknown): value is AdminReach => value === "internet" || value === "home";
 
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
+  const limits = (value ?? {}) as { readonly [K in AdminRoomLimit]?: unknown };
   const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy } = (value ?? {}) as {
     readonly [K in keyof Kept]: unknown;
   };
@@ -50,6 +102,7 @@ function keptFrom(value: unknown): Kept {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...Object.fromEntries(LIMIT_KEYS.flatMap((key) => (inRange(key, limits[key]) ? [[key, limits[key]]] : []))),
   };
 }
 
@@ -107,6 +160,7 @@ export class ServerSettings {
   readonly #setPassword: string | undefined;
   readonly #setJoin: WhoCanJoin | undefined;
   readonly #setProxy: boolean | undefined;
+  readonly #setLimits: { readonly [K in AdminRoomLimit]?: number };
   readonly #origins: string | null;
   #kept: Kept;
   #access: ServerPassword;
@@ -123,6 +177,9 @@ export class ServerSettings {
       readonly SERVER_PASSWORD?: string;
       readonly WHO_CAN_JOIN?: string;
       readonly TRUST_PROXY?: string;
+      readonly MAX_ROOM_PARTICIPANTS?: string;
+      readonly ROOMS_PER_IP_PER_DAY?: string;
+      readonly ROOM_LOOKUPS_PER_IP_PER_HOUR?: string;
       readonly ALLOWED_ORIGINS?: string;
     } = {},
     private readonly port: number | null = 8787,
@@ -135,6 +192,12 @@ export class ServerSettings {
     this.#setPassword = env.SERVER_PASSWORD?.trim() || undefined;
     this.#setJoin = joinFrom(env.WHO_CAN_JOIN, service);
     this.#setProxy = proxyFrom(env.TRUST_PROXY);
+    this.#setLimits = Object.fromEntries(
+      LIMIT_KEYS.flatMap((key) => {
+        const set = limitFrom(env[ROOM_LIMITS[key].env]);
+        return set === undefined ? [] : [[key, set]];
+      }),
+    );
     this.#origins = env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS : null;
     this.#kept = keptFrom(readKept(this.#file));
     if (!this.#kept.id) this.#keep({ ...this.#kept, id: randomBytes(16).toString("hex") });
@@ -161,6 +224,11 @@ export class ServerSettings {
   /** New lobby rooms need a password their host chooses. */
   get roomsNeedPassword(): boolean {
     return this.#kept.roomsNeedPassword ?? false;
+  }
+
+  /** What a number for rooms is: its variable's, else the owner's, else the default. */
+  limit(key: AdminRoomLimit): number {
+    return this.#setLimits[key] ?? this.#kept[key] ?? ROOM_LIMITS[key].default;
   }
 
   /** The client's address is read from `X-Forwarded-For`: `TRUST_PROXY` says, else the owner. */
@@ -195,10 +263,19 @@ export class ServerSettings {
         ...(this.#setPassword ? { password: "SERVER_PASSWORD" } : {}),
         ...(this.#setJoin ? { join: "WHO_CAN_JOIN" } : {}),
         ...(this.#setProxy !== undefined ? { proxy: "TRUST_PROXY" } : {}),
+        ...Object.fromEntries(
+          LIMIT_KEYS.filter((key) => this.#setLimits[key] !== undefined).map((key) => [key, ROOM_LIMITS[key].env]),
+        ),
       },
       liveList: this.liveList,
       proxy: this.proxy,
       roomsNeedPassword: this.roomsNeedPassword,
+      roomLimits: Object.fromEntries(
+        LIMIT_KEYS.map((key): [AdminRoomLimit, AdminRoomLimitSetting] => {
+          const { default: standard, min, max } = ROOM_LIMITS[key];
+          return [key, { value: this.limit(key), default: standard, min, max }];
+        }),
+      ) as Record<AdminRoomLimit, AdminRoomLimitSetting>,
       origins: this.#origins,
       port: this.listening,
     };
@@ -212,7 +289,11 @@ export class ServerSettings {
       (key) => change[key] !== undefined && before.locked[key],
     );
     // Saying again what `TRUST_PROXY` set is no change, so a panel that sends everything it shows is not refused.
-    if (lockedOut || (proxy !== undefined && before.locked.proxy && proxy !== before.proxy)) {
+    // The same goes for a number the environment sets. Anything else for it is refused, in range or not.
+    const limitLocked = LIMIT_KEYS.some(
+      (key) => change[key] !== undefined && before.locked[key] && change[key] !== this.limit(key),
+    );
+    if (lockedOut || limitLocked || (proxy !== undefined && before.locked.proxy && proxy !== before.proxy)) {
       throw new SettingRefused("locked");
     }
 
@@ -227,6 +308,11 @@ export class ServerSettings {
       // The same words mean another address at home than over the internet, so nothing is guessed.
       if (given !== "" && !reach) throw new SettingRefused("no-reach");
       address = given !== "" && reach ? addressFor(given, reach, this.port) : "";
+    }
+    for (const key of LIMIT_KEYS) {
+      if (change[key] !== undefined && !before.locked[key] && !inRange(key, change[key])) {
+        throw new SettingRefused(ROOM_LIMITS[key].problem);
+      }
     }
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
@@ -245,14 +331,20 @@ export class ServerSettings {
         // Kept even while `TRUST_PROXY` locks it: it counts again once that is taken out.
         ...(liveList !== undefined ? { liveList } : {}),
         ...(roomsNeedPassword !== undefined ? { roomsNeedPassword } : {}),
+        // What a variable sets is not kept over what was kept: that counts again once the variable is taken out.
+        ...Object.fromEntries(
+          LIMIT_KEYS.flatMap((key) => (change[key] === undefined || before.locked[key] ? [] : [[key, change[key]]])),
+        ),
         ...(proxy !== undefined && !before.locked.proxy ? { proxy } : {}),
       }),
     );
     if (password !== undefined) this.#access = choosePassword(this.#accessFile, password);
 
     const after = this.view();
-    return (["name", "reach", "address", "password", "join", "liveList", "roomsNeedPassword", "proxy"] as const).filter(
-      (key) => after[key] !== before[key],
-    );
+    const changed = (
+      ["name", "reach", "address", "password", "join", "liveList", "roomsNeedPassword", "proxy"] as const
+    ).filter((key) => after[key] !== before[key]);
+    const limits = LIMIT_KEYS.filter((key) => after.roomLimits[key].value !== before.roomLimits[key].value);
+    return [...changed, ...limits];
   }
 }

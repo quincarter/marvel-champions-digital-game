@@ -22,7 +22,7 @@ export class McAdminRoomsView extends LitElement {
     this.state = NO_FORM;
   }
 
-  #save = ({ detail }: CustomEvent<AdminRulesSaveDetail>): void => send({ type: "save-settings", change: detail });
+  #save = ({ detail }: CustomEvent<AdminRulesSaveDetail>): void => send({ type: "save-room-rules", rules: detail });
 
   override render() {
     const { title, subtitle, rooms, rules } = this.view;
