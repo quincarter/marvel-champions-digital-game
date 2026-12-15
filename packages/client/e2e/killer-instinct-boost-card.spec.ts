@@ -217,6 +217,14 @@ test("the log's key and the title bar's log line open the log while a decision i
     expect(await logOpen(), "the log's key shuts it").toBe(false);
     await sheetUp();
     await expect(log).toBeHidden();
+    // Escape shuts it too, as on the table.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await logOpen(), "Escape shuts the log over a decision").toBe(false);
+    await sheetUp();
   }
   expect(errors).toEqual([]);
 });

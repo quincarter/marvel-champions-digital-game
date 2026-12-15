@@ -4194,6 +4194,12 @@ export class ChoiceOverlay extends Phaser.Scene {
           appSession().store.endSeatPeek();
           break;
         }
+        // A log the log's key, line or a held View opened: Escape / B shuts it first, as on the table, and the
+        // decision comes back with it (`onTableLogShut`, issue #1514).
+        if (this.#peekingAt !== null && this.#peekForLog && this.#boardScene()?.tableLogOpen()) {
+          this.#boardScene()?.toggleLog();
+          break;
+        }
         {
           // With a control focused, B first drops that focus; the next press takes the turn back.
           const takeback = backOutOnCancel(this.#focus ? choiceFocusKey(this.#focus) : null, this.#drawnBackOut);
