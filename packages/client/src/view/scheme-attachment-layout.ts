@@ -35,13 +35,8 @@ export function schemeAttachmentReserve(count: number): number {
   return height === 0 ? 0 : height + STRIP_GAP;
 }
 
-/**
- * What a scheme row (full meter, which any row tall enough for strips uses: the compact one is for rows under 60px)
- * spends on everything but the strips, from its top edge: the name (one line) and the subtitle (one line) to `TEXT_TOP`
- * (the 48px floor where the area notes start), then the notes, the printed ability line when the scheme has one (the
- * strips give way to nothing, so it is reserved at one line), a 4px gap and the 18px meter with its 8px margin.
- */
-/** `drawScheme`'s own geometry, shared so a change there breaks the tests here instead of drifting. */
+// `drawScheme`'s own geometry, shared so a change there breaks the tests here instead of drifting.
+
 /** The name's top inside a full-size row (a compact row's is 3). */
 export const SCHEME_NAME_TOP = 6;
 /** One name line (11px at 1.25) plus the 1px gap under it, one subtitle line (9px at 1.2), and the gap under that. */
@@ -69,9 +64,15 @@ export interface SchemeRowNeeds {
 }
 
 /**
- * Not counted: cards tucked under the scheme and its `targetNote` (no scheme combines them with attachments today), and a
- * name or subtitle on a second line (`drawScheme` keeps both to one line while the scheme has attachments).
- * The height of a row that is not strips: what stands between a row's top and its strips, and under them. */
+ * What a scheme row (full meter, which any row tall enough for strips uses: the compact one is for rows under 60px)
+ * spends on everything but the strips, from its top edge: the name (one line) and the subtitle (one line) to `TEXT_TOP`
+ * (the 48px floor where the area notes start), then the notes, the printed ability line when the scheme has one (the
+ * strips give way to nothing, so it is reserved at one line), a 4px gap and the 18px meter with its 8px margin.
+ *
+ * Not counted: cards tucked under the scheme, its `targetNote` and its counter strips (`schemeTokenStrips`, drawn only
+ * where room is left; no scheme combines any of them with attachments today), and a name or subtitle on a second line
+ * (`drawScheme` keeps both to one line while the scheme has attachments).
+ */
 function rowOverhead({ notes = 0, ability = false }: SchemeRowNeeds): number {
   return (
     (notes > 0 ? AREA_FLOOR : TEXT_TOP) +
