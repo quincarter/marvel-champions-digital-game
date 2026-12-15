@@ -5,7 +5,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { houseRulePrintings, type PackSetting } from "@mc/content";
 import { CARDS_BY_ID, POOL_CARDS, POOL_VERSION } from "../content/pool.js";
+import type { CampaignChoiceAnswer } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
+import { setOpenRunPacks } from "../campaign/run-packs.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { preconDecks } from "../view/deck-list-model.js";
@@ -273,5 +275,45 @@ describe("a run signed with a hero switched off, who is switched back on later",
     const stored = { ...signed, seats: signed.seats.map((seat) => ({ ...seat, identityPrinting: printing as never })) };
     const written = await campaigns.setSeatDeck(stored, 1, groot);
     expect(written.seats[0]!.identityPrinting).toBeUndefined();
+    let composed = stored;
+    const answers: CampaignChoiceAnswer[] = [];
+    for (let guard = 0; guard < 48 && !composed.attempt; guard++) {
+      const result = await campaigns.compose(stored, answers);
+      if (result.kind === "done") composed = result.record;
+      else
+        answers.push({
+          instructionId: result.choice.instructionId,
+          slot: result.choice.slot,
+          seatNumber: result.choice.seatNumber,
+          picked: result.choice.options.slice(0, result.choice.count),
+        });
+    }
+    expect(composed.attempt?.input.seats[0]).toMatchObject({ identityPrinting: printing });
+    expect(campaigns.launchConfig(composed).players[0]).not.toHaveProperty("identityPrinting");
+
+    // The builder in a campaign offers what the run's copy has, whatever the settings say now.
+    const identity = {
+      ...(CARDS_BY_ID.get(groot.identityCardId as string) as object),
+      alternatePrintings: [
+        { id: printing, name: "Lost Traits" },
+        { id: "x.other.1", name: "Other" },
+      ],
+    } as never;
+    const state = new BuilderState();
+    state.identity = identity;
+    state.deck = newDeck(identity, POOL_CARDS, "d", POOL_VERSION, "2026-01-01");
+    const env = { heroPicture: () => ({ src: "x" }) } as never as ModelEnv;
+    expect(printingPickerModel(state, state.deck, env)!.options.map((option) => option.id)).toEqual([
+      null,
+      printing,
+      "x.other.1",
+    ]);
+    state.campaign = { seatNumber: 1 } as BuilderState["campaign"];
+    setOpenRunPacks(signed.houseRulePacks!);
+    expect(printingPickerModel(state, state.deck, env)!.options.map((option) => option.id)).toEqual([
+      null,
+      "x.other.1",
+    ]);
+    setOpenRunPacks([]);
   });
 });

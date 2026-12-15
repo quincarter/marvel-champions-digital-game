@@ -1118,13 +1118,13 @@ export class CampaignService {
       setupVariant: _staleVariant,
       ...bare
     } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
-    const heroPacks = this.#heroPacksAfter(previous, bare);
-    // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped, so the
-    // next game never asks the engine for a printing it was not given (issue #1443).
+    // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped before
+    // the packs are worked out, so it pulls no pack into the run and the next game never asks the engine for it (#1443).
+    const hadPacks = heroPacksCarriedBy(bare) ?? previous.heroPacks ?? [];
     const missing = offRulePrintings(
       this.#installedPacks(),
       (pack) => this.#settingValuesOf(pack),
-      carriedPacksOf({ ...previous, heroPacks }),
+      carriedPacksOf({ ...previous, heroPacks: hadPacks }),
     );
     const seats = bare.seats.some(
       (seat) => seat.identityPrinting !== undefined && missing.has(seat.identityPrinting as string),
@@ -1135,6 +1135,7 @@ export class CampaignService {
           return rest;
         })
       : bare.seats;
+    const heroPacks = this.#heroPacksAfter(previous, { ...bare, seats });
     const next: CampaignRecord = {
       ...bare,
       seats,
