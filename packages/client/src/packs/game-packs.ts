@@ -162,8 +162,10 @@ export function switchedOffRuleCards(
 }
 
 /**
- * `players` as a game deals them: the cards the player's checklists switch off taken out of every seat's deck, a pack
- * precon's included (`withLoadedPacks` does the same with the host's values). Same array when nothing is switched off.
+ * `players` as a game deals them, in `withLoadedPacks`' order: the cards the player's checklists switch off taken out of
+ * every seat's deck, a pack precon's included, then each seat given the player's deck builder lifts cut to the deck left
+ * (`withSeatDeckLifts`), so a screen judges a lifted deck as the game will. Same array when nothing is switched off and
+ * no pack has a lift setting.
  */
 export function playersAsDealt(
   players: readonly CorePlayer[],
@@ -172,7 +174,10 @@ export function playersAsDealt(
   const loaded = loadedPacks();
   const decks = packDecks(loaded);
   const base = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
-  return withoutOffCards(players, offRuleCards(loaded, valuesOf), (id) => decks.get(id), base);
+  const dealt = withoutOffCards(players, offRuleCards(loaded, valuesOf), (id) => decks.get(id), base);
+  return withSeatDeckLifts(dealt, deckLiftsOf(loaded, valuesOf), (id) =>
+    currentStarterDecks().find((deck) => (deck.id as string) === id),
+  );
 }
 
 /** The switched-off cards one seat's deck holds, by id (a pack precon read through the loaded packs). */

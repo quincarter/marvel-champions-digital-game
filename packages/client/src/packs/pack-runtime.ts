@@ -21,7 +21,7 @@ import {
   type StarterDeck,
 } from "@mc/content";
 import type { CorePlayer } from "@mc/cards";
-import type { AbilityRegistry, EngineDeps } from "@mc/engine";
+import { deckLiftsForDeck, type AbilityRegistry, type EngineDeps } from "@mc/engine";
 
 /** A loaded pack as the game uses it. Structured-cloneable and JSON-safe, so it rides to the engine worker with a game. */
 export interface PackRuntime {
@@ -197,21 +197,29 @@ export function withoutOffCards(
       const starter = baseDeckIds.has(seat.starterDeckId) ? undefined : deckOf(seat.starterDeckId);
       if (!starter || !starter.cards.some((line) => off.has(line.cardId as string))) return seat;
       changed = true;
+      const deck = starter.cards.flatMap((line) =>
+        off.has(line.cardId as string) ? [] : Array.from({ length: line.quantity }, () => line.cardId as string),
+      );
       return {
         identityCardId: starter.identityCardId as string,
-        deck: starter.cards.flatMap((line) =>
-          off.has(line.cardId as string) ? [] : Array.from({ length: line.quantity }, () => line.cardId as string),
-        ),
+        deck,
         ...(starter.aspects ? { aspects: starter.aspects as never } : {}),
         // The precon stays the seat's attribution key, as `seatsWithPackDecks` keeps it.
         deckId: seat.starterDeckId,
         deckName: starter.name as string,
         ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
+        ...(seat.deckLifts !== undefined ? { deckLifts: deckLiftsForDeck(seat.deckLifts, deck) ?? {} } : {}),
       };
     }
     if (!seat.deck.some((id) => off.has(id))) return seat;
     changed = true;
-    return { ...seat, deck: seat.deck.filter((id) => !off.has(id)) };
+    const deck = seat.deck.filter((id) => !off.has(id));
+    // Lifts a seat already records (a rematch, a guest's) are cut to the cards left, as `withSeatDeckLifts` cuts new ones.
+    return {
+      ...seat,
+      deck,
+      ...(seat.deckLifts !== undefined ? { deckLifts: deckLiftsForDeck(seat.deckLifts, deck) ?? {} } : {}),
+    };
   });
   return changed ? next : players;
 }

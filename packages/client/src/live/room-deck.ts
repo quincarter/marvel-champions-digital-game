@@ -195,6 +195,11 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
     const clash = mine ? seated.find((taken) => cardsMatch(taken, mine)) : undefined;
     if (clash) return refuse("illegal", `${clash.name} is already at the table.`);
     if (mine) seated.push(mine);
-    return { seat, ok: true, ...(deckLifts ? { deckLifts } : {}) };
+    // The lifts the seat plays under, cut to the deck as it is dealt (switched-off cards out first, as at the deal).
+    const dealtLifts = deckLiftsForDeck(
+      deckLifts,
+      dealt.map((line) => line.cardId),
+    );
+    return { seat, ok: true, ...(dealtLifts ? { deckLifts: dealtLifts } : {}) };
   });
 }
