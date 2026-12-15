@@ -136,3 +136,45 @@ test("an open aspect tip sits over the filter chips, inside the screen, and a ta
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
   expect(await page.locator(`${panel} mc-card-sections [data-key^="card:"]`).count()).toBe(before);
 });
+
+/**
+ * Showcase (#1443): the deck as one picture. A computer saves it and copies it to the clipboard in one press; a phone
+ * makes it, then a second press opens the share sheet (stubbed here: the test only checks a PNG of the deck is handed
+ * to it). Which of the two a device does is its pointer's answer, not its width.
+ */
+test("Showcase hands out the deck's picture: saved and copied on a computer, shared on a phone", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await page.addInitScript(() => {
+    const shared: [string, string, number][] = [];
+    (window as unknown as { __shared: typeof shared }).__shared = shared;
+    navigator.canShare = (data?: ShareData) => Array.isArray(data?.files) && data.files.length > 0;
+    navigator.share = async (data?: ShareData) => {
+      for (const file of data?.files ?? []) shared.push([file.name, file.type, file.size]);
+    };
+  });
+  const errors = trackPageErrors(page);
+  await open(page);
+  const phone = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  if (!phone) {
+    const download = page.waitForEvent("download", { timeout: 60_000 });
+    await clickStop(page, "showcase", "DeckCheck");
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/-showcase\.png$/);
+    await waitForText(page, "Picture saved", { sceneKey: "DeckCheck", timeoutMs: 30_000 });
+  } else {
+    await clickStop(page, "showcase", "DeckCheck");
+    await waitForText(page, "Share picture", { sceneKey: "DeckCheck", timeoutMs: 60_000 });
+    await clickStop(page, "showcase", "DeckCheck");
+    await waitForText(page, "Picture shared.", { sceneKey: "DeckCheck", timeoutMs: 15_000 });
+    const shared = await page.evaluate(() => (window as unknown as { __shared: [string, string, number][] }).__shared);
+    expect(shared).toHaveLength(1);
+    expect(shared[0]![0]).toMatch(/-showcase\.png$/);
+    expect(shared[0]![1]).toBe("image/png");
+    expect(shared[0]![2]).toBeGreaterThan(100_000);
+  }
+  expect(errors).toEqual([]);
+});
