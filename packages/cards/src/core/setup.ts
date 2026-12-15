@@ -57,7 +57,15 @@ export function resolveModes(difficulty: string | undefined, modes: PlayModes | 
  * already *is* that seat's stable attribution key.
  */
 export type CorePlayer =
-  | { readonly starterDeckId: string }
+  | {
+      readonly starterDeckId: string;
+      /**
+       * The identity printing this precon seat plays (issue #1443 §2: a house-rule printing such as Lost Traits, derived
+       * as a `PackIdentityPrinting`), a rules input like the built seat's below: `playableScenario` hands it to the
+       * engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
+       */
+      readonly identityPrinting?: string;
+    }
   | {
       readonly identityCardId: string;
       readonly deck: readonly string[];

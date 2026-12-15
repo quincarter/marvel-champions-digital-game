@@ -6,6 +6,8 @@ import { PLAYABLE_PACK_KINDS, satisfiesApp } from "./pack-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { packCampaignsOf, readPackInput, validatePack, SUPPORTED_DSL_FEATURES } from "@mc/mod-sdk";
 import {
+  houseRulePrintings,
+  PLAYABLE_CARDS,
   parsePackAchievements,
   parsePackSettings,
   parsePackUnlock,
@@ -70,6 +72,18 @@ export function loadPackRuntime(
       const more = issues.length - shown.length;
       return { ok: false, reason: `Failed validation: ${shown.join("; ")}${more > 0 ? ` (and ${more} more)` : ""}` };
     }
+    // A trait house rule is also an identity printing the deck builder offers (issue #1443): one per identity it names.
+    const rule = manifest.houseRule;
+    const derived =
+      rule?.traitAdditions && rule.traitAdditions.length > 0 && !rule.enablesMode
+        ? houseRulePrintings(
+            manifest.id,
+            manifest.name,
+            rule.traitAdditions,
+            new Map(PLAYABLE_CARDS.map((card) => [card.id as string, card])),
+          )
+        : [];
+    const printings = [...(input.printings ?? []), ...derived];
     return {
       ok: true,
       runtime: {
@@ -84,7 +98,7 @@ export function loadPackRuntime(
         ...((input.scenarios?.length ?? 0) > 0 ? { scenarios: input.scenarios as readonly Scenario[] } : {}),
         ...((input.encounterSets?.length ?? 0) > 0 ? { encounterSets: input.encounterSets } : {}),
         ...(packCampaignsOf(input.campaigns).length > 0 ? { campaigns: packCampaignsOf(input.campaigns) } : {}),
-        ...((input.printings?.length ?? 0) > 0 ? { printings: input.printings } : {}),
+        ...(printings.length > 0 ? { printings } : {}),
         ...(parsePackAchievements(manifest.achievements).length > 0
           ? { achievements: parsePackAchievements(manifest.achievements) }
           : {}),

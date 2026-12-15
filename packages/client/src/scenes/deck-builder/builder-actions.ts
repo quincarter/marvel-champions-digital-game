@@ -49,7 +49,9 @@ import {
 import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
-import { deckStorage } from "../../session.js";
+import { appSession, deckStorage } from "../../session.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
+import { defaultPrintingFor } from "../../view/house-rules.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
 import { campaignDeckContextWithGrants, loadOverDraft, undoLoad } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
@@ -296,7 +298,7 @@ export class BuilderActions {
     const { state } = this.#host;
     state.identity = identity;
     state.startFor = null;
-    state.deck = startingDeckOf(
+    const fresh = startingDeckOf(
       identity,
       starter,
       currentPool(),
@@ -304,6 +306,9 @@ export class BuilderActions {
       POOL_VERSION,
       new Date().toISOString(),
     );
+    // "House rules on by default" (issue #1443): a NEW deck starts on that rule's printing of this hero, if it has one.
+    const printing = defaultPrintingFor(identity, appSession().settings.houseRulesDefault, loadedPacks());
+    state.deck = printing === undefined ? fresh : setIdentityPrinting(fresh, printing as CardId);
     state.savedDeck = null;
     this.#host.resetPool();
     this.#host.compose();

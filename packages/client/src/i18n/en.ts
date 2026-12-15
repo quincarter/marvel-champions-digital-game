@@ -2779,6 +2779,7 @@ export const en = {
   "deckBuilder.printingLabel": "identity printing",
   "deckBuilder.printingMain": "Main printing",
   "deckBuilder.printingChosen": "chosen",
+  "deckBuilder.printingAlterEgoTraits": "Alter-ego: {traits}",
   "deckBuilder.printingStats": "THW {thw} · ATK {atk} · DEF {def} · HP {hp} · hand {hand}",
   "deckBuilder.printingFrozen": "This campaign deck's identity printing is frozen.",
   "deckBuilder.printingCampaignLocked": "A campaign keeps the identity printing it started with.",
@@ -4073,9 +4074,9 @@ export const en = {
   "houseRules.short.many": "House rules",
   "settings.houseRulesDefault.row": "On by default",
   "settings.houseRulesDefault.rowDetail":
-    "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
+    "{description} Every new game starts with it on, and new decks start on its identity printing; change it per game in setup. A campaign asks at its start.",
   "settings.houseRulesDefault.rowDetailOff":
-    "{description} New games start with it off; switch it on per game in setup, or turn this on to start every new game with it. A campaign asks at its start.",
+    "{description} New games start with it off; switch it on per game in setup, or turn this on to start every new game (and new deck) with it. A campaign asks at its start.",
   "roster.free": "Free",
   "roster.freeDetail": "Aspects and deck, between issues.",
   "roster.castNote":

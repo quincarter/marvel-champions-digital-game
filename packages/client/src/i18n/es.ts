@@ -2829,6 +2829,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.identity": "identidad",
   "deckBuilder.printingLabel": "impresión de la identidad",
   "deckBuilder.printingMain": "Impresión principal",
+  "deckBuilder.printingAlterEgoTraits": "Alter ego: {traits}",
   "deckBuilder.printingChosen": "elegida",
   "deckBuilder.printingStats": "INT {thw} · ATQ {atk} · DEF {def} · PV {hp} · mano {hand}",
   "deckBuilder.printingFrozen": "La impresión de la identidad de este mazo de campaña está congelada.",
@@ -4158,9 +4159,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "houseRules.short.many": "Reglas de la casa",
   "settings.houseRulesDefault.row": "Activada por defecto",
   "settings.houseRulesDefault.rowDetail":
-    "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
+    "{description} Cada partida nueva empieza con ella activada y los mazos nuevos usan su impresión de identidad; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
   "settings.houseRulesDefault.rowDetailOff":
-    "{description} Las partidas nuevas empiezan con ella desactivada; actívala en cada partida al prepararla, o activa este interruptor para que toda partida nueva empiece con ella. Una campaña te la pregunta al empezar.",
+    "{description} Las partidas nuevas empiezan con ella desactivada; actívala en cada partida al prepararla, o activa este interruptor para que toda partida nueva (y todo mazo nuevo) empiece con ella. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",
   "roster.freeDetail": "Aspectos y mazo, entre números.",
   "roster.castNote":
