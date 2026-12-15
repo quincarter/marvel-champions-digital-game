@@ -323,7 +323,7 @@ describe("screen focus routes", () => {
     expect(order.slice(order.indexOf("pack:then") + 1)).toEqual(["reward:0:45173", "save", "filter-text", "card:c1"]);
   });
 
-  test("Deck check narrow: Back, the three tabs, then only the active tab's own rows, Edit deck, and Start", () => {
+  test("Deck check narrow: Back, the three tabs, then only the active tab's own rows, Edit deck, Showcase and Start", () => {
     expect(deckCheckFocusOrder({ wide: false, activeTab: "cards", cardIds: ["c1"], showSort: true })).toEqual([
       "back",
       "tab:curve",
@@ -332,6 +332,7 @@ describe("screen focus routes", () => {
       "deck-sort",
       "card:c1",
       "edit-deck",
+      "showcase",
       "start",
     ]);
     expect(deckCheckFocusOrder({ wide: true, cardIds: ["c1"], showSort: true })).toEqual([
@@ -339,6 +340,7 @@ describe("screen focus routes", () => {
       "card:c1",
       "deck-sort",
       "edit-deck",
+      "showcase",
       "start",
     ]);
     expect(deckCheckFocusOrder({ wide: false, activeTab: "curve", cardIds: ["c1", "c2"], showSort: false })).toEqual([
@@ -347,6 +349,7 @@ describe("screen focus routes", () => {
       "tab:cards",
       "tab:aspect",
       "edit-deck",
+      "showcase",
       "start",
     ]);
     expect(deckCheckFocusOrder({ wide: false, activeTab: "cards", cardIds: ["c1", "c2"] })).toEqual([
@@ -357,6 +360,7 @@ describe("screen focus routes", () => {
       "card:c1",
       "card:c2",
       "edit-deck",
+      "showcase",
       "start",
     ]);
     expect(deckCheckFocusOrder({ wide: false, activeTab: "aspect", cardIds: ["c1"] })).toEqual([
@@ -365,16 +369,18 @@ describe("screen focus routes", () => {
       "tab:cards",
       "tab:aspect",
       "edit-deck",
+      "showcase",
       "start",
     ]);
   });
 
-  test("Deck check wide: Back, every card in the grid directly (no tabs), Edit deck, and Start", () => {
+  test("Deck check wide: Back, every card in the grid directly (no tabs), Edit deck, Showcase and Start", () => {
     expect(deckCheckFocusOrder({ wide: true, cardIds: ["c1", "c2"] })).toEqual([
       "back",
       "card:c1",
       "card:c2",
       "edit-deck",
+      "showcase",
       "start",
     ]);
   });
@@ -383,7 +389,7 @@ describe("screen focus routes", () => {
     const faceIds = ["0.a", "0.b"];
     expect(
       deckCheckFocusOrder({ wide: true, faceIds, cardIds: ["c1"], filterChipIds: ["all"], showSort: true }),
-    ).toEqual(["back", "filter:all", "face:0.a", "face:0.b", "card:c1", "deck-sort", "edit-deck", "start"]);
+    ).toEqual(["back", "filter:all", "face:0.a", "face:0.b", "card:c1", "deck-sort", "edit-deck", "showcase", "start"]);
     expect(deckCheckFocusOrder({ wide: false, activeTab: "cards", faceIds, cardIds: ["c1"], showSort: true })).toEqual([
       "back",
       "tab:curve",
@@ -394,6 +400,7 @@ describe("screen focus routes", () => {
       "face:0.b",
       "card:c1",
       "edit-deck",
+      "showcase",
       "start",
     ]);
     // The other narrow tabs show no tiles, so they take no stops.
@@ -410,6 +417,7 @@ describe("screen focus routes", () => {
       "filter:event",
       "card:c1",
       "edit-deck",
+      "showcase",
       "start",
     ]);
   });

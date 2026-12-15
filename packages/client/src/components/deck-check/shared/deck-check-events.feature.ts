@@ -6,6 +6,7 @@ import { DECK_CHECK_EVENT, type DeckCheckEventDetail } from "./deck-check-events
 export const DECK_CHECK_FEATURE = defineFeature<DeckCheckEventDetail>(DECK_CHECK_EVENT, {
   back: {},
   edit: {},
+  showcase: {},
   start: {},
   sort: {},
   tab: {

@@ -48,7 +48,16 @@ const model: DeckCheckPageModel = {
   ],
   panel: { heading: "YOUR DECK", groups: [], more: "" },
   sortLabel: "Sort: Aspect",
-  actions: { editLabel: "Edit deck", startLabel: "Start game", startUnavailable: "" },
+  actions: {
+    editLabel: "Edit deck",
+    showcaseLabel: "Showcase",
+    showcaseBusy: false,
+    showcaseBusyLabel: "Making picture...",
+    showcaseStatus: "",
+    showcaseTone: "",
+    startLabel: "Start game",
+    startUnavailable: "",
+  },
   cards: { faces: [], groups: [], note: "", cardScale: 1, desktop: true },
 };
 

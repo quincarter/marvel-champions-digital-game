@@ -8,14 +8,15 @@ import type {
   AdminRoom,
   AdminSettings,
 } from "../../api/admin-api.types.js";
-import type {
-  ChatLineView,
-  OverviewView,
-  PeopleFilter,
-  PeopleView,
-  RoomsView,
-  RoomView,
-  TableView,
+import {
+  ROOM_LIMIT_KEYS,
+  type ChatLineView,
+  type OverviewView,
+  type PeopleFilter,
+  type PeopleView,
+  type RoomsView,
+  type RoomView,
+  type TableView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import {
@@ -103,7 +104,7 @@ export function roomsView(
   rooms: readonly AdminRoom[],
   format: Format,
   now: number,
-  settings: Pick<AdminSettings, "roomsNeedPassword"> | null = null,
+  settings: Pick<AdminSettings, "roomsNeedPassword" | "roomLimits" | "locked"> | null = null,
 ): RoomsView {
   const t = format.text.rooms;
   return {
@@ -117,6 +118,17 @@ export function roomsView(
       label: t.rules.needPassword,
       detail: t.rules.needPasswordDetail,
       on: settings.roomsNeedPassword,
+      limits: ROOM_LIMIT_KEYS.map((key) => {
+        const { value, default: standard, min, max } = settings.roomLimits[key];
+        const variable = settings.locked[key];
+        return {
+          key,
+          label: t.rules.limits[key].label,
+          detail: t.rules.limits[key].detail(format.number(standard), format.number(min), format.number(max)),
+          value: String(value),
+          locked: variable === undefined ? "" : format.text.settings.locked(variable),
+        };
+      }),
       save: t.rules.save,
     },
   };
