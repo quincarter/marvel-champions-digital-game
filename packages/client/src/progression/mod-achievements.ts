@@ -20,7 +20,10 @@ export interface EmbeddedPack {
   readonly scenarioIds: ReadonlySet<string>;
   readonly deckIdentities: ReadonlyMap<string, string>;
   readonly achievements: readonly PackAchievement[];
-  /** The identity codes its house rule's trait additions name (the `b` alter-ego face filed under its `a`); empty for a pack with no rule. */
+  /**
+   * The identity codes its house rule's trait additions name (the `b` alter-ego face filed under its `a`); empty for a
+   * pack with no rule.
+   */
   readonly ruleIdentityCodes: ReadonlySet<string>;
 }
 
@@ -93,7 +96,8 @@ function modGameOf(save: AchievementSave): ModGame {
   const listed = (Array.isArray(save.config.houseRules) ? save.config.houseRules : []).filter(
     (rule): rule is string => typeof rule === "string",
   );
-  // A seat on a house-rule pack's DERIVED identity printing (an authored one, like The Thing's, is not a rule) (`x.<pack id>.<identity code>`, issue #1443) plays that rule too.
+  // A seat on a house-rule pack's DERIVED identity printing (`x.<pack id>.<identity code>`, issue #1443) plays that rule
+  // too. An authored printing, like The Thing's, is not a rule.
   const printed = save.config.players.flatMap((seat) => {
     const printing = (seat as { readonly identityPrinting?: unknown }).identityPrinting;
     return typeof printing === "string"
