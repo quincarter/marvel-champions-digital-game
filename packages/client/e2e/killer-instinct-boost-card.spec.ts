@@ -171,7 +171,10 @@ test("the log's key and the title bar's log line open the log while a decision i
   await press(page, phone, reopen!.x + reopen!.width / 2, reopen!.y + reopen!.height / 2);
   await settle(page);
   expect(await logOpen()).toBe(true);
-  await log.getByRole("button", { name: "Close", exact: true }).click();
+  // Pressed where it is, as a player would: its hit area lies over the button.
+  const close = await log.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  expect(close).not.toBeNull();
+  await press(page, phone, close!.x + close!.width / 2, close!.y + close!.height / 2);
   await settle(page);
   expect(await logOpen(), "CLOSE shuts the log").toBe(false);
   await sheetUp();
