@@ -150,6 +150,12 @@ test("the log's key and the title bar's log line open the log while a decision i
     () => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"),
     "the log's line in the title bar",
   );
+  // The whole line shows above the sheet (a portrait phone gives it a row of its own): the press is on what is seen.
+  const sheetText = await findText(page, "rigger", "ChoiceOverlay");
+  expect(sheetText.length, "the sheet's question").toBeGreaterThan(0);
+  expect(Math.min(...sheetText.map((m) => m.y)), "the sheet starts below the log line").toBeGreaterThanOrEqual(
+    ticker.y + ticker.height,
+  );
   await press(page, phone, ticker.x + ticker.width / 2, ticker.y + ticker.height / 2);
   await settle(page);
   expect(await logOpen(), "the log line opens the log over a decision").toBe(true);
@@ -245,6 +251,25 @@ test("the log's key and the title bar's log line open the log while a decision i
     await settle(page);
     await sheetUp();
     expect(await logOpen(), "BACK shuts a log opened during a manual peek").toBe(false);
+  }
+  if (!phone) {
+    // A log the player kept open from the table (open when the decision came up) stays open through PEEK AT TABLE
+    // and BACK: only a log opened during the peek shuts with it.
+    await page.evaluate(() =>
+      (window as unknown as { __mcGame: { scene: { getScene(key: string): { toggleLog(): void } } } }).__mcGame.scene
+        .getScene("Board")
+        .toggleLog(),
+    );
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const peekAt = (await findText(page, "PEEK AT TABLE", "ChoiceOverlay"))[0];
+    await press(page, phone, peekAt!.x + peekAt!.w / 2, peekAt!.y + peekAt!.h / 2);
+    await settle(page);
+    const keptBack = await sheetRect(page, "peek-back");
+    await press(page, phone, keptBack!.x + keptBack!.width / 2, keptBack!.y + keptBack!.height / 2);
+    await settle(page);
+    await sheetUp();
+    expect(await logOpen(), "BACK leaves a log kept open from the table").toBe(true);
   }
   expect(errors).toEqual([]);
 });

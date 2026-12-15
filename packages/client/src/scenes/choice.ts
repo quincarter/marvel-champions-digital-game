@@ -395,6 +395,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #logPeekKey: string | null = null;
   /** The peek was begun by opening the log: shutting the log brings the decision back. */
   #peekForLog = false;
+  /** The table's log was already open when the peek began (kept docked from the table): BACK leaves it open. */
+  #logOpenBeforePeek = false;
   /**
    * What the pad's View and R3 (and the Peek and Expand keys) do on the sheet drawn now: its PEEK AT TABLE and COLLAPSE
    * controls, set by the draw that shows them. Null where the sheet has no such control, so the press does nothing.
@@ -1166,7 +1168,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Over the table the chrome buttons stay on its top bar (`view/report-button.ts`), so the sheet starts below the
     // bar: on a phone it used to reach the top edge, and the buttons covered its title (#514).
     const margin = phone ? 8 : 40;
-    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8));
+    // And below the title bar's log line where it has a row of its own (a portrait phone), which takes a press here
+    // (`#drawLogLineTap`): a sheet reaching over it hid the line and took its press on the sheet's own title (#1514).
+    const line = this.#logPeekKey !== null ? tableLogLine() : null;
+    const lineBottom = line ? line.y + line.height + (phone ? 4 : 8) : 0;
+    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom);
     const sheetHeight = docked
       ? docked.height - DOCK_INSET * 2
       : Math.min(areaHeight - topEdge - margin - peekStrip, (asCards ? 620 : 560) + extraHeight + contextHeight);
@@ -1855,6 +1861,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   /** PEEK AT TABLE, or back to the decision (null). */
   #setPeek(choiceKey: string | null): void {
+    if (choiceKey !== null && this.#peekingAt === null)
+      this.#logOpenBeforePeek = this.#boardScene()?.tableLogOpen() === true;
     this.#peekingAt = choiceKey;
     if (choiceKey === null) this.#peekForLog = false;
     // Back from any seat: the table beneath goes back to the seat deciding, and the sheet comes back over it.
@@ -1910,11 +1918,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       .setOrigin(0, 0.5);
     fitWrapped(line, layout.text.width, 2, 14);
     const back = (): void => {
-      // The table's log shuts with the peek, however it was opened, so it is not left open under the sheet and found
-      // docked on the table once the decision is answered (issue #1514).
+      // A log opened during the peek (its key, its line, a held View) shuts with it, so it is not left open under the
+      // sheet and found docked on the table once the decision is answered. One the player kept open from the table
+      // stays (issue #1514).
       this.#peekForLog = false;
       const board = this.#boardScene();
-      if (board?.tableLogOpen()) board.toggleLog();
+      if (board?.tableLogOpen() && !this.#logOpenBeforePeek) board.toggleLog();
       this.#setPeek(null);
     };
     this.#padPeek = back;
@@ -4259,12 +4268,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       board.toggleLog();
       return;
     }
-    // The log may still be open from an earlier peek: then this only shows it again.
-    if (!board.tableLogOpen()) board.toggleLog();
+    // A log the player kept open from the table is only shown again: it is theirs, so shutting it later leaves the
+    // peek (`#peekForLog` stays false) and BACK leaves it open.
+    const keptOpen = board.tableLogOpen();
+    if (!keptOpen) board.toggleLog();
     // A lesson that keeps the log locked leaves the decision up.
     if (!board.tableLogOpen()) return;
-    this.#peekForLog = true;
     this.#setPeek(key);
+    this.#peekForLog = !keptOpen;
+    this.#logOpenBeforePeek = keptOpen;
   }
 
   /** The title bar's log line, over the full sheet's modal zone: a press of it is the log's key (issue #1514). */
