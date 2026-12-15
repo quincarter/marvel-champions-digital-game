@@ -29,6 +29,11 @@ describe("the server's settings", () => {
       liveList: true,
       proxy: false,
       roomsNeedPassword: false,
+      roomLimits: {
+        maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
+        roomsPerIpPerDay: { value: 20, default: 20, min: 1, max: 10_000 },
+        roomLookupsPerIpPerHour: { value: 60, default: 60, min: 1, max: 100_000 },
+      },
       origins: null,
       port: 8787,
     });
@@ -92,6 +97,54 @@ describe("the server's settings", () => {
     expect(open().roomsNeedPassword).toBe(true);
     expect(open().change({ roomsNeedPassword: false })).toEqual(["roomsNeedPassword"]);
     expect(open().roomsNeedPassword).toBe(false);
+  });
+
+  it("keep the numbers for rooms after a restart, check their range, and say which changed", () => {
+    const settings = open();
+    expect(
+      ["maxRoomParticipants", "roomsPerIpPerDay", "roomLookupsPerIpPerHour"].map((k) => settings.limit(k as never)),
+    ).toEqual([25, 20, 60]);
+    expect(settings.change({ maxRoomParticipants: 40, roomsPerIpPerDay: 200 })).toEqual([
+      "maxRoomParticipants",
+      "roomsPerIpPerDay",
+    ]);
+    expect(settings.change({ maxRoomParticipants: 40 }), "what is already so is no change").toEqual([]);
+    expect(open().view().roomLimits).toMatchObject({
+      maxRoomParticipants: { value: 40 },
+      roomsPerIpPerDay: { value: 200 },
+      roomLookupsPerIpPerHour: { value: 60 },
+    });
+    for (const [change, reason] of [
+      [{ maxRoomParticipants: 1 }, "participants-range"],
+      [{ maxRoomParticipants: 101 }, "participants-range"],
+      [{ roomsPerIpPerDay: 0 }, "rooms-per-day-range"],
+      [{ roomLookupsPerIpPerHour: 100_001 }, "lookups-per-hour-range"],
+      [{ roomLookupsPerIpPerHour: 2.5 }, "lookups-per-hour-range"],
+    ] as const) {
+      expect(() => settings.change(change)).toThrow(expect.objectContaining({ reason }));
+    }
+    expect(open().limit("maxRoomParticipants"), "a refused change keeps nothing").toBe(40);
+    // A saved number outside the range, from a hand-edited file, is dropped rather than trusted.
+    writeFileSync(join(folder.dir, "settings.json"), JSON.stringify({ roomsPerIpPerDay: 99_999_999 }));
+    expect(open().limit("roomsPerIpPerDay")).toBe(20);
+  });
+
+  it("let MAX_ROOM_PARTICIPANTS, ROOMS_PER_IP_PER_DAY and ROOM_LOOKUPS_PER_IP_PER_HOUR win, locked, over what was kept", () => {
+    open().change({ maxRoomParticipants: 40, roomsPerIpPerDay: 200 });
+    const env = { MAX_ROOM_PARTICIPANTS: "12", ROOMS_PER_IP_PER_DAY: "500", ROOM_LOOKUPS_PER_IP_PER_HOUR: "x" };
+    const set = open(env);
+    expect(set.view()).toMatchObject({
+      locked: { maxRoomParticipants: "MAX_ROOM_PARTICIPANTS", roomsPerIpPerDay: "ROOMS_PER_IP_PER_DAY" },
+      roomLimits: { maxRoomParticipants: { value: 12 }, roomsPerIpPerDay: { value: 500 } },
+    });
+    expect(set.limit("roomLookupsPerIpPerHour"), "not a number: left to the panel").toBe(60);
+    expect(set.view().locked).not.toHaveProperty("roomLookupsPerIpPerHour");
+    expect(() => set.change({ maxRoomParticipants: 13 })).toThrow(expect.objectContaining({ reason: "locked" }));
+    expect(
+      set.change({ maxRoomParticipants: 12, roomLookupsPerIpPerHour: 90 }),
+      "saying what is set is no change",
+    ).toEqual(["roomLookupsPerIpPerHour"]);
+    expect(open().limit("maxRoomParticipants"), "back once the variable is taken out").toBe(40);
   });
 
   it("let TRUST_PROXY decide Behind a proxy, locked, whatever the panel kept", () => {

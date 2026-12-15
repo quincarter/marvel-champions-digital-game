@@ -15,6 +15,11 @@ const settings: AdminSettings = {
   inContainer: false,
   liveList: true,
   roomsNeedPassword: false,
+  roomLimits: {
+    maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
+    roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },
+    roomLookupsPerIpPerHour: { value: 60, default: 60, min: 1, max: 100_000 },
+  },
   proxy: false,
   origins: null,
   port: 8787,
