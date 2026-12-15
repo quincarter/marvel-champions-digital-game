@@ -413,7 +413,13 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   const cued = log.locator(".text .card[data-cued]");
   await expect(cued, "no name is marked for the mouse").toHaveCount(0);
 
-  // The keyboard: the Inspect key marks the newest name and opens it, Left and Right step the mark, Enter opens it.
+  // The first arrow only shows the mark, on the newest name; it does not also step past it.
+  await page.keyboard.press("ArrowLeft");
+  await expect(cued, "the first arrow marks a name").toHaveCount(1);
+  const marked = await cuedIndex(page);
+  await expect(log.locator(".text .card").nth(marked)).toHaveText("Weapons Runner");
+
+  // The keyboard: the Inspect key opens the marked name, Left and Right step the mark, Enter opens it.
   await page.keyboard.press("e");
   await inspectUp("the Inspect key opens the marked name");
   await shutInspect();
@@ -444,6 +450,10 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   expect(await cuedIndex(page), "the mark stays on the newest name").toBe(newest);
   expect(await bannerFocus(), "Right past the newest name focuses a banner control").not.toBeNull();
   // Left across the banner's controls, then off its edge: the focus leaves the banner before the mark moves.
+  // Up or Down on the banner keeps its focus: only a sideways step off its edge goes back to the log.
+  await page.keyboard.press("ArrowUp");
+  await settle(page);
+  expect(await bannerFocus(), "Up keeps the banner's focus").not.toBeNull();
   for (let step = 0; step < 4 && (await bannerFocus()) !== null; step++) {
     expect(await cuedIndex(page), "the mark holds while the banner has the focus").toBe(newest);
     await page.keyboard.press("ArrowLeft");

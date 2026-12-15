@@ -4200,7 +4200,9 @@ export class ChoiceOverlay extends Phaser.Scene {
           const next = spatialStep(keys, (key) => this.#screenRect(key), current, direction);
           // Beside the table's open log, a step off the peek banner's edge (no control that way) gives the controller
           // back to the log's card names, as stepping past the last name reached the banner (issue #1516).
-          const backToLog = current !== null && next === current && this.#peekLogOpen();
+          // Only sideways, the way the log's names are stepped: a stray Up or Down keeps the banner's focus.
+          const sideways = intent === "left" || intent === "right";
+          const backToLog = sideways && current !== null && next === current && this.#peekLogOpen();
           this.#focus = next === null || backToLog ? null : (this.#route[keys.indexOf(next)] ?? null);
         } else {
           const at = this.#route.findIndex((target) => sameChoiceTarget(target, this.#focus));
@@ -4287,10 +4289,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       bannerFocused: focus !== null && this.#route.some((target) => sameChoiceTarget(target, focus)),
       intent,
     });
-    // A key or the pad reaching a log opened by a click or a tap marks its names first, so the press acts on the mark.
+    // A key or the pad reaching a log opened by a click or a tap marks its names first: an arrow only shows the mark on the
+    // newest name, as the table's log does when it takes the focus; Enter / A and Inspect act on it at once.
     if (press !== "sheet" && !this.#logByKeys) {
       this.#logByKeys = true;
       this.#syncLogCue();
+      if (press === "stepCue") return true;
     }
     switch (press) {
       case "stepCue":
