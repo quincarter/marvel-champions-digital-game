@@ -1972,11 +1972,9 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     const scheme = mainSchemeStateOf(state, id) ?? state.mainScheme;
     const stage = mainSchemeStageOf(state, scheme);
     const accel = scheme.accelerationTokens;
-    const attachments = attachmentChipsOf(state, instance, deps);
-    // Odin (Hela, docs/phase7-wave4.md §3.8) and Focused Defense (Tower Defense, §3.2) are printed abilities that
-    // attach to a main scheme rather than a character — the subtitle line is the only room a scheme panel has for
-    // this, the same "· X tucked" pattern already appends here.
-    const attachedNote = attachments.length > 0 ? ` · ${attachments.map((a) => a.name).join(", ")}` : "";
+    // Odin (Hela, docs/phase7-wave4.md §3.8) and Focused Defense (Tower Defense, §3.2) attach to a main scheme rather
+    // than a character: each is drawn on its own strip on the scheme (`scenes/board/schemes.ts`, #1443).
+    const attachments = schemeAttachmentChipsOf(state, instance, deps);
     // What step one of the next villain phase places here (issue #765): the subtitle says "+N per round" in place of
     // the bare token count, and the hover lists the sources.
     const perRound = perRoundThreatOf(state, deps, id);
@@ -1984,7 +1982,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     return {
       instanceId: id,
       name: stage.name ?? card?.name ?? "Main scheme",
-      subtitle: `Main scheme ${printedStageOf(stage)}${perRoundNote}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}${attachedNote}`,
+      subtitle: `Main scheme ${printedStageOf(stage)}${perRoundNote}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}`,
       threat: instance.threat,
       // The engine's own target (`mainSchemeValue`): scaled per player, and for a printed "X" (Apocalypse's scheme)
       // the ability-defined value, not the 0 the card data prints.
@@ -2048,7 +2046,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     tuckedCount: instance.tucked.length,
     ...schemeTuckFields(state, id, deps, null),
     art: artFor(card, { kind: "front" }),
-    attachments: attachmentChipsOf(state, instance, deps),
+    attachments: schemeAttachmentChipsOf(state, instance, deps),
     counters: countersOf(state, id),
   };
 }
@@ -2074,6 +2072,19 @@ function schemeTuckFields(
       ? `Defeated allies, facedown: ${facedown}`
       : `Under this scheme: ${tucked.length}${facedown > 0 ? `, ${facedown} facedown` : ""}`) + loseAt;
   return { tucked, tuckedLabel, targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it` };
+}
+
+/**
+ * A scheme's attachment chips, less the ones the table already draws as a tile of their own: a captive ally or held
+ * minion (Odin on Hela's main scheme) is an enemy-row tile, so a strip on the scheme would be the same card twice, and
+ * its hover would fight the tile's (#1443).
+ */
+function schemeAttachmentChipsOf(
+  state: GameState,
+  instance: CardInstance,
+  deps: EngineDeps,
+): readonly AttachmentChip[] {
+  return attachmentChipsOf(state, instance, deps).filter((chip) => heldByOf(state, chip.instanceId) === null);
 }
 
 /**
@@ -2284,7 +2295,7 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       tuckedCount: instance?.tucked.length ?? 0,
       ...schemeTuckFields(state, id, deps, null),
       art: artFor(card, faceOf(state, id)),
-      attachments: instance ? attachmentChipsOf(state, instance, deps) : [],
+      attachments: instance ? schemeAttachmentChipsOf(state, instance, deps) : [],
       counters: countersOf(state, id),
     };
     return {

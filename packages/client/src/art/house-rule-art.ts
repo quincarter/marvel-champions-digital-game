@@ -10,6 +10,7 @@ export interface HouseRuleArtConfig {
     readonly id: string;
     readonly version?: string;
     readonly houseRule?: { readonly traitAdditions?: readonly unknown[] };
+    readonly printings?: readonly unknown[];
   }[];
 }
 
@@ -17,6 +18,16 @@ export interface HouseRuleArtConfig {
 export interface HouseRuleFace {
   readonly id: string;
   readonly version: string;
+  /**
+   * The embedded copy's trait additions (cut to the printing-covered ones when the rule is off). Absent: the installed
+   * pack's are read.
+   */
+  readonly additions?: readonly unknown[];
+  /**
+   * Whether the embedded copy carries derived identity printings (issue #1443): then a seat on the main printing shows
+   * the printed face. An older copy has none and applies every trait pool-wide, so its identity faces stay rebuilt.
+   */
+  readonly derived?: boolean;
 }
 
 /**
@@ -27,7 +38,12 @@ export interface HouseRuleFace {
 export function houseRuleFacesOf(config: HouseRuleArtConfig | null | undefined): readonly HouseRuleFace[] {
   return (config?.packs ?? [])
     .filter((pack) => (pack.houseRule?.traitAdditions?.length ?? 0) > 0)
-    .map((pack) => ({ id: pack.id, version: pack.version ?? "" }));
+    .map((pack) => ({
+      id: pack.id,
+      version: pack.version ?? "",
+      additions: pack.houseRule?.traitAdditions ?? [],
+      derived: (pack.printings?.length ?? 0) > 0,
+    }));
 }
 
 /**
