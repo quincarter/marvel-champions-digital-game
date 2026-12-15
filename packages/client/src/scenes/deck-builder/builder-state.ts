@@ -32,7 +32,8 @@ import {
   type CampaignDeckEditRow,
   type BeforeLoad,
 } from "../../view/campaign-deck-edit-model.js";
-import { aspectOutsideDeck } from "@mc/engine";
+import { aspectOutsideDeck, type DeckCardOffer, type DeckLiftSettings } from "@mc/engine";
+import { cardOfferOf, currentDeckLifts } from "../../packs/deck-availability.js";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { PoolClient, rankingBlob, type PoolTransport, type Read } from "../../view/pool-client.js";
@@ -190,7 +191,9 @@ export class BuilderState {
       return true;
     const card = cardById().get(cardId as string);
     return (
-      card !== undefined && this.identity !== null && aspectOutsideDeck(card, this.identity, deck.aspects) !== null
+      card !== undefined &&
+      this.identity !== null &&
+      aspectOutsideDeck(card, this.identity, deck.aspects, this.offer()) !== null
     );
   }
 
@@ -204,7 +207,25 @@ export class BuilderState {
   /** The campaign's model with the engine's verdict worked out here, now: for a press that acts on the verdict. */
   campaignModelNow(): CampaignDeckEditModel | null {
     const { campaign, deck } = this;
-    return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
+    return campaign && deck
+      ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, undefined, this.lifts())
+      : null;
+  }
+
+  /** `null` (none) or the lifts recorded for a seat this device does not hold; undefined: the player's own live setting. */
+  #recordedLifts(): DeckLiftSettings | null | undefined {
+    return this.campaign?.recordedLifts;
+  }
+
+  /** The lifts this deck is offered and judged under: the seat's recorded ones for another player's seat, else the player's own. */
+  lifts(): DeckLiftSettings | undefined {
+    const recorded = this.#recordedLifts();
+    return recorded === undefined ? currentDeckLifts() : (recorded ?? undefined);
+  }
+
+  /** The player's own deck builder availability and this deck's campaign, as the engine's per-card questions take it. */
+  offer(): DeckCardOffer | undefined {
+    return cardOfferOf(this.lifts(), this.campaign?.context.campaignId);
   }
 
   /** The deck-building rule settings (Settings > Gameplay, issue #531). Campaign decks follow their campaign's rules. */
@@ -224,7 +245,10 @@ export class BuilderState {
   makeClient(transport: PoolTransport): PoolClient {
     return new PoolClient(
       transport,
-      { spec: () => poolSpecOf(this.campaign !== null), source: () => poolSourceOf(() => this.campaign !== null) },
+      {
+        spec: () => poolSpecOf(this.campaign !== null, this.campaign?.context.campaignId, this.#recordedLifts()),
+        source: () => poolSourceOf(() => this.campaign !== null),
+      },
       () => this.onAnswer(),
     );
   }
@@ -243,7 +267,7 @@ export class BuilderState {
   /** The same verdict, worked out here at once: for a press that acts on it, which must not read a stale answer. */
   ruleRefusalNow(deck: Deck, cardId: CardId, step: 1 | -1): string | null {
     if (!this.identity) return null;
-    return deckRuleRefusal(deck, this.identity, this.pool(), cardId, step, this.rules());
+    return deckRuleRefusal(deck, this.identity, this.pool(), cardId, step, this.rules(), this.lifts());
   }
 
   /**

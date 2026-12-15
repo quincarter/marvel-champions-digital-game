@@ -19,6 +19,7 @@ import {
   type CampaignDeckContext,
   type CampaignGrant,
   type CampaignLog,
+  type DeckLiftSettings,
   type DeckValidation,
 } from "@mc/engine";
 import type { AnyCard, Campaign, CardId, DeckCardEntry, DeckContents } from "@mc/content";
@@ -219,8 +220,10 @@ export function campaignDeckEditModel(
   grants: readonly CampaignGrant[] = [],
   /** The verdict already worked out (the deck builder has the pool worker do it); omitted, it is worked out here. */
   verdict?: DeckValidation,
+  /** The player's deck builder lifts the verdict is worked out under when it is not given (issue #1443 §1). */
+  lifts?: DeckLiftSettings,
 ): CampaignDeckEditModel {
-  const validation = verdict ?? validateDeck(deck, pool, { campaign: context });
+  const validation = verdict ?? validateDeck(deck, pool, { campaign: context, ...(lifts ? { lifts } : {}) });
   const countOf = (ids: readonly string[] | undefined, cardId: string): number =>
     (ids ?? []).filter((id) => id === cardId).length;
   /** The copies of a line that are a reward the player may leave out: never more than the line holds. */

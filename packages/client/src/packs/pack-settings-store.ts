@@ -14,6 +14,19 @@ import type { PackRuntime } from "./pack-runtime.js";
 
 export const PACK_SETTINGS_KEY = "mc-pack-settings";
 
+let writes = 0;
+/** Counts the writes to the saved settings (this tab's, and another tab's), so a reader can keep what it derived until one lands. */
+export const packSettingsEpoch = (): number => writes;
+if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+  window.addEventListener("storage", (event) => {
+    if (event.key === PACK_SETTINGS_KEY || event.key === null) writes += 1;
+  });
+
+/** Tells readers the saved settings were written some other way (a device sync's replace or merge). */
+export function notePackSettingsWritten(): void {
+  writes += 1;
+}
+
 /** A checklist's value: each option's value to whether it is on. */
 export type PackChecklistValue = Readonly<Record<string, boolean>>;
 
@@ -109,6 +122,7 @@ export function setPackSetting(
     const all = readAll(storage);
     const mine = isRecord(all[packId]) ? all[packId] : {};
     storage.setItem(PACK_SETTINGS_KEY, JSON.stringify({ ...all, [packId]: { ...mine, [setting.id]: value } }));
+    writes += 1;
   } catch {
     return false;
   }

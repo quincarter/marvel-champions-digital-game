@@ -29,19 +29,21 @@ import type {
   AbilityReference,
   AnyCard,
   CardId,
+  CardLimitedTo,
   CardType,
   CopyLimit,
   CoreAspect,
   DeckCardEntry,
   DeckCardFilter,
   DeckContents,
+  DeckLiftKind,
   HeroIdentityCard,
   IdentitySeparateDeck,
   OffAspectAllowance,
   PlayerCard,
   Trait,
 } from "@mc/content";
-import { withIdentityPrinting } from "@mc/content";
+import { DECK_LIFT_KINDS, withIdentityPrinting } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { CampaignCardFace, GrantDeckSizeRule } from "./campaign.js";
 import { printedResources } from "./resources.js";
@@ -165,7 +167,20 @@ export type DeckProblemCode =
   /** A deckbuilding requirement printed on the identity (modeled as data) is not met. */
   | "deckbuilding_requirement"
   /** The identity has a deckbuilding requirement this build cannot check yet. */
-  | "unsupported_deckbuilding_requirement";
+  | "unsupported_deckbuilding_requirement"
+  /**
+   * A warning, never a problem (`DeckValidation.warnings`; issue #1443 §1, the owner's call 3a): the deck breaks a limit
+   * a pack setting would lift (`DeckContext.lifts.off`), but the setting is switched off. The deck stays playable and
+   * nothing is removed; in a game the limit applies (a Team-Up name, a card's `limitedTo`, or the identity trait the
+   * card needs to be played).
+   */
+  | "pack_setting_off"
+  /**
+   * A warning, never a problem: the deck holds a card whose pack limits it to a campaign or to identities
+   * (`PlayerCard.limitedTo`) outside them, and no pack setting lifts that limit. The deck builder no longer offers
+   * the card there (`cardOfferedToDeck`), but a deck that already holds it stays playable (issue #1443 §1, 3a).
+   */
+  | "pack_card_limited";
 
 export interface DeckProblem {
   readonly code: DeckProblemCode;
@@ -175,7 +190,115 @@ export interface DeckProblem {
   readonly cardIds: readonly CardId[];
 }
 
-export type DeckValidation = { readonly ok: true } | { readonly ok: false; readonly problems: readonly DeckProblem[] };
+/**
+ * The verdict. `warnings` (codes `pack_setting_off`, `pack_card_limited`) never make a deck illegal and never stop a
+ * game from setting up (`requireLegalDecks`); a client shows them beside the deck. Present only when there is one, so
+ * every verdict without a warning is exactly what it always was.
+ */
+export type DeckValidation =
+  | { readonly ok: true; readonly warnings?: readonly DeckProblem[] }
+  | { readonly ok: false; readonly problems: readonly DeckProblem[]; readonly warnings?: readonly DeckProblem[] };
+
+/**
+ * Per card id, the limits a pack setting lifts for that card (`DeckLiftKind`; the `deckBuilderAvailability` setting
+ * effect, issue #1443 §1). Only the pack's own player cards appear, and only with limits the card has.
+ */
+export type DeckLifts = Readonly<Record<string, readonly DeckLiftKind[]>>;
+
+/**
+ * What the packs' `deckBuilderAvailability` settings say about a deck's cards (issue #1443 §1), as plain data a client
+ * builds from the installed packs and the player's own setting values (`@mc/mod-sdk` `packDeckLifts`).
+ *
+ * - `on`: limits a switched-on setting lifts. A lifted Team-Up name or `limitedTo` stops counting for deckbuilding,
+ *   and a lifted identity trait stops counting when the card is played (read from `PlayerState.deckLifts`).
+ * - `off`: limits a setting would lift but is switched off. A deck breaking one is warned (`pack_setting_off`), never
+ *   refused, so a saved deck built while the setting was on stays playable (the owner's call 3a).
+ *
+ * A game records each seat's own (`PlayerSetup.deckLifts`, cut to its deck by `deckLiftsForDeck`), so in an online room
+ * each seat's lifts travel with its deck (call 4a) and a resume or replay never reads a live setting.
+ */
+export interface DeckLiftSettings {
+  readonly on?: DeckLifts;
+  readonly off?: DeckLifts;
+}
+
+/** Whether `lifts` lifts limit `kind` for card `cardId`. Never throws on malformed input (a save, another device). */
+export function deckLiftHas(lifts: DeckLifts | undefined, cardId: string, kind: DeckLiftKind): boolean {
+  if (typeof lifts !== "object" || lifts === null || !Object.hasOwn(lifts, cardId)) return false;
+  const kinds: unknown = lifts[cardId];
+  return Array.isArray(kinds) && kinds.includes(kind);
+}
+
+/**
+ * `settings` cut to the cards a deck lists (and only lists that name something), or undefined when nothing is left:
+ * what a seat records in `PlayerSetup.deckLifts`, so a save holds no lift for a card the seat does not play.
+ */
+export function deckLiftsForDeck(
+  settings: DeckLiftSettings | undefined,
+  cardIds: Iterable<string>,
+): DeckLiftSettings | undefined {
+  if (!settings) return undefined;
+  const wanted = new Set(cardIds);
+  const cut = (lifts: DeckLifts | undefined): DeckLifts | undefined => {
+    if (!lifts) return undefined;
+    const kept = Object.entries(lifts).filter(([cardId, kinds]) => wanted.has(cardId) && kinds.length > 0);
+    return kept.length > 0 ? Object.fromEntries(kept.map(([cardId, kinds]) => [cardId, [...kinds]])) : undefined;
+  };
+  const on = cut(settings.on);
+  const off = cut(settings.off);
+  if (!on && !off) return undefined;
+  return { ...(on ? { on } : {}), ...(off ? { off } : {}) };
+}
+
+/**
+ * Why a deck setup input's `deckLifts` is malformed (it may come from a save file or another device), or null: an
+ * object of `on` / `off`, each a record of card id to a list of known `DeckLiftKind`s.
+ */
+export function deckLiftSettingsProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return "must be an object { on, off }";
+  for (const [key, lifts] of Object.entries(value as Record<string, unknown>)) {
+    if (key !== "on" && key !== "off") return `has an unknown field ${key}`;
+    if (lifts === undefined) continue;
+    if (typeof lifts !== "object" || lifts === null || Array.isArray(lifts))
+      return `${key} must be a record of card ids`;
+    for (const [cardId, kinds] of Object.entries(lifts as Record<string, unknown>)) {
+      if (!Array.isArray(kinds) || !kinds.every((kind) => DECK_LIFT_KIND_SET.has(kind as DeckLiftKind)))
+        return `${key}.${cardId} must be a list of ${DECK_LIFT_KINDS.join(", ")}`;
+    }
+  }
+  return null;
+}
+
+const DECK_LIFT_KIND_SET: ReadonlySet<DeckLiftKind> = new Set<DeckLiftKind>(DECK_LIFT_KINDS);
+
+/**
+ * Whether a card's pack limit (`PlayerCard.limitedTo`) is met by a deck for `identityId` built for `campaignId`: every
+ * field it names must hold. A limit naming a campaign is not met outside every campaign.
+ */
+export function limitedToMet(
+  limitedTo: CardLimitedTo | undefined,
+  identityId: string | undefined,
+  campaignId: string | undefined,
+): boolean {
+  if (!limitedTo) return true;
+  if (limitedTo.campaign !== undefined && limitedTo.campaign !== campaignId) return false;
+  if (limitedTo.identities !== undefined && (identityId === undefined || !limitedTo.identities.includes(identityId)))
+    return false;
+  return true;
+}
+
+/**
+ * What a deck builder's per-card questions (`cardLegalForIdentity`, `cardOfferedToDeck`, `aspectOutsideDeck`,
+ * `copiesUpToLimit`) need beyond the card and the identity, for the pack limits of issue #1443 §1. Absent: no lift, and
+ * no campaign, so a card limited by its pack is offered only to the identities its limit names.
+ */
+export interface DeckCardOffer {
+  /** The limits switched-on pack settings lift (`DeckLiftSettings.on`). */
+  readonly lifts?: DeckLifts;
+  /** The campaign the deck is built for (`Campaign.id`), read by a card's `limitedTo.campaign`. */
+  readonly campaignId?: string;
+}
 
 /**
  * Where this deck is being built, when that changes what is legal (docs/campaign-mode-design.md §8).
@@ -194,6 +317,11 @@ export interface DeckContext {
    * empty: no replacement is recognized, and the verdict is exactly what it was without a table.
    */
   readonly otherSeatIdentityIds?: readonly string[];
+  /**
+   * The pack settings' lifts for this deck (`DeckLiftSettings`, issue #1443 §1). Absent: no lift, and no limit a setting
+   * would lift is known, so a Team-Up card for other characters is refused as it always was.
+   */
+  readonly lifts?: DeckLiftSettings;
 }
 
 /**
@@ -452,13 +580,27 @@ function maxCopies(group: readonly Line[]): number | null {
  * this hero's own, whose quantity the identity set already fixes), a Team-Up card for other characters, a linked
  * card, a separate-deck card and every scenario-, campaign- or competitive-specific card are never offered.
  */
-export function cardLegalForIdentity(card: AnyCard, identity: HeroIdentityCard | undefined): boolean {
+export function cardLegalForIdentity(
+  card: AnyCard,
+  identity: HeroIdentityCard | undefined,
+  offer?: DeckCardOffer,
+): boolean {
   if (!isPlayerDeckCard(card) || isLinked(card) || card.separateDeck !== undefined) return false;
   if (card.specificTo !== undefined) return false;
   const classification = classify(card);
   if (classification.kind === "identity" || classification.kind === "unrecognized") return false;
+  // A pack's own limit (issue #1443 §1, call 1a): never offered outside it unless a switched-on setting lifts it.
+  if (
+    !deckLiftHas(offer?.lifts, card.id, "limitedTo") &&
+    !limitedToMet(card.limitedTo, identity?.id, offer?.campaignId)
+  )
+    return false;
   const teamUp = teamUpOf(card);
-  if (teamUp) {
+  // A switched-on pack setting lifts the Team-Up name check for its own cards (call 2a); the names must still exist,
+  // since `validateDeck` reports a Team-Up card without them as missing data.
+  if (teamUp && deckLiftHas(offer?.lifts, card.id, "teamUp")) {
+    if (!teamUp.names) return false;
+  } else if (teamUp) {
     // RRG 1.8 "Team-Up" (p. 43), as the Team-Up check in `validateDeck` reads it.
     if (!teamUp.names || !identity) return false;
     if (!teamUp.names.some((name) => identityCardTitledAs(identity, name))) return false;
@@ -482,10 +624,11 @@ export function copiesUpToLimit(
   cardId: string,
   identity: HeroIdentityCard | undefined,
   pool: CardPool,
+  offer?: DeckCardOffer,
 ): number {
   const index = indexPool(pool);
   const card = index.get(cardId);
-  if (!card || !isPlayerDeckCard(card) || !cardLegalForIdentity(card, identity)) return 0;
+  if (!card || !isPlayerDeckCard(card) || !cardLegalForIdentity(card, identity, offer)) return 0;
   const listed: Line[] = [];
   for (const entry of cards) {
     const other = index.get(entry.cardId);
@@ -581,13 +724,14 @@ export function aspectOutsideDeck(
   card: AnyCard,
   identity: HeroIdentityCard,
   chosenAspects: readonly CoreAspect[],
+  offer?: DeckCardOffer,
 ): CoreAspect | null {
   if (!isPlayerDeckCard(card) || isLinked(card) || card.separateDeck !== undefined || card.specificTo !== undefined) {
     return null;
   }
   const classification = classify(card);
-  if (classification.kind !== "aspect" || !cardLegalForIdentity(card, identity)) return null;
-  return cardOfferedToDeck(card, identity, chosenAspects).offered ? null : classification.aspect;
+  if (classification.kind !== "aspect" || !cardLegalForIdentity(card, identity, offer)) return null;
+  return cardOfferedToDeck(card, identity, chosenAspects, offer).offered ? null : classification.aspect;
 }
 
 /**
@@ -599,13 +743,14 @@ export function cardOfferedToDeck(
   card: AnyCard,
   identity: HeroIdentityCard,
   chosenAspects: readonly CoreAspect[],
+  offer?: DeckCardOffer,
 ): { readonly offered: boolean; readonly via?: "package" | "allowance" } {
   if (!isPlayerDeckCard(card) || isLinked(card) || card.separateDeck !== undefined || card.specificTo !== undefined) {
     return { offered: false };
   }
   const classification = classify(card);
   if (classification.kind === "identity") return { offered: classification.identityId === identity.id };
-  if (classification.kind === "unrecognized" || !cardLegalForIdentity(card, identity)) return { offered: false };
+  if (classification.kind === "unrecognized" || !cardLegalForIdentity(card, identity, offer)) return { offered: false };
   if (classification.kind === "basic" || chosenAspects.includes(classification.aspect)) {
     return { offered: true };
   }
@@ -640,12 +785,23 @@ export function cardOfferedToDeck(
  * both their own identity and the other player's identity") is a table-level rule: it is
  * recognized only when `context.otherSeatIdentityIds` says who else is seated.
  */
-export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckContext): DeckValidation {
+export function validateDeck(
+  deck: DeckContents & { readonly identityPrinting?: CardId },
+  pool: CardPool,
+  context?: DeckContext,
+): DeckValidation {
   const cards = indexPool(pool);
   const problems: DeckProblem[] = [];
   const add = (code: DeckProblemCode, message: string, cardIds: readonly CardId[] = []): void => {
     problems.push({ code, message, cardIds });
   };
+  /** Warnings never make the deck illegal (`DeckValidation.warnings`; issue #1443 §1, the owner's call 3a). */
+  const warnings: DeckProblem[] = [];
+  const warn = (code: DeckProblemCode, message: string, cardIds: readonly CardId[]): void => {
+    warnings.push({ code, message, cardIds });
+  };
+  const liftsOn = context?.lifts?.on;
+  const liftsOff = context?.lifts?.off;
 
   // ---- The campaign, if this deck belongs to one ----------------------------------------
   // Every campaign rule below is reached only through `campaign`, so a deck with no context is judged by exactly
@@ -1400,11 +1556,94 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
     if (!identity) continue;
     // Any of the identity's titles, or "Hero/Alter-ego" for both sides (docs/phase7-wave3.md §3.34, `titles.ts`).
     if (teamUp.names.some((name) => identityCardTitledAs(identity, name))) continue;
+    // A pack setting lifts the name check for its own cards (issue #1443 §1, call 2a). Switched off, a deck that
+    // holds such a card is warned and stays playable (call 3a): an engine reading of the pack's own house rule, not
+    // the RRG, which knows no such setting.
+    if (deckLiftHas(liftsOn, line.card.id, "teamUp")) continue;
+    if (deckLiftHas(liftsOff, line.card.id, "teamUp")) {
+      warn(
+        "pack_setting_off",
+        `${uniqueLabel(line.card)} is a Team-Up card for ${teamUp.names[0]} and ${teamUp.names[1]}; a pack setting lets other identities use it, but that setting is off.`,
+        [line.card.id],
+      );
+      continue;
+    }
     add(
       "team_up_identity",
       `${uniqueLabel(line.card)} is a Team-Up card for ${teamUp.names[0]} and ${teamUp.names[1]}; only a deck whose identity is one of them may include it.`,
       [line.card.id],
     );
+  }
+
+  // ---- Pack limits (issue #1443 §1) ------------------------------------------------------
+  /**
+   * The traits the deck's identity has as the game would seat it, on any of its faces: the printing the deck chose
+   * (`identityPrinting`, a Lost Traits printing included) over the pool's record, which already carries a switched-on
+   * house rule's trait additions. The play check (`traitsOf`) reads the face in play and gained traits too, which no
+   * deck check can know, so a card is warned about only when no face of the identity has the trait.
+   */
+  let identityTraitsRead: readonly Trait[] | undefined;
+  const identityTraits = (): readonly Trait[] => {
+    if (identityTraitsRead) return identityTraitsRead;
+    if (!identity) return (identityTraitsRead = []);
+    const seated =
+      (deck.identityPrinting !== undefined ? withIdentityPrinting(identity, deck.identityPrinting) : undefined) ??
+      identity;
+    identityTraitsRead = [
+      ...seated.hero.traits,
+      ...seated.alterEgo.traits,
+      ...(seated.additionalHeroForms ?? []).flatMap((form) => form.traits),
+    ];
+    return identityTraitsRead;
+  };
+  // Not RRG rules: a pack's own limits (`PlayerCard.limitedTo`) and the identity trait a pack card needs to be played,
+  // which a pack setting may lift. Breaking one only warns (call 3a): the deck builder stops offering the card, but a
+  // deck that already holds it stays playable and nothing is removed.
+  for (const line of lines) {
+    const card = line.card;
+    if (
+      card.limitedTo !== undefined &&
+      !deckLiftHas(liftsOn, card.id, "limitedTo") &&
+      !limitedToMet(card.limitedTo, identity?.id, campaign?.campaignId)
+    ) {
+      const named = (id: string): string => {
+        const owner = cards.get(id);
+        return owner ? uniqueLabel(owner) : id;
+      };
+      const where = [
+        card.limitedTo.campaign !== undefined ? "its campaign" : undefined,
+        card.limitedTo.identities !== undefined
+          ? `decks for ${card.limitedTo.identities.map(named).join(" or ")}`
+          : undefined,
+      ]
+        .filter((part) => part !== undefined)
+        .join(" and ");
+      if (deckLiftHas(liftsOff, card.id, "limitedTo"))
+        warn(
+          "pack_setting_off",
+          `${uniqueLabel(card)} is limited by its pack to ${where}; a pack setting lets other decks use it, but that setting is off.`,
+          [card.id],
+        );
+      else
+        warn(
+          "pack_card_limited",
+          `${uniqueLabel(card)} is limited by its pack to ${where}, and this deck is not one of them; it can stay in the deck.`,
+          [card.id],
+        );
+    }
+    const trait = card.playRestrictions?.requiresIdentityTrait;
+    if (
+      identity &&
+      trait !== undefined &&
+      deckLiftHas(liftsOff, card.id, "identityTrait") &&
+      !deckLiftHas(liftsOn, card.id, "identityTrait") &&
+      !identityTraits().includes(trait)
+    )
+      warn(
+        "pack_setting_off",
+        `${uniqueLabel(card)} can only be played by an identity with the ${String(trait)} trait; a pack setting lets any identity play it, but that setting is off.`,
+        [card.id],
+      );
   }
 
   // ---- Starting: one per deck ------------------------------------------------------------
@@ -1450,7 +1689,8 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
     }
   }
 
-  return problems.length === 0 ? { ok: true } : { ok: false, problems };
+  const warned = warnings.length > 0 ? { warnings } : {};
+  return problems.length === 0 ? { ok: true, ...warned } : { ok: false, problems, ...warned };
 }
 
 /**

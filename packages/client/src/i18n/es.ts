@@ -2364,6 +2364,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckStatus.checking": "Comprobando…",
   "deckStatus.illegal": "No válido",
   "deckStatus.partly": "Jugable en parte",
+  "deckStatus.packLimit": "Rige el límite del paquete",
+  "deckStatus.packLimitPrefix": "Se puede jugar, con un límite de paquete:",
   "deckStatus.poolChanged": "Pool cambiado",
   "deckStatus.legal": "Válido",
   "common.back": "Atrás",
@@ -2667,6 +2669,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.legal": "Legal — {count}.",
   "deckBuilder.problemOne": "{count} problema: {list}",
   "deckBuilder.problems": "{count} problemas: {list}",
+  "deckBuilder.warnPackSettingOff":
+    "Ajuste de paquete desactivado: {cards}. El mazo se puede jugar, pero en la partida rige el límite propio de la carta.",
+  "deckBuilder.warnPackCardLimited":
+    "Limitada por su paquete: {cards}. Este mazo queda fuera de ese límite; puede seguir en el mazo.",
   "deckBuilder.unsaved": "Cambios sin guardar.",
   "deckBuilder.notSaved": "Aún sin guardar.",
   "deckBuilder.filters": "Filtros",
@@ -4228,6 +4234,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.problem.copy_limit": "Demasiadas copias",
   "briefing.problem.unique_match": "Carta única repetida",
   "briefing.problem.missing_card_data": "Faltan datos de la carta",
+  "briefing.problem.pack_setting_off": "Un ajuste de paquete está desactivado",
+  "briefing.problem.pack_card_limited": "Carta limitada por su paquete",
   "briefing.problem.generic": "Mazo no válido",
   "briefing.problem.size": "Tiene {have} cartas y necesita {min}-{max}",
   "briefing.handledRow.grants": "Las cartas de preparación empiezan en juego",

@@ -122,7 +122,10 @@ export class PoolClient {
     fail: (error: unknown) => void,
   ): PoolCancel {
     const live = this.#context.source();
-    const snapshot: Snapshot = { source: { cards: constant(live.cards()), deps: constant(live.deps()) }, blobs: used };
+    const snapshot: Snapshot = {
+      source: { cards: constant(live.cards()), deps: constant(live.deps()), offer: constant(spec.offer) },
+      blobs: used,
+    };
     this.#transport.setPoolSpec(spec);
     return this.#transport.askPool(
       op,

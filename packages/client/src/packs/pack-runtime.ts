@@ -251,6 +251,7 @@ export function seatsWithPackDecks(
       aspects: deck.aspects,
       deck: deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId as string)),
       deckId: seat.starterDeckId,
+      ...(seat.deckLifts !== undefined ? { deckLifts: seat.deckLifts } : {}),
     };
   });
 }

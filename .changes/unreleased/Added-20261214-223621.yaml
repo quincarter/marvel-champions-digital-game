@@ -1,0 +1,3 @@
+kind: Added
+body: 'Room server admin panel: owners set people per room, rooms one network can open per day and code lookups per hour in Rules for new rooms; environment variables still win (#1454)'
+time: 2026-12-14T22:36:21.7501023-05:00

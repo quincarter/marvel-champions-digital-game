@@ -126,6 +126,22 @@ describe("seat decks: who may set one, and what everyone sees", () => {
     expect(b.of("seat-decks")).toHaveLength(0);
   });
 
+  it("keeps a guest's own deck builder lifts with the deck for the host (issue #1443 §1), and refuses a malformed one", async () => {
+    const { join, h, assign, setDeck, send } = await setup();
+    const a = await join("Ann");
+    await assign("s1", a);
+    const lifts = { on: { "x.fan-ff.team-up": ["teamUp"] }, off: { "x.fan-ff.brainstorm": ["identityTrait"] } };
+    await setDeck(a, "s1", deck({ deckLifts: lifts }));
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks[0]!.deck.deckLifts).toEqual(lifts);
+    // A deck from a client that predates it has none, and an unknown limit is refused outright.
+    await setDeck(a, "s1", deck());
+    await send(h, { ch: "room", kind: "seat-decks-request" });
+    expect(h.last("seat-decks")!.decks[0]!.deck.deckLifts).toBeUndefined();
+    await setDeck(a, "s1", deck({ deckLifts: { on: { x: ["bogus"] } } }));
+    expect(a.refusals.length).toBeGreaterThan(0);
+  });
+
   it("bumps the lobby revision on every stored change, a replaced deck and a changed holder included", async () => {
     const { join, h, assign, setDeck, send } = await setup();
     const a = await join("Ann");

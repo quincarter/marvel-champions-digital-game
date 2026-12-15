@@ -449,14 +449,44 @@ export function parsePackAchievements(data: unknown): readonly PackAchievement[]
 export type PackText = string | { readonly en: string; readonly es?: string };
 
 /**
- * What a toggle does by itself while it is on, with no pack code (issue #1443). A union so later kinds slot in.
- * `hideModularSets` leaves modular sets out of scenario setup's optional modular choices: `sets` names which of the
- * modular sets the pack brings (absent: every one it brings). A scenario of the pack keeps its own sets.
+ * A deckbuilding or play limit a `deckBuilderAvailability` setting effect may lift for the pack's own cards (issue #1443
+ * §1, the owner's calls 1a and 2a):
+ * - `teamUp`: the Team-Up keyword's deckbuilding check (RRG 1.8 "Team-Up", p. 43, "You cannot include this card in your
+ *   deck unless your alter-ego or hero title matches name 1 or name 2"). Playing the card still needs both named
+ *   characters friendly and in play, as printed.
+ * - `identityTrait`: `PlayRestrictions.requiresIdentityTrait` ("Play only if your identity has the X trait").
+ * - `limitedTo`: the pack's own `PlayerCard.limitedTo` (a campaign or identities).
  */
-export type PackSettingEffect = { readonly kind: "hideModularSets"; readonly sets?: readonly string[] };
+export type DeckLiftKind = "teamUp" | "identityTrait" | "limitedTo";
 
-export const PACK_SETTING_EFFECT_KINDS: readonly PackSettingEffect["kind"][] = ["hideModularSets"];
+export const DECK_LIFT_KINDS: readonly DeckLiftKind[] = ["teamUp", "identityTrait", "limitedTo"];
+
+/**
+ * What a toggle does by itself while it is on, with no pack code (issue #1443). A union so later kinds slot in.
+ *
+ * - `hideModularSets` leaves modular sets out of scenario setup's optional modular choices: `sets` names which of the
+ *   modular sets the pack brings (absent: every one it brings). A scenario of the pack keeps its own sets.
+ * - `deckBuilderAvailability` lifts the limits `lift` names for the pack's own player cards `cards` names (absent:
+ *   every player card the pack brings), while the toggle is on. Each card is lifted only from the limits it has: the
+ *   Fantastic Four player cards' toggle names its Team-Up events and its two FANTASTIC FOUR allies and leaves Force
+ *   Majeure (PSIONIC) out. A game records the lifts each seat used (`PlayerSetup.deckLifts`), so a resume or replay
+ *   never reads the live setting.
+ */
+export type PackSettingEffect =
+  | { readonly kind: "hideModularSets"; readonly sets?: readonly string[] }
+  | {
+      readonly kind: "deckBuilderAvailability";
+      readonly cards?: readonly string[];
+      readonly lift: readonly DeckLiftKind[];
+    };
+
+export const PACK_SETTING_EFFECT_KINDS: readonly PackSettingEffect["kind"][] = [
+  "hideModularSets",
+  "deckBuilderAvailability",
+];
 export const PACK_SETTING_EFFECT_SETS_MAX = 24;
+/** The most cards a `deckBuilderAvailability` effect may name (a pack brings at most a few dozen player cards). */
+export const PACK_SETTING_EFFECT_CARDS_MAX = 120;
 
 /** A yes/no setting a mod declares for itself. */
 export interface PackToggleSetting {
@@ -569,26 +599,46 @@ function packTextProblems(value: unknown, field: string, max: number): string[] 
   return problems;
 }
 
-/** The problems with a toggle's `effect`: a known kind and its fields' shapes (the pack's own sets are checked by the SDK). */
+/** An effect's list of ids (`sets`, `cards`): non-empty, at most `max`, each a non-empty id up to 80 characters, unique. */
+function idListProblems(list: unknown, field: string, what: string, max: number): string[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length === 0) return [`effect.${field} must be a non-empty list of ${what}s`];
+  const problems: string[] = [];
+  if (list.length > max) problems.push(`effect.${field} has ${list.length} entries, over the ${max} limit`);
+  const seen = new Set<string>();
+  (list.slice(0, max) as unknown[]).forEach((id, index) => {
+    if (typeof id !== "string" || id.trim() === "" || id.length > 80)
+      return void problems.push(`effect.${field}[${index}] must be a ${what}`);
+    if (seen.has(id)) problems.push(`effect.${field}[${index}] "${id}" is listed twice`);
+    seen.add(id);
+  });
+  return problems;
+}
+
+/**
+ * The problems with a toggle's `effect`: a known kind and its fields' shapes (the pack's own sets and cards, and that
+ * each lift meets a limit of a named card, are checked by the SDK).
+ */
 function settingEffectProblems(effect: unknown): string[] {
   if (!isRecordValue(effect)) return ["effect must be an object { kind }"];
   if (!PACK_SETTING_EFFECT_KINDS.includes(effect.kind as PackSettingEffect["kind"]))
     return [`effect.kind must be one of ${PACK_SETTING_EFFECT_KINDS.join(", ")}`];
+  const fields = effect.kind === "hideModularSets" ? ["kind", "sets"] : ["kind", "cards", "lift"];
   const problems: string[] = [];
   for (const key of Object.keys(effect))
-    if (key !== "kind" && key !== "sets") problems.push(`effect.${key} is not an effect field`);
-  const sets = effect.sets;
-  if (sets === undefined) return problems;
-  if (!Array.isArray(sets) || sets.length === 0)
-    return [...problems, "effect.sets must be a non-empty list of set ids"];
-  if (sets.length > PACK_SETTING_EFFECT_SETS_MAX)
-    problems.push(`effect.sets has ${sets.length} entries, over the ${PACK_SETTING_EFFECT_SETS_MAX} limit`);
-  const seen = new Set<string>();
-  (sets.slice(0, PACK_SETTING_EFFECT_SETS_MAX) as unknown[]).forEach((id, index) => {
-    if (typeof id !== "string" || id.trim() === "" || id.length > 80)
-      return void problems.push(`effect.sets[${index}] must be a set id`);
-    if (seen.has(id)) problems.push(`effect.sets[${index}] "${id}" is listed twice`);
-    seen.add(id);
+    if (!fields.includes(key)) problems.push(`effect.${key} is not an effect field`);
+  if (effect.kind === "hideModularSets")
+    return [...problems, ...idListProblems(effect.sets, "sets", "set id", PACK_SETTING_EFFECT_SETS_MAX)];
+  problems.push(...idListProblems(effect.cards, "cards", "card code", PACK_SETTING_EFFECT_CARDS_MAX));
+  const lift = effect.lift;
+  if (!Array.isArray(lift) || lift.length === 0)
+    return [...problems, `effect.lift must be a non-empty list of ${DECK_LIFT_KINDS.join(", ")}`];
+  const seen = new Set<unknown>();
+  (lift as unknown[]).forEach((kind, index) => {
+    if (!DECK_LIFT_KINDS.includes(kind as DeckLiftKind))
+      problems.push(`effect.lift[${index}] must be one of ${DECK_LIFT_KINDS.join(", ")}`);
+    else if (seen.has(kind)) problems.push(`effect.lift[${index}] "${String(kind)}" is listed twice`);
+    seen.add(kind);
   });
   return problems;
 }

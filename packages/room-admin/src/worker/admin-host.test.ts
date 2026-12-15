@@ -978,6 +978,11 @@ describe("what can be done in a room", () => {
       liveList: true,
       proxy: false,
       roomsNeedPassword: false,
+      roomLimits: {
+        maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
+        roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },
+        roomLookupsPerIpPerHour: { value: 60, default: 60, min: 1, max: 100_000 },
+      },
       origins: null,
       port: 8787,
       homeAddresses: [],
@@ -1017,6 +1022,107 @@ describe("what can be done in a room", () => {
       expect(state.sent).toEqual([{ roomsNeedPassword: true }]);
       expect(shown().form).toMatchObject({ field: "roomRules", done: "Rules saved.", error: "" });
       expect(shown().view).toMatchObject({ rules: { on: true } });
+    });
+
+    describe("the numbers in the rules", () => {
+      const withLimits = (limits: Record<string, number>, locked: Record<string, string> = {}) => ({
+        ...SETTINGS,
+        locked,
+        roomLimits: Object.fromEntries(
+          Object.entries(SETTINGS.roomLimits).map(([key, was]) => [key, { ...was, value: limits[key] ?? was.value }]),
+        ),
+      });
+
+      it("shows each with its value, its default and range, and what locks it", async () => {
+        const { start, shown, state } = setUp();
+        state.answers["GET /api/settings"] = () =>
+          json(withLimits({ roomsPerIpPerDay: 80 }, { roomsPerIpPerDay: "ROOMS_PER_IP_PER_DAY" }));
+        await start({ page: "rooms" }, "es");
+        const { rules } = shown().view as unknown as { rules: { limits: unknown[] } };
+        expect(rules.limits).toMatchObject([
+          {
+            key: "maxRoomParticipants",
+            label: "Personas en una sala",
+            value: "25",
+            detail:
+              "Por defecto 25, de 2 a 100. Una sala ya abierta conserva su número hasta que se reinicia el servidor.",
+            locked: "",
+          },
+          {
+            key: "roomsPerIpPerDay",
+            value: "80",
+            detail: expect.stringContaining("de 1 a 10.000"),
+            locked: expect.stringContaining("ROOMS_PER_IP_PER_DAY"),
+          },
+          { key: "roomLookupsPerIpPerHour", value: "60", locked: "" },
+        ]);
+      });
+
+      it("saves the switch and the numbers in one request, only what changed", async () => {
+        const { start, host, shown, state } = setUp();
+        let held: unknown = SETTINGS;
+        state.answers["GET /api/settings"] = () => json(held);
+        state.answers["PATCH /api/settings"] = () =>
+          json(
+            (held = {
+              ...withLimits({ maxRoomParticipants: 30, roomLookupsPerIpPerHour: 90 }),
+              roomsNeedPassword: true,
+            }),
+          );
+        await start({ page: "rooms" });
+        await host.handle({
+          type: "save-room-rules",
+          rules: {
+            roomsNeedPassword: true,
+            limits: { maxRoomParticipants: " 30 ", roomsPerIpPerDay: "50", roomLookupsPerIpPerHour: "90" },
+          },
+        });
+        expect(state.sent).toEqual([{ roomsNeedPassword: true, maxRoomParticipants: 30, roomLookupsPerIpPerHour: 90 }]);
+        expect(shown().form).toMatchObject({ field: "roomRules", done: "Rules saved.", error: "" });
+        expect(shown().view).toMatchObject({
+          rules: { on: true, limits: [{ value: "30" }, { value: "50" }, { value: "90" }] },
+        });
+      });
+
+      it("refuses a number out of range or not whole before sending, naming its field", async () => {
+        const { start, host, shown, state } = setUp();
+        state.answers["GET /api/settings"] = () => json(SETTINGS);
+        await start({ page: "rooms" });
+        await host.handle({
+          type: "save-room-rules",
+          rules: { roomsNeedPassword: false, limits: { maxRoomParticipants: "101" } },
+        });
+        expect(shown().form).toMatchObject({
+          field: "maxRoomParticipants",
+          error: "Use a whole number from 2 to 100.",
+        });
+        await host.handle({
+          type: "save-room-rules",
+          rules: { roomsNeedPassword: false, limits: { roomsPerIpPerDay: "1.5" } },
+        });
+        expect(shown().form).toMatchObject({
+          field: "roomsPerIpPerDay",
+          error: "Use a whole number from 1 to 10,000.",
+        });
+        expect(state.sent).toEqual([]);
+      });
+
+      it("puts the server's refusal under the number it was about, and never sends a locked one", async () => {
+        const { start, host, shown, state } = setUp();
+        let held: unknown = withLimits({}, { roomsPerIpPerDay: "ROOMS_PER_IP_PER_DAY" });
+        state.answers["GET /api/settings"] = () => json(held);
+        state.answers["PATCH /api/settings"] = () => json({ reason: "lookups-per-hour-range" }, 400);
+        await start({ page: "rooms" });
+        await host.handle({
+          type: "save-room-rules",
+          rules: { roomsNeedPassword: false, limits: { roomsPerIpPerDay: "5", roomLookupsPerIpPerHour: "70" } },
+        });
+        expect(state.sent).toEqual([{ roomLookupsPerIpPerHour: 70 }]);
+        expect(shown().form).toMatchObject({
+          field: "roomLookupsPerIpPerHour",
+          error: "Use a whole number from 1 to 100,000.",
+        });
+      });
     });
 
     it("shows a moderator no rules, and still lists the rooms where the settings can't be had", async () => {

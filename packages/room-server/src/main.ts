@@ -90,12 +90,9 @@ const host = env.HOST ?? "0.0.0.0";
 /** Inside a container the machine's addresses and the port it is published on can't be seen, and its own lead nowhere. */
 const inContainer = env.IN_CONTAINER === "true" || existsSync("/.dockerenv") || existsSync("/run/.containerenv");
 
-const maxRoomParticipants = positive(env.MAX_ROOM_PARTICIPANTS);
 const maxRoomMessageBytes = positive(env.MAX_ROOM_MESSAGE_BYTES);
 const maxRoomLogBytes = positive(env.MAX_ROOM_LOG_BYTES);
 const sendBytes = positive(env.SEND_BUFFER_BYTES);
-const roomsPerIpPerDay = positive(env.ROOMS_PER_IP_PER_DAY);
-const roomLookupsPerIpPerHour = positive(env.ROOM_LOOKUPS_PER_IP_PER_HOUR);
 
 const service = officialService();
 let settings: ServerSettings;
@@ -116,11 +113,11 @@ const server = createRoomServer({
   liveList: settings.liveList,
   roomsNeedPassword: settings.roomsNeedPassword,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
-  ...(maxRoomParticipants ? { maxRoomParticipants } : {}),
+  maxRoomParticipants: settings.limit("maxRoomParticipants"),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),
   ...(maxRoomLogBytes ? { maxRoomLogBytes } : {}),
-  ...(roomsPerIpPerDay ? { roomsPerIpPerDay } : {}),
-  ...(roomLookupsPerIpPerHour ? { roomLookupsPerIpPerHour } : {}),
+  roomsPerIpPerDay: settings.limit("roomsPerIpPerDay"),
+  roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
   ...(sendBytes ? { queueLimits: { sendBytes } } : {}),
 });
 

@@ -122,7 +122,8 @@ export async function startRoomGame(base: RoomGameBase, deps: RoomStartDeps): Pr
     const deck = byseat.get(seat.id);
     // A check that passed a seat with no deck is a broken check, not a game to start.
     if (!deck) return { ok: false, reason: "check-failed" };
-    players.push(playerOfRoomDeck(deck));
+    const verdict = verdicts.find((one) => one.seat === seat.id);
+    players.push(playerOfRoomDeck(deck, verdict?.ok ? verdict.deckLifts : undefined));
     outsideFacts.push({ wonPreviousGame: facts.get(seat.id) === true });
   }
   const startRev = deps.mapSeats ? await deps.mapSeats(rev) : rev;

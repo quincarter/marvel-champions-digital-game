@@ -4,6 +4,7 @@
  * launch), the client decides none of it. A record that cannot be launched shows neither the easier start nor the modes. Pictures are
  * leased here and handed in.
  */
+import { campaignSeatsHeldHere } from "../../../../platform/campaign-seat-mine.js";
 import { campaignCardsById } from "../../../../content/campaign-pool.js";
 import type {
   PoolModel,
@@ -133,7 +134,7 @@ function launchedOf(record: CampaignRecord): {
   variants: NonNullable<BriefingSectionsModel["variants"]>;
 } {
   try {
-    const config = campaignService().launchConfig(record);
+    const config = campaignService().launchConfig(record, campaignSeatsHeldHere(record.id as string));
     const easier = easierStartBriefingOf(record, config);
     return {
       easier: easier ? { on: easier.on } : null,

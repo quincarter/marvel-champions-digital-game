@@ -31,7 +31,7 @@ worker.onmessage = (event: MessageEvent<RoomDeckRequest>) => {
       worker.postMessage({
         id: message.id,
         op: "deck",
-        deck: roomDeckOf(message.deck, message.heroName, packsFor(message.loaded)),
+        deck: roomDeckOf(message.deck, message.heroName, packsFor(message.loaded), message.lifts),
       });
     } catch {
       worker.postMessage({ id: message.id, op: "deck", deck: null, failed: true });

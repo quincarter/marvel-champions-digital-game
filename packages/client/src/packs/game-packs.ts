@@ -2,6 +2,9 @@ import type { SessionConfig } from "../engine/host.js";
 import type { SetupHouseRule } from "../view/setup-options.js";
 import { additionsOutsidePrintings } from "@mc/content";
 import { currentStarterDecks } from "../content/pool.js";
+import { deckLiftsForDeck, type DeckLiftSettings } from "@mc/engine";
+import type { CorePlayer } from "@mc/cards";
+import { deckLiftsOf } from "./deck-availability.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
   cutHouseRulePrintings,
@@ -65,7 +68,11 @@ export function withLoadedPacks(
   const starterIdentities = new Map(
     currentStarterDecks().map((deck) => [deck.id as string, deck.identityCardId as string]),
   );
-  const players = withPreconHouseRulePrintings(seats, rules, (id) => starterIdentities.get(id));
+  const players = withSeatDeckLifts(
+    withPreconHouseRulePrintings(seats, rules, (id) => starterIdentities.get(id)),
+    config.guided ? undefined : deckLiftsOf(loaded, valuesOf),
+    (id) => currentStarterDecks().find((deck) => (deck.id as string) === id),
+  );
   const rest = { ...restOfConfig, players };
   const owners = packsOwningContent(
     config.scenarioId,
@@ -83,6 +90,29 @@ export function withLoadedPacks(
   });
   const withRules = rules.length > 0 ? { ...rest, houseRules: rules.map((pack) => pack.id) } : rest;
   return used.length > 0 ? { ...withRules, packs: used } : withRules;
+}
+
+/**
+ * Each seat given the player's own deck builder lifts for its deck (issue #1443 §1, `PlayerSetup.deckLifts`), so the game
+ * records what the setting said when it was set up and a resume or replay never reads a live setting. A seat that already
+ * carries `deckLifts` (a rematch's recorded config, an online guest's own) keeps them. A seat with nothing to lift gets
+ * `{}` once any pack has such a setting, which marks it as settled, so a Play again does not read the setting twice.
+ * Nothing to read (`lifts` undefined: no pack with the setting, or a guided run): the seats are returned untouched.
+ */
+export function withSeatDeckLifts(
+  players: readonly CorePlayer[],
+  lifts: DeckLiftSettings | undefined,
+  starterDeck: (
+    id: string,
+  ) => { readonly cards: readonly { readonly cardId: unknown; readonly quantity: number }[] } | undefined,
+): readonly CorePlayer[] {
+  if (!lifts) return players;
+  return players.map((seat) => {
+    if (seat.deckLifts !== undefined) return seat;
+    const cardIds =
+      "deck" in seat ? seat.deck : (starterDeck(seat.starterDeckId)?.cards.map((line) => String(line.cardId)) ?? []);
+    return { ...seat, deckLifts: deckLiftsForDeck(lifts, cardIds) ?? {} };
+  });
 }
 
 /**

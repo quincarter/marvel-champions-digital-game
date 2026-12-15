@@ -472,6 +472,35 @@ export function boostGrantedByMissing(
   );
 }
 
+/** `PlayerCard.limitedTo` (`CardLimitedTo`, issue #1443): an object naming a campaign id and/or identity ids. */
+function limitedToErrors(limitedTo: unknown, type: string): string[] {
+  if (limitedTo === undefined) return [];
+  if (typeof limitedTo !== "object" || limitedTo === null || Array.isArray(limitedTo))
+    return [`${type} limitedTo must be an object { campaign?, identities? }`];
+  const errors: string[] = [];
+  const record = limitedTo as Record<string, unknown>;
+  for (const key of Object.keys(record))
+    if (key !== "campaign" && key !== "identities") errors.push(`${type} limitedTo.${key} is not a limitedTo field`);
+  if (record.campaign === undefined && record.identities === undefined)
+    errors.push(`${type} limitedTo must name a campaign or identities`);
+  if (record.campaign !== undefined && !isNonEmptyString(record.campaign))
+    errors.push(`${type} limitedTo.campaign must be a campaign id`);
+  const identities = record.identities;
+  if (identities !== undefined) {
+    if (!Array.isArray(identities) || identities.length === 0)
+      errors.push(`${type} limitedTo.identities must be a non-empty list of identity card ids`);
+    else {
+      const seen = new Set<unknown>();
+      identities.forEach((id: unknown, index) => {
+        if (!isNonEmptyString(id)) errors.push(`${type} limitedTo.identities[${index}] must be an identity card id`);
+        else if (seen.has(id)) errors.push(`${type} limitedTo.identities[${index}] "${id}" is listed twice`);
+        seen.add(id);
+      });
+    }
+  }
+  return errors;
+}
+
 /** Fields every player-deck card shares: text, keywords, abilities, deck limit, play restrictions, separate deck. */
 function playerCommonErrors(card: PlayerCard): string[] {
   const errors: string[] = [];
@@ -494,6 +523,10 @@ function playerCommonErrors(card: PlayerCard): string[] {
       errors.push(`${card.type} optionalForIdentity is only for an identity-specific card (aspect "hero:<id>")`);
     if (card.separateDeck !== undefined) errors.push(`${card.type} optionalForIdentity cannot be in a separate deck`);
   }
+  errors.push(...limitedToErrors(card.limitedTo, card.type));
+  // An identity set's cards are required in its deck, so a pack limit on one could only break that deck.
+  if (card.limitedTo !== undefined && typeof card.aspect === "string" && card.aspect.startsWith("hero:"))
+    errors.push(`${card.type} limitedTo is not for an identity-specific card (aspect "hero:<id>")`);
   const r = card.playRestrictions;
   if (r !== undefined) {
     if (typeof r !== "object" || r === null) errors.push("playRestrictions must be an object");

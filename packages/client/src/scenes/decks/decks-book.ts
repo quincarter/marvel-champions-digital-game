@@ -3,6 +3,7 @@
  * status (checked by the worker, never decided here), the selection, and the search over them. The scene and the models read it;
  * every legality and playability fact is the engine view (`view/deck-list-model.ts`).
  */
+import { currentDeckLifts } from "../../packs/deck-availability.js";
 import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
 import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import { communityDecks } from "@mc/cards";
@@ -144,11 +145,12 @@ export class DecksBook {
       // The pool and deps the question is of, taken now: the answer is primed against these, not whatever is current later.
       const pool = currentPool();
       const deps = currentDeps();
+      const lifts = currentDeckLifts();
       st.pool().ask(
         "verdicts",
         () => ({ decks }),
         (verdicts) => {
-          decks.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
+          decks.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!, lifts));
           st.statusEpoch += 1;
           if (!st.askingStatuses && this.#hooks.isActive()) this.#hooks.queueRebuild();
         },
