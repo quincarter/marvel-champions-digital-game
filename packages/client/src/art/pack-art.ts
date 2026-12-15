@@ -17,12 +17,14 @@
  */
 import {
   houseRuleMayRebuild,
+  houseRulePrintings,
   packIdOfCardCode,
   parsePackCardImagePath,
   resolvePackCardImage,
   type PackLanguages,
   type PackManifest,
 } from "@mc/content";
+import { CARDS_BY_ID } from "../content/pool.js";
 import { announceArtChange } from "../language-change.js";
 import { setHouseRuleFaceSource, setPackArtResolver, type ArtSource } from "./art-source.js";
 
@@ -200,9 +202,26 @@ export function packArtFor(code: string, lang: string): ArtSource | null {
   const id = packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   if (!pack) return null;
-  const path = resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
+  const has = (candidate: string): boolean => pack.files.has(candidate);
+  let path = resolvePackCardImage(pack.languages, code, lang, has);
+  // A printing a house rule derives (`x.<pack>.<official code>`, issue #1443) shows the pack's rebuilt face of that
+  // official code when the pack has no picture under the full code.
+  if (path === undefined && pack.houseRule) {
+    const rest = code.slice(`x.${pack.id}.`.length);
+    if (rest.length > 0 && !rest.includes(".")) path = resolvePackCardImage(pack.languages, rest, lang, has);
+  }
   if (path === undefined) return null;
   return sourceOf(pack, path);
+}
+
+/** Whether a printing the pack derives (`x.<pack>.<code>`, as an identity id or its alter-ego id) covers `code`. */
+function derivedPrintingCovers(pack: PackArtPack, code: string): boolean {
+  const additions = pack.houseRule?.traitAdditions;
+  if (!additions || additions.length === 0 || pack.houseRule?.enablesMode) return false;
+  const full = `x.${pack.id}.${code}`;
+  return houseRulePrintings(pack.id, pack.id, additions, CARDS_BY_ID).some(
+    (printing) => printing.id === full || printing.alterEgo?.id === full,
+  );
 }
 
 /**
@@ -216,6 +235,8 @@ export function houseRuleFaceFor(packId: string, code: string, lang: string, ver
   // version the game was set up with: any other picture or version keeps the printed face.
   if (version !== undefined && pack.version !== version) return null;
   if (!houseRuleMayRebuild(pack.houseRule, code)) return null;
+  // In a game, a seat on the main printing shows the printed face: the rebuilt one belongs to the derived printing.
+  if (version !== undefined && derivedPrintingCovers(pack, code)) return null;
   const path = resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
   return path === undefined ? null : sourceOf(pack, path);
 }

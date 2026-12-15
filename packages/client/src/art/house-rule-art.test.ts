@@ -5,7 +5,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { artFor, balancedScanOf, defaultFaceFor, setShownBalancedScans, setShownHouseRules } from "./art-source.js";
 import { balancedTextOf } from "./balanced-art.js";
 import { HouseRuleArtGate, houseRuleFacesOf } from "./house-rule-art.js";
-import { houseRuleFaceFor, resetPackArt, setPackArt, type PackArtStore } from "./pack-art.js";
+import { houseRuleFaceFor, packArtFor, resetPackArt, setPackArt, type PackArtStore } from "./pack-art.js";
 
 const manifest = (
   id: string,
@@ -35,6 +35,9 @@ const store: PackArtStore = {
   revoke: () => undefined,
 };
 
+// Lost Traits' own additions are on hero identities (derived printings); this rule adds a trait to a non-identity card,
+// which no printing covers, so its face is the one shown by `houseRuleFaceFor`.
+const ALLY = manifest("lost-traits-bf", { traitAdditions: [{ code: "01011", traits: ["Web-Warrior"] }] }, ["01011"]);
 const LOST = manifest("lost-traits-bf", { traitAdditions: [{ code: "01001a", traits: ["Web-Warrior"] }] }, ["01001a"]);
 // A mode pack that also ships pictures of cards that are not Balanced cards (validate refuses them; the client ignores
 // them).
@@ -58,34 +61,34 @@ async function withPacks(...manifests: PackManifest[]): Promise<void> {
 
 describe("a trait house rule's rebuilt faces (Lost Traits)", () => {
   it("show only while a game with the rule on is up", async () => {
-    await withPacks(LOST);
-    const printed = urlOf("01001a");
+    await withPacks(ALLY);
+    const printed = urlOf("01011");
     expect(printed).not.toMatch(/^blob:/);
     setShownHouseRules([{ id: "lost-traits-bf", version: "1.0.0" }]);
-    expect(urlOf("01001a")).toBe("blob:test/lost-traits-bf/cards/en/01001a.webp");
+    expect(urlOf("01011")).toBe("blob:test/lost-traits-bf/cards/en/01011.webp");
     // A card the rule does not rebuild keeps its picture.
-    expect(urlOf("01019a")).not.toMatch(/^blob:/);
+    expect(urlOf("01001a")).not.toMatch(/^blob:/);
     setShownHouseRules([]);
-    expect(urlOf("01001a")).toBe(printed);
+    expect(urlOf("01011")).toBe(printed);
   });
 
   it("show only a face the rule lists, even if the pack ships a picture of another official card", async () => {
-    // 01019a is not in Lost Traits' traitAdditions here: the pack carries its picture, the rule does not own it.
-    await withPacks(manifest("lost-traits-bf", LOST.houseRule, ["01001a", "01019a"]));
+    // 01011 is not in Lost Traits' traitAdditions here: the pack carries its picture, the rule does not own it.
+    await withPacks(manifest("lost-traits-bf", ALLY.houseRule, ["01011", "01001a"]));
     setShownHouseRules([{ id: "lost-traits-bf", version: "1.0.0" }]);
-    expect(urlOf("01001a")).toMatch(/^blob:/);
-    expect(urlOf("01019a")).not.toMatch(/^blob:/);
+    expect(urlOf("01011")).toMatch(/^blob:/);
+    expect(urlOf("01001a")).not.toMatch(/^blob:/);
   });
 
   it("show only when the installed version is the one the game was set up with", async () => {
-    await withPacks(manifest("lost-traits-bf", LOST.houseRule, ["01001a"], "1.1.0"));
-    const printed = urlOf("01001a");
+    await withPacks(manifest("lost-traits-bf", ALLY.houseRule, ["01011"], "1.1.0"));
+    const printed = urlOf("01011");
     // Started with v1.0.0, installed v1.1.0: the printed face.
     setShownHouseRules([{ id: "lost-traits-bf", version: "1.0.0" }]);
-    expect(urlOf("01001a")).toBe(printed);
+    expect(urlOf("01011")).toBe(printed);
     expect(printed).not.toMatch(/^blob:/);
     setShownHouseRules([{ id: "lost-traits-bf", version: "1.1.0" }]);
-    expect(urlOf("01001a")).toMatch(/^blob:/);
+    expect(urlOf("01011")).toMatch(/^blob:/);
   });
 
   it("follow the game's own packs and the game screens' lifetime", () => {
@@ -102,6 +105,28 @@ describe("a trait house rule's rebuilt faces (Lost Traits)", () => {
     expect(shown).toEqual([[{ id: "lost-traits-bf", version: "1.0.0" }]]);
     gate.leave();
     expect(shown).toEqual([[{ id: "lost-traits-bf", version: "1.0.0" }], []]);
+  });
+});
+
+describe("a trait house rule's derived identity printings (issue #1443)", () => {
+  it("show the pack's face under the printing's own id, and the printed face for the main printing in a game", async () => {
+    await withPacks(LOST);
+    expect(packArtFor("x.lost-traits-bf.01001a", "en")?.url).toBe("blob:test/lost-traits-bf/cards/en/01001a.webp");
+    expect(packArtFor("x.lost-traits-bf.14001b", "en")).toBeNull();
+    expect(packArtFor("x.other.01001a", "en")).toBeNull();
+    // A game carrying the pack: the main printing keeps the printed face; browsing keeps today's behaviour.
+    expect(houseRuleFaceFor("lost-traits-bf", "01001a", "en", "1.0.0")).toBeNull();
+    expect(houseRuleFaceFor("lost-traits-bf", "01001a", "en")?.url).toBe(
+      "blob:test/lost-traits-bf/cards/en/01001a.webp",
+    );
+  });
+
+  it("cover an alter-ego addition's face code too", async () => {
+    await withPacks(
+      manifest("lost-traits-bf", { traitAdditions: [{ code: "14001b", traits: ["Avenger"] }] }, ["14001b"]),
+    );
+    expect(packArtFor("x.lost-traits-bf.14001b", "en")?.url).toBe("blob:test/lost-traits-bf/cards/en/14001b.webp");
+    expect(houseRuleFaceFor("lost-traits-bf", "14001b", "en", "1.0.0")).toBeNull();
   });
 });
 
