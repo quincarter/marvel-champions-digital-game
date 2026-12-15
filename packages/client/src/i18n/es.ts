@@ -3540,7 +3540,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Mesa: zona siguiente. Listas: página siguiente. Al elegir un objetivo: mantén con A / B / X / Y",
   "controls.pad.view.action": "Resumen de la fase del villano · mantén para el registro",
   "controls.pad.view.note":
-    "En la mesa: pulsar reabre la última fase del villano, mantener abre el registro. Ver la mesa en una ventana de decisión",
+    "En la mesa: pulsar reabre la última fase del villano, mantener abre el registro. En una ventana de decisión: pulsar muestra la mesa, mantener abre el registro",
   "controls.pad.pause.action": "Pausa · pagar / confirmar",
   "controls.pad.pause.note":
     "En cualquier punto de la partida; con un pago u otra decisión listos para confirmar, paga o confirma",

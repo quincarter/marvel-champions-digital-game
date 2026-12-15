@@ -86,32 +86,68 @@ export function peekViewportClearOf(viewport: Rect, docked: Rect | null): Rect {
   return { ...viewport, y: below, height: bottom - below };
 }
 
-let tableDock: Rect | null = null;
-const tableDockListeners = new Set<() => void>();
+/** A rect of the table's the Board sets on each draw and the decision sheet reads: listeners hear only real changes. */
+function rectChannel(): {
+  set(rect: Rect | null): void;
+  get(): Rect | null;
+  listen(listener: () => void): () => void;
+} {
+  let current: Rect | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    set(rect) {
+      const same =
+        rect === current ||
+        (rect !== null &&
+          current !== null &&
+          rect.x === current.x &&
+          rect.y === current.y &&
+          rect.width === current.width &&
+          rect.height === current.height);
+      if (same) return;
+      current = rect;
+      for (const listener of [...listeners]) listener();
+    },
+    get: () => current,
+    listen(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+const tableDock = rectChannel();
 
 /** The table's docked panel (the open game log), or null: the Board says so on each draw, the sheet's banner keeps clear of it. */
 export function setPeekTableDock(rect: Rect | null): void {
-  const same =
-    rect === tableDock ||
-    (rect !== null &&
-      tableDock !== null &&
-      rect.x === tableDock.x &&
-      rect.y === tableDock.y &&
-      rect.width === tableDock.width &&
-      rect.height === tableDock.height);
-  if (same) return;
-  tableDock = rect;
-  for (const listener of [...tableDockListeners]) listener();
+  tableDock.set(rect);
 }
 
 export function peekTableDock(): Rect | null {
-  return tableDock;
+  return tableDock.get();
 }
 
 /** Calls `listener` whenever the table's docked panel opens, closes or moves; returns the unsubscribe. */
 export function onPeekTableDockChange(listener: () => void): () => void {
-  tableDockListeners.add(listener);
-  return () => tableDockListeners.delete(listener);
+  return tableDock.listen(listener);
+}
+
+const logLine = rectChannel();
+
+/**
+ * The title bar's log line as the Board last drew it, or null: a full decision sheet keeps its press over the line
+ * (issue #1514). The line's width follows the room's chat button and watchers badge, so the sheet hears each change.
+ */
+export function setTableLogLine(rect: Rect | null): void {
+  logLine.set(rect);
+}
+
+export function tableLogLine(): Rect | null {
+  return logLine.get();
+}
+
+export function onTableLogLineChange(listener: () => void): () => void {
+  return logLine.listen(listener);
 }
 
 /** COLLAPSE's place in the sheet's title bar, at its right end, when the sheet was EXPANDed out of a dock. */
@@ -152,4 +188,53 @@ export function defendHeaderControls(
     right = peek.x - 8;
   }
   return { peek, collapse, left: peek || collapse ? right + 8 : null };
+}
+
+/** What the log's key, or a press of the title bar's log line, does while a decision sheet is up (issue #1514). */
+export type DecisionLogPress =
+  /** The villain phase has the screen: its own log view (`BoardScene#toggleLog`). */
+  | "phase"
+  /** The sheet has no way to the table (a docked sheet, a defend or accuse sheet): nothing, the log would show nowhere. */
+  | "none"
+  /** Already peeking: the table's log opens or shuts beside the banner. */
+  | "toggle"
+  /** A full sheet: the table's log opens, and the sheet steps aside for it as PEEK AT TABLE does. */
+  | "openAndPeek";
+
+export function decisionLogPress(at: {
+  readonly villainPhase: boolean;
+  readonly canPeekTable: boolean;
+  readonly peeking: boolean;
+}): DecisionLogPress {
+  if (at.villainPhase) return "phase";
+  if (!at.canPeekTable) return "none";
+  return at.peeking ? "toggle" : "openAndPeek";
+}
+
+/** How the table's log shut: by its own controls (its key, its line, CLOSE) or by a table tab picked over it. */
+export type TableLogShut = "control" | "tab";
+
+const tableLogShutListeners = new Set<(cause: TableLogShut) => void>();
+
+/** The Board's log shut, said once its draw is done, so a listener may redraw the table again (issue #1514). */
+export function noteTableLogShut(cause: TableLogShut): void {
+  for (const listener of [...tableLogShutListeners]) listener(cause);
+}
+
+export function onTableLogShut(listener: (cause: TableLogShut) => void): () => void {
+  tableLogShutListeners.add(listener);
+  return () => tableLogShutListeners.delete(listener);
+}
+
+/**
+ * The table's log shut while the sheet peeks: whether the decision comes back. Only a peek the log's key or line began,
+ * and only when the log's own controls shut it: a table tab picked on a phone shuts the log too, and then the player
+ * asked for that tab, so the peek stays and forgets the log (issue #1514).
+ */
+export function decisionAfterLogShut(at: {
+  readonly peekForLog: boolean;
+  readonly cause: TableLogShut;
+}): "back" | "forget" | "stay" {
+  if (!at.peekForLog) return "stay";
+  return at.cause === "control" ? "back" : "forget";
 }

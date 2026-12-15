@@ -39,7 +39,12 @@ import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-d
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
+  decisionAfterLogShut,
+  decisionLogPress,
   onPeekTableDockChange,
+  onTableLogLineChange,
+  onTableLogShut,
+  tableLogLine,
   peekTableDock,
   choiceCollapseButtonRect,
   defendHeaderControls,
@@ -384,6 +389,15 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
   /**
+   * The decision whose full sheet can step aside for the table (PEEK AT TABLE's own banner, not the villain phase's),
+   * set by the draw: the log's key and the title bar's log line open the log beside the table through it (issue #1514).
+   */
+  #logPeekKey: string | null = null;
+  /** The peek was begun by opening the log: shutting the log brings the decision back. */
+  #peekForLog = false;
+  /** The table's log was already open when the peek began (kept docked from the table): BACK leaves it open. */
+  #logOpenBeforePeek = false;
+  /**
    * What the pad's View and R3 (and the Peek and Expand keys) do on the sheet drawn now: its PEEK AT TABLE and COLLAPSE
    * controls, set by the draw that shows them. Null where the sheet has no such control, so the press does nothing.
    * Over the docked villain phase they call the phase's own, since the phase draws those controls and this sheet owns
@@ -486,8 +500,19 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The Board's own questions (an action's cost picked from cards in play) come and go without a store update.
     this.#unsubscribeLocal = onLocalChoiceChange(() => this.#rebuild());
     // The game log opened or shut while the sheet peeks: the banner moves clear of it.
+    // A log the log's key opened shut (its key, its line, its close button): the decision comes back (issue #1514).
     const offTableDock = onPeekTableDockChange(() => {
       if (this.#peekingAt !== null) this.#rebuild();
+    });
+    // The line moved or changed width (a watcher joined, the chat button came): the full sheet's press follows it.
+    const offLogLine = onTableLogLineChange(() => {
+      if (this.#logPeekKey !== null && this.#peekingAt === null) this.#rebuild();
+    });
+    const offLogShut = onTableLogShut((cause) => {
+      if (this.#peekingAt === null) return;
+      const next = decisionAfterLogShut({ peekForLog: this.#peekForLog, cause });
+      if (next === "back") this.#setPeek(null);
+      else if (next === "forget") this.#peekForLog = false;
     });
     const onResize = (): void => this.#rebuild();
     /**
@@ -523,6 +548,12 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.scene.isActive(SCENES.turnBoostSpotlight) ||
         this.#covered(),
       onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
+      // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
+      onViewTap: () => this.#padAction("peek"),
+      // The right stick reads the table's log while it is open beside the peek banner (issue #1514).
+      onScroll: (_dx: number, dy: number) => {
+        if (this.#peekingAt !== null) this.#boardScene()?.scrollLog(dy);
+      },
       // A trigger or a bumper held with a face button picks a target tile outright, as on the table's targeting panel.
       onLayer: (layer: PadLayer | null) => this.#hints.setLayer(layer),
       // With no target tiles drawn (a yes / no popup, a paged list) the press is not ours: it keeps its own meaning.
@@ -544,6 +575,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     bindExtraInput(this, {
       blocked: binding.blocked,
       peekExpand: { peek: () => this.#padAction("peek"), expand: () => this.#padAction("expand") },
+      // The Board's own log key is held while this sheet is up (issue #1514).
+      log: () => this.#toggleLog(),
     });
     // 1 to 4: a seat's look-at button (View table on a choose-a-player row, a seat on the peek banner), by seat order.
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
@@ -570,6 +603,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       setChoicePeeking(false);
       setSceneBannerOnly(SCENES.choice, false);
       offTableDock();
+      offLogShut();
+      offLogLine();
       this.#hover?.destroy();
       this.#hover = null;
       this.#focusRing?.destroy();
@@ -664,6 +699,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #rebuild(): void {
     this.#bannerOnly = false;
+    this.#logPeekKey = null;
     try {
       this.#rebuildSheet();
     } finally {
@@ -951,6 +987,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (key !== this.#choiceId) {
       this.#choiceId = key;
       this.#peekingAt = null;
+      this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
       this.#selected = report ? [...reportAnswerOf(report, report.start)] : [...initialChoiceSelection(choice)];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
@@ -1061,6 +1098,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     setChoicePeeking(peekingNow);
     this.#bannerOnly = peekingNow;
+    if (canPeek && !host?.peek) this.#logPeekKey = key;
     if (peekingNow) {
       const question = choiceHeaderOf(
         state.game,
@@ -1103,6 +1141,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       scrim.fillStyle(surface.ink.hex, 0.7).fillRect(areaX, 0, areaWidth, areaHeight);
       // Modal: a tap or right-click on no control of this sheet's own must not reach the board card underneath.
       this.add.zone(areaX, 0, areaWidth, areaHeight).setOrigin(0, 0).setInteractive();
+      // Except the title bar's log line, which opens the log as it does on the table. Under the sheet's own controls,
+      // drawn after it, wherever the two meet.
+      this.#drawLogLineTap();
     }
     const panelsFrom = this.children.list.length;
 
@@ -1127,7 +1168,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Over the table the chrome buttons stay on its top bar (`view/report-button.ts`), so the sheet starts below the
     // bar: on a phone it used to reach the top edge, and the buttons covered its title (#514).
     const margin = phone ? 8 : 40;
-    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8));
+    // And below the title bar's log line where it has a row of its own (a portrait phone), which takes a press here
+    // (`#drawLogLineTap`): a sheet reaching over it hid the line and took its press on the sheet's own title (#1514).
+    const line = this.#logPeekKey !== null ? tableLogLine() : null;
+    const lineBottom = line ? line.y + line.height + (phone ? 4 : 8) : 0;
+    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom);
     const sheetHeight = docked
       ? docked.height - DOCK_INSET * 2
       : Math.min(areaHeight - topEdge - margin - peekStrip, (asCards ? 620 : 560) + extraHeight + contextHeight);
@@ -1816,7 +1861,10 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   /** PEEK AT TABLE, or back to the decision (null). */
   #setPeek(choiceKey: string | null): void {
+    if (choiceKey !== null && this.#peekingAt === null)
+      this.#logOpenBeforePeek = this.#boardScene()?.tableLogOpen() === true;
     this.#peekingAt = choiceKey;
+    if (choiceKey === null) this.#peekForLog = false;
     // Back from any seat: the table beneath goes back to the seat deciding, and the sheet comes back over it.
     if (choiceKey === null) appSession().store.endSeatPeek();
     this.#rebuild();
@@ -1869,7 +1917,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       )
       .setOrigin(0, 0.5);
     fitWrapped(line, layout.text.width, 2, 14);
-    const back = (): void => this.#setPeek(null);
+    const back = (): void => {
+      // A log opened during the peek (its key, its line, a held View) shuts with it, so it is not left open under the
+      // sheet and found docked on the table once the decision is answered. One the player kept open from the table
+      // stays (issue #1514).
+      this.#peekForLog = false;
+      const board = this.#boardScene();
+      if (board?.tableLogOpen() && !this.#logOpenBeforePeek) board.toggleLog();
+      this.#setPeek(null);
+    };
     this.#padPeek = back;
     const move = (): void => {
       flipPeekEdge();
@@ -4150,6 +4206,12 @@ export class ChoiceOverlay extends Phaser.Scene {
           appSession().store.endSeatPeek();
           break;
         }
+        // The table's log open beside the peek: Escape / B shuts it first, as on the table (issue #1514). The decision
+        // comes back with it when opening the log is what stepped the sheet aside (`decisionAfterLogShut`).
+        if (this.#peekingAt !== null && this.#boardScene()?.tableLogOpen()) {
+          this.#boardScene()?.toggleLog();
+          break;
+        }
         {
           // With a control focused, B first drops that focus; the next press takes the turn back.
           const takeback = backOutOnCancel(this.#focus ? choiceFocusKey(this.#focus) : null, this.#drawnBackOut);
@@ -4178,12 +4240,56 @@ export class ChoiceOverlay extends Phaser.Scene {
         openPauseOverBoard(this);
         break;
       case "view":
-        this.#padAction("peek");
+        // A held View: the log, as on the table (`onViewTap` has the tap).
+        this.#toggleLog();
         break;
       case "expand":
         this.#padAction("expand");
         break;
     }
+  }
+
+  /**
+   * The log's key, or a press of the title bar's log line while this sheet is over the table (issue #1514). The log's
+   * panel shows only beside the table (`setSceneBannerOnly`), so a full sheet steps aside for it as PEEK AT TABLE does,
+   * and comes back when that log shuts. Over the villain phase the phase shows the log (`BoardScene#toggleLog`).
+   */
+  #toggleLog(): void {
+    const board = this.#boardScene();
+    if (!board || this.#motion.leaving) return;
+    const key = this.#logPeekKey;
+    const press = decisionLogPress({
+      villainPhase: this.scene.isActive(SCENES.villainPhase),
+      canPeekTable: key !== null,
+      peeking: this.#peekingAt !== null,
+    });
+    if (press === "none") return;
+    if (press !== "openAndPeek" || key === null) {
+      board.toggleLog();
+      return;
+    }
+    // A log the player kept open from the table is only shown again, and BACK leaves it open (`#logOpenBeforePeek`).
+    // Either way the key stepped the sheet aside, so shutting the log brings the decision back.
+    const keptOpen = board.tableLogOpen();
+    if (!keptOpen) board.toggleLog();
+    // A lesson that keeps the log locked leaves the decision up.
+    if (!board.tableLogOpen()) return;
+    this.#setPeek(key);
+    this.#peekForLog = true;
+    this.#logOpenBeforePeek = keptOpen;
+  }
+
+  /** The title bar's log line, over the full sheet's modal zone: a press of it is the log's key (issue #1514). */
+  #drawLogLineTap(): void {
+    const board = this.#boardScene();
+    const rect = tableLogLine();
+    // A lesson's lock leaves the line without a press on the table too.
+    if (!board || !rect || this.#logPeekKey === null || (board.logLocked() && !board.tableLogOpen())) return;
+    const zone = this.add
+      .zone(rect.x, rect.y, rect.width, rect.height)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    onTap(zone, () => this.#toggleLog(), "choice-log-line");
   }
 
   /** View / P and R3 / X: what the sheet's PEEK AT TABLE (or BACK) and COLLAPSE controls do, only where drawn. */

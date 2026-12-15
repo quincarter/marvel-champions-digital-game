@@ -3,6 +3,7 @@ import { findText, installPageHelpers, pressAt, settle, waitFor } from "./helper
 import { trackErrors } from "./wave6-helpers-a.js";
 import { hook, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
+import { installPad, PAD, padHold, padRelease, padTap, padWake } from "./pad-e2e-helpers.js";
 
 /**
  * Issue #1511 (@GarethMagi): Elektra's attack turns up her villainous boost card (Weapons Runner) and offers Killer
@@ -119,5 +120,211 @@ test("Killer Instinct's decision shows the boost card being turned up, and the l
     "the decision sheet back",
   );
   await expect(log).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Issue #1514: under the full decision sheet the log's key and the title bar's log line did nothing, though the line
+ * showed the key's glyph. Each now opens the log beside the table, the sheet stepping aside as PEEK AT TABLE does, and
+ * shutting the log brings the decision back.
+ */
+test("the log's key and the title bar's log line open the log while a decision is up", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  const sheetUp = (): Promise<unknown> =>
+    waitFor(
+      async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+      "the Killer Instinct decision sheet",
+      120_000,
+    );
+  await sheetUp();
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const logOpen = (): Promise<boolean> => hook<boolean>(page, "__mcBoardDebug", "logOpen");
+  const log = page.locator("#mc-ui [data-scene=Board] mc-game-log");
+
+  // The title bar's line, pressed through the sheet's scrim.
+  const ticker = await waitFor(
+    () => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"),
+    "the log's line in the title bar",
+  );
+  // The whole line shows above the sheet (a portrait phone gives it a row of its own): the press is on what is seen.
+  const sheetText = await findText(page, "rigger", "ChoiceOverlay");
+  expect(sheetText.length, "the sheet's question").toBeGreaterThan(0);
+  expect(Math.min(...sheetText.map((m) => m.y)), "the sheet starts below the log line").toBeGreaterThanOrEqual(
+    ticker.y + ticker.height,
+  );
+  await press(page, phone, ticker.x + ticker.width / 2, ticker.y + ticker.height / 2);
+  await settle(page);
+  expect(await logOpen(), "the log line opens the log over a decision").toBe(true);
+  await expect(log.locator(".text .card", { hasText: "Weapons Runner" }).first()).toBeVisible();
+  expect(await sheetRect(page, "peek-back"), "the sheet stepped aside to its banner").toBeTruthy();
+  const name = `log-over-decision-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(name) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+
+  // The line again shuts the log, and the decision is back.
+  const open = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, open!.x + open!.width / 2, open!.y + open!.height / 2);
+  await settle(page);
+  expect(await logOpen(), "the line shuts the log").toBe(false);
+  await sheetUp();
+  await expect(log).toBeHidden();
+
+  // The log's CLOSE brings the decision back too.
+  const reopen = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, reopen!.x + reopen!.width / 2, reopen!.y + reopen!.height / 2);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  // Pressed where it is, as a player would: its hit area lies over the button.
+  const close = await log.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  expect(close).not.toBeNull();
+  await press(page, phone, close!.x + close!.width / 2, close!.y + close!.height / 2);
+  await settle(page);
+  expect(await logOpen(), "CLOSE shuts the log").toBe(false);
+  await sheetUp();
+  await expect(log).toBeHidden();
+
+  // BACK to the decision shuts that log with the peek, so it is not left open under the sheet.
+  const again = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, again!.x + again!.width / 2, again!.y + again!.height / 2);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  const back = await sheetRect(page, "peek-back");
+  await press(page, phone, back!.x + back!.width / 2, back!.y + back!.height / 2);
+  await settle(page);
+  await sheetUp();
+  expect(await logOpen(), "BACK shuts the log the line opened").toBe(false);
+
+  if (phone) {
+    // A table tab picked over the log shows that tab: the sheet stays stepped aside, as it does after PEEK AT TABLE.
+    const line = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+    await press(page, phone, line!.x + line!.width / 2, line!.y + line!.height / 2);
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const tab = await waitFor(async () => (await findText(page, "ENEMIES", "Board"))[0] ?? null, "the Enemies tab");
+    await press(page, phone, tab.x + tab.w / 2, tab.y + tab.h / 2);
+    await settle(page);
+    expect(await logOpen(), "the tab shuts the log").toBe(false);
+    expect(await sheetRect(page, "peek-back"), "the sheet stays stepped aside for the tab").toBeTruthy();
+  }
+
+  if (!phone) {
+    // The log's key (Shift+B under the left hand) does the same, both ways.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen(), "the log's key opens the log over a decision").toBe(true);
+    await expect(log.getByText("GAME LOG")).toBeVisible();
+    expect(await sheetRect(page, "peek-back")).toBeTruthy();
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen(), "the log's key shuts it").toBe(false);
+    await sheetUp();
+    await expect(log).toBeHidden();
+    // Escape shuts it too, as on the table.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await logOpen(), "Escape shuts the log over a decision").toBe(false);
+    await sheetUp();
+    // After a manual PEEK AT TABLE, Escape shuts the log the key opened and the peek stays.
+    const peekAt = (await findText(page, "PEEK AT TABLE", "ChoiceOverlay"))[0];
+    await press(page, phone, peekAt!.x + peekAt!.w / 2, peekAt!.y + peekAt!.h / 2);
+    await settle(page);
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await logOpen(), "Escape shuts the log after a manual peek").toBe(false);
+    expect(await sheetRect(page, "peek-back"), "the manual peek stays").toBeTruthy();
+    // A log opened during a manual peek shuts with BACK too.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const manualBack = await sheetRect(page, "peek-back");
+    await press(page, phone, manualBack!.x + manualBack!.width / 2, manualBack!.y + manualBack!.height / 2);
+    await settle(page);
+    await sheetUp();
+    expect(await logOpen(), "BACK shuts a log opened during a manual peek").toBe(false);
+  }
+  if (!phone) {
+    // A log the player kept open from the table (open when the decision came up) stays open through PEEK AT TABLE
+    // and BACK: only a log opened during the peek shuts with it.
+    await page.evaluate(() =>
+      (window as unknown as { __mcGame: { scene: { getScene(key: string): { toggleLog(): void } } } }).__mcGame.scene
+        .getScene("Board")
+        .toggleLog(),
+    );
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const peekAt = (await findText(page, "PEEK AT TABLE", "ChoiceOverlay"))[0];
+    await press(page, phone, peekAt!.x + peekAt!.w / 2, peekAt!.y + peekAt!.h / 2);
+    await settle(page);
+    const keptBack = await sheetRect(page, "peek-back");
+    await press(page, phone, keptBack!.x + keptBack!.width / 2, keptBack!.y + keptBack!.height / 2);
+    await settle(page);
+    await sheetUp();
+    expect(await logOpen(), "BACK leaves a log kept open from the table").toBe(true);
+    // The key over that kept log steps the sheet aside to show it; the key again shuts it and the decision is back.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await sheetRect(page, "peek-back"), "the kept log shows beside the table").toBeTruthy();
+    expect(await logOpen()).toBe(true);
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(false);
+    await sheetUp();
+  }
+  expect(errors).toEqual([]);
+});
+
+/** Issue #1514 on a controller: over a decision View tapped steps the sheet aside, View held opens the log. */
+test("a held View opens the log over a decision, and a tap of it is still Peek at table", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop matter");
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  const sheetUp = (): Promise<unknown> =>
+    waitFor(
+      async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+      "the Killer Instinct decision sheet",
+      120_000,
+    );
+  await sheetUp();
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const logOpen = (): Promise<boolean> => hook<boolean>(page, "__mcBoardDebug", "logOpen");
+  await padWake(page);
+
+  // A tap: PEEK AT TABLE, the log left shut.
+  await padTap(page, PAD.view);
+  await settle(page);
+  expect(await sheetRect(page, "peek-back"), "a tap of View peeks").toBeTruthy();
+  expect(await logOpen()).toBe(false);
+  // A tap again: BACK.
+  await padTap(page, PAD.view);
+  await settle(page);
+  await sheetUp();
+
+  // A hold: the log, beside the table.
+  await padHold(page, PAD.view);
+  await page.waitForTimeout(700);
+  await padRelease(page, PAD.view);
+  await settle(page);
+  expect(await logOpen(), "a held View opens the log over a decision").toBe(true);
+  expect(await sheetRect(page, "peek-back")).toBeTruthy();
+  // Held again: the log shuts and the decision is back.
+  await padHold(page, PAD.view);
+  await page.waitForTimeout(700);
+  await padRelease(page, PAD.view);
+  await settle(page);
+  expect(await logOpen(), "a second hold shuts the log").toBe(false);
+  await sheetUp();
   expect(errors).toEqual([]);
 });

@@ -3,17 +3,24 @@ import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 import {
   CHOICE_PEEK_STRIP,
+  decisionAfterLogShut,
+  decisionLogPress,
   choiceCollapseButtonRect,
   choicePeekBannerLayout,
   choicePeekButtonRect,
   choicePeekLabel,
   choicePeeking,
   defendHeaderControls,
+  noteTableLogShut,
   onPeekTableDockChange,
+  onTableLogLineChange,
+  onTableLogShut,
   peekTableDock,
   peekViewportClearOf,
   setChoicePeeking,
   setPeekTableDock,
+  setTableLogLine,
+  tableLogLine,
 } from "./choice-peek.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
@@ -140,5 +147,51 @@ describe("the peek banner keeps clear of the open game log (issue #1511)", () =>
     setPeekTableDock(log);
     expect(calls).toBe(3);
     setPeekTableDock(null);
+  });
+});
+
+describe("the log's key and line under a decision (issue #1514)", () => {
+  it("goes to the villain phase's log over the phase, nowhere on a sheet with no way to the table", () => {
+    expect(decisionLogPress({ villainPhase: true, canPeekTable: false, peeking: false })).toBe("phase");
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: false, peeking: false })).toBe("none");
+  });
+
+  it("steps a full sheet aside for the log, and toggles the log once the sheet peeks", () => {
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: true, peeking: false })).toBe("openAndPeek");
+    expect(decisionLogPress({ villainPhase: false, canPeekTable: true, peeking: true })).toBe("toggle");
+  });
+
+  it("brings the decision back only when the log's own controls shut a log its key opened", () => {
+    expect(decisionAfterLogShut({ peekForLog: true, cause: "control" })).toBe("back");
+    // A tab picked over the log on a phone: the player asked for that tab, the peek stays.
+    expect(decisionAfterLogShut({ peekForLog: true, cause: "tab" })).toBe("forget");
+    // A manual PEEK AT TABLE stays put whatever shuts the log.
+    expect(decisionAfterLogShut({ peekForLog: false, cause: "control" })).toBe("stay");
+  });
+
+  it("tells each listener how the log shut, until it stops listening", () => {
+    const heard: string[] = [];
+    const off = onTableLogShut((cause) => heard.push(cause));
+    noteTableLogShut("control");
+    noteTableLogShut("tab");
+    off();
+    noteTableLogShut("control");
+    expect(heard).toEqual(["control", "tab"]);
+  });
+
+  it("tells the sheet when the title bar's log line moves or changes width, and only then", () => {
+    let heard = 0;
+    const off = onTableLogLineChange(() => (heard += 1));
+    setTableLogLine({ x: 400, y: 8, width: 600, height: 32 });
+    setTableLogLine({ x: 400, y: 8, width: 600, height: 32 });
+    expect(heard).toBe(1);
+    // A watcher joins: the badge takes room and the line narrows.
+    setTableLogLine({ x: 400, y: 8, width: 520, height: 32 });
+    expect(tableLogLine()).toEqual({ x: 400, y: 8, width: 520, height: 32 });
+    setTableLogLine(null);
+    off();
+    setTableLogLine({ x: 0, y: 0, width: 10, height: 10 });
+    expect(heard).toBe(3);
+    setTableLogLine(null);
   });
 });
