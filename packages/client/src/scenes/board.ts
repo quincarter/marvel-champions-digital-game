@@ -2415,6 +2415,8 @@ export class BoardScene extends Phaser.Scene {
     const { zones } = layout;
     const drawTopBand = (): void => {
       this.#turnBandRect = null;
+      // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
+      this.#logTickerRect = null;
       drawChrome(this, zones.chrome!, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
@@ -3096,6 +3098,16 @@ export class BoardScene extends Phaser.Scene {
       this.#scrollBeforeLog = this.#tableScroll;
     }
     this.#draw();
+  }
+
+  /** Whether the table's own log is open (the villain phase's log view is the phase's). */
+  tableLogOpen(): boolean {
+    return this.#logOpen;
+  }
+
+  /** The title bar's log line as last drawn, or null: a decision sheet over the table takes its press (issue #1514). */
+  logLineRect(): Rect | null {
+    return this.#logTickerRect;
   }
 
   /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */

@@ -121,3 +121,63 @@ test("Killer Instinct's decision shows the boost card being turned up, and the l
   await expect(log).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+/**
+ * Issue #1514: under the full decision sheet the log's key and the title bar's log line did nothing, though the line
+ * showed the key's glyph. Each now opens the log beside the table, the sheet stepping aside as PEEK AT TABLE does, and
+ * shutting the log brings the decision back.
+ */
+test("the log's key and the title bar's log line open the log while a decision is up", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  const sheetUp = (): Promise<unknown> =>
+    waitFor(
+      async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+      "the Killer Instinct decision sheet",
+      120_000,
+    );
+  await sheetUp();
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const logOpen = (): Promise<boolean> => hook<boolean>(page, "__mcBoardDebug", "logOpen");
+  const log = page.locator("#mc-ui [data-scene=Board] mc-game-log");
+
+  // The title bar's line, pressed through the sheet's scrim.
+  const ticker = await waitFor(
+    () => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"),
+    "the log's line in the title bar",
+  );
+  await press(page, phone, ticker.x + ticker.width / 2, ticker.y + ticker.height / 2);
+  await settle(page);
+  expect(await logOpen(), "the log line opens the log over a decision").toBe(true);
+  await expect(log.locator(".text .card", { hasText: "Weapons Runner" }).first()).toBeVisible();
+  expect(await sheetRect(page, "peek-back"), "the sheet stepped aside to its banner").toBeTruthy();
+  const name = `log-over-decision-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(name) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+
+  // The line again shuts the log, and the decision is back.
+  const open = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, open!.x + open!.width / 2, open!.y + open!.height / 2);
+  await settle(page);
+  expect(await logOpen(), "the line shuts the log").toBe(false);
+  await sheetUp();
+  await expect(log).toBeHidden();
+
+  if (!phone) {
+    // The log's key (Shift+B under the left hand) does the same, both ways.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen(), "the log's key opens the log over a decision").toBe(true);
+    await expect(log.getByText("GAME LOG")).toBeVisible();
+    expect(await sheetRect(page, "peek-back")).toBeTruthy();
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen(), "the log's key shuts it").toBe(false);
+    await sheetUp();
+    await expect(log).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
