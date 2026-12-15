@@ -409,15 +409,18 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   }
   await shutInspect();
 
-  // The keyboard: one name is marked, the Inspect key opens it, Left and Right step the mark, Enter opens it.
+  // Opened by a press of the line, the log has no mark: as on the table, a name is marked only for a key or the pad.
   const cued = log.locator(".text .card[data-cued]");
+  await expect(cued, "no name is marked for the mouse").toHaveCount(0);
+
+  // The keyboard: the Inspect key marks the newest name and opens it, Left and Right step the mark, Enter opens it.
+  await page.keyboard.press("e");
+  await inspectUp("the Inspect key opens the marked name");
+  await shutInspect();
   await expect(cued, "one card name is marked beside the decision").toHaveCount(1);
   const markShot = "log-card-over-decision-marked-desktop.png";
   await page.screenshot({ path: info.outputPath(markShot) });
   if (SHOT) await page.screenshot({ path: `${SHOT}/${markShot}` });
-  await page.keyboard.press("e");
-  await inspectUp("the Inspect key opens the marked name");
-  await shutInspect();
   const newest = await cuedIndex(page);
   expect(newest).toBeGreaterThan(0);
   await page.keyboard.press("ArrowLeft");
@@ -426,6 +429,22 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   await expect.poll(() => cuedIndex(page), { message: "Right marks the next one" }).toBe(newest);
   await page.keyboard.press("Enter");
   await inspectUp("Enter opens the marked name");
+  await shutInspect();
+
+  // Past the newest name Right reaches the banner's controls; a step off the banner's edge is back on the log's names.
+  await page.keyboard.press("ArrowRight");
+  await settle(page);
+  expect(await cuedIndex(page), "the mark stays on the newest name").toBe(newest);
+  for (let step = 0; step < 4; step++) {
+    await page.keyboard.press("ArrowLeft");
+    await settle(page);
+    if ((await cuedIndex(page)) !== newest) break;
+  }
+  expect(await cuedIndex(page), "Left off the banner's edge steps the log's names again").toBe(newest - 1);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => cuedIndex(page)).toBe(newest);
+  await page.keyboard.press("Enter");
+  await inspectUp("back on the log, Enter opens the marked name, not a banner control");
   await shutInspect();
 
   // A controller: Left on the D-pad steps the mark, Y opens it, A opens it.

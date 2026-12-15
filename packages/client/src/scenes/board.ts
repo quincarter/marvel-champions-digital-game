@@ -4316,22 +4316,16 @@ export class BoardScene extends Phaser.Scene {
   #placeFocusRing(): Rect | null {
     this.#focusRing?.destroy();
     this.#focusRing = null;
-    this.#logPanel.showRing(null);
-    // A decision peeking beside the open log keeps its card names marked (issue #1516).
-    if (this.#decisionLogCue) this.#logPanel.cueCards(true);
     // While focus is in the guide region (§3.10, §7 fix), the board's own ring stays hidden — the guide/tip
     // widget draws its own ring (`McGuidePanel`/`McGuideCallout`/`McTipToast#focusAt`) so there is never a
     // visible ring on both surfaces at once.
-    if (this.#focusRegion !== "board") return null;
     // The log has no stop to ring, so the ring goes round the panel; a tab or layout that no longer shows it ends the focus.
-    if (this.#logFocused) {
-      if (this.#logRect) {
-        // The log is a DOM panel: its ring is drawn in the DOM too, or it would sit under it.
-        this.#logPanel.showRing(this.#logRect);
-        return null;
-      }
-      this.#logFocused = false;
-    }
+    if (this.#focusRegion === "board" && this.#logFocused && !this.#logRect) this.#logFocused = false;
+    const logRing = this.#focusRegion === "board" && this.#logFocused ? this.#logRect : null;
+    // Set once a draw: a mark turned off and on again would forget the name the controller stepped to. A decision
+    // peeking beside the open log keeps its card names marked too (issue #1516).
+    this.#logPanel.showRing(logRing, this.#decisionLogCue);
+    if (this.#focusRegion !== "board" || logRing) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
