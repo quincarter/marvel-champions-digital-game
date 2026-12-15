@@ -270,6 +270,15 @@ test("the log's key and the title bar's log line open the log while a decision i
     await settle(page);
     await sheetUp();
     expect(await logOpen(), "BACK leaves a log kept open from the table").toBe(true);
+    // The key over that kept log steps the sheet aside to show it; the key again shuts it and the decision is back.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await sheetRect(page, "peek-back"), "the kept log shows beside the table").toBeTruthy();
+    expect(await logOpen()).toBe(true);
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(false);
+    await sheetUp();
   }
   expect(errors).toEqual([]);
 });

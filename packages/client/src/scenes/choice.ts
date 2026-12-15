@@ -4268,14 +4268,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       board.toggleLog();
       return;
     }
-    // A log the player kept open from the table is only shown again: it is theirs, so shutting it later leaves the
-    // peek (`#peekForLog` stays false) and BACK leaves it open.
+    // A log the player kept open from the table is only shown again, and BACK leaves it open (`#logOpenBeforePeek`).
+    // Either way the key stepped the sheet aside, so shutting the log brings the decision back.
     const keptOpen = board.tableLogOpen();
     if (!keptOpen) board.toggleLog();
     // A lesson that keeps the log locked leaves the decision up.
     if (!board.tableLogOpen()) return;
     this.#setPeek(key);
-    this.#peekForLog = !keptOpen;
+    this.#peekForLog = true;
     this.#logOpenBeforePeek = keptOpen;
   }
 
