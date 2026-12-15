@@ -123,6 +123,11 @@ export class BuilderState {
    * stands; a verdict that is not fresh is shown as "Checking", never as legal or illegal.
    */
   deckRead: Read<DeckStateAnswer> | null = null;
+  /**
+   * The verdict on the deck as it will be dealt, asked only while the deck holds a card a mod's checklist has switched
+   * off (issue #1443: the game leaves it out at the start, which can leave the deck short). Null otherwise.
+   */
+  dealtRead: Read<DeckStateAnswer> | null = null;
   /** The pool list has no answer for what it is showing yet (a new hero, a new search): the list says it is searching. */
   listLoading = true;
   /** The clock the verdict's grace is read on (a test sets it). */
@@ -309,6 +314,16 @@ export class BuilderState {
   }
   /** Asks the pool worker for the open deck's verdict and numbers; the page reads `deckRead` (always asked, search or no search). */
   readDeckState(deck: Deck): void {
+    const off = switchedOffRuleCards();
+    const dealt = this.campaign === null && off.size > 0 && deck.cards.some((line) => off.has(line.cardId as string));
+    this.dealtRead = dealt
+      ? this.client().read(
+          "dealt",
+          "deckState",
+          () => ({ deck: { ...deck, cards: deck.cards.filter((line) => !off.has(line.cardId as string)) } }),
+          () => deck.id as string,
+        )
+      : null;
     this.deckRead = this.client().read(
       "deckState",
       "deckState",

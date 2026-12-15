@@ -14,7 +14,9 @@ import { preconDecks } from "../view/deck-list-model.js";
 import { startingChoice } from "../view/campaign-balanced-model.js";
 import { BuilderState } from "../scenes/deck-builder/builder-state.js";
 import { newDeck } from "../view/deck-builder-model.js";
-import { switchedOffNote } from "../scenes/deck-builder/model-deck.js";
+import { legalityModel, switchedOffNote } from "../scenes/deck-builder/model-deck.js";
+import { checkRoomDecks, roomDeckOf } from "../live/room-deck.js";
+import { withSwitchedOffReason } from "../view/campaign-briefing-model.js";
 import { balancedChangeDefaults, switchedOffRuleCards, withLoadedPacks } from "./game-packs.js";
 import { setLoadedPacks } from "./pack-registry.js";
 import {
@@ -107,7 +109,13 @@ describe("withoutOffCards and the dealt game", () => {
     ];
     const off = withLoadedPacks({ ...base, players }, values({ "01": false }));
     expect((off.players[0] as { deck: readonly string[] }).deck).toEqual(["10002", "x.hulk.02"]);
-    expect(off.players[1]).toEqual({ identityCardId: "10001a", deck: ["10002", "10002"], aspects: ["protection"] });
+    expect(off.players[1]).toEqual({
+      identityCardId: "10001a",
+      deck: ["10002", "10002"],
+      aspects: ["protection"],
+      deckId: "hulk-precon",
+      deckName: "Hulk",
+    });
     // The pack is still carried: a card of it is left in seat one.
     expect(off.packs?.map((pack) => pack.id)).toEqual(["hulk"]);
     const on = withLoadedPacks({ ...base, players }, values({}));
@@ -237,5 +245,94 @@ describe("GMW Fixes' changes become the run-start defaults", () => {
     expect(startingChoice(["spacePirates", "unknown"]).toggles).toEqual(["spacePirates"]);
     expect(startingChoice()).toEqual({ balanced: false, toggles: [] });
     expect(balancedChangeDefaults(() => ({}))).toEqual([]);
+  });
+});
+
+describe("the deck as it will be dealt", () => {
+  const baseDeck = (): ReturnType<typeof preconDecks>[number] => preconDecks(POOL_VERSION)[0]!;
+
+  it("a room refuses a deck the host's switched-off cards would leave short, and says why", () => {
+    const deck = roomDeckOf(baseDeck(), "Hero", [])!;
+    const line = deck.cards.find((card) => card.quantity >= 1)!;
+    const check = (switchedOffCards?: readonly string[]) =>
+      checkRoomDecks({
+        seats: [{ seat: "s1", deck }],
+        allowed: [],
+        loaded: [],
+        basePool: POOL_CARDS,
+        ...(switchedOffCards ? { switchedOffCards } : {}),
+      })[0]!;
+    expect(check()).toMatchObject({ ok: true });
+    const refused = check([line.cardId]);
+    expect(refused).toMatchObject({ ok: false, code: "illegal" });
+    expect((refused as { reason: string }).reason).toMatch(/switch off .* left out at the start/);
+  });
+
+  it("the Briefing's refusal label says the switched-off cards were left out", () => {
+    const record = {
+      seats: [{ seatNumber: 1 }, { seatNumber: 2 }],
+      attempt: { input: { seats: [{ deck: ["a", "x.hulk.01"] }, { deck: ["a"] }] } },
+    } as never as CampaignRecord;
+    const problems = new Map([
+      [1, "Deck size"],
+      [2, "Deck size"],
+    ]);
+    const out = withSwitchedOffReason(record, problems, new Set(["x.hulk.01"]));
+    expect(out.get(1)).toMatch(/Deck size .*switched off in Mod settings/);
+    expect(out.get(2)).toBe("Deck size");
+    expect(withSwitchedOffReason(record, problems, new Set())).toBe(problems);
+  });
+
+  it("the deck check blocks when the dealt deck is illegal, and only notes it when it stays legal", () => {
+    setLoadedPacks([hulk()]);
+    const identity = POOL_CARDS.find((card) => card.id === "01001a") as never;
+    const state = new BuilderState();
+    state.identity = identity;
+    state.deck = {
+      ...newDeck(identity, POOL_CARDS, "d", POOL_VERSION, "2026-01-01"),
+      cards: [{ cardId: "x.hulk.01", quantity: 1 }],
+    } as never;
+    state.now = () => 0;
+    const legal = { value: { validation: { ok: true }, stats: {} }, fresh: true, failed: false };
+    const short = {
+      value: { validation: { ok: false, problems: [{ message: "The deck has 39 cards." }] }, stats: {} },
+      fresh: true,
+      failed: false,
+    };
+    state.deckRead = legal as never;
+    // The default settings leave every card on: nothing is added.
+    expect(legalityModel(state).text).not.toMatch(/Switched off/);
+    const withOff = { ...CHECKLIST, options: CHECKLIST.options.map((o) => ({ ...o, default: false })) } as PackSetting;
+    setLoadedPacks([hulk([withOff])]);
+    state.dealtRead = legal as never;
+    expect(legalityModel(state)).toMatchObject({
+      ok: true,
+      text: expect.stringMatching(/left out when the game starts/),
+    });
+    state.dealtRead = short as never;
+    const blocked = legalityModel(state);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.text).toMatch(/left out at the start, which leaves the deck not legal: The deck has 39 cards\./);
+  });
+
+  it("a precon seat that loses a switched-off card keeps its precon as deckId and still gets the rule's printing", () => {
+    const seat = { starterDeckId: "hulk-precon" };
+    const out = withoutOffCards([seat], new Set(["x.hulk.01"]), (id) => (id === "hulk-precon" ? PRECON : undefined));
+    expect(out[0]).toMatchObject({ deckId: "hulk-precon", deckName: "Hulk", identityCardId: "10001a" });
+    // A base starter deck id is never taken from a pack.
+    expect(withoutOffCards([seat], new Set(["x.hulk.01"]), () => PRECON, new Set(["hulk-precon"]))[0]).toBe(seat);
+    // With a house rule on, the converted seat is stamped with its printing by the precon's id.
+    const rule = {
+      ...hulk([]),
+      id: "rule",
+      houseRule: { description: "x", traitAdditions: [{ code: "10001a", traits: ["Tester"] }] },
+      printings: [{ id: "x.rule.10001a", identityCardId: "10001a", name: "R" }],
+    } as never as PackRuntime;
+    setLoadedPacks([hulk(), rule]);
+    const config = withLoadedPacks(
+      { scenarioId: "rhino", difficulty: "standard", players: [seat], houseRules: ["rule"] } as never,
+      () => ({ cards: { "01": false } }),
+    );
+    expect(config.players[0]).toMatchObject({ deckId: "hulk-precon", identityPrinting: "x.rule.10001a" });
   });
 });

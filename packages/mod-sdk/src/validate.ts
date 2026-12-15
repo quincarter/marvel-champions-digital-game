@@ -465,7 +465,12 @@ function checkSettingEffects(input: PackInput, add: Add): void {
   );
   settings.forEach((setting: unknown, index) => {
     if (isObj(setting) && setting.kind === "checklist" && isObj(setting.effect)) {
-      checkHouseRuleScope(setting, `pack.json settings[${index}]`, { additions, mode, ownCards }, add);
+      checkHouseRuleScope(
+        setting,
+        `pack.json settings[${index}]`,
+        { additions, mode, hasRule: isObj(rule), ownCards },
+        add,
+      );
       return;
     }
     if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
@@ -503,6 +508,7 @@ function checkHouseRuleScope(
   rule: {
     readonly additions: ReadonlySet<string> | undefined;
     readonly mode: unknown;
+    readonly hasRule: boolean;
     readonly ownCards: ReadonlySet<string>;
   },
   add: Add,
@@ -531,11 +537,18 @@ function checkHouseRuleScope(
       else if (!rule.additions.has(code))
         add(where, `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`);
     for (const id of names(scope, "cards"))
-      if (typeof id === "string" && !rule.ownCards.has(id))
-        add(where, `scope.cards names "${id}", which is not a card of this pack`);
+      if (typeof id !== "string") continue;
+      else if (!rule.hasRule) add(where, "scope.cards needs the pack to have a houseRule (houseRule: {} will do)");
+      else if (!rule.ownCards.has(id)) add(where, `scope.cards names "${id}", which is not a card of this pack`);
     for (const id of names(scope, "changes"))
       if (typeof id !== "string") continue;
-      else if (known === undefined) add(where, "scope.changes needs the pack's houseRule to have enablesMode");
+      else if (known === undefined)
+        add(
+          where,
+          typeof rule.mode === "string"
+            ? `scope.changes: the pack's houseRule.enablesMode "${rule.mode}" is not a known mode (${PACK_HOUSE_RULE_MODES.join(", ")})`
+            : "scope.changes needs the pack's houseRule to have enablesMode",
+        );
       else if (!known.includes(id))
         add(
           where,

@@ -84,18 +84,44 @@ export function legalityModel(state: BuilderState): LegalityModel {
  * leaves it out when it starts, so it neither counts against the deck nor stops it from being saved. Empty otherwise.
  */
 export function switchedOffNote(state: BuilderState): string {
+  const names = heldSwitchedOffNames(state);
+  return names.length > 0 ? t("deckBuilder.cardsSwitchedOff", { names: names.join(", ") }) : "";
+}
+
+/** The names of the cards the deck holds that a mod's checklist has switched off. */
+function heldSwitchedOffNames(state: BuilderState): readonly string[] {
   const deck = state.deck;
-  if (!deck) return "";
+  if (!deck) return [];
   const off = switchedOffRuleCards();
-  if (off.size === 0) return "";
+  if (off.size === 0) return [];
   const byId = cardById();
-  const names = deck.cards
+  return deck.cards
     .filter((line) => off.has(line.cardId as string))
     .map((line) => {
       const card = byId.get(line.cardId as string);
       return card ? cardDisplayName(card) : (line.cardId as string);
     });
-  return names.length > 0 ? t("deckBuilder.cardsSwitchedOff", { names: names.join(", ") }) : "";
+}
+
+/**
+ * What the deck check adds for a deck holding switched-off cards: when the deck as it will be dealt (those cards left
+ * out) is not legal, a BLOCKING line giving the engine's own problems (the game would refuse it at the start); otherwise
+ * the non-blocking note. `blocked` is false while that verdict is still on its way.
+ */
+function switchedOffLine(state: BuilderState, baseOk: boolean): { readonly text: string; readonly blocked: boolean } {
+  const names = heldSwitchedOffNames(state);
+  if (names.length === 0) return { text: "", blocked: false };
+  const dealt = state.dealtRead;
+  const verdict = dealt?.fresh ? dealt.value?.validation : undefined;
+  if (baseOk && verdict && !verdict.ok)
+    return {
+      text: t("deckBuilder.cardsSwitchedOffBlocks", {
+        names: names.join(", "),
+        list: verdict.problems.map((p) => p.message).join(" "),
+      }),
+      blocked: true,
+    };
+  return { text: t("deckBuilder.cardsSwitchedOff", { names: names.join(", ") }), blocked: false };
 }
 
 function legalityLine(state: BuilderState): LegalityModel {
@@ -123,10 +149,10 @@ function legalityLine(state: BuilderState): LegalityModel {
               count: verdict.problems.length,
               list: verdict.problems.map((p) => p.message).join(" "),
             });
-  const note = !neutral && !checking && verdict ? switchedOffNote(state) : "";
+  const extra = !neutral && !checking && verdict ? switchedOffLine(state, verdict.ok) : { text: "", blocked: false };
   return {
-    text: note ? `${verdictText} ${note}` : verdictText,
-    ok: phase === "fresh" && (verdict?.ok ?? false),
+    text: extra.text ? `${verdictText} ${extra.text}` : verdictText,
+    ok: phase === "fresh" && (verdict?.ok ?? false) && !extra.blocked,
     ...(neutral ? { neutral: true } : {}),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:

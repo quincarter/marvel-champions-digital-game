@@ -645,6 +645,27 @@ export function deckProblemsOf(
 }
 
 /**
+ * `problems` with a seat's label saying so when the deck it holds a card a mod's checklist has switched off (`off`): the
+ * game leaves that card out as it deals (the host's values), and the refusal is of the deck without it (issue #1443).
+ * Same map when nothing is switched off.
+ */
+export function withSwitchedOffReason(
+  record: CampaignRecord,
+  problems: ReadonlyMap<number, string>,
+  off: ReadonlySet<string>,
+): ReadonlyMap<number, string> {
+  if (off.size === 0 || problems.size === 0) return problems;
+  const seats = record.attempt?.input.seats ?? [];
+  const out = new Map(problems);
+  record.seats.forEach((seat, index) => {
+    const label = problems.get(seat.seatNumber);
+    if (label !== undefined && seats[index]?.deck.some((id) => off.has(id as string)))
+      out.set(seat.seatNumber, t("campaign.briefing.switchedOffReason", { label }));
+  });
+  return out;
+}
+
+/**
  * The calls a composed attempt already answered, as answers a re-compose replays — so a deck edit (which throws the
  * attempt away, `discardAttempt`) re-asks nothing the player already decided. A drawn `random` op comes back as its
  * accept token; the draw itself is the log's own RNG, restored with the attempt, so it reproduces and cannot be

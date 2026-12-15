@@ -18,7 +18,8 @@ import { t } from "../../../i18n/translate.js";
 import { campaignStartWords } from "../../../live/campaign-room-host.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
-import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
+import { switchedOffRuleCards } from "../../../packs/game-packs.js";
+import { answersOfAttempt, deckProblemsOf, withSwitchedOffReason } from "../../../view/campaign-briefing-model.js";
 import { easierStartIsOn } from "../../../view/campaign-easier-start-model.js";
 import { setupVariantOn } from "../../../view/campaign-setup-variant-model.js";
 import { awaitsIssuePick, currentNodeIdOf, issueNumberOfRecord } from "../../../view/campaign-issue-pick.js";
@@ -268,7 +269,11 @@ export class BriefingFlow {
       const { players, campaign } = campaignService().launchConfig(record);
       // A campaign issue always names its decks; a precon-by-id seat cannot occur here.
       const decked = players.filter((player): player is PlayerSetup => "deck" in player);
-      problems = deckProblemsOf(record, { players: decked, ...(campaign ? { campaign } : {}), cards: campaignPool() });
+      problems = withSwitchedOffReason(
+        record,
+        deckProblemsOf(record, { players: decked, ...(campaign ? { campaign } : {}), cards: campaignPool() }),
+        switchedOffRuleCards(),
+      );
     } catch {
       // A composed issue this build cannot even configure is the setup screen's to report, as it always was.
     }

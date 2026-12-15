@@ -1,7 +1,7 @@
 import type { SessionConfig } from "../engine/host.js";
 import type { SetupHouseRule } from "../view/setup-options.js";
 import { additionsOutsidePrintings } from "@mc/content";
-import { currentStarterDecks } from "../content/pool.js";
+import { POOL_STARTER_DECKS, currentStarterDecks } from "../content/pool.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
   cutHouseRulePrintings,
@@ -60,8 +60,12 @@ export function withLoadedPacks(
   for (const [pack, copy] of scoped) for (const id of cutHouseRulePrintings(pack, copy)) cut.add(id);
   // A checklist's switched-off cards (the host's values) leave every seat's deck, a precon's included (issue #1443).
   const decks = packDecks(loaded);
-  const seats = withoutOffCards(withoutCutPrintings(seatsAsAsked, cut), offRuleCards(loaded, valuesOf), (id) =>
-    decks.get(id),
+  const baseDecks = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
+  const seats = withoutOffCards(
+    withoutCutPrintings(seatsAsAsked, cut),
+    offRuleCards(loaded, valuesOf),
+    (id) => decks.get(id),
+    baseDecks,
   );
   // A rule with nothing left on (every identity switched off) plays as off.
   const rules = setupHouseRules(loaded)

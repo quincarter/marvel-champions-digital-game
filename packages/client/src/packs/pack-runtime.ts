@@ -187,12 +187,14 @@ export function withoutOffCards(
   players: readonly CorePlayer[],
   off: ReadonlySet<string>,
   deckOf: (deckId: string) => StarterDeck | undefined,
+  baseDeckIds: ReadonlySet<string> = new Set(),
 ): readonly CorePlayer[] {
   if (off.size === 0) return players;
   let changed = false;
   const next = players.map((seat): CorePlayer => {
     if ("starterDeckId" in seat) {
-      const starter = deckOf(seat.starterDeckId);
+      // A base game starter deck always wins, as in `seatsWithPackDecks`: it never holds a pack's card anyway.
+      const starter = baseDeckIds.has(seat.starterDeckId) ? undefined : deckOf(seat.starterDeckId);
       if (!starter || !starter.cards.some((line) => off.has(line.cardId as string))) return seat;
       changed = true;
       return {
@@ -201,6 +203,9 @@ export function withoutOffCards(
           off.has(line.cardId as string) ? [] : Array.from({ length: line.quantity }, () => line.cardId as string),
         ),
         ...(starter.aspects ? { aspects: starter.aspects as never } : {}),
+        // The precon stays the seat's attribution key, as `seatsWithPackDecks` keeps it.
+        deckId: seat.starterDeckId,
+        deckName: starter.name as string,
         ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
       };
     }

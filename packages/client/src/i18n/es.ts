@@ -2823,6 +2823,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.printingFrozen": "La impresión de la identidad de este mazo de campaña está congelada.",
   "deckBuilder.printingCampaignLocked": "Una campaña conserva la impresión de la identidad con la que empezó.",
   "deckBuilder.cardsSwitchedOff": "Desactivado en los ajustes del mod, se deja fuera al empezar la partida: {names}.",
+  "deckBuilder.cardsSwitchedOffBlocks":
+    "Desactivado en los ajustes del mod ({names}) y se deja fuera al empezar, lo que deja el mazo ilegal: {list}",
+  "campaign.briefing.switchedOffReason": "{label} (se dejan fuera las cartas desactivadas en los ajustes del mod)",
   "deckBuilder.gamesReading": "Leyendo tus partidas…",
   "deckBuilder.gamesCutLabel": "− Quitar",
   "deckBuilder.gamesAddLabel": "+ Añadir",

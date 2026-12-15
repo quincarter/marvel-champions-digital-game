@@ -372,12 +372,17 @@ per option.
 
 **`cards`: a pack's own optional cards.** A pack whose `houseRule` is `{}` and that brings optional cards for an
 official hero (`optionalForIdentity`) can let the player switch each one: an option's `scope.cards` lists card ids, and
-each must be one of the pack's own cards and be named by one option only (no `traitAdditions` or `enablesMode` needed).
+each must be one of the pack's own cards and be named by one option only (the pack needs a `houseRule`, `{}` will do; no
+`traitAdditions` or `enablesMode` needed).
 A switched-off option's cards are not offered in the deck builder (by the player's own values; a card the deck already
 holds stays listed so it can be removed) and are taken out of every seat's deck when a game is dealt (by the host's
 values, a precon seat of a pack deck included), so the game is deterministic; a campaign launch does the same. A saved
-deck that still holds one passes its deck check with a non-blocking line saying it is switched off and left out when
-the game starts.
+deck that still holds one gets a line in its deck check saying it is switched off and left out when the game starts. The
+check judges the deck as it will be dealt: when leaving those cards out makes it illegal (under 40 cards, or any other
+check; optional cards count toward deck size), the line is blocking and gives the engine's own problems, so the refusal
+is explained before Start. A room judges each seat's deck the same way, by the host's values, and the campaign Briefing
+says on the seat's row that the switched-off cards were left out. A pack precon is judged like any other deck. Otherwise
+the line is only a note.
 
 ```json
 {

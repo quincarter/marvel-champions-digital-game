@@ -313,6 +313,21 @@ describe("house-rule packs: checklist scopes for changes and cards (#1443)", () 
     expect(traits).toMatch(/options\[1\]: scope.changes needs the pack's houseRule to have enablesMode/);
   });
 
+  it("says an unknown enablesMode is the problem, not a missing one", () => {
+    const issues = issuesOf(
+      assemblePack(
+        source(
+          {
+            houseRule: { enablesMode: "chaos" as never },
+            settings: checklist([{ changes: ["spacePirates"] }, {}]) as never,
+          },
+          { assets: modeAssets },
+        ),
+      ),
+    ).join("\n");
+    expect(issues).toMatch(/enablesMode "chaos" is not a known mode \(balanced\)/);
+  });
+
   describe("cards", () => {
     const base = PLAYABLE_CARDS.find(
       (c) => c.type === "upgrade" && "aspect" in c && c.aspect === "basic",
