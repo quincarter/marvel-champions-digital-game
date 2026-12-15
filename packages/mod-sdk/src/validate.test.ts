@@ -755,6 +755,51 @@ describe("validatePack: settings", () => {
   });
 });
 
+describe("validatePack: setting effects (#1443)", () => {
+  const hide = (effect: unknown, withSet = true) =>
+    broken((pack) => {
+      pack.manifest.settings = [{ id: "no-mods", kind: "toggle", default: false, label: "No mods", effect }] as never;
+      if (withSet) {
+        (pack as any).encounterSets = [
+          { id: "tiny-pack-extra", name: "Extra", packCodes: ["tiny-pack"], description: "x" },
+        ];
+      }
+    });
+
+  it("accepts hideModularSets for every set the pack brings, or for named ones it brings", async () => {
+    for (const effect of [{ kind: "hideModularSets" }, { kind: "hideModularSets", sets: ["tiny-pack-extra"] }]) {
+      const text = messages(await hide(effect));
+      expect(text).not.toContain("effect");
+    }
+  });
+
+  it("refuses a bad effect: unknown kind, empty or repeated sets, a set it does not bring, a choice", async () => {
+    expect(messages(await hide({ kind: "boom" }))).toContain("effect.kind must be one of hideModularSets");
+    expect(messages(await hide({ kind: "hideModularSets", sets: [] }))).toContain("non-empty list");
+    expect(messages(await hide({ kind: "hideModularSets", sets: ["a", "a"] }))).toContain("listed twice");
+    expect(messages(await hide({ kind: "hideModularSets", sets: ["core-sentinels"] }))).toContain(
+      'names "core-sentinels", which is not a modular set this pack brings',
+    );
+    expect(messages(await hide({ kind: "hideModularSets" }, false))).toContain("it brings none");
+    const choice = await broken((pack) => {
+      pack.manifest.settings = [
+        {
+          id: "c",
+          kind: "choice",
+          default: "a",
+          label: "C",
+          options: [
+            { value: "a", label: "A" },
+            { value: "b", label: "B" },
+          ],
+          effect: { kind: "hideModularSets" },
+        },
+      ] as never;
+    });
+    expect(messages(choice)).toContain("effect is only for a toggle");
+  });
+});
+
 describe("validatePack: identity deckbuilding rules (#1164)", () => {
   const withRules = async (deckbuilding: unknown, declare: readonly string[] = []): Promise<PackInput> =>
     broken((p) => {

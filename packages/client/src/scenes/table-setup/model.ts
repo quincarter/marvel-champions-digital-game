@@ -17,6 +17,7 @@ import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
 import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import { progressionScope } from "../../progression/progression-scope.js";
+import type { ModularScope } from "../../view/modular-candidates.js";
 import { houseModularAllowed } from "../../view/house-modular-sets.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { seatableDeckOptionsOf } from "../../view/seatable-decks.js";
@@ -45,7 +46,13 @@ import {
   type HoodModularSetOption,
 } from "../../view/hood-modular-sets.js";
 import { hasTowerDefenseSetupDamageOption, toSessionConfig, type SetupDraft } from "../../view/setup-draft.js";
-import { scenarioOfDraft, setupOptionRowsOf, splitOptionRows, type SetupOptionRow } from "../../view/setup-options.js";
+import {
+  scenarioOfDraft,
+  setupOptionRowsOf,
+  splitOptionRows,
+  withHiddenSafeSetAside,
+  type SetupOptionRow,
+} from "../../view/setup-options.js";
 import {
   blindWhatsInThereRows,
   compositionRowsOf,
@@ -125,7 +132,12 @@ function seatCellsOf(draft: SetupDraft, options: readonly DeckOption[]): readonl
   });
 }
 
-function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel {
+function buildModel(
+  draft: SetupDraft,
+  saved: readonly Deck[],
+  options: readonly DeckOption[] | undefined,
+  scope: ModularScope,
+): TableModel {
   const settings = appSession().settings;
   const scenario = scenarioOf(draft);
   const deckOptions = options ?? deckOptionsOf(saved);
@@ -150,17 +162,11 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
   const modularOptions = cw
     ? []
     : modularSetOptionsFor(draft, scenario, cards, {
-        scope: progressionScope(),
+        scope: scope,
         allowMore: settings.allowExtraModularSets,
       });
   let dealBlocked = cw ? null : modularDealBlockOf(draft, scenario);
-  const allOptionRows = setupOptionRowsOf(
-    draft,
-    POOL_SET_NAMES,
-    undefined,
-    installedSetupHouseRules(),
-    progressionScope(),
-  );
+  const allOptionRows = setupOptionRowsOf(draft, POOL_SET_NAMES, undefined, installedSetupHouseRules(), scope);
   const { setChoices, cards: optionRows } = splitOptionRows(allOptionRows);
   const hoodOptions = hasSetAsideModularChoice(scenario) ? hoodModularSetOptionsFor(draft, scenario, cards) : [];
 
@@ -173,7 +179,7 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
   let startStage: number | undefined;
   if (players.length > 0 && dealBlocked === null) {
     const options = toSessionConfig(
-      draft,
+      withHiddenSafeSetAside(draft, scope),
       players,
       currentScenarios().find((s) => s.id === scenario.id),
       tableRulesOf(settings),
@@ -262,5 +268,9 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
  * The view model for the draft, with its words in the app language. `options` are the seat options as judged so far (the
  * routed page asks the pool worker for them, `view/seatable-statuses.ts`); without them every deck is judged here.
  */
-export const tableModelOf = (draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel =>
-  localizeModel(buildModel(draft, saved, options));
+export const tableModelOf = (
+  draft: SetupDraft,
+  saved: readonly Deck[],
+  options?: readonly DeckOption[],
+  scope: ModularScope = progressionScope(),
+): TableModel => localizeModel(buildModel(draft, saved, options, scope));

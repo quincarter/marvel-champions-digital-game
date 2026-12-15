@@ -24,6 +24,7 @@ import type { Campaign, EncounterSet, Scenario } from "@mc/content";
 import { modularExclusionReason } from "./modular-exclusions.js";
 import { packModularSetChoices } from "@mc/mod-sdk/game";
 import { CORE_MODULAR_SET_IDS, CUSTOM_SHELF_ID, POOL_HERO_SHELF_PACKS, currentEncounterSets } from "../content/pool.js";
+import { hiddenModularSetsAt } from "../packs/hidden-modular-sets.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 
 /** What the player has open: the picker offers a set once any of its packs' waves is. */
@@ -34,6 +35,11 @@ export interface ModularScope {
    * ship in no retail pack, so they are not tied to a pack's unlock and stay hidden until this is on. Absent is off.
    */
   readonly officialPrintAndPlay?: boolean;
+  /**
+   * Sets a pack's own setting hides from the optional modular choices (issue #1443; `packs/hidden-modular-sets.ts`),
+   * by set id to the hiding pack's id. A scenario of that pack keeps them (`hiddenModularSetsAt`). Absent: none.
+   */
+  readonly hiddenSets?: ReadonlyMap<string, string>;
 }
 
 /** Every pack open: the whole pool (tests, and `?unlock=all`). */
@@ -178,12 +184,16 @@ export function modularCandidatesFor(
     scenario.modularSetPool !== undefined
       ? new Set<string>()
       : new Set(packModularSetChoices(scenario, packs).map((set) => set.id as string));
+  // A set a pack's own setting hides is left out of the optional choices, never out of the scenario's recommendation.
+  const hidden = hiddenModularSetsAt(scope.hiddenSets, scenario, packs);
   const pool: readonly EncounterSet[] = noModulars
     ? CORE_MODULAR_SET_IDS.map((id) => setsById.get(id)).filter((s): s is EncounterSet => s !== undefined)
     : encounterSets.filter((set) =>
-        packSetIds.has(set.id as string)
-          ? packChoices.has(set.id as string)
-          : isOfferable(set, scenario, encounterSets) && setIsUnlocked(set, scope),
+        hidden.has(set.id as string)
+          ? false
+          : packSetIds.has(set.id as string)
+            ? packChoices.has(set.id as string)
+            : isOfferable(set, scenario, encounterSets) && setIsUnlocked(set, scope),
       );
 
   const rest = pool.filter((set) => !have.has(set.id as string));

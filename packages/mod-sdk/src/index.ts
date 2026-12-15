@@ -37,6 +37,7 @@ export {
 export type { PackGameContent } from "./game.js";
 export { requiredPackContentOf, requiredPackValidateOptions } from "./required-packs.js";
 export type { RequiredPackContent } from "./required-packs.js";
+export { hideModularSetIdsOf, packModularSetIds } from "./pack-modular-sets.js";
 export { packObligation } from "./obligation.js";
 export { builtinGameDeps, validateBuiltinPack } from "./builtin.js";
 export type { BuiltinValidateOptions } from "./builtin.js";

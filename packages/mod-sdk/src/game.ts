@@ -169,3 +169,5 @@ export function campaignGameWithPacks(
   );
   return { ...config, campaign: start.input };
 }
+
+export { hideModularSetIdsOf, packModularSetIds } from "./pack-modular-sets.js";

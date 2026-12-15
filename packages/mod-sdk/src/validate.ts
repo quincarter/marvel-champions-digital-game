@@ -1,3 +1,4 @@
+import { packModularSetIds } from "./pack-modular-sets.js";
 import {
   PLAYABLE_DEPS,
   customScenarioProblems,
@@ -441,9 +442,29 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   }
   checkAchievements(input, cards, packId, add);
   for (const message of packSettingProblems(input.manifest.settings)) add("pack.json settings", message);
+  checkSettingEffects(input, add);
   for (const message of packLinkProblems(input.manifest.links)) add("pack.json links", message);
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
+}
+
+/** A `hideModularSets` effect may only name modular sets this pack brings (the shape is `packSettingProblems`'). */
+function checkSettingEffects(input: PackInput, add: Add): void {
+  const settings: unknown = input.manifest.settings;
+  if (!Array.isArray(settings)) return;
+  const own = new Set(packModularSetIds(input));
+  settings.forEach((setting: unknown, index) => {
+    if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
+    const effect = setting.effect;
+    if (effect.kind !== "hideModularSets") return;
+    const at = `pack.json settings[${index}]`;
+    if (effect.sets === undefined && own.size === 0)
+      add(at, "effect hideModularSets hides every modular set the pack brings, but it brings none");
+    if (Array.isArray(effect.sets))
+      for (const id of effect.sets)
+        if (typeof id === "string" && !own.has(id))
+          add(at, `effect.sets names "${id}", which is not a modular set this pack brings`);
+  });
 }
 
 type FaceRecord = {
