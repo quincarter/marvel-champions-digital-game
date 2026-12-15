@@ -75,6 +75,9 @@ export async function sharePicture(file: File): Promise<ShareResult> {
 
 export type SaveResult = "saved" | "closed" | "failed";
 
+/** `SaveResult`, and "unmade" when there was no picture to save (it failed, or took too long). */
+export type HandOutSave = SaveResult | "unmade";
+
 /** Saves the picture by this shell's route (`deliverBinaryFile`): the Save dialog, Android's picker or a download. */
 export async function savePicture(name: string, blob: Blob, dialog?: SaveDialogWording): Promise<SaveResult> {
   try {
@@ -86,7 +89,7 @@ export async function savePicture(name: string, blob: Blob, dialog?: SaveDialogW
 }
 
 export interface SaveAndCopyResult {
-  readonly save: SaveResult;
+  readonly save: HandOutSave;
   readonly copied: boolean;
 }
 
@@ -98,7 +101,7 @@ export async function saveAndCopy(
   dialog?: SaveDialogWording,
 ): Promise<SaveAndCopyResult> {
   const blob = await picture;
-  const save = blob ? await savePicture(name, blob, dialog) : "failed";
+  const save = blob ? await savePicture(name, blob, dialog) : "unmade";
   return { save, copied: await copying };
 }
 
@@ -107,6 +110,7 @@ export function saveAndCopyMessage(
   result: SaveAndCopyResult,
 ): { readonly key: ShowcaseMessageKey; readonly tone: "success" | "error" } | null {
   const { save, copied } = result;
+  if (save === "unmade") return { key: "failed", tone: "error" };
   if (save === "saved") return { key: copied ? "savedCopied" : "saved", tone: "success" };
   if (save === "closed") return copied ? { key: "copied", tone: "success" } : null;
   return { key: copied ? "copiedNotSaved" : "saveFailed", tone: "error" };

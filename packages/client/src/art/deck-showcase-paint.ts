@@ -24,6 +24,7 @@ export type ShowcaseContext = Pick<
   | "restore"
   | "beginPath"
   | "roundRect"
+  | "rect"
   | "fill"
   | "stroke"
   | "clip"
@@ -31,6 +32,12 @@ export type ShowcaseContext = Pick<
 
 /** A decoded scan: what `drawImage` takes and has a size. */
 export type ShowcaseImage = CanvasImageSource & { readonly width: number; readonly height: number };
+
+/** A rounded rectangle's path; square corners where the canvas has no `roundRect` (Safari before 16). */
+function roundedRect(ctx: ShowcaseContext, x: number, y: number, width: number, height: number, radius: number): void {
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, width, height, radius);
+  else ctx.rect(x, y, width, height);
+}
 
 const display = (size: number): string => `${size}px "${font.display}", sans-serif`;
 const body = (size: number, weight = 600): string => `${weight} ${size}px "${font.body}", sans-serif`;
@@ -52,7 +59,7 @@ function drawContained(ctx: ShowcaseContext, image: ShowcaseImage, box: Box, rad
   const y = box.y + (box.height - height) / 2;
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(x, y, width, height, radius);
+  roundedRect(ctx, x, y, width, height, radius);
   ctx.clip();
   ctx.drawImage(image, x, y, width, height);
   ctx.restore();
@@ -81,7 +88,7 @@ function wrapped(ctx: ShowcaseContext, text: string, maxWidth: number, maxLines:
 function drawPlate(ctx: ShowcaseContext, spec: ShowcaseSpec, box: Box, name: string): void {
   ctx.fillStyle = spec.colors.plate;
   ctx.beginPath();
-  ctx.roundRect(box.x, box.y, box.width, box.height, 8);
+  roundedRect(ctx, box.x, box.y, box.width, box.height, 8);
   ctx.fill();
   ctx.fillStyle = spec.colors.plateInk;
   ctx.textAlign = "center";
@@ -103,7 +110,7 @@ function drawCopies(ctx: ShowcaseContext, spec: ShowcaseSpec, box: Box, quantity
   ctx.strokeStyle = spec.colors.ground;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(cx - radius, cy - radius, radius * 2, radius * 2, radius);
+  roundedRect(ctx, cx - radius, cy - radius, radius * 2, radius * 2, radius);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "#ffffff";
@@ -159,7 +166,7 @@ export function paintShowcase(
     const width = ctx.measureText(stamp.label).width + 32;
     ctx.fillStyle = stamp.fill;
     ctx.beginPath();
-    ctx.roundRect(stampX, layout.stampsAt.y, width, layout.stampsAt.height, 6);
+    roundedRect(ctx, stampX, layout.stampsAt.y, width, layout.stampsAt.height, 6);
     ctx.fill();
     ctx.fillStyle = stamp.ink;
     ctx.fillText(stamp.label, stampX + 16, layout.stampsAt.y + layout.stampsAt.height / 2 + 1);

@@ -18,7 +18,7 @@ export interface ShowcaseRequest {
 export interface ShowcaseReply {
   readonly id: number;
   readonly blob: Blob | null;
-  /** The worker couldn't make it (no `OffscreenCanvas` 2D, an error): it is made on the main thread instead. */
+  /** The worker couldn't make it (no `OffscreenCanvas` 2D, an error): `UNAVAILABLE`, made on the main thread. */
   readonly failed?: boolean;
 }
 
@@ -93,8 +93,13 @@ async function onMainThread(spec: ShowcaseSpec): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/png"));
 }
 
-/** The picture as a PNG, or null when it couldn't be made (or took too long). */
+/** The picture as a PNG, or null when it couldn't be made (or took too long). Never rejects. */
 export async function renderShowcase(spec: ShowcaseSpec): Promise<Blob | null> {
-  const made = await inWorker(spec);
-  return made === UNAVAILABLE ? onMainThread(spec) : made;
+  try {
+    const made = await inWorker(spec);
+    return made === UNAVAILABLE ? await onMainThread(spec) : made;
+  } catch {
+    // An older browser's canvas missing something the painter uses (Safari 15 has no `roundRect`).
+    return null;
+  }
 }
