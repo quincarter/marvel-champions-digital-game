@@ -24,9 +24,13 @@ import {
 } from "../../view/board-model.js";
 import { environmentAttachmentStrips } from "../../view/environment-layout.js";
 import {
+  SCHEME_ATTACHMENT_MIN,
   SCHEME_ATTACHMENT_ROWS,
   schemeAttachmentReserve,
   schemeAttachmentRoom,
+  schemeRowGrowth,
+  schemeRowNeeded,
+  type SchemeRowNeeds,
 } from "../../view/scheme-attachment-layout.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import {
@@ -34,6 +38,8 @@ import {
   fullyVisible,
   largeSchemeListLayout,
   schemeListLayout,
+  MAIN_SCHEME_HEIGHT,
+  SIDE_SCHEME_HEIGHT,
   schemeRowGeometry,
   visibleSlice,
   type LargeSchemeShape,
@@ -81,20 +87,34 @@ export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
 
   // Tower Defense's own second main scheme is drawn like the first, pinned above the side schemes.
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+  const k = Math.max(1, ctx.cardScale);
+  const needsOf = (scheme: SchemePanel): SchemeRowNeeds => ({
+    attachments: scheme.attachments.length,
+    notes: scheme.areaNotes?.length ?? 0,
+    ability: !!(
+      ctx.controller.abilityLine(scheme.instanceId) ?? ctx.controller.formLockedAbilityLine(scheme.instanceId)
+    ),
+  });
+  const mains = [model.mainScheme, ...model.extraMainSchemes];
   const counts = {
-    mains: 1 + model.extraMainSchemes.length,
+    mains: mains.length,
     sides: model.sideSchemes.length,
-    // Room for the scenario area lines (`SchemeAreaNote`) and the attachment strips between the subtitle and the meter,
-    // for the tallest main scheme (the rows share a height).
+    // Room for the scenario area lines (`SchemeAreaNote`) and the attachment strips between the subtitle and the meter.
+    // The main rows share one height, so it is the tallest main scheme's (the extra main scheme's area notes count too,
+    // on purpose: a row that drew them over the next one's would be worse than a row a little tall).
     mainExtra: Math.max(
-      ...[model.mainScheme, ...model.extraMainSchemes].map(
-        (scheme) =>
-          (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3) +
-          schemeAttachmentReserve(scheme.attachments.length),
+      ...mains.map((scheme) =>
+        Math.max(
+          (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3),
+          schemeRowGrowth(Math.round(MAIN_SCHEME_HEIGHT * k), needsOf(scheme)),
+        ),
       ),
     ),
-    // A side scheme with attachments (#1443) is a taller row than the rest, by the strips it needs.
-    sideExtras: model.sideSchemes.map((scheme) => schemeAttachmentReserve(scheme.attachments.length)),
+    // The compact main row (when the normal one does not fit) is never shorter than its strips need either.
+    mainMin: Math.max(...mains.map((scheme) => schemeRowNeeded(needsOf(scheme)))),
+    // A side scheme with attachments (#1443) is a taller row than the rest, by what its strips need
+    // (`view/scheme-attachment-layout.ts`).
+    sideExtras: model.sideSchemes.map((scheme) => schemeRowGrowth(Math.round(SIDE_SCHEME_HEIGHT * k), needsOf(scheme))),
   };
   // Stack schemes: one large card at the front, the rest behind it like a deck (a lone scheme is just the large card).
   // A prompt that can pick a scheme hidden past the stack's bands lists every scheme instead, for as long as it is up.
@@ -588,8 +608,13 @@ export function drawScheme(
     // With nothing drawn above them the strips start right under the subtitle, as the token strips do, on any row.
     if (abilityTop === firstLineTop)
       abilityTop = Math.min(abilityTop, subtitleTop + Math.ceil(subtitleText.visible ? subtitleText.height : 0) + 2);
+    // One line of the ability is kept (a longer name shrinks to that line when the room is short, below).
     const abilityReserve = abilityLine ? FOOT_STRIP_HEIGHT + 3 : 0;
-    const placed = schemeAttachmentRoom(scheme.attachments.length, meter.y - 4 - abilityTop - abilityReserve);
+    let placed = schemeAttachmentRoom(scheme.attachments.length, meter.y - 4 - abilityTop - abilityReserve);
+    // A subtitle hidden under a large card (Large schemes, "above") cannot carry the names: draw the strips at the least
+    // height instead, as the large card's own reserve (`largeInfoExtra`) left them room.
+    if (placed.kind === "subtitle" && !subtitleText.visible)
+      placed = { kind: "strips", height: Math.min(SCHEME_ATTACHMENT_MIN, FOOT_STRIP_HEIGHT) };
     if (placed.kind === "subtitle") {
       subtitleText.setText(`${subtitleText.text} · ${scheme.attachments.map((a) => a.name).join(", ")}`);
       fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);

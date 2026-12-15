@@ -29,10 +29,53 @@ export function schemeAttachmentStripsHeight(count: number): number {
   return rows === 0 ? 0 : rows * (FOOT_STRIP_HEIGHT + STRIP_GAP) - STRIP_GAP;
 }
 
-/** What a scheme row grows by to hold its attachment strips: the strips and the gap that follows them. */
+/** The strips and the gap that follows them: what a large card's text block under it reserves for them. */
 export function schemeAttachmentReserve(count: number): number {
   const height = schemeAttachmentStripsHeight(count);
   return height === 0 ? 0 : height + STRIP_GAP;
+}
+
+/**
+ * What a scheme row (full meter, which any row tall enough for strips uses: the compact one is for rows under 60px)
+ * spends on everything but the strips, from its top edge: the name (one line) and the subtitle (one line) to `TEXT_TOP`
+ * (the 48px floor where the area notes start), then the notes, the printed ability line when the scheme has one (the
+ * strips give way to nothing, so it is reserved at one line), a 4px gap and the 18px meter with its 8px margin.
+ */
+const TEXT_TOP = 36;
+const AREA_FLOOR = 48;
+const METER_BAND = 30;
+
+export interface SchemeRowNeeds {
+  readonly attachments: number;
+  /** Scenario area lines drawn above the strips (`SchemePanel.areaNotes`). */
+  readonly notes?: number;
+  /** Whether the scheme has a printed ability line of its own, which keeps its room under the strips. */
+  readonly ability?: boolean;
+}
+
+/** The height of a row that is not strips: what stands between a row's top and its strips, and under them. */
+function rowOverhead({ notes = 0, ability = false }: SchemeRowNeeds): number {
+  return (
+    (notes > 0 ? AREA_FLOOR : TEXT_TOP) +
+    notes * (FOOT_STRIP_HEIGHT + STRIP_GAP) +
+    (ability ? FOOT_STRIP_HEIGHT + STRIP_GAP : 0) +
+    METER_BAND
+  );
+}
+
+/** The free height for strips in a row `rowHeight` tall: the arithmetic `drawScheme` ends up with, as an estimate. */
+export function schemeAttachmentFree(rowHeight: number, needs: SchemeRowNeeds): number {
+  return rowHeight - rowOverhead(needs);
+}
+
+/** The shortest row that shows every one of its strips; 0 for a scheme with no attachments. */
+export function schemeRowNeeded(needs: SchemeRowNeeds): number {
+  return needs.attachments > 0 ? rowOverhead(needs) + schemeAttachmentStripsHeight(needs.attachments) : 0;
+}
+
+/** How much a row of `base` px grows to show its strips (0 when it already has the room, or has no attachments). */
+export function schemeRowGrowth(base: number, needs: SchemeRowNeeds): number {
+  return Math.max(0, Math.ceil(schemeRowNeeded(needs) - base));
 }
 
 export type SchemeAttachmentRoom =

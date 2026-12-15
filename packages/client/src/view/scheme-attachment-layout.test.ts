@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
   SCHEME_ATTACHMENT_MIN,
+  schemeAttachmentFree,
+  schemeRowGrowth,
+  schemeRowNeeded,
   schemeAttachmentReserve,
   schemeAttachmentRoom,
   schemeAttachmentStripsHeight,
 } from "./scheme-attachment-layout.js";
-import { schemeListLayout, SIDE_SCHEME_HEIGHT } from "./scheme-list-layout.js";
+import { MAIN_COMPACT_HEIGHT, MAIN_SCHEME_HEIGHT, schemeListLayout, SIDE_SCHEME_HEIGHT } from "./scheme-list-layout.js";
 
 describe("scheme attachment room", () => {
   test("no attachments reserve nothing", () => {
@@ -21,11 +24,33 @@ describe("scheme attachment room", () => {
     expect(schemeAttachmentReserve(3)).toBe(42);
   });
 
-  test("the reserve is enough: a row grown by it has room for its strips", () => {
-    // A side row's free height under its subtitle is (grown height - 78) at the full meter; the row grown by the reserve
-    // leaves room for every strip it asked for.
-    expect(schemeAttachmentRoom(2, schemeAttachmentReserve(2))).toEqual({ kind: "strips", height: 39 });
-    expect(schemeAttachmentRoom(1, 40)).toEqual({ kind: "strips", height: 18 });
+  test("a row grown from its real base height has the room its strips need", () => {
+    for (const attachments of [1, 2, 3]) {
+      for (const [base, name] of [
+        [SIDE_SCHEME_HEIGHT, "side"],
+        [MAIN_SCHEME_HEIGHT, "main"],
+        [MAIN_COMPACT_HEIGHT, "compact main"],
+      ] as const) {
+        for (const extras of [{}, { notes: 1 }, { ability: true }, { notes: 2, ability: true }]) {
+          const needs = { attachments, ...extras };
+          const row = base + schemeRowGrowth(base, needs);
+          expect(
+            schemeAttachmentFree(row, needs),
+            `${name} ${attachments} ${JSON.stringify(extras)}`,
+          ).toBeGreaterThanOrEqual(schemeAttachmentStripsHeight(attachments));
+          expect(row).toBeGreaterThanOrEqual(60); // never the compact meter row, whose meter sits lower
+        }
+      }
+    }
+  });
+
+  test("a normal side row grows to 84px for one strip and 105px for two; no attachments, no growth", () => {
+    expect(SIDE_SCHEME_HEIGHT + schemeRowGrowth(SIDE_SCHEME_HEIGHT, { attachments: 1 })).toBe(84);
+    expect(SIDE_SCHEME_HEIGHT + schemeRowGrowth(SIDE_SCHEME_HEIGHT, { attachments: 2 })).toBe(105);
+    expect(schemeRowGrowth(SIDE_SCHEME_HEIGHT, { attachments: 0 })).toBe(0);
+    expect(schemeRowNeeded({ attachments: 0, notes: 2 })).toBe(0);
+    // A main row that is already tall enough does not grow.
+    expect(schemeRowGrowth(150, { attachments: 1 })).toBe(0);
   });
 
   test("a short room still draws one shorter strip, and under the minimum the names go to the subtitle", () => {
@@ -40,14 +65,10 @@ describe("scheme list with attachment reserves", () => {
   const panel = { x: 0, y: 0, width: 400, height: 600 };
 
   test("a side scheme with attachments is a taller row than its neighbours", () => {
-    const layout = schemeListLayout(panel, {
-      mains: 1,
-      sides: 2,
-      tabbed: false,
-      sideExtras: [schemeAttachmentReserve(1), 0],
-    });
+    const grow = schemeRowGrowth(SIDE_SCHEME_HEIGHT, { attachments: 1 });
+    const layout = schemeListLayout(panel, { mains: 1, sides: 2, tabbed: false, sideExtras: [grow, 0] });
     const [, first, second] = layout.rows;
-    expect(first!.rect.height - second!.rect.height).toBe(schemeAttachmentReserve(1));
+    expect(first!.rect.height - second!.rect.height).toBe(grow);
     expect(second!.rect.height).toBeGreaterThanOrEqual(SIDE_SCHEME_HEIGHT);
     expect(second!.rect.y).toBe(first!.rect.y + first!.rect.height + 6);
   });
@@ -60,5 +81,16 @@ describe("scheme list with attachment reserves", () => {
     expect(layout.scrolls).toBe(true);
     const sides = layout.rows.filter((row) => !row.pinned);
     expect(sides.map((row) => row.rect.height - SIDE_SCHEME_HEIGHT)).toEqual([0, 21, 0, 42]);
+  });
+});
+
+describe("a compact main row", () => {
+  test("is never shorter than its strips need, so Focused Defense does not fall back at 1280x720", () => {
+    const mainMin = schemeRowNeeded({ attachments: 1 });
+    const layout = schemeListLayout(
+      { x: 0, y: 0, width: 400, height: 300 },
+      { mains: 2, sides: 0, tabbed: false, mainMin },
+    );
+    for (const row of layout.rows) expect(row.rect.height).toBeGreaterThanOrEqual(mainMin);
   });
 });

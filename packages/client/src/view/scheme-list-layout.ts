@@ -82,6 +82,11 @@ export interface SchemeListInput {
    * strips, `view/scheme-attachment-layout.ts`, #1443). A side scheme with none stays a normal row; missing entries are 0.
    */
   readonly sideExtras?: readonly number[];
+  /**
+   * The shortest a main row may be for its own attachment strips (`schemeRowNeeded`): the compact main row, which
+   * otherwise ignores `mainExtra`, is never shorter than this, so the strips do not fall back to the subtitle there.
+   */
+  readonly mainMin?: number;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -97,7 +102,7 @@ export function schemeListLayout(rect: Rect, input: SchemeListInput): SchemeList
     MAIN_SCHEME_HEIGHT,
     Math.round(Math.max(BASE_MAIN_MAX_HEIGHT * k, Math.min(240 * k, (rect.height - SCHEME_PANEL_PADDING * 2) * 0.36))),
   );
-  const MAIN_COMPACT_HEIGHT = Math.round(BASE_MAIN_COMPACT * k);
+  const MAIN_COMPACT_HEIGHT = Math.max(Math.round(BASE_MAIN_COMPACT * k), Math.ceil(input.mainMin ?? 0));
   const SIDE_SCHEME_HEIGHT = Math.round(BASE_SIDE_HEIGHT * k);
   const SIDE_SCHEME_MAX_HEIGHT = Math.round(BASE_SIDE_MAX_HEIGHT * k);
   const pad = SCHEME_PANEL_PADDING;
