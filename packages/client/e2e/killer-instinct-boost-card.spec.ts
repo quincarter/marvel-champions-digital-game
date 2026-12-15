@@ -328,3 +328,120 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   await sheetUp();
   expect(errors).toEqual([]);
 });
+
+const activeScenes = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    (
+      window as unknown as {
+        __mcGame: { scene: { getScenes(active: boolean): { sys: { settings: { key: string } } }[] } };
+      }
+    ).__mcGame.scene
+      .getScenes(true)
+      .map((scene) => scene.sys.settings.key),
+  );
+
+/** Which of the table log's card names is marked for the controller, by its place among them (-1: none). */
+const cuedIndex = (page: Page): Promise<number> =>
+  page
+    .locator("#mc-ui [data-scene=Board] mc-game-log .text .card")
+    .evaluateAll((all) => all.findIndex((link) => link.hasAttribute("data-cued")));
+
+/**
+ * Issue #1516: with the log open beside a peeking decision, its card names are stepped and opened as on the table
+ * (#1340), by the keyboard, a controller, the mouse and a tap, and the banner's own controls are still reached.
+ */
+test("the log's card names open from beside a peeking decision", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  if (!phone) await installPad(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=killer-instinct");
+  const sheetUp = (): Promise<unknown> =>
+    waitFor(
+      async () => (await findText(page, "Being turned up as a boost card ·", "ChoiceOverlay"))[0] ?? null,
+      "the Killer Instinct decision sheet",
+      120_000,
+    );
+  await sheetUp();
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const logOpen = (): Promise<boolean> => hook<boolean>(page, "__mcBoardDebug", "logOpen");
+  const log = page.locator("#mc-ui [data-scene=Board] mc-game-log");
+  const inspectUp = (message: string): Promise<void> =>
+    expect.poll(() => activeScenes(page), { message }).toContain("InspectOverlay");
+  const shutInspect = async (): Promise<void> => {
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await activeScenes(page)).not.toContain("InspectOverlay");
+    // Inspect's Escape is its own: the log and the peek stay.
+    expect(await logOpen(), "the log stays open under Inspect's Escape").toBe(true);
+    expect(await sheetRect(page, "peek-back")).toBeTruthy();
+  };
+
+  // Open the log over the decision with the title bar's line: the sheet steps aside to its banner.
+  const ticker = await waitFor(
+    () => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"),
+    "the log's line in the title bar",
+  );
+  await press(page, phone, ticker.x + ticker.width / 2, ticker.y + ticker.height / 2);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  expect(await sheetRect(page, "peek-back")).toBeTruthy();
+
+  // A click or a tap on a card name opens it in Inspect, over the banner.
+  const name = log.locator(".text .card", { hasText: "Weapons Runner" }).last();
+  await expect(name).toBeVisible();
+  const box = await name.boundingBox();
+  expect(box).not.toBeNull();
+  await press(page, phone, box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await inspectUp("a click or tap on a card name in the log opens Inspect");
+  const shot = `log-card-over-decision-inspect-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(shot) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${shot}` });
+  if (phone) {
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(errors).toEqual([]);
+    return;
+  }
+  await shutInspect();
+
+  // The keyboard: one name is marked, the Inspect key opens it, Left and Right step the mark, Enter opens it.
+  const cued = log.locator(".text .card[data-cued]");
+  await expect(cued, "one card name is marked beside the decision").toHaveCount(1);
+  const markShot = "log-card-over-decision-marked-desktop.png";
+  await page.screenshot({ path: info.outputPath(markShot) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${markShot}` });
+  await page.keyboard.press("e");
+  await inspectUp("the Inspect key opens the marked name");
+  await shutInspect();
+  const newest = await cuedIndex(page);
+  expect(newest).toBeGreaterThan(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => cuedIndex(page), { message: "Left marks the name before" }).toBe(newest - 1);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => cuedIndex(page), { message: "Right marks the next one" }).toBe(newest);
+  await page.keyboard.press("Enter");
+  await inspectUp("Enter opens the marked name");
+  await shutInspect();
+
+  // A controller: Left on the D-pad steps the mark, Y opens it, A opens it.
+  await padWake(page);
+  await padTap(page, PAD.left);
+  await expect.poll(() => cuedIndex(page), { message: "the D-pad's Left marks the name before" }).toBe(newest - 1);
+  await padTap(page, PAD.y);
+  await inspectUp("Y opens the marked name");
+  await shutInspect();
+  await padTap(page, PAD.right);
+  await expect.poll(() => cuedIndex(page), { message: "the D-pad's Right marks the next one" }).toBe(newest);
+  await padTap(page, PAD.a);
+  await inspectUp("A opens the marked name");
+  await shutInspect();
+
+  // The banner is still the decision's: Escape shuts the log and the decision comes back, unmarked.
+  await page.keyboard.press("Escape");
+  await settle(page);
+  expect(await logOpen()).toBe(false);
+  await sheetUp();
+  expect(errors).toEqual([]);
+});

@@ -15,6 +15,7 @@ import {
   onPeekTableDockChange,
   onTableLogLineChange,
   onTableLogShut,
+  peekLogPress,
   peekTableDock,
   peekViewportClearOf,
   setChoicePeeking,
@@ -193,5 +194,39 @@ describe("the log's key and line under a decision (issue #1514)", () => {
     setTableLogLine({ x: 0, y: 0, width: 10, height: 10 });
     expect(heard).toBe(3);
     setTableLogLine(null);
+  });
+});
+
+describe("peekLogPress: the log's card names beside a peeking decision (#1516)", () => {
+  const at = (intent: string, over: Partial<Parameters<typeof peekLogPress>[0]> = {}) =>
+    peekLogPress({ peeking: true, logOpen: true, bannerFocused: false, intent, ...over });
+
+  it("left and right step the marked name, Enter / A opens it, while no banner control is focused", () => {
+    expect(at("left")).toBe("stepCue");
+    expect(at("right")).toBe("stepCue");
+    expect(at("activate")).toBe("openCue");
+  });
+
+  it("Inspect / Y opens the marked name wherever the focus is", () => {
+    expect(at("inspect")).toBe("inspectCue");
+    expect(at("inspect", { bannerFocused: true })).toBe("inspectCue");
+  });
+
+  it("with a banner control focused, the arrows and A stay the banner's, so BACK and the seats are reached", () => {
+    expect(at("left", { bannerFocused: true })).toBe("sheet");
+    expect(at("right", { bannerFocused: true })).toBe("sheet");
+    expect(at("activate", { bannerFocused: true })).toBe("sheet");
+  });
+
+  it("up, down, Tab, B and the rest stay the banner's", () => {
+    for (const intent of ["up", "down", "next", "previous", "cancel", "view", "pause"])
+      expect(at(intent)).toBe("sheet");
+  });
+
+  it("nothing reaches the log while the sheet is up or the log is shut", () => {
+    for (const intent of ["left", "right", "activate", "inspect"]) {
+      expect(at(intent, { peeking: false })).toBe("sheet");
+      expect(at(intent, { logOpen: false })).toBe("sheet");
+    }
   });
 });

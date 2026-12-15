@@ -238,3 +238,26 @@ export function decisionAfterLogShut(at: {
   if (!at.peekForLog) return "stay";
   return at.cause === "control" ? "back" : "forget";
 }
+
+/**
+ * What a press on the decision's peek banner does while the table's log is open beside it (issue #1516). The log's card
+ * names are stepped and opened as on the table (#1340): left / right step the marked name and Enter / A opens it while
+ * no banner control has the focus, and Inspect / Y opens it wherever the focus is. Every other press, and these when a
+ * banner control is focused, stays the banner's own, so BACK and the seat buttons are still reached. "sheet" also stands
+ * for the fallback when the log has nothing to step to or open: the press goes on to the banner.
+ */
+export type PeekLogPress = "stepCue" | "openCue" | "inspectCue" | "sheet";
+
+export function peekLogPress(at: {
+  readonly peeking: boolean;
+  readonly logOpen: boolean;
+  readonly bannerFocused: boolean;
+  readonly intent: string;
+}): PeekLogPress {
+  if (!at.peeking || !at.logOpen) return "sheet";
+  if (at.intent === "inspect") return "inspectCue";
+  if (at.bannerFocused) return "sheet";
+  if (at.intent === "left" || at.intent === "right") return "stepCue";
+  if (at.intent === "activate") return "openCue";
+  return "sheet";
+}

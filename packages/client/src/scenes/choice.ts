@@ -44,6 +44,7 @@ import {
   onPeekTableDockChange,
   onTableLogLineChange,
   onTableLogShut,
+  peekLogPress,
   tableLogLine,
   peekTableDock,
   choiceCollapseButtonRect,
@@ -602,6 +603,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       setChoicePeeking(false);
       setSceneBannerOnly(SCENES.choice, false);
+      this.#boardScene()?.setDecisionLogCue(false);
       offTableDock();
       offLogShut();
       offLogLine();
@@ -704,6 +706,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#rebuildSheet();
     } finally {
       setSceneBannerOnly(SCENES.choice, this.#bannerOnly);
+      // Peeking beside the table's open log, the banner has the log's controller: its card names are marked (#1516).
+      const board = this.#boardScene();
+      board?.setDecisionLogCue(this.#bannerOnly && this.#peekingAt !== null && board.tableLogOpen());
     }
   }
 
@@ -4162,6 +4167,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const pending = this.#sessionState().game?.pendingChoice;
     if (!pending) return;
     const choice = shownChoiceOf(pending);
+    if (this.#pressPeekLog(intent, source)) return;
     switch (intent) {
       case "next":
       case "previous":
@@ -4246,6 +4252,33 @@ export class ChoiceOverlay extends Phaser.Scene {
       case "expand":
         this.#padAction("expand");
         break;
+    }
+  }
+
+  /**
+   * Peeking beside the table's open log, its card names are stepped and opened from here, as on the table (#1340): this
+   * sheet's input holds the Board's while it is up (issue #1516). True when the log took the press; false leaves it to
+   * the banner, as when the mark is at the end of the names or there is no name in view.
+   */
+  #pressPeekLog(intent: GamepadIntent, source?: "key"): boolean {
+    const board = this.#boardScene();
+    if (!board) return false;
+    const focus = this.#focus;
+    const press = peekLogPress({
+      peeking: this.#peekingAt !== null && this.#bannerOnly,
+      logOpen: board.tableLogOpen(),
+      bannerFocused: focus !== null && this.#route.some((target) => sameChoiceTarget(target, focus)),
+      intent,
+    });
+    switch (press) {
+      case "stepCue":
+        return board.moveLogCue(intent === "left" ? -1 : 1);
+      case "openCue":
+        return !ignoreActivate(source, this.#revealKeyDown) && board.pressLogCue(true);
+      case "inspectCue":
+        return board.pressLogCue(false);
+      case "sheet":
+        return false;
     }
   }
 

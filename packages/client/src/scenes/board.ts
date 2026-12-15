@@ -442,6 +442,8 @@ export class BoardScene extends Phaser.Scene {
    * what the right stick scrolls and what the ring is drawn round. Any move of the board's own focus ends it.
    */
   #logFocused = false;
+  /** A decision sheet peeking beside the open log has its controller: its card names stay marked (issue #1516). */
+  #decisionLogCue = false;
   /** The game log is open: docked beside the table, or in the tab area on a tabbed layout (`view/log-dock.ts`). */
   #logOpen = false;
   /** Where the table was scrolled when the log opened: the tab area's log clamps it away. */
@@ -745,6 +747,7 @@ export class BoardScene extends Phaser.Scene {
       this.#visit.abort();
       setPeekTableDock(null);
       setTableLogLine(null);
+      this.#decisionLogCue = false;
     });
     this.#leaving = false;
     this.#villainPhaseOpen = false;
@@ -3118,6 +3121,31 @@ export class BoardScene extends Phaser.Scene {
     return this.#logOpen;
   }
 
+  /**
+   * A decision sheet peeking beside the open log has the controller (its input holds the table's), so the log's card
+   * names are marked for it as they are for a focused log (issue #1516). Kept across the Board's draws, which reset the mark.
+   */
+  setDecisionLogCue(on: boolean): void {
+    if (this.#decisionLogCue === on) return;
+    this.#decisionLogCue = on;
+    this.#logPanel.cueCards(on || this.#logFocused);
+  }
+
+  /** Left / right from a decision peeking beside the open log: the marked card name steps (true when it moved). */
+  moveLogCue(step: 1 | -1): boolean {
+    return this.#logOpen && this.#logPanel.moveCue(step);
+  }
+
+  /**
+   * Enter / A (`activate`) or Inspect / Y from a decision peeking beside the open log, as on a focused log: A takes the
+   * "newer" chip while it shows, else opens the marked card name; Inspect only opens it. False when neither happened.
+   */
+  pressLogCue(activate: boolean): boolean {
+    if (!this.#logOpen) return false;
+    if (activate && this.#logPanel.jumpToLatest()) return true;
+    return this.#logPanel.inspectCued();
+  }
+
   /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */
   logLocked(): boolean {
     return this.#guide?.logGate().locked === true;
@@ -4289,6 +4317,8 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#logPanel.showRing(null);
+    // A decision peeking beside the open log keeps its card names marked (issue #1516).
+    if (this.#decisionLogCue) this.#logPanel.cueCards(true);
     // While focus is in the guide region (§3.10, §7 fix), the board's own ring stays hidden — the guide/tip
     // widget draws its own ring (`McGuidePanel`/`McGuideCallout`/`McTipToast#focusAt`) so there is never a
     // visible ring on both surfaces at once.
