@@ -1910,12 +1910,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       .setOrigin(0, 0.5);
     fitWrapped(line, layout.text.width, 2, 14);
     const back = (): void => {
-      // A log the log's key or line opened shuts with the peek, so it is not left open under the sheet (issue #1514).
-      if (this.#peekForLog) {
-        this.#peekForLog = false;
-        const board = this.#boardScene();
-        if (board?.tableLogOpen()) board.toggleLog();
-      }
+      // The table's log shuts with the peek, however it was opened, so it is not left open under the sheet and found
+      // docked on the table once the decision is answered (issue #1514).
+      this.#peekForLog = false;
+      const board = this.#boardScene();
+      if (board?.tableLogOpen()) board.toggleLog();
       this.#setPeek(null);
     };
     this.#padPeek = back;

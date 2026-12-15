@@ -236,6 +236,15 @@ test("the log's key and the title bar's log line open the log while a decision i
     await settle(page);
     expect(await logOpen(), "Escape shuts the log after a manual peek").toBe(false);
     expect(await sheetRect(page, "peek-back"), "the manual peek stays").toBeTruthy();
+    // A log opened during a manual peek shuts with BACK too.
+    await page.keyboard.press("Shift+KeyB");
+    await settle(page);
+    expect(await logOpen()).toBe(true);
+    const manualBack = await sheetRect(page, "peek-back");
+    await press(page, phone, manualBack!.x + manualBack!.width / 2, manualBack!.y + manualBack!.height / 2);
+    await settle(page);
+    await sheetUp();
+    expect(await logOpen(), "BACK shuts a log opened during a manual peek").toBe(false);
   }
   expect(errors).toEqual([]);
 });
