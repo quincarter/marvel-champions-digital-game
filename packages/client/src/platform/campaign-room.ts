@@ -664,7 +664,7 @@ export function startCampaignIssue(
     {
       room: () => viewOf(roomState()),
       // A seat the local player does not hold plays with its own holder's lifts, never this device's.
-      launchConfig: (run) => campaignService().launchConfig(run, campaignSeatsHeldHere()),
+      launchConfig: (run) => campaignService().launchConfig(run, campaignSeatsHeldHere(run.id as string)),
       ready: () => {
         const room = roomState();
         // A seat holder's copy is newer than or another line from the table's: the host chooses first (docs 6.5).

@@ -539,13 +539,15 @@ export class CampaignService {
     const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
     // Each seat records the player's own deck builder lifts for its deck (issue #1443 §1), so a non-Fantastic Four hero
     // can play a card its pack's setting opened up; the run's later games read the setting as it is at each launch.
-    // An online guest's seat plays with the lifts its own device sent and the host accepted (`record.seatLifts`), and a
-    // seat the local player does not hold with none: the host's setting is never put on another player's seat.
+    // A seat this device holds reads the player's live setting; an online guest's seat plays with the lifts its own device
+    // sent and the host accepted (`record.seatLifts`), or none: the host's setting is never put on another player's seat.
     const recorded = withoutCutPrintings(config.players, missing).map((seat, index) => {
       const number = record.seats[index]?.seatNumber;
       if (number === undefined || seat.deckLifts !== undefined) return seat;
+      // A seat this device holds plays under its player's live setting, even when a recorded entry exists (a guest who
+      // became host): each player's availability is their own setting.
+      if (mine(number)) return seat;
       const own = record.seatLifts?.[String(number)];
-      if (own === undefined && mine(number)) return seat;
       const cut = "deck" in seat ? deckLiftsForDeck(own, seat.deck) : undefined;
       return { ...seat, deckLifts: cut ?? {} };
     });

@@ -134,7 +134,7 @@ function launchedOf(record: CampaignRecord): {
   variants: NonNullable<BriefingSectionsModel["variants"]>;
 } {
   try {
-    const config = campaignService().launchConfig(record, campaignSeatsHeldHere());
+    const config = campaignService().launchConfig(record, campaignSeatsHeldHere(record.id as string));
     const easier = easierStartBriefingOf(record, config);
     return {
       easier: easier ? { on: easier.on } : null,

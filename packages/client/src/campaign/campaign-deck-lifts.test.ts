@@ -125,6 +125,19 @@ describe("an online campaign never puts the host's lifts on a guest's seat", () 
     expect(players[1]!.deckLifts).toEqual({ on: { [ROCKET_LIFTED]: ["teamUp"] } });
   });
 
+  test("a guest who became host plays their own seat under their live setting, whatever was recorded for it", async () => {
+    // Host's setting is off now; the seat 2 entry recorded while its holder was a guest says on; this device holds seat 2.
+    const campaigns = service([rocketPack], false);
+    const players = await launched(
+      campaigns,
+      (seat) => seat === 2,
+      (record) => campaigns.setSeatDeck(record, 2, ROSTER[1]!.deck, [], { on: { [ROCKET_LIFTED]: ["teamUp"] } }),
+    );
+    expect(players[1]!.deckLifts).toEqual({ off: { [ROCKET_LIFTED]: ["teamUp"] } });
+    // And seat 1, now someone else's with no entry, plays with none.
+    expect(players[0]!.deckLifts).toEqual({});
+  });
+
   test("a later edit with none clears the seat's recorded lifts", async () => {
     const campaigns = service([rocketPack], false);
     const players = await launched(campaigns, hostOnly, async (record) => {

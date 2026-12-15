@@ -265,18 +265,24 @@ export class BriefingFlow {
     const attempt = record.attempt;
     if (!attempt) return new Map();
     const epoch = packSettingsEpoch();
-    if (state.deckProblemsFor?.key === attempt && state.deckProblemsFor.epoch === epoch)
+    const heldHere = campaignSeatsHeldHere(record.id as string);
+    const held = record.seats.map((seat) => (heldHere(seat.seatNumber) ? seat.seatNumber : "-")).join(",");
+    if (
+      state.deckProblemsFor?.key === attempt &&
+      state.deckProblemsFor.epoch === epoch &&
+      state.deckProblemsFor.held === held
+    )
       return state.deckProblemsFor.problems;
     let problems: ReadonlyMap<number, string> = new Map();
     try {
-      const { players, campaign } = campaignService().launchConfig(record, campaignSeatsHeldHere());
+      const { players, campaign } = campaignService().launchConfig(record, campaignSeatsHeldHere(record.id as string));
       // A campaign issue always names its decks; a precon-by-id seat cannot occur here.
       const decked = players.filter((player): player is PlayerSetup => "deck" in player);
       problems = deckProblemsOf(record, { players: decked, ...(campaign ? { campaign } : {}), cards: campaignPool() });
     } catch {
       // A composed issue this build cannot even configure is the setup screen's to report, as it always was.
     }
-    state.deckProblemsFor = { key: attempt, epoch, problems };
+    state.deckProblemsFor = { key: attempt, epoch, held, problems };
     return problems;
   }
 

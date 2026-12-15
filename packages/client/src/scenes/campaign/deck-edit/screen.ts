@@ -110,8 +110,9 @@ export function builderTargetOf(
         number: data.seatNumber,
         hero: identityName,
       }),
-      // A seat this device does not hold (an away guest's) is judged under the lifts recorded for it, not the host's own.
-      ...(campaignSeatsHeldHere()(data.seatNumber)
+      // A seat this device does not hold (an away guest's) is judged under the lifts recorded for it, not the host's own;
+      // a seat it holds, recorded entry or not, is judged under this player's own live setting (as the launch plays it).
+      ...(campaignSeatsHeldHere(current.id as string)(data.seatNumber)
         ? {}
         : { recordedLifts: current.seatLifts?.[String(data.seatNumber)] ?? null }),
       grants: switching ? [] : seat.grants,
