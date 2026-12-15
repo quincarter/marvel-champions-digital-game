@@ -1,0 +1,3 @@
+kind: Added
+body: 'Deck builder availability: a pack''s setting can open its own Team-Up, identity-trait and limited cards to more decks; a saved deck that uses them with the setting off gets a warning, not a refusal (#1443, thanks @bluefireF5ran)'
+time: 2026-12-15T06:43:59.4172979-05:00
