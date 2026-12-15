@@ -41,9 +41,24 @@ export function schemeAttachmentReserve(count: number): number {
  * (the 48px floor where the area notes start), then the notes, the printed ability line when the scheme has one (the
  * strips give way to nothing, so it is reserved at one line), a 4px gap and the 18px meter with its 8px margin.
  */
-const TEXT_TOP = 36;
-const AREA_FLOOR = 48;
-const METER_BAND = 30;
+/** `drawScheme`'s own geometry, shared so a change there breaks the tests here instead of drifting. */
+/** The name's top inside a full-size row (a compact row's is 3). */
+export const SCHEME_NAME_TOP = 6;
+/** One name line (11px at 1.25) plus the 1px gap under it, one subtitle line (9px at 1.2), and the gap under that. */
+const NAME_LINE = 15 + 1;
+const SUBTITLE_LINE = 12;
+const SUBTITLE_GAP = 2;
+/** Where the first line under the subtitle starts when the name and the subtitle are one line each. */
+export const SCHEME_TEXT_TOP = SCHEME_NAME_TOP + NAME_LINE + SUBTITLE_LINE + SUBTITLE_GAP;
+/** The area notes' (and the ability line's) floor under a row's top edge. */
+export const SCHEME_AREA_FLOOR = 48;
+/** The full meter's top is this far above the row's bottom edge, its height, and the gap kept above it. */
+export const SCHEME_METER_OFFSET = 26;
+export const SCHEME_METER_HEIGHT = 18;
+export const SCHEME_METER_GAP = 4;
+const METER_BAND = SCHEME_METER_OFFSET + SCHEME_METER_GAP;
+const TEXT_TOP = SCHEME_TEXT_TOP;
+const AREA_FLOOR = SCHEME_AREA_FLOOR;
 
 export interface SchemeRowNeeds {
   readonly attachments: number;
@@ -53,7 +68,10 @@ export interface SchemeRowNeeds {
   readonly ability?: boolean;
 }
 
-/** The height of a row that is not strips: what stands between a row's top and its strips, and under them. */
+/**
+ * Not counted: cards tucked under the scheme and its `targetNote` (no scheme combines them with attachments today), and a
+ * name or subtitle on a second line (`drawScheme` keeps both to one line while the scheme has attachments).
+ * The height of a row that is not strips: what stands between a row's top and its strips, and under them. */
 function rowOverhead({ notes = 0, ability = false }: SchemeRowNeeds): number {
   return (
     (notes > 0 ? AREA_FLOOR : TEXT_TOP) +

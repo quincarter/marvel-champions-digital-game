@@ -26,6 +26,10 @@ import { environmentAttachmentStrips } from "../../view/environment-layout.js";
 import {
   SCHEME_ATTACHMENT_MIN,
   SCHEME_ATTACHMENT_ROWS,
+  SCHEME_AREA_FLOOR,
+  SCHEME_METER_HEIGHT,
+  SCHEME_METER_OFFSET,
+  SCHEME_NAME_TOP,
   schemeAttachmentReserve,
   schemeAttachmentRoom,
   schemeRowGrowth,
@@ -438,7 +442,7 @@ export function schemeMeterRect(rect: Rect, cardScale = 1, large: LargeSchemeSha
       height: COMPACT_METER_HEIGHT,
     };
   }
-  return { x: text.x, y: rect.y + rect.height - 26, width: text.width, height: 18 };
+  return { x: text.x, y: rect.y + rect.height - SCHEME_METER_OFFSET, width: text.width, height: SCHEME_METER_HEIGHT };
 }
 
 /** The slim meter of a compact row. */
@@ -512,9 +516,17 @@ export function drawScheme(
   // whole words into the room that is left, and the subtitle starts under however many lines the name took, so a long
   // name never lands on "MAIN SCHEME 2" and the meter never covers "SIDE SCHEME · WRECKER".
   const nameText = scene.add
-    .text(textLeft, text.y + (compact ? 3 : 6), scheme.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
+    .text(
+      textLeft,
+      text.y + (compact ? 3 : SCHEME_NAME_TOP),
+      scheme.name,
+      textStyle(typeRole.rowTitle, surface.ink.hex, dim),
+    )
     .setWordWrapWidth(textWidth);
-  const nameLines = text.height >= 78 * (large ? 1 : Math.max(1, ctx.cardScale)) ? 2 : 1;
+  // A scheme with attachments keeps its name and subtitle to one line each, so the room its strips were sized for
+  // (`schemeRowNeeded`) holds; the full text is Inspect's and the hover's.
+  const oneLine = scheme.attachments.length > 0;
+  const nameLines = !oneLine && text.height >= 78 * (large ? 1 : Math.max(1, ctx.cardScale)) ? 2 : 1;
   fitWrapped(nameText, textWidth, nameLines, typeRole.rowTitle.size);
   // A large card drawn above its text already shows the name, once its scan is up; the subtitle starts the text under
   // it instead. Until then (or with no scan at all) the name stays, and a line of the subtitle gives way to it.
@@ -530,7 +542,7 @@ export function drawScheme(
     surface.ink.hex,
     ink.label * dim,
   );
-  fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);
+  fitWrapped(subtitleText, textWidth, !oneLine && meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);
   // The name standing in for a scan not up yet takes the subtitle's line under a large card when both don't fit.
   if (geometry.above && nameShown && subtitleTop + subtitleText.height > meter.y) subtitleText.setVisible(false);
 
@@ -545,7 +557,10 @@ export function drawScheme(
   const abilityLine = usableLine ?? ctx.controller.formLockedAbilityLine(scheme.instanceId);
   // Counters the scheme itself holds (En Sabah Nur's Pyramid: "place 1 power counter here") get their own line, so
   // the tally that drives the scenario is on the table and not only in Inspect.
-  let abilityTop = Math.max(text.y + (geometry.above ? 0 : 48), subtitleTop + Math.ceil(subtitleText.height) + 2);
+  let abilityTop = Math.max(
+    text.y + (geometry.above ? 0 : SCHEME_AREA_FLOOR),
+    subtitleTop + Math.ceil(subtitleText.height) + 2,
+  );
   // The lowest thing drawn over the meter, so the Threat bar setting's taller bar grows only into free room.
   let textBottom = subtitleText.visible
     ? subtitleTop + subtitleText.height
@@ -614,7 +629,10 @@ export function drawScheme(
     // A subtitle hidden under a large card (Large schemes, "above") cannot carry the names: draw the strips at the least
     // height instead, as the large card's own reserve (`largeInfoExtra`) left them room.
     if (placed.kind === "subtitle" && !subtitleText.visible)
-      placed = { kind: "strips", height: Math.min(SCHEME_ATTACHMENT_MIN, FOOT_STRIP_HEIGHT) };
+      placed =
+        meter.y - 4 - abilityTop >= SCHEME_ATTACHMENT_MIN
+          ? { kind: "strips", height: Math.min(FOOT_STRIP_HEIGHT, meter.y - 4 - abilityTop) }
+          : { kind: "none" };
     if (placed.kind === "subtitle") {
       subtitleText.setText(`${subtitleText.text} · ${scheme.attachments.map((a) => a.name).join(", ")}`);
       fitWrapped(subtitleText, textWidth, meter.y - 1 - subtitleTop >= 26 ? 2 : 1, typeRole.label.size);

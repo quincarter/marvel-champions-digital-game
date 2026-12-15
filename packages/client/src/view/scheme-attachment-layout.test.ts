@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   SCHEME_ATTACHMENT_MIN,
+  SCHEME_METER_GAP,
+  SCHEME_METER_OFFSET,
+  SCHEME_TEXT_TOP,
   schemeAttachmentFree,
   schemeRowGrowth,
   schemeRowNeeded,
@@ -86,11 +89,20 @@ describe("scheme list with attachment reserves", () => {
 
 describe("a compact main row", () => {
   test("is never shorter than its strips need, so Focused Defense does not fall back at 1280x720", () => {
-    const mainMin = schemeRowNeeded({ attachments: 1 });
-    const layout = schemeListLayout(
-      { x: 0, y: 0, width: 400, height: 300 },
-      { mains: 2, sides: 0, tabbed: false, mainMin },
-    );
-    for (const row of layout.rows) expect(row.rect.height).toBeGreaterThanOrEqual(mainMin);
+    // One main and three sides in a panel where the 92px main does not fit but a compact one does.
+    const panel = { x: 0, y: 0, width: 400, height: 280 };
+    const input = { mains: 1, sides: 3, tabbed: false } as const;
+    const plain = schemeListLayout(panel, input);
+    expect(plain.scrolls).toBe(false);
+    expect(plain.rows[0]!.rect.height).toBe(72);
+    const mainMin = 80;
+    const layout = schemeListLayout(panel, { ...input, mainMin });
+    expect(layout.scrolls).toBe(false);
+    expect(layout.rows[0]!.rect.height).toBe(mainMin);
+  });
+
+  test("the geometry shared with drawScheme adds up", () => {
+    expect(SCHEME_TEXT_TOP).toBe(36);
+    expect(SCHEME_METER_OFFSET + SCHEME_METER_GAP).toBe(30);
   });
 });
