@@ -9,7 +9,7 @@ import type { CampaignChoiceAnswer } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
 import { setOpenRunPacks } from "../campaign/run-packs.js";
 import { CampaignService } from "../campaign/campaign-service.js";
-import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
+import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { preconDecks } from "../view/deck-list-model.js";
 import { defaultPrintingFor } from "../view/house-rules.js";
 import { printingPickerModel } from "../scenes/deck-builder/model-printings.js";
@@ -275,7 +275,7 @@ describe("a run signed with a hero switched off, who is switched back on later",
     const stored = { ...signed, seats: signed.seats.map((seat) => ({ ...seat, identityPrinting: printing as never })) };
     const written = await campaigns.setSeatDeck(stored, 1, groot);
     expect(written.seats[0]!.identityPrinting).toBeUndefined();
-    let composed = stored;
+    let composed: CampaignRecord = stored;
     const answers: CampaignChoiceAnswer[] = [];
     for (let guard = 0; guard < 48 && !composed.attempt; guard++) {
       const result = await campaigns.compose(stored, answers);
