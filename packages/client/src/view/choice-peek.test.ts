@@ -13,11 +13,14 @@ import {
   defendHeaderControls,
   noteTableLogShut,
   onPeekTableDockChange,
+  onTableLogLineChange,
   onTableLogShut,
   peekTableDock,
   peekViewportClearOf,
   setChoicePeeking,
   setPeekTableDock,
+  setTableLogLine,
+  tableLogLine,
 } from "./choice-peek.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
@@ -174,5 +177,21 @@ describe("the log's key and line under a decision (issue #1514)", () => {
     off();
     noteTableLogShut("control");
     expect(heard).toEqual(["control", "tab"]);
+  });
+
+  it("tells the sheet when the title bar's log line moves or changes width, and only then", () => {
+    let heard = 0;
+    const off = onTableLogLineChange(() => (heard += 1));
+    setTableLogLine({ x: 400, y: 8, width: 600, height: 32 });
+    setTableLogLine({ x: 400, y: 8, width: 600, height: 32 });
+    expect(heard).toBe(1);
+    // A watcher joins: the badge takes room and the line narrows.
+    setTableLogLine({ x: 400, y: 8, width: 520, height: 32 });
+    expect(tableLogLine()).toEqual({ x: 400, y: 8, width: 520, height: 32 });
+    setTableLogLine(null);
+    off();
+    setTableLogLine({ x: 0, y: 0, width: 10, height: 10 });
+    expect(heard).toBe(3);
+    setTableLogLine(null);
   });
 });

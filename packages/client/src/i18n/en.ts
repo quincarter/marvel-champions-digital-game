@@ -3482,7 +3482,7 @@ export const en = {
   "controls.pad.pageNext.note": "Table: next zone. Lists: next page. Picking a target: hold with A / B / X / Y",
   "controls.pad.view.action": "Villain phase recap · hold for game log",
   "controls.pad.view.note":
-    "On the table: tap reopens the last villain phase, hold opens the log. Peek on a decision popup",
+    "On the table: tap reopens the last villain phase, hold opens the log. On a decision popup: tap peeks, hold opens the log",
   "controls.pad.pause.action": "Pause · pay / confirm",
   "controls.pad.pause.note":
     "Anywhere in a game; with a payment or other decision ready to confirm, it pays or confirms",
