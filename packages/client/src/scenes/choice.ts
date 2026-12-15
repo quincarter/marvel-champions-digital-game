@@ -718,10 +718,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     return this.#peekingAt !== null && this.#bannerOnly && this.#boardScene()?.tableLogOpen() === true;
   }
 
-  /**
-   * The log's card names are marked while a key or the pad drives the log beside the peek, as a focused log's are on the
-   * table (#1340): not for a log opened by a click or a tap, until a key or the pad reaches it (issue #1516).
-   */
   /** A key or the pad drives the log beside the peek: its names are marked from now on (`#syncLogCue`). */
   #markLog(): void {
     if (this.#logByKeys) return;
@@ -729,6 +725,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#syncLogCue();
   }
 
+  /**
+   * The log's card names are marked while a key or the pad drives the log beside the peek, as a focused log's are on the
+   * table (#1340): not for a log opened by a click or a tap, until a key or the pad reaches it (issue #1516).
+   */
   #syncLogCue(): void {
     if (!this.#peekLogOpen()) this.#logByKeys = false;
     this.#boardScene()?.setDecisionLogCue(this.#logByKeys);
