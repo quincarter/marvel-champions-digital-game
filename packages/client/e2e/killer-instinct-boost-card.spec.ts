@@ -391,9 +391,12 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   // A click or a tap on a card name opens it in Inspect, over the banner.
   const name = log.locator(".text .card", { hasText: "Weapons Runner" }).last();
   await expect(name).toBeVisible();
-  const box = await name.boundingBox();
-  expect(box).not.toBeNull();
-  await press(page, phone, box!.x + box!.width / 2, box!.y + box!.height / 2);
+  // The middle of the name's first line: a name wrapped over two lines has no text at the middle of its whole box.
+  const box = await name.evaluate((link) => {
+    const first = link.getClientRects()[0]!;
+    return { x: first.left + first.width / 2, y: first.top + first.height / 2 };
+  });
+  await press(page, phone, box.x, box.y);
   await inspectUp("a click or tap on a card name in the log opens Inspect");
   const shot = `log-card-over-decision-inspect-${phone ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(shot) });
