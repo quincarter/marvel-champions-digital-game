@@ -171,7 +171,7 @@ test("the log's key and the title bar's log line open the log while a decision i
   await press(page, phone, reopen!.x + reopen!.width / 2, reopen!.y + reopen!.height / 2);
   await settle(page);
   expect(await logOpen()).toBe(true);
-  await log.getByText("CLOSE").click();
+  await log.getByRole("button", { name: "Close", exact: true }).click();
   await settle(page);
   expect(await logOpen(), "CLOSE shuts the log").toBe(false);
   await sheetUp();
