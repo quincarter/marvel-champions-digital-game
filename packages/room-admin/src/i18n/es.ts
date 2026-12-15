@@ -1,5 +1,6 @@
 import type { ServerPassVia } from "@mc/sync-worker/server-pass-protocol";
 import type { Text } from "./index.js";
+import { limitsIn } from "./rules-log.js";
 
 const needs = {
   code: "También necesitas una cuenta o un código de recuperación. El juego te ayuda a conseguirlo al escribir la dirección.",
@@ -357,6 +358,7 @@ export const es: Text = {
     tooLong: "Usa 128 caracteres como máximo.",
     same: "Esa es la contraseña que te dieron. Elige otra.",
     nameLong: "Usa 40 caracteres como máximo.",
+    limitRange: (min, max) => `Usa un número entero de ${min} a ${max}.`,
     reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
     address:
       "Los jugadores no pueden usar esa dirección. Por internet tiene que empezar por https:// y funcionar fuera de tu casa.",
@@ -424,12 +426,22 @@ export const es: Text = {
     "set-room-password": (target) => `Puso contraseña a la sala ${target}`,
     "remove-room-password": (target) => `Quitó la contraseña de la sala ${target}`,
     // El servidor registra "on" u "off".
-    "change-room-rules": (target): string =>
-      target === "on"
-        ? "Hizo obligatoria la contraseña en las salas nuevas"
-        : target === "off"
-          ? "Hizo opcional la contraseña en las salas nuevas"
-          : "Cambió las reglas de las salas nuevas",
+    // ...o los números con que se guardó ("maxRoomParticipants=30 roomsPerIpPerDay=50").
+    "change-room-rules": (target): string => {
+      if (target === "on") return "Hizo obligatoria la contraseña en las salas nuevas";
+      if (target === "off") return "Hizo opcional la contraseña en las salas nuevas";
+      const said = limitsIn(target).map(([key, n]) => {
+        const shown = n.toLocaleString("es");
+        return key === "maxRoomParticipants"
+          ? `${shown} personas por sala`
+          : key === "roomsPerIpPerDay"
+            ? `${shown} salas al día por red`
+            : `${shown} consultas de código de sala por hora y red`;
+      });
+      return said.length > 0
+        ? `Cambió las reglas de las salas nuevas: ${said.join(", ")}`
+        : "Cambió las reglas de las salas nuevas";
+    },
     "set-logo": () => "Cambió el logotipo",
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",
@@ -467,6 +479,23 @@ export const es: Text = {
       needPassword: "Todas las salas de juego necesitan contraseña",
       needPasswordDetail:
         "El anfitrión elige la contraseña al abrir una sala de juego. Las salas que solo transmiten una partida a espectadores no están incluidas.",
+      limits: {
+        maxRoomParticipants: {
+          label: "Personas en una sala",
+          detail: (standard, min, max) =>
+            `Por defecto ${standard}, de ${min} a ${max}. Una sala ya abierta conserva su número hasta que se reinicia el servidor.`,
+        },
+        roomsPerIpPerDay: {
+          label: "Salas que una red puede abrir al día",
+          detail: (standard, min, max) =>
+            `Por defecto ${standard}, de ${min} a ${max}. Vale desde la próxima sala que se abra.`,
+        },
+        roomLookupsPerIpPerHour: {
+          label: "Consultas de código de sala por red y hora",
+          detail: (standard, min, max) =>
+            `Por defecto ${standard}, de ${min} a ${max}. Vale desde la próxima consulta.`,
+        },
+      },
       save: "Guardar reglas",
       saved: "Reglas guardadas.",
     },

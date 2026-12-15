@@ -50,11 +50,15 @@ async function afterSetup(config: SessionConfig, maxSteps = 10): Promise<Session
 }
 
 describe("Hela: Odin attached to the main scheme", () => {
-  test("the main scheme's panel shows Odin among its attachments", async () => {
+  test("Odin is his own captive tile, so the scheme row draws no strip or subtitle word for him", async () => {
     const store = await afterSetup(HELA);
-    const model = boardModel(store.state.game!, store.state.perspectiveId!, POOL_DEPS);
-    expect(model.mainScheme.attachments.map((a) => a.name)).toContain("Odin");
-    expect(model.mainScheme.subtitle).toContain("Odin");
+    const state = store.state.game!;
+    const model = boardModel(state, store.state.perspectiveId!, POOL_DEPS);
+    // The engine still has him attached to the scheme; the table shows him once, as the captive tile (#1443).
+    const odin = Object.values(state.instances).find((i) => i.attachedTo === state.mainScheme.instanceId);
+    expect(odin).toBeDefined();
+    expect(model.mainScheme.attachments.map((a) => a.instanceId)).not.toContain(odin!.instanceId);
+    expect(model.mainScheme.subtitle).not.toContain("Odin");
   });
 });
 

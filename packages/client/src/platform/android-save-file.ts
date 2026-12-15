@@ -8,7 +8,12 @@
 import type { Platform } from "./platform.js";
 
 interface SaveFilePlugin {
-  save(options: { fileName: string; contents: string; mimeType: string }): Promise<{ saved: boolean }>;
+  save(options: {
+    fileName: string;
+    contents: string;
+    mimeType: string;
+    base64?: boolean;
+  }): Promise<{ saved: boolean }>;
 }
 
 /** True in the Android app, where a file goes out through `saveTextOnAndroid` rather than a download link. */
@@ -20,7 +25,23 @@ export function savesThroughAndroidPicker(platform: Platform, userAgent: string)
 let saveFile: Promise<{ readonly plugin: SaveFilePlugin }> | null = null;
 
 /** Resolves false when the player closes the picker without saving; rejects when the file couldn't be written. */
-export async function saveTextOnAndroid(fileName: string, contents: string, mimeType: string): Promise<boolean> {
+export function saveTextOnAndroid(fileName: string, contents: string, mimeType: string): Promise<boolean> {
+  return saveOnAndroid({ fileName, contents, mimeType });
+}
+
+/** The same for a binary file (Deck check's Showcase picture): its bytes go as base64, since a plugin call is JSON. */
+export async function saveBytesOnAndroid(fileName: string, bytes: Uint8Array, mimeType: string): Promise<boolean> {
+  return saveOnAndroid({ fileName, contents: base64Of(bytes), mimeType, base64: true });
+}
+
+/** Base64 of `bytes`, a chunk at a time: one `String.fromCharCode(...bytes)` of a picture overflows the stack. */
+export function base64Of(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+async function saveOnAndroid(options: Parameters<SaveFilePlugin["save"]>[0]): Promise<boolean> {
   saveFile ??= import("@capacitor/core").then(
     ({ registerPlugin }) => ({ plugin: registerPlugin<SaveFilePlugin>("SaveFile") }),
     (error: unknown) => {
@@ -30,6 +51,6 @@ export async function saveTextOnAndroid(fileName: string, contents: string, mime
     },
   );
   const { plugin } = await saveFile;
-  const { saved } = await plugin.save({ fileName, contents, mimeType });
+  const { saved } = await plugin.save(options);
   return saved;
 }

@@ -9,6 +9,7 @@ import type {
   AdminAddressResult,
   AdminChatLineRef,
   AdminRoomChange,
+  AdminRoomLimit,
   AdminSettings,
   AdminSettingsChange,
 } from "../api/admin-api.types.js";
@@ -21,6 +22,19 @@ export type PeopleFilter = "all" | "seated" | "watching";
 export type Question =
   | { readonly kind: "remove"; readonly room: string; readonly person: string; readonly block: RoomBlockScope | null }
   | { readonly kind: "close"; readonly room: string };
+
+/** The numbers in the rules for new rooms, in the order the card shows them. */
+export const ROOM_LIMIT_KEYS: readonly AdminRoomLimit[] = [
+  "maxRoomParticipants",
+  "roomsPerIpPerDay",
+  "roomLookupsPerIpPerHour",
+];
+
+/** What the rules card sends: the switch, and the typed text of each number that changed (the worker reads and checks it). */
+export interface RoomRulesSave {
+  readonly roomsNeedPassword: boolean;
+  readonly limits: Readonly<Partial<Record<AdminRoomLimit, string>>>;
+}
 
 export type AdminCommand =
   | { readonly type: "start"; readonly language: Language; readonly route: Route; readonly visible: boolean }
@@ -40,6 +54,8 @@ export type AdminCommand =
   | { readonly type: "choose-password"; readonly next: string; readonly again: string }
   /** On the settings page, or a step of the setup, which then goes on to the next. */
   | { readonly type: "save-settings"; readonly change: AdminSettingsChange }
+  /** The rules for new rooms (#1454): the switch, and the text of each number that was edited. */
+  | { readonly type: "save-room-rules"; readonly rules: RoomRulesSave }
   /** On the network page: tries the saved address from the server. Does nothing while a test runs. */
   | { readonly type: "test-address" }
   /** The logo or the background, as picked: the worker checks it, shrinks it and sends it. */
@@ -94,6 +110,7 @@ export interface FormState {
     | "liveList"
     | "proxy"
     | "roomRules"
+    | AdminRoomLimit
     | null;
   readonly error: string;
   /** Said once it was taken, for a form that stays where it is. */
@@ -172,13 +189,26 @@ export interface PeopleView extends PageHead {
   readonly blocked: TableView | null;
 }
 
-/** The rule for new rooms (#1454) as the Rooms page draws it. */
+/** One of the numbers in the rules for new rooms, as the card draws it. */
+export interface RoomLimitView {
+  readonly key: AdminRoomLimit;
+  readonly label: string;
+  /** The default and the range, and what a change applies to. */
+  readonly detail: string;
+  /** What applies now, as text for the field. */
+  readonly value: string;
+  /** What says the environment sets it ("Set by <VARIABLE> ..."): the field is then shown, but not changed here; else "". */
+  readonly locked: string;
+}
+
+/** The rules for new rooms (#1454) as the Rooms page draws it. */
 export interface RoomRulesView {
   readonly heading: string;
   readonly note: string;
   readonly label: string;
   readonly detail: string;
   readonly on: boolean;
+  readonly limits: readonly RoomLimitView[];
   /** The save button's words. */
   readonly save: string;
 }

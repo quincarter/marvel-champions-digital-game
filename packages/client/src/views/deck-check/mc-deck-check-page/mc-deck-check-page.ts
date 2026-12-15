@@ -119,6 +119,11 @@ export class McDeckCheckPage extends DeckCheckElement {
       slot=${slot ?? nothing}
       .layout=${layout}
       .editLabel=${model.actions.editLabel}
+      .showcaseLabel=${model.actions.showcaseLabel}
+      .showcaseBusy=${model.actions.showcaseBusy}
+      .showcaseBusyLabel=${model.actions.showcaseBusyLabel}
+      .showcaseStatus=${model.actions.showcaseStatus}
+      .showcaseTone=${model.actions.showcaseTone}
       .startLabel=${model.actions.startLabel}
       .startUnavailable=${model.actions.startUnavailable}
     ></mc-deck-actions>`;

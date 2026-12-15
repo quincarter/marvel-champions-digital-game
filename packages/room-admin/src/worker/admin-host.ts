@@ -24,6 +24,7 @@ import type {
   AdminOverview,
   AdminRoom,
   AdminRoomChange,
+  AdminRoomLimit,
   AdminSettings,
   AdminServerName,
   AdminSettingsChange,
@@ -39,6 +40,8 @@ import {
   type PageView,
   type PeopleFilter,
   type Question,
+  ROOM_LIMIT_KEYS,
+  type RoomRulesSave,
   SETUP_STEPS,
   type SetupStep,
 } from "../protocol/admin-protocol.js";
@@ -193,6 +196,8 @@ export class AdminHost {
         return this.#choosePassword(command.next, command.again);
       case "save-settings":
         return this.#saveSettings(command.change);
+      case "save-room-rules":
+        return this.#saveRoomRules(command.rules);
       case "test-address":
         return this.#testAddress();
       case "set-picture":
@@ -507,6 +512,12 @@ export class AdminHost {
     await this.#refresh();
   }
 
+  /** A number for rooms was out of range: said by its own field, with the range the server holds. */
+  #refuseRange(key: AdminRoomLimit): void {
+    const { min, max } = this.#settings?.roomLimits[key] ?? { min: 1, max: 1 };
+    this.#refuse(key, this.#format.text.error.limitRange(this.#format.number(min), this.#format.number(max)));
+  }
+
   /** Says what was wrong. What the server knows better by now comes with the refresh after it. */
   #formFailed(error: unknown): void {
     const { error: t } = this.#format.text;
@@ -549,6 +560,12 @@ export class AdminHost {
         return this.#refuse(null, t.noAddress);
       case "no-code":
         return this.#refuse(null, t.noCode);
+      case "participants-range":
+        return this.#refuseRange("maxRoomParticipants");
+      case "rooms-per-day-range":
+        return this.#refuseRange("roomsPerIpPerDay");
+      case "lookups-per-hour-range":
+        return this.#refuseRange("roomLookupsPerIpPerHour");
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -661,6 +678,32 @@ export class AdminHost {
         this.#draw();
       },
       { done: saved, field },
+    );
+  }
+
+  /**
+   * The rules for new rooms (#1454): the switch and the numbers in one request. A number is read here first, as the server
+   * will: a whole number within its range; a locked one (the environment's) is never sent.
+   */
+  async #saveRoomRules({ roomsNeedPassword, limits }: RoomRulesSave): Promise<void> {
+    const known = this.#settings;
+    if (!known || this.#shown.form.busy) return;
+    const change: { -readonly [K in keyof AdminSettingsChange]: AdminSettingsChange[K] } = {};
+    if (roomsNeedPassword !== known.roomsNeedPassword) change.roomsNeedPassword = roomsNeedPassword;
+    for (const key of ROOM_LIMIT_KEYS) {
+      const typed = limits[key]?.trim();
+      if (typed === undefined || known.locked[key] !== undefined) continue;
+      const { min, max, value } = known.roomLimits[key];
+      const number = /^\d{1,9}$/.test(typed) ? Number(typed) : Number.NaN;
+      if (!(number >= min && number <= max)) return this.#refuseRange(key);
+      if (number !== value) change[key] = number;
+    }
+    return this.#send(
+      async () => {
+        if (Object.keys(change).length > 0) this.#take(await this.#api.changeSettings(change));
+        this.#draw();
+      },
+      { done: this.#format.text.rooms.rules.saved, field: "roomRules" },
     );
   }
 

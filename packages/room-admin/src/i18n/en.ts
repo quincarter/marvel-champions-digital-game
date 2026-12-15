@@ -2,6 +2,7 @@ import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-prot
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
 import type { RoomPicture } from "@mc/sync-worker/room-branding";
 import type { AdminAction, AdminAddressResult, AdminReach, AdminRole } from "../api/admin-api.types.js";
+import { limitsIn } from "./rules-log.js";
 
 const needs = {
   code: "You also need an account or a recovery code. The game helps you get one when you enter the address.",
@@ -346,6 +347,7 @@ export const en = {
     tooLong: "Use at most 128 characters.",
     same: "That is the password you were given. Choose another.",
     nameLong: "Use at most 40 characters.",
+    limitRange: (min: string, max: string) => `Use a whole number from ${min} to ${max}.`,
     reach: "Choose who will connect first. It decides what the address has to look like.",
     address:
       "Players can't use that address. Over the internet it has to start with https:// and work outside your home.",
@@ -412,12 +414,22 @@ export const en = {
     "set-room-password": (target) => `Set a password on room ${target}`,
     "remove-room-password": (target) => `Removed the password from room ${target}`,
     // The server logs "on" or "off".
-    "change-room-rules": (target): string =>
-      target === "on"
-        ? "Made a password required in new rooms"
-        : target === "off"
-          ? "Made a password optional in new rooms"
-          : "Changed the rules for new rooms",
+    // ...or the numbers it was saved with ("maxRoomParticipants=30 roomsPerIpPerDay=50").
+    "change-room-rules": (target): string => {
+      if (target === "on") return "Made a password required in new rooms";
+      if (target === "off") return "Made a password optional in new rooms";
+      const said = limitsIn(target).map(([key, n]) => {
+        const shown = n.toLocaleString("en");
+        return key === "maxRoomParticipants"
+          ? `${shown} people in a room`
+          : key === "roomsPerIpPerDay"
+            ? `${shown} rooms a day per network`
+            : `${shown} room code lookups an hour per network`;
+      });
+      return said.length > 0
+        ? `Changed the rules for new rooms: ${said.join(", ")}`
+        : "Changed the rules for new rooms";
+    },
     "set-logo": () => "Changed the logo",
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",
@@ -454,6 +466,23 @@ export const en = {
       needPassword: "Every game room needs a password",
       needPasswordDetail:
         "Hosts choose the password when they open a game room. Rooms that only stream a game to watchers are not covered.",
+      limits: {
+        maxRoomParticipants: {
+          label: "People in one room",
+          detail: (standard: string, min: string, max: string) =>
+            `Default ${standard}, from ${min} to ${max}. A room already open keeps its number until the server restarts.`,
+        },
+        roomsPerIpPerDay: {
+          label: "Rooms one network can open per day",
+          detail: (standard: string, min: string, max: string) =>
+            `Default ${standard}, from ${min} to ${max}. Applies from the next room opened.`,
+        },
+        roomLookupsPerIpPerHour: {
+          label: "Room code lookups per network per hour",
+          detail: (standard: string, min: string, max: string) =>
+            `Default ${standard}, from ${min} to ${max}. Applies from the next lookup.`,
+        },
+      },
       save: "Save rules",
       saved: "Rules saved.",
     },
