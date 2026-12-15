@@ -43,8 +43,12 @@ export const McDeckActionsStyles = css`
     font: 600 13px/1.3 var(--mc-font-body);
     color: var(--mc-text-paper);
   }
-  .status[hidden] {
-    display: none;
+  .status[data-empty] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   :host([showcase-tone="success"]) .status {
     color: var(--mc-text-stunned);

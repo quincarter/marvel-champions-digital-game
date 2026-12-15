@@ -59,6 +59,8 @@ function inWorker(spec: ShowcaseSpec): Promise<Blob | null | typeof UNAVAILABLE>
       if (event.data.id === id) finish(event.data.failed ? UNAVAILABLE : event.data.blob);
     };
     worker.onerror = () => finish(UNAVAILABLE);
+    // A reply that cannot be cloned back (the Blob) is painted here instead of waiting out the timeout.
+    worker.onmessageerror = () => finish(UNAVAILABLE);
     const request: ShowcaseRequest = { id, spec, fonts: pageFontSources(FAMILIES) };
     worker.postMessage(request);
   });
@@ -97,7 +99,12 @@ async function onMainThread(spec: ShowcaseSpec): Promise<Blob | null> {
 export async function renderShowcase(spec: ShowcaseSpec): Promise<Blob | null> {
   try {
     const made = await inWorker(spec);
-    return made === UNAVAILABLE ? await onMainThread(spec) : made;
+    if (made !== UNAVAILABLE) return made;
+    // The same limit as the worker's: an image that never loads or errors must not leave the button busy.
+    return await Promise.race([
+      onMainThread(spec),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), WORKER_TIMEOUT_MS)),
+    ]);
   } catch {
     // An older browser's canvas missing something the painter uses (Safari 15 has no `roundRect`).
     return null;

@@ -79,7 +79,9 @@ export class McDeckActions extends DeckCheckElement implements McDeckActionsProp
         .reason=${this.startUnavailable}
         @mc-press=${() => this.emit({ type: "start" })}
       ></mc-button>
-      <p class="status" role="status" aria-live="polite" ?hidden=${this.showcaseStatus === ""}>
+      <!-- Always in the tree, only out of sight when empty: a live region that appears and fills in one update is
+        skipped by some screen readers (VoiceOver). -->
+      <p class="status" role="status" aria-live="polite" ?data-empty=${this.showcaseStatus === ""}>
         ${this.showcaseStatus}
       </p>`;
   }

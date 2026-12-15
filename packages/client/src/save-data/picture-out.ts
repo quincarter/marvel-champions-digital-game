@@ -79,9 +79,15 @@ export type SaveResult = "saved" | "closed" | "failed";
 export type HandOutSave = SaveResult | "unmade";
 
 /** Saves the picture by this shell's route (`deliverBinaryFile`): the Save dialog, Android's picker or a download. */
-export async function savePicture(name: string, blob: Blob, dialog?: SaveDialogWording): Promise<SaveResult> {
+export async function savePicture(
+  name: string,
+  blob: Blob,
+  dialog?: SaveDialogWording,
+  /** False when the share sheet just refused: the save must not go back to it (the iOS app's only route). */
+  share = true,
+): Promise<SaveResult> {
   try {
-    await deliverBinaryFile(name, blob, dialog);
+    await deliverBinaryFile(name, blob, dialog, share);
     return "saved";
   } catch (error) {
     return isAbort(error) ? "closed" : "failed";

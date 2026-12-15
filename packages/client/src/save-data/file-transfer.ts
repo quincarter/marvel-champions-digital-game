@@ -78,11 +78,17 @@ export async function deliverTextFile(
  * Hands a binary file out by the same routes as `deliverTextFile` (Deck check's Showcase picture, #1443): the desktop
  * app's Save dialog gets the bytes as a raw request body (`save_bytes_file`), the Android app's Save dialog as base64.
  */
-export async function deliverBinaryFile(name: string, blob: Blob, dialog?: SaveDialogWording): Promise<void> {
+export async function deliverBinaryFile(
+  name: string,
+  blob: Blob,
+  dialog?: SaveDialogWording,
+  /** False skips the share sheet (it already refused this press), for a download or Android's picker instead. */
+  share = true,
+): Promise<void> {
   const type = blob.type || "application/octet-stream";
   const shared = new File([blob], name, { type });
   const nav = globalThis.navigator;
-  const canShareFiles = typeof nav?.share === "function" && nav.canShare?.({ files: [shared] }) === true;
+  const canShareFiles = share && typeof nav?.share === "function" && nav.canShare?.({ files: [shared] }) === true;
 
   switch (exportRouteFor(detectPlatform(), canShareFiles, nav?.userAgent ?? "")) {
     case "save-dialog": {

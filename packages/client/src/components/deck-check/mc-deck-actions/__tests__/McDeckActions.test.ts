@@ -49,14 +49,14 @@ describe("mc-deck-actions", () => {
     const status = el.shadowRoot!.querySelector<HTMLElement>('[role="status"]')!;
     expect(button.label).toBe("Showcase");
     expect(button.disabled).toBe(false);
-    expect(status.hidden).toBe(true);
+    expect(status.hasAttribute("data-empty")).toBe(true);
     el.showcaseBusy = true;
     el.showcaseStatus = "Saved and copied to the clipboard";
     el.showcaseTone = "success";
     await el.updateComplete;
     expect(button.label).toBe("Making picture...");
     expect(button.disabled).toBe(true);
-    expect(status.hidden).toBe(false);
+    expect(status.hasAttribute("data-empty")).toBe(false);
     expect(status.textContent?.trim()).toBe("Saved and copied to the clipboard");
     expect(el.getAttribute("showcase-tone")).toBe("success");
     el.remove();

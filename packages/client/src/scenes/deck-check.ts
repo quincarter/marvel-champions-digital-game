@@ -360,11 +360,13 @@ export class DeckCheckScene extends Phaser.Scene {
         // Closing the sheet keeps the picture ready for another try.
         if (result === "closed") return;
         this.#setShowcase({ phase: "busy" });
-        const saved = await savePicture(file.name, file, {
-          title: t("showcase.dialogTitle"),
-          filterName: t("showcase.filterName"),
-          extension: "png",
-        });
+        // The sheet refused (no user activation left): save by any other route, never the sheet again.
+        const saved = await savePicture(
+          file.name,
+          file,
+          { title: t("showcase.dialogTitle"), filterName: t("showcase.filterName"), extension: "png" },
+          false,
+        );
         if (current()) this.#setShowcase(savedState(saved));
       },
       () => {
