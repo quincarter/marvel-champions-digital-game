@@ -2365,6 +2365,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckStatus.illegal": "No válido",
   "deckStatus.partly": "Jugable en parte",
   "deckStatus.packLimit": "Rige el límite del paquete",
+  "deckStatus.packLimitPrefix": "Se puede jugar, con un límite de paquete:",
   "deckStatus.poolChanged": "Pool cambiado",
   "deckStatus.legal": "Válido",
   "common.back": "Atrás",

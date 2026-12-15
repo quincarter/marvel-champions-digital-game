@@ -86,9 +86,14 @@ export function shortWarningOf(warning: string | null, lang: CardLanguage = "en"
   return warning.startsWith(PACK_LIMIT_WARNING) ? t("deckStatus.packLimit", undefined, lang) : warning;
 }
 
-/** A warning on a roomy surface: the pack-limit note in the player's language, any other text as it is. */
+/**
+ * A warning on a roomy surface: the full text as the engine side wrote it (English, with the card names), its pack-limit
+ * prefix in the player's language; any other text as it is.
+ */
 export function localizedWarningOf(warning: string | null, lang: CardLanguage = "en"): string | null {
-  return warning?.startsWith(PACK_LIMIT_WARNING) ? t("deckStatus.packLimit", undefined, lang) : warning;
+  return warning?.startsWith(PACK_LIMIT_WARNING)
+    ? `${t("deckStatus.packLimitPrefix", undefined, lang)}${warning.slice(PACK_LIMIT_WARNING.length)}`
+    : warning;
 }
 
 /** The same deck objects every time, so `deckOptionOf` can remember their status. */

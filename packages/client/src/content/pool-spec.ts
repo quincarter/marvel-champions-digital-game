@@ -4,6 +4,7 @@
  * campaign's deck edit builds against `campaignPool()`, the open run's own pack copies on top.
  */
 import { openRunPacksNow } from "../campaign/run-packs.js";
+import type { DeckLiftSettings } from "@mc/engine";
 import { currentDeckLifts } from "../packs/deck-availability.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PoolSource } from "../view/pool-host.js";
@@ -12,9 +13,14 @@ import { campaignPool } from "./campaign-pool.js";
 import { currentDeps, currentPool, currentPoolKey } from "./pool.js";
 
 /** What the worker builds its pool from; the key is `currentPoolKey()` (and the run's packs in a campaign). */
-export function poolSpecOf(campaign: boolean, campaignId?: string): PoolSpec {
+export function poolSpecOf(
+  campaign: boolean,
+  campaignId?: string,
+  /** The lifts this question is asked under: absent, the player's own live setting; `null`, none (another player's seat). */
+  given?: DeckLiftSettings | null,
+): PoolSpec {
   const loaded = loadedPacks();
-  const lifts = currentDeckLifts();
+  const lifts = given === undefined ? currentDeckLifts() : (given ?? undefined);
   const offer =
     lifts || campaignId !== undefined
       ? { ...(lifts ? { lifts } : {}), ...(campaignId !== undefined ? { campaignId } : {}) }

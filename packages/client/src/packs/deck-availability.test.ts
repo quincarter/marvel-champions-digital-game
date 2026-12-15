@@ -276,3 +276,33 @@ describe("the loaded packs' lifts, read once", () => {
     expect(lifted.legal).toBe(true);
   });
 });
+
+describe("the questions asked under a seat's own lifts", () => {
+  it("poolSpecOf: none (null) is another player's seat with no lifts, absent is the player's own setting", async () => {
+    const { poolSpecOf } = await import("../content/pool-spec.js");
+    setLoadedPacks([{ ...ffPack, settings: [{ ...LIFTING, default: true } as PackSetting] } as PackRuntime]);
+    expect(poolSpecOf(true, "c1").offer?.lifts?.on?.[TEAM_UP]).toEqual(["teamUp"]);
+    expect(poolSpecOf(true, "c1", null).offer?.lifts).toBeUndefined();
+    expect(poolSpecOf(true, "c1", ON).offer).toEqual({ lifts: ON, campaignId: "c1" });
+    // The offer changes the question, not the pool.
+    expect(poolSpecOf(true, "c1", null).poolKey).toBe(poolSpecOf(true, "c1").poolKey);
+    expect(poolSpecOf(true, "c1", null).key).not.toBe(poolSpecOf(true, "c1").key);
+  });
+
+  it("a settings write by a device sync invalidates what was read", async () => {
+    const { packSettingsEpoch, notePackSettingsWritten } = await import("./pack-settings-store.js");
+    const before = packSettingsEpoch();
+    notePackSettingsWritten();
+    expect(packSettingsEpoch()).toBe(before + 1);
+  });
+
+  it("a deck's warning keeps its English text and translates only the prefix", async () => {
+    const { localizedWarningOf } = await import("../view/deck-list-model.js");
+    const english = "Playable, with a pack limit: Light It Up (a pack setting is off, or the pack limits the card).";
+    expect(localizedWarningOf(english, "en")).toBe(english);
+    const es = localizedWarningOf(english, "es")!;
+    expect(es.startsWith("Se puede jugar, con un límite de paquete:")).toBe(true);
+    expect(es.endsWith(" Light It Up (a pack setting is off, or the pack limits the card).")).toBe(true);
+    expect(localizedWarningOf("Other", "es")).toBe("Other");
+  });
+});

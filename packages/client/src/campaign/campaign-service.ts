@@ -520,7 +520,14 @@ export class CampaignService {
     return stale ? this.discardAttempt(record) : record;
   }
 
-  /** The `SessionConfig` that starts the composed issue through the ordinary host path. */
+  /**
+   * The `SessionConfig` that starts the composed issue through the ordinary host path.
+   *
+   * `mine` says which campaign seats this device plays (`campaignSeatsHeldHere`; every seat offline). After a host
+   * migration the new host's copy of the run carries the guests' `seatLifts` with it (the copy is the whole record), and
+   * `mine` is read from the room's seats as they are then: the new host's own seat reads this device's setting, and a seat
+   * whose holder is another player with no entry plays with none, never with the new host's lifts.
+   */
   launchConfig(record: CampaignRecord, mine: (seatNumber: number) => boolean = () => true): SessionConfig {
     const config = withSetupVariant(
       withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record),

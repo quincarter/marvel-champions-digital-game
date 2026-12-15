@@ -47,7 +47,7 @@ import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import { announceHandBack, createHandBack, ownGenOf, type HandBackPlan } from "../view/campaign-handback.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
-import { campaignSeatId } from "../live/campaign-room.js";
+import { campaignSeatsHeldHere } from "./campaign-seat-mine.js";
 import { appSession, campaignService } from "../session.js";
 import { readHostSettings } from "../view/host-settings-memory.js";
 import { cardDisplayName } from "../view/hero-names.js";
@@ -664,11 +664,7 @@ export function startCampaignIssue(
     {
       room: () => viewOf(roomState()),
       // A seat the local player does not hold plays with its own holder's lifts, never this device's.
-      launchConfig: (run) =>
-        campaignService().launchConfig(
-          run,
-          (seatNumber) => roomState().seats.find((seat) => seat.id === campaignSeatId(seatNumber))?.mine === true,
-        ),
+      launchConfig: (run) => campaignService().launchConfig(run, campaignSeatsHeldHere()),
       ready: () => {
         const room = roomState();
         // A seat holder's copy is newer than or another line from the table's: the host chooses first (docs 6.5).

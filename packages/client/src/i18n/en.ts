@@ -2324,6 +2324,7 @@ export const en = {
   "deckStatus.illegal": "Illegal",
   "deckStatus.partly": "Partly playable",
   "deckStatus.packLimit": "Pack limit applies",
+  "deckStatus.packLimitPrefix": "Playable, with a pack limit:",
   "deckStatus.poolChanged": "Pool changed",
   "deckStatus.legal": "Legal",
   "common.back": "Back",

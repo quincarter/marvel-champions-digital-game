@@ -16,6 +16,8 @@ import { campaignCardsById, campaignPool } from "../../../content/campaign-pool.
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignStartWords } from "../../../live/campaign-room-host.js";
+import { packSettingsEpoch } from "../../../packs/pack-settings-store.js";
+import { campaignSeatsHeldHere } from "../../../platform/campaign-seat-mine.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
@@ -262,17 +264,19 @@ export class BriefingFlow {
     const state = this.#state;
     const attempt = record.attempt;
     if (!attempt) return new Map();
-    if (state.deckProblemsFor?.key === attempt) return state.deckProblemsFor.problems;
+    const epoch = packSettingsEpoch();
+    if (state.deckProblemsFor?.key === attempt && state.deckProblemsFor.epoch === epoch)
+      return state.deckProblemsFor.problems;
     let problems: ReadonlyMap<number, string> = new Map();
     try {
-      const { players, campaign } = campaignService().launchConfig(record);
+      const { players, campaign } = campaignService().launchConfig(record, campaignSeatsHeldHere());
       // A campaign issue always names its decks; a precon-by-id seat cannot occur here.
       const decked = players.filter((player): player is PlayerSetup => "deck" in player);
       problems = deckProblemsOf(record, { players: decked, ...(campaign ? { campaign } : {}), cards: campaignPool() });
     } catch {
       // A composed issue this build cannot even configure is the setup screen's to report, as it always was.
     }
-    state.deckProblemsFor = { key: attempt, problems };
+    state.deckProblemsFor = { key: attempt, epoch, problems };
     return problems;
   }
 

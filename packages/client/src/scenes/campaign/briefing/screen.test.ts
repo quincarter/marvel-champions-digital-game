@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   accept: true,
 }));
 
+vi.mock("../../../platform/campaign-seat-mine.js", () => ({ campaignSeatsHeldHere: () => () => true }));
 vi.mock("../../../session.js", () => ({
   campaignService: () => ({
     load: () => new Promise((resolve, reject) => h.loads.push({ resolve, reject })),

@@ -22,6 +22,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     if (event.key === PACK_SETTINGS_KEY || event.key === null) writes += 1;
   });
 
+/** Tells readers the saved settings were written some other way (a device sync's replace or merge). */
+export function notePackSettingsWritten(): void {
+  writes += 1;
+}
+
 /** A checklist's value: each option's value to whether it is on. */
 export type PackChecklistValue = Readonly<Record<string, boolean>>;
 
