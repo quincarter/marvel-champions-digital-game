@@ -9,6 +9,24 @@ export const McAdminRoomRulesStyles = css`
     align-items: center;
     gap: 16px;
   }
+  .limit {
+    margin-top: 16px;
+  }
+  .number {
+    flex: none;
+    width: 120px;
+    height: 44px;
+    --mc-field-focus: var(--mc-line-cost);
+    background: var(--mc-fill-card);
+  }
+  .number[invalid] {
+    --mc-field-line: var(--mc-line-red);
+    --mc-field-focus: var(--mc-line-red);
+  }
+  .number.locked {
+    background: var(--mc-fill-parchment);
+    outline: 2px dashed var(--mc-line-ink);
+  }
   .words {
     flex: 1;
     min-width: 0;

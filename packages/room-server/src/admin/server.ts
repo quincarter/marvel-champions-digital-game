@@ -79,7 +79,9 @@ import {
 import { type AddressTestInput, testAddress } from "../address-test.js";
 import { clientAddressOf } from "../client-address.js";
 import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
-import { isReach, type ServerSettings, SettingRefused } from "../settings.js";
+import { isReach, ROOM_LIMITS, type ServerSettings, SettingRefused } from "../settings.js";
+
+const ROOM_LIMIT_KEYS = Object.keys(ROOM_LIMITS) as (keyof typeof ROOM_LIMITS)[];
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
@@ -163,6 +165,9 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
   const { reach, join, setUp, liveList, roomsNeedPassword, proxy } = body;
+  // A number that is not a whole number is a bad request; one outside the range is refused by the settings, by name.
+  for (const key of ROOM_LIMIT_KEYS)
+    if (body[key] !== undefined && !Number.isInteger(body[key])) throw new Refused(400, "bad-request");
   const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
@@ -178,6 +183,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...Object.fromEntries(ROOM_LIMIT_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
   };
 };
 
@@ -590,6 +596,11 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("roomsNeedPassword")) {
         done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
       }
+      const limits = ROOM_LIMIT_KEYS.filter((key) => changed.includes(key));
+      // The log's target says what is now so: "maxRoomParticipants=30 roomsPerIpPerDay=50".
+      if (limits.length > 0) {
+        done("change-room-rules", limits.map((key) => `${key}=${settings.limit(key)}`).join(" "));
+      }
       if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
@@ -601,6 +612,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         join: settings.join,
         liveList: settings.liveList,
         roomsNeedPassword: settings.roomsNeedPassword,
+        maxRoomParticipants: settings.limit("maxRoomParticipants"),
+        roomsPerIpPerDay: settings.limit("roomsPerIpPerDay"),
+        roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
     }

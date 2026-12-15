@@ -37,3 +37,22 @@ describe("the panel's two languages", () => {
     expect(untranslated).toEqual([]);
   });
 });
+
+describe("the log's line for the rules for new rooms", () => {
+  const line = (language: typeof en | typeof es, target: string) => language.action["change-room-rules"](target);
+
+  it("says the numbers it was saved with, in either language", () => {
+    expect(line(en, "maxRoomParticipants=30 roomsPerIpPerDay=50")).toBe(
+      "Changed the rules for new rooms: 30 people in a room, 50 rooms a day per network",
+    );
+    expect(line(es, "maxRoomParticipants=30 roomLookupsPerIpPerHour=1000")).toBe(
+      "Cambió las reglas de las salas nuevas: 30 personas por sala, 1000 consultas de código de sala por hora y red",
+    );
+  });
+
+  it("still reads the switch, and a target it can't read", () => {
+    expect(line(en, "on")).toBe("Made a password required in new rooms");
+    expect(line(es, "off")).toBe("Hizo opcional la contraseña en las salas nuevas");
+    expect(line(en, "")).toBe("Changed the rules for new rooms");
+  });
+});
