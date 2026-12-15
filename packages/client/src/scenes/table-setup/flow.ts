@@ -24,6 +24,9 @@ import {
   modularComboSetIdsOf,
 } from "../../view/modular-combos.js";
 import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
+import { currentHiddenModularSets, hiddenModularSetsAt } from "../../packs/hidden-modular-sets.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
+import { withoutHiddenModularSets } from "../../view/modular-sets.js";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularCombosData } from "../modular-combos.js";
 import { reportRoomSetup } from "../room-setup-report.js";
@@ -64,6 +67,11 @@ export class TableSetupFlow {
   constructor(deps: TableFlowDeps) {
     this.#deps = deps;
     const st = deps.store.st;
+    // A pack setting turned on since the picks were made hides its sets: they leave the picks like an uninstalled pack's.
+    st.draft = withoutHiddenModularSets(
+      st.draft,
+      hiddenModularSetsAt(currentHiddenModularSets(), scenarioOf(st.draft), loadedPacks()),
+    );
     this.changes = {
       draft: () => st.draft,
       setDraft: (draft) => (st.draft = draft),

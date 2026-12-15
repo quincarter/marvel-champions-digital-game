@@ -156,6 +156,27 @@ export function requiredEncounterSetsFor(
   }));
 }
 
+/**
+ * The draft without picks a pack's setting now hides (`hidden` from `hiddenModularSetsAt`), the way a set of an
+ * uninstalled pack is no longer offered (#1443). The same draft object when nothing is hidden among its picks.
+ */
+export function withoutHiddenModularSets(draft: SetupDraft, hidden: ReadonlySet<string>): SetupDraft {
+  if (hidden.size === 0) return draft;
+  let next = draft;
+  if (next.modularSetIds?.some((id) => hidden.has(id)))
+    next = setModularSetIds(
+      next,
+      next.modularSetIds.filter((id) => !hidden.has(id)),
+    );
+  const house = houseModularSetIdsOf(next);
+  if (house.some((id) => hidden.has(id)))
+    next = withHouseModularSetIds(
+      next,
+      house.filter((id) => !hidden.has(id)),
+    );
+  return next;
+}
+
 /** Every set id a table setup for this scenario may pick between, recommended first (see `modular-candidates.ts`). */
 export function modularSetCandidateIdsFor(scenario: Scenario, scope: ModularScope = ALL_OPEN): readonly string[] {
   return modularCandidatesFor(scenario, scope).map((c) => c.id);

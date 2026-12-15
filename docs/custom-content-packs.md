@@ -313,6 +313,27 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
 - `label` (at most 48 characters, option labels too) and `detail` (optional, at most 200) are a `PackText`: plain text,
   or `{ "en": "...", "es": "..." }` with `es` optional (the game falls back to `en`). Lengths count after trimming.
 - A toggle's `default` is a boolean; a choice's `default` is one of its option values.
+- A toggle may carry an `effect` (#1443), a declarative action the game takes itself while the toggle is on, with no
+  pack code (type `PackSettingEffect`, so more kinds can follow). `effect` on a choice is refused. The one kind today,
+  `hideModularSets`, leaves modular sets out of the optional modular choices in scenario setup: the picker, the Random
+  draw and the set-aside steppers. `sets` (optional) lists which; without it every modular set the pack brings is hidden.
+  A modular set the pack brings is one of its own encounter sets that is no hero's nemesis set, is not `scenarioBound`
+  and is not named by a pack scenario's `encounterSetIds`, `standardEncounterSetIds` or `expertEncounterSetIds`;
+  `mc-pack validate` refuses `sets` entries that are not one, and a list that is empty or repeats an id. A scenario of
+  the pack (or one that plays one of its sets as its own) keeps all of the pack's sets, and a scenario's own recommended
+  sets are never hidden. Games already set up, resumed games, replays and recorded campaign picks are untouched: the
+  choice is recorded in the game's config at setup. Online, the host runs setup, so the host's setting governs.
+
+  ```json
+  {
+    "id": "no-modulars",
+    "kind": "toggle",
+    "default": false,
+    "label": "Hide my modular sets",
+    "detail": "Leaves this pack's modular sets out of setup.",
+    "effect": { "kind": "hideModularSets", "sets": ["my-pack-street-gang"] }
+  }
+  ```
 
 `mc-pack validate` checks all of this (`packSettingProblems`) and `mc-pack build` copies `settings` into the built
 `pack.json`.

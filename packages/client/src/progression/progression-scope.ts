@@ -4,9 +4,15 @@
  * same sets there.
  */
 import type { ModularScope } from "../view/modular-candidates.js";
+import { currentHiddenModularSets } from "../packs/hidden-modular-sets.js";
 import { unlocks } from "./progression.js";
 
 export function progressionScope(): ModularScope {
   const open = unlocks();
-  return { isCycleOpen: (cycleId) => open.waveLock(cycleId) === null, officialPrintAndPlay: open.officialPrintAndPlay };
+  return {
+    isCycleOpen: (cycleId) => open.waveLock(cycleId) === null,
+    officialPrintAndPlay: open.officialPrintAndPlay,
+    // A pack's own toggles that hide its modular sets (#1443): the host's setting, read as the picker is drawn.
+    hiddenSets: currentHiddenModularSets(),
+  };
 }

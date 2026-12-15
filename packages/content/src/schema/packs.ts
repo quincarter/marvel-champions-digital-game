@@ -448,6 +448,16 @@ export function parsePackAchievements(data: unknown): readonly PackAchievement[]
 /** Text a pack shows the player: plain text, or one string per language (`en` required, `es` optional). */
 export type PackText = string | { readonly en: string; readonly es?: string };
 
+/**
+ * What a toggle does by itself while it is on, with no pack code (issue #1443). A union so later kinds slot in.
+ * `hideModularSets` leaves modular sets out of scenario setup's optional modular choices: `sets` names which of the
+ * modular sets the pack brings (absent: every one it brings). A scenario of the pack keeps its own sets.
+ */
+export type PackSettingEffect = { readonly kind: "hideModularSets"; readonly sets?: readonly string[] };
+
+export const PACK_SETTING_EFFECT_KINDS: readonly PackSettingEffect["kind"][] = ["hideModularSets"];
+export const PACK_SETTING_EFFECT_SETS_MAX = 24;
+
 /** A yes/no setting a mod declares for itself. */
 export interface PackToggleSetting {
   /** Stable id (lowercase letters, digits, single dashes); the player's saved value is stored under it. */
@@ -456,6 +466,8 @@ export interface PackToggleSetting {
   readonly default: boolean;
   readonly label: PackText;
   readonly detail?: PackText;
+  /** What the toggle does while on; absent: it only reaches the pack's own scripts. */
+  readonly effect?: PackSettingEffect;
 }
 
 /** One entry of a choice setting. `value` is what is stored; it follows the id format. */
@@ -505,12 +517,36 @@ function packTextProblems(value: unknown, field: string, max: number): string[] 
   return problems;
 }
 
+/** The problems with a toggle's `effect`: a known kind and its fields' shapes (the pack's own sets are checked by the SDK). */
+function settingEffectProblems(effect: unknown): string[] {
+  if (!isRecordValue(effect)) return ["effect must be an object { kind }"];
+  if (!PACK_SETTING_EFFECT_KINDS.includes(effect.kind as PackSettingEffect["kind"]))
+    return [`effect.kind must be one of ${PACK_SETTING_EFFECT_KINDS.join(", ")}`];
+  const problems: string[] = [];
+  for (const key of Object.keys(effect))
+    if (key !== "kind" && key !== "sets") problems.push(`effect.${key} is not an effect field`);
+  const sets = effect.sets;
+  if (sets === undefined) return problems;
+  if (!Array.isArray(sets) || sets.length === 0)
+    return [...problems, "effect.sets must be a non-empty list of set ids"];
+  if (sets.length > PACK_SETTING_EFFECT_SETS_MAX)
+    problems.push(`effect.sets has ${sets.length} entries, over the ${PACK_SETTING_EFFECT_SETS_MAX} limit`);
+  const seen = new Set<string>();
+  (sets.slice(0, PACK_SETTING_EFFECT_SETS_MAX) as unknown[]).forEach((id, index) => {
+    if (typeof id !== "string" || id.trim() === "" || id.length > 80)
+      return void problems.push(`effect.sets[${index}] must be a set id`);
+    if (seen.has(id)) problems.push(`effect.sets[${index}] "${id}" is listed twice`);
+    seen.add(id);
+  });
+  return problems;
+}
+
 /** The problems with one setting's own shape. Messages start with the field. */
 function settingShapeProblems(entry: unknown): string[] {
   if (!isRecordValue(entry)) return ["must be an object { id, kind, default, label }"];
   const problems: string[] = [];
   const choice = entry.kind === "choice";
-  const allowed = ["id", "kind", "default", "label", "detail", ...(choice ? ["options"] : [])];
+  const allowed = ["id", "kind", "default", "label", "detail", ...(choice ? ["options"] : ["effect"])];
   for (const key of Object.keys(entry)) if (!allowed.includes(key)) problems.push(`${key} is not a setting field`);
   if (typeof entry.id !== "string" || !SETTING_ID.test(entry.id) || entry.id.length > PACK_SETTING_ID_MAX)
     problems.push(`id must be lowercase letters, digits and single dashes, at most ${PACK_SETTING_ID_MAX} characters`);
@@ -518,8 +554,10 @@ function settingShapeProblems(entry: unknown): string[] {
     problems.push(`kind must be one of ${PACK_SETTING_KINDS.join(", ")}`);
   problems.push(...packTextProblems(entry.label, "label", PACK_SETTING_LABEL_MAX));
   if (entry.detail !== undefined) problems.push(...packTextProblems(entry.detail, "detail", PACK_SETTING_DETAIL_MAX));
+  if (choice && entry.effect !== undefined) problems.push("effect is only for a toggle setting");
   if (entry.kind === "toggle") {
     if (typeof entry.default !== "boolean") problems.push("default must be true or false for a toggle");
+    if (entry.effect !== undefined) problems.push(...settingEffectProblems(entry.effect));
   } else if (choice) {
     const options = entry.options;
     const values = new Set<string>();

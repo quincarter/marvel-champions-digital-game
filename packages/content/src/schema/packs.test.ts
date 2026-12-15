@@ -315,6 +315,21 @@ describe("pack settings", () => {
     expect(parsePackSettings(undefined)).toEqual([]);
   });
 
+  it("checks a toggle's effect shape (#1443) and keeps a good one when parsing", () => {
+    const hide = { ...toggle, effect: { kind: "hideModularSets", sets: ["a-set"] } };
+    expect(packSettingProblems([hide, { ...toggle, id: "all", effect: { kind: "hideModularSets" } }])).toEqual([]);
+    expect(parsePackSettings([hide])).toEqual([hide]);
+    const bad = (effect: unknown) => packSettingProblems([{ ...toggle, effect }]).join();
+    expect(bad({ kind: "nope" })).toMatch(/effect.kind must be one of/);
+    expect(bad({ kind: "hideModularSets", sets: [] })).toMatch(/non-empty list/);
+    expect(bad({ kind: "hideModularSets", sets: ["a", "a"] })).toMatch(/listed twice/);
+    expect(bad({ kind: "hideModularSets", sets: [3] })).toMatch(/must be a set id/);
+    expect(bad({ kind: "hideModularSets", code: "x" })).toMatch(/effect.code is not an effect field/);
+    expect(packSettingProblems([{ ...choice, effect: { kind: "hideModularSets" } }]).join()).toMatch(
+      /effect is only for a toggle/,
+    );
+  });
+
   it("resolves text by language, falling back to English", () => {
     expect(resolvePackText("Plain", "es")).toBe("Plain");
     expect(resolvePackText({ en: "Art", es: "Arte" }, "es")).toBe("Arte");
