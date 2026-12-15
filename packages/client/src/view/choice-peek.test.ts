@@ -99,19 +99,31 @@ describe("the peek banner keeps clear of the open game log (issue #1511)", () =>
   const log: Rect = { x: 920, y: 44, width: 520, height: 936 };
 
   it("on the long table the banner lays out left of the log docked down the right side", () => {
-    const clear = peekViewportClearOf(viewport, log);
-    expect(clear).toEqual({ x: 0, y: 0, width: 920, height: 980 });
-    const layout = choicePeekBannerLayout(clear, "desktop");
-    expect(overlaps(layout.banner, log)).toBe(false);
+    expect(peekViewportClearOf(viewport, log)).toEqual({ x: 0, y: 0, width: 920, height: 980 });
+    for (const edge of ["bottom", "top"] as const) {
+      expect(overlaps(choicePeekBannerLayout(viewport, "desktop", edge, 0, log).banner, log), edge).toBe(false);
+    }
     expect(overlaps(choicePeekBannerLayout(viewport, "desktop").banner, log), "it used to reach under the log").toBe(
       true,
     );
   });
 
-  it("leaves the screen as it is with no log, or a log across the width (the tab area)", () => {
+  it("on a tabbed layout the banner keeps below the log in the tab area, at either edge", () => {
     expect(peekViewportClearOf(viewport, null)).toBe(viewport);
-    const phone: Rect = { x: 0, y: 0, width: 390, height: 844 };
-    expect(peekViewportClearOf(phone, { x: 0, y: 120, width: 390, height: 500 })).toBe(phone);
+    const cases: readonly [Rect, "phone" | "phoneLandscape", Rect][] = [
+      [{ x: 0, y: 0, width: 390, height: 844 }, "phone", { x: 0, y: 120, width: 390, height: 500 }],
+      [{ x: 0, y: 0, width: 860, height: 360 }, "phoneLandscape", { x: 0, y: 44, width: 860, height: 200 }],
+    ];
+    for (const [screen, formFactor, tabLog] of cases) {
+      for (const edge of ["bottom", "top"] as const) {
+        const layout = choicePeekBannerLayout(screen, formFactor, edge, 0, tabLog);
+        expect(overlaps(layout.banner, tabLog), `${formFactor} ${edge}`).toBe(false);
+        expect(inside(layout.back, screen)).toBe(true);
+      }
+      expect(overlaps(choicePeekBannerLayout(screen, formFactor, "top").banner, tabLog), "the top edge used to").toBe(
+        true,
+      );
+    }
   });
 
   it("tells the sheet when the log opens, moves or shuts, and not for the same rect again", () => {

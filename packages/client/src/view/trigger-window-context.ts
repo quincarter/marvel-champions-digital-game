@@ -511,10 +511,6 @@ export function declineLabelOf(state: GameState | null, choice: TriggerChoiceLik
 }
 
 /**
- * The context for a `chooseTriggers` prompt, or null for any other prompt. `effects` has one line per distinct
- * offered ability.
- */
-/**
  * The card a trigger window is about, when that card is not the offered ability's own and has nowhere else on screen to
  * be read: a boost card being turned faceup (Killer Instinct 63001a, Wraith 22012, Preemptive Strike). Outside the
  * villain phase that card sits on no table zone, so a sheet whose card panel showed the ability's source (Elektra) left
@@ -538,6 +534,10 @@ export function triggerSubjectPanelOf(
   return { ...sourceCardPanelFor(state, boost, viewer, deps, line), caption: t("choice.boostPanel.caption") };
 }
 
+/**
+ * The context for a `chooseTriggers` prompt, or null for any other prompt. `effects` has one line per distinct
+ * offered ability.
+ */
 export function triggerWindowContextOf(
   state: GameState,
   choice: PendingChoice,

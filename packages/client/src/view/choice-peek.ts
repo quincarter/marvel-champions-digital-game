@@ -25,14 +25,17 @@ export function choicePeekBannerLayout(
   edge: PeekEdge = peekEdge(),
   /** Seats in a multi-seat game: the banner adds a row to switch whose side of the table shows (`view/seat-peek.ts`). */
   seatCount = 0,
+  /** A panel of the table's the banner keeps clear of (the open game log, `peekTableDock`), or null. */
+  docked: Rect | null = null,
 ): ChoicePeekBannerLayout {
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-  const top = viewport.y + peekTopClear(formFactor);
-  const bottom = viewport.y + viewport.height - INSET;
+  const screen = peekViewportClearOf(viewport, docked);
+  const top = Math.max(screen.y, viewport.y + peekTopClear(formFactor));
+  const bottom = screen.y + screen.height - INSET;
   const area: Rect = {
-    x: viewport.x + INSET,
+    x: screen.x + INSET,
     y: top,
-    width: Math.max(0, viewport.width - INSET * 2),
+    width: Math.max(0, screen.width - INSET * 2),
     height: Math.max(0, bottom - top),
   };
   return peekBannerLayout(area, edge, phone, 720, seatCount);
@@ -65,16 +68,22 @@ export function choicePeeking(): boolean {
 }
 
 /**
- * The screen the banner is laid out in: clear of a panel docked down the table's right side (the game log on the long
- * table). The log stays shown while the sheet peeks (issue #1511), and a panel's DOM draws over the canvas, so a banner
- * reaching under it would lose its BACK. A panel across the width (the log in a tabbed layout's tab area) or none leaves
- * the screen as it is.
+ * The part of the screen the banner is laid out in, clear of a panel of the table's (the open game log). The log stays
+ * shown while the sheet peeks (issue #1511), and a panel's DOM draws over the canvas, so a banner reaching under it would
+ * lose its question and BACK. A panel docked down the right side (the long table) leaves the screen left of it; one
+ * across the width (the log in a tabbed layout's tab area) leaves the screen below it, where the hand and the action bar
+ * are, at either edge the player picked.
  */
 export function peekViewportClearOf(viewport: Rect, docked: Rect | null): Rect {
   if (!docked || docked.width <= 0 || docked.height <= 0) return viewport;
   const right = viewport.x + viewport.width;
-  if (docked.x <= viewport.x + viewport.width / 2 || docked.x >= right) return viewport;
-  return { ...viewport, width: docked.x - viewport.x };
+  const bottom = viewport.y + viewport.height;
+  if (docked.x > viewport.x + viewport.width / 2 && docked.x < right) {
+    return { ...viewport, width: docked.x - viewport.x };
+  }
+  const below = docked.y + docked.height;
+  if (below <= viewport.y || below >= bottom) return viewport;
+  return { ...viewport, y: below, height: bottom - below };
 }
 
 let tableDock: Rect | null = null;

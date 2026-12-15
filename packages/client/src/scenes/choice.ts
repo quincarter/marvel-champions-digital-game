@@ -41,7 +41,6 @@ import {
   choicePeekBannerLayout,
   onPeekTableDockChange,
   peekTableDock,
-  peekViewportClearOf,
   choiceCollapseButtonRect,
   defendHeaderControls,
   choicePeekButtonRect,
@@ -1832,8 +1831,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A multi-seat game: one button per seat switches whose side of the table shows, hand and all (`view/seat-peek.ts`).
     const seats = seatPeekChips(game, viewing, home, (id) => shortSeatName(game, id, null));
     // Clear of the game log when it is open beside the table: it stays shown while the sheet peeks (issue #1511).
-    const viewport = peekViewportClearOf({ x: 0, y: 0, width, height }, peekTableDock());
-    const layout = choicePeekBannerLayout(viewport, formFactor, undefined, seats.length);
+    const layout = choicePeekBannerLayout(
+      { x: 0, y: 0, width, height },
+      formFactor,
+      undefined,
+      seats.length,
+      peekTableDock(),
+    );
     this.add
       .zone(layout.banner.x, layout.banner.y, layout.banner.width, layout.banner.height)
       .setOrigin(0, 0)

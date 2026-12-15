@@ -38,7 +38,7 @@ describe("the killer-instinct dev game (issue #1511)", () => {
     expect(panel?.rulesText).toContain("Boost");
   }, 120_000);
 
-  test("any other window keeps the ability's own card", async () => {
+  test("the boost card shows only in a window on a boost card turned faceup, and only while it can be seen", async () => {
     const store = new SessionStore(new LocalEngineHost());
     await startKillerInstinctGame(store);
     const game = store.state.game!;
@@ -52,5 +52,18 @@ describe("the killer-instinct dev game (issue #1511)", () => {
       },
     } as PendingChoice;
     expect(triggerSubjectPanelOf({ ...game, stack: [] }, other, choice.playerId, gameDeps())).toBeNull();
+    // A boost card still facedown is not shown: its name and text are hidden information.
+    if (choice.prompt.event.kind !== "boostCardTurnedFaceup") throw new Error("expected a turned-up boost card");
+    const boost = choice.prompt.event.boostInstanceId;
+    const facedown = {
+      ...game,
+      instances: { ...game.instances, [boost]: { ...game.instances[boost]!, faceup: false } },
+    };
+    expect(triggerSubjectPanelOf(facedown, choice, choice.playerId, gameDeps())).toBeNull();
+    // A response after the card was turned up says so in the past tense.
+    const response = { ...choice, prompt: { ...choice.prompt, timing: "response" as const } };
+    expect(triggerSubjectPanelOf(game, response, choice.playerId, gameDeps())?.abilityLine).toBe(
+      "Turned up as a boost card · 0 boost icons",
+    );
   }, 120_000);
 });
