@@ -453,7 +453,12 @@ function checkSettingEffects(input: PackInput, add: Add): void {
   const settings: unknown = input.manifest.settings;
   if (!Array.isArray(settings)) return;
   const own = new Set(packModularSetIds(input));
+  const additions = houseRuleAdditionCodes(input.manifest.houseRule);
   settings.forEach((setting: unknown, index) => {
+    if (isObj(setting) && setting.kind === "checklist" && isObj(setting.effect)) {
+      checkHouseRuleScope(setting, `pack.json settings[${index}]`, additions, add);
+      return;
+    }
     if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
     const effect = setting.effect;
     if (effect.kind !== "hideModularSets") return;
@@ -464,6 +469,37 @@ function checkSettingEffects(input: PackInput, add: Add): void {
       for (const id of effect.sets)
         if (typeof id === "string" && !own.has(id))
           add(at, `effect.sets names "${id}", which is not a modular set this pack brings`);
+  });
+}
+
+/** The identity codes (`a` face) a house rule's trait additions name; a `b` alter-ego addition counts under its `a`. */
+function houseRuleAdditionCodes(rule: unknown): ReadonlySet<string> | undefined {
+  if (!isObj(rule) || !Array.isArray(rule.traitAdditions)) return undefined;
+  const codes = new Set<string>();
+  for (const addition of rule.traitAdditions as unknown[]) {
+    if (!isObj(addition) || typeof addition.code !== "string") continue;
+    codes.add(addition.code.endsWith("b") ? `${addition.code.slice(0, -1)}a` : addition.code);
+  }
+  return codes;
+}
+
+/** A `houseRuleScope` checklist needs the house rule's trait additions, and may only name identities they cover. */
+function checkHouseRuleScope(setting: Obj, at: string, additions: ReadonlySet<string> | undefined, add: Add): void {
+  const effect = setting.effect;
+  if (!isObj(effect) || effect.kind !== "houseRuleScope") return;
+  if (additions === undefined) {
+    add(at, "effect houseRuleScope needs the pack's houseRule to have traitAdditions");
+    return;
+  }
+  (Array.isArray(setting.options) ? (setting.options as unknown[]) : []).forEach((option, index) => {
+    const scope = isObj(option) ? option.scope : undefined;
+    if (!isObj(scope) || !Array.isArray(scope.identities)) return;
+    for (const code of scope.identities)
+      if (typeof code === "string" && !additions.has(code))
+        add(
+          `${at}.options[${index}]`,
+          `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`,
+        );
   });
 }
 

@@ -65,7 +65,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   "mod-setting": {
     pack: ["string"],
     setting: ["string"],
-    value: ["string", "boolean"],
+    value: ["string", "boolean", "object"],
   },
   notice: {
     answer: oneOfAt<ModStoreEventDetail, "notice", "answer">()(["close", "report"]),

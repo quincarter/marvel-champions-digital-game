@@ -63,7 +63,14 @@ import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
-import { houseRulePrintingsOf, setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import {
+  cutHouseRulePrintings,
+  houseRulePrintingsOf,
+  scopedHouseRulePack,
+  setupHouseRules,
+  withRequiredPacks,
+  type PackRuntime,
+} from "../packs/pack-runtime.js";
 import { onlyItsPrintings } from "../packs/game-packs.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
@@ -175,6 +182,12 @@ export interface CampaignServiceOptions {
   /** The installed packs now (`loadedPacks`), to keep a run's choices off packs that clash with its copies. Default: none. */
   readonly installedPacks?: () => readonly PackRuntime[];
   /**
+   * A pack's setting values as the player has them now, read once when a run is signed: a house rule's
+   * `houseRuleScope` checklist cuts the copies the run carries (`scopedHouseRulePack`). Default: every option at its
+   * declared default.
+   */
+  readonly settingValuesOf?: (pack: PackRuntime) => Readonly<Record<string, unknown>>;
+  /**
    * Where the run's games are kept, through the engine that owns them (`SessionStore.listSaves` / `retireSave`). When
    * given, starting a run over also retires that run's in-progress game, so it doesn't linger in the title's
    * "In-progress games" list (#276).
@@ -233,6 +246,7 @@ export class CampaignService {
   readonly #packOf: (campaignId: string) => PackCampaignRef | undefined;
   readonly #heroPacksOf: (seats: readonly HeroPackSeat[]) => readonly PackRuntime[];
   readonly #installedPacks: () => readonly PackRuntime[];
+  readonly #settingValuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined;
   readonly #engineDeps: () => EngineDeps;
   readonly #now: () => number;
   readonly #newId: () => string;
@@ -253,6 +267,7 @@ export class CampaignService {
     this.#packOf = options.packOf ?? (() => undefined);
     this.#heroPacksOf = options.heroPacksOf ?? (() => []);
     this.#installedPacks = options.installedPacks ?? (() => []);
+    this.#settingValuesOf = options.settingValuesOf ?? (() => undefined);
     const deps = options.engineDeps;
     this.#engineDeps = typeof deps === "function" ? deps : () => deps;
     this.#now = options.now ?? Date.now;
@@ -294,10 +309,20 @@ export class CampaignService {
     if (!content || !definition) throw new Error(`campaign "${input.campaignId}" is not playable in this build`);
     const ownIds = new Set((pack?.packs ?? []).map((runtime) => runtime.id));
     const { houseRules, houseRulePacks } = this.#houseRulesOf(input.houseRules);
+    // The run's copy of a house rule is cut to the identities its checklist leaves on (issue #1443), read once now; a
+    // seat whose deck stored the printing of a switched-off one plays the printed identity.
+    const scopedOf = (runtime: PackRuntime): PackRuntime =>
+      scopedHouseRulePack(runtime, this.#settingValuesOf(runtime));
+    const cutPrintings = new Set<string>();
+    const allScoped = this.#installedPacks().map((pack) => [pack, scopedOf(pack)] as const);
+    for (const [pack, copy] of allScoped) for (const id of cutHouseRulePrintings(pack, copy)) cutPrintings.add(id);
     // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
     const heroPacks = this.#heroPacksOf(input.seats)
       .filter((runtime) => !ownIds.has(runtime.id))
-      .map((runtime) => (houseRules.includes(runtime.id) ? runtime : onlyItsPrintings(runtime)));
+      .map((runtime) => {
+        const copy = scopedOf(runtime);
+        return houseRules.includes(runtime.id) ? copy : onlyItsPrintings(copy);
+      });
     // One choice for both halves: the mode gates between-game steps, the seeded fields the rules in a game.
     const balanced = input.campaignId === BALANCED_CAMPAIGN_ID ? input.balanced : undefined;
     // Expert campaign is a modification of *campaign* mode (`CampaignModeRef.expertCampaign`), which is where
@@ -312,7 +337,13 @@ export class CampaignService {
     const log = createCampaignLog(definition, {
       id: this.#newId(),
       seats: input.seats.map((seat, index) => {
-        const printing = seat.deck.identityPrinting ?? rulePrintingFor(seat, houseRulePacks);
+        const stored = seat.deck.identityPrinting;
+        const kept = stored !== undefined && cutPrintings.has(stored as string) ? undefined : stored;
+        const printing =
+          kept ??
+          (stored === undefined || !cutPrintings.has(stored as string)
+            ? rulePrintingFor(seat, houseRulePacks)
+            : undefined);
         return {
           seatNumber: index + 1,
           identityCardId: seat.identityCardId,
@@ -358,8 +389,21 @@ export class CampaignService {
     const installed = this.#installedPacks();
     const rules = setupHouseRules(installed);
     const kept = [...new Set(ids)].filter((id) => rules.some((rule) => rule.id === id));
-    const chosen = rules.filter((rule) => kept.includes(rule.id));
-    return { houseRules: kept, houseRulePacks: withRequiredPacks(chosen, installed) };
+    // Each rule cut to its checklist's switched-on identities, after its required packs are added (they come from the
+    // installed list); a rule with nothing left on plays as off.
+    const cut = withRequiredPacks(
+      rules.filter((rule) => kept.includes(rule.id)),
+      installed,
+    ).map((pack) => scopedHouseRulePack(pack, this.#settingValuesOf(pack)));
+    const empty = new Set(
+      cut
+        .filter((pack) => kept.includes(pack.id) && (pack.houseRule?.traitAdditions?.length ?? 0) === 0)
+        .map((pack) => pack.id),
+    );
+    return {
+      houseRules: kept.filter((id) => !empty.has(id)),
+      houseRulePacks: cut.filter((pack) => !empty.has(pack.id)),
+    };
   }
 
   /**

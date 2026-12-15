@@ -307,6 +307,9 @@ refused. Added without a `PACK_SCHEMA_VERSION` bump, like `achievements` and `ta
 read it with `parsePackSettings(manifest.settings)` (drops malformed entries) and show text with `resolvePackText`.
 
 - A toggle: `{ "id": "hard-mode", "kind": "toggle", "default": false, "label": "Hard mode", "detail": "Optional help." }`.
+- A checklist (#1443): a list of independent switches, `{ "id": "heroes", "kind": "checklist", "label": "Heroes", "options": [{ "value": "spider-man", "label": "Spider-Man" }, ...] }`, with 2 to 24 options (`PackChecklistSetting`). It has no `default`:
+  each option may carry `"default": false` (absent means on). The player's value is a record of option value to
+  on or off, and an option missing from it (one a pack update added) reads as its own default. See "Checklist" below.
 - A choice: `{ "id": "art", "kind": "choice", "default": "classic", "label": "Art", "options": [{ "value": "classic", "label": "Classic" }, { "value": "dark", "label": "Dark" }] }`.
 - `id` and option `value`s: lowercase letters, digits and single dashes, at most 48 characters; ids are unique in the
   list, option values unique in a choice. At most `PACK_SETTINGS_MAX` = 12 settings; a choice has 2 to 8 options.
@@ -335,6 +338,36 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
     "effect": { "kind": "hideModularSets", "sets": ["my-pack-street-gang"] }
   }
   ```
+
+**Checklist and `houseRuleScope`.** A checklist's one effect so far, `{ "kind": "houseRuleScope" }`, lets a house-rule
+pack (§11.11) apply only to the parts the switched-on options name. An option's `scope` names them; today only
+`"identities"`, a list of hero identity codes (the `a` code of the card, `01001a`), is read, and the schema leaves room
+for `cards` and `changes` parts later. An option that is off removes its identities' trait additions and the identity
+printings derived from them (§11.11); an identity no option names stays on, as does any addition on a card that is no
+identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's `effect` stays `hideModularSets`).
+`mc-pack validate` refuses an identity named by two options, and one that none of the pack's `houseRule.traitAdditions`
+covers (a `b` alter-ego addition counts under its `a`), and the pack needs a `houseRule` with `traitAdditions`.
+
+```json
+{
+  "id": "heroes",
+  "kind": "checklist",
+  "label": { "en": "Heroes that regain a trait", "es": "Héroes que recuperan un rasgo" },
+  "options": [
+    { "value": "spider-man", "label": "Spider-Man", "scope": { "identities": ["01001a"] } },
+    { "value": "hulk", "label": "Hulk", "scope": { "identities": ["01019a"] } },
+    { "value": "quicksilver", "label": "Quicksilver", "default": false, "scope": { "identities": ["14001a"] } }
+  ],
+  "effect": { "kind": "houseRuleScope" }
+}
+```
+
+The scope is applied once, when a game or a campaign is set up (`scopedHouseRulePack`, `packs/pack-runtime.ts`), from the
+player's values as they are then: the pack the game or run embeds is the cut copy, so the engine, a save, a resume and a
+replay see only the switched-on heroes, and an older save (a full copy) keeps everything. A hero switched off gets no
+derived printing in the deck builder, and a saved deck that stored one plays its printed identity. Online, the host runs
+setup, so the host's values govern every seat. Extras draws a checklist as an "All on" / "All off" strip over one switch
+per option.
 
 `mc-pack validate` checks all of this (`packSettingProblems`) and `mc-pack build` copies `settings` into the built
 `pack.json`.

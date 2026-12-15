@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PackSetting } from "@mc/content";
+import { CATALOGS } from "../i18n/translate.js";
 import { modSettingsRowsOf, modPackSettingsRowsOf, packsWithSettings } from "./mod-settings-model.js";
 
 const settings: readonly PackSetting[] = [
@@ -109,5 +110,57 @@ describe("mod settings model", () => {
     const block = modPackSettingsRowsOf("moon", [without, withSettings], () => undefined, "en");
     expect(block).toEqual({ name: "Moon Knight", rows: tab.slice(1) });
     expect(modPackSettingsRowsOf("plain", [without, withSettings], () => undefined, "en")).toBeNull();
+  });
+
+  describe("a checklist row (#1443)", () => {
+    const heroes: PackSetting = {
+      id: "heroes",
+      kind: "checklist",
+      label: { en: "Heroes", es: "Héroes" },
+      detail: "Which heroes.",
+      options: [
+        { value: "spider-man", label: "Spider-Man" },
+        { value: "hulk", label: { en: "Hulk", es: "Hulk" }, default: false },
+      ],
+      effect: { kind: "houseRuleScope" },
+    };
+    const pack = { id: "lost", name: "Lost Traits", settings: [heroes] };
+
+    it("is an All on / All off strip, then one switch per option, each pressing the whole new record", () => {
+      const rows = modSettingsRowsOf([pack], () => undefined, "en");
+      expect(rows.map((row) => row.kind)).toEqual(["heading", "choice", "switch", "switch"]);
+      expect(rows[1]).toMatchObject({ heading: "Heroes", detail: "Which heroes." });
+      const [allOn, allOff] = (rows[1] as Extract<(typeof rows)[number], { kind: "choice" }>).options;
+      expect(allOn).toMatchObject({ stop: "mod:lost:heroes:all-on", label: "All on", selected: false });
+      expect(allOn!.action).toEqual({
+        type: "mod-setting",
+        pack: "lost",
+        setting: "heroes",
+        value: { "spider-man": true, hulk: true },
+      });
+      expect(allOff!.action).toMatchObject({ value: { "spider-man": false, hulk: false } });
+      expect(rows[2]).toMatchObject({ stop: "mod:lost:heroes:spider-man", title: "Spider-Man", on: true });
+      expect(rows[2]).toMatchObject({ action: { value: { "spider-man": false, hulk: false } } });
+      expect(rows[3]).toMatchObject({
+        title: "Hulk",
+        on: false,
+        action: { value: { "spider-man": true, hulk: true } },
+      });
+      expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    });
+
+    it("shows the saved record, marks the strip's All on / All off when every option matches, and speaks Spanish", () => {
+      const on = modSettingsRowsOf([pack], () => ({ heroes: { hulk: true } }), "es");
+      const [allOn, allOff] = (on[1] as Extract<(typeof on)[number], { kind: "choice" }>).options;
+      expect(allOn).toMatchObject({ selected: true });
+      expect(CATALOGS.es["modSettings.allOn"]).toBe("Activar todo");
+      expect(CATALOGS.es["modSettings.allOff"]).toBe("Desactivar todo");
+      expect(allOff).toMatchObject({ selected: false });
+      expect(on[1]).toMatchObject({ heading: "Héroes" });
+      const off = modSettingsRowsOf([pack], () => ({ heroes: { "spider-man": false } }), "en");
+      expect((off[1] as Extract<(typeof off)[number], { kind: "choice" }>).options[1]).toMatchObject({
+        selected: true,
+      });
+    });
   });
 });

@@ -4,14 +4,18 @@ import { additionsOutsidePrintings } from "@mc/content";
 import { currentStarterDecks } from "../content/pool.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
+  cutHouseRulePrintings,
   packEnablingMode,
   packsOwningContent,
   packsUsedBySeats,
+  scopedHouseRulePack,
   setupHouseRules,
+  withoutCutPrintings,
   withPreconHouseRulePrintings,
   withRequiredPacks,
   type PackRuntime,
 } from "./pack-runtime.js";
+import { packSettingValues, type PackSettingValues } from "./pack-settings-store.js";
 
 /**
  * `config` with the loaded packs its seats draw on, and every pack those need (`requires.packs`), attached as
@@ -25,13 +29,32 @@ import {
  * The house rules the setup switched on (`SessionConfig.houseRules`, docs/custom-content-packs.md §11.11) ride the same
  * way: each one still installed and loaded is embedded, and `houseRules` keeps only those, so the save says what the
  * game was played with and a resume needs nothing installed.
+ *
+ * A house rule's `houseRuleScope` checklist (issue #1443) is read once, here, and cuts the embedded copy to the
+ * switched-on identities (`scopedHouseRulePack`): the engine only sees the cut copy, so a save and a replay play as
+ * set up. A seat whose deck stored a printing of a switched-off identity plays the printed one (the host's choice wins),
+ * and a precon seat of one is not given the rule's printing. `valuesOf` reads a pack's setting values (the player's
+ * saved ones by default).
  */
-export function withLoadedPacks(config: SessionConfig): SessionConfig {
+export function withLoadedPacks(
+  config: SessionConfig,
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): SessionConfig {
   // A campaign node keeps the packs its run carries.
   if (config.campaign && (config.packs?.length ?? 0) > 0) return config;
-  const { packs: _old, houseRules: chosen, players: seats, ...restOfConfig } = config;
+  const { packs: _old, houseRules: chosen, players: seatsAsAsked, ...restOfConfig } = config;
   const loaded = loadedPacks();
-  const rules = setupHouseRules(loaded).filter((pack) => chosen?.includes(pack.id));
+  const scoped = new Map(
+    setupHouseRules(loaded).map((pack) => [pack, scopedHouseRulePack(pack, valuesOf(pack))] as const),
+  );
+  const cut = new Set<string>();
+  for (const [pack, copy] of scoped) for (const id of cutHouseRulePrintings(pack, copy)) cut.add(id);
+  const seats = withoutCutPrintings(seatsAsAsked, cut);
+  // A rule with nothing left on (every identity switched off) plays as off.
+  const rules = setupHouseRules(loaded)
+    .filter((pack) => chosen?.includes(pack.id))
+    .map((pack) => scoped.get(pack) ?? pack)
+    .filter((pack) => (pack.houseRule?.traitAdditions?.length ?? 0) > 0);
   // The seats' packs, and the packs that own the chosen scenario or any chosen modular set (a base scenario with a
   // pack's modular set carries that pack too), so a save, a rewind and a replay need nothing installed.
   // A rule that is on makes the precon seats play its printing (issue #1443); a custom deck plays what it stores.
@@ -46,13 +69,36 @@ export function withLoadedPacks(config: SessionConfig): SessionConfig {
     loaded,
   );
   const wanted = new Set([...packsUsedBySeats(players, loaded), ...owners]);
-  for (const rule of rules) wanted.add(rule);
+  for (const rule of rules) wanted.add(loaded.find((pack) => pack.id === rule.id) ?? rule);
   const used = withRequiredPacks(
     loaded.filter((pack) => wanted.has(pack)),
     loaded,
-  ).map((pack) => (rules.includes(pack) ? pack : onlyItsPrintings(pack)));
+  ).map((pack) => {
+    const copy = scoped.get(pack) ?? pack;
+    return rules.includes(copy) ? copy : onlyItsPrintings(copy);
+  });
   const withRules = rules.length > 0 ? { ...rest, houseRules: rules.map((pack) => pack.id) } : rest;
   return used.length > 0 ? { ...withRules, packs: used } : withRules;
+}
+
+/**
+ * The loaded packs with each house rule cut to what its `houseRuleScope` checklist leaves on, as the player has it now
+ * (issue #1443): what the deck builder offers a hero as a printing. Main thread only, like `loadedPacks`.
+ */
+export function scopedLoadedPacks(
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly PackRuntime[] {
+  return loadedPacks().map((pack) => scopedHouseRulePack(pack, valuesOf(pack)));
+}
+
+/** The ids of the derived printings the player's checklists switch off now (`cutHouseRulePrintings` over the loaded packs). */
+export function switchedOffRulePrintings(
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): ReadonlySet<string> {
+  const cut = new Set<string>();
+  for (const pack of loadedPacks())
+    for (const id of cutHouseRulePrintings(pack, scopedHouseRulePack(pack, valuesOf(pack)))) cut.add(id);
+  return cut;
 }
 
 /** The installed house rules Table setup offers as toggles (`setupHouseRules`): loaded packs that add traits. */

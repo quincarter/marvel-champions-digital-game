@@ -20,6 +20,8 @@ export interface ModelEnv {
   readonly scan: (source: ArtSource | null, missing: string) => PictureSource;
   /** The identity's hero picture, as a cover crop around the face. */
   readonly heroPicture: (identity: HeroIdentityCard, printing?: string) => PictureSource;
+  /** The house-rule printings the player's checklists switch off now (issue #1443); absent: read from the loaded packs. */
+  readonly switchedOffPrintings?: () => ReadonlySet<string>;
   /** A control's key / pad glyph while a keyboard or pad is in use. */
   readonly glyph: (
     key: string,

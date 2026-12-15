@@ -12,6 +12,8 @@ import {
   isPackCoverPath,
   packAchievementProblems,
   parsePackAchievements,
+  checklistOptionOn,
+  type PackChecklistOption,
   packSettingProblems,
   parsePackSettings,
   resolvePackText,
@@ -328,6 +330,85 @@ describe("pack settings", () => {
     expect(packSettingProblems([{ ...choice, effect: { kind: "hideModularSets" } }]).join()).toMatch(
       /effect is only for a toggle/,
     );
+  });
+
+  describe("a checklist (#1443)", () => {
+    const list = {
+      id: "heroes",
+      kind: "checklist",
+      label: { en: "Heroes", es: "Heroes" },
+      options: [
+        { value: "spider-man", label: "Spider-Man", scope: { identities: ["01001a"] } },
+        { value: "hulk", label: "Hulk", default: false, scope: { identities: ["01019a"] } },
+      ],
+      effect: { kind: "houseRuleScope" },
+    };
+    const issues = (over: Record<string, unknown>) => packSettingProblems([{ ...list, ...over }]).join("; ");
+
+    it("accepts a checklist and keeps it when parsing", () => {
+      expect(packSettingProblems([list])).toEqual([]);
+      expect(parsePackSettings([list])).toEqual([list]);
+      expect(
+        packSettingProblems([
+          {
+            ...list,
+            effect: undefined,
+            options: [
+              { value: "a", label: "A" },
+              { value: "b", label: "B" },
+            ],
+          },
+        ]),
+      ).toEqual([]);
+    });
+
+    it("reads an option's stored value, falling back to its own default (true when absent)", () => {
+      const [spider, hulk] = list.options as unknown as [PackChecklistOption, PackChecklistOption];
+      expect(checklistOptionOn(spider, undefined)).toBe(true);
+      expect(checklistOptionOn(hulk, undefined)).toBe(false);
+      expect(checklistOptionOn(hulk, { hulk: true })).toBe(true);
+      expect(checklistOptionOn(spider, { "spider-man": "no" })).toBe(true);
+    });
+
+    it("refuses bad options, scopes, defaults and effects", () => {
+      expect(issues({ options: [list.options[0]] })).toMatch(/options has 1 entries; a checklist needs 2 to 24/);
+      expect(issues({ options: Array.from({ length: 25 }, (_, i) => ({ value: `o-${i}`, label: "O" })) })).toMatch(
+        /options has 25 entries/,
+      );
+      expect(issues({ options: [list.options[0], list.options[0]] })).toMatch(
+        /options\[1\].value "spider-man" is used by two options/,
+      );
+      expect(issues({ options: [{ ...list.options[0], default: "yes" }, list.options[1]] })).toMatch(
+        /options\[0\].default must be true or false/,
+      );
+      expect(issues({ default: true })).toMatch(/default is not a setting field/);
+      expect(issues({ effect: { kind: "hideModularSets" } })).toMatch(/effect.kind must be one of houseRuleScope/);
+      expect(issues({ effect: { kind: "houseRuleScope", sets: [] } })).toMatch(/effect.sets is not an effect field/);
+      expect(issues({ options: [{ ...list.options[0], scope: { cards: ["x"] } }, list.options[1]] })).toMatch(
+        /scope.cards is not a scope field/,
+      );
+      expect(issues({ options: [{ ...list.options[0], scope: { identities: [] } }, list.options[1]] })).toMatch(
+        /non-empty list of identity codes/,
+      );
+      expect(
+        issues({ options: [{ ...list.options[0], scope: { identities: ["Bad Code"] } }, list.options[1]] }),
+      ).toMatch(/must be an identity code/);
+    });
+
+    it("names each identity in at most one option, and takes one houseRuleScope per pack", () => {
+      expect(
+        issues({ options: [list.options[0], { value: "again", label: "Again", scope: { identities: ["01001a"] } }] }),
+      ).toMatch(/identities\[0\] "01001a" is already named by options\[0\]/);
+      expect(packSettingProblems([list, { ...list, id: "more" }]).join()).toMatch(
+        /\[1\] effect houseRuleScope is already used by settings\[0\]/,
+      );
+    });
+
+    it("keeps houseRuleScope off a toggle", () => {
+      expect(packSettingProblems([{ ...toggle, effect: { kind: "houseRuleScope" } }]).join()).toMatch(
+        /effect.kind must be one of hideModularSets/,
+      );
+    });
   });
 
   it("resolves text by language, falling back to English", () => {

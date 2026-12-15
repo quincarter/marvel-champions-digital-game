@@ -9,6 +9,7 @@ import type { PackCampaign } from "@mc/mod-sdk";
 import {
   additionsOutsidePrintings,
   applyTraitAdditions,
+  checklistOptionOn,
   type AnyCard,
   type EncounterSet,
   type PackAchievement,
@@ -98,6 +99,72 @@ export function poolWithPacks(
 /** The printings of a house-rule pack that its own trait additions derived (`x.<pack id>.<identity code>`). */
 export const houseRulePrintingsOf = (pack: PackRuntime): readonly PackIdentityPrinting[] =>
   (pack.printings ?? []).filter((printing) => (printing.id as string).startsWith(`x.${pack.id}.`));
+
+/** The identity a trait addition's code belongs to: an alter-ego `b` face counts under its identity's `a` code. */
+const identityCodeOf = (code: string): string => (code.endsWith("b") ? `${code.slice(0, -1)}a` : code);
+
+/**
+ * The identity codes a house-rule pack's `houseRuleScope` checklist switches off, from the player's `values` (setting id
+ * to value; undefined: every option at its declared default). Empty when the pack has no such checklist.
+ */
+export function houseRuleIdentitiesOff(
+  pack: Pick<PackRuntime, "settings">,
+  values?: Readonly<Record<string, unknown>>,
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  for (const setting of pack.settings ?? []) {
+    if (setting.kind !== "checklist" || setting.effect?.kind !== "houseRuleScope") continue;
+    const stored = values?.[setting.id];
+    const record = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : undefined;
+    for (const option of setting.options)
+      if (!checklistOptionOn(option, record)) for (const code of option.scope?.identities ?? []) off.add(code);
+  }
+  return off;
+}
+
+/**
+ * The pack with its house rule cut to what the player's `houseRuleScope` checklist leaves on (issue #1443): the trait
+ * additions of an identity an option switched off are dropped, and so are the printings derived from them
+ * (`houseRulePrintingsOf`). An identity no option names stays on, and the pack's own (non-derived) printings are never
+ * cut. Pure, and the pack itself when nothing is cut, so a game is scoped once, when it is set up: the engine only sees
+ * the copy, and a save or replay carrying an older full copy applies everything as it always did.
+ */
+export function scopedHouseRulePack(pack: PackRuntime, values?: Readonly<Record<string, unknown>>): PackRuntime {
+  const off = houseRuleIdentitiesOff(pack, values);
+  const additions = pack.houseRule?.traitAdditions;
+  if (off.size === 0 || !pack.houseRule || !additions) return pack;
+  // Only a printing the additions derived (`x.<pack id>.<identity code>`) is cut, never one the pack authored itself.
+  const kept = pack.printings?.filter(
+    (printing) =>
+      (printing.id as string) !== `x.${pack.id}.${printing.identityCardId as string}` ||
+      !off.has(printing.identityCardId as string),
+  );
+  return {
+    ...pack,
+    houseRule: {
+      ...pack.houseRule,
+      traitAdditions: additions.filter((addition) => !off.has(identityCodeOf(addition.code))),
+    },
+    ...(kept ? { printings: kept } : {}),
+  };
+}
+
+/** The ids of the derived printings `scopedHouseRulePack` cut from `scoped` (a seat's stored printing of one is stripped). */
+export function cutHouseRulePrintings(original: PackRuntime, scoped: PackRuntime): ReadonlySet<string> {
+  const kept = new Set((scoped.printings ?? []).map((printing) => printing.id as string));
+  return new Set((original.printings ?? []).map((printing) => printing.id as string).filter((id) => !kept.has(id)));
+}
+
+/** `seats` without an identity printing in `cut`: the deck plays its printed identity. Same array when none is cut. */
+export function withoutCutPrintings(players: readonly CorePlayer[], cut: ReadonlySet<string>): readonly CorePlayer[] {
+  if (cut.size === 0 || !players.some((seat) => seat.identityPrinting !== undefined && cut.has(seat.identityPrinting)))
+    return players;
+  return players.map((seat) => {
+    if (seat.identityPrinting === undefined || !cut.has(seat.identityPrinting)) return seat;
+    const { identityPrinting: _cut, ...rest } = seat;
+    return rest as CorePlayer;
+  });
+}
 
 /**
  * Seats with the switched-on house rules' printings stamped on every precon seat whose identity has one and that

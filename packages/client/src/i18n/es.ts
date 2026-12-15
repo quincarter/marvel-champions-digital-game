@@ -988,6 +988,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.links.refused": "La aplicación de escritorio no puede abrir este sitio. Copia la dirección: {url}",
   "modStore.more.caption": "Más paquetes de aficionados:",
   "modStore.settings.gear": "Ajustes del mod",
+  "modSettings.allOn": "Activar todo",
+  "modSettings.allOff": "Desactivar todo",
   "modStore.more.discord": "Discord",
   "modStore.more.drive": "Carpeta compartida",
   "modStore.finders": "Búsqueda y filtros",

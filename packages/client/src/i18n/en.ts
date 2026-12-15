@@ -975,6 +975,8 @@ export const en = {
   "modStore.links.refused": "The desktop app can't open this site. Copy the address: {url}",
   "modStore.more.caption": "More fan packs:",
   "modStore.settings.gear": "Mod settings",
+  "modSettings.allOn": "All on",
+  "modSettings.allOff": "All off",
   "modStore.more.discord": "Discord",
   "modStore.more.drive": "Shared Drive",
   "modStore.finders": "Search and filters",

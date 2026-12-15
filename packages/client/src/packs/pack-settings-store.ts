@@ -8,14 +8,17 @@
  * wrong type, a choice that is no longer one of its options and a setting the pack no longer declares are dropped, so a
  * pack update that changes a setting cannot leave the game holding something the pack never offered.
  */
-import type { PackSetting } from "@mc/content";
+import { checklistOptionOn, type PackSetting } from "@mc/content";
 import { loadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
 
 export const PACK_SETTINGS_KEY = "mc-pack-settings";
 
-/** A toggle's value is a boolean, a choice's is the `value` of one of its options. */
-export type PackSettingValue = boolean | string;
+/** A checklist's value: each option's value to whether it is on. */
+export type PackChecklistValue = Readonly<Record<string, boolean>>;
+
+/** A toggle's value is a boolean, a choice's is the `value` of one of its options, a checklist's is a record. */
+export type PackSettingValue = boolean | string | PackChecklistValue;
 
 /** One pack's values by setting id. */
 export type PackSettingValues = Readonly<Record<string, PackSettingValue>>;
@@ -36,7 +39,27 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** Whether `value` is one this setting can hold. */
 export function isValidPackSettingValue(setting: PackSetting, value: unknown): value is PackSettingValue {
   if (setting.kind === "toggle") return typeof value === "boolean";
+  // A checklist takes a record of its own options' booleans (to save a press: the full record, every option).
+  if (setting.kind === "checklist")
+    return (
+      isRecord(value) &&
+      Object.entries(value).every(
+        ([key, on]) => typeof on === "boolean" && setting.options.some((option) => option.value === key),
+      )
+    );
   return typeof value === "string" && setting.options.some((option) => option.value === value);
+}
+
+/**
+ * A checklist's value with every option present: the saved boolean when there is one, else the option's default. A key
+ * the pack no longer declares and a value that is no boolean are dropped.
+ */
+export function resolveChecklistValue(
+  setting: Extract<PackSetting, { kind: "checklist" }>,
+  saved: unknown,
+): PackChecklistValue {
+  const from = isRecord(saved) ? saved : undefined;
+  return Object.fromEntries(setting.options.map((option) => [option.value, checklistOptionOn(option, from)] as const));
 }
 
 /** Every declared setting's value: the saved one when it fits the declaration, else the declared default. */
@@ -45,6 +68,10 @@ export function resolvePackSettingValues(settings: readonly PackSetting[], saved
   const out: Record<string, PackSettingValue> = {};
   for (const setting of settings) {
     const value = Object.hasOwn(from, setting.id) ? from[setting.id] : undefined;
+    if (setting.kind === "checklist") {
+      out[setting.id] = resolveChecklistValue(setting, value);
+      continue;
+    }
     out[setting.id] = isValidPackSettingValue(setting, value) ? value : setting.default;
   }
   return out;

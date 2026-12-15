@@ -196,7 +196,7 @@ export class ExtrasFlow {
   }
 
   /** A switch or cell on the Mod settings tab (`applyModSetting`, shared with the Mod Store's settings sheet). */
-  #modSetting(packId: string, settingId: string, value: boolean | string): void {
+  #modSetting(packId: string, settingId: string, value: Parameters<typeof applyModSetting>[2]): void {
     if (applyModSetting(packId, settingId, value)) this.#deps.store.changed();
   }
 

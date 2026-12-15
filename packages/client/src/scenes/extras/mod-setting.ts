@@ -14,7 +14,11 @@ import { nextSettingsAfterHouseRuleDefault } from "../../view/settings-rows.js";
  * Applies a switch or cell: saved only for a setting a loaded pack declares, with a value it allows, or a house rule's "on by
  * default" switch (#1424: the same setting Settings held, `houseRulesDefault`). Returns whether anything changed.
  */
-export function applyModSetting(packId: string, settingId: string, value: boolean | string): boolean {
+export function applyModSetting(
+  packId: string,
+  settingId: string,
+  value: boolean | string | Readonly<Record<string, boolean>>,
+): boolean {
   const rules = installedSetupHouseRules();
   if (settingId === HOUSE_RULE_DEFAULT_SETTING && rules.some((rule) => rule.id === packId)) {
     const session = appSession();
