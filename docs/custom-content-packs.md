@@ -322,8 +322,8 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
   counts, since the pack's own scenario always keeps its sets);
   `mc-pack validate` refuses `sets` entries that are not one, and a list that is empty or repeats an id. A scenario of
   the pack (or one that plays one of its sets as its own) keeps all of the pack's sets, and a scenario's own recommended
-  sets are never hidden. Games already set up, resumed games, replays, rematches (the same game again, keeping its sets) and recorded campaign picks are untouched: the
-  choice is recorded in the game's config at setup. Online, the host runs setup, so the host's setting governs.
+  sets are never hidden. Games already set up, resumed games, replays, rematches (the same game again, keeping its
+  sets) and recorded campaign picks are untouched: the choice is recorded in the game's config at setup. Online, the host runs setup, so the host's setting governs.
 
   ```json
   {

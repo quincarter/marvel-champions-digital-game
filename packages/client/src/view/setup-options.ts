@@ -27,6 +27,9 @@ import {
   type VillainChoiceOffer,
 } from "@mc/cards";
 import { encounterSetId, type DifficultySetChoice, type PlayModes, type Scenario } from "@mc/content";
+import { createRng, shuffle } from "@mc/engine";
+import { hiddenModularSetsAt } from "../packs/hidden-modular-sets.js";
+import { loadedPacks } from "../packs/pack-registry.js";
 import { applyPlayModeOption, modesOfChoice, playModeRows, reconcileSkirmish } from "./play-mode-options.js";
 import type { SetupDraft } from "./setup-draft.js";
 import { currentEncounterSets, currentScenarios, isPackEncounterSet, isPackScenario } from "../content/pool.js";
@@ -531,15 +534,20 @@ export function withHiddenSafeSetAside(draft: SetupDraft, scope: ModularScope): 
   if (!scope.hiddenSets || scope.hiddenSets.size === 0) return draft;
   const found = packSetAsideOf(draft);
   if (!found || effectivePackSetAside(draft, found.scenario, found.count) !== null) return draft;
-  const left = [...packSetAsideCandidates(draft, found.scenario, scope)];
-  if (left.length < found.count) return draft;
-  const picks: string[] = [];
-  let state = (draft.seed + 1) >>> 0;
-  while (picks.length < found.count) {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    picks.push(left.splice(state % left.length, 1)[0]!);
-  }
-  return { ...draft, setAsideModularSetIds: picks };
+  // Act only when a set hidden at this scenario is one the builder could draw: otherwise its own draw stands.
+  const hidden = hiddenModularSetsAt(scope.hiddenSets, found.scenario, loadedPacks());
+  const { hiddenSets: _hiddenSets, ...unhiding } = scope;
+  const all = packSetAsideCandidates(draft, found.scenario, unhiding);
+  if (!all.some((id) => hidden.has(id))) return draft;
+  const allowed = new Set(packSetAsideCandidates(draft, found.scenario, scope));
+  if (allowed.size < found.count) return draft;
+  // The builder's own draw (`customSetAsideModularSetIds`: the pool's order, `shuffle` over `createRng(seed + 1)`),
+  // over the candidates that are left.
+  const ordered = currentEncounterSets()
+    .map((set) => set.id as string)
+    .filter((id) => allowed.has(id));
+  const [shuffled] = shuffle(ordered, createRng(draft.seed + 1));
+  return { ...draft, setAsideModularSetIds: shuffled.slice(0, found.count) };
 }
 
 /**

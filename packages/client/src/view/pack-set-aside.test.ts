@@ -10,7 +10,8 @@ import { buildPack } from "@mc/mod-sdk/build";
 import { loadActivePacks } from "../packs/active-packs.js";
 import { loadedPacks, setLoadedPacks } from "../packs/pack-registry.js";
 import { IdbPackStore } from "../packs/pack-store.js";
-import { buildScenarioWithLoadedPacks, currentScenarios } from "../content/pool.js";
+import { createRng, shuffle } from "@mc/engine";
+import { buildScenarioWithLoadedPacks, currentEncounterSets, currentScenarios } from "../content/pool.js";
 import { effectivePackSetAside, packSetAsideCandidates } from "./pack-set-aside.js";
 import { applySetupOption, setupOptionRowsOf, withHiddenSafeSetAside } from "./setup-options.js";
 import { withoutHiddenModularSets } from "./modular-sets.js";
@@ -122,6 +123,18 @@ describe("a pack scenario's set-aside modular set (#943)", () => {
       expect(withHiddenSafeSetAside({ ...draft(), seed }, scope)).toEqual(drawn);
     }
     expect(withHiddenSafeSetAside(draft(), open)).toEqual(draft());
+    // The draw is the builder's own, over the sets that are left (the pool's order, `shuffle` over `createRng(seed + 1)`).
+    const ordered = currentEncounterSets()
+      .map((set) => set.id as string)
+      .filter((id) => packSetAsideCandidates(draft(), scenario(), scope).includes(id));
+    expect(withHiddenSafeSetAside(draft(), scope).setAsideModularSetIds).toEqual(
+      shuffle(ordered, createRng(draft().seed + 1))[0].slice(0, 1),
+    );
+    // A hidden set that is no candidate (or hidden by the scenario's own pack) leaves the draft, so the builder's draw stands.
+    const nothing = { ...open, hiddenSets: new Map([["not-a-set", "other-pack"]]) };
+    expect(withHiddenSafeSetAside(draft(), nothing)).toEqual(draft());
+    const own = { ...open, hiddenSets: new Map([[first!, loadedPacks()[0]!.id]]) };
+    expect(withHiddenSafeSetAside(draft(), own)).toEqual(draft());
     // A saved pick that is now hidden goes, so the draw applies.
     const picked = { ...draft(), setAsideModularSetIds: [first!] };
     expect(withoutHiddenModularSets(picked, new Set([first!])).setAsideModularSetIds).toBeNull();

@@ -1,7 +1,7 @@
 /**
  * The modular encounter sets a pack itself brings (issue #1443): its own sets that are no hero's nemesis set, not bound
- * to a scenario, and not named by any of the pack's scenarios as its Standard or Expert set (a scenario's own set stays in: the
- * pack's own scenario keeps its sets whatever is hidden, `hiddenModularSetsAt`). This is the list a
+ * to a scenario, and not named by any of the pack's scenarios as its Standard or Expert set (a scenario's own set
+ * stays in: the pack's own scenario keeps its sets whatever is hidden, `hiddenModularSetsAt`). This is the list a
  * `hideModularSets` setting effect (`PackSettingEffect`) may name, and what it hides when it names none. Data only, so
  * the validator and the client agree on it.
  */

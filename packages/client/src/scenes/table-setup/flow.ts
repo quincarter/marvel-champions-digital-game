@@ -83,9 +83,10 @@ export class TableSetupFlow {
     );
     if (dropped !== st.draft) {
       st.draft = dropped;
-      // The lobby of a hosted room shows the plan, as after any pick (set-aside has no report of its own).
-      reportRoomSetup("modular", dropped.scenarioId as string);
+      // The lobby of a hosted room shows the table step the host is on (set-aside has no report of its own).
+      reportRoomSetup("table", dropped.scenarioId as string);
     }
+    // In room mode a deal keeps the draft (`keepRoomDraft`) with the drawn set-aside in it, so the room's game uses it.
     this.changes = {
       draft: () => st.draft,
       setDraft: (draft) => (st.draft = draft),
