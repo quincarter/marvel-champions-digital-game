@@ -12,7 +12,8 @@ import { loadedPacks, setLoadedPacks } from "../packs/pack-registry.js";
 import { IdbPackStore } from "../packs/pack-store.js";
 import { buildScenarioWithLoadedPacks, currentScenarios } from "../content/pool.js";
 import { effectivePackSetAside, packSetAsideCandidates } from "./pack-set-aside.js";
-import { applySetupOption, setupOptionRowsOf } from "./setup-options.js";
+import { applySetupOption, setupOptionRowsOf, withHiddenSafeSetAside } from "./setup-options.js";
+import { withoutHiddenModularSets } from "./modular-sets.js";
 import { initialSetupDraft, setModularSetIds, toSessionConfig, type SetupDraft } from "./setup-draft.js";
 
 // #943: a pack scenario that sets a modular set aside (The Rose's mini-boss set) offers the choice and its authors'
@@ -105,6 +106,27 @@ describe("a pack scenario's set-aside modular set (#943)", () => {
       })) as never,
     );
     expect(packSetAsideCandidates(draft(), scenario()).length).toBeGreaterThan(5);
+  });
+
+  it("leaves a hidden set out of the steps, the Random draw and a saved pick (#1443)", async () => {
+    await loadWithSetAside();
+    const open = { isCycleOpen: () => true, officialPrintAndPlay: true };
+    const [first, second] = packSetAsideCandidates(draft(), scenario(), open);
+    const scope = { ...open, hiddenSets: new Map([[first!, "other-pack"]]) };
+    expect(packSetAsideCandidates(draft(), scenario(), scope)).not.toContain(first);
+    // No pick or recommendation: the builder would draw from every set, so the draw is made here without the hidden one.
+    for (let seed = 1; seed <= 30; seed++) {
+      const drawn = withHiddenSafeSetAside({ ...draft(), seed }, scope);
+      expect(drawn.setAsideModularSetIds).toHaveLength(1);
+      expect(drawn.setAsideModularSetIds).not.toContain(first);
+      expect(withHiddenSafeSetAside({ ...draft(), seed }, scope)).toEqual(drawn);
+    }
+    expect(withHiddenSafeSetAside(draft(), open)).toEqual(draft());
+    // A saved pick that is now hidden goes, so the draw applies.
+    const picked = { ...draft(), setAsideModularSetIds: [first!] };
+    expect(withoutHiddenModularSets(picked, new Set([first!])).setAsideModularSetIds).toBeNull();
+    const kept = { ...draft(), setAsideModularSetIds: [second!] };
+    expect(withHiddenSafeSetAside(kept, scope)).toBe(kept);
   });
 
   it("reads Random without a recommendation, and offers nothing at a scenario that sets none aside", async () => {

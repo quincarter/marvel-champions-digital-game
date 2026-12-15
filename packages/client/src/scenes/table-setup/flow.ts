@@ -24,7 +24,11 @@ import {
   modularComboSetIdsOf,
 } from "../../view/modular-combos.js";
 import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
-import { currentHiddenModularSets, hiddenModularSetsAt } from "../../packs/hidden-modular-sets.js";
+import {
+  currentHiddenModularSets,
+  hiddenModularSetsAt,
+  type HiddenModularSets,
+} from "../../packs/hidden-modular-sets.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { withoutHiddenModularSets } from "../../view/modular-sets.js";
 import { progressionScope } from "../../progression/progression-scope.js";
@@ -32,6 +36,8 @@ import type { ModularCombosData } from "../modular-combos.js";
 import { reportRoomSetup } from "../room-setup-report.js";
 import { comboLoadNotice } from "./combo-notice.js";
 import { setSeed } from "../../view/setup-draft.js";
+import type { ModularScope } from "../../view/modular-candidates.js";
+import { withHiddenSafeSetAside } from "../../view/setup-options.js";
 import type { TableSetupPageInput } from "../../views/table-setup/mc-table-setup-page/mc-table-setup-page.types.js";
 import type { CivilWarBuilderData } from "../civil-war-builder.js";
 import type { InspectData } from "../inspect.js";
@@ -63,19 +69,28 @@ export interface TableFlowDeps {
 export class TableSetupFlow {
   readonly #deps: TableFlowDeps;
   readonly changes: ChangeHost;
+  readonly #hidden: HiddenModularSets;
 
   constructor(deps: TableFlowDeps) {
     this.#deps = deps;
     const st = deps.store.st;
     // A pack setting turned on since the picks were made hides its sets: they leave the picks like an uninstalled pack's.
-    st.draft = withoutHiddenModularSets(
+    // Read once for this visit, so the setting is not re-read on every redraw; a game dealt keeps what was picked.
+    this.#hidden = currentHiddenModularSets();
+    const dropped = withoutHiddenModularSets(
       st.draft,
-      hiddenModularSetsAt(currentHiddenModularSets(), scenarioOf(st.draft), loadedPacks()),
+      hiddenModularSetsAt(this.#hidden, scenarioOf(st.draft), loadedPacks()),
     );
+    if (dropped !== st.draft) {
+      st.draft = dropped;
+      // The lobby of a hosted room shows the plan, as after any pick (set-aside has no report of its own).
+      reportRoomSetup("modular", dropped.scenarioId as string);
+    }
     this.changes = {
       draft: () => st.draft,
       setDraft: (draft) => (st.draft = draft),
       scenario: () => scenarioOf(st.draft),
+      scope: () => this.#scope(),
       allowMoreModular: () => appSession().settings.allowExtraModularSets,
       redraw: () => this.#changed(),
       openGroups: () => st.openGroups,
@@ -103,6 +118,10 @@ export class TableSetupFlow {
       seedInput: (value) => this.#seedInput(value),
       seedFocus: (focused) => (st.seedFocused = focused),
     };
+  }
+
+  #scope(): ModularScope {
+    return { ...progressionScope(), hiddenSets: this.#hidden };
   }
 
   #changed(): void {
@@ -175,7 +194,7 @@ export class TableSetupFlow {
         if (st.leaving) return;
         const scenario = scenarioOf(st.draft);
         const load = loadModularCombo(st.draft, scenario, currentCardsById(), combo.setIds, {
-          scope: progressionScope(),
+          scope: this.#scope(),
           allowMore: appSession().settings.allowExtraModularSets,
         });
         st.draft = load.draft;
@@ -215,7 +234,7 @@ export class TableSetupFlow {
     if (!appSession().settings.allowExtraModularSets && houseModularSetIdsOf(st.draft).length > 0)
       st.draft = withHouseModularSetIds(st.draft, []);
     const options = statuses?.optionsOf(st.saved, new Set(st.draft.seats));
-    const m = tableModelOf(st.draft, st.saved, options);
+    const m = tableModelOf(st.draft, st.saved, options, this.#scope());
     st.model = m;
     leases.begin();
     glyphs.reset();
@@ -260,7 +279,7 @@ export class TableSetupFlow {
     await dealIt({
       screen: this.#deps.host,
       signal: this.#deps.signal,
-      draft: st.draft,
+      draft: this.#hidden.size > 0 ? withHiddenSafeSetAside(st.draft, this.#scope()) : st.draft,
       seedText: st.seedText,
       players: m.players,
       deckOptions: m.deckOptions,

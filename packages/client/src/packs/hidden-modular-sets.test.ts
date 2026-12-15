@@ -19,7 +19,7 @@ const pack = {
   scenarios: [{ id: "mypack-scn", encounterSetIds: ["mypack-villain"] }] as never,
   settings: [
     toggle("hide-all", { kind: "hideModularSets" }),
-    toggle("hide-b", { kind: "hideModularSets", sets: ["mypack-b", "mypack-villain", "base-set"] }),
+    toggle("hide-b", { kind: "hideModularSets", sets: ["mypack-b", "mypack-nope", "base-set"] }),
     toggle("plain"),
   ],
 };
@@ -31,7 +31,7 @@ describe("hiddenModularSets", () => {
 
   test("a toggle with no sets hides every modular set the pack brings, not its scenario's or nemesis set", () => {
     const hidden = hiddenModularSets([pack], { mypack: { "hide-all": true } });
-    expect([...hidden.keys()].sort()).toEqual(["mypack-a", "mypack-b"]);
+    expect([...hidden.keys()].sort()).toEqual(["mypack-a", "mypack-b", "mypack-villain"]);
     expect(hidden.get("mypack-a")).toBe("mypack");
   });
 
@@ -42,7 +42,7 @@ describe("hiddenModularSets", () => {
 
   test("a default-on toggle acts with no saved value; a plain toggle acts on nothing", () => {
     const on = { ...pack, settings: [{ ...pack.settings[0]!, default: true } as PackSetting] };
-    expect(hiddenModularSets([on], {}).size).toBe(2);
+    expect(hiddenModularSets([on], {}).size).toBe(3);
     expect(hiddenModularSets([pack], { mypack: { plain: true } }).size).toBe(0);
   });
 });
@@ -52,7 +52,7 @@ describe("hiddenModularSetsAt", () => {
 
   test("a base scenario loses the hidden sets", () => {
     expect([...hiddenModularSetsAt(hidden, { id: "rhino", encounterSetIds: ["rhino"] } as never, [pack])]).toHaveLength(
-      2,
+      3,
     );
   });
 

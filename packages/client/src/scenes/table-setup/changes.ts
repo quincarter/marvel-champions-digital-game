@@ -2,7 +2,7 @@
 import type { Scenario } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
 import { installedSetupHouseRules } from "../../packs/game-packs.js";
-import { progressionScope } from "../../progression/progression-scope.js";
+import type { ModularScope } from "../../view/modular-candidates.js";
 import { toggleHoodIncludedSet } from "../../view/hood-modular-sets.js";
 import { withRandomModularSets } from "../../view/modular-random.js";
 import { toggleModularSet } from "../../view/modular-sets.js";
@@ -23,6 +23,8 @@ export interface ChangeHost {
   readonly draft: () => SetupDraft;
   readonly setDraft: (draft: SetupDraft) => void;
   readonly scenario: () => Scenario;
+  /** What the player has open plus the sets a pack setting hides, read once when the screen opened (#1443). */
+  readonly scope: () => ModularScope;
   readonly allowMoreModular: () => boolean;
   readonly redraw: () => void;
   readonly openGroups: () => Map<string, boolean>;
@@ -56,9 +58,7 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
     case "difficulty":
       return change((d) => setDifficulty(d, event.id as never));
     case "option":
-      return change((d) =>
-        applySetupOption(d, event.action, undefined, installedSetupHouseRules(), progressionScope()),
-      );
+      return change((d) => applySetupOption(d, event.action, undefined, installedSetupHouseRules(), h.scope()));
     case "sets-sheet":
       return h.openSetsSheet();
     case "tower-defense":
@@ -70,7 +70,7 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
     case "modular-random":
       h.clearComboNotice();
       return change((d) =>
-        withRandomModularSets(d, h.scenario(), currentCardsById(), Math.random, { scope: progressionScope() }),
+        withRandomModularSets(d, h.scenario(), currentCardsById(), Math.random, { scope: h.scope() }),
       );
     case "modular-save":
       return h.saveCombo();

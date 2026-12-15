@@ -318,10 +318,11 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
   `hideModularSets`, leaves modular sets out of the optional modular choices in scenario setup: the picker, the Random
   draw and the set-aside steppers. `sets` (optional) lists which; without it every modular set the pack brings is hidden.
   A modular set the pack brings is one of its own encounter sets that is no hero's nemesis set, is not `scenarioBound`
-  and is not named by a pack scenario's `encounterSetIds`, `standardEncounterSetIds` or `expertEncounterSetIds`;
+  and is not named by a pack scenario's `standardEncounterSetIds` or `expertEncounterSetIds` (a scenario's own set
+  counts, since the pack's own scenario always keeps its sets);
   `mc-pack validate` refuses `sets` entries that are not one, and a list that is empty or repeats an id. A scenario of
   the pack (or one that plays one of its sets as its own) keeps all of the pack's sets, and a scenario's own recommended
-  sets are never hidden. Games already set up, resumed games, replays and recorded campaign picks are untouched: the
+  sets are never hidden. Games already set up, resumed games, replays, rematches (the same game again, keeping its sets) and recorded campaign picks are untouched: the
   choice is recorded in the game's config at setup. Online, the host runs setup, so the host's setting governs.
 
   ```json

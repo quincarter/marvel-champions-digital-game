@@ -168,6 +168,8 @@ export function withoutHiddenModularSets(draft: SetupDraft, hidden: ReadonlySet<
       next,
       next.modularSetIds.filter((id) => !hidden.has(id)),
     );
+  // A hidden set-aside pick goes too, so the recommendation (or a draw that leaves hidden sets out) applies.
+  if (next.setAsideModularSetIds?.some((id) => hidden.has(id))) next = { ...next, setAsideModularSetIds: null };
   const house = houseModularSetIdsOf(next);
   if (house.some((id) => hidden.has(id)))
     next = withHouseModularSetIds(

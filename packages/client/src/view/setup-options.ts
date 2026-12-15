@@ -522,6 +522,27 @@ export function packSetAsideSessionIds(draft: SetupDraft): readonly string[] | n
 }
 
 /**
+ * The draft with a hidden-safe set-aside (#1443). A pack scenario's Random set-aside is drawn by the builder from every
+ * set it allows, hidden ones included, so while a pack setting hides sets and no pick or recommendation is in effect
+ * the draw is made here instead, seeded by the game's seed from the sets the stepper offers (hidden ones left out), and
+ * recorded as the pick. Unchanged when nothing is hidden or a pick is already in effect.
+ */
+export function withHiddenSafeSetAside(draft: SetupDraft, scope: ModularScope): SetupDraft {
+  if (!scope.hiddenSets || scope.hiddenSets.size === 0) return draft;
+  const found = packSetAsideOf(draft);
+  if (!found || effectivePackSetAside(draft, found.scenario, found.count) !== null) return draft;
+  const left = [...packSetAsideCandidates(draft, found.scenario, scope)];
+  if (left.length < found.count) return draft;
+  const picks: string[] = [];
+  let state = (draft.seed + 1) >>> 0;
+  while (picks.length < found.count) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    picks.push(left.splice(state % left.length, 1)[0]!);
+  }
+  return { ...draft, setAsideModularSetIds: picks };
+}
+
+/**
  * One stepper per modular set a pack scenario sets aside (#943): ‹ the set › over the modular picker's candidates,
  * the authors' recommendation first. With no pick in effect (no recommendation) the slot reads Random.
  */
