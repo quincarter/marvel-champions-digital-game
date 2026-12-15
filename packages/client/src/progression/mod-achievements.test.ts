@@ -129,6 +129,19 @@ describe("built-in mod achievements", () => {
     expect(modEarned("mods-lost-traits-win", hist([baseGame("lost", { houseRules: ["lost-traits-bf"] })]))).toBe(false);
     expect(modEarned("mods-lost-traits-win", hist([baseGame("won", { houseRules: ["some-rule"] })]))).toBe(false);
     expect(modEarned("mods-lost-traits-win", hist([baseGame("won", { houseRules: ["lost-traits-bf"] })]))).toBe(true);
+    // A seat on the rule's identity printing (issue #1443) plays the rule, listed or not.
+    const lostTraits = { id: "lost-traits-bf", name: "Lost Traits", cards: [], decks: [], scenarios: [] };
+    const printed = baseGame("won", {
+      players: [{ identityCardId: spider, identityPrinting: "x.lost-traits-bf.14001a", deck: [] }],
+      packs: [lostTraits],
+    });
+    expect(modEarned("mods-lost-traits-win", hist([printed]))).toBe(true);
+    expect(modEarned("mods-house-rule", hist([printed]))).toBe(true);
+    const other = baseGame("won", {
+      players: [{ identityCardId: spider, identityPrinting: "x.other.14001a", deck: [] }],
+      packs: [lostTraits],
+    });
+    expect(modEarned("mods-lost-traits-win", hist([other]))).toBe(false);
     expect(modEarned("mods-expert-win", hist([save("won")]))).toBe(false);
     expect(modEarned("mods-expert-win", hist([save("won", { difficulty: "expert" })]))).toBe(true);
     expect(modEarned("mods-expert-win", hist([baseGame("won", { difficulty: "expert" })]))).toBe(false);

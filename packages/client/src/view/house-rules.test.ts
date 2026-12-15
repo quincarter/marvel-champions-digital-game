@@ -7,6 +7,7 @@ import { houseRuleDefaultRowInfoOf, nextSettingsAfterHouseRuleDefault, guideRowI
 import { settingsSectionsOf } from "./settings-sections.js";
 import { initialSetupDraft, toSessionConfig } from "./setup-draft.js";
 import {
+  defaultPrintingFor,
   houseRuleNamesOf,
   houseRulesTagOf,
   seedHouseRules,
@@ -102,5 +103,22 @@ describe("naming a run's rules", () => {
     expect(houseRulesTagOf([])).toBeNull();
     expect(houseRulesTagOf(["Alpha"])).toBe("House rule: Alpha");
     expect(houseRulesTagOf(["Alpha", "Beta"])).toBe("House rules: Alpha, Beta");
+  });
+});
+
+describe("defaultPrintingFor (issue #1443)", () => {
+  const rules = [
+    { id: "a", printings: [{ id: "x.a.01001a", identityCardId: "01001a" }] },
+    { id: "b", printings: [{ id: "x.b.01001a", identityCardId: "01001a" }] },
+    { id: "c" },
+  ];
+  test("is the first default-on rule's printing of the identity", () => {
+    expect(defaultPrintingFor({ id: "01001a" }, ["b", "a"], rules)).toBe("x.b.01001a");
+    expect(defaultPrintingFor({ id: "01001a" }, ["c", "a"], rules)).toBe("x.a.01001a");
+  });
+  test("is nothing without a default-on rule that prints this identity", () => {
+    expect(defaultPrintingFor({ id: "01001a" }, [], rules)).toBeUndefined();
+    expect(defaultPrintingFor({ id: "02001a" }, ["a", "b"], rules)).toBeUndefined();
+    expect(defaultPrintingFor({ id: "01001a" }, ["gone"], rules)).toBeUndefined();
   });
 });

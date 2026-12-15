@@ -108,6 +108,39 @@ describe("signing a run with house rules", () => {
   });
 });
 
+describe("a precon seat and the run's rule printing (issue #1443)", () => {
+  const groot = ROSTER[0]!.identityCardId;
+  const withPrinting = (): PackRuntime =>
+    ({
+      ...rule("lost-traits", "Lost Traits"),
+      printings: [{ id: `x.lost-traits.${groot as string}`, name: "Lost Traits", identityCardId: groot }],
+    }) as unknown as PackRuntime;
+
+  test("a precon seat gets the printing when the rule is on, and not when it is off", async () => {
+    const campaigns = service(() => [withPrinting()]);
+    const on = await start(campaigns, ["lost-traits"]);
+    expect(on.seats[0]!.identityPrinting).toBe(`x.lost-traits.${groot as string}`);
+    expect(on.seats[1]!.identityPrinting).toBeUndefined();
+    const off = await start(campaigns);
+    expect(off.seats[0]!.identityPrinting).toBeUndefined();
+  });
+
+  test("a seat that chose a printing, or built its own deck, keeps it", async () => {
+    const campaigns = service(() => [withPrinting()]);
+    const chosen = { ...ROSTER[0]!, deck: { ...ROSTER[0]!.deck, identityPrinting: "x.mine" as never } };
+    const built = { ...ROSTER[0]!, deck: { ...ROSTER[0]!.deck, source: { kind: "custom" } as never } };
+    const record = await campaigns.start({
+      campaignId: "trors",
+      seats: [chosen, built],
+      poolVersion: POOL_VERSION,
+      seed: 7,
+      houseRules: ["lost-traits"],
+    });
+    expect(record.seats[0]!.identityPrinting).toBe("x.mine");
+    expect(record.seats[1]!.identityPrinting).toBeUndefined();
+  });
+});
+
 describe("a run's games play with its rules", () => {
   test("every issue's config carries the rules and the run's own pack copy, whatever is installed later", async () => {
     let installed: readonly PackRuntime[] = [rule("lost-traits", "Lost Traits", "1.0.0")];

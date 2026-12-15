@@ -83,9 +83,15 @@ interface ModGame {
 function modGameOf(save: AchievementSave): ModGame {
   const packs = embeddedPacksOf(save);
   const identities = seatIdentities(save, packs);
-  const houseRules = (Array.isArray(save.config.houseRules) ? save.config.houseRules : []).filter(
+  const listed = (Array.isArray(save.config.houseRules) ? save.config.houseRules : []).filter(
     (rule): rule is string => typeof rule === "string",
   );
+  // A seat on a house rule's identity printing (`x.<pack id>.<identity code>`, issue #1443) plays that rule too.
+  const printed = save.config.players.flatMap((seat) => {
+    const printing = (seat as { readonly identityPrinting?: unknown }).identityPrinting;
+    return typeof printing === "string" ? packs.filter((pack) => printing.startsWith(`x.${pack.id}.`)) : [];
+  });
+  const houseRules = [...new Set([...listed, ...printed.map((pack) => pack.id)])];
   return {
     save,
     won: save.status === "won",

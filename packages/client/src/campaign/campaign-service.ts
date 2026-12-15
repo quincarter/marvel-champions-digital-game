@@ -99,6 +99,19 @@ export const CAMPAIGN_RECORDS: Readonly<Record<string, Campaign>> = Object.fromE
   CONTENT_CAMPAIGNS.map((campaign) => [campaign.id as string, campaign]),
 );
 
+/**
+ * The printing a precon seat gets from the run's house rules (issue #1443): the first rule whose pack derived a printing
+ * of its identity. A seat with a deck of its own, or a printing already, is never changed.
+ */
+function rulePrintingFor(seat: CampaignSeatChoice, rulePacks: readonly PackRuntime[]): CardId | undefined {
+  if (seat.deck.source.kind !== "precon" || seat.deck.identityPrinting !== undefined) return undefined;
+  for (const pack of rulePacks) {
+    const found = pack.printings?.find((printing) => printing.identityCardId === seat.identityCardId);
+    if (found) return found.id;
+  }
+  return undefined;
+}
+
 /** A new campaign's seat: the identity locked for the campaign, and the campaign's own copy of a deck. */
 export interface CampaignSeatChoice {
   readonly identityCardId: CardId;
@@ -294,14 +307,17 @@ export class CampaignService {
     };
     const log = createCampaignLog(definition, {
       id: this.#newId(),
-      seats: input.seats.map((seat, index) => ({
-        seatNumber: index + 1,
-        identityCardId: seat.identityCardId,
-        // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
-        deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
-        // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
-        ...(seat.deck.identityPrinting !== undefined ? { identityPrinting: seat.deck.identityPrinting } : {}),
-      })),
+      seats: input.seats.map((seat, index) => {
+        const printing = seat.deck.identityPrinting ?? rulePrintingFor(seat, houseRulePacks);
+        return {
+          seatNumber: index + 1,
+          identityCardId: seat.identityCardId,
+          // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
+          deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
+          // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
+          ...(printing !== undefined ? { identityPrinting: printing } : {}),
+        };
+      }),
       modes,
       ...(balanced ? { hiddenFields: gmwBalancedHiddenFields({ enabled: true, toggles: balanced.toggles }) } : {}),
       poolVersion: input.poolVersion,
