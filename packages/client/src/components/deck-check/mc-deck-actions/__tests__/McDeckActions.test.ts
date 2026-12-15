@@ -19,8 +19,13 @@ describe("mc-deck-actions", () => {
       );
     };
     press("edit-deck");
+    press("showcase");
     press("start");
-    expect(heard.mock.calls.map(([detail]) => detail)).toEqual([{ type: "edit" }, { type: "start" }]);
+    expect(heard.mock.calls.map(([detail]) => detail)).toEqual([
+      { type: "edit" },
+      { type: "showcase" },
+      { type: "start" },
+    ]);
     const start = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean; reason: string }>(
       '[data-stop="start"]',
     )!;
@@ -29,6 +34,31 @@ describe("mc-deck-actions", () => {
     el.startUnavailable = "";
     await el.updateComplete;
     expect(start.disabled).toBe(false);
+    el.remove();
+  });
+
+  it("disables Showcase with its busy label and shows the status line", async () => {
+    const el = document.createElement("mc-deck-actions");
+    el.showcaseLabel = "Showcase";
+    el.showcaseBusyLabel = "Making picture...";
+    document.body.append(el);
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean; label: string }>(
+      '[data-stop="showcase"]',
+    )!;
+    const status = el.shadowRoot!.querySelector<HTMLElement>('[role="status"]')!;
+    expect(button.label).toBe("Showcase");
+    expect(button.disabled).toBe(false);
+    expect(status.hidden).toBe(true);
+    el.showcaseBusy = true;
+    el.showcaseStatus = "Saved and copied to the clipboard";
+    el.showcaseTone = "success";
+    await el.updateComplete;
+    expect(button.label).toBe("Making picture...");
+    expect(button.disabled).toBe(true);
+    expect(status.hidden).toBe(false);
+    expect(status.textContent?.trim()).toBe("Saved and copied to the clipboard");
+    expect(el.getAttribute("showcase-tone")).toBe("success");
     el.remove();
   });
 });

@@ -8,17 +8,37 @@ export const McDeckActionsStyles = css`
   }
   :host([layout="row"]) {
     flex-direction: row;
+    flex-wrap: wrap;
   }
   mc-button {
     height: 52px;
   }
-  .edit {
+  .edit,
+  .showcase {
     flex: none;
   }
-  :host([layout="row"]) .edit {
-    width: 130px;
+  /* Narrow footer: Edit and Showcase share the first line, Start game takes the whole second line. */
+  :host([layout="row"]) .edit,
+  :host([layout="row"]) .showcase {
+    flex: 1 1 0;
+    min-width: 0;
   }
   :host([layout="row"]) .start {
-    flex: 1;
+    flex: 1 1 100%;
+  }
+  .status {
+    flex: 1 1 100%;
+    margin: 0;
+    font: 600 13px/1.3 var(--mc-font-body);
+    color: var(--mc-text-paper);
+  }
+  .status[hidden] {
+    display: none;
+  }
+  :host([showcase-tone="success"]) .status {
+    color: var(--mc-text-stunned);
+  }
+  :host([showcase-tone="error"]) .status {
+    color: var(--mc-text-caution);
   }
 `;

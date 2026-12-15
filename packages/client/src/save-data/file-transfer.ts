@@ -8,7 +8,7 @@
  * Android app's WebView can do neither, so it opens Android's own Save dialog (`platform/android-save-file.ts`, #534).
  * In: a throwaway `<input type="file">`, which every shell routes to its own picker.
  */
-import { savesThroughAndroidPicker, saveTextOnAndroid } from "../platform/android-save-file.js";
+import { saveBytesOnAndroid, savesThroughAndroidPicker, saveTextOnAndroid } from "../platform/android-save-file.js";
 import { detectPlatform, type Platform } from "../platform/platform.js";
 import { parseSaveFile, saveFileNameOf, type ParseResult, type SaveFile } from "./save-file.js";
 
@@ -71,6 +71,47 @@ export async function deliverTextFile(
       break;
   }
 
+  downloadBlob(name, blob);
+}
+
+/**
+ * Hands a binary file out by the same routes as `deliverTextFile` (Deck check's Showcase picture, #1443): the desktop
+ * app's Save dialog gets the bytes as a raw request body (`save_bytes_file`), the Android app's Save dialog as base64.
+ */
+export async function deliverBinaryFile(name: string, blob: Blob, dialog?: SaveDialogWording): Promise<void> {
+  const type = blob.type || "application/octet-stream";
+  const shared = new File([blob], name, { type });
+  const nav = globalThis.navigator;
+  const canShareFiles = typeof nav?.share === "function" && nav.canShare?.({ files: [shared] }) === true;
+
+  switch (exportRouteFor(detectPlatform(), canShareFiles, nav?.userAgent ?? "")) {
+    case "save-dialog": {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const headers: Record<string, string> = { "x-file-name": encodeURIComponent(name) };
+      if (dialog) {
+        headers["x-title"] = encodeURIComponent(dialog.title);
+        headers["x-filter-name"] = encodeURIComponent(dialog.filterName);
+        headers["x-extension"] = encodeURIComponent(dialog.extension);
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const saved = await invoke<string | null>("save_bytes_file", bytes, { headers });
+      if (saved === null) throw cancelled();
+      return;
+    }
+    case "android-save":
+      if (!(await saveBytesOnAndroid(name, new Uint8Array(await blob.arrayBuffer()), type))) throw cancelled();
+      return;
+    case "share":
+      await nav.share({ files: [shared], title: name });
+      return;
+    case "download":
+      break;
+  }
+  downloadBlob(name, blob);
+}
+
+/** A browser's download of `blob` as `name`, through a throwaway `<a download>`. */
+function downloadBlob(name: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
