@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { PLAYABLE_CARDS } from "../data/index.js";
 import type { AnyCard } from "./cards/index.js";
-import { applyTraitAdditions, officialCardsByPictureCode, officialFaceOfCode } from "./house-rules.js";
+import {
+  additionsOutsidePrintings,
+  applyTraitAdditions,
+  houseRulePrintings,
+  officialCardsByPictureCode,
+  officialFaceOfCode,
+} from "./house-rules.js";
 import { PACK_KINDS } from "./packs.js";
 
 const byId = new Map(PLAYABLE_CARDS.map((card) => [card.id as string, card]));
@@ -52,5 +58,56 @@ describe("house-rule packs (docs/custom-content-packs.md §11.11)", () => {
     expect(pictures.get("01001b")?.id).toBe("01001a");
     expect(pictures.has("99999a")).toBe(false);
     expect(officialCardsByPictureCode(PLAYABLE_CARDS)).toBe(pictures);
+  });
+});
+
+describe("houseRulePrintings (issue #1443)", () => {
+  const make = (additions: { code: string; traits: string[] }[]) =>
+    houseRulePrintings("lt", "Lost Traits", additions, byId);
+
+  it("makes a hero-only printing carrying the printed and the added traits", () => {
+    const [printing, ...rest] = make([{ code: "01001a", traits: ["Web-Warrior"] }]);
+    expect(rest).toEqual([]);
+    expect(printing).toEqual({
+      id: "x.lt.01001a",
+      name: "Lost Traits",
+      identityCardId: "01001a",
+      hero: { traits: ["AVENGER", "WEB-WARRIOR"] },
+    });
+  });
+
+  it("makes an alter-ego-only printing with only its alterEgo face", () => {
+    const [printing] = make([{ code: "14001b", traits: ["Mutant"] }]);
+    expect(printing?.hero).toBeUndefined();
+    expect(printing?.id).toBe("x.lt.14001a");
+    expect(printing?.alterEgo?.id).toBe("x.lt.14001b");
+    expect(printing?.alterEgo?.traits).toEqual([...identity(PLAYABLE_CARDS, "14001a").alterEgo.traits, "MUTANT"]);
+  });
+
+  it("merges a and b additions of one identity into one printing", () => {
+    const printings = make([
+      { code: "14001a", traits: ["Avenger"] },
+      { code: "14001b", traits: ["Mutant"] },
+    ]);
+    expect(printings).toHaveLength(1);
+    expect(printings[0]?.hero?.traits).toBeDefined();
+    expect(printings[0]?.alterEgo?.id).toBe("x.lt.14001b");
+  });
+
+  it("skips a non-identity code and returns it from additionsOutsidePrintings", () => {
+    const ally = PLAYABLE_CARDS.find((card) => card.type === "ally" && "traits" in card);
+    if (!ally) throw new Error("no ally");
+    const additions = [
+      { code: "01001a", traits: ["Web-Warrior"] },
+      { code: ally.id as string, traits: ["Hero"] },
+    ];
+    const printings = make(additions);
+    expect(printings).toHaveLength(1);
+    expect(additionsOutsidePrintings("lt", additions, printings)).toEqual([additions[1]]);
+  });
+
+  it("does not double a trait the face already has", () => {
+    const [printing] = make([{ code: "01001a", traits: ["Avenger", "Avenger"] }]);
+    expect(printing?.hero?.traits).toEqual(["AVENGER"]);
   });
 });
