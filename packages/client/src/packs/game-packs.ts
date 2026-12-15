@@ -1,12 +1,16 @@
 import type { SessionConfig } from "../engine/host.js";
 import type { SetupHouseRule } from "../view/setup-options.js";
+import { additionsOutsidePrintings } from "@mc/content";
+import { currentStarterDecks } from "../content/pool.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
   packEnablingMode,
   packsOwningContent,
   packsUsedBySeats,
   setupHouseRules,
+  withPreconHouseRulePrintings,
   withRequiredPacks,
+  type PackRuntime,
 } from "./pack-runtime.js";
 
 /**
@@ -25,22 +29,28 @@ import {
 export function withLoadedPacks(config: SessionConfig): SessionConfig {
   // A campaign node keeps the packs its run carries.
   if (config.campaign && (config.packs?.length ?? 0) > 0) return config;
-  const { packs: _old, houseRules: chosen, ...rest } = config;
+  const { packs: _old, houseRules: chosen, players: seats, ...restOfConfig } = config;
   const loaded = loadedPacks();
   const rules = setupHouseRules(loaded).filter((pack) => chosen?.includes(pack.id));
   // The seats' packs, and the packs that own the chosen scenario or any chosen modular set (a base scenario with a
   // pack's modular set carries that pack too), so a save, a rewind and a replay need nothing installed.
+  // A rule that is on makes the precon seats play its printing (issue #1443); a custom deck plays what it stores.
+  const starterIdentities = new Map(
+    currentStarterDecks().map((deck) => [deck.id as string, deck.identityCardId as string]),
+  );
+  const players = withPreconHouseRulePrintings(seats, rules, (id) => starterIdentities.get(id));
+  const rest = { ...restOfConfig, players };
   const owners = packsOwningContent(
     config.scenarioId,
     [...(config.modularSetIds ?? []), ...(config.extraModularSetIds ?? []), ...(config.houseModularSetIds ?? [])],
     loaded,
   );
-  const wanted = new Set([...packsUsedBySeats(config.players, loaded), ...owners]);
+  const wanted = new Set([...packsUsedBySeats(players, loaded), ...owners]);
   for (const rule of rules) wanted.add(rule);
   const used = withRequiredPacks(
     loaded.filter((pack) => wanted.has(pack)),
     loaded,
-  );
+  ).map((pack) => (rules.includes(pack) ? pack : onlyItsPrintings(pack)));
   const withRules = rules.length > 0 ? { ...rest, houseRules: rules.map((pack) => pack.id) } : rest;
   return used.length > 0 ? { ...withRules, packs: used } : withRules;
 }
@@ -57,4 +67,20 @@ export function installedSetupHouseRules(): readonly SetupHouseRule[] {
 /** Whether a house-rule pack that enables the Balanced campaign option (GMW Fixes) is installed and loaded. */
 export function balancedModInstalled(): boolean {
   return packEnablingMode(loadedPacks(), "balanced") !== undefined;
+}
+
+/**
+ * A house-rule pack carried only for a printing a custom deck chose (its rule is off): its trait additions cut down to
+ * the ones a printing covers, which the pool never applies pool-wide, so nothing outside the printing reaches the game.
+ * `houseRule` stays on the copy. Any other pack is returned as is.
+ */
+function onlyItsPrintings(pack: PackRuntime): PackRuntime {
+  const additions = pack.houseRule?.traitAdditions;
+  if (!pack.houseRule || !additions || setupHouseRules([pack]).length === 0) return pack;
+  const outside = additionsOutsidePrintings(pack.id, additions, pack.printings ?? []);
+  if (outside.length === 0) return pack;
+  return {
+    ...pack,
+    houseRule: { ...pack.houseRule, traitAdditions: additions.filter((one) => !outside.includes(one)) },
+  };
 }

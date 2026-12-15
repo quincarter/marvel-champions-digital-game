@@ -7,6 +7,7 @@
 import { cardPoolWithPacks, gameDepsWithPack } from "@mc/mod-sdk/game";
 import type { PackCampaign } from "@mc/mod-sdk";
 import {
+  additionsOutsidePrintings,
   applyTraitAdditions,
   type AnyCard,
   type EncounterSet,
@@ -82,7 +83,45 @@ export function poolWithPacks(
   // Every pack's cards, then every pack's printings of other identities (issue #1186), a required pack's included.
   const pool = cardPoolWithPacks(base, packs);
   if (!houseRules) return pool;
-  return packs.reduce((all, pack) => applyTraitAdditions(all, pack.houseRule?.traitAdditions ?? []), pool);
+  // An addition a derived printing covers (id `x.<pack>.<code>`) belongs to that printing, not to the whole pool; a pack
+  // embedded before printings existed has none, so it keeps applying every addition (saves replay unchanged).
+  return packs.reduce(
+    (all, pack) =>
+      applyTraitAdditions(
+        all,
+        additionsOutsidePrintings(pack.id, pack.houseRule?.traitAdditions ?? [], pack.printings ?? []),
+      ),
+    pool,
+  );
+}
+
+/** The printings of a house-rule pack that its own trait additions derived (`x.<pack id>.<identity code>`). */
+export const houseRulePrintingsOf = (pack: PackRuntime): readonly PackIdentityPrinting[] =>
+  (pack.printings ?? []).filter((printing) => (printing.id as string).startsWith(`x.${pack.id}.`));
+
+/**
+ * Seats with the switched-on house rules' printings stamped on every precon seat whose identity has one and that
+ * has no printing yet (docs: issue #1443): a `{ starterDeckId }` seat, and a built seat whose `deckId` is a starter
+ * deck's id (a room seat). A custom deck keeps the printing it stores. `starterIdentityOf` maps a deck id to its
+ * precon's identity card id (undefined: not a precon). The first rule with a printing for the identity wins.
+ */
+export function withPreconHouseRulePrintings(
+  players: readonly CorePlayer[],
+  rules: readonly PackRuntime[],
+  starterIdentityOf: (deckId: string) => string | undefined,
+): readonly CorePlayer[] {
+  if (rules.length === 0) return players;
+  return players.map((seat) => {
+    if (seat.identityPrinting !== undefined) return seat;
+    const deckId = "starterDeckId" in seat ? seat.starterDeckId : seat.deckId;
+    const identity = deckId === undefined ? undefined : starterIdentityOf(deckId);
+    if (identity === undefined) return seat;
+    for (const rule of rules) {
+      const printing = houseRulePrintingsOf(rule).find((one) => (one.identityCardId as string) === identity);
+      if (printing) return { ...seat, identityPrinting: printing.id as string };
+    }
+    return seat;
+  });
 }
 
 /** `base` with every pack's abilities added; throws if a pack ability shadows one the game already has. */
