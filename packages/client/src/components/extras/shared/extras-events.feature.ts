@@ -27,6 +27,6 @@ export const EXTRAS_FEATURE = defineFeature<ExtrasEventDetail>(EXTRAS_EVENT, {
   "mod-setting": {
     pack: ["string"],
     setting: ["string"],
-    value: ["string", "boolean"],
+    value: ["string", "boolean", "object"],
   },
 });

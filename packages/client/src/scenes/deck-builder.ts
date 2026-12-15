@@ -17,7 +17,7 @@
  */
 import Phaser from "phaser";
 import type { Deck } from "@mc/content";
-import type { CampaignDeckContext, CampaignGrant } from "@mc/engine";
+import type { CampaignDeckContext, CampaignGrant, DeckLiftSettings } from "@mc/engine";
 import type { BeforeLoad } from "../view/campaign-deck-edit-model.js";
 import type { DeckBuilderTab } from "../view/deck-builder-tabs.js";
 import { SCENES } from "./keys.js";
@@ -42,6 +42,12 @@ export interface DeckBuilderCampaignData {
   readonly grants: readonly CampaignGrant[];
   /** Present only when MC27 p. 6's optional freeze is still available to opt into (`deck-edit.ts`'s own eligibility check). */
   readonly optionalFreeze?: { readonly eligible: true };
+  /**
+   * Set only when this device does not play the seat (the host editing an away guest's deck, issue #1443 §1): the lifts the
+   * host accepted for the seat (`CampaignRecord.seatLifts`), `null` for none. The deck is offered and judged under these,
+   * never under this device's own setting. Absent: the player's own live setting.
+   */
+  readonly recordedLifts?: DeckLiftSettings | null;
   /** A hero switch (`CampaignOp offerHeroSwitch`): the deck is a new one for this identity, and Save makes the switch. */
   readonly switchTo?: string;
 }

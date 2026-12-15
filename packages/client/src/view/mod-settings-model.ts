@@ -9,7 +9,11 @@ import { resolvePackText, type PackSetting } from "@mc/content";
 import type { McSettingsRow } from "@mc/ui";
 import type { ExtrasEventDetail } from "../components/extras/shared/extras-events.types.js";
 import { t } from "../i18n/translate.js";
-import { resolvePackSettingValues } from "../packs/pack-settings-store.js";
+import {
+  resolvePackSettingValues,
+  type PackChecklistValue,
+  type PackSettingValue,
+} from "../packs/pack-settings-store.js";
 import { houseRuleDefaultRowInfoOf } from "./settings-rows.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 
@@ -51,11 +55,64 @@ function houseRuleDefaultRowOf(rule: ModHouseRules["rules"][number], defaults: r
   };
 }
 
-function press(pack: string, setting: string, value: boolean | string): ExtrasEventDetail {
+function press(pack: string, setting: string, value: boolean | string | PackChecklistValue): ExtrasEventDetail {
   return { type: "mod-setting", pack, setting, value };
 }
 
-function rowOf(pack: string, setting: PackSetting, value: boolean | string | undefined, lang: string): McSettingsRow {
+/**
+ * A checklist as rows, with no new row kind: a strip headed by the setting's label with "All on" and "All off" (the one
+ * that matches every option is marked), then one switch row per option, each pressing the whole new record.
+ */
+function checklistRowsOf(
+  pack: string,
+  setting: Extract<PackSetting, { kind: "checklist" }>,
+  value: PackChecklistValue,
+  lang: string,
+): readonly McSettingsRow[] {
+  const id = `${pack}:${setting.id}`;
+  const every = (on: boolean): PackChecklistValue =>
+    Object.fromEntries(setting.options.map((option) => [option.value, on] as const));
+  const allOn = setting.options.every((option) => value[option.value] === true);
+  const allOff = setting.options.every((option) => value[option.value] === false);
+  return [
+    {
+      kind: "choice",
+      id: `${id}:all`,
+      heading: resolvePackText(setting.label, lang),
+      detail: setting.detail === undefined ? "" : resolvePackText(setting.detail, lang),
+      options: [
+        {
+          stop: `mod:${id}:all-on`,
+          label: t("modSettings.allOn"),
+          selected: allOn,
+          action: press(pack, setting.id, every(true)),
+        },
+        {
+          stop: `mod:${id}:all-off`,
+          label: t("modSettings.allOff"),
+          selected: allOff,
+          action: press(pack, setting.id, every(false)),
+        },
+      ],
+    },
+    ...setting.options.map((option): McSettingsRow => {
+      const on = value[option.value] === true;
+      return {
+        kind: "switch",
+        id: `${id}:opt:${option.value}`,
+        stop: `mod:${id}:opt:${option.value}`,
+        title: resolvePackText(option.label, lang),
+        detail: "",
+        state: t(on ? "settings.toggleOn" : "settings.toggleOff"),
+        on,
+        unavailable: false,
+        action: press(pack, setting.id, { ...value, [option.value]: !on }),
+      };
+    }),
+  ];
+}
+
+function rowOf(pack: string, setting: PackSetting, value: PackSettingValue | undefined, lang: string): McSettingsRow {
   const id = `${pack}:${setting.id}`;
   const detail = setting.detail === undefined ? "" : resolvePackText(setting.detail, lang);
   if (setting.kind === "toggle") {
@@ -72,6 +129,7 @@ function rowOf(pack: string, setting: PackSetting, value: boolean | string | und
       action: press(pack, setting.id, !on),
     };
   }
+  if (setting.kind === "checklist") throw new Error("a checklist is drawn by checklistRowsOf");
   return {
     kind: "choice",
     id,
@@ -98,7 +156,12 @@ function packRowsOf(
   const values = resolvePackSettingValues(settings, saved(pack.id));
   const rule = houseRules?.rules.find((one) => one.id === pack.id);
   if (rule) rows.push(houseRuleDefaultRowOf(rule, houseRules!.defaults));
-  for (const setting of settings) rows.push(rowOf(pack.id, setting, values[setting.id], lang));
+  for (const setting of settings) {
+    const value = values[setting.id];
+    if (setting.kind === "checklist")
+      rows.push(...checklistRowsOf(pack.id, setting, value as PackChecklistValue, lang));
+    else rows.push(rowOf(pack.id, setting, value, lang));
+  }
   return rows;
 }
 

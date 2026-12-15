@@ -45,7 +45,14 @@ export interface BriefingState {
   /** The "which deck?" chooser EDIT DECKS opens when several seats could be meant and none is the problem. */
   seatPicker: boolean;
   /** The seats whose deck setup would refuse, computed once per composed attempt. */
-  deckProblemsFor: { readonly key: unknown; readonly problems: ReadonlyMap<number, string> } | null;
+  deckProblemsFor: {
+    readonly key: unknown;
+    /** `packSettingsEpoch()` it was worked out under: a pack setting written since asks again (issue #1443 §1). */
+    readonly epoch: number;
+    /** The campaign seats this device held when it was worked out (`campaignSeatsHeldHere`). */
+    readonly held: string;
+    readonly problems: ReadonlyMap<number, string>;
+  } | null;
 }
 
 /**

@@ -74,3 +74,28 @@ export function houseRulesTagOf(names: readonly string[]): string | null {
   if (names.length === 0) return null;
   return t(names.length === 1 ? "houseRules.tag.one" : "houseRules.tag.many", { names: names.join(", ") });
 }
+
+/**
+ * The identity printing a NEW deck of `identity` starts on (issue #1443): the first default-on house rule, in the
+ * setting's order, that has a printing for this identity (`rules`: each installed rule's pack id and the printings it
+ * derived, `PackRuntime.printings`). Undefined when none does. Only a deck being created asks: a saved, imported or
+ * duplicated deck keeps whatever it has.
+ */
+export function defaultPrintingFor(
+  identity: { readonly id: string },
+  defaults: readonly string[],
+  rules: readonly {
+    readonly id: string;
+    readonly printings?: readonly { readonly id: string; readonly identityCardId: string }[] | undefined;
+  }[],
+): string | undefined {
+  for (const id of new Set(defaults)) {
+    const rule = rules.find((one) => one.id === id);
+    // Only the printing the rule's own additions derived (`x.<rule id>.<code>`), not an authored one.
+    const printing = rule?.printings?.find(
+      (one) => one.identityCardId === identity.id && one.id.startsWith(`x.${id}.`),
+    );
+    if (printing) return printing.id;
+  }
+  return undefined;
+}

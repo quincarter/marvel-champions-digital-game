@@ -17,13 +17,17 @@
  */
 import {
   houseRuleMayRebuild,
+  houseRulePrintings,
   packIdOfCardCode,
   parsePackCardImagePath,
   resolvePackCardImage,
   type PackLanguages,
   type PackManifest,
+  type PackTraitAddition,
 } from "@mc/content";
+import { CARDS_BY_ID } from "../content/pool.js";
 import { announceArtChange } from "../language-change.js";
+import type { HouseRuleFace } from "./house-rule-art.js";
 import { setHouseRuleFaceSource, setPackArtResolver, type ArtSource } from "./art-source.js";
 
 /** The part of the pack store this module reads: a file's `blob:` URL, and revoking it. */
@@ -200,22 +204,62 @@ export function packArtFor(code: string, lang: string): ArtSource | null {
   const id = packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   if (!pack) return null;
-  const path = resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
+  const has = (candidate: string): boolean => pack.files.has(candidate);
+  let path = resolvePackCardImage(pack.languages, code, lang, has);
+  // A printing a house rule derives (`x.<pack>.<official code>`, issue #1443) shows the pack's rebuilt face of that
+  // official code when the pack has no picture under the full code.
+  if (path === undefined && pack.houseRule) {
+    const rest = code.slice(`x.${pack.id}.`.length);
+    if (rest.length > 0 && !rest.includes(".")) path = resolvePackCardImage(pack.languages, rest, lang, has);
+  }
   if (path === undefined) return null;
   return sourceOf(pack, path);
+}
+
+/** The derived printings' covered codes per additions array, so an in-game lookup does not re-derive them. */
+const COVERED = new WeakMap<readonly unknown[], ReadonlySet<string>>();
+
+/** The official codes (identity face, alter-ego face) the printings derived from `additions` cover (`x.<pack>.<code>`). */
+function coveredCodes(packId: string, additions: readonly unknown[]): ReadonlySet<string> {
+  const known = COVERED.get(additions);
+  if (known) return known;
+  const prefix = `x.${packId}.`;
+  const covered = new Set<string>();
+  for (const printing of houseRulePrintings(packId, packId, additions as readonly PackTraitAddition[], CARDS_BY_ID)) {
+    for (const id of [printing.id as string, printing.alterEgo?.id as string | undefined])
+      if (id?.startsWith(prefix)) covered.add(id.slice(prefix.length));
+  }
+  COVERED.set(additions, covered);
+  return covered;
 }
 
 /**
  * A house-rule pack's rebuilt face of official face code `code` (`cards/<lang>/<code>.webp`), in `lang` or the pack's
  * base language, or null when the pack is not a loaded house rule, has no such face, or its URL is still being read.
+ * `rule` is the game's embedded copy of the rule (version given): its additions say which faces the game's rule owns,
+ * and only a copy that carries derived printings (`derived`) shows the printed face for a code a printing covers.
  */
-export function houseRuleFaceFor(packId: string, code: string, lang: string, version?: string): ArtSource | null {
+export function houseRuleFaceFor(
+  packId: string,
+  code: string,
+  lang: string,
+  version?: string,
+  rule?: HouseRuleFace,
+): ArtSource | null {
   const pack = packs.get(packId);
   if (!pack?.houseRule) return null;
   // Only a face the rule owns (its trait additions, or the Balanced cards) and, for a game carrying the rule, the
   // version the game was set up with: any other picture or version keeps the printed face.
   if (version !== undefined && pack.version !== version) return null;
-  if (!houseRuleMayRebuild(pack.houseRule, code)) return null;
+  if (version !== undefined) {
+    // The game's embedded additions (cut to a printing's when the rule is off), else the installed pack's.
+    const additions = (rule?.additions ?? pack.houseRule.traitAdditions ?? []) as readonly PackTraitAddition[];
+    if (!additions.some((one) => one.code === code)) return null;
+    // A seat on the main printing shows the printed face: the rebuilt one belongs to the derived printing. An older
+    // embedded copy has no printings and applies every trait pool-wide, so its faces stay rebuilt.
+    if ((rule?.derived ?? true) && !pack.houseRule.enablesMode && coveredCodes(pack.id, additions).has(code))
+      return null;
+  } else if (!houseRuleMayRebuild(pack.houseRule, code)) return null;
   const path = resolvePackCardImage(pack.languages, code, lang, (candidate) => pack.files.has(candidate));
   return path === undefined ? null : sourceOf(pack, path);
 }

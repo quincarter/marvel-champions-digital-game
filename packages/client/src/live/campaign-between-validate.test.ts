@@ -170,6 +170,48 @@ describe("validateBetweenAnswer", () => {
   });
 });
 
+describe("validateBetweenEdit: a guest's deck builder lifts (issue #1443 §1)", () => {
+  const lifts = { on: { "x.pack.card": ["teamUp"] }, off: { "01010": ["identityTrait"] } };
+  const seen: unknown[] = [];
+  const judge: BetweenDeckJudge = {
+    deck: (_seat, _deck, given) => (seen.push(given), null),
+    switched: () => null,
+    // A pack could grant the lift on its own card only.
+    clampLifts: (claimed) => (claimed?.on ? { on: claimed.on } : undefined),
+  };
+
+  test("the host judges the deck under the accepted lifts and records them with the edit", () => {
+    seen.length = 0;
+    const verdict = validateBetweenEdit(ctxOf({ judge }), "guest", {
+      ...base("h2"),
+      edit: "deck",
+      payload: { ...roomDeck("hero2"), deckLifts: lifts } as never,
+    });
+    expect(verdict).toMatchObject({ ok: true, apply: { kind: "deck", deckLifts: { on: lifts.on } } });
+    expect(seen).toEqual([{ on: lifts.on }]);
+  });
+
+  test("an older client sends none: the deck is judged without lifts and the seat records {}", () => {
+    seen.length = 0;
+    const verdict = validateBetweenEdit(ctxOf({ judge }), "guest", {
+      ...base("h2"),
+      edit: "deck",
+      payload: roomDeck("hero2"),
+    });
+    expect(verdict).toMatchObject({ ok: true, apply: { deckLifts: {} } });
+    expect(seen).toEqual([undefined]);
+  });
+
+  test("malformed lifts refuse the edit", () => {
+    const verdict = validateBetweenEdit(ctxOf({ judge }), "guest", {
+      ...base("h2"),
+      edit: "deck",
+      payload: { ...roomDeck("hero2"), deckLifts: { on: { c: ["bogus"] } } } as never,
+    });
+    expect(verdict).toMatchObject({ ok: false, refused: "illegal" });
+  });
+});
+
 describe("validateBetweenEdit", () => {
   const withOffer = () => {
     const record = recordOf([1, 2]);

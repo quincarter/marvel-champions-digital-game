@@ -11,7 +11,7 @@ import {
   type PlayModes,
   type ScenarioSetupOptions,
 } from "@mc/content";
-import type { GameMode, GameSetupConfig, PlayerSetup, SetupStack } from "@mc/engine";
+import type { DeckLiftSettings, GameMode, GameSetupConfig, PlayerSetup, SetupStack } from "@mc/engine";
 import { PLAYABLE_ENCOUNTER_SETS, chosenModularSetIds } from "../modular-pool.js";
 
 export { chosenModularSetIds };
@@ -57,7 +57,20 @@ export function resolveModes(difficulty: string | undefined, modes: PlayModes | 
  * already *is* that seat's stable attribution key.
  */
 export type CorePlayer =
-  | { readonly starterDeckId: string }
+  | {
+      readonly starterDeckId: string;
+      /**
+       * The identity printing this precon seat plays (issue #1443 §2: a house-rule printing such as Lost Traits, derived
+       * as a `PackIdentityPrinting`), a rules input like the built seat's below: `playableScenario` hands it to the
+       * engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
+       */
+      readonly identityPrinting?: string;
+      /**
+       * What the packs' `deckBuilderAvailability` settings said about this deck when the game was set up (issue #1443
+       * §1), a rules input: `playableScenario` hands it to the engine as `PlayerSetup.deckLifts`. Absent: no lift.
+       */
+      readonly deckLifts?: DeckLiftSettings;
+    }
   | {
       readonly identityCardId: string;
       readonly deck: readonly string[];
@@ -73,6 +86,11 @@ export type CorePlayer =
        * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
        */
       readonly identityPrinting?: string;
+      /**
+       * What the packs' `deckBuilderAvailability` settings said about this deck when the game was set up (issue #1443
+       * §1), a rules input: `playableScenario` hands it to the engine as `PlayerSetup.deckLifts`. Absent: no lift.
+       */
+      readonly deckLifts?: DeckLiftSettings;
     };
 
 export interface CoreScenarioOptions {

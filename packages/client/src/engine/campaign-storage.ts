@@ -26,7 +26,7 @@
 
 import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
 import type { CampaignId, PlayModes } from "@mc/content";
-import type { CampaignLog, CampaignPosition, CampaignStatus, TableRules } from "@mc/engine";
+import type { CampaignLog, CampaignPosition, CampaignStatus, DeckLiftSettings, TableRules } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import {
   compareStamps,
@@ -84,6 +84,13 @@ export interface CampaignRecord extends CampaignLog {
    * none until `campaign-service.ts`'s `migrateLegacyDeckFreezeOptIn` folds in that seat's old localStorage key.
    */
   readonly deckFreezeOptIns?: readonly number[];
+  /**
+   * The deck builder lifts an online guest's seat was accepted with (issue #1443 §1), by seat number: each is that
+   * player's own pack setting, judged and cut by the host (`campaignDeckJudgeOf`). `launchConfig` plays a seat with its
+   * entry, and a seat the local player does not hold with none, so the host's setting never lands on a guest's seat.
+   * Absent on every record made before it and on offline runs, whose seats read the player's live setting at launch.
+   */
+  readonly seatLifts?: Readonly<Record<string, DeckLiftSettings>>;
   /**
    * Sticky: an adjusted game (Manual adjust, or an Undo past a reveal acknowledged; `SaveMeta.adjusted`, issue #791)
    * was folded into this run. The run carries on, but it earns no unlocks, achievements or Extras (`isAdjustedSave`'s

@@ -1,3 +1,5 @@
+import { deckLimitsOf, isLiftablePlayerCard } from "./pack-deck-lifts.js";
+import { packModularSetIds } from "./pack-modular-sets.js";
 import {
   PLAYABLE_DEPS,
   customScenarioProblems,
@@ -13,6 +15,7 @@ import {
   packSettingProblems,
   packLinkProblems,
   packCatalogFieldProblems,
+  PACK_HOUSE_RULE_CHANGES,
   PACK_HOUSE_RULE_MODES,
   PACK_KINDS,
   PACK_PERMISSION_STATUSES,
@@ -35,7 +38,9 @@ import {
   validateStarterDeck,
   webpSize,
   type AnyCard,
+  type DeckLiftKind,
   type EncounterSet,
+  type PackHouseRuleMode,
   type PackIdentityPrinting,
   type PackManifest,
   type Scenario,
@@ -441,9 +446,189 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   }
   checkAchievements(input, cards, packId, add);
   for (const message of packSettingProblems(input.manifest.settings)) add("pack.json settings", message);
+  checkSettingEffects(input, add);
+  checkDeckBuilderAvailability(input, cards, add);
+  checkLimitedTo(input, cards, add);
   for (const message of packLinkProblems(input.manifest.links)) add("pack.json links", message);
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
+}
+
+/** A `hideModularSets` effect may only name modular sets this pack brings (the shape is `packSettingProblems`'). */
+function checkSettingEffects(input: PackInput, add: Add): void {
+  const settings: unknown = input.manifest.settings;
+  if (!Array.isArray(settings)) return;
+  const own = new Set(packModularSetIds(input));
+  const additions = houseRuleAdditionCodes(input.manifest.houseRule);
+  const rule: unknown = input.manifest.houseRule;
+  const mode: unknown = isObj(rule) ? rule.enablesMode : undefined;
+  const ownCards = new Set(
+    (Array.isArray(input.cards) ? (input.cards as unknown[]) : []).flatMap((card) =>
+      isObj(card) && typeof card.id === "string" ? [card.id] : [],
+    ),
+  );
+  settings.forEach((setting: unknown, index) => {
+    if (isObj(setting) && setting.kind === "checklist" && isObj(setting.effect)) {
+      checkHouseRuleScope(
+        setting,
+        `pack.json settings[${index}]`,
+        { additions, mode, hasRule: isObj(rule), ownCards },
+        add,
+      );
+      return;
+    }
+    if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
+    const effect = setting.effect;
+    if (effect.kind !== "hideModularSets") return;
+    const at = `pack.json settings[${index}]`;
+    if (effect.sets === undefined && own.size === 0)
+      add(at, "effect hideModularSets hides every modular set the pack brings, but it brings none");
+    if (Array.isArray(effect.sets))
+      for (const id of effect.sets)
+        if (typeof id === "string" && !own.has(id))
+          add(at, `effect.sets names "${id}", which is not a modular set this pack brings`);
+  });
+}
+
+/**
+ * A `deckBuilderAvailability` effect (issue #1443 §1) names only the pack's own player-deck cards (none of an identity
+ * set), every lift meets a limit of at least one card it covers, and every card it names has a limit it lifts (the shape
+ * is `packSettingProblems`').
+ */
+function checkDeckBuilderAvailability(input: PackInput, cards: readonly Obj[], add: Add): void {
+  const settings: unknown = input.manifest.settings;
+  if (!Array.isArray(settings)) return;
+  const own = new Map(cards.filter(isLiftablePlayerCard).map((card) => [String(card.id), card] as const));
+  settings.forEach((setting: unknown, index) => {
+    if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
+    const effect = setting.effect;
+    if (effect.kind !== "deckBuilderAvailability" || !Array.isArray(effect.lift)) return;
+    const at = `pack.json settings[${index}]`;
+    const lift = (effect.lift as unknown[]).filter((kind): kind is string => typeof kind === "string");
+    let covered: Obj[];
+    if (Array.isArray(effect.cards)) {
+      covered = [];
+      for (const code of effect.cards as unknown[]) {
+        if (typeof code !== "string") continue;
+        const card = own.get(code);
+        if (!card) {
+          add(
+            at,
+            `effect.cards names "${code}", which is not a player card of this pack (identity set cards excluded)`,
+          );
+          continue;
+        }
+        covered.push(card);
+        if (!deckLimitsOf(card).some((kind) => lift.includes(kind)))
+          add(at, `effect.cards names "${code}", which has none of the limits the effect lifts (${lift.join(", ")})`);
+      }
+    } else {
+      covered = [...own.values()];
+      if (covered.length === 0)
+        add(at, "effect deckBuilderAvailability covers every player card the pack brings, but it brings none");
+    }
+    for (const kind of lift)
+      if (covered.length > 0 && !covered.some((card) => deckLimitsOf(card).includes(kind as DeckLiftKind)))
+        add(at, `effect.lift "${kind}" lifts a limit none of the cards it covers has`);
+  });
+}
+
+/**
+ * A card's `limitedTo` (#1443 §1; the shape is the content schema's): `identities` are hero identity `a` codes, and a
+ * `campaign` names one of the pack's own campaigns when the pack brings any. A pack with none may name another pack's
+ * campaign (the Fantastic Four campaign cards ship apart from the campaign box), which cannot be checked here.
+ */
+function checkLimitedTo(input: PackInput, cards: readonly Obj[], add: Add): void {
+  const campaigns = new Set(
+    (Array.isArray(input.campaigns) ? (input.campaigns as unknown[]) : []).flatMap((one) =>
+      isObj(one) && typeof one.id === "string" ? [one.id] : [],
+    ),
+  );
+  for (const card of cards) {
+    const limit = card.limitedTo;
+    if (!isObj(limit)) continue;
+    const at = `cards/${String(card.id)}`;
+    if (Array.isArray(limit.identities))
+      for (const code of limit.identities as unknown[])
+        if (typeof code === "string" && !code.endsWith("a"))
+          add(at, `limitedTo.identities names "${code}", which is not a hero identity's \`a\` face code`);
+    if (typeof limit.campaign === "string" && campaigns.size > 0 && !campaigns.has(limit.campaign))
+      add(at, `limitedTo.campaign names "${limit.campaign}", which is not one of this pack's campaigns`);
+  }
+}
+
+/** The identity codes (`a` face) a house rule's trait additions name; a `b` alter-ego addition counts under its `a`. */
+function houseRuleAdditionCodes(rule: unknown): ReadonlySet<string> | undefined {
+  if (!isObj(rule) || !Array.isArray(rule.traitAdditions)) return undefined;
+  const codes = new Set<string>();
+  for (const addition of rule.traitAdditions as unknown[]) {
+    if (!isObj(addition) || typeof addition.code !== "string") continue;
+    codes.add(addition.code.endsWith("b") ? `${addition.code.slice(0, -1)}a` : addition.code);
+  }
+  return codes;
+}
+
+/**
+ * A `houseRuleScope` checklist's scope parts must fit the pack: `identities` need the house rule's trait additions and
+ * name identities they cover; `changes` need `enablesMode` and name changes that mode offers; `cards` name the pack's
+ * own cards. An effect with nothing to scope (no additions, no card or change named) is refused.
+ */
+function checkHouseRuleScope(
+  setting: Obj,
+  at: string,
+  rule: {
+    readonly additions: ReadonlySet<string> | undefined;
+    readonly mode: unknown;
+    readonly hasRule: boolean;
+    readonly ownCards: ReadonlySet<string>;
+  },
+  add: Add,
+): void {
+  const effect = setting.effect;
+  if (!isObj(effect) || effect.kind !== "houseRuleScope") return;
+  const scopes = (Array.isArray(setting.options) ? (setting.options as unknown[]) : []).map((option) =>
+    isObj(option) && isObj(option.scope) ? option.scope : {},
+  );
+  const names = (scope: Obj, key: string): readonly unknown[] =>
+    Array.isArray(scope[key]) ? (scope[key] as unknown[]) : [];
+  const usesOther = scopes.some((scope) => names(scope, "cards").length > 0 || names(scope, "changes").length > 0);
+  if (rule.additions === undefined && !usesOther) {
+    add(at, "effect houseRuleScope needs the pack's houseRule to have traitAdditions");
+    return;
+  }
+  // Said once for the setting, not once per card.
+  if (!rule.hasRule && scopes.some((scope) => names(scope, "cards").length > 0))
+    add(at, "scope.cards needs the pack to have a houseRule (houseRule: {} will do)");
+  const known = typeof rule.mode === "string" ? PACK_HOUSE_RULE_CHANGES[rule.mode as PackHouseRuleMode] : undefined;
+  scopes.forEach((scope, index) => {
+    const where = `${at}.options[${index}]`;
+    for (const code of names(scope, "identities"))
+      if (typeof code !== "string") continue;
+      else if (rule.additions === undefined)
+        add(where, "scope.identities needs the pack's houseRule to have traitAdditions");
+      else if (!code.endsWith("a"))
+        add(where, `scope.identities names "${code}", which is not a hero identity's \`a\` face code`);
+      else if (!rule.additions.has(code))
+        add(where, `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`);
+    for (const id of names(scope, "cards"))
+      if (typeof id !== "string") continue;
+      else if (rule.hasRule && !rule.ownCards.has(id))
+        add(where, `scope.cards names "${id}", which is not a card of this pack`);
+    for (const id of names(scope, "changes"))
+      if (typeof id !== "string") continue;
+      else if (known === undefined)
+        add(
+          where,
+          typeof rule.mode === "string"
+            ? `scope.changes: the pack's houseRule.enablesMode "${rule.mode}" is not a known mode (${PACK_HOUSE_RULE_MODES.join(", ")})`
+            : "scope.changes needs the pack's houseRule to have enablesMode",
+        );
+      else if (!known.includes(id))
+        add(
+          where,
+          `scope.changes names "${id}", which is not an optional change of the ${String(rule.mode)} mode (${known.join(", ")})`,
+        );
+  });
 }
 
 type FaceRecord = {

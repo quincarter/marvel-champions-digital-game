@@ -75,3 +75,41 @@ describe("pack settings store", () => {
     expect(resolvePackSettingValues([hard], "garbage")).toEqual({ "hard-mode": false });
   });
 });
+
+describe("a checklist setting (issue #1443)", () => {
+  const list: PackSetting = {
+    id: "heroes",
+    kind: "checklist",
+    label: "Heroes",
+    options: [
+      { value: "a", label: "A" },
+      { value: "b", label: "B", default: false },
+      { value: "c", label: "C" },
+    ],
+  };
+
+  it("reads a missing option as its own default (true when it declares none)", () => {
+    expect(resolvePackSettingValues([list], undefined)).toEqual({ heroes: { a: true, b: false, c: true } });
+    expect(resolvePackSettingValues([list], { heroes: { a: false } })).toEqual({
+      heroes: { a: false, b: false, c: true },
+    });
+  });
+
+  it("drops keys the pack does not declare and values that are no boolean", () => {
+    expect(resolvePackSettingValues([list], { heroes: { a: "no", b: true, gone: true } })).toEqual({
+      heroes: { a: true, b: true, c: true },
+    });
+    expect(resolvePackSettingValues([list], { heroes: "all" })).toEqual({ heroes: { a: true, b: false, c: true } });
+  });
+
+  it("saves a record of its own options' booleans and refuses anything else", () => {
+    const storage = memory();
+    expect(setPackSetting("p", list, { a: false, b: true, c: true }, storage)).toBe(true);
+    expect(resolvePackSettingValues([list], savedPackSettings("p", storage))).toEqual({
+      heroes: { a: false, b: true, c: true },
+    });
+    expect(setPackSetting("p", list, { a: "x" }, storage)).toBe(false);
+    expect(setPackSetting("p", list, { nope: true }, storage)).toBe(false);
+    expect(setPackSetting("p", list, true, storage)).toBe(false);
+  });
+});

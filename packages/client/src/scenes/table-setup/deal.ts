@@ -1,5 +1,6 @@
 /** "Deal it out": starts the engine on the draft, then routes to the deal (or the scenario's intro), or back to a fix. */
 import { t } from "../../i18n/translate.js";
+import { switchedOffCardsHeldBy } from "../../packs/game-packs.js";
 import { currentScenarios } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
@@ -90,7 +91,12 @@ export async function dealIt(h: DealHost): Promise<void> {
       h.stopRedraw();
       h.screen.leave(SCENES.decks, {
         focusDeckId: (seat ? h.draft.seats[seat.seatIndex] : undefined) ?? null,
-        message: seat?.problems[0]?.message ?? store.state.error ?? t("decks.stats.notLegal"),
+        message:
+          (seat?.problems[0]?.message ?? store.state.error ?? t("decks.stats.notLegal")) +
+          // A seat that lost switched-off cards (#1443) says why its deck is short.
+          (seat && h.players[seat.seatIndex] && switchedOffCardsHeldBy(h.players[seat.seatIndex]!).length > 0
+            ? ` ${t("tableSetup.switchedOffReason")}`
+            : ""),
       } satisfies DecksSceneData);
       return;
     }

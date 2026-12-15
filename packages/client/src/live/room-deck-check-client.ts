@@ -7,7 +7,9 @@
  */
 import type { Deck } from "@mc/content";
 import type { RoomDeck } from "@mc/sync-worker/room-protocol";
+import type { DeckLiftSettings } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import { switchedOffRuleCards } from "../packs/game-packs.js";
 import type { RoomDeckCheckInput, SeatDeckVerdict } from "./room-deck.js";
 
 /** A loaded pack by identity; the worker looks the pack itself up in what it was sent. */
@@ -24,6 +26,8 @@ export type RoomDeckRequest =
       readonly deck: Deck;
       readonly heroName: string;
       readonly loaded: readonly PackKey[];
+      /** The holder's own deck builder lifts (issue #1443 §1), sent with their deck. */
+      readonly lifts?: DeckLiftSettings;
     }
   | {
       readonly id: number;
@@ -171,12 +175,24 @@ export class RoomDeckWorker {
    * A deck as the room carries it, built in the worker. `packs` are the loaded packs: only those the worker lacks are
    * sent. `too-large` is over the room's size cap, `failed` is no worker or a worker that failed.
    */
-  async deck(deck: Deck, heroName: string, packs: readonly PackRuntime[]): Promise<RoomDeckResult> {
+  async deck(
+    deck: Deck,
+    heroName: string,
+    packs: readonly PackRuntime[],
+    lifts?: DeckLiftSettings,
+  ): Promise<RoomDeckResult> {
     const worker = this.#start();
     if (!worker) return { ok: false, reason: "failed" };
     this.#sync(worker, packs);
     const loaded = packs.map((pack) => ({ id: pack.id, version: pack.version }));
-    const answer = await this.#ask(worker, (id) => ({ id, op: "deck", deck, heroName, loaded }));
+    const answer = await this.#ask(worker, (id) => ({
+      id,
+      op: "deck",
+      deck,
+      heroName,
+      loaded,
+      ...(lifts ? { lifts } : {}),
+    }));
     if (!answer || answer.op !== "deck" || answer.failed) return { ok: false, reason: "failed" };
     return answer.deck ? { ok: true, deck: answer.deck } : { ok: false, reason: "too-large" };
   }
@@ -194,7 +210,9 @@ export class RoomDeckWorker {
     if (!worker) return null;
     this.#sync(worker, needed);
     const keys = loaded.map((pack) => ({ id: pack.id, version: pack.version }));
-    const answer = await this.#ask(worker, (id) => ({ id, op: "check", input, loaded: keys }));
+    // The host's settings live on this thread: the cards its checklists switch off ride with the request (#1443).
+    const sent = { ...input, switchedOffCards: input.switchedOffCards ?? [...switchedOffRuleCards()] };
+    const answer = await this.#ask(worker, (id) => ({ id, op: "check", input: sent, loaded: keys }));
     return answer && answer.op === "check" ? answer.verdicts : null;
   }
 

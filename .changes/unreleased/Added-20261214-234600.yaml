@@ -1,0 +1,3 @@
+kind: Added
+body: A mod toggle can hide its pack's modular sets from scenario setup while it is on, declared in pack.json with no pack code (#1443, thanks @bluefireF5ran)
+time: 2026-12-14T23:46:00.6319268-05:00

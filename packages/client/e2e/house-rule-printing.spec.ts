@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+import { clickText, findText, installPageHelpers, settle, waitFor } from "./helpers.js";
+import { answerModNotice, communityPackIds, serveCatalog, stageCatalog } from "./pack-catalog-helpers.js";
+import { clickStop, hasStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { hook, quietGuide } from "./wave6-helpers-b.js";
+
+/**
+ * Issue #1443: an installed house-rule pack (Lost Traits) that changes a hero's identity shows up in the deck builder as an
+ * identity printing named after the pack, and the deck saves the choice (`Deck.identityPrinting`). Modelled on
+ * `deck-builder-identity-printing.spec.ts` (#1186), with the pack installed from the staged Mod Store.
+ */
+const RULE_PACK = "lost-traits-bf";
+const IDENTITY = "01001a";
+const PRINTING = "x.lost-traits-bf.01001a";
+
+const stopKeys = async (page: Page): Promise<readonly string[]> =>
+  ((await routeStops(page, "DeckBuilder"))?.stops ?? []).map((stop) => stop.key);
+
+interface DeckRow {
+  readonly name: string;
+  readonly identityPrinting: string | null;
+}
+
+test("the deck builder offers the Lost Traits printing and the deck saves it (#1443)", async ({ page, baseURL }) => {
+  test.setTimeout(300_000);
+  expect(communityPackIds(), "the Lost Traits pack is fetched (pnpm packs:fetch)").toContain(RULE_PACK);
+  const staged = await stageCatalog(baseURL!, [RULE_PACK]);
+  try {
+    await serveCatalog(page, staged);
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto(`/?screen=mod-store&pack=${RULE_PACK}&unlock=all`);
+    await waitForScene(page, "ModStore");
+    await answerModNotice(page);
+    await settle(page);
+    await clickText(page, "INSTALL (", { sceneKey: "ModStore", timeoutMs: 30_000 });
+    await waitFor(
+      async () => ((await findText(page, "REMOVE", "ModStore")).length > 0 ? true : null),
+      `${RULE_PACK} installs`,
+      90_000,
+    );
+
+    // A new Spider-Man (Peter Parker) deck on a fresh load (the installed pack joins the pool at boot).
+    await page.goto("/?screen=decks&unlock=all");
+    await waitForScene(page, "Decks");
+    await settle(page);
+    await clickStop(page, "new-deck", "Decks");
+    await waitForScene(page, "DeckBuilder");
+    await settle(page);
+    await clickStop(page, "identity-search", "DeckBuilder");
+    await page.keyboard.type("Peter Parker");
+    await waitFor(async () => ((await stopKeys(page)).includes(`identity:${IDENTITY}`) ? true : null), "the hero tile");
+    await settle(page);
+    for (let i = 0; i < 3 && !(await hasStop(page, "start:empty", "DeckBuilder")); i++) {
+      await clickStop(page, `identity:${IDENTITY}`, "DeckBuilder");
+      await page.waitForTimeout(800);
+    }
+    await clickStop(page, "start:empty", "DeckBuilder");
+    await waitFor(async () => ((await hasStop(page, "identity-card", "DeckBuilder")) ? true : null), "the builder");
+    await settle(page);
+    if (await hasStop(page, "tab:deck", "DeckBuilder")) {
+      await clickStop(page, "tab:deck", "DeckBuilder");
+      await settle(page);
+    }
+
+    const keys = await stopKeys(page);
+    expect(keys).toContain("printing:main");
+    expect(keys).toContain(`printing:${PRINTING}`);
+
+    await clickStop(page, `printing:${PRINTING}`, "DeckBuilder");
+    await settle(page);
+    await clickStop(page, "save", "DeckBuilder");
+    await waitFor(
+      async () => (((await hook<DeckRow[]>(page, "__mcDecksDebug", "decks")) ?? []).length > 0 ? true : null),
+      "the saved deck is listed",
+      30_000,
+    ).catch(() => undefined);
+
+    await page.goto("/?screen=decks&unlock=all");
+    await waitForScene(page, "Decks");
+    const saved = await waitFor(async () => {
+      const rows = (await hook<DeckRow[]>(page, "__mcDecksDebug", "decks")) ?? [];
+      return rows.find((row) => row.identityPrinting !== null) ?? null;
+    }, "a saved deck that carries the printing");
+    expect(saved.identityPrinting).toBe(PRINTING);
+  } finally {
+    staged.dispose();
+  }
+});

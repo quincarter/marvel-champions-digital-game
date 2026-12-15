@@ -15,8 +15,11 @@ import {
 } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
-import { installedSetupHouseRules } from "../../packs/game-packs.js";
+import { installedSetupHouseRules, playersAsDealt, switchedOffCardsHeldBy } from "../../packs/game-packs.js";
+import { cardDisplayName } from "../../view/hero-names.js";
+import { illegalDecksOf } from "@mc/engine";
 import { progressionScope } from "../../progression/progression-scope.js";
+import type { ModularScope } from "../../view/modular-candidates.js";
 import { houseModularAllowed } from "../../view/house-modular-sets.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { seatableDeckOptionsOf } from "../../view/seatable-decks.js";
@@ -45,7 +48,13 @@ import {
   type HoodModularSetOption,
 } from "../../view/hood-modular-sets.js";
 import { hasTowerDefenseSetupDamageOption, toSessionConfig, type SetupDraft } from "../../view/setup-draft.js";
-import { scenarioOfDraft, setupOptionRowsOf, splitOptionRows, type SetupOptionRow } from "../../view/setup-options.js";
+import {
+  scenarioOfDraft,
+  setupOptionRowsOf,
+  splitOptionRows,
+  withHiddenSafeSetAside,
+  type SetupOptionRow,
+} from "../../view/setup-options.js";
 import {
   blindWhatsInThereRows,
   compositionRowsOf,
@@ -125,7 +134,12 @@ function seatCellsOf(draft: SetupDraft, options: readonly DeckOption[]): readonl
   });
 }
 
-function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel {
+function buildModel(
+  draft: SetupDraft,
+  saved: readonly Deck[],
+  options: readonly DeckOption[] | undefined,
+  scope: ModularScope,
+): TableModel {
   const settings = appSession().settings;
   const scenario = scenarioOf(draft);
   const deckOptions = options ?? deckOptionsOf(saved);
@@ -150,17 +164,11 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
   const modularOptions = cw
     ? []
     : modularSetOptionsFor(draft, scenario, cards, {
-        scope: progressionScope(),
+        scope: scope,
         allowMore: settings.allowExtraModularSets,
       });
   let dealBlocked = cw ? null : modularDealBlockOf(draft, scenario);
-  const allOptionRows = setupOptionRowsOf(
-    draft,
-    POOL_SET_NAMES,
-    undefined,
-    installedSetupHouseRules(),
-    progressionScope(),
-  );
+  const allOptionRows = setupOptionRowsOf(draft, POOL_SET_NAMES, undefined, installedSetupHouseRules(), scope);
   const { setChoices, cards: optionRows } = splitOptionRows(allOptionRows);
   const hoodOptions = hasSetAsideModularChoice(scenario) ? hoodModularSetOptionsFor(draft, scenario, cards) : [];
 
@@ -172,9 +180,13 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
   let preview: TableSetupPreview | null = null;
   let startStage: number | undefined;
   if (players.length > 0 && dealBlocked === null) {
+    // The cards the player's mod checklists switch off are out of every deck as the game deals it (#1443), and each seat
+    // carries the player's deck builder lifts, as `withLoadedPacks` stamps them, so a lifted deck is judged as the game will.
+    const dealt = playersAsDealt(players);
+    const held = [...new Set(players.flatMap((seat) => switchedOffCardsHeldBy(seat)))];
     const options = toSessionConfig(
-      draft,
-      players,
+      withHiddenSafeSetAside(draft, scope),
+      dealt,
       currentScenarios().find((s) => s.id === scenario.id),
       tableRulesOf(settings),
     );
@@ -184,6 +196,17 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
       config = buildScenarioWithLoadedPacks(draft.scenarioId, options);
     } catch (error) {
       dealBlocked = error instanceof Error ? error.message : String(error);
+    }
+    // A deck the left-out cards would leave illegal is refused at Deal: say so here, naming them, before the press.
+    if (config && held.length > 0) {
+      const refused = illegalDecksOf(config);
+      if (refused.length > 0) {
+        dealBlocked = t("tableSetup.switchedOffBlocks", {
+          names: held.map((id) => (cards.get(id) ? cardDisplayName(cards.get(id)!) : id)).join(", "),
+          list: refused[0]!.problems.map((problem) => problem.message).join(" "),
+        });
+        config = null;
+      }
     }
     if (config) {
       startStage = config.villainStartStageIndex;
@@ -262,5 +285,9 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
  * The view model for the draft, with its words in the app language. `options` are the seat options as judged so far (the
  * routed page asks the pool worker for them, `view/seatable-statuses.ts`); without them every deck is judged here.
  */
-export const tableModelOf = (draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel =>
-  localizeModel(buildModel(draft, saved, options));
+export const tableModelOf = (
+  draft: SetupDraft,
+  saved: readonly Deck[],
+  options?: readonly DeckOption[],
+  scope: ModularScope = progressionScope(),
+): TableModel => localizeModel(buildModel(draft, saved, options, scope));

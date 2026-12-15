@@ -92,6 +92,9 @@ const heroTraitsIn = (cards: readonly { readonly id: unknown; readonly type: str
 };
 
 const SPIDER_MAN = { starterDeckId: "core-spider-man-justice" };
+/** A pack as embedded before derived printings existed. */
+const withoutPrintings = ({ printings: _p, ...rest }: PackRuntime): PackRuntime => rest;
+const SPIDER_MAN_PRINTING = "x.lost-traits-bf.01001a";
 
 describe("Lost Traits: the pool a game runs on", () => {
   it("loads as a house rule with its trait additions and the setup toggle's words", () => {
@@ -100,8 +103,13 @@ describe("Lost Traits: the pool a game runs on", () => {
     expect(lostTraits.houseRule?.description).toMatch(/regain a trait/);
   });
 
-  it("gives Spider-Man Web-Warrior in a game that carries the rule, and never in the app's browsing pool", () => {
-    expect(heroTraitsIn(poolViewWithPacks([lostTraits]).cards, "01001a")).toContain("WEB-WARRIOR");
+  it("puts Spider-Man's Web-Warrior in an identity printing, never in the main printing or the browsing pool", () => {
+    const printing = lostTraits.printings?.find((one) => (one.id as string) === SPIDER_MAN_PRINTING);
+    expect(printing?.hero?.traits?.map(String)).toContain("WEB-WARRIOR");
+    expect(heroTraitsIn(poolViewWithPacks([lostTraits]).cards, "01001a")).not.toContain("WEB-WARRIOR");
+    // An old embedded copy without printings still applies every addition pool-wide.
+    const old = withoutPrintings(lostTraits);
+    expect(heroTraitsIn(poolViewWithPacks([old]).cards, "01001a")).toContain("WEB-WARRIOR");
     expect(heroTraitsIn(poolViewWithPacks([]).cards, "01001a")).not.toContain("WEB-WARRIOR");
     setLoadedPacks([lostTraits]);
     expect(heroTraitsIn(currentPool(), "01001a")).not.toContain("WEB-WARRIOR");
@@ -134,7 +142,10 @@ function toPlayerPhase(start: GameState, deps: EngineDeps): GameState {
  * A Core Spider-Man game with Spider-Ham (31021: "Play only if you control a Web-Warrior card.") moved into hand and
  * Peter flipped to Spider-Man. Whether Spider-Ham is offered is what a trait-gated card sees.
  */
-function spiderHamOffered(packs: readonly PackRuntime[]): { offered: boolean; identityTraits: readonly string[] } {
+function spiderHamOffered(
+  packs: readonly PackRuntime[],
+  identityPrinting?: string,
+): { offered: boolean; identityTraits: readonly string[] } {
   const view = poolViewWithPacks(packs);
   const precon = POOL_STARTER_DECKS.find((deck) => (deck.id as string) === SPIDER_MAN.starterDeckId)!;
   const seat: CorePlayer = {
@@ -144,6 +155,7 @@ function spiderHamOffered(packs: readonly PackRuntime[]): { offered: boolean; id
       ...precon.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId as string)),
       "31021",
     ],
+    ...(identityPrinting ? { identityPrinting } : {}),
   };
   const built = buildScenario("rhino", { difficulty: "standard", players: [seat], seed: 21 });
   const created = createGame({ ...built, cards: view.cards }, view.deps);
@@ -178,9 +190,14 @@ function spiderHamOffered(packs: readonly PackRuntime[]): { offered: boolean; id
 
 describe("Lost Traits: a trait-gated card sees the added trait", () => {
   it("offers Spider-Ham to Core Spider-Man only with the rule on (he is a Web-Warrior then)", () => {
-    const on = spiderHamOffered([lostTraits]);
+    const on = spiderHamOffered([lostTraits], SPIDER_MAN_PRINTING);
     expect(on.identityTraits).toContain("WEB-WARRIOR");
     expect(on.offered).toBe(true);
+    // The main printing keeps its printed traits even with the pack carried.
+    expect(spiderHamOffered([lostTraits]).offered).toBe(false);
+    const old = spiderHamOffered([withoutPrintings(lostTraits)]);
+    expect(old.identityTraits).toContain("WEB-WARRIOR");
+    expect(old.offered).toBe(true);
     const off = spiderHamOffered([]);
     expect(off.identityTraits).not.toContain("WEB-WARRIOR");
     expect(off.offered).toBe(false);
@@ -225,6 +242,57 @@ describe("Lost Traits: switched on in Table setup", () => {
     expect(Object.hasOwn(gone, "houseRules")).toBe(false);
   });
 
+  it("stamps the rule's printing on precon seats only while it is on, and leaves custom decks as they are", () => {
+    setLoadedPacks([lostTraits]);
+    const built: CorePlayer = { identityCardId: "01001a", aspects: ["justice"], deck: ["01002"], deckId: "mine" };
+    const base = { scenarioId: "rhino", difficulty: "standard" as const, players: [SPIDER_MAN, built], seed: 3 };
+    const on = withLoadedPacks({ ...base, houseRules: ["lost-traits-bf"] });
+    expect(on.players[0]).toMatchObject({
+      starterDeckId: "core-spider-man-justice",
+      identityPrinting: SPIDER_MAN_PRINTING,
+    });
+    // A custom main-printing deck keeps the printed traits with the toggle on.
+    expect(on.players[1]).not.toHaveProperty("identityPrinting");
+    // Toggle off: exactly the printed precon, and no pack.
+    const off = withLoadedPacks(base);
+    expect(off.players[0]).not.toHaveProperty("identityPrinting");
+    expect(off.packs).toBeUndefined();
+    // A precon already on a printing keeps it; a room seat on a precon's deckId is a precon too.
+    const room: CorePlayer = { ...built, deckId: "core-spider-man-justice" };
+    expect(withLoadedPacks({ ...base, players: [room], houseRules: ["lost-traits-bf"] }).players[0]).toMatchObject({
+      identityPrinting: SPIDER_MAN_PRINTING,
+    });
+  });
+
+  it("carries the pack for a custom printing deck with the toggle off, cut down to the printing's own traits", () => {
+    setLoadedPacks([lostTraits]);
+    const seat: CorePlayer = {
+      identityCardId: "01001a",
+      aspects: ["justice"],
+      deck: ["01002"],
+      identityPrinting: SPIDER_MAN_PRINTING,
+    };
+    const config = withLoadedPacks({ scenarioId: "rhino", difficulty: "standard", players: [seat], seed: 3 });
+    expect(config.packs?.map((pack) => pack.id)).toEqual(["lost-traits-bf"]);
+    expect(Object.hasOwn(config, "houseRules")).toBe(false);
+    const carried = config.packs![0]!;
+    expect(carried.houseRule).toBeDefined();
+    expect(carried.houseRule!.traitAdditions!.length).toBe(13);
+    // An addition no printing covers is cut from a pack carried only for a printing.
+    const extra = { code: "01002", traits: ["X"] } as never;
+    const wider: PackRuntime = {
+      ...lostTraits,
+      houseRule: { ...lostTraits.houseRule!, traitAdditions: [...lostTraits.houseRule!.traitAdditions!, extra] },
+    };
+    setLoadedPacks([wider]);
+    const cut = withLoadedPacks({ scenarioId: "rhino", difficulty: "standard", players: [seat], seed: 3 });
+    expect(cut.packs![0]!.houseRule!.traitAdditions).toHaveLength(13);
+    expect(carried.printings?.some((one) => (one.id as string) === SPIDER_MAN_PRINTING)).toBe(true);
+    // Only the printing's identity gets its traits: the main printing stays printed.
+    expect(heroTraitsIn(poolViewWithPacks(config.packs!).cards, "01001a")).not.toContain("WEB-WARRIOR");
+    expect(spiderHamOffered(config.packs!, SPIDER_MAN_PRINTING).identityTraits).toContain("WEB-WARRIOR");
+  });
+
   it("plays and resumes with the traits from the save, installed or not, and counts as an ordinary game", async () => {
     setLoadedPacks([lostTraits]);
     const storage = new MemoryGameStorage();
@@ -250,10 +318,10 @@ describe("Lost Traits: switched on in Table setup", () => {
     expect(resumed.config?.packs?.map((pack) => pack.id)).toEqual(["lost-traits-bf"]);
     const cardOf = resumed.state.instances[identity]!.cardId as string;
     expect(cardOf).toBe("01001a");
-    expect(heroTraitsIn(poolViewWithPacks(resumed.config!.packs!).cards, "01001a")).toContain("WEB-WARRIOR");
+    expect(meta!.config.players[0]).toMatchObject({ identityPrinting: SPIDER_MAN_PRINTING });
     // The engine sees it: built from the resumed config's packs alone (nothing installed), flipped Spider-Man is a
     // Web-Warrior and a trait-gated card (Spider-Ham) is offered.
-    const afterResume = spiderHamOffered(resumed.config!.packs!);
+    const afterResume = spiderHamOffered(resumed.config!.packs!, SPIDER_MAN_PRINTING);
     expect(afterResume.identityTraits).toContain("WEB-WARRIOR");
     expect(afterResume.offered).toBe(true);
   });

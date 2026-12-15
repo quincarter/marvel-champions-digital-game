@@ -29,6 +29,8 @@ import {
   uniqueLabel,
   validateDeck,
   type CardPool,
+  type DeckCardOffer,
+  type DeckLiftSettings,
   type DeckValidation,
 } from "@mc/engine";
 import { isNotReadyCard } from "@mc/cards";
@@ -302,6 +304,7 @@ export function browsablePool(
   packs: readonly PackInfo[] = [],
   held: ReadonlySet<string> = new Set(),
   relevance?: ReadonlyMap<string, number>,
+  offer?: DeckCardOffer,
 ): readonly AnyCard[] {
   // `held` is the ids the deck already contains: they stay listed even when the deck's rules now refuse them, so each
   // can still be removed from the list (the legality line says why it is refused).
@@ -309,7 +312,7 @@ export function browsablePool(
     pool,
     (card) =>
       held.has(card.id as string) ||
-      (!hiddenNotReadyCard(card) && cardOfferedToDeck(card, identity, chosenAspects).offered),
+      (!hiddenNotReadyCard(card) && cardOfferedToDeck(card, identity, chosenAspects, offer).offered),
     filter,
     sort,
     packs,
@@ -331,13 +334,14 @@ export function outsideAspectMatches(
   sort: PoolSort | PoolSortKey = DEFAULT_POOL_SORT,
   packs: readonly PackInfo[] = [],
   relevance?: ReadonlyMap<string, number>,
+  offer?: DeckCardOffer,
 ): ReadonlyMap<AnyCard, CoreAspect> {
   const outside = new Map<string, CoreAspect>();
   const listed = listedPool(
     pool,
     (card) => {
       if (hiddenNotReadyCard(card)) return false;
-      const aspect = aspectOutsideDeck(card, identity, chosenAspects);
+      const aspect = aspectOutsideDeck(card, identity, chosenAspects, offer);
       if (aspect) outside.set(card.id as string, aspect);
       return aspect !== null;
     },
@@ -531,10 +535,13 @@ export function packFilterChoices(
   chosenAspects: readonly CoreAspect[],
   filter: PoolFilter,
   packs: readonly PackInfo[],
+  offer?: DeckCardOffer,
 ): { readonly cycles: readonly FilterChoice[]; readonly packs: readonly FilterChoice[] } {
   const { packCodes: _p, cycleIds: _c, ...rest } = filter;
   const present = new Set(
-    browsablePool(pool, identity, chosenAspects, rest, DEFAULT_POOL_SORT, packs).map((c) => c.setCode as string),
+    browsablePool(pool, identity, chosenAspects, rest, DEFAULT_POOL_SORT, packs, undefined, undefined, offer).map(
+      (c) => c.setCode as string,
+    ),
   );
   const have = packs.filter((p) => present.has(p.code));
   const cycles: FilterChoice[] = [];
@@ -552,8 +559,9 @@ export function poolRowNote(
   card: AnyCard,
   identity: HeroIdentityCard,
   chosenAspects: readonly CoreAspect[],
+  offer?: DeckCardOffer,
 ): string | null {
-  const offered = cardOfferedToDeck(card, identity, chosenAspects);
+  const offered = cardOfferedToDeck(card, identity, chosenAspects, offer);
   if (!offered.offered) return "not allowed in this deck";
   if (offered.via === "allowance") {
     const allowance = identity.deckbuilding?.offAspectAllowance;
@@ -607,10 +615,21 @@ export function traitFilterChoices(
   chosenAspects: readonly CoreAspect[],
   filter: PoolFilter,
   packs: readonly PackInfo[],
+  offer?: DeckCardOffer,
 ): readonly FilterChoice[] {
   const { trait: _t, ...rest } = filter;
   const traits = new Set<string>();
-  for (const card of browsablePool(pool, identity, chosenAspects, rest, DEFAULT_POOL_SORT, packs))
+  for (const card of browsablePool(
+    pool,
+    identity,
+    chosenAspects,
+    rest,
+    DEFAULT_POOL_SORT,
+    packs,
+    undefined,
+    undefined,
+    offer,
+  ))
     if ("traits" in card) for (const trait of card.traits as readonly string[]) traits.add(trait);
   return [...traits].sort((a, b) => a.localeCompare(b)).map((trait) => ({ id: trait, name: traitLabelOf(trait) }));
 }
@@ -688,8 +707,8 @@ export function setName(deck: Deck, name: string): Deck {
 }
 
 /** Live legality, exactly as the Decks screen and `createGame` see it — never a client-side approximation. */
-export function legalityOf(deck: Deck, pool: CardPool): DeckValidation {
-  return validateDeck(deck, pool);
+export function legalityOf(deck: Deck, pool: CardPool, lifts?: DeckLiftSettings): DeckValidation {
+  return validateDeck(deck, pool, lifts ? { lifts } : undefined);
 }
 
 /**
@@ -834,7 +853,9 @@ export function deckRuleRefusals(
   identity: HeroIdentityCard,
   pool: CardPool,
   rules: DeckBuildingRules,
+  lifts?: DeckLiftSettings,
 ): (cardId: CardId, step: 1 | -1) => string | null {
+  const context = lifts ? { lifts } : undefined;
   const setCounts =
     rules.signature === "free"
       ? new Map<CardId, number>()
@@ -855,9 +876,11 @@ export function deckRuleRefusals(
       return "Signature cards stay at their set's count (Settings › Gameplay › Signature cards).";
     if (step === -1 || !rules.copyLimits) return null;
     if (!addRefusals.has(cardId)) {
-      before ??= validateDeck(deck, pool);
+      before ??= validateDeck(deck, pool, context);
       const was = limitBroken(before, cardId);
-      const fresh = limitBroken(validateDeck(addCard(deck, cardId), pool), cardId).find((m) => !was.includes(m));
+      const fresh = limitBroken(validateDeck(addCard(deck, cardId), pool, context), cardId).find(
+        (m) => !was.includes(m),
+      );
       addRefusals.set(cardId, fresh ?? null);
     }
     return addRefusals.get(cardId) ?? null;
@@ -872,6 +895,7 @@ export function deckRuleRefusal(
   cardId: CardId,
   step: 1 | -1,
   rules: DeckBuildingRules,
+  lifts?: DeckLiftSettings,
 ): string | null {
-  return deckRuleRefusals(deck, identity, pool, rules)(cardId, step);
+  return deckRuleRefusals(deck, identity, pool, rules, lifts)(cardId, step);
 }

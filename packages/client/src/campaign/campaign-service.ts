@@ -63,7 +63,21 @@ import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
-import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import {
+  hasHouseRuleScope,
+  houseRulePrintingsOf,
+  offRuleCards,
+  offRulePrintings,
+  scopedHouseRulePack,
+  setupHouseRules,
+  withoutCutPrintings,
+  withoutOffCards,
+  withRequiredPacks,
+  type PackRuntime,
+} from "../packs/pack-runtime.js";
+import { deckLiftsForDeck, type DeckLiftSettings } from "@mc/engine";
+import { onlyItsPrintings, withSeatDeckLifts } from "../packs/game-packs.js";
+import { deckLiftsOf } from "../packs/deck-availability.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { setupVariantOn, setupVariantsOffered, withSetupVariant } from "../view/campaign-setup-variant-model.js";
@@ -98,6 +112,19 @@ const heroPacksCarriedBy = (log: object): readonly PackRuntime[] | undefined =>
 export const CAMPAIGN_RECORDS: Readonly<Record<string, Campaign>> = Object.fromEntries(
   CONTENT_CAMPAIGNS.map((campaign) => [campaign.id as string, campaign]),
 );
+
+/**
+ * The printing a precon seat gets from the run's house rules (issue #1443): the first rule whose pack derived a printing
+ * of its identity. A seat with a deck of its own, or a printing already, is never changed.
+ */
+function rulePrintingFor(seat: CampaignSeatChoice, rulePacks: readonly PackRuntime[]): CardId | undefined {
+  if (seat.deck.source.kind !== "precon" || seat.deck.identityPrinting !== undefined) return undefined;
+  for (const pack of rulePacks) {
+    const found = houseRulePrintingsOf(pack).find((printing) => printing.identityCardId === seat.identityCardId);
+    if (found) return found.id;
+  }
+  return undefined;
+}
 
 /** A new campaign's seat: the identity locked for the campaign, and the campaign's own copy of a deck. */
 export interface CampaignSeatChoice {
@@ -161,6 +188,12 @@ export interface CampaignServiceOptions {
   /** The installed packs now (`loadedPacks`), to keep a run's choices off packs that clash with its copies. Default: none. */
   readonly installedPacks?: () => readonly PackRuntime[];
   /**
+   * A pack's setting values as the player has them now, read once when a run is signed: a house rule's
+   * `houseRuleScope` checklist cuts the copies the run carries (`scopedHouseRulePack`). Default: every option at its
+   * declared default.
+   */
+  readonly settingValuesOf?: (pack: PackRuntime) => Readonly<Record<string, unknown>>;
+  /**
    * Where the run's games are kept, through the engine that owns them (`SessionStore.listSaves` / `retireSave`). When
    * given, starting a run over also retires that run's in-progress game, so it doesn't linger in the title's
    * "In-progress games" list (#276).
@@ -219,6 +252,7 @@ export class CampaignService {
   readonly #packOf: (campaignId: string) => PackCampaignRef | undefined;
   readonly #heroPacksOf: (seats: readonly HeroPackSeat[]) => readonly PackRuntime[];
   readonly #installedPacks: () => readonly PackRuntime[];
+  readonly #settingValuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined;
   readonly #engineDeps: () => EngineDeps;
   readonly #now: () => number;
   readonly #newId: () => string;
@@ -239,6 +273,7 @@ export class CampaignService {
     this.#packOf = options.packOf ?? (() => undefined);
     this.#heroPacksOf = options.heroPacksOf ?? (() => []);
     this.#installedPacks = options.installedPacks ?? (() => []);
+    this.#settingValuesOf = options.settingValuesOf ?? (() => undefined);
     const deps = options.engineDeps;
     this.#engineDeps = typeof deps === "function" ? deps : () => deps;
     this.#now = options.now ?? Date.now;
@@ -279,8 +314,26 @@ export class CampaignService {
     const pack = CAMPAIGN_RECORDS[input.campaignId] ? undefined : this.#packOf(input.campaignId);
     if (!content || !definition) throw new Error(`campaign "${input.campaignId}" is not playable in this build`);
     const ownIds = new Set((pack?.packs ?? []).map((runtime) => runtime.id));
-    const heroPacks = this.#heroPacksOf(input.seats).filter((runtime) => !ownIds.has(runtime.id));
     const { houseRules, houseRulePacks } = this.#houseRulesOf(input.houseRules);
+    // The run's copy of a house rule is cut to the identities its checklist leaves on (issue #1443), read once now; a
+    // seat whose deck stored the printing of a switched-off one plays the printed identity.
+    const scopedOf = (runtime: PackRuntime): PackRuntime =>
+      scopedHouseRulePack(runtime, hasHouseRuleScope(runtime) ? this.#settingValuesOf(runtime) : undefined);
+    const cutPrintings = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack));
+    // A seat whose deck stored a cut printing plays the printed identity, and carries no rule pack for it.
+    const seats = input.seats.map((seat) => {
+      const { identityPrinting, ...rest } = seat.deck;
+      return identityPrinting !== undefined && cutPrintings.has(identityPrinting as string)
+        ? { ...seat, deck: rest as Deck }
+        : seat;
+    });
+    // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
+    const heroPacks = this.#heroPacksOf(seats)
+      .filter((runtime) => !ownIds.has(runtime.id))
+      .map((runtime) => {
+        const copy = scopedOf(runtime);
+        return houseRules.includes(runtime.id) ? copy : onlyItsPrintings(copy);
+      });
     // One choice for both halves: the mode gates between-game steps, the seeded fields the rules in a game.
     const balanced = input.campaignId === BALANCED_CAMPAIGN_ID ? input.balanced : undefined;
     // Expert campaign is a modification of *campaign* mode (`CampaignModeRef.expertCampaign`), which is where
@@ -294,14 +347,17 @@ export class CampaignService {
     };
     const log = createCampaignLog(definition, {
       id: this.#newId(),
-      seats: input.seats.map((seat, index) => ({
-        seatNumber: index + 1,
-        identityCardId: seat.identityCardId,
-        // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
-        deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
-        // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
-        ...(seat.deck.identityPrinting !== undefined ? { identityPrinting: seat.deck.identityPrinting } : {}),
-      })),
+      seats: seats.map((seat, index) => {
+        const printing = seat.deck.identityPrinting ?? rulePrintingFor(seat, houseRulePacks);
+        return {
+          seatNumber: index + 1,
+          identityCardId: seat.identityCardId,
+          // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
+          deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
+          // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
+          ...(printing !== undefined ? { identityPrinting: printing } : {}),
+        };
+      }),
       modes,
       ...(balanced ? { hiddenFields: gmwBalancedHiddenFields({ enabled: true, toggles: balanced.toggles }) } : {}),
       poolVersion: input.poolVersion,
@@ -338,8 +394,21 @@ export class CampaignService {
     const installed = this.#installedPacks();
     const rules = setupHouseRules(installed);
     const kept = [...new Set(ids)].filter((id) => rules.some((rule) => rule.id === id));
-    const chosen = rules.filter((rule) => kept.includes(rule.id));
-    return { houseRules: kept, houseRulePacks: withRequiredPacks(chosen, installed) };
+    // Each rule cut to its checklist's switched-on identities, after its required packs are added (they come from the
+    // installed list); a rule with nothing left on plays as off.
+    const cut = withRequiredPacks(
+      rules.filter((rule) => kept.includes(rule.id)),
+      installed,
+    ).map((pack) => scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? this.#settingValuesOf(pack) : undefined));
+    const empty = new Set(
+      cut
+        .filter((pack) => kept.includes(pack.id) && (pack.houseRule?.traitAdditions?.length ?? 0) === 0)
+        .map((pack) => pack.id),
+    );
+    return {
+      houseRules: kept.filter((id) => !empty.has(id)),
+      houseRulePacks: cut.filter((pack) => !empty.has(pack.id)),
+    };
   }
 
   /**
@@ -453,8 +522,15 @@ export class CampaignService {
     return stale ? this.discardAttempt(record) : record;
   }
 
-  /** The `SessionConfig` that starts the composed issue through the ordinary host path. */
-  launchConfig(record: CampaignRecord): SessionConfig {
+  /**
+   * The `SessionConfig` that starts the composed issue through the ordinary host path.
+   *
+   * `mine` says which campaign seats this device plays (`campaignSeatsHeldHere`; every seat offline). After a host
+   * migration the new host's copy of the run carries the guests' `seatLifts` with it (the copy is the whole record), and
+   * `mine` is read from the room's seats as they are then: the new host's own seat reads this device's setting, and a seat
+   * whose holder is another player with no entry plays with none, never with the new host's lifts.
+   */
+  launchConfig(record: CampaignRecord, mine: (seatNumber: number) => boolean = () => true): SessionConfig {
     const config = withSetupVariant(
       withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record),
       record,
@@ -462,7 +538,33 @@ export class CampaignService {
     // A run's game carries the run's own pack content (its campaign's and its heroes'), never what is installed now
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
-    const withPacks = packs.length > 0 ? { ...config, packs } : config;
+    const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
+    // A card a checklist switches off (the host's values now) is left out of every seat's deck as it is dealt (#1443).
+    const dealt = withoutOffCards(
+      withoutCutPrintings(config.players, missing),
+      offRuleCards(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
+      () => undefined,
+    );
+    // Each seat records the player's own deck builder lifts for its deck (issue #1443 §1), so a non-Fantastic Four hero
+    // can play a card its pack's setting opened up; the run's later games read the setting as it is at each launch.
+    // A seat this device holds reads the player's live setting; an online guest's seat plays with the lifts its own device
+    // sent and the host accepted (`record.seatLifts`), or none: the host's setting is never put on another player's seat.
+    const recorded = dealt.map((seat, index) => {
+      const number = record.seats[index]?.seatNumber;
+      if (number === undefined || seat.deckLifts !== undefined) return seat;
+      // A seat this device holds plays under its player's live setting, even when a recorded entry exists (a guest who
+      // became host): each player's availability is their own setting.
+      if (mine(number)) return seat;
+      const own = record.seatLifts?.[String(number)];
+      const cut = "deck" in seat ? deckLiftsForDeck(own, seat.deck) : undefined;
+      return { ...seat, deckLifts: cut ?? {} };
+    });
+    const players = withSeatDeckLifts(
+      recorded,
+      deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
+      () => undefined,
+    );
+    const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
     // wonLostTraits, and the tracker export, read it, as for a single game).
@@ -614,6 +716,8 @@ export class CampaignService {
     deck: Deck,
     /** The builder's grants: a reward they leave out stays out, though `deck` holds an own copy of its title (issue #1150). */
     draftGrants: readonly CampaignGrant[] = [],
+    /** An online guest's accepted lifts for this seat (`CampaignRecord.seatLifts`); `{}` records none, absent leaves the entry. */
+    deckLifts?: DeckLiftSettings,
   ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
@@ -623,7 +727,7 @@ export class CampaignService {
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
     return this.#put(record, {
-      ...record,
+      ...withSeatLifts(record, seatNumber, deckLifts),
       seats: record.seats.map((candidate) =>
         candidate.seatNumber === seatNumber
           ? {
@@ -648,7 +752,12 @@ export class CampaignService {
    * Written against the revision the caller read (`putIfUnchanged`), so a switch made from a stale read never overwrites
    * a newer run or brings back a deleted one: the caller reloads and asks again.
    */
-  async switchSeatHero(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
+  async switchSeatHero(
+    record: CampaignRecord,
+    seatNumber: number,
+    deck: Deck,
+    deckLifts?: DeckLiftSettings,
+  ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before switching a hero");
     const clash = this.#packVersionClash(record, deck);
@@ -667,7 +776,10 @@ export class CampaignService {
     );
     // Building the record sets the open run's packs (`#heroPacksAfter`); a refused write puts them back as they were.
     const openPacks = openRunPacksNow();
-    const outcome = await this.putIfUnchanged(record, this.#nextRecord(record, switched, {}));
+    const outcome = await this.putIfUnchanged(
+      record,
+      withSeatLifts(this.#nextRecord(record, switched, {}), seatNumber, deckLifts),
+    );
     if (outcome.status === "conflict") {
       setOpenRunPacks(openPacks);
       throw new Error("the run changed since the hero switch was offered; nothing was written");
@@ -911,7 +1023,16 @@ export class CampaignService {
       const clash = this.#packVersionClash(previous, bad, wanted, runPacks);
       throw new Error(clash ? t("campaign.deck.packVersionClash", clash) : `pack "${bad.id}" clashes with this run`);
     }
-    const heroPacks = [...had, ...added];
+    // A house-rule pack copied in only for a seat's printing (the run's rule is off) applies nothing pool-wide.
+    const rules = previous.houseRules ?? [];
+    // Newly copied in, a pack is cut to the checklist's values as they are now (issue #1443), as at signing.
+    const heroPacks = [
+      ...had,
+      ...added.map((pack) => {
+        const copy = scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? this.#settingValuesOf(pack) : undefined);
+        return rules.includes(pack.id) ? copy : onlyItsPrintings(copy);
+      }),
+    ];
     setOpenRunPacks(carriedPacksOf({ ...previous, heroPacks }));
     return heroPacks;
   }
@@ -1042,9 +1163,28 @@ export class CampaignService {
       setupVariant: _staleVariant,
       ...bare
     } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
-    const heroPacks = this.#heroPacksAfter(previous, bare);
+    // `seatLifts` rides in `bare` (the runner spreads the whole record), so a write that changes it passes its own.
+    // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped before
+    // the packs are worked out, so it pulls no pack into the run and the next game never asks the engine for it (#1443).
+    const hadPacks = heroPacksCarriedBy(bare) ?? previous.heroPacks ?? [];
+    const missing = offRulePrintings(
+      this.#installedPacks(),
+      (pack) => this.#settingValuesOf(pack),
+      carriedPacksOf({ ...previous, heroPacks: hadPacks }),
+    );
+    const seats = bare.seats.some(
+      (seat) => seat.identityPrinting !== undefined && missing.has(seat.identityPrinting as string),
+    )
+      ? bare.seats.map((seat) => {
+          if (seat.identityPrinting === undefined || !missing.has(seat.identityPrinting as string)) return seat;
+          const { identityPrinting: _cut, ...rest } = seat;
+          return rest;
+        })
+      : bare.seats;
+    const heroPacks = this.#heroPacksAfter(previous, { ...bare, seats });
     const next: CampaignRecord = {
       ...bare,
+      seats,
       recordSchema: previous.recordSchema,
       name: previous.name,
       box: previous.box,
@@ -1064,4 +1204,18 @@ export class CampaignService {
     };
     return next;
   }
+}
+
+/** `record` with seat `seatNumber`'s accepted lifts set (`{}` or none clears it); the record itself when nothing changes. */
+function withSeatLifts(
+  record: CampaignRecord,
+  seatNumber: number,
+  lifts: DeckLiftSettings | undefined,
+): CampaignRecord {
+  if (lifts === undefined) return record;
+  const { seatLifts: held, ...rest } = record;
+  const key = String(seatNumber);
+  const kept = Object.fromEntries(Object.entries(held ?? {}).filter(([seat]) => seat !== key));
+  const next = lifts.on || lifts.off ? { ...kept, [key]: lifts } : kept;
+  return Object.keys(next).length > 0 ? { ...rest, seatLifts: next } : (rest as CampaignRecord);
 }

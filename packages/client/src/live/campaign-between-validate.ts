@@ -20,6 +20,9 @@ import {
   type HeroSwitchOffer,
 } from "@mc/engine";
 import { cardId, type AnyCard, type Campaign, type DeckContents } from "@mc/content";
+import { deckLiftSettingsProblem, type DeckLiftSettings } from "@mc/engine";
+import { clampDeckLifts, maxDeckLifts } from "../packs/deck-availability.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { RoomDeck } from "@mc/sync-worker/room-protocol";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { offersAnswer } from "../view/campaign-aftermath-model.js";
@@ -52,9 +55,14 @@ const refuse = (refused: CampaignRefusal, reason: string): BetweenRefused => ({ 
 /** Judges a deck the campaign's way; returns the refusal line, or null when the deck is legal. */
 export interface BetweenDeckJudge {
   /** A seat's own deck edit: the identity kept, the campaign's grants, removals, prohibitions and any deck freeze. */
-  deck(seatNumber: number, deck: DeckContents): string | null;
+  deck(seatNumber: number, deck: DeckContents, lifts?: DeckLiftSettings): string | null;
   /** The deck of a hero the seat switches to: judged in the campaign's context with that identity and no grants. */
-  switched(seatNumber: number, deck: DeckContents): string | null;
+  switched(seatNumber: number, deck: DeckContents, lifts?: DeckLiftSettings): string | null;
+  /**
+   * A guest's own deck builder lifts (issue #1443 §1) cut to what the campaign pool's packs could grant: the engine takes
+   * a lift on any card id, so a claim on an official card is dropped. Absent: no lift is accepted.
+   */
+  clampLifts?(lifts: DeckLiftSettings | undefined): DeckLiftSettings | undefined;
 }
 
 const problemsLine = (verdict: ReturnType<typeof validateDeck>): string | null =>
@@ -69,10 +77,14 @@ export function campaignDeckJudgeOf(input: {
   readonly definition: CampaignDefinition;
   readonly content: Campaign;
   readonly pool: readonly AnyCard[] | Readonly<Record<string, AnyCard>>;
+  /** The packs whose settings could grant a lift (the loaded packs and the run's own copies). */
+  readonly liftPacks?: readonly PackRuntime[];
 }): BetweenDeckJudge {
   const { record, definition, content, pool } = input;
+  const maxLifts = maxDeckLifts(input.liftPacks ?? []);
   return {
-    deck(seatNumber, deck) {
+    clampLifts: (lifts) => clampDeckLifts(lifts, maxLifts),
+    deck(seatNumber, deck, lifts) {
       const optedIn = (record.deckFreezeOptIns ?? []).includes(seatNumber);
       const frozen = frozenNonCampaignCardsOf(definition, record, seatNumber, optedIn);
       const context = campaignDeckContextOf(
@@ -81,9 +93,9 @@ export function campaignDeckJudgeOf(input: {
         seatNumber,
         frozen ? { frozenNonCampaignCards: frozen } : {},
       );
-      return problemsLine(validateDeck(deck, pool, { campaign: context }));
+      return problemsLine(validateDeck(deck, pool, { campaign: context, ...(lifts ? { lifts } : {}) }));
     },
-    switched(seatNumber, deck) {
+    switched(seatNumber, deck, lifts) {
       // As offline `builderTargetOf`: the switched identity's own context, with none of the old hero's grants.
       const checked = {
         ...record,
@@ -92,7 +104,7 @@ export function campaignDeckJudgeOf(input: {
         ),
       };
       const context = campaignDeckContextOf(content, checked, seatNumber);
-      return problemsLine(validateDeck(deck, pool, { campaign: context }));
+      return problemsLine(validateDeck(deck, pool, { campaign: context, ...(lifts ? { lifts } : {}) }));
     },
   };
 }
@@ -204,6 +216,18 @@ export function validateBetweenAnswer(
   return { ok: true, answer, choice };
 }
 
+/** A guest's claimed lifts, checked for shape and cut to what a pack could grant; no claim (an older client) is none. */
+function liftsOf(
+  ctx: BetweenValidateContext,
+  deck: RoomDeck,
+): { readonly ok: true; readonly lifts?: DeckLiftSettings } | { readonly ok: false; readonly problem: string } {
+  const claimed = (deck as { deckLifts?: unknown }).deckLifts;
+  const problem = deckLiftSettingsProblem(claimed);
+  if (problem !== null) return { ok: false, problem: `The deck's availability settings ${problem}.` };
+  const lifts = ctx.judge.clampLifts?.(claimed as DeckLiftSettings | undefined);
+  return lifts ? { ok: true, lifts } : { ok: true };
+}
+
 /** A `RoomDeck` as the engine's `DeckContents`. */
 export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonly identityPrinting?: string } {
   return {
@@ -216,13 +240,20 @@ export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonl
 
 /** What the host applies for an accepted edit. */
 export type BetweenEditApply =
-  | { readonly kind: "deck"; readonly seatNumber: number; readonly deck: DeckContents }
+  | {
+      readonly kind: "deck";
+      readonly seatNumber: number;
+      readonly deck: DeckContents;
+      /** The guest's accepted lifts, `{}` for none: what the host records on the seat (`CampaignRecord.seatLifts`). */
+      readonly deckLifts: DeckLiftSettings;
+    }
   | { readonly kind: "reward"; readonly seatNumber: number; readonly cardId: string; readonly included: boolean }
   | {
       readonly kind: "switch";
       readonly seatNumber: number;
       readonly deck: DeckContents;
       readonly offer: HeroSwitchOffer;
+      readonly deckLifts: DeckLiftSettings;
     }
   | { readonly kind: "freeze"; readonly seatNumber: number };
 
@@ -249,8 +280,12 @@ export function validateBetweenEdit(
       if (msg.payload.hero !== (seat.identityCardId as string))
         return refuse("illegal", "A campaign hero cannot change (MC10 p. 3).");
       const deck = deckContentsOfRoomDeck(msg.payload);
-      const problem = ctx.judge.deck(seatNumber, deck);
-      return problem ? refuse("illegal", problem) : { ok: true, apply: { kind: "deck", seatNumber, deck } };
+      const lifts = liftsOf(ctx, msg.payload);
+      if (!lifts.ok) return refuse("illegal", lifts.problem);
+      const problem = ctx.judge.deck(seatNumber, deck, lifts.lifts);
+      return problem
+        ? refuse("illegal", problem)
+        : { ok: true, apply: { kind: "deck", seatNumber, deck, deckLifts: lifts.lifts ?? {} } };
     }
     case "reward": {
       if (!isRecord(payload) || typeof payload.cardId !== "string" || typeof payload.included !== "boolean")
@@ -269,8 +304,12 @@ export function validateBetweenEdit(
       const offer = offers.find((candidate) => (candidate.identityCardId as string) === msg.payload.hero);
       if (!offer) return refuse("not-offered", "The campaign does not offer that hero switch.");
       const deck = deckContentsOfRoomDeck(msg.payload);
-      const problem = ctx.judge.switched(seatNumber, deck);
-      return problem ? refuse("illegal", problem) : { ok: true, apply: { kind: "switch", seatNumber, deck, offer } };
+      const lifts = liftsOf(ctx, msg.payload);
+      if (!lifts.ok) return refuse("illegal", lifts.problem);
+      const problem = ctx.judge.switched(seatNumber, deck, lifts.lifts);
+      return problem
+        ? refuse("illegal", problem)
+        : { ok: true, apply: { kind: "switch", seatNumber, deck, offer, deckLifts: lifts.lifts ?? {} } };
     }
     case "freeze":
       if (deckFreezePolicyOf(ctx.record.campaignId as string) !== "optional")

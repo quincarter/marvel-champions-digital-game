@@ -25,6 +25,7 @@ const RECORD = {
   ],
 };
 
+vi.mock("../../../platform/campaign-seat-mine.js", () => ({ campaignSeatsHeldHere: () => () => true }));
 vi.mock("../../../session.js", () => ({
   campaignService: () => ({
     load: () => new Promise((resolve) => h.loads.push(resolve)),

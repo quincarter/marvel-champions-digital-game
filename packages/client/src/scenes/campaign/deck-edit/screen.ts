@@ -19,6 +19,7 @@
  * free, the way `isMarketPendingChoice` (`campaign-market-model.ts`) detects its own screen by shape.
  */
 import { deckId, type Deck } from "@mc/content";
+import { campaignSeatsHeldHere } from "../../../platform/campaign-seat-mine.js";
 import { CAMPAIGNS } from "@mc/cards";
 import { campaignRecordOf } from "../../../campaign/pack-campaigns.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
@@ -109,6 +110,11 @@ export function builderTargetOf(
         number: data.seatNumber,
         hero: identityName,
       }),
+      // A seat this device does not hold (an away guest's) is judged under the lifts recorded for it, not the host's own;
+      // a seat it holds, recorded entry or not, is judged under this player's own live setting (as the launch plays it).
+      ...(campaignSeatsHeldHere(current.id as string)(data.seatNumber)
+        ? {}
+        : { recordedLifts: current.seatLifts?.[String(data.seatNumber)] ?? null }),
       grants: switching ? [] : seat.grants,
       ...(switching ? { switchTo: data.switchTo as string } : {}),
       ...(optionalFreezeEligible ? { optionalFreeze: { eligible: true as const } } : {}),

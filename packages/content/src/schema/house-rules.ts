@@ -4,8 +4,11 @@
  * never learns a house rule exists (it reads the added trait as a printed one).
  */
 import type { AnyCard } from "./cards/index.js";
+import type { HeroIdentityCard } from "./cards/identity.js";
 import { trait, type Trait } from "./common.js";
 import type { PackTraitAddition } from "./packs.js";
+import type { PackIdentityPrinting } from "./identity-printings.js";
+import type { CardId } from "./ids.js";
 
 /**
  * Which face of an official card a printed face code names: a card's own code is its front (a hero identity's hero
@@ -64,6 +67,65 @@ export function applyTraitAdditions(
   }
   if (changed.size === 0) return cards;
   return cards.map((card) => changed.get(card.id as string) ?? card);
+}
+
+/**
+ * The identity printings a house rule's trait additions make (issue #1443): one per hero identity the additions name, so
+ * the deck builder can offer the regained traits as a printing like The Thing's Guardian one (issue #1186). Its id is
+ * `x.<packId>.<identity code>`; its `hero.traits` are the hero face's printed traits plus the added ones, and an
+ * addition on the alter-ego face (`14001b`) gives `alterEgo: { id: x.<packId>.14001b, traits }` the same way. An
+ * identity with only an alter-ego addition gets a printing with only `alterEgo`. Additions on any other card (an ally's
+ * trait) make no printing: `additionsOutsidePrintings` returns them.
+ */
+export function houseRulePrintings(
+  packId: string,
+  packName: string,
+  additions: readonly PackTraitAddition[],
+  officialById: ReadonlyMap<string, AnyCard>,
+): readonly PackIdentityPrinting[] {
+  const grouped = new Map<
+    string,
+    { identity: HeroIdentityCard; hero?: string[]; alterEgo?: string[]; code?: string }
+  >();
+  for (const addition of additions) {
+    const found = officialFaceOfCode(addition.code, officialById);
+    if (found?.card.type !== "hero_identity") continue;
+    const key = found.card.id as string;
+    const entry = grouped.get(key) ?? { identity: found.card };
+    if (found.side === "alterEgo") {
+      entry.alterEgo = [...(entry.alterEgo ?? []), ...addition.traits];
+      entry.code = addition.code;
+    } else entry.hero = [...(entry.hero ?? []), ...addition.traits];
+    grouped.set(key, entry);
+  }
+  return [...grouped.values()].map(({ identity, hero, alterEgo, code }) => ({
+    id: `x.${packId}.${identity.id}` as CardId,
+    name: packName,
+    identityCardId: identity.id,
+    ...(hero ? { hero: { traits: withTraits(identity.hero.traits, hero) } } : {}),
+    ...(alterEgo
+      ? {
+          alterEgo: {
+            id: `x.${packId}.${code}` as CardId,
+            traits: withTraits(identity.alterEgo.traits, alterEgo),
+          },
+        }
+      : {}),
+  }));
+}
+
+/** The additions no printing in `printings` covers: those on cards that are not hero identities (an ally's trait). */
+export function additionsOutsidePrintings(
+  packId: string,
+  additions: readonly PackTraitAddition[],
+  printings: readonly PackIdentityPrinting[],
+): readonly PackTraitAddition[] {
+  const covered = new Set<string>();
+  for (const printing of printings) {
+    if (printing.hero) covered.add(printing.id as string);
+    if (printing.alterEgo) covered.add(printing.alterEgo.id as string);
+  }
+  return additions.filter((addition) => !covered.has(`x.${packId}.${addition.code}`));
 }
 
 const PICTURE_STEM = /\/([0-9]{5}[a-z]?)\.(?:png|jpe?g|webp)$/;

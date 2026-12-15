@@ -243,6 +243,14 @@ export type PackHouseRuleMode = "balanced";
 export const PACK_HOUSE_RULE_MODES: readonly PackHouseRuleMode[] = ["balanced"];
 
 /**
+ * The optional changes each mode offers, by id: what a checklist option's `scope.changes` may name. `@mc/cards` checks
+ * its own list against this (a test), so the two cannot drift; the mod SDK reads it, since it cannot import cards.
+ */
+export const PACK_HOUSE_RULE_CHANGES: Readonly<Record<PackHouseRuleMode, readonly string[]>> = {
+  balanced: ["spacePirates", "expertGallery", "trimStandard", "milanoExhausted", "kreeSupremacy"],
+};
+
+/**
  * A `house-rule` pack's rule (§11.11): data only, no cards and no abilities. While the rule is on, its pictures
  * (`cards/<lang>/<code>.webp`, keyed by the official face code they rebuild) replace those faces' normal pictures.
  *
@@ -448,6 +456,46 @@ export function parsePackAchievements(data: unknown): readonly PackAchievement[]
 /** Text a pack shows the player: plain text, or one string per language (`en` required, `es` optional). */
 export type PackText = string | { readonly en: string; readonly es?: string };
 
+/**
+ * A deckbuilding or play limit a `deckBuilderAvailability` setting effect may lift for the pack's own cards (issue #1443
+ * §1, the owner's calls 1a and 2a):
+ * - `teamUp`: the Team-Up keyword's deckbuilding check (RRG 1.8 "Team-Up", p. 43, "You cannot include this card in your
+ *   deck unless your alter-ego or hero title matches name 1 or name 2"). Playing the card still needs both named
+ *   characters friendly and in play, as printed.
+ * - `identityTrait`: `PlayRestrictions.requiresIdentityTrait` ("Play only if your identity has the X trait").
+ * - `limitedTo`: the pack's own `PlayerCard.limitedTo` (a campaign or identities).
+ */
+export type DeckLiftKind = "teamUp" | "identityTrait" | "limitedTo";
+
+export const DECK_LIFT_KINDS: readonly DeckLiftKind[] = ["teamUp", "identityTrait", "limitedTo"];
+
+/**
+ * What a toggle does by itself while it is on, with no pack code (issue #1443). A union so later kinds slot in.
+ *
+ * - `hideModularSets` leaves modular sets out of scenario setup's optional modular choices: `sets` names which of the
+ *   modular sets the pack brings (absent: every one it brings). A scenario of the pack keeps its own sets.
+ * - `deckBuilderAvailability` lifts the limits `lift` names for the pack's own player cards `cards` names (absent:
+ *   every player card the pack brings), while the toggle is on. Each card is lifted only from the limits it has: the
+ *   Fantastic Four player cards' toggle names its Team-Up events and its two FANTASTIC FOUR allies and leaves Force
+ *   Majeure (PSIONIC) out. A game records the lifts each seat used (`PlayerSetup.deckLifts`), so a resume or replay
+ *   never reads the live setting.
+ */
+export type PackSettingEffect =
+  | { readonly kind: "hideModularSets"; readonly sets?: readonly string[] }
+  | {
+      readonly kind: "deckBuilderAvailability";
+      readonly cards?: readonly string[];
+      readonly lift: readonly DeckLiftKind[];
+    };
+
+export const PACK_SETTING_EFFECT_KINDS: readonly PackSettingEffect["kind"][] = [
+  "hideModularSets",
+  "deckBuilderAvailability",
+];
+export const PACK_SETTING_EFFECT_SETS_MAX = 24;
+/** The most cards a `deckBuilderAvailability` effect may name (a pack brings at most a few dozen player cards). */
+export const PACK_SETTING_EFFECT_CARDS_MAX = 120;
+
 /** A yes/no setting a mod declares for itself. */
 export interface PackToggleSetting {
   /** Stable id (lowercase letters, digits, single dashes); the player's saved value is stored under it. */
@@ -456,6 +504,8 @@ export interface PackToggleSetting {
   readonly default: boolean;
   readonly label: PackText;
   readonly detail?: PackText;
+  /** What the toggle does while on; absent: it only reaches the pack's own scripts. */
+  readonly effect?: PackSettingEffect;
 }
 
 /** One entry of a choice setting. `value` is what is stored; it follows the id format. */
@@ -475,12 +525,73 @@ export interface PackChoiceSetting {
 }
 
 /**
+ * What a checklist does by itself (issue #1443): `houseRuleScope` makes the pack's house rule (`PackHouseRule`) apply
+ * only to the parts the switched-on options name (`PackChecklistOption.scope`); a part no option names stays on. The
+ * scope is cut once, when a game is set up, so the engine only ever sees the cut copy. At most one per pack.
+ */
+export type PackChecklistEffect = { readonly kind: "houseRuleScope" };
+
+export const PACK_CHECKLIST_EFFECT_KINDS: readonly PackChecklistEffect["kind"][] = ["houseRuleScope"];
+
+/**
+ * The parts of a house rule one checklist option covers, combinable in one option. `identities`: the hero identities, by
+ * the `a` code of the card (`01001a`), whose trait additions and derived printings the option switches. An alter-ego
+ * addition (`14001b`) counts under its identity's `a` code.
+ */
+export interface PackChecklistScope {
+  readonly identities?: readonly string[];
+  /** The pack's own card ids the option switches: off, the card is not offered in the deck builder and is left out of a dealt deck. */
+  readonly cards?: readonly string[];
+  /**
+   * A mode's optional changes, by id (`PACK_HOUSE_RULE_CHANGES`), for a pack whose house rule has `enablesMode`: the
+   * option's value is the default of that change's choice at the run start, which still lets the player change it.
+   */
+  readonly changes?: readonly string[];
+}
+
+/** One switch of a checklist. `value` is what is stored under (a key of the stored record); it follows the id format. */
+export interface PackChecklistOption {
+  readonly value: string;
+  readonly label: PackText;
+  /** Whether it is on until the player says otherwise; absent: true. */
+  readonly default?: boolean;
+  /** What switching it covers when the checklist has a `houseRuleScope` effect. */
+  readonly scope?: PackChecklistScope;
+}
+
+/**
+ * A list of independent switches a mod declares for itself. The stored value is `Record<option value, boolean>`; an
+ * option missing from it reads as its own default, so an option a pack update adds starts as the pack declares it.
+ */
+export interface PackChecklistSetting {
+  readonly id: string;
+  readonly kind: "checklist";
+  readonly label: PackText;
+  readonly detail?: PackText;
+  readonly options: readonly PackChecklistOption[];
+  readonly effect?: PackChecklistEffect;
+}
+
+/**
  * One user setting a pack declares in its manifest's optional `settings` list (shown under Extras with the pack).
  * Data only: it names a value the player can change, never code.
  */
-export type PackSetting = PackToggleSetting | PackChoiceSetting;
+export type PackSetting = PackToggleSetting | PackChoiceSetting | PackChecklistSetting;
 
-export const PACK_SETTING_KINDS: readonly PackSetting["kind"][] = ["toggle", "choice"];
+export const PACK_SETTING_KINDS: readonly PackSetting["kind"][] = ["toggle", "choice", "checklist"];
+export const PACK_CHECKLIST_OPTIONS_MAX = 24;
+export const PACK_CHECKLIST_IDENTITIES_MAX = 24;
+export const PACK_CHECKLIST_CARDS_MAX = 24;
+export const PACK_CHECKLIST_CHANGES_MAX = 24;
+
+/** An option's stored value: whether it is on, falling back to its declared default (true when it declares none). */
+export const checklistOptionOn = (
+  option: PackChecklistOption,
+  stored: Readonly<Record<string, unknown>> | undefined,
+): boolean => {
+  const value = stored !== undefined && Object.hasOwn(stored, option.value) ? stored[option.value] : undefined;
+  return typeof value === "boolean" ? value : (option.default ?? true);
+};
 export const PACK_SETTINGS_MAX = 12;
 export const PACK_SETTING_ID_MAX = 48;
 export const PACK_SETTING_LABEL_MAX = 48;
@@ -505,21 +616,181 @@ function packTextProblems(value: unknown, field: string, max: number): string[] 
   return problems;
 }
 
+/** An effect's list of ids (`sets`, `cards`): non-empty, at most `max`, each a non-empty id up to 80 characters, unique. */
+function idListProblems(list: unknown, field: string, what: string, max: number): string[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length === 0) return [`effect.${field} must be a non-empty list of ${what}s`];
+  const problems: string[] = [];
+  if (list.length > max) problems.push(`effect.${field} has ${list.length} entries, over the ${max} limit`);
+  const seen = new Set<string>();
+  (list.slice(0, max) as unknown[]).forEach((id, index) => {
+    if (typeof id !== "string" || id.trim() === "" || id.length > 80)
+      return void problems.push(`effect.${field}[${index}] must be a ${what}`);
+    if (seen.has(id)) problems.push(`effect.${field}[${index}] "${id}" is listed twice`);
+    seen.add(id);
+  });
+  return problems;
+}
+
+/**
+ * The problems with a toggle's `effect`: a known kind and its fields' shapes (the pack's own sets and cards, and that
+ * each lift meets a limit of a named card, are checked by the SDK).
+ */
+function settingEffectProblems(effect: unknown): string[] {
+  if (!isRecordValue(effect)) return ["effect must be an object { kind }"];
+  if (!PACK_SETTING_EFFECT_KINDS.includes(effect.kind as PackSettingEffect["kind"]))
+    return [`effect.kind must be one of ${PACK_SETTING_EFFECT_KINDS.join(", ")}`];
+  const fields = effect.kind === "hideModularSets" ? ["kind", "sets"] : ["kind", "cards", "lift"];
+  const problems: string[] = [];
+  for (const key of Object.keys(effect))
+    if (!fields.includes(key)) problems.push(`effect.${key} is not an effect field`);
+  if (effect.kind === "hideModularSets")
+    return [...problems, ...idListProblems(effect.sets, "sets", "set id", PACK_SETTING_EFFECT_SETS_MAX)];
+  problems.push(...idListProblems(effect.cards, "cards", "card code", PACK_SETTING_EFFECT_CARDS_MAX));
+  const lift = effect.lift;
+  if (!Array.isArray(lift) || lift.length === 0)
+    return [...problems, `effect.lift must be a non-empty list of ${DECK_LIFT_KINDS.join(", ")}`];
+  const seen = new Set<unknown>();
+  (lift as unknown[]).forEach((kind, index) => {
+    if (!DECK_LIFT_KINDS.includes(kind as DeckLiftKind))
+      problems.push(`effect.lift[${index}] must be one of ${DECK_LIFT_KINDS.join(", ")}`);
+    else if (seen.has(kind)) problems.push(`effect.lift[${index}] "${String(kind)}" is listed twice`);
+    seen.add(kind);
+  });
+  return problems;
+}
+
+const IDENTITY_CODE = /^[0-9a-z]{1,16}$/;
+const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const CHANGE_ID = /^[A-Za-z][A-Za-z0-9]{0,47}$/;
+
+/** One scope list (`identities`, `cards` or `changes`): a non-empty list of well-formed ids, each named by one option only. */
+function scopeListProblems(
+  list: unknown,
+  where: string,
+  index: number,
+  pattern: RegExp,
+  expected: string,
+  max: number,
+  named: Map<string, number>,
+  problems: string[],
+): void {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length === 0)
+    return void problems.push(`${where} must be a non-empty list of ids (${expected})`);
+  if (list.length > max) problems.push(`${where} has ${list.length} entries, over the ${max} limit`);
+  (list.slice(0, max) as unknown[]).forEach((code, at) => {
+    if (typeof code !== "string" || !pattern.test(code))
+      return void problems.push(`${where}[${at}] must be ${expected}`);
+    const first = named.get(code);
+    if (first !== undefined) problems.push(`${where}[${at}] "${code}" is already named by options[${first}]`);
+    else named.set(code, index);
+  });
+}
+
+/** The problems with a checklist's `options` and `effect` (the id, label and detail are checked with every kind). */
+function checklistProblems(entry: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  const effect = entry.effect;
+  if (effect !== undefined) {
+    if (!isRecordValue(effect)) problems.push("effect must be an object { kind }");
+    else if (!PACK_CHECKLIST_EFFECT_KINDS.includes(effect.kind as PackChecklistEffect["kind"]))
+      problems.push(`effect.kind must be one of ${PACK_CHECKLIST_EFFECT_KINDS.join(", ")}`);
+    else
+      for (const key of Object.keys(effect)) if (key !== "kind") problems.push(`effect.${key} is not an effect field`);
+  }
+  const options = entry.options;
+  if (!Array.isArray(options)) return [...problems, "options must be a list of { value, label }"];
+  if (options.length < PACK_SETTING_OPTIONS_MIN || options.length > PACK_CHECKLIST_OPTIONS_MAX)
+    problems.push(
+      `options has ${options.length} entries; a checklist needs ${PACK_SETTING_OPTIONS_MIN} to ${PACK_CHECKLIST_OPTIONS_MAX}`,
+    );
+  const values = new Set<string>();
+  const named = new Map<string, number>();
+  const namedCards = new Map<string, number>();
+  const namedChanges = new Map<string, number>();
+  (options.slice(0, PACK_CHECKLIST_OPTIONS_MAX) as unknown[]).forEach((option, index) => {
+    if (!isRecordValue(option)) return void problems.push(`options[${index}] must be an object { value, label }`);
+    for (const key of Object.keys(option))
+      if (!["value", "label", "default", "scope"].includes(key))
+        problems.push(`options[${index}].${key} is not an option field`);
+    const value = option.value;
+    if (typeof value !== "string" || !SETTING_ID.test(value) || value.length > PACK_SETTING_ID_MAX)
+      problems.push(
+        `options[${index}].value must be lowercase letters, digits and single dashes, at most ${PACK_SETTING_ID_MAX} characters`,
+      );
+    else if (values.has(value)) problems.push(`options[${index}].value "${value}" is used by two options`);
+    else values.add(value);
+    problems.push(...packTextProblems(option.label, `options[${index}].label`, PACK_SETTING_LABEL_MAX));
+    if (option.default !== undefined && typeof option.default !== "boolean")
+      problems.push(`options[${index}].default must be true or false`);
+    const scope = option.scope;
+    if (scope === undefined) return;
+    if (!isRecordValue(scope))
+      return void problems.push(`options[${index}].scope must be an object { identities, cards, changes }`);
+    for (const key of Object.keys(scope))
+      if (key !== "identities" && key !== "cards" && key !== "changes")
+        problems.push(`options[${index}].scope.${key} is not a scope field`);
+    const at = `options[${index}].scope`;
+    scopeListProblems(
+      scope.identities,
+      `${at}.identities`,
+      index,
+      IDENTITY_CODE,
+      "an identity code such as 01001a",
+      PACK_CHECKLIST_IDENTITIES_MAX,
+      named,
+      problems,
+    );
+    scopeListProblems(
+      scope.cards,
+      `${at}.cards`,
+      index,
+      CARD_ID,
+      "a card id",
+      PACK_CHECKLIST_CARDS_MAX,
+      namedCards,
+      problems,
+    );
+    scopeListProblems(
+      scope.changes,
+      `${at}.changes`,
+      index,
+      CHANGE_ID,
+      "a change id such as spacePirates",
+      PACK_CHECKLIST_CHANGES_MAX,
+      namedChanges,
+      problems,
+    );
+  });
+  return problems;
+}
+
 /** The problems with one setting's own shape. Messages start with the field. */
 function settingShapeProblems(entry: unknown): string[] {
   if (!isRecordValue(entry)) return ["must be an object { id, kind, default, label }"];
   const problems: string[] = [];
   const choice = entry.kind === "choice";
-  const allowed = ["id", "kind", "default", "label", "detail", ...(choice ? ["options"] : [])];
+  const checklist = entry.kind === "checklist";
+  const allowed = [
+    "id",
+    "kind",
+    "label",
+    "detail",
+    ...(checklist ? ["options", "effect"] : choice ? ["default", "options"] : ["default", "effect"]),
+  ];
   for (const key of Object.keys(entry)) if (!allowed.includes(key)) problems.push(`${key} is not a setting field`);
   if (typeof entry.id !== "string" || !SETTING_ID.test(entry.id) || entry.id.length > PACK_SETTING_ID_MAX)
     problems.push(`id must be lowercase letters, digits and single dashes, at most ${PACK_SETTING_ID_MAX} characters`);
-  if (entry.kind !== "toggle" && entry.kind !== "choice")
+  if (entry.kind !== "toggle" && entry.kind !== "choice" && entry.kind !== "checklist")
     problems.push(`kind must be one of ${PACK_SETTING_KINDS.join(", ")}`);
   problems.push(...packTextProblems(entry.label, "label", PACK_SETTING_LABEL_MAX));
   if (entry.detail !== undefined) problems.push(...packTextProblems(entry.detail, "detail", PACK_SETTING_DETAIL_MAX));
-  if (entry.kind === "toggle") {
+  if (choice && entry.effect !== undefined) problems.push("effect is only for a toggle or a checklist setting");
+  if (checklist) problems.push(...checklistProblems(entry));
+  else if (entry.kind === "toggle") {
     if (typeof entry.default !== "boolean") problems.push("default must be true or false for a toggle");
+    if (entry.effect !== undefined) problems.push(...settingEffectProblems(entry.effect));
   } else if (choice) {
     const options = entry.options;
     const values = new Set<string>();
@@ -560,6 +831,7 @@ export function packSettingProblems(settings: unknown): string[] {
   if (settings.length > PACK_SETTINGS_MAX)
     problems.push(`has ${settings.length} settings, over the ${PACK_SETTINGS_MAX} limit`);
   const seen = new Set<string>();
+  let scoped = -1;
   // Past the cap only the count is reported, so a huge list doesn't flood the output.
   (settings.slice(0, PACK_SETTINGS_MAX) as unknown[]).forEach((entry, index) => {
     for (const message of settingShapeProblems(entry)) problems.push(`[${index}] ${message}`);
@@ -567,6 +839,12 @@ export function packSettingProblems(settings: unknown): string[] {
     if (typeof id === "string") {
       if (seen.has(id)) problems.push(`[${index}] id "${id}" is used by two settings`);
       seen.add(id);
+    }
+    if (isRecordValue(entry) && entry.kind === "checklist" && isRecordValue(entry.effect)) {
+      if (entry.effect.kind === "houseRuleScope") {
+        if (scoped >= 0) problems.push(`[${index}] effect houseRuleScope is already used by settings[${scoped}]`);
+        else scoped = index;
+      }
     }
   });
   return problems;
@@ -581,11 +859,17 @@ export function parsePackSettings(data: unknown): readonly PackSetting[] {
   if (!Array.isArray(data)) return [];
   const out: PackSetting[] = [];
   const seen = new Set<string>();
+  let scoped = false;
   for (const entry of data as unknown[]) {
     if (out.length >= PACK_SETTINGS_MAX) break;
     if (settingShapeProblems(entry).length > 0) continue;
     const one = entry as PackSetting;
     if (seen.has(one.id)) continue;
+    // At most one houseRuleScope per pack: a later one is dropped, as `packSettingProblems` refuses it.
+    if (one.kind === "checklist" && one.effect?.kind === "houseRuleScope") {
+      if (scoped) continue;
+      scoped = true;
+    }
     seen.add(one.id);
     out.push(structuredClone(one));
   }
