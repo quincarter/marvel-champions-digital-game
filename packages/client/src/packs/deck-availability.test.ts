@@ -19,7 +19,11 @@ import { checkRoomDecks, playerOfRoomDeck, roomDeckOf } from "../live/room-deck.
 import { browsablePool, identityOptions, legalityOf, newDeck } from "../view/deck-builder-model.js";
 import { verdictOf } from "../view/deck-list-model.js";
 import { warningLinesOf } from "../scenes/deck-builder/model-deck.js";
-import { cardOfferOf, clampDeckLifts, deckLiftsOf, maxDeckLifts } from "./deck-availability.js";
+import { DECK_LIFT_KINDS } from "@mc/content";
+import { ROOM_DECK_LIFT_KINDS } from "@mc/sync-worker/room-protocol";
+import { deckOptionOf } from "../view/deck-list-model.js";
+import { POOL_DEPS } from "../content/pool.js";
+import { cardOfferOf, clampDeckLifts, currentDeckLifts, deckLiftsOf, maxDeckLifts } from "./deck-availability.js";
 import { withLoadedPacks, withSeatDeckLifts } from "./game-packs.js";
 import { setLoadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
@@ -231,5 +235,44 @@ describe("a guest's lifts in a room", () => {
       basePool: POOL_CARDS,
     })[0]!;
     expect(verdict.ok).toBe(false);
+  });
+});
+
+describe("the room's lift kinds are the content's", () => {
+  it("ROOM_DECK_LIFT_KINDS lists exactly DECK_LIFT_KINDS, so the relay accepts what a pack can lift", () => {
+    expect([...ROOM_DECK_LIFT_KINDS].sort()).toEqual([...DECK_LIFT_KINDS].sort());
+  });
+});
+
+describe("the loaded packs' lifts, read once", () => {
+  it("are the same object until a pack list changes them, and none with no lifting pack", () => {
+    expect(currentDeckLifts()).toBeUndefined();
+    setLoadedPacks([ffPack]);
+    const first = currentDeckLifts();
+    expect(first?.off?.[TEAM_UP]).toEqual(["teamUp"]);
+    expect(currentDeckLifts()).toBe(first);
+    // A different pack list that lifts the same things keeps the object, so caches keyed on it hold.
+    setLoadedPacks([{ ...ffPack } as PackRuntime]);
+    expect(currentDeckLifts()).toBe(first);
+    const defaultOn = { ...ffPack, settings: [{ ...LIFTING, default: true } as PackSetting] } as PackRuntime;
+    setLoadedPacks([defaultOn]);
+    expect(currentDeckLifts()).not.toBe(first);
+    expect(currentDeckLifts()?.on?.[TEAM_UP]).toEqual(["teamUp"]);
+  });
+
+  it("a deck's remembered status is asked again when the lifts change", () => {
+    const base = deckFromStarterDeck(
+      CORE_STARTER_DECKS.find((d) => d.identityCardId === spiderMan.id)!,
+      "v",
+    );
+    const deck = { ...base, cards: [...base.cards, { cardId: TEAM_UP as never, quantity: 1 }] };
+    setLoadedPacks([]);
+    const without = deckOptionOf(deck, pool, "v", POOL_DEPS);
+    expect(deckOptionOf(deck, pool, "v", POOL_DEPS)).toBe(without);
+    setLoadedPacks([{ ...ffPack, settings: [{ ...LIFTING, default: true } as PackSetting] } as PackRuntime]);
+    const lifted = deckOptionOf(deck, pool, "v", POOL_DEPS);
+    expect(lifted).not.toBe(without);
+    expect(without.legal).toBe(false);
+    expect(lifted.legal).toBe(true);
   });
 });

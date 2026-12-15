@@ -64,7 +64,8 @@ export function sourceOfSpec(): { set(spec: PoolSpec): void; source: PoolSource 
   let built: { key: string; cards: readonly AnyCard[]; deps: EngineDeps } | null = null;
   const build = (): { cards: readonly AnyCard[]; deps: EngineDeps } => {
     if (!current) return { cards: POOL_CARDS, deps: POOL_DEPS };
-    if (built?.key === current.key) return built;
+    const poolKey = current.poolKey ?? current.key;
+    if (built?.key === poolKey) return built;
     let cards: readonly AnyCard[] = POOL_CARDS;
     let deps = POOL_DEPS;
     try {
@@ -75,7 +76,7 @@ export function sourceOfSpec(): { set(spec: PoolSpec): void; source: PoolSource 
       // A pack that collides with the base game: the base pool only, as `currentPool` does.
     }
     if (current.run) cards = poolWithRunPacks(cards, current.run, packsClashingWithRun(current.loaded, current.run));
-    built = { key: current.key, cards, deps };
+    built = { key: poolKey, cards, deps };
     return built;
   };
   return {

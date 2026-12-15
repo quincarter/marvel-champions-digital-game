@@ -86,6 +86,11 @@ export function shortWarningOf(warning: string | null, lang: CardLanguage = "en"
   return warning.startsWith(PACK_LIMIT_WARNING) ? t("deckStatus.packLimit", undefined, lang) : warning;
 }
 
+/** A warning on a roomy surface: the pack-limit note in the player's language, any other text as it is. */
+export function localizedWarningOf(warning: string | null, lang: CardLanguage = "en"): string | null {
+  return warning?.startsWith(PACK_LIMIT_WARNING) ? t("deckStatus.packLimit", undefined, lang) : warning;
+}
+
 /** The same deck objects every time, so `deckOptionOf` can remember their status. */
 const precons = new Map<string, { readonly source: readonly StarterDeck[]; readonly decks: readonly Deck[] }>();
 
@@ -164,9 +169,11 @@ export function primeDeckOption(
   currentPoolVersion: string,
   deps: EngineDeps,
   verdict: DeckVerdict,
+  /** The lifts the verdict was asked under (taken when asking, not now): a settings change in between leaves it stale. */
+  lifts: DeckLiftSettings | undefined = liftsSource(),
 ): DeckOption {
   const option: DeckOption = { ...verdict, deck };
-  options.set(deck, { pool, version: currentPoolVersion, deps, lifts: liftsSource(), option });
+  options.set(deck, { pool, version: currentPoolVersion, deps, lifts, option });
   return option;
 }
 

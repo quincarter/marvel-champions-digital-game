@@ -1223,6 +1223,8 @@ export async function sendCampaignDeck(
     option.deck,
     option.identityName ?? (option.deck.identityCardId as string),
     loadedPacks(),
+    // My own deck builder availability travels with my deck; the host judges it and keeps what a pack could grant.
+    currentDeckLifts(),
   );
   if (!built.ok) return { ok: false, reason: built.reason === "too-large" ? "too-large" : "no-worker" };
   const outcome = await sendCampaignEdit({ runId: between.runId, rev: between.rev, seat, edit, payload: built.deck });

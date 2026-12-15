@@ -34,9 +34,13 @@ const liftingPack = {
   ],
 } as unknown as PackRuntime;
 
-function service(installed: readonly PackRuntime[], on: boolean): CampaignService {
+function service(
+  installed: readonly PackRuntime[],
+  on: boolean,
+  storage = new MemoryCampaignStorage(),
+): CampaignService {
   return new CampaignService({
-    storage: new MemoryCampaignStorage(),
+    storage,
     campaignDeps: { pool: POOL },
     engineDeps: POOL_DEPS,
     installedPacks: () => installed,
@@ -46,7 +50,11 @@ function service(installed: readonly PackRuntime[], on: boolean): CampaignServic
   });
 }
 
-async function launched(campaigns: CampaignService) {
+async function launched(
+  campaigns: CampaignService,
+  mine?: (seatNumber: number) => boolean,
+  edit?: (record: CampaignRecord) => Promise<CampaignRecord>,
+) {
   let record: CampaignRecord = await campaigns.start({
     campaignId: "trors",
     seats: ROSTER,
@@ -54,6 +62,7 @@ async function launched(campaigns: CampaignService) {
     seed: 7,
   });
   const answers: CampaignChoiceAnswer[] = [];
+  if (edit) record = await edit(record);
   for (let guard = 0; guard < 48; guard++) {
     const result = await campaigns.compose(record, answers);
     if (result.kind === "done") {
@@ -68,7 +77,7 @@ async function launched(campaigns: CampaignService) {
       picked: choice.options.slice(0, choice.count),
     });
   }
-  return campaigns.launchConfig(record).players as readonly { deckLifts?: DeckLiftSettings }[];
+  return campaigns.launchConfig(record, mine).players as readonly { deckLifts?: DeckLiftSettings }[];
 }
 
 describe("campaign launch records the player's deck builder lifts per seat", () => {
@@ -86,5 +95,42 @@ describe("campaign launch records the player's deck builder lifts per seat", () 
   test("with no such setting installed the seats carry nothing", async () => {
     const players = await launched(service([], true));
     expect(players.every((player) => !("deckLifts" in player))).toBe(true);
+  });
+});
+
+describe("an online campaign never puts the host's lifts on a guest's seat", () => {
+  const ROCKET_LIFTED = ROSTER[1]!.deck.cards.find((line) => POOL[line.cardId as string]?.type === "event")!
+    .cardId as string;
+  const rocketPack = {
+    ...liftingPack,
+    cards: [
+      ...(liftingPack as unknown as { cards: object[] }).cards,
+      { id: ROCKET_LIFTED, type: "event", keywords: [{ name: "teamUp", names: ["A", "B"] }] },
+    ],
+  } as unknown as PackRuntime;
+  const hostOnly = (seat: number) => seat === 1;
+
+  test("host on, guest off: the host's seat reads the live setting, the guest's seat gets none", async () => {
+    const players = await launched(service([rocketPack], true), hostOnly);
+    expect(players[0]!.deckLifts).toEqual({ on: { [LIFTED]: ["teamUp"] } });
+    expect(players[1]!.deckLifts).toEqual({});
+  });
+
+  test("guest on, host off: the guest's accepted lifts are played, the host's seat keeps its own off setting", async () => {
+    const campaigns = service([rocketPack], false);
+    const players = await launched(campaigns, hostOnly, (record) =>
+      campaigns.setSeatDeck(record, 2, ROSTER[1]!.deck, [], { on: { [ROCKET_LIFTED]: ["teamUp"] } }),
+    );
+    expect(players[0]!.deckLifts).toEqual({ off: { [LIFTED]: ["teamUp"] } });
+    expect(players[1]!.deckLifts).toEqual({ on: { [ROCKET_LIFTED]: ["teamUp"] } });
+  });
+
+  test("a later edit with none clears the seat's recorded lifts", async () => {
+    const campaigns = service([rocketPack], false);
+    const players = await launched(campaigns, hostOnly, async (record) => {
+      const set = await campaigns.setSeatDeck(record, 2, ROSTER[1]!.deck, [], { on: { [ROCKET_LIFTED]: ["teamUp"] } });
+      return campaigns.setSeatDeck(set, 2, ROSTER[1]!.deck, [], {});
+    });
+    expect(players[1]!.deckLifts).toEqual({});
   });
 });

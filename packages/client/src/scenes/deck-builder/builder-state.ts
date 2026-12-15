@@ -207,7 +207,9 @@ export class BuilderState {
   /** The campaign's model with the engine's verdict worked out here, now: for a press that acts on the verdict. */
   campaignModelNow(): CampaignDeckEditModel | null {
     const { campaign, deck } = this;
-    return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
+    return campaign && deck
+      ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, undefined, currentDeckLifts())
+      : null;
   }
 
   /** The player's own deck builder availability and this deck's campaign, as the engine's per-card questions take it. */

@@ -3,6 +3,7 @@
  * pool worker (the picker only chooses; whether a deck may be seated is the engine's verdict on each `DeckOption`). The
  * worker holds the loaded packs, so a deck with a custom pack's cards is judged there like the rest.
  */
+import { currentDeckLifts } from "../../packs/deck-availability.js";
 import type { Deck } from "@mc/content";
 import { currentDeps, currentPool, currentPoolKey, POOL_VERSION } from "../../content/pool.js";
 import { appSession, deckStorage } from "../../session.js";
@@ -76,6 +77,7 @@ export class PickerDecks {
   askStatuses(): void {
     const pool = currentPool();
     const deps = currentDeps();
+    const lifts = currentDeckLifts();
     const revision = currentPoolKey();
     const unchecked = this.#decks.filter(
       (deck) => !this.#asked.has(deck) && cachedDeckOption(deck, pool, POOL_VERSION, deps) === null,
@@ -98,7 +100,7 @@ export class PickerDecks {
           this.askStatuses();
           return;
         }
-        unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
+        unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!, lifts));
         this.options = seatableOptionsNow(this.#decks, pool, POOL_VERSION, deps);
         this.#changed();
       },

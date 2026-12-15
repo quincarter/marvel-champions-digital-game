@@ -73,6 +73,7 @@ import {
   withRequiredPacks,
   type PackRuntime,
 } from "../packs/pack-runtime.js";
+import { deckLiftsForDeck, type DeckLiftSettings } from "@mc/engine";
 import { onlyItsPrintings, withSeatDeckLifts } from "../packs/game-packs.js";
 import { deckLiftsOf } from "../packs/deck-availability.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
@@ -520,7 +521,7 @@ export class CampaignService {
   }
 
   /** The `SessionConfig` that starts the composed issue through the ordinary host path. */
-  launchConfig(record: CampaignRecord): SessionConfig {
+  launchConfig(record: CampaignRecord, mine: (seatNumber: number) => boolean = () => true): SessionConfig {
     const config = withSetupVariant(
       withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record),
       record,
@@ -531,8 +532,18 @@ export class CampaignService {
     const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
     // Each seat records the player's own deck builder lifts for its deck (issue #1443 §1), so a non-Fantastic Four hero
     // can play a card its pack's setting opened up; the run's later games read the setting as it is at each launch.
+    // An online guest's seat plays with the lifts its own device sent and the host accepted (`record.seatLifts`), and a
+    // seat the local player does not hold with none: the host's setting is never put on another player's seat.
+    const recorded = withoutCutPrintings(config.players, missing).map((seat, index) => {
+      const number = record.seats[index]?.seatNumber;
+      if (number === undefined || seat.deckLifts !== undefined) return seat;
+      const own = record.seatLifts?.[String(number)];
+      if (own === undefined && mine(number)) return seat;
+      const cut = "deck" in seat ? deckLiftsForDeck(own, seat.deck) : undefined;
+      return { ...seat, deckLifts: cut ?? {} };
+    });
     const players = withSeatDeckLifts(
-      withoutCutPrintings(config.players, missing),
+      recorded,
       deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
       () => undefined,
     );
@@ -688,6 +699,8 @@ export class CampaignService {
     deck: Deck,
     /** The builder's grants: a reward they leave out stays out, though `deck` holds an own copy of its title (issue #1150). */
     draftGrants: readonly CampaignGrant[] = [],
+    /** An online guest's accepted lifts for this seat (`CampaignRecord.seatLifts`); `{}` records none, absent leaves the entry. */
+    deckLifts?: DeckLiftSettings,
   ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
@@ -697,7 +710,7 @@ export class CampaignService {
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
     return this.#put(record, {
-      ...record,
+      ...withSeatLifts(record, seatNumber, deckLifts),
       seats: record.seats.map((candidate) =>
         candidate.seatNumber === seatNumber
           ? {
@@ -722,7 +735,12 @@ export class CampaignService {
    * Written against the revision the caller read (`putIfUnchanged`), so a switch made from a stale read never overwrites
    * a newer run or brings back a deleted one: the caller reloads and asks again.
    */
-  async switchSeatHero(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
+  async switchSeatHero(
+    record: CampaignRecord,
+    seatNumber: number,
+    deck: Deck,
+    deckLifts?: DeckLiftSettings,
+  ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before switching a hero");
     const clash = this.#packVersionClash(record, deck);
@@ -741,7 +759,10 @@ export class CampaignService {
     );
     // Building the record sets the open run's packs (`#heroPacksAfter`); a refused write puts them back as they were.
     const openPacks = openRunPacksNow();
-    const outcome = await this.putIfUnchanged(record, this.#nextRecord(record, switched, {}));
+    const outcome = await this.putIfUnchanged(
+      record,
+      withSeatLifts(this.#nextRecord(record, switched, {}), seatNumber, deckLifts),
+    );
     if (outcome.status === "conflict") {
       setOpenRunPacks(openPacks);
       throw new Error("the run changed since the hero switch was offered; nothing was written");
@@ -1125,6 +1146,7 @@ export class CampaignService {
       setupVariant: _staleVariant,
       ...bare
     } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
+    // `seatLifts` rides in `bare` (the runner spreads the whole record), so a write that changes it passes its own.
     // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped before
     // the packs are worked out, so it pulls no pack into the run and the next game never asks the engine for it (#1443).
     const hadPacks = heroPacksCarriedBy(bare) ?? previous.heroPacks ?? [];
@@ -1165,4 +1187,18 @@ export class CampaignService {
     };
     return next;
   }
+}
+
+/** `record` with seat `seatNumber`'s accepted lifts set (`{}` or none clears it); the record itself when nothing changes. */
+function withSeatLifts(
+  record: CampaignRecord,
+  seatNumber: number,
+  lifts: DeckLiftSettings | undefined,
+): CampaignRecord {
+  if (lifts === undefined) return record;
+  const { seatLifts: held, ...rest } = record;
+  const key = String(seatNumber);
+  const kept = Object.fromEntries(Object.entries(held ?? {}).filter(([seat]) => seat !== key));
+  const next = lifts.on || lifts.off ? { ...kept, [key]: lifts } : kept;
+  return Object.keys(next).length > 0 ? { ...rest, seatLifts: next } : (rest as CampaignRecord);
 }

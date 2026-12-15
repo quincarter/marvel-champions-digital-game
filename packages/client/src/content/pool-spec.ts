@@ -22,10 +22,13 @@ export function poolSpecOf(campaign: boolean, campaignId?: string): PoolSpec {
   // The offer is part of the question: a changed setting or campaign is a new spec.
   const offered = offer ? `|offer:${JSON.stringify(offer)}` : "";
   const withOffer = offer ? { offer } : {};
-  if (!campaign) return { key: `${currentPoolKey()}${offered}`, loaded, run: null, ...withOffer };
+  if (!campaign)
+    return { key: `${currentPoolKey()}${offered}`, poolKey: currentPoolKey(), loaded, run: null, ...withOffer };
   const run = openRunPacksNow();
+  const poolKey = `${currentPoolKey()}|run:${run.map((pack) => `${pack.id}@${pack.version}`).join(",")}`;
   return {
-    key: `${currentPoolKey()}|run:${run.map((pack) => `${pack.id}@${pack.version}`).join(",")}${offered}`,
+    key: `${poolKey}${offered}`,
+    poolKey,
     loaded,
     run,
     ...withOffer,

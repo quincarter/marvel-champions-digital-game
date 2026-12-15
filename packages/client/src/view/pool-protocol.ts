@@ -24,6 +24,8 @@ import type { DeckVerdict } from "./deck-list-model.js";
 export interface PoolSpec {
   /** Names the pool AND the offer below, so a changed setting is a new question and a resent spec. */
   readonly key: string;
+  /** Names the pool alone (the packs and the run's), so a changed offer does not rebuild it; absent: `key`. */
+  readonly poolKey?: string;
   /**
    * The player's own deck builder availability (`packs/deck-availability.ts`) and the campaign the deck is built for
    * (issue #1443 §1): what `cardOfferedToDeck` and `validateDeck` read beside the pool. Absent: none.

@@ -9,7 +9,7 @@ import type { DeckCardOffer, DeckLiftSettings } from "@mc/engine";
 import { packDeckLifts } from "@mc/mod-sdk/game";
 import type { PackRuntime } from "./pack-runtime.js";
 import { loadedPacks } from "./pack-registry.js";
-import { packSettingValues } from "./pack-settings-store.js";
+import { packSettingValues, packSettingsEpoch } from "./pack-settings-store.js";
 
 type LiftPack = Pick<PackRuntime, "id" | "settings" | "cards">;
 
@@ -29,19 +29,21 @@ export function deckLiftsOf<P extends LiftPack>(
 }
 
 let held:
-  | { readonly packs: readonly PackRuntime[]; readonly values: string; readonly lifts: DeckLiftSettings | undefined }
+  | { readonly packs: readonly PackRuntime[]; readonly epoch: number; readonly lifts: DeckLiftSettings | undefined }
   | undefined;
 
-/** The loaded packs' lifts as the player has the settings now: the same object until a pack or a value changes. */
+/**
+ * The loaded packs' lifts as the player has the settings now: the same object until the loaded packs change or a setting
+ * is written (`packSettingsEpoch`), so nothing is re-read per call.
+ */
 export function currentDeckLifts(): DeckLiftSettings | undefined {
   const packs = loadedPacks();
-  const lifting = packs.filter(hasLiftSetting);
-  const values = JSON.stringify(lifting.map((pack) => [pack.id, packSettingValues(pack.id, pack)]));
-  if (held?.packs === packs && held.values === values) return held.lifts;
+  const epoch = packSettingsEpoch();
+  if (held?.packs === packs && held.epoch === epoch) return held.lifts;
   const lifts = deckLiftsOf(packs, (pack) => packSettingValues(pack.id, pack));
-  // A changed pack list with the same lifts keeps the old object, so a cache keyed on it holds.
+  // A change that leaves the lifts as they were keeps the old object, so a cache keyed on it holds.
   const same = held !== undefined && JSON.stringify(held.lifts ?? null) === JSON.stringify(lifts ?? null);
-  held = { packs, values, lifts: same ? held!.lifts : lifts };
+  held = { packs, epoch, lifts: same ? held!.lifts : lifts };
   return held.lifts;
 }
 
