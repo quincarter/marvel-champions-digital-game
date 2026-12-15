@@ -311,6 +311,13 @@ export interface RoomServer {
     readonly liveList?: boolean;
     /** The rule for new rooms: they need a password. Rooms already open keep theirs; left out: as it is. */
     readonly roomsNeedPassword?: boolean;
+    /**
+     * The numbers for rooms; left out: as they are. The rates apply to the next call; the number of people applies to
+     * rooms made after this (an open room keeps what it started with), which includes every room after a restart.
+     */
+    readonly maxRoomParticipants?: number;
+    readonly roomsPerIpPerDay?: number;
+    readonly roomLookupsPerIpPerHour?: number;
     /** Read the client's address from `X-Forwarded-For`; left out: as it is. */
     readonly trustProxy?: boolean;
   }): void;
@@ -374,7 +381,8 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
   const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
   const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
   const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state, env), hostOptions);
-  const roomRates = {
+  // Read by the rate limiter at each take, so the panel can change them while the server runs.
+  const roomRates: { roomsPerDay?: number; lookupsPerHour?: number } = {
     ...(options.roomsPerIpPerDay ? { roomsPerDay: options.roomsPerIpPerDay } : {}),
     ...(options.roomLookupsPerIpPerHour ? { lookupsPerHour: options.roomLookupsPerIpPerHour } : {}),
   };
@@ -988,6 +996,10 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       // without one stays open: only a room opened afterwards is asked for one.
       env.ROOMS_NEED_PASSWORD = change.roomsNeedPassword ? "true" : "false";
     }
+    if (change.roomsPerIpPerDay) roomRates.roomsPerDay = change.roomsPerIpPerDay;
+    if (change.roomLookupsPerIpPerHour) roomRates.lookupsPerHour = change.roomLookupsPerIpPerHour;
+    // A room object reads this when it is made, so an open one keeps its own and the next one made gets the new number.
+    if (change.maxRoomParticipants) env.MAX_ROOM_PARTICIPANTS = String(change.maxRoomParticipants);
     access.change(change.access, change.join ?? "name");
     cutOffKeptOut();
   };

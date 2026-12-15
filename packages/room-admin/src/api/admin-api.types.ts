@@ -56,6 +56,10 @@ export interface AdminSettings {
     readonly password?: string;
     readonly join?: string;
     readonly proxy?: string;
+    /** A limit in `roomLimits`, by its name there: the variable that sets it. */
+    readonly maxRoomParticipants?: string;
+    readonly roomsPerIpPerDay?: string;
+    readonly roomLookupsPerIpPerHour?: string;
   };
   /** Hosts can list their rooms under Live now, for everyone using this server. */
   readonly liveList: boolean;
@@ -63,6 +67,8 @@ export interface AdminSettings {
   readonly proxy: boolean;
   /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
   readonly roomsNeedPassword: boolean;
+  /** The numbers in the rules for new rooms (#1454). A locked one (see `locked`) is the environment's and can't be saved. */
+  readonly roomLimits: Readonly<Record<AdminRoomLimit, AdminRoomLimitSetting>>;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
   readonly origins: string | null;
   /** The port players' connections come in on, as the server itself sees it. */
@@ -71,6 +77,17 @@ export interface AdminSettings {
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
   readonly inContainer: boolean;
+}
+
+/** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */
+export type AdminRoomLimit = "maxRoomParticipants" | "roomsPerIpPerDay" | "roomLookupsPerIpPerHour";
+
+/** One of those numbers: what applies now, what it is when nothing sets it, and the whole numbers an owner may save. */
+export interface AdminRoomLimitSetting {
+  readonly value: number;
+  readonly default: number;
+  readonly min: number;
+  readonly max: number;
 }
 
 export interface AdminSettingsChange {
@@ -82,6 +99,10 @@ export interface AdminSettingsChange {
   readonly liveList?: boolean;
   readonly proxy?: boolean;
   readonly roomsNeedPassword?: boolean;
+  /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
+  readonly maxRoomParticipants?: number;
+  readonly roomsPerIpPerDay?: number;
+  readonly roomLookupsPerIpPerHour?: number;
   /** The setup is done, or was skipped. */
   readonly setUp?: true;
 }
@@ -103,7 +124,10 @@ export type AdminSettingsProblem =
   | "no-port"
   | "no-service"
   | "password-short"
-  | "password-long";
+  | "password-long"
+  | "participants-range"
+  | "rooms-per-day-range"
+  | "lookups-per-hour-range";
 
 /**
  * One thing the address test looked at. `ok`: it works. `check`: it works, but something should change. `failed`: players

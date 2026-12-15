@@ -12,6 +12,8 @@ export interface Format {
   moment(at: number, now: number): string;
   /** "4 February", the day first in English too. */
   day(at: number): string;
+  /** A count, grouped the page's way ("1,000", "1.000"). */
+  number(n: number): string;
   /** "Mara, Jonas and Noor". */
   list(names: readonly string[]): string;
 }
@@ -22,6 +24,7 @@ export function formatOf(language: Language, text: Text): Format {
   const older = new Intl.DateTimeFormat(language, { day: "numeric", month: "long", ...time });
   const days = new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, { day: "numeric", month: "long" });
   const names = new Intl.ListFormat(language);
+  const numbers = new Intl.NumberFormat(language);
   return {
     language,
     text,
@@ -32,5 +35,6 @@ export function formatOf(language: Language, text: Text): Format {
     moment: (at, now) => (now - at < 6 * 1440 * MINUTE ? recent : older).format(at),
     day: (at) => days.format(at),
     list: (all) => names.format(all),
+    number: (n) => numbers.format(n),
   };
 }
