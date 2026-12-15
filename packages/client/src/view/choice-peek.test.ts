@@ -3,7 +3,7 @@ import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 import {
   CHOICE_PEEK_STRIP,
-  decisionAfterLogDock,
+  decisionAfterLogShut,
   decisionLogPress,
   choiceCollapseButtonRect,
   choicePeekBannerLayout,
@@ -11,7 +11,9 @@ import {
   choicePeekLabel,
   choicePeeking,
   defendHeaderControls,
+  noteTableLogShut,
   onPeekTableDockChange,
+  onTableLogShut,
   peekTableDock,
   peekViewportClearOf,
   setChoicePeeking,
@@ -157,11 +159,20 @@ describe("the log's key and line under a decision (issue #1514)", () => {
   });
 
   it("brings the decision back only when the log's own controls shut a log its key opened", () => {
-    expect(decisionAfterLogDock({ peekForLog: true, logOpen: false, shutByLogControl: true })).toBe("back");
+    expect(decisionAfterLogShut({ peekForLog: true, cause: "control" })).toBe("back");
     // A tab picked over the log on a phone: the player asked for that tab, the peek stays.
-    expect(decisionAfterLogDock({ peekForLog: true, logOpen: false, shutByLogControl: false })).toBe("forget");
-    // A manual PEEK AT TABLE stays put whatever the log does; an open log that moved only redraws.
-    expect(decisionAfterLogDock({ peekForLog: false, logOpen: false, shutByLogControl: true })).toBe("stay");
-    expect(decisionAfterLogDock({ peekForLog: true, logOpen: true, shutByLogControl: false })).toBe("stay");
+    expect(decisionAfterLogShut({ peekForLog: true, cause: "tab" })).toBe("forget");
+    // A manual PEEK AT TABLE stays put whatever shuts the log.
+    expect(decisionAfterLogShut({ peekForLog: false, cause: "control" })).toBe("stay");
+  });
+
+  it("tells each listener how the log shut, until it stops listening", () => {
+    const heard: string[] = [];
+    const off = onTableLogShut((cause) => heard.push(cause));
+    noteTableLogShut("control");
+    noteTableLogShut("tab");
+    off();
+    noteTableLogShut("control");
+    expect(heard).toEqual(["control", "tab"]);
   });
 });

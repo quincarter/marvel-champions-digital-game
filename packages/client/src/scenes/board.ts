@@ -148,7 +148,7 @@ import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
-import { choicePeeking, setPeekTableDock } from "../view/choice-peek.js";
+import { choicePeeking, noteTableLogShut, setPeekTableDock } from "../view/choice-peek.js";
 import { villainDockRects, type VillainDockRects, type VillainDockRequest } from "../view/villain-dock.js";
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
@@ -2725,6 +2725,7 @@ export class BoardScene extends Phaser.Scene {
       activeTab: this.#logOpen ? "log" : this.#activeTab,
       badges: this.#tabBadges,
       onSelect: (tab) => {
+        const shutting = this.#logOpen;
         this.#shutLog();
         if (tab !== this.#activeTab) this.#tableScroll = 0;
         this.#activeTab = tab;
@@ -2732,6 +2733,7 @@ export class BoardScene extends Phaser.Scene {
         this.#tabBadges.delete(tab);
         this.#tabChanged.delete(tab);
         this.#draw();
+        if (shutting) noteTableLogShut("tab");
       },
     });
   }
@@ -3091,15 +3093,16 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
     if (!this.#model || (!this.#logOpen && this.logLocked())) return;
-    if (this.#logOpen) {
-      this.#shutLog();
-      this.#logShutByToggle = true;
-    } else {
+    const shutting = this.#logOpen;
+    if (shutting) this.#shutLog();
+    else {
       this.#logOpen = true;
       this.#logFocused = focus;
       this.#scrollBeforeLog = this.#tableScroll;
     }
     this.#draw();
+    // After the draw: a decision that stepped aside for this log may come back over the table (issue #1514).
+    if (shutting) noteTableLogShut("control");
   }
 
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */
@@ -3117,19 +3120,8 @@ export class BoardScene extends Phaser.Scene {
     return this.#guide?.logGate().locked === true;
   }
 
-  /**
-   * Whether the log last shut by its own controls (its key, its line, CLOSE: `toggleLog`) rather than a tab picked over
-   * it: a decision that stepped aside for the log comes back only then (issue #1514).
-   */
-  #logShutByToggle = false;
-
-  logShutByItsControls(): boolean {
-    return this.#logShutByToggle;
-  }
-
   /** The tab under the log is back (a tab press), or the villain phase has the screen. */
   #shutLog(): void {
-    this.#logShutByToggle = false;
     if (this.#logOpen) this.#tableScroll = this.#scrollBeforeLog;
     this.#logOpen = false;
     this.#logFocused = false;

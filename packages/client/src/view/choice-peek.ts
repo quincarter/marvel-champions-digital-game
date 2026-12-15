@@ -175,16 +175,30 @@ export function decisionLogPress(at: {
   return at.peeking ? "toggle" : "openAndPeek";
 }
 
+/** How the table's log shut: by its own controls (its key, its line, CLOSE) or by a table tab picked over it. */
+export type TableLogShut = "control" | "tab";
+
+const tableLogShutListeners = new Set<(cause: TableLogShut) => void>();
+
+/** The Board's log shut, said once its draw is done, so a listener may redraw the table again (issue #1514). */
+export function noteTableLogShut(cause: TableLogShut): void {
+  for (const listener of [...tableLogShutListeners]) listener(cause);
+}
+
+export function onTableLogShut(listener: (cause: TableLogShut) => void): () => void {
+  tableLogShutListeners.add(listener);
+  return () => tableLogShutListeners.delete(listener);
+}
+
 /**
- * The table's log moved or shut while the sheet peeks: whether the decision comes back. Only a peek the log's key or
- * line began, and only when the log's own controls shut it (its key, its line, CLOSE): a table tab picked on a phone
- * shuts the log too, and then the player asked for that tab, so the peek stays and forgets the log (issue #1514).
+ * The table's log shut while the sheet peeks: whether the decision comes back. Only a peek the log's key or line began,
+ * and only when the log's own controls shut it: a table tab picked on a phone shuts the log too, and then the player
+ * asked for that tab, so the peek stays and forgets the log (issue #1514).
  */
-export function decisionAfterLogDock(at: {
+export function decisionAfterLogShut(at: {
   readonly peekForLog: boolean;
-  readonly logOpen: boolean;
-  readonly shutByLogControl: boolean;
+  readonly cause: TableLogShut;
 }): "back" | "forget" | "stay" {
-  if (!at.peekForLog || at.logOpen) return "stay";
-  return at.shutByLogControl ? "back" : "forget";
+  if (!at.peekForLog) return "stay";
+  return at.cause === "control" ? "back" : "forget";
 }

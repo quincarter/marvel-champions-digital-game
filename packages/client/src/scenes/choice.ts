@@ -39,9 +39,10 @@ import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-d
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
-  decisionAfterLogDock,
+  decisionAfterLogShut,
   decisionLogPress,
   onPeekTableDockChange,
+  onTableLogShut,
   peekTableDock,
   choiceCollapseButtonRect,
   defendHeaderControls,
@@ -497,16 +498,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The game log opened or shut while the sheet peeks: the banner moves clear of it.
     // A log the log's key opened shut (its key, its line, its close button): the decision comes back (issue #1514).
     const offTableDock = onPeekTableDockChange(() => {
+      if (this.#peekingAt !== null) this.#rebuild();
+    });
+    const offLogShut = onTableLogShut((cause) => {
       if (this.#peekingAt === null) return;
-      const board = this.#boardScene();
-      const next = decisionAfterLogDock({
-        peekForLog: this.#peekForLog,
-        logOpen: board?.tableLogOpen() === true,
-        shutByLogControl: board?.logShutByItsControls() === true,
-      });
-      if (next === "back") return this.#setPeek(null);
-      if (next === "forget") this.#peekForLog = false;
-      this.#rebuild();
+      const next = decisionAfterLogShut({ peekForLog: this.#peekForLog, cause });
+      if (next === "back") this.#setPeek(null);
+      else if (next === "forget") this.#peekForLog = false;
     });
     const onResize = (): void => this.#rebuild();
     /**
@@ -542,6 +540,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.scene.isActive(SCENES.turnBoostSpotlight) ||
         this.#covered(),
       onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
+      // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
+      onViewTap: () => this.#padAction("peek"),
       // A trigger or a bumper held with a face button picks a target tile outright, as on the table's targeting panel.
       onLayer: (layer: PadLayer | null) => this.#hints.setLayer(layer),
       // With no target tiles drawn (a yes / no popup, a paged list) the press is not ours: it keeps its own meaning.
@@ -591,6 +591,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       setChoicePeeking(false);
       setSceneBannerOnly(SCENES.choice, false);
       offTableDock();
+      offLogShut();
       this.#hover?.destroy();
       this.#hover = null;
       this.#focusRing?.destroy();
@@ -1897,7 +1898,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       )
       .setOrigin(0, 0.5);
     fitWrapped(line, layout.text.width, 2, 14);
-    const back = (): void => this.#setPeek(null);
+    const back = (): void => {
+      // A log the log's key or line opened shuts with the peek, so it is not left open under the sheet (issue #1514).
+      if (this.#peekForLog) {
+        this.#peekForLog = false;
+        const board = this.#boardScene();
+        if (board?.tableLogOpen()) board.toggleLog();
+      }
+      this.#setPeek(null);
+    };
     this.#padPeek = back;
     const move = (): void => {
       flipPeekEdge();
@@ -4206,7 +4215,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         openPauseOverBoard(this);
         break;
       case "view":
-        this.#padAction("peek");
+        // A held View: the log, as on the table (`onViewTap` has the tap).
+        this.#toggleLog();
         break;
       case "expand":
         this.#padAction("expand");

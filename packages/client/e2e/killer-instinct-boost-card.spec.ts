@@ -180,6 +180,17 @@ test("the log's key and the title bar's log line open the log while a decision i
   await sheetUp();
   await expect(log).toBeHidden();
 
+  // BACK to the decision shuts that log with the peek, so it is not left open under the sheet.
+  const again = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
+  await press(page, phone, again!.x + again!.width / 2, again!.y + again!.height / 2);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  const back = await sheetRect(page, "peek-back");
+  await press(page, phone, back!.x + back!.width / 2, back!.y + back!.height / 2);
+  await settle(page);
+  await sheetUp();
+  expect(await logOpen(), "BACK shuts the log the line opened").toBe(false);
+
   if (phone) {
     // A table tab picked over the log shows that tab: the sheet stays stepped aside, as it does after PEEK AT TABLE.
     const line = await hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect");
