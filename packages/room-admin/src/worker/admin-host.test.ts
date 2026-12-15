@@ -1044,7 +1044,7 @@ describe("what can be done in a room", () => {
             key: "maxRoomParticipants",
             label: "Personas en una sala",
             value: "25",
-            detail: "Por defecto 25, de 2 a 100. Una sala ya abierta conserva su número.",
+            detail: "Por defecto 25, de 2 a 100. Una sala ya abierta conserva su número hasta que se reinicia el servidor.",
             locked: "",
           },
           {

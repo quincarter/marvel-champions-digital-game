@@ -470,7 +470,7 @@ export const en = {
         maxRoomParticipants: {
           label: "People in one room",
           detail: (standard: string, min: string, max: string) =>
-            `Default ${standard}, from ${min} to ${max}. A room already open keeps its number.`,
+            `Default ${standard}, from ${min} to ${max}. A room already open keeps its number until the server restarts.`,
         },
         roomsPerIpPerDay: {
           label: "Rooms one network can open per day",

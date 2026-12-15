@@ -12,7 +12,7 @@ const VIEW: RoomRulesView = {
     {
       key: "maxRoomParticipants",
       label: "People in one room",
-      detail: "Default 25, from 2 to 100. A room already open keeps its number.",
+      detail: "Default 25, from 2 to 100. A room already open keeps its number until the server restarts.",
       value: "30",
       locked: "",
     },
@@ -83,7 +83,7 @@ describe("mc-admin-room-rules", () => {
     ]);
     expect(field("maxRoomParticipants")).toMatchObject({ value: "30", disabled: false, inputMode: "numeric" });
     expect(element.renderRoot.textContent).toContain(
-      "Default 25, from 2 to 100. A room already open keeps its number.",
+      "Default 25, from 2 to 100. A room already open keeps its number until the server restarts.",
     );
     expect(field("roomsPerIpPerDay")).toMatchObject({ value: "50", disabled: true });
     expect(element.renderRoot.querySelector(".locked.detail")!.textContent).toBe(
@@ -170,6 +170,7 @@ describe("mc-admin-room-rules", () => {
     await type("maxRoomParticipants", "40");
     expect(row().on).toBe(false);
     expect(field("maxRoomParticipants").value).toBe("30");
+    expect(field("maxRoomParticipants").disabled).toBe(true);
     expect(element.renderRoot.querySelector("mc-button")).toMatchObject({ disabled: true });
   });
 });

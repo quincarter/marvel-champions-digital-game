@@ -483,7 +483,7 @@ export const es: Text = {
         maxRoomParticipants: {
           label: "Personas en una sala",
           detail: (standard, min, max) =>
-            `Por defecto ${standard}, de ${min} a ${max}. Una sala ya abierta conserva su número.`,
+            `Por defecto ${standard}, de ${min} a ${max}. Una sala ya abierta conserva su número hasta que se reinicia el servidor.`,
         },
         roomsPerIpPerDay: {
           label: "Salas que una red puede abrir al día",

@@ -113,7 +113,7 @@ export class McAdminRoomRules extends LitElement {
           .inputMode=${"numeric"}
           .submits=${true}
           .invalid=${refused !== ""}
-          .disabled=${locked !== ""}
+          .disabled=${locked !== "" || this.state.busy}
           @mc-input=${(event: CustomEvent<McInputDetail>) => this.#type(limit, event)}
           @mc-submit=${this.#save}
         ></mc-text-field>
