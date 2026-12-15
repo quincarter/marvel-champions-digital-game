@@ -8,9 +8,9 @@ Rooms already open keep theirs.
 
 ## Properties
 
-| Property | Type            | Meaning                                                                                                                         |
-| -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `view`   | `RoomRulesView` | The words, the switch and the numbers (`limits`) as the server holds them.                                                      |
+| Property | Type            | Meaning                                                                                                                        |
+| -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `view`   | `RoomRulesView` | The words, the switch and the numbers (`limits`) as the server holds them.                                                     |
 | `state`  | `FormState`     | `busy` turns the button off; `field` `"roomRules"` (or a number's key) with `error` and `done` speak for the switch or number. |
 
 ## Events
