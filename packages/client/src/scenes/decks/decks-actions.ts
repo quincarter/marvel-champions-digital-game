@@ -13,7 +13,7 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import type { DeckActionId } from "../../view/deck-actions.js";
 import { exportDecklistText } from "../../view/deck-import-model.js";
 import { communityMetaCandidates, communityStatusText, type CommunityOffer } from "../../view/community-decks-model.js";
-import type { DeckOption } from "../../view/deck-list-model.js";
+import { localizedWarningOf, type DeckOption } from "../../view/deck-list-model.js";
 import { villainsFacedOf } from "../../view/deck-insights.js";
 import { deckReasonText } from "../../view/deck-reason.js";
 import { deckStatusOf } from "../../view/deck-status.js";
@@ -284,7 +284,8 @@ export class DecksActions {
           ? ({ kind: "hero", printing: option.deck.identityPrinting as string } as const)
           : ({ kind: "hero" } as const);
     const note =
-      (option.checking ? t("room.picker.checking") : deckReasonText(option.blockedReason)) ?? option.warning ?? null;
+      (option.checking ? t("room.picker.checking") : deckReasonText(option.blockedReason)) ??
+      localizedWarningOf(option.warning, artLanguageNow());
     this.screen.launch(SCENES.inspect, {
       card: { cardId: option.deck.identityCardId, face },
       ...(note ? { note } : {}),

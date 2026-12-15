@@ -90,6 +90,22 @@ export interface SpecificSet {
 }
 
 /**
+ * A limit a pack puts on where one of its own player cards may go (issue #1443 §1): not a printed rule, the pack
+ * creator's ("the Fantastic Four campaign's cards only in that campaign", "Odysseus' aspect cards only with his Namor").
+ * Every field named must hold: `campaign` is the id of the campaign the deck is built for (`DeckContext.campaign`), and
+ * `identities` lists the hero identity card ids (the `a` face, `x.namor-ody.01a`) whose decks may hold the card. At
+ * least one field.
+ *
+ * The deck builder never offers such a card where the limit is not met (`cardOfferedToDeck`), but a deck that already
+ * holds one is only warned, never refused (`validateDeck`'s `pack_card_limited` / `pack_setting_off` warnings, the
+ * owner's call on #1443 §1, 3a). A pack toggle whose `deckBuilderAvailability` effect lifts `"limitedTo"` lifts it.
+ */
+export interface CardLimitedTo {
+  readonly campaign?: string;
+  readonly identities?: readonly string[];
+}
+
+/**
  * A printed cost that is not a number. The matching `cost` field holds 0, as `VillainStage.dashedStats` and
  * `MainSchemeStage.printedX` do, so existing readers keep compiling:
  * - `"X"`: Speed Cyclone (14006), "Hero Action: Stun X Enemies." (MarvelCDB `cost: -1`). RRG 1.8 "Non-Numerical
@@ -153,6 +169,8 @@ interface PlayerCardCommon extends BaseCard {
   readonly printedAspect?: CoreAspect;
   /** Scenario- or campaign-specific set membership (see `SpecificSet`). Absent for an ordinary player card. */
   readonly specificTo?: SpecificSet;
+  /** A pack's own limit on the decks this card may go in (`CardLimitedTo`, issue #1443). Absent: no such limit. */
+  readonly limitedTo?: CardLimitedTo;
   /**
    * The other face of a double-sided player card of the same card type (see `CardFlipSide`): the Hydra Campaign
    * "Basic X Upgrade" (04159a) flips to "Improved X Upgrade" (04159b). The top-level fields are the face that is put

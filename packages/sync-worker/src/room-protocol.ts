@@ -1018,6 +1018,45 @@ export interface RoomDeck {
    * has it and seats it. Absent: the main printing.
    */
   readonly identityPrinting?: string;
+  /**
+   * The deck builder lifts the holder's own pack settings gave this deck (issue #1443 §1; `@mc/engine`'s
+   * `DeckLiftSettings`), a rules input the host checks (`deckLiftSettingsProblem`, and only a loaded pack's own cards)
+   * before it seats the deck. The room only keeps and relays it. Absent from a client that predates it: none.
+   */
+  readonly deckLifts?: RoomDeckLifts;
+}
+
+/** The kinds of limit a pack setting can lift for a card (`DECK_LIFT_KINDS` in `@mc/content`). */
+export const ROOM_DECK_LIFT_KINDS: ReadonlySet<string> = new Set(["teamUp", "identityTrait", "limitedTo"]);
+/** Most card ids one half of a deck's lifts may name. */
+export const MAX_DECK_LIFT_CARDS = 200;
+
+/** A deck's lifts: card id to the limits lifted (`on`: settings switched on; `off`: ones that would lift but are off). */
+export interface RoomDeckLifts {
+  readonly on?: Readonly<Record<string, readonly string[]>>;
+  readonly off?: Readonly<Record<string, readonly string[]>>;
+}
+
+const isLiftHalf = (v: unknown): boolean => {
+  if (v === undefined) return true;
+  if (!isRecord(v)) return false;
+  const entries = Object.entries(v);
+  return (
+    entries.length <= MAX_DECK_LIFT_CARDS &&
+    entries.every(
+      ([cardId, kinds]) =>
+        cardId.length > 0 &&
+        cardId.length <= 64 &&
+        Array.isArray(kinds) &&
+        kinds.length <= ROOM_DECK_LIFT_KINDS.size &&
+        kinds.every((kind) => typeof kind === "string" && ROOM_DECK_LIFT_KINDS.has(kind)),
+    )
+  );
+};
+
+/** The shape and limits of a deck's lifts. */
+export function isDeckLifts(v: unknown): v is RoomDeckLifts {
+  return isRecord(v) && Object.keys(v).every((k) => k === "on" || k === "off") && isLiftHalf(v.on) && isLiftHalf(v.off);
 }
 
 /**
@@ -2568,7 +2607,8 @@ function isDeck(v: unknown): v is RoomDeck {
     ) &&
     isMods(v.mods) &&
     (v.deckId === undefined || (shortString(v.deckId, 64) && v.deckId.length > 0)) &&
-    (v.identityPrinting === undefined || (shortString(v.identityPrinting, 64) && v.identityPrinting.length > 0))
+    (v.identityPrinting === undefined || (shortString(v.identityPrinting, 64) && v.identityPrinting.length > 0)) &&
+    (v.deckLifts === undefined || isDeckLifts(v.deckLifts))
   );
 }
 

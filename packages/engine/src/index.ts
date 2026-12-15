@@ -248,6 +248,9 @@ export type {
   DeckProblem,
   DeckProblemCode,
   DeckValidation,
+  DeckCardOffer,
+  DeckLifts,
+  DeckLiftSettings,
 } from "./deck.js";
 export {
   abilityRefsOf,
@@ -258,6 +261,10 @@ export {
   CHOOSABLE_ASPECTS,
   copiesUpToLimit,
   DECK_COPY_LIMIT,
+  deckLiftHas,
+  deckLiftsForDeck,
+  deckLiftSettingsProblem,
+  limitedToMet,
   DECK_MAX_CARDS,
   DECK_MIN_CARDS,
   isPermanentCard,

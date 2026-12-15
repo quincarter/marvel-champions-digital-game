@@ -20,6 +20,7 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
+import { PACK_SETTINGS_KEY, notePackSettingsWritten } from "../packs/pack-settings-store.js";
 import {
   compareStamps,
   isOnlineCopy,
@@ -383,6 +384,8 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
       for (const { key, value } of write) {
         if (key.startsWith("ls:") && typeof value === "string") storage.setItem(key.slice(3), value);
       }
+      // The deck builder's lifts are read from these settings once per change (`packSettingsEpoch`).
+      if ([...deleted, ...write.map((row) => row.key)].includes(`ls:${PACK_SETTINGS_KEY}`)) notePackSettingsWritten();
     }
     return { kept, ignored };
   }

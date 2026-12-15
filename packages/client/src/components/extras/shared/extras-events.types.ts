@@ -23,7 +23,12 @@ export type ExtrasEventDetail =
   /** The volume slider's minus (-1) or plus (1). */
   | { readonly type: "volume-step"; readonly direction: -1 | 1 }
   /** A mod setting on the Mod settings tab: a toggle's new state, or the chosen option's value (#1135). */
-  | { readonly type: "mod-setting"; readonly pack: string; readonly setting: string; readonly value: boolean | string };
+  | {
+      readonly type: "mod-setting";
+      readonly pack: string;
+      readonly setting: string;
+      readonly value: boolean | string | Readonly<Record<string, boolean>>;
+    };
 
 export type ExtrasEvent = CustomEvent<ExtrasEventDetail>;
 

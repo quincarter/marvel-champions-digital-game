@@ -28,10 +28,12 @@ import type { DocumentSpec } from "../../view/pool-protocol.js";
 import { poolSpecOf } from "../../content/pool-spec.js";
 
 let campaignMode = false;
+let campaignIdNow: string | undefined;
 
 /** True while the screen is a campaign's deck edit: the pool is the open run's own. */
-export const setCampaignMode = (on: boolean): void => {
+export const setCampaignMode = (on: boolean, campaignId?: string): void => {
   campaignMode = on;
+  campaignIdNow = on ? campaignId : undefined;
 };
 
 export const poolNow = (): readonly AnyCard[] => (campaignMode ? campaignPool() : currentPool());
@@ -117,7 +119,7 @@ export const poolDocumentSpec = (): DocumentSpec => {
     version: `${poolKeyNow()}:${lang}`,
     lang,
     packNames: packInfos().map((pack) => [pack.code, pack.name] as const),
-    pool: poolSpecOf(campaignMode),
+    pool: poolSpecOf(campaignMode, campaignIdNow),
   };
 };
 

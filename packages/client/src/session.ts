@@ -22,6 +22,7 @@ import {
   packRefOf,
 } from "./campaign/pack-campaigns.js";
 import { loadedPacks } from "./packs/pack-registry.js";
+import { packSettingValues } from "./packs/pack-settings-store.js";
 import { campaignDepsWithPacks } from "@mc/mod-sdk/game";
 import { heroPacksForSeats } from "./campaign/run-packs.js";
 import { POOL_CARDS, POOL_STARTER_DECKS, POOL_VERSION } from "./content/pool.js";
@@ -332,6 +333,7 @@ export function campaignService(): CampaignService {
     // A custom hero's pack, and any pack a signed deck's cards come from, rides with the run (#978).
     heroPacksOf: (seats) => heroPacksForSeats(seats, loadedPacks()),
     installedPacks: loadedPacks,
+    settingValuesOf: (pack) => packSettingValues(pack.id, pack),
     engineDeps: gameDeps,
     games: {
       list: () => appSession().store.listSaves(),

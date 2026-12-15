@@ -307,6 +307,26 @@ describe("offerHeroSwitch keepGrants", () => {
     ]);
   });
 
+  it('"legal" keeps a card its pack limits to this campaign, and drops one limited to another (#1443 §1)', () => {
+    const mine = { ...basic, id: cardId("x-limited-here"), name: "Here", limitedTo: { campaign: "test-switch" } };
+    const theirs = { ...basic, id: cardId("x-limited-there"), name: "There", limitedTo: { campaign: "elsewhere" } };
+    const log = afterOffer();
+    const ready: CampaignLog = {
+      ...log,
+      seats: log.seats.map((seat) =>
+        seat.seatNumber === 1
+          ? {
+              ...seat,
+              grants: [grant(mine as AnyCard), grant(theirs as AnyCard)],
+              heroSwitchOffers: [{ identityCardId: cardId(SPIDER_MAN) }],
+            }
+          : seat,
+      ),
+    };
+    const seat = switchSeatHero(definition, ready, 1, newDeck, [...pool, mine, theirs] as AnyCard[]).seats[0]!;
+    expect(seat.grants.map((g) => g.cardId)).toEqual([mine.id]);
+  });
+
   it("the op carries keepGrants onto the offer", () => {
     const keeping = {
       ...definition,

@@ -1,5 +1,5 @@
 /** The deck's own side as the elements take it: aspects, name, verdict, rewards, charts, the list, and the buttons. */
-import { DECK_MIN_CARDS } from "@mc/engine";
+import { DECK_MIN_CARDS, type DeckProblem } from "@mc/engine";
 import { loadActionModel } from "./model-load.js";
 import type { Deck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
@@ -78,6 +78,22 @@ export function legalityModel(state: BuilderState): LegalityModel {
   return shown;
 }
 
+/** One sentence per kind of engine warning, naming its cards (issue #1443 §1); the engine's English message is not shown. */
+export function warningLinesOf(state: Pick<BuilderState, "pool">, warnings: readonly DeckProblem[]): readonly string[] {
+  const named = (id: string): string => {
+    const card = state.pool().find((candidate) => (candidate.id as string) === id);
+    return card ? cardDisplayName(card) : id;
+  };
+  const kinds = [
+    ["pack_setting_off", "deckBuilder.warnPackSettingOff"],
+    ["pack_card_limited", "deckBuilder.warnPackCardLimited"],
+  ] as const;
+  return kinds.flatMap(([code, key]) => {
+    const ids = [...new Set(warnings.filter((w) => w.code === code).flatMap((w) => w.cardIds.map(String)))];
+    return ids.length > 0 ? [t(key, { cards: ids.map(named).join(", ") })] : [];
+  });
+}
+
 function legalityLine(state: BuilderState): LegalityModel {
   // The engine's verdict and stats come from the pool worker. A verdict that is not for the deck as it stands is "Checking":
   // never shown as legal, and never as illegal either (the deck may just have been fixed).
@@ -105,6 +121,9 @@ function legalityLine(state: BuilderState): LegalityModel {
                 list: verdict.problems.map((p) => p.message).join(" "),
               }),
     ok: phase === "fresh" && (verdict?.ok ?? false),
+    ...(!neutral && !checking && verdict?.warnings?.length
+      ? { warnings: warningLinesOf(state, verdict.warnings) }
+      : {}),
     ...(neutral ? { neutral: true } : {}),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:

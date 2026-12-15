@@ -9,6 +9,7 @@ import type { PackCampaign } from "@mc/mod-sdk";
 import {
   additionsOutsidePrintings,
   applyTraitAdditions,
+  checklistOptionOn,
   type AnyCard,
   type EncounterSet,
   type PackAchievement,
@@ -99,6 +100,99 @@ export function poolWithPacks(
 export const houseRulePrintingsOf = (pack: PackRuntime): readonly PackIdentityPrinting[] =>
   (pack.printings ?? []).filter((printing) => (printing.id as string).startsWith(`x.${pack.id}.`));
 
+/** The identity a trait addition's code belongs to: an alter-ego `b` face counts under its identity's `a` code. */
+const identityCodeOf = (code: string): string => (code.endsWith("b") ? `${code.slice(0, -1)}a` : code);
+
+/** Whether the pack declares a `houseRuleScope` checklist (so its values are worth reading). */
+export const hasHouseRuleScope = (pack: Pick<PackRuntime, "settings">): boolean =>
+  (pack.settings ?? []).some((setting) => setting.kind === "checklist" && setting.effect?.kind === "houseRuleScope");
+
+/**
+ * The identity codes a house-rule pack's `houseRuleScope` checklist switches off, from the player's `values` (setting id
+ * to value; undefined: every option at its declared default). Empty when the pack has no such checklist.
+ */
+export function houseRuleIdentitiesOff(
+  pack: Pick<PackRuntime, "settings">,
+  values?: Readonly<Record<string, unknown>>,
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  for (const setting of pack.settings ?? []) {
+    if (setting.kind !== "checklist" || setting.effect?.kind !== "houseRuleScope") continue;
+    const stored = values?.[setting.id];
+    const record = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : undefined;
+    for (const option of setting.options)
+      if (!checklistOptionOn(option, record)) for (const code of option.scope?.identities ?? []) off.add(code);
+  }
+  return off;
+}
+
+/**
+ * The pack with its house rule cut to what the player's `houseRuleScope` checklist leaves on (issue #1443): the
+ * switched-off identities' derived printings (`x.<pack id>.<identity code>`) are dropped, with the trait additions those
+ * printings cover (an identity's own `a` face and its `b` alter-ego face). An addition on any other card (an ally's
+ * trait) always stays, since a replay rebuilds the pool from the installed full pack and a pool-wide change here would
+ * diverge from it. The pack's own authored printings are never cut. Pure, and the pack itself when nothing is cut, so a
+ * game is scoped once, when it is set up: the engine only sees the copy, and a save or replay carrying an older full
+ * copy applies everything as it always did.
+ */
+export function scopedHouseRulePack(pack: PackRuntime, values?: Readonly<Record<string, unknown>>): PackRuntime {
+  const off = houseRuleIdentitiesOff(pack, values);
+  const additions = pack.houseRule?.traitAdditions;
+  if (off.size === 0 || !pack.houseRule || !additions) return pack;
+  const derivedOff = (printing: { readonly id: unknown; readonly identityCardId: unknown }): boolean =>
+    (printing.id as string) === `x.${pack.id}.${printing.identityCardId as string}` &&
+    off.has(printing.identityCardId as string);
+  // Only an identity that has a derived printing is cut: an addition outside printings stays.
+  const covered = new Set(
+    (pack.printings ?? []).filter(derivedOff).map((printing) => printing.identityCardId as string),
+  );
+  if (covered.size === 0) return pack;
+  return {
+    ...pack,
+    houseRule: {
+      ...pack.houseRule,
+      traitAdditions: additions.filter((addition) => !covered.has(identityCodeOf(addition.code))),
+    },
+    printings: (pack.printings ?? []).filter((printing) => !derivedOff(printing)),
+  };
+}
+
+/** The ids of the derived printings `scopedHouseRulePack` cut from `scoped` (a seat's stored printing of one is stripped). */
+export function cutHouseRulePrintings(original: PackRuntime, scoped: PackRuntime): ReadonlySet<string> {
+  const kept = new Set((scoped.printings ?? []).map((printing) => printing.id as string));
+  return new Set((original.printings ?? []).map((printing) => printing.id as string).filter((id) => !kept.has(id)));
+}
+
+/**
+ * The derived printings of the installed house rules that a game or run must not use: those the player's checklist
+ * switches off now (`valuesOf`) and, for a rule the run already carries (`carried`, by id), those its carried copy lacks,
+ * whatever the settings say now (a hero switched back on later has no printing in a copy cut at signing).
+ */
+export function offRulePrintings(
+  installed: readonly PackRuntime[],
+  valuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined,
+  carried?: readonly PackRuntime[],
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  for (const pack of setupHouseRules(installed)) {
+    const mine = carried?.find((one) => one.id === pack.id);
+    const copy = mine ?? scopedHouseRulePack(pack, hasHouseRuleScope(pack) ? valuesOf(pack) : undefined);
+    for (const id of cutHouseRulePrintings(pack, copy)) off.add(id);
+  }
+  return off;
+}
+
+/** `seats` without an identity printing in `cut`: the deck plays its printed identity. Same array when none is cut. */
+export function withoutCutPrintings(players: readonly CorePlayer[], cut: ReadonlySet<string>): readonly CorePlayer[] {
+  if (cut.size === 0 || !players.some((seat) => seat.identityPrinting !== undefined && cut.has(seat.identityPrinting)))
+    return players;
+  return players.map((seat) => {
+    if (seat.identityPrinting === undefined || !cut.has(seat.identityPrinting)) return seat;
+    const { identityPrinting: _cut, ...rest } = seat;
+    return rest as CorePlayer;
+  });
+}
+
 /**
  * Seats with the switched-on house rules' printings stamped on every precon seat whose identity has one and that
  * has no printing yet (docs: issue #1443): a `{ starterDeckId }` seat, and a built seat whose `deckId` is a starter
@@ -157,6 +251,7 @@ export function seatsWithPackDecks(
       aspects: deck.aspects,
       deck: deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId as string)),
       deckId: seat.starterDeckId,
+      ...(seat.deckLifts !== undefined ? { deckLifts: seat.deckLifts } : {}),
     };
   });
 }

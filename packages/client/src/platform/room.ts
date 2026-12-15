@@ -65,6 +65,7 @@ import {
 } from "../live/room-play-tracker.js";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { epicTableConfig } from "../live/epic-start.js";
+import { currentDeckLifts } from "../packs/deck-availability.js";
 import { RoomDeckWorker } from "../live/room-deck-check-client.js";
 import { withRequiredPacks } from "../packs/pack-runtime.js";
 import {
@@ -1177,10 +1178,13 @@ async function sendDeck(seat: string, option: DeckOption, preset: boolean): Prom
   if (!mine) return { ok: false, reason: "no-seat" };
   if (preset ? state.role !== "host" : !mine.mine) return { ok: false, reason: "not-allowed" };
   if (!option.seatable) return { ok: false, reason: "not-seatable" };
+  // My own deck builder availability travels with my deck; a deck the host presets for a guest carries none (it is
+  // the guest's own setting, not the host's).
   const built = await deckWorker.deck(
     option.deck,
     option.identityName ?? (option.deck.identityCardId as string),
     loadedPacks(),
+    preset && !mine.mine ? undefined : currentDeckLifts(),
   );
   if (!built.ok) return { ok: false, reason: built.reason === "too-large" ? "too-large" : "no-worker" };
   postRoomCommand({ kind: "room-deck", seat, deck: built.deck });
@@ -1219,6 +1223,8 @@ export async function sendCampaignDeck(
     option.deck,
     option.identityName ?? (option.deck.identityCardId as string),
     loadedPacks(),
+    // My own deck builder availability travels with my deck; the host judges it and keeps what a pack could grant.
+    currentDeckLifts(),
   );
   if (!built.ok) return { ok: false, reason: built.reason === "too-large" ? "too-large" : "no-worker" };
   const outcome = await sendCampaignEdit({ runId: between.runId, rev: between.rev, seat, edit, payload: built.deck });

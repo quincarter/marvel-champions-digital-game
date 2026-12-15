@@ -87,14 +87,25 @@ describe("the host's Start with the players' own decks", () => {
     expect(await startRoomGame(BASE, d)).toEqual({ ok: true });
     expect(started[0]).toMatchObject({ scenarioId: "rhino", seed: 5 });
     expect(started[0]!.players).toEqual([
-      { identityCardId: "Spidey", deck: ["c1", "c1"], aspects: ["justice"], deckName: "Spidey deck" },
-      { identityCardId: "Hulk", deck: ["c1", "c1"], aspects: ["justice"], deckName: "Hulk deck" },
+      { identityCardId: "Spidey", deck: ["c1", "c1"], aspects: ["justice"], deckName: "Spidey deck", deckLifts: {} },
+      { identityCardId: "Hulk", deck: ["c1", "c1"], aspects: ["justice"], deckName: "Hulk deck", deckLifts: {} },
     ]);
     // The check sees the allowed mods from the lobby and the seats in order.
     expect(check.mock.calls[0]![0]).toMatchObject({
       allowed: [{ id: "cool", version: "2" }],
       seats: [{ seat: "s1" }, { seat: "s2" }],
     });
+  });
+
+  it("seats each deck with the lifts the host accepted for it, and {} for the rest, never the host's own", async () => {
+    const lifts = { on: { "x.pack.card": ["teamUp" as const] } };
+    const { d, started } = deps(
+      room([seat("s1", "a"), seat("s2", "b")]),
+      [entry("s1", "Spidey"), entry("s2", "Hulk")],
+      (seats) => seats.map((id) => ({ seat: id, ok: true as const, ...(id === "s2" ? { deckLifts: lifts } : {}) })),
+    );
+    expect(await startRoomGame(BASE, d)).toEqual({ ok: true });
+    expect(started[0]!.players.map((p) => p.deckLifts)).toEqual([{}, lifts]);
   });
 
   it("gives each seat its own holder's previous game (Git Gud, wave 7 Q48), never the host's", async () => {

@@ -27,6 +27,11 @@ export const McLegalityLinesStyles = [
       color: inherit;
       opacity: 0.55;
     }
+    /* A note, not a problem: italic and prefixed by its own words, never colour alone. */
+    .warning {
+      font-style: italic;
+      opacity: 0.85;
+    }
     .frozen {
       color: var(--mc-text-red-deep);
     }

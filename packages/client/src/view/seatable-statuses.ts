@@ -8,6 +8,7 @@
  * dropped, and the decks are asked about again for the pool as it is now (unless a newer request already covers them).
  * Whether a deck may be seated is always the engine's verdict (`DeckOption`).
  */
+import { currentDeckLifts } from "../packs/deck-availability.js";
 import type { Deck } from "@mc/content";
 import { currentDeps, currentPool, currentPoolKey, POOL_VERSION } from "../content/pool.js";
 import { poolSourceOf, poolSpecOf } from "../content/pool-spec.js";
@@ -108,6 +109,7 @@ export class SeatableStatuses {
     if (this.#destroyed) return;
     const pool = currentPool();
     const deps = currentDeps();
+    const lifts = currentDeckLifts();
     const revision = currentPoolKey();
     const unchecked = decks.filter(
       (deck) => this.#asked.get(deck) !== revision && cachedDeckOption(deck, pool, POOL_VERSION, deps) === null,
@@ -136,7 +138,7 @@ export class SeatableStatuses {
             if (this.#alive()) this.#ask(unchecked);
             return;
           }
-          unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
+          unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!, lifts));
           if (!this.#asking && this.#alive()) this.#changed();
         },
         // The batch could not be judged at all: the pool channel already falls back to this thread after a worker failure, so

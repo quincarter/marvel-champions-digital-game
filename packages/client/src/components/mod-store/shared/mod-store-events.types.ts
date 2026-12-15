@@ -47,7 +47,12 @@ export type ModStoreEventDetail =
   /** The settings sheet's close button (also B and Back while it is open). */
   | { readonly type: "mod-settings-close" }
   /** A switch or cell in the settings sheet, the same press the Extras Mod settings tab raises. */
-  | { readonly type: "mod-setting"; readonly pack: string; readonly setting: string; readonly value: boolean | string }
+  | {
+      readonly type: "mod-setting";
+      readonly pack: string;
+      readonly setting: string;
+      readonly value: boolean | string | Readonly<Record<string, boolean>>;
+    }
   /** An answer to the heads-up about mods. */
   | { readonly type: "notice"; readonly answer: ModNoticeAnswer };
 

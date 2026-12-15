@@ -220,3 +220,49 @@ describe("house-rule packs", () => {
     expect(pack.manifest.houseRule).toEqual(source().author.houseRule);
   });
 });
+
+describe("house-rule packs: a houseRuleScope checklist (#1443)", () => {
+  const checklist = (identities: readonly (readonly string[])[], extra: Record<string, unknown> = {}) => ({
+    id: "heroes",
+    kind: "checklist" as const,
+    label: "Heroes",
+    options: identities.map((codes, index) => ({
+      value: `hero-${index}`,
+      label: `Hero ${index}`,
+      scope: { identities: [...codes] },
+    })),
+    effect: { kind: "houseRuleScope" as const },
+    ...extra,
+  });
+  const issuesWith = (settings: unknown): string =>
+    issuesOf(assemblePack(source({ settings: settings as never }))).join("\n");
+
+  it("accepts options that name the identities the trait additions cover, an alter-ego addition under its `a` code", () => {
+    expect(issuesWith([checklist([["01001a"], ["14001a"]])])).toBe("");
+  });
+
+  it("refuses an identity no trait addition covers, and an identity named twice", () => {
+    expect(issuesWith([checklist([["01001a"], ["99999a"]])])).toMatch(
+      /options\[1\]: scope.identities names "99999a", which no trait addition/,
+    );
+    expect(issuesWith([checklist([["01001a"], ["01001a"]])])).toMatch(/is already named by options\[0\]/);
+  });
+
+  it("refuses a code that is not an identity's a face", () => {
+    expect(issuesWith([checklist([["01001a"], ["14001b"]])])).toMatch(
+      /"14001b", which is not a hero identity's `a` face/,
+    );
+  });
+
+  it("needs trait additions on the pack's houseRule, and takes only one scope checklist", () => {
+    const modeOnly = assemblePack(
+      source({ houseRule: { enablesMode: "balanced" }, settings: [checklist([["01001a"]])] as never }),
+    );
+    expect(issuesOf(modeOnly).join("\n")).toMatch(
+      /effect houseRuleScope needs the pack's houseRule to have traitAdditions/,
+    );
+    expect(issuesWith([checklist([["01001a"]]), checklist([["14001a"]], { id: "other" })])).toMatch(
+      /already used by settings\[0\]/,
+    );
+  });
+});

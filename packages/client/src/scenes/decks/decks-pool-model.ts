@@ -19,6 +19,7 @@ import { localizedLabelOf } from "../../view/card-text.js";
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
 import { browsablePool, subtitleCutFrom, typeWordOf, type PoolFilter } from "../../view/deck-builder-model.js";
 import type { SearchDocument } from "../../view/deck-search.js";
+import { cardOfferOf, currentDeckLifts } from "../../packs/deck-availability.js";
 import { poolSpecOf } from "../../content/pool-spec.js";
 import { rankingBlob } from "../../view/pool-client.js";
 import type { DocumentSpec } from "../../view/pool-protocol.js";
@@ -81,7 +82,17 @@ export function poolDocuments(st: DecksState): { readonly docs: readonly SearchD
   const { deck, identity } = context;
   return {
     docs: poolSearchDocuments(
-      browsablePool(currentPool(), identity, deck.aspects, {}),
+      browsablePool(
+        currentPool(),
+        identity,
+        deck.aspects,
+        {},
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        cardOfferOf(currentDeckLifts()),
+      ),
       lang,
       (code) => packNameOf(code),
       poolDocs,
