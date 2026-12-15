@@ -7,12 +7,13 @@
 import { BALANCED_EVENT, type BalancedEvent } from "../../../components/balanced/balanced.types.js";
 import { inputDevice } from "../../../platform/input-device.js";
 import { openExternal } from "../../../platform/platform.js";
+import { balancedChangeDefaults } from "../../../packs/game-packs.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import {
   balancedStartOf,
   balancedStopOrder,
   BALANCED_CREDIT,
-  NORMAL_CHOICE,
+  startingChoice,
   withBalanced,
   withToggle,
   type BalancedChoice,
@@ -27,7 +28,8 @@ export function startBalancedScreen(
   start: CampaignRouteStart<"mc-balanced-page", CampaignBalancedData>,
 ): CampaignScreenView<"mc-balanced-page"> {
   const { scene, data, host, hints } = start;
-  let choice: BalancedChoice = NORMAL_CHOICE;
+  // The GMW Fixes checklist's switched-on changes start ticked (issue #1443); the player can still change them here.
+  let choice: BalancedChoice = startingChoice(balancedChangeDefaults());
 
   const back = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignCover, { campaignId: data.campaignId }));

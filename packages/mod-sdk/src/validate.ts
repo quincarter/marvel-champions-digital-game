@@ -15,6 +15,7 @@ import {
   packSettingProblems,
   packLinkProblems,
   packCatalogFieldProblems,
+  PACK_HOUSE_RULE_CHANGES,
   PACK_HOUSE_RULE_MODES,
   PACK_KINDS,
   PACK_PERMISSION_STATUSES,
@@ -39,6 +40,7 @@ import {
   type AnyCard,
   type DeckLiftKind,
   type EncounterSet,
+  type PackHouseRuleMode,
   type PackIdentityPrinting,
   type PackManifest,
   type Scenario,
@@ -458,9 +460,21 @@ function checkSettingEffects(input: PackInput, add: Add): void {
   if (!Array.isArray(settings)) return;
   const own = new Set(packModularSetIds(input));
   const additions = houseRuleAdditionCodes(input.manifest.houseRule);
+  const rule: unknown = input.manifest.houseRule;
+  const mode: unknown = isObj(rule) ? rule.enablesMode : undefined;
+  const ownCards = new Set(
+    (Array.isArray(input.cards) ? (input.cards as unknown[]) : []).flatMap((card) =>
+      isObj(card) && typeof card.id === "string" ? [card.id] : [],
+    ),
+  );
   settings.forEach((setting: unknown, index) => {
     if (isObj(setting) && setting.kind === "checklist" && isObj(setting.effect)) {
-      checkHouseRuleScope(setting, `pack.json settings[${index}]`, additions, add);
+      checkHouseRuleScope(
+        setting,
+        `pack.json settings[${index}]`,
+        { additions, mode, hasRule: isObj(rule), ownCards },
+        add,
+      );
       return;
     }
     if (!isObj(setting) || setting.kind !== "toggle" || !isObj(setting.effect)) return;
@@ -554,28 +568,65 @@ function houseRuleAdditionCodes(rule: unknown): ReadonlySet<string> | undefined 
   return codes;
 }
 
-/** A `houseRuleScope` checklist needs the house rule's trait additions, and may only name identities they cover. */
-function checkHouseRuleScope(setting: Obj, at: string, additions: ReadonlySet<string> | undefined, add: Add): void {
+/**
+ * A `houseRuleScope` checklist's scope parts must fit the pack: `identities` need the house rule's trait additions and
+ * name identities they cover; `changes` need `enablesMode` and name changes that mode offers; `cards` name the pack's
+ * own cards. An effect with nothing to scope (no additions, no card or change named) is refused.
+ */
+function checkHouseRuleScope(
+  setting: Obj,
+  at: string,
+  rule: {
+    readonly additions: ReadonlySet<string> | undefined;
+    readonly mode: unknown;
+    readonly hasRule: boolean;
+    readonly ownCards: ReadonlySet<string>;
+  },
+  add: Add,
+): void {
   const effect = setting.effect;
   if (!isObj(effect) || effect.kind !== "houseRuleScope") return;
-  if (additions === undefined) {
+  const scopes = (Array.isArray(setting.options) ? (setting.options as unknown[]) : []).map((option) =>
+    isObj(option) && isObj(option.scope) ? option.scope : {},
+  );
+  const names = (scope: Obj, key: string): readonly unknown[] =>
+    Array.isArray(scope[key]) ? (scope[key] as unknown[]) : [];
+  const usesOther = scopes.some((scope) => names(scope, "cards").length > 0 || names(scope, "changes").length > 0);
+  if (rule.additions === undefined && !usesOther) {
     add(at, "effect houseRuleScope needs the pack's houseRule to have traitAdditions");
     return;
   }
-  (Array.isArray(setting.options) ? (setting.options as unknown[]) : []).forEach((option, index) => {
-    const scope = isObj(option) ? option.scope : undefined;
-    if (!isObj(scope) || !Array.isArray(scope.identities)) return;
-    for (const code of scope.identities)
+  // Said once for the setting, not once per card.
+  if (!rule.hasRule && scopes.some((scope) => names(scope, "cards").length > 0))
+    add(at, "scope.cards needs the pack to have a houseRule (houseRule: {} will do)");
+  const known = typeof rule.mode === "string" ? PACK_HOUSE_RULE_CHANGES[rule.mode as PackHouseRuleMode] : undefined;
+  scopes.forEach((scope, index) => {
+    const where = `${at}.options[${index}]`;
+    for (const code of names(scope, "identities"))
       if (typeof code !== "string") continue;
+      else if (rule.additions === undefined)
+        add(where, "scope.identities needs the pack's houseRule to have traitAdditions");
       else if (!code.endsWith("a"))
+        add(where, `scope.identities names "${code}", which is not a hero identity's \`a\` face code`);
+      else if (!rule.additions.has(code))
+        add(where, `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`);
+    for (const id of names(scope, "cards"))
+      if (typeof id !== "string") continue;
+      else if (rule.hasRule && !rule.ownCards.has(id))
+        add(where, `scope.cards names "${id}", which is not a card of this pack`);
+    for (const id of names(scope, "changes"))
+      if (typeof id !== "string") continue;
+      else if (known === undefined)
         add(
-          `${at}.options[${index}]`,
-          `scope.identities names "${code}", which is not a hero identity's \`a\` face code`,
+          where,
+          typeof rule.mode === "string"
+            ? `scope.changes: the pack's houseRule.enablesMode "${rule.mode}" is not a known mode (${PACK_HOUSE_RULE_MODES.join(", ")})`
+            : "scope.changes needs the pack's houseRule to have enablesMode",
         );
-      else if (!additions.has(code))
+      else if (!known.includes(id))
         add(
-          `${at}.options[${index}]`,
-          `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`,
+          where,
+          `scope.changes names "${id}", which is not an optional change of the ${String(rule.mode)} mode (${known.join(", ")})`,
         );
   });
 }

@@ -66,10 +66,12 @@ import { t } from "../i18n/translate.js";
 import {
   hasHouseRuleScope,
   houseRulePrintingsOf,
+  offRuleCards,
   offRulePrintings,
   scopedHouseRulePack,
   setupHouseRules,
   withoutCutPrintings,
+  withoutOffCards,
   withRequiredPacks,
   type PackRuntime,
 } from "../packs/pack-runtime.js";
@@ -537,11 +539,17 @@ export class CampaignService {
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
     const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
+    // A card a checklist switches off (the host's values now) is left out of every seat's deck as it is dealt (#1443).
+    const dealt = withoutOffCards(
+      withoutCutPrintings(config.players, missing),
+      offRuleCards(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
+      () => undefined,
+    );
     // Each seat records the player's own deck builder lifts for its deck (issue #1443 §1), so a non-Fantastic Four hero
     // can play a card its pack's setting opened up; the run's later games read the setting as it is at each launch.
     // A seat this device holds reads the player's live setting; an online guest's seat plays with the lifts its own device
     // sent and the host accepted (`record.seatLifts`), or none: the host's setting is never put on another player's seat.
-    const recorded = withoutCutPrintings(config.players, missing).map((seat, index) => {
+    const recorded = dealt.map((seat, index) => {
       const number = record.seats[index]?.seatNumber;
       if (number === undefined || seat.deckLifts !== undefined) return seat;
       // A seat this device holds plays under its player's live setting, even when a recorded entry exists (a guest who

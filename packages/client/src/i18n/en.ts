@@ -2791,6 +2791,13 @@ export const en = {
   "deckBuilder.printingStats": "THW {thw} · ATK {atk} · DEF {def} · HP {hp} · hand {hand}",
   "deckBuilder.printingFrozen": "This campaign deck's identity printing is frozen.",
   "deckBuilder.printingCampaignLocked": "A campaign keeps the identity printing it started with.",
+  "deckBuilder.cardsSwitchedOff": "Switched off in Mod settings, left out when the game starts: {names}.",
+  "deckBuilder.cardsSwitchedOffBlocks":
+    "Switched off in Mod settings ({names}) and left out at the start, which leaves the deck not legal: {list}",
+  "tableSetup.switchedOffBlocks":
+    "Switched off in Mod settings ({names}) and left out at the start, which leaves a deck not legal: {list}",
+  "tableSetup.switchedOffReason": "Cards switched off in Mod settings were left out of this deck.",
+  "campaign.briefing.switchedOffReason": "{label} (cards switched off in Mod settings are left out)",
   "deckBuilder.gamesReading": "Reading your games…",
   "deckBuilder.gamesCutLabel": "− Cut",
   "deckBuilder.gamesAddLabel": "+ Add",

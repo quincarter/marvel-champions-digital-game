@@ -13,7 +13,7 @@ import {
   type AnyCard,
   type PackSetting,
 } from "@mc/content";
-import { validateDeck, type DeckLiftSettings } from "@mc/engine";
+import { illegalDecksOf, validateDeck, type DeckLiftSettings } from "@mc/engine";
 import { POOL_CARDS } from "../content/pool.js";
 import { checkRoomDecks, playerOfRoomDeck, roomDeckOf } from "../live/room-deck.js";
 import { browsablePool, identityOptions, legalityOf, newDeck } from "../view/deck-builder-model.js";
@@ -24,9 +24,9 @@ import { ROOM_DECK_LIFT_KINDS } from "@mc/sync-worker/room-protocol";
 import { deckOptionOf } from "../view/deck-list-model.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { cardOfferOf, clampDeckLifts, currentDeckLifts, deckLiftsOf, maxDeckLifts } from "./deck-availability.js";
-import { withLoadedPacks, withSeatDeckLifts } from "./game-packs.js";
+import { playersAsDealt, withLoadedPacks, withSeatDeckLifts } from "./game-packs.js";
 import { setLoadedPacks } from "./pack-registry.js";
-import type { PackRuntime } from "./pack-runtime.js";
+import { withoutOffCards, type PackRuntime } from "./pack-runtime.js";
 
 const TEAM_UP = "x.fan-ff.team-up";
 const BRAINSTORM = "x.fan-ff.brainstorm";
@@ -304,5 +304,85 @@ describe("the questions asked under a seat's own lifts", () => {
     expect(es.startsWith("Se puede jugar, con un límite de paquete:")).toBe(true);
     expect(es.endsWith(" Light It Up (a pack setting is off, or the pack limits the card).")).toBe(true);
     expect(localizedWarningOf("Other", "es")).toBe("Other");
+  });
+});
+
+describe("a lifted deck that holds a switched-off card (issue #1443)", () => {
+  // The same pack also has a mod checklist whose one option, off, switches Brainstorm off: it leaves every deck as dealt.
+  const CHECKLIST: PackSetting = {
+    id: "cards",
+    kind: "checklist",
+    label: "Cards",
+    effect: { kind: "houseRuleScope" },
+    options: [{ value: "bs", label: "Brainstorm", scope: { cards: [BRAINSTORM] } }],
+  } as PackSetting;
+  const mixed = { ...ffPack, version: "1.0.0", settings: [LIFTING, CHECKLIST] } as unknown as PackRuntime;
+  const values = (lifted: boolean) => () => ({ "open-up": lifted, cards: { bs: false } }) as never;
+  const starter = () =>
+    deckFromStarterDeck(
+      CORE_STARTER_DECKS.find((d) => d.identityCardId === spiderMan.id)!,
+      "v",
+    );
+  const ids = () =>
+    starter().cards.flatMap((line) => Array.from({ length: line.quantity }, () => line.cardId as string));
+  const seat = () => ({
+    identityCardId: spiderMan.id,
+    aspects: starter().aspects,
+    deck: [...ids(), TEAM_UP, BRAINSTORM],
+  });
+  const judged = (players: readonly unknown[]) => illegalDecksOf({ players: players as never, cards: pool as never });
+
+  it("is dealt without the card, its lifts cut to what is left, and judged legal as the game will judge it", () => {
+    setLoadedPacks([mixed]);
+    const [dealt] = playersAsDealt([seat() as never], values(true)) as unknown as {
+      deck: string[];
+      deckLifts?: DeckLiftSettings;
+    }[];
+    expect(dealt!.deck).not.toContain(BRAINSTORM);
+    expect(dealt!.deck).toContain(TEAM_UP);
+    // Switched-off cards leave first, then the lifts are cut to the deck left: no lift for a card the seat never plays.
+    expect(dealt!.deckLifts).toEqual({ on: { [TEAM_UP]: ["teamUp"] } });
+    expect(judged([dealt])).toEqual([]);
+    // Without the lifts stamped (what the setup screen used to judge) the Team-Up card is refused, though the game deals it.
+    const unstamped = withoutOffCards([seat() as never], new Set([BRAINSTORM]), () => undefined);
+    expect(judged(unstamped).length).toBe(1);
+    // With the lift setting off the seat records the off side (a warning, not a refusal), as the game records it.
+    expect(playersAsDealt([seat() as never], values(false))[0]).toMatchObject({
+      deckLifts: { off: { [TEAM_UP]: ["teamUp"] } },
+    });
+    // The game's own path agrees: withLoadedPacks deals the same seat.
+    const started = withLoadedPacks({ scenarioId: "rhino", players: [seat()] } as never, values(true));
+    expect(started.players[0]).toMatchObject({ deck: dealt!.deck, deckLifts: dealt!.deckLifts });
+  });
+
+  it("a seat's recorded lifts (a rematch) are cut when its switched-off cards leave", () => {
+    const recorded = { ...seat(), deckLifts: ON };
+    const [dealt] = withoutOffCards([recorded as never], new Set([BRAINSTORM]), () => undefined) as unknown as {
+      deckLifts?: DeckLiftSettings;
+    }[];
+    expect(dealt!.deckLifts).toEqual({ on: { [TEAM_UP]: ["teamUp"] } });
+  });
+
+  it("a room judges the guest's deck without the host's switched-off card and under its clamped lifts", () => {
+    const mods = [{ id: "fan-ff", version: "1.0.0" }];
+    const base = starter();
+    const deck = {
+      ...base,
+      cards: [...base.cards, { cardId: TEAM_UP as never, quantity: 1 }, { cardId: BRAINSTORM as never, quantity: 1 }],
+    };
+    const room = { ...roomDeckOf(deck, "Spider-Man", [mixed], ON)!, mods };
+    const check = (lifts: DeckLiftSettings | undefined) =>
+      checkRoomDecks({
+        seats: [{ seat: "s1", deck: { ...room, deckLifts: lifts } as never }],
+        allowed: mods,
+        loaded: [mixed],
+        basePool: POOL_CARDS,
+        switchedOffCards: [BRAINSTORM],
+      })[0]!;
+    const verdict = check(ON);
+    expect(verdict).toMatchObject({ ok: true });
+    // The seat plays under the lifts for the deck as dealt: none left for the switched-off card.
+    expect(verdict.ok && verdict.deckLifts).toEqual({ on: { [TEAM_UP]: ["teamUp"] } });
+    expect(check(undefined).ok).toBe(false);
   });
 });

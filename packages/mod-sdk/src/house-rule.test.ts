@@ -266,3 +266,124 @@ describe("house-rule packs: a houseRuleScope checklist (#1443)", () => {
     );
   });
 });
+
+describe("house-rule packs: checklist scopes for changes and cards (#1443)", () => {
+  const checklist = (scopes: readonly Record<string, unknown>[]) => [
+    {
+      id: "parts",
+      kind: "checklist" as const,
+      label: "Parts",
+      options: scopes.map((scope, index) => ({
+        value: `opt-${index}`,
+        label: `Option ${index}`,
+        default: false,
+        scope,
+      })),
+      effect: { kind: "houseRuleScope" as const },
+    },
+  ];
+  const modeAssets = new Map([
+    ["CREDITS.md", bytes("credits")],
+    ["PERMISSION.md", bytes("permission")],
+    ["cards/en/16107b.webp", bytes("stage 2B")],
+  ]);
+  const mode = (scopes: readonly Record<string, unknown>[]): string =>
+    issuesOf(
+      assemblePack(
+        source(
+          { houseRule: { enablesMode: "balanced" }, settings: checklist(scopes) as never },
+          { assets: modeAssets },
+        ),
+      ),
+    ).join("\n");
+
+  it("accepts the optional changes of the mode the pack enables", () => {
+    expect(mode([{ changes: ["spacePirates", "kreeSupremacy"] }, { changes: ["trimStandard"] }])).toBe("");
+  });
+
+  it("refuses a change the mode does not offer, and changes on a pack that enables no mode", () => {
+    expect(mode([{ changes: ["spacePirates"] }, { changes: ["nope"] }])).toMatch(
+      /options\[1\]: scope.changes names "nope", which is not an optional change of the balanced mode/,
+    );
+    const traits = issuesOf(
+      assemblePack(
+        source({ settings: checklist([{ identities: ["01001a"] }, { changes: ["spacePirates"] }]) as never }),
+      ),
+    ).join("\n");
+    expect(traits).toMatch(/options\[1\]: scope.changes needs the pack's houseRule to have enablesMode/);
+  });
+
+  it("says an unknown enablesMode is the problem, not a missing one", () => {
+    const issues = issuesOf(
+      assemblePack(
+        source(
+          {
+            houseRule: { enablesMode: "chaos" as never },
+            settings: checklist([{ changes: ["spacePirates"] }, {}]) as never,
+          },
+          { assets: modeAssets },
+        ),
+      ),
+    ).join("\n");
+    expect(issues).toMatch(/enablesMode "chaos" is not a known mode \(balanced\)/);
+  });
+
+  describe("cards", () => {
+    const base = PLAYABLE_CARDS.find(
+      (c) => c.type === "upgrade" && "aspect" in c && c.aspect === "basic",
+    ) as PlayerCard;
+    const card = (n: number): AnyCard =>
+      ({
+        ...base,
+        id: `x.test-rule.0${n}`,
+        setCode: "test-rule",
+        name: `House Card ${n}`,
+        aspect: "hero:14001a",
+        optionalForIdentity: true,
+        abilities: [],
+      }) as unknown as AnyCard;
+    const assets = new Map([
+      ["CREDITS.md", bytes("credits")],
+      ["PERMISSION.md", bytes("permission")],
+      ["cards/en/x.test-rule.01.webp", bytes("one")],
+      ["cards/en/x.test-rule.02.webp", bytes("two")],
+    ]);
+    const cards = (scopes: readonly Record<string, unknown>[]): string =>
+      issuesOf(
+        assemblePack(
+          source({ houseRule: {}, settings: checklist(scopes) as never }, { cards: [card(1), card(2)], assets }),
+        ),
+      ).join("\n");
+
+    it("accepts a pack with no trait additions and no mode when its options name its own cards", () => {
+      expect(cards([{ cards: ["x.test-rule.01"] }, { cards: ["x.test-rule.02"] }])).toBe("");
+    });
+
+    it("refuses a card the pack does not bring, and a card named by two options", () => {
+      expect(cards([{ cards: ["x.test-rule.01"] }, { cards: ["x.test-rule.09"] }])).toMatch(
+        /options\[1\]: scope.cards names "x.test-rule.09", which is not a card of this pack/,
+      );
+      expect(cards([{ cards: ["x.test-rule.01"] }, { cards: ["x.test-rule.01"] }])).toMatch(
+        /is already named by options\[0\]/,
+      );
+    });
+
+    it("asks for a houseRule once per setting, however many cards name it", () => {
+      const { houseRule: _rule, ...noRule } = source().author;
+      const issues = issuesOf(
+        assemblePack({
+          ...source({}, { cards: [card(1), card(2)], assets }),
+          author: {
+            ...noRule,
+            settings: checklist([{ cards: ["x.test-rule.01"] }, { cards: ["x.test-rule.02"] }]) as never,
+          },
+        }),
+      ).filter((issue) => issue.includes("scope.cards needs the pack to have a houseRule"));
+      expect(issues).toHaveLength(1);
+    });
+
+    it("an effect with nothing to scope is still refused", () => {
+      expect(cards([{}, {}])).toMatch(/needs the pack's houseRule to have traitAdditions/);
+    });
+  });
+});

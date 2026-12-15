@@ -32,7 +32,7 @@ import {
   type CampaignDeckEditRow,
   type BeforeLoad,
 } from "../../view/campaign-deck-edit-model.js";
-import { aspectOutsideDeck, type DeckCardOffer, type DeckLiftSettings } from "@mc/engine";
+import { aspectOutsideDeck, type DeckCardOffer, type DeckLiftSettings, type DeckValidation } from "@mc/engine";
 import { cardOfferOf, currentDeckLifts } from "../../packs/deck-availability.js";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
@@ -41,6 +41,7 @@ import type { ChoicesAnswer, DeckStateAnswer } from "../../view/pool-protocol.js
 import type { CampaignReturn } from "../campaign/routes.js";
 import { RefusalBook, rulesArgOf } from "./refusal-book.js";
 import { cardById, packInfos, poolNow } from "./pool-data.js";
+import { switchedOffRuleCards } from "../../packs/game-packs.js";
 import type { PoolView } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 
@@ -123,6 +124,13 @@ export class BuilderState {
    * stands; a verdict that is not fresh is shown as "Checking", never as legal or illegal.
    */
   deckRead: Read<DeckStateAnswer> | null = null;
+  /**
+   * The verdict on the deck as it will be dealt, asked only while the deck holds a card a mod's checklist has switched
+   * off (issue #1443: the game leaves it out at the start, which can leave the deck short). Null otherwise.
+   */
+  dealtRead: Read<DeckStateAnswer> | null = null;
+  /** The same question in a campaign's deck edit, judged with the campaign's context (the "campaign" op). */
+  dealtCampaignRead: Read<DeckValidation> | null = null;
   /** The pool list has no answer for what it is showing yet (a new hero, a new search): the list says it is searching. */
   listLoading = true;
   /** The clock the verdict's grace is read on (a test sets it). */
@@ -332,6 +340,23 @@ export class BuilderState {
   }
   /** Asks the pool worker for the open deck's verdict and numbers; the page reads `deckRead` (always asked, search or no search). */
   readDeckState(deck: Deck): void {
+    const off = switchedOffRuleCards();
+    const held = off.size > 0 && deck.cards.some((line) => off.has(line.cardId as string));
+    const stripped = (): Deck => ({ ...deck, cards: deck.cards.filter((line) => !off.has(line.cardId as string)) });
+    const campaign = this.campaign;
+    this.dealtRead =
+      held && !campaign
+        ? this.client().read(
+            "dealt",
+            "deckState",
+            () => ({ deck: stripped() }),
+            () => deck.id as string,
+          )
+        : null;
+    this.dealtCampaignRead =
+      held && campaign
+        ? this.client().read("dealt", "campaign", () => ({ deck: stripped(), context: campaign.context }))
+        : null;
     this.deckRead = this.client().read(
       "deckState",
       "deckState",
@@ -351,6 +376,20 @@ export class BuilderState {
         this.onAnswer();
       }, VERDICT_GRACE_MS);
     }
+  }
+
+  /**
+   * The verdict on the open deck as it will be dealt, or null when it holds no card a mod's checklist has switched off.
+   * `pending`: the answer is not for the deck as it stands yet, so the line says Checking rather than Legal.
+   */
+  dealtVerdict(): { readonly pending: boolean; readonly validation: DeckValidation | null } | null {
+    const deck = this.deck;
+    const off = switchedOffRuleCards();
+    if (!deck || off.size === 0 || !deck.cards.some((line) => off.has(line.cardId as string))) return null;
+    const read = this.campaign ? this.dealtCampaignRead : this.dealtRead;
+    const value = read?.value ?? null;
+    const validation = value === null ? null : "validation" in value ? value.validation : value;
+    return { pending: !(read?.fresh ?? false), validation };
   }
 
   /** The deck's verdict as the legality line shows it: current, on its way within the grace (quiet), or on its way past it (Checking). */
@@ -400,6 +439,9 @@ export class BuilderState {
     if (!value) return [];
     this.outsideAspects = new Map(value.outside);
     const byId = cardById();
-    return value.ids.flatMap((id) => byId.get(id) ?? []);
+    // A card a mod's checklist has switched off is not offered (issue #1443), unless the deck holds it (so it can be removed).
+    const off = switchedOffRuleCards();
+    const holds = new Set(deck.cards.map((line) => line.cardId as string));
+    return value.ids.flatMap((id) => (off.has(id) && !holds.has(id) ? [] : (byId.get(id) ?? [])));
   }
 }

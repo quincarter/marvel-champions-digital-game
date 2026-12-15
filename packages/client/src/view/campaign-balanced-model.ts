@@ -39,6 +39,16 @@ export interface BalancedChoice {
 /** The default: the cards as printed. */
 export const NORMAL_CHOICE: BalancedChoice = { balanced: false, toggles: [] };
 
+/**
+ * What the prompt opens on: the cards as printed (Normal), with the toggles the player's GMW Fixes checklist has switched
+ * on already ticked (issue #1443, `scope.changes`). Ids the build does not know are ignored; the player can still change
+ * every toggle on the screen, and the run locks what it was started with.
+ */
+export function startingChoice(defaults: readonly string[] = []): BalancedChoice {
+  const on = new Set(defaults);
+  return { balanced: false, toggles: GMW_BALANCED_TOGGLES.map((toggle) => toggle.id).filter((id) => on.has(id)) };
+}
+
 export const withBalanced = (choice: BalancedChoice, balanced: boolean): BalancedChoice => ({ ...choice, balanced });
 
 export const isToggleOn = (choice: BalancedChoice, id: GmwBalancedToggleId): boolean => choice.toggles.includes(id);

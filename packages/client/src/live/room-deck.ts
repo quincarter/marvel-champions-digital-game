@@ -99,6 +99,11 @@ export interface RoomDeckCheckInput {
   readonly loaded: readonly PackRuntime[];
   /** The base game's cards (the host's `POOL_CARDS`). */
   readonly basePool: readonly AnyCard[];
+  /**
+   * The cards the host's mod checklists have switched off (issue #1443): the game leaves them out of every seat's deck
+   * as it is dealt, so each deck is judged without them. Read on the main thread (the settings live there); absent: none.
+   */
+  readonly switchedOffCards?: readonly string[];
 }
 
 const list = (items: readonly string[], max = 3): string =>
@@ -159,10 +164,12 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
       !(identity?.type === "hero_identity" && identityPrintingOf(identity, deck.identityPrinting))
     )
       return refuse("unknown-card", `The host's game does not know the printing ${deck.identityPrinting}.`);
+    const off = new Set(input.switchedOffCards ?? []);
+    const dealt = deck.cards.filter((line) => !off.has(line.cardId));
     const contents: DeckContents = {
       identityCardId: cardId(deck.hero),
       aspects: deck.aspects as readonly CoreAspect[],
-      cards: deck.cards.map((line) => ({ cardId: cardId(line.cardId), quantity: line.quantity })),
+      cards: dealt.map((line) => ({ cardId: cardId(line.cardId), quantity: line.quantity })),
     };
     // The other seats' heroes: Appendix I's Team-Up replacement (RRG 1.8 p. 50) is judged for this table.
     const liftsProblem = deckLiftSettingsProblem(deck.deckLifts);
@@ -174,7 +181,13 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
     });
     if (!verdict.ok) {
       const messages = verdict.problems.map((p) => p.message);
-      return refuse("illegal", list(messages, 2));
+      const left = deck.cards.filter((line) => off.has(line.cardId)).map((line) => line.cardId);
+      // The deck as it will be dealt, said so: the host's switched-off cards are what leave it short.
+      const why =
+        left.length > 0
+          ? `The host's mod settings switch off ${list([...new Set(left)])}, which are left out at the start. `
+          : "";
+      return refuse("illegal", why + list(messages, 2));
     }
     // Unique Icon (RRG 1.8 p. 45): two heroes at one table must not match (the same hero twice), judged by the engine's
     // `cardsMatch` as the local seat picker does. Only a hero that has passed everything else holds its place.
@@ -182,6 +195,11 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
     const clash = mine ? seated.find((taken) => cardsMatch(taken, mine)) : undefined;
     if (clash) return refuse("illegal", `${clash.name} is already at the table.`);
     if (mine) seated.push(mine);
-    return { seat, ok: true, ...(deckLifts ? { deckLifts } : {}) };
+    // The lifts the seat plays under, cut to the deck as it is dealt (switched-off cards out first, as at the deal).
+    const dealtLifts = deckLiftsForDeck(
+      deckLifts,
+      dealt.map((line) => line.cardId),
+    );
+    return { seat, ok: true, ...(dealtLifts ? { deckLifts: dealtLifts } : {}) };
   });
 }

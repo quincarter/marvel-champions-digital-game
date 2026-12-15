@@ -15,7 +15,9 @@ import {
 } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
-import { installedSetupHouseRules } from "../../packs/game-packs.js";
+import { installedSetupHouseRules, playersAsDealt, switchedOffCardsHeldBy } from "../../packs/game-packs.js";
+import { cardDisplayName } from "../../view/hero-names.js";
+import { illegalDecksOf } from "@mc/engine";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularScope } from "../../view/modular-candidates.js";
 import { houseModularAllowed } from "../../view/house-modular-sets.js";
@@ -178,9 +180,13 @@ function buildModel(
   let preview: TableSetupPreview | null = null;
   let startStage: number | undefined;
   if (players.length > 0 && dealBlocked === null) {
+    // The cards the player's mod checklists switch off are out of every deck as the game deals it (#1443), and each seat
+    // carries the player's deck builder lifts, as `withLoadedPacks` stamps them, so a lifted deck is judged as the game will.
+    const dealt = playersAsDealt(players);
+    const held = [...new Set(players.flatMap((seat) => switchedOffCardsHeldBy(seat)))];
     const options = toSessionConfig(
       withHiddenSafeSetAside(draft, scope),
-      players,
+      dealt,
       currentScenarios().find((s) => s.id === scenario.id),
       tableRulesOf(settings),
     );
@@ -190,6 +196,17 @@ function buildModel(
       config = buildScenarioWithLoadedPacks(draft.scenarioId, options);
     } catch (error) {
       dealBlocked = error instanceof Error ? error.message : String(error);
+    }
+    // A deck the left-out cards would leave illegal is refused at Deal: say so here, naming them, before the press.
+    if (config && held.length > 0) {
+      const refused = illegalDecksOf(config);
+      if (refused.length > 0) {
+        dealBlocked = t("tableSetup.switchedOffBlocks", {
+          names: held.map((id) => (cards.get(id) ? cardDisplayName(cards.get(id)!) : id)).join(", "),
+          list: refused[0]!.problems.map((problem) => problem.message).join(" "),
+        });
+        config = null;
+      }
     }
     if (config) {
       startStage = config.villainStartStageIndex;

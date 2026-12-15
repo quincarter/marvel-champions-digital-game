@@ -23,6 +23,7 @@ import {
 import { deckCopiesOf, drawOdds, oddsGroupsOf, oddsRowsOf, percentText } from "../../view/deck-odds.js";
 import { currentStarterDecks } from "../../content/pool.js";
 import { cardDisplayName } from "../../view/hero-names.js";
+import { switchedOffRuleCards } from "../../packs/game-packs.js";
 import { t } from "../../i18n/translate.js";
 import type { AspectPickerModel } from "../../components/deck-builder/mc-aspect-picker/mc-aspect-picker.types.js";
 import type { BuilderActionsModel } from "../../components/deck-builder/mc-builder-actions/mc-builder-actions.types.js";
@@ -74,8 +75,54 @@ export const nameModel = (deck: Deck): DeckNameModel => ({
 /** The engine's own verdict in words (or a campaign's), the frozen reason, the unsaved note and the last status. */
 export function legalityModel(state: BuilderState): LegalityModel {
   const shown = legalityLine(state);
-  if (!shown.neutral && !state.campaignChecking && state.verdictPhase() === "fresh") state.lastVerdictText = shown.text;
+  if (!shown.neutral && !state.campaignChecking && state.verdictPhase() === "fresh" && !state.dealtVerdict()?.pending)
+    state.lastVerdictText = shown.text;
   return shown;
+}
+
+/**
+ * A non-blocking line for a deck that still holds a card a mod's checklist has switched off (issue #1443): the game
+ * leaves it out when it starts, so it neither counts against the deck nor stops it from being saved. Empty otherwise.
+ */
+export function switchedOffNote(state: BuilderState): string {
+  const names = heldSwitchedOffNames(state);
+  return names.length > 0 ? t("deckBuilder.cardsSwitchedOff", { names: names.join(", ") }) : "";
+}
+
+/** The names of the cards the deck holds that a mod's checklist has switched off. */
+function heldSwitchedOffNames(state: BuilderState): readonly string[] {
+  const deck = state.deck;
+  if (!deck) return [];
+  const off = switchedOffRuleCards();
+  if (off.size === 0) return [];
+  const byId = cardById();
+  return deck.cards
+    .filter((line) => off.has(line.cardId as string))
+    .map((line) => {
+      const card = byId.get(line.cardId as string);
+      return card ? cardDisplayName(card) : (line.cardId as string);
+    });
+}
+
+/**
+ * What the deck check adds for a deck holding switched-off cards: when the deck as it will be dealt (those cards left
+ * out) is not legal, a BLOCKING line giving the engine's own problems (the game would refuse it at the start); otherwise
+ * the non-blocking note. `blocked` is false while that verdict is still on its way.
+ */
+function switchedOffLine(state: BuilderState, baseOk: boolean): { readonly text: string; readonly blocked: boolean } {
+  const names = heldSwitchedOffNames(state);
+  if (names.length === 0) return { text: "", blocked: false };
+  const dealt = state.dealtVerdict();
+  const verdict = dealt && !dealt.pending ? dealt.validation : null;
+  if (baseOk && verdict && !verdict.ok)
+    return {
+      text: t("deckBuilder.cardsSwitchedOffBlocks", {
+        names: names.join(", "),
+        list: verdict.problems.map((p) => p.message).join(" "),
+      }),
+      blocked: true,
+    };
+  return { text: t("deckBuilder.cardsSwitchedOff", { names: names.join(", ") }), blocked: false };
 }
 
 /** One sentence per kind of engine warning, naming its cards (issue #1443 §1); the engine's English message is not shown. */
@@ -99,7 +146,9 @@ function legalityLine(state: BuilderState): LegalityModel {
   // never shown as legal, and never as illegal either (the deck may just have been fixed).
   const read = state.deckRead;
   const phase = state.campaign ? (state.campaignChecking ? "checking" : "fresh") : state.verdictPhase();
-  const checking = phase === "checking";
+  // A deck holding switched-off cards is judged as it will be dealt too: until that answer lands it is never shown legal.
+  const dealtPending = state.dealtVerdict()?.pending ?? false;
+  const checking = phase === "checking" || (dealtPending && phase !== "grace");
   // Just after an edit the line stays quiet (the last words, dimmed) rather than flashing "Checking" for a fast answer.
   const neutral = phase === "grace";
   const verdict = state.campaignModel ? state.campaignModel.validation : (read?.value?.validation ?? null);
@@ -107,20 +156,22 @@ function legalityLine(state: BuilderState): LegalityModel {
   const count = state.campaignModel
     ? campaignDeckSizeLabel(campaignDeckSizeSplit(state.campaignModel))
     : deckCountText(read?.value?.stats ?? NO_STATS, artLanguageNow());
+  const verdictText = neutral
+    ? state.lastVerdictText
+    : checking
+      ? t("room.picker.checking")
+      : !verdict
+        ? ""
+        : verdict.ok
+          ? t("deckBuilder.legal", { count })
+          : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
+              count: verdict.problems.length,
+              list: verdict.problems.map((p) => p.message).join(" "),
+            });
+  const extra = !neutral && !checking && verdict ? switchedOffLine(state, verdict.ok) : { text: "", blocked: false };
   return {
-    text: neutral
-      ? state.lastVerdictText
-      : checking
-        ? t("room.picker.checking")
-        : !verdict
-          ? ""
-          : verdict.ok
-            ? t("deckBuilder.legal", { count })
-            : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
-                count: verdict.problems.length,
-                list: verdict.problems.map((p) => p.message).join(" "),
-              }),
-    ok: phase === "fresh" && (verdict?.ok ?? false),
+    text: extra.text ? `${verdictText} ${extra.text}` : verdictText,
+    ok: phase === "fresh" && !dealtPending && (verdict?.ok ?? false) && !extra.blocked,
     ...(!neutral && !checking && verdict?.warnings?.length
       ? { warnings: warningLinesOf(state, verdict.warnings) }
       : {}),

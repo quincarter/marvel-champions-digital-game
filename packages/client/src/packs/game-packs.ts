@@ -1,21 +1,26 @@
+import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
 import type { SetupHouseRule } from "../view/setup-options.js";
 import { additionsOutsidePrintings } from "@mc/content";
-import { currentStarterDecks } from "../content/pool.js";
+import { POOL_STARTER_DECKS, currentStarterDecks } from "../content/pool.js";
 import { deckLiftsForDeck, type DeckLiftSettings } from "@mc/engine";
-import type { CorePlayer } from "@mc/cards";
 import { deckLiftsOf } from "./deck-availability.js";
 import { loadedPacks } from "./pack-registry.js";
 import {
   cutHouseRulePrintings,
+  enabledModeChanges,
   hasHouseRuleScope,
+  offCardsHeldBy,
+  offRuleCards,
   offRulePrintings,
+  packDecks,
   packEnablingMode,
   packsOwningContent,
   packsUsedBySeats,
   scopedHouseRulePack,
   setupHouseRules,
   withoutCutPrintings,
+  withoutOffCards,
   withPreconHouseRulePrintings,
   withRequiredPacks,
   type PackRuntime,
@@ -39,7 +44,8 @@ import { packSettingValues, type PackSettingValues } from "./pack-settings-store
  * switched-on identities (`scopedHouseRulePack`): the engine only sees the cut copy, so a save and a replay play as
  * set up. A seat whose deck stored a printing of a switched-off identity plays the printed one (the host's choice wins),
  * and a precon seat of one is not given the rule's printing. `valuesOf` reads a pack's setting values (the player's
- * saved ones by default).
+ * saved ones by default). The cards a checklist's options name (`scope.cards`) are taken out of every seat's deck when
+ * their option is off, by the same values, so the game is dealt the host's way.
  */
 export function withLoadedPacks(
   config: SessionConfig,
@@ -56,7 +62,15 @@ export function withLoadedPacks(
   );
   const cut = new Set<string>();
   for (const [pack, copy] of scoped) for (const id of cutHouseRulePrintings(pack, copy)) cut.add(id);
-  const seats = withoutCutPrintings(seatsAsAsked, cut);
+  // A checklist's switched-off cards (the host's values) leave every seat's deck, a precon's included (issue #1443).
+  const decks = packDecks(loaded);
+  const baseDecks = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
+  const seats = withoutOffCards(
+    withoutCutPrintings(seatsAsAsked, cut),
+    offRuleCards(loaded, valuesOf),
+    (id) => decks.get(id),
+    baseDecks,
+  );
   // A rule with nothing left on (every identity switched off) plays as off.
   const rules = setupHouseRules(loaded)
     .filter((pack) => chosen?.includes(pack.id))
@@ -135,6 +149,55 @@ export function switchedOffRulePrintings(
   carried?: readonly PackRuntime[],
 ): ReadonlySet<string> {
   return offRulePrintings(loadedPacks(), valuesOf, carried);
+}
+
+/**
+ * The pack cards the deck builder must not offer now: the ones a `houseRuleScope` checklist's switched-off options name,
+ * by the player's own values (a campaign's deck edit too). Empty for nearly every pack.
+ */
+export function switchedOffRuleCards(
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): ReadonlySet<string> {
+  return offRuleCards(loadedPacks(), valuesOf);
+}
+
+/**
+ * `players` as a game deals them, in `withLoadedPacks`' order: the cards the player's checklists switch off taken out of
+ * every seat's deck, a pack precon's included, then each seat given the player's deck builder lifts cut to the deck left
+ * (`withSeatDeckLifts`), so a screen judges a lifted deck as the game will. Same array when nothing is switched off and
+ * no pack has a lift setting.
+ */
+export function playersAsDealt(
+  players: readonly CorePlayer[],
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly CorePlayer[] {
+  const loaded = loadedPacks();
+  const decks = packDecks(loaded);
+  const base = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
+  const dealt = withoutOffCards(players, offRuleCards(loaded, valuesOf), (id) => decks.get(id), base);
+  return withSeatDeckLifts(dealt, deckLiftsOf(loaded, valuesOf), (id) =>
+    currentStarterDecks().find((deck) => (deck.id as string) === id),
+  );
+}
+
+/** The switched-off cards one seat's deck holds, by id (a pack precon read through the loaded packs). */
+export function switchedOffCardsHeldBy(
+  seat: CorePlayer,
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly string[] {
+  const loaded = loadedPacks();
+  const decks = packDecks(loaded);
+  return offCardsHeldBy(seat, offRuleCards(loaded, valuesOf), (id) => decks.get(id));
+}
+
+/**
+ * The Balanced optional changes the player's GMW Fixes checklist has switched on: the starting choice of the run-start
+ * prompt (issue #1443, `scope.changes`). Empty without the pack, or with every option off (the pack's own default).
+ */
+export function balancedChangeDefaults(
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly string[] {
+  return enabledModeChanges(loadedPacks(), "balanced", valuesOf);
 }
 
 /** The installed house rules Table setup offers as toggles (`setupHouseRules`): loaded packs that add traits. */
