@@ -63,7 +63,8 @@ import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
-import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import { houseRulePrintingsOf, setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
+import { onlyItsPrintings } from "../packs/game-packs.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { setupVariantOn, setupVariantsOffered, withSetupVariant } from "../view/campaign-setup-variant-model.js";
@@ -106,7 +107,7 @@ export const CAMPAIGN_RECORDS: Readonly<Record<string, Campaign>> = Object.fromE
 function rulePrintingFor(seat: CampaignSeatChoice, rulePacks: readonly PackRuntime[]): CardId | undefined {
   if (seat.deck.source.kind !== "precon" || seat.deck.identityPrinting !== undefined) return undefined;
   for (const pack of rulePacks) {
-    const found = pack.printings?.find((printing) => printing.identityCardId === seat.identityCardId);
+    const found = houseRulePrintingsOf(pack).find((printing) => printing.identityCardId === seat.identityCardId);
     if (found) return found.id;
   }
   return undefined;
@@ -292,8 +293,11 @@ export class CampaignService {
     const pack = CAMPAIGN_RECORDS[input.campaignId] ? undefined : this.#packOf(input.campaignId);
     if (!content || !definition) throw new Error(`campaign "${input.campaignId}" is not playable in this build`);
     const ownIds = new Set((pack?.packs ?? []).map((runtime) => runtime.id));
-    const heroPacks = this.#heroPacksOf(input.seats).filter((runtime) => !ownIds.has(runtime.id));
     const { houseRules, houseRulePacks } = this.#houseRulesOf(input.houseRules);
+    // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
+    const heroPacks = this.#heroPacksOf(input.seats)
+      .filter((runtime) => !ownIds.has(runtime.id))
+      .map((runtime) => (houseRules.includes(runtime.id) ? runtime : onlyItsPrintings(runtime)));
     // One choice for both halves: the mode gates between-game steps, the seeded fields the rules in a game.
     const balanced = input.campaignId === BALANCED_CAMPAIGN_ID ? input.balanced : undefined;
     // Expert campaign is a modification of *campaign* mode (`CampaignModeRef.expertCampaign`), which is where

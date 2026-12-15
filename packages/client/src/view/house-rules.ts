@@ -91,7 +91,10 @@ export function defaultPrintingFor(
 ): string | undefined {
   for (const id of new Set(defaults)) {
     const rule = rules.find((one) => one.id === id);
-    const printing = rule?.printings?.find((one) => one.identityCardId === identity.id);
+    // Only the printing the rule's own additions derived (`x.<rule id>.<code>`), not an authored one.
+    const printing = rule?.printings?.find(
+      (one) => one.identityCardId === identity.id && one.id.startsWith(`x.${id}.`),
+    );
     if (printing) return printing.id;
   }
   return undefined;

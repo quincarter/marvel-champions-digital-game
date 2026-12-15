@@ -20,6 +20,8 @@ export interface EmbeddedPack {
   readonly scenarioIds: ReadonlySet<string>;
   readonly deckIdentities: ReadonlyMap<string, string>;
   readonly achievements: readonly PackAchievement[];
+  /** The identity codes its house rule's trait additions name (the `b` alter-ego face filed under its `a`); empty for a pack with no rule. */
+  readonly ruleIdentityCodes: ReadonlySet<string>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -41,6 +43,11 @@ export function embeddedPacksOf(save: Pick<AchievementSave, "config">): readonly
       ),
       // A save is untrusted: only well-formed entries survive, so an unknown future measure is never earned.
       achievements: parsePackAchievements(pack.achievements),
+      ruleIdentityCodes: new Set(
+        (isRecord(pack.houseRule) ? list(pack.houseRule.traitAdditions) : []).flatMap((addition) =>
+          typeof addition.code === "string" ? [addition.code.replace(/b$/, "a")] : [],
+        ),
+      ),
     });
   }
   return out;
@@ -86,10 +93,15 @@ function modGameOf(save: AchievementSave): ModGame {
   const listed = (Array.isArray(save.config.houseRules) ? save.config.houseRules : []).filter(
     (rule): rule is string => typeof rule === "string",
   );
-  // A seat on a house rule's identity printing (`x.<pack id>.<identity code>`, issue #1443) plays that rule too.
+  // A seat on a house-rule pack's DERIVED identity printing (an authored one, like The Thing's, is not a rule) (`x.<pack id>.<identity code>`, issue #1443) plays that rule too.
   const printed = save.config.players.flatMap((seat) => {
     const printing = (seat as { readonly identityPrinting?: unknown }).identityPrinting;
-    return typeof printing === "string" ? packs.filter((pack) => printing.startsWith(`x.${pack.id}.`)) : [];
+    return typeof printing === "string"
+      ? packs.filter(
+          (pack) =>
+            printing.startsWith(`x.${pack.id}.`) && pack.ruleIdentityCodes.has(printing.slice(`x.${pack.id}.`.length)),
+        )
+      : [];
   });
   const houseRules = [...new Set([...listed, ...printed.map((pack) => pack.id)])];
   return {

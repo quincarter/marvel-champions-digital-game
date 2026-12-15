@@ -113,7 +113,9 @@ describe("a precon seat and the run's rule printing (issue #1443)", () => {
   const withPrinting = (): PackRuntime =>
     ({
       ...rule("lost-traits", "Lost Traits"),
-      printings: [{ id: `x.lost-traits.${groot as string}`, name: "Lost Traits", identityCardId: groot }],
+      printings: [
+        { id: `x.lost-traits.${groot as string}`, name: "Lost Traits", identityCardId: groot, hero: { traits: [] } },
+      ],
     }) as unknown as PackRuntime;
 
   test("a precon seat gets the printing when the rule is on, and not when it is off", async () => {
@@ -123,6 +125,37 @@ describe("a precon seat and the run's rule printing (issue #1443)", () => {
     expect(on.seats[1]!.identityPrinting).toBeUndefined();
     const off = await start(campaigns);
     expect(off.seats[0]!.identityPrinting).toBeUndefined();
+  });
+
+  test("a rule pack carried only for a seat's printing (rule off) keeps just the additions its printing covers", async () => {
+    const id = groot as string;
+    const pack = {
+      ...withPrinting(),
+      houseRule: {
+        description: "x",
+        traitAdditions: [
+          { code: id, traits: ["TEST"] },
+          { code: "02002a", traits: ["OTHER"] },
+        ],
+      },
+    } as unknown as PackRuntime;
+    const campaigns = service(() => [pack]);
+    const chosen = { ...ROSTER[0]!, deck: { ...ROSTER[0]!.deck, identityPrinting: `x.lost-traits.${id}` as never } };
+    const off = await campaigns.start({
+      campaignId: "trors",
+      seats: [chosen, ROSTER[1]!],
+      poolVersion: POOL_VERSION,
+      seed: 7,
+    });
+    expect(off.heroPacks?.[0]?.houseRule?.traitAdditions?.map((one) => one.code)).toEqual([id]);
+    const on = await campaigns.start({
+      campaignId: "trors",
+      seats: [chosen, ROSTER[1]!],
+      poolVersion: POOL_VERSION,
+      seed: 7,
+      houseRules: ["lost-traits"],
+    });
+    expect(on.heroPacks?.[0]?.houseRule?.traitAdditions).toHaveLength(2);
   });
 
   test("a seat that chose a printing, or built its own deck, keeps it", async () => {

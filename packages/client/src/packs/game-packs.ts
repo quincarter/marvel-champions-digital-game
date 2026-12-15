@@ -74,7 +74,7 @@ export function balancedModInstalled(): boolean {
  * the ones a printing covers, which the pool never applies pool-wide, so nothing outside the printing reaches the game.
  * `houseRule` stays on the copy. Any other pack is returned as is.
  */
-function onlyItsPrintings(pack: PackRuntime): PackRuntime {
+export function onlyItsPrintings(pack: PackRuntime): PackRuntime {
   const additions = pack.houseRule?.traitAdditions;
   if (!pack.houseRule || !additions || setupHouseRules([pack]).length === 0) return pack;
   const outside = additionsOutsidePrintings(pack.id, additions, pack.printings ?? []);
