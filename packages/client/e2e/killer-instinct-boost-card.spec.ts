@@ -418,6 +418,8 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   await inspectUp("the Inspect key opens the marked name");
   await shutInspect();
   await expect(cued, "one card name is marked beside the decision").toHaveCount(1);
+  // The table's own focus legend steps aside: its Inspect would promise a card the log's Inspect does not open.
+  expect(await findText(page, "hold to zoom", "Board"), "no table legend over the marked log").toEqual([]);
   const markShot = "log-card-over-decision-marked-desktop.png";
   await page.screenshot({ path: info.outputPath(markShot) });
   if (SHOT) await page.screenshot({ path: `${SHOT}/${markShot}` });
@@ -432,15 +434,25 @@ test("the log's card names open from beside a peeking decision", async ({ page }
   await shutInspect();
 
   // Past the newest name Right reaches the banner's controls; a step off the banner's edge is back on the log's names.
+  const bannerFocus = (): Promise<string | null> =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __mcChoiceDebug?: { focusKey(): string | null } }).__mcChoiceDebug?.focusKey() ?? null,
+    );
   await page.keyboard.press("ArrowRight");
   await settle(page);
   expect(await cuedIndex(page), "the mark stays on the newest name").toBe(newest);
-  for (let step = 0; step < 4; step++) {
+  expect(await bannerFocus(), "Right past the newest name focuses a banner control").not.toBeNull();
+  // Left across the banner's controls, then off its edge: the focus leaves the banner before the mark moves.
+  for (let step = 0; step < 4 && (await bannerFocus()) !== null; step++) {
+    expect(await cuedIndex(page), "the mark holds while the banner has the focus").toBe(newest);
     await page.keyboard.press("ArrowLeft");
     await settle(page);
-    if ((await cuedIndex(page)) !== newest) break;
   }
-  expect(await cuedIndex(page), "Left off the banner's edge steps the log's names again").toBe(newest - 1);
+  expect(await bannerFocus(), "a step off the banner's edge gives the focus back to the log").toBeNull();
+  expect(await cuedIndex(page)).toBe(newest);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => cuedIndex(page), { message: "Left steps the log's names again" }).toBe(newest - 1);
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => cuedIndex(page)).toBe(newest);
   await page.keyboard.press("Enter");

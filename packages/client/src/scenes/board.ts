@@ -3129,6 +3129,8 @@ export class BoardScene extends Phaser.Scene {
     if (this.#decisionLogCue === on) return;
     this.#decisionLogCue = on;
     this.#logPanel.cueCards(on || this.#logFocused);
+    // The table's ring and legend step aside for the marked log, and come back with the decision (`#placeFocusRing`).
+    if (this.#model && this.scene.isActive()) this.#drawFocusRing();
   }
 
   /** Left / right from a decision peeking beside the open log: the marked card name steps (true when it moved). */
@@ -4325,7 +4327,9 @@ export class BoardScene extends Phaser.Scene {
     // Set once a draw: a mark turned off and on again would forget the name the controller stepped to. A decision
     // peeking beside the open log keeps its card names marked too (issue #1516).
     this.#logPanel.showRing(logRing, this.#decisionLogCue);
-    if (this.#focusRegion !== "board" || logRing) return null;
+    // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
+    // the log takes. The table's focus is kept for when the decision is answered.
+    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
