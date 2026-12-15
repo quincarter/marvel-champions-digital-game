@@ -13,6 +13,7 @@ import {
   type AnyCard,
   type EncounterSet,
   type PackAchievement,
+  type PackChecklistScope,
   type PackHouseRule,
   type PackIdentityPrinting,
   type PackSetting,
@@ -107,6 +108,20 @@ const identityCodeOf = (code: string): string => (code.endsWith("b") ? `${code.s
 export const hasHouseRuleScope = (pack: Pick<PackRuntime, "settings">): boolean =>
   (pack.settings ?? []).some((setting) => setting.kind === "checklist" && setting.effect?.kind === "houseRuleScope");
 
+/** The options of a pack's `houseRuleScope` checklists with whether each is on, from `values` (setting id to value). */
+function* scopeOptions(
+  pack: Pick<PackRuntime, "settings">,
+  values?: Readonly<Record<string, unknown>>,
+): Generator<{ readonly scope: PackChecklistScope; readonly on: boolean }> {
+  for (const setting of pack.settings ?? []) {
+    if (setting.kind !== "checklist" || setting.effect?.kind !== "houseRuleScope") continue;
+    const stored = values?.[setting.id];
+    const record = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : undefined;
+    for (const option of setting.options)
+      if (option.scope) yield { scope: option.scope, on: checklistOptionOn(option, record) };
+  }
+}
+
 /**
  * The identity codes a house-rule pack's `houseRuleScope` checklist switches off, from the player's `values` (setting id
  * to value; undefined: every option at its declared default). Empty when the pack has no such checklist.
@@ -116,14 +131,84 @@ export function houseRuleIdentitiesOff(
   values?: Readonly<Record<string, unknown>>,
 ): ReadonlySet<string> {
   const off = new Set<string>();
-  for (const setting of pack.settings ?? []) {
-    if (setting.kind !== "checklist" || setting.effect?.kind !== "houseRuleScope") continue;
-    const stored = values?.[setting.id];
-    const record = typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : undefined;
-    for (const option of setting.options)
-      if (!checklistOptionOn(option, record)) for (const code of option.scope?.identities ?? []) off.add(code);
-  }
+  for (const { scope, on } of scopeOptions(pack, values))
+    if (!on) for (const code of scope.identities ?? []) off.add(code);
   return off;
+}
+
+/**
+ * The pack's own cards its `houseRuleScope` checklist switches off (issue #1443, `scope.cards`): not offered in the deck
+ * builder, and taken out of every seat's deck when a game is dealt. Only the pack's own card ids count.
+ */
+export function houseRuleCardsOff(
+  pack: Pick<PackRuntime, "settings" | "cards">,
+  values?: Readonly<Record<string, unknown>>,
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  const own = new Set(pack.cards.map((card) => card.id as string));
+  for (const { scope, on } of scopeOptions(pack, values))
+    if (!on) for (const id of scope.cards ?? []) if (own.has(id)) off.add(id);
+  return off;
+}
+
+/** The cards every loaded pack's checklist switches off now (`valuesOf`: a pack's setting values); empty for most. */
+export function offRuleCards(
+  packs: readonly PackRuntime[],
+  valuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined,
+): ReadonlySet<string> {
+  const off = new Set<string>();
+  for (const pack of packs)
+    if (hasHouseRuleScope(pack)) for (const id of houseRuleCardsOff(pack, valuesOf(pack))) off.add(id);
+  return off;
+}
+
+/**
+ * The optional changes of the pack that enables `mode` which its checklist has switched on (`scope.changes`, an option
+ * that is on): the defaults of the run start's own choice, which the player can still change there. Empty with no such pack.
+ */
+export function enabledModeChanges(
+  packs: readonly PackRuntime[],
+  mode: string,
+  valuesOf: (pack: PackRuntime) => Readonly<Record<string, unknown>> | undefined,
+): readonly string[] {
+  const pack = packEnablingMode(packs, mode);
+  if (!pack) return [];
+  const on: string[] = [];
+  for (const { scope, on: isOn } of scopeOptions(pack, valuesOf(pack))) if (isOn) on.push(...(scope.changes ?? []));
+  return on;
+}
+
+/**
+ * `players` without the cards in `off` (a switched-off option's cards): taken out of a built seat's deck, and a precon
+ * seat of a pack deck that holds one becomes the same deck as a built seat without it (`deckOf` reads a pack deck).
+ * Same array when no seat holds one, so a game without such a checklist is exactly what it was.
+ */
+export function withoutOffCards(
+  players: readonly CorePlayer[],
+  off: ReadonlySet<string>,
+  deckOf: (deckId: string) => StarterDeck | undefined,
+): readonly CorePlayer[] {
+  if (off.size === 0) return players;
+  let changed = false;
+  const next = players.map((seat): CorePlayer => {
+    if ("starterDeckId" in seat) {
+      const starter = deckOf(seat.starterDeckId);
+      if (!starter || !starter.cards.some((line) => off.has(line.cardId as string))) return seat;
+      changed = true;
+      return {
+        identityCardId: starter.identityCardId as string,
+        deck: starter.cards.flatMap((line) =>
+          off.has(line.cardId as string) ? [] : Array.from({ length: line.quantity }, () => line.cardId as string),
+        ),
+        ...(starter.aspects ? { aspects: starter.aspects as never } : {}),
+        ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
+      };
+    }
+    if (!seat.deck.some((id) => off.has(id))) return seat;
+    changed = true;
+    return { ...seat, deck: seat.deck.filter((id) => !off.has(id)) };
+  });
+  return changed ? next : players;
 }
 
 /**

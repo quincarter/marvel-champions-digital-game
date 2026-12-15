@@ -13,6 +13,7 @@ import {
   packAchievementProblems,
   parsePackAchievements,
   checklistOptionOn,
+  PACK_HOUSE_RULE_CHANGES,
   type PackChecklistOption,
   packSettingProblems,
   parsePackSettings,
@@ -384,11 +385,11 @@ describe("pack settings", () => {
       expect(issues({ default: true })).toMatch(/default is not a setting field/);
       expect(issues({ effect: { kind: "hideModularSets" } })).toMatch(/effect.kind must be one of houseRuleScope/);
       expect(issues({ effect: { kind: "houseRuleScope", sets: [] } })).toMatch(/effect.sets is not an effect field/);
-      expect(issues({ options: [{ ...list.options[0], scope: { cards: ["x"] } }, list.options[1]] })).toMatch(
-        /scope.cards is not a scope field/,
+      expect(issues({ options: [{ ...list.options[0], scope: { bogus: ["x"] } }, list.options[1]] })).toMatch(
+        /scope.bogus is not a scope field/,
       );
       expect(issues({ options: [{ ...list.options[0], scope: { identities: [] } }, list.options[1]] })).toMatch(
-        /non-empty list of identity codes/,
+        /scope.identities must be a non-empty list of ids/,
       );
       expect(
         issues({ options: [{ ...list.options[0], scope: { identities: ["Bad Code"] } }, list.options[1]] }),
@@ -402,6 +403,26 @@ describe("pack settings", () => {
       expect(packSettingProblems([list, { ...list, id: "more" }]).join()).toMatch(
         /\[1\] effect houseRuleScope is already used by settings\[0\]/,
       );
+    });
+
+    it("accepts cards and changes parts, combinable with identities, and refuses bad or repeated ones", () => {
+      const parts = (scope: Record<string, unknown>) => ({
+        options: [{ ...list.options[0], scope }, list.options[1]],
+      });
+      expect(issues(parts({ identities: ["01001a"], cards: ["x.pack.01"], changes: ["spacePirates"] }))).toBe("");
+      expect(issues(parts({ cards: [] }))).toMatch(/scope.cards must be a non-empty list of ids/);
+      expect(issues(parts({ cards: ["bad id"] }))).toMatch(/scope.cards\[0\] must be a card id/);
+      expect(issues(parts({ changes: ["Bad-Change"] }))).toMatch(/scope.changes\[0\] must be a change id/);
+      expect(issues(parts({ changes: "spacePirates" }))).toMatch(/scope.changes must be a non-empty list/);
+      const twice = (key: "cards" | "changes", id: string) => ({
+        options: [
+          { ...list.options[0], scope: { [key]: [id] } },
+          { value: "again", label: "Again", scope: { [key]: [id] } },
+        ],
+      });
+      expect(issues(twice("cards", "x.pack.01"))).toMatch(/cards\[0\] "x.pack.01" is already named by options\[0\]/);
+      expect(issues(twice("changes", "spacePirates"))).toMatch(/changes\[0\] "spacePirates" is already named/);
+      expect(PACK_HOUSE_RULE_CHANGES.balanced).toHaveLength(5);
     });
 
     it("parses only the first houseRuleScope checklist", () => {

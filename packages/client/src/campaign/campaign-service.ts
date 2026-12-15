@@ -66,10 +66,12 @@ import { t } from "../i18n/translate.js";
 import {
   hasHouseRuleScope,
   houseRulePrintingsOf,
+  offRuleCards,
   offRulePrintings,
   scopedHouseRulePack,
   setupHouseRules,
   withoutCutPrintings,
+  withoutOffCards,
   withRequiredPacks,
   type PackRuntime,
 } from "../packs/pack-runtime.js";
@@ -528,7 +530,12 @@ export class CampaignService {
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
     const missing = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack), packs);
-    const players = withoutCutPrintings(config.players, missing);
+    // A card a checklist switches off (the host's values now) is left out of every seat's deck as it is dealt (#1443).
+    const players = withoutOffCards(
+      withoutCutPrintings(config.players, missing),
+      offRuleCards(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
+      () => undefined,
+    );
     const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and

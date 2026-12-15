@@ -243,6 +243,14 @@ export type PackHouseRuleMode = "balanced";
 export const PACK_HOUSE_RULE_MODES: readonly PackHouseRuleMode[] = ["balanced"];
 
 /**
+ * The optional changes each mode offers, by id: what a checklist option's `scope.changes` may name. `@mc/cards` checks
+ * its own list against this (a test), so the two cannot drift; the mod SDK reads it, since it cannot import cards.
+ */
+export const PACK_HOUSE_RULE_CHANGES: Readonly<Record<PackHouseRuleMode, readonly string[]>> = {
+  balanced: ["spacePirates", "expertGallery", "trimStandard", "milanoExhausted", "kreeSupremacy"],
+};
+
+/**
  * A `house-rule` pack's rule (§11.11): data only, no cards and no abilities. While the rule is on, its pictures
  * (`cards/<lang>/<code>.webp`, keyed by the official face code they rebuild) replace those faces' normal pictures.
  *
@@ -496,12 +504,19 @@ export type PackChecklistEffect = { readonly kind: "houseRuleScope" };
 export const PACK_CHECKLIST_EFFECT_KINDS: readonly PackChecklistEffect["kind"][] = ["houseRuleScope"];
 
 /**
- * The parts of a house rule one checklist option covers. Only `identities` for now (room is left for `cards` and
- * `changes`): the hero identities, by the `a` code of the card (`01001a`), whose trait additions and derived printings
- * the option switches. An alter-ego addition (`14001b`) counts under its identity's `a` code.
+ * The parts of a house rule one checklist option covers, combinable in one option. `identities`: the hero identities, by
+ * the `a` code of the card (`01001a`), whose trait additions and derived printings the option switches. An alter-ego
+ * addition (`14001b`) counts under its identity's `a` code.
  */
 export interface PackChecklistScope {
   readonly identities?: readonly string[];
+  /** The pack's own card ids the option switches: off, the card is not offered in the deck builder and is left out of a dealt deck. */
+  readonly cards?: readonly string[];
+  /**
+   * A mode's optional changes, by id (`PACK_HOUSE_RULE_CHANGES`), for a pack whose house rule has `enablesMode`: the
+   * option's value is the default of that change's choice at the run start, which still lets the player change it.
+   */
+  readonly changes?: readonly string[];
 }
 
 /** One switch of a checklist. `value` is what is stored under (a key of the stored record); it follows the id format. */
@@ -536,6 +551,8 @@ export type PackSetting = PackToggleSetting | PackChoiceSetting | PackChecklistS
 export const PACK_SETTING_KINDS: readonly PackSetting["kind"][] = ["toggle", "choice", "checklist"];
 export const PACK_CHECKLIST_OPTIONS_MAX = 24;
 export const PACK_CHECKLIST_IDENTITIES_MAX = 24;
+export const PACK_CHECKLIST_CARDS_MAX = 24;
+export const PACK_CHECKLIST_CHANGES_MAX = 24;
 
 /** An option's stored value: whether it is on, falling back to its declared default (true when it declares none). */
 export const checklistOptionOn = (
@@ -593,6 +610,34 @@ function settingEffectProblems(effect: unknown): string[] {
   return problems;
 }
 
+const IDENTITY_CODE = /^[0-9a-z]{1,16}$/;
+const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const CHANGE_ID = /^[A-Za-z][A-Za-z0-9]{0,47}$/;
+
+/** One scope list (`identities`, `cards` or `changes`): a non-empty list of well-formed ids, each named by one option only. */
+function scopeListProblems(
+  list: unknown,
+  where: string,
+  index: number,
+  pattern: RegExp,
+  expected: string,
+  max: number,
+  named: Map<string, number>,
+  problems: string[],
+): void {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length === 0)
+    return void problems.push(`${where} must be a non-empty list of ids (${expected})`);
+  if (list.length > max) problems.push(`${where} has ${list.length} entries, over the ${max} limit`);
+  (list.slice(0, max) as unknown[]).forEach((code, at) => {
+    if (typeof code !== "string" || !pattern.test(code))
+      return void problems.push(`${where}[${at}] must be ${expected}`);
+    const first = named.get(code);
+    if (first !== undefined) problems.push(`${where}[${at}] "${code}" is already named by options[${first}]`);
+    else named.set(code, index);
+  });
+}
+
 /** The problems with a checklist's `options` and `effect` (the id, label and detail are checked with every kind). */
 function checklistProblems(entry: Record<string, unknown>): string[] {
   const problems: string[] = [];
@@ -612,6 +657,8 @@ function checklistProblems(entry: Record<string, unknown>): string[] {
     );
   const values = new Set<string>();
   const named = new Map<string, number>();
+  const namedCards = new Map<string, number>();
+  const namedChanges = new Map<string, number>();
   (options.slice(0, PACK_CHECKLIST_OPTIONS_MAX) as unknown[]).forEach((option, index) => {
     if (!isRecordValue(option)) return void problems.push(`options[${index}] must be an object { value, label }`);
     for (const key of Object.keys(option))
@@ -629,25 +676,42 @@ function checklistProblems(entry: Record<string, unknown>): string[] {
       problems.push(`options[${index}].default must be true or false`);
     const scope = option.scope;
     if (scope === undefined) return;
-    if (!isRecordValue(scope)) return void problems.push(`options[${index}].scope must be an object { identities }`);
+    if (!isRecordValue(scope))
+      return void problems.push(`options[${index}].scope must be an object { identities, cards, changes }`);
     for (const key of Object.keys(scope))
-      if (key !== "identities") problems.push(`options[${index}].scope.${key} is not a scope field`);
-    const identities = scope.identities;
-    if (identities === undefined) return;
-    if (!Array.isArray(identities) || identities.length === 0)
-      return void problems.push(`options[${index}].scope.identities must be a non-empty list of identity codes`);
-    if (identities.length > PACK_CHECKLIST_IDENTITIES_MAX)
-      problems.push(
-        `options[${index}].scope.identities has ${identities.length} entries, over the ${PACK_CHECKLIST_IDENTITIES_MAX} limit`,
-      );
-    (identities.slice(0, PACK_CHECKLIST_IDENTITIES_MAX) as unknown[]).forEach((code, at) => {
-      const where = `options[${index}].scope.identities[${at}]`;
-      if (typeof code !== "string" || !/^[0-9a-z]{1,16}$/.test(code))
-        return void problems.push(`${where} must be an identity code such as 01001a`);
-      const first = named.get(code);
-      if (first !== undefined) problems.push(`${where} "${code}" is already named by options[${first}]`);
-      else named.set(code, index);
-    });
+      if (key !== "identities" && key !== "cards" && key !== "changes")
+        problems.push(`options[${index}].scope.${key} is not a scope field`);
+    const at = `options[${index}].scope`;
+    scopeListProblems(
+      scope.identities,
+      `${at}.identities`,
+      index,
+      IDENTITY_CODE,
+      "an identity code such as 01001a",
+      PACK_CHECKLIST_IDENTITIES_MAX,
+      named,
+      problems,
+    );
+    scopeListProblems(
+      scope.cards,
+      `${at}.cards`,
+      index,
+      CARD_ID,
+      "a card id",
+      PACK_CHECKLIST_CARDS_MAX,
+      namedCards,
+      problems,
+    );
+    scopeListProblems(
+      scope.changes,
+      `${at}.changes`,
+      index,
+      CHANGE_ID,
+      "a change id such as spacePirates",
+      PACK_CHECKLIST_CHANGES_MAX,
+      namedChanges,
+      problems,
+    );
   });
   return problems;
 }

@@ -40,6 +40,7 @@ import type { ChoicesAnswer, DeckStateAnswer } from "../../view/pool-protocol.js
 import type { CampaignReturn } from "../campaign/routes.js";
 import { RefusalBook, rulesArgOf } from "./refusal-book.js";
 import { cardById, packInfos, poolNow } from "./pool-data.js";
+import { switchedOffRuleCards } from "../../packs/game-packs.js";
 import type { PoolView } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 
@@ -376,6 +377,9 @@ export class BuilderState {
     if (!value) return [];
     this.outsideAspects = new Map(value.outside);
     const byId = cardById();
-    return value.ids.flatMap((id) => byId.get(id) ?? []);
+    // A card a mod's checklist has switched off is not offered (issue #1443), unless the deck holds it (so it can be removed).
+    const off = switchedOffRuleCards();
+    const holds = new Set(deck.cards.map((line) => line.cardId as string));
+    return value.ids.flatMap((id) => (off.has(id) && !holds.has(id) ? [] : (byId.get(id) ?? [])));
   }
 }

@@ -341,12 +341,13 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
 
 **Checklist and `houseRuleScope`.** A checklist's one effect so far, `{ "kind": "houseRuleScope" }`, lets a house-rule
 pack (§11.11) apply only to the parts the switched-on options name. An option's `scope` names them; today only
-`"identities"`, a list of hero identity codes (the `a` code of the card, `01001a`), is read, and the schema leaves room
-for `cards` and `changes` parts later. An option that is off removes its identities' trait additions and the identity
+three parts are read, combinable in one option: `"identities"`, a list of hero identity codes (the `a` code of the card,
+`01001a`), `"cards"` and `"changes"` (below). An option that is off removes its identities' trait additions and the identity
 printings derived from them (§11.11); an identity no option names stays on, as does any addition on a card that is no
 identity. At most one `houseRuleScope` per pack, on a checklist only (a toggle's `effect` stays `hideModularSets`).
 `mc-pack validate` refuses an identity named by two options, and one that none of the pack's `houseRule.traitAdditions`
-covers (a `b` alter-ego addition counts under its `a`), and the pack needs a `houseRule` with `traitAdditions`.
+covers (a `b` alter-ego addition counts under its `a`), and a pack that names identities needs a `houseRule` with
+`traitAdditions`.
 
 ```json
 {
@@ -368,6 +369,50 @@ replay see only the switched-on heroes, and an older save (a full copy) keeps ev
 derived printing in the deck builder, and a saved deck that stored one plays its printed identity. Online, the host runs
 setup, so the host's values govern every seat. Extras draws a checklist as an "All on" / "All off" strip over one switch
 per option.
+
+**`cards`: a pack's own optional cards.** A pack whose `houseRule` is `{}` and that brings optional cards for an
+official hero (`optionalForIdentity`) can let the player switch each one: an option's `scope.cards` lists card ids, and
+each must be one of the pack's own cards and be named by one option only (no `traitAdditions` or `enablesMode` needed).
+A switched-off option's cards are not offered in the deck builder (by the player's own values; a card the deck already
+holds stays listed so it can be removed) and are taken out of every seat's deck when a game is dealt (by the host's
+values, a precon seat of a pack deck included), so the game is deterministic; a campaign launch does the same. A saved
+deck that still holds one passes its deck check with a non-blocking line saying it is switched off and left out when
+the game starts.
+
+```json
+{
+  "id": "cards",
+  "kind": "checklist",
+  "label": { "en": "Hulk's cards", "es": "Cartas de Hulk" },
+  "options": [
+    { "value": "angry", "label": "Don't Make Me Angry!", "scope": { "cards": ["x.hulk-angry-bf.01"] } },
+    { "value": "second", "label": "Second card", "scope": { "cards": ["x.hulk-angry-bf.02"] } },
+    { "value": "third", "label": "Third card", "scope": { "cards": ["x.hulk-angry-bf.03"] } }
+  ],
+  "effect": { "kind": "houseRuleScope" }
+}
+```
+
+**`changes`: a mode's optional changes.** On a pack whose `houseRule` has `enablesMode`, an option's `scope.changes`
+names that mode's optional changes by id (`PACK_HOUSE_RULE_CHANGES` in `@mc/content`; for `balanced`, the five run-start
+toggles `spacePirates`, `expertGallery`, `trimStandard`, `milanoExhausted` and `kreeSupremacy`). The mode's always-on
+changes are not options. The checklist does not force a change: an option that is on is the default of that change's
+choice on the run-start screen, which still lets the player change it, and the run locks what it was started with. Declare
+`"default": false` to keep a change off until the player ticks it in Mod settings. `mc-pack validate` refuses
+`changes` on a pack with no `enablesMode` and an id the mode does not offer.
+
+```json
+{
+  "id": "balanced-changes",
+  "kind": "checklist",
+  "label": { "en": "Optional changes", "es": "Cambios opcionales" },
+  "options": [
+    { "value": "pirates", "label": "Space Pirates", "default": false, "scope": { "changes": ["spacePirates"] } },
+    { "value": "kree", "label": "Kree Supremacy", "default": false, "scope": { "changes": ["kreeSupremacy"] } }
+  ],
+  "effect": { "kind": "houseRuleScope" }
+}
+```
 
 `mc-pack validate` checks all of this (`packSettingProblems`) and `mc-pack build` copies `settings` into the built
 `pack.json`.
