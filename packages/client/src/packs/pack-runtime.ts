@@ -396,3 +396,17 @@ export function withRequiredPacks(
   }
   return loaded.filter((pack) => wanted.has(pack.id));
 }
+
+/** The ids in `off` that a seat's deck holds (a precon seat of a pack deck read through `deckOf`), each once. */
+export function offCardsHeldBy(
+  seat: CorePlayer,
+  off: ReadonlySet<string>,
+  deckOf: (deckId: string) => StarterDeck | undefined,
+): readonly string[] {
+  if (off.size === 0) return [];
+  const ids =
+    "starterDeckId" in seat
+      ? (deckOf(seat.starterDeckId)?.cards.map((line) => line.cardId as string) ?? [])
+      : seat.deck.map((id) => id as string);
+  return [...new Set(ids.filter((id) => off.has(id)))];
+}

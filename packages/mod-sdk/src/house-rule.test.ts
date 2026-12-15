@@ -368,6 +368,20 @@ describe("house-rule packs: checklist scopes for changes and cards (#1443)", () 
       );
     });
 
+    it("asks for a houseRule once per setting, however many cards name it", () => {
+      const { houseRule: _rule, ...noRule } = source().author;
+      const issues = issuesOf(
+        assemblePack({
+          ...source({}, { cards: [card(1), card(2)], assets }),
+          author: {
+            ...noRule,
+            settings: checklist([{ cards: ["x.test-rule.01"] }, { cards: ["x.test-rule.02"] }]) as never,
+          },
+        }),
+      ).filter((issue) => issue.includes("scope.cards needs the pack to have a houseRule"));
+      expect(issues).toHaveLength(1);
+    });
+
     it("an effect with nothing to scope is still refused", () => {
       expect(cards([{}, {}])).toMatch(/needs the pack's houseRule to have traitAdditions/);
     });

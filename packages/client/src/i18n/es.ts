@@ -2825,6 +2825,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.cardsSwitchedOff": "Desactivado en los ajustes del mod, se deja fuera al empezar la partida: {names}.",
   "deckBuilder.cardsSwitchedOffBlocks":
     "Desactivado en los ajustes del mod ({names}) y se deja fuera al empezar, lo que deja el mazo ilegal: {list}",
+  "tableSetup.switchedOffBlocks":
+    "Desactivado en los ajustes del mod ({names}) y se deja fuera al empezar, lo que deja un mazo ilegal: {list}",
+  "tableSetup.switchedOffReason": "Las cartas desactivadas en los ajustes del mod se dejaron fuera de este mazo.",
   "campaign.briefing.switchedOffReason": "{label} (se dejan fuera las cartas desactivadas en los ajustes del mod)",
   "deckBuilder.gamesReading": "Leyendo tus partidas…",
   "deckBuilder.gamesCutLabel": "− Quitar",

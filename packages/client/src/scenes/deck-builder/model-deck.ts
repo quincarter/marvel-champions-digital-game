@@ -75,7 +75,8 @@ export const nameModel = (deck: Deck): DeckNameModel => ({
 /** The engine's own verdict in words (or a campaign's), the frozen reason, the unsaved note and the last status. */
 export function legalityModel(state: BuilderState): LegalityModel {
   const shown = legalityLine(state);
-  if (!shown.neutral && !state.campaignChecking && state.verdictPhase() === "fresh") state.lastVerdictText = shown.text;
+  if (!shown.neutral && !state.campaignChecking && state.verdictPhase() === "fresh" && !state.dealtVerdict()?.pending)
+    state.lastVerdictText = shown.text;
   return shown;
 }
 
@@ -111,8 +112,8 @@ function heldSwitchedOffNames(state: BuilderState): readonly string[] {
 function switchedOffLine(state: BuilderState, baseOk: boolean): { readonly text: string; readonly blocked: boolean } {
   const names = heldSwitchedOffNames(state);
   if (names.length === 0) return { text: "", blocked: false };
-  const dealt = state.dealtRead;
-  const verdict = dealt?.fresh ? dealt.value?.validation : undefined;
+  const dealt = state.dealtVerdict();
+  const verdict = dealt && !dealt.pending ? dealt.validation : null;
   if (baseOk && verdict && !verdict.ok)
     return {
       text: t("deckBuilder.cardsSwitchedOffBlocks", {
@@ -129,7 +130,9 @@ function legalityLine(state: BuilderState): LegalityModel {
   // never shown as legal, and never as illegal either (the deck may just have been fixed).
   const read = state.deckRead;
   const phase = state.campaign ? (state.campaignChecking ? "checking" : "fresh") : state.verdictPhase();
-  const checking = phase === "checking";
+  // A deck holding switched-off cards is judged as it will be dealt too: until that answer lands it is never shown legal.
+  const dealtPending = state.dealtVerdict()?.pending ?? false;
+  const checking = phase === "checking" || (dealtPending && phase !== "grace");
   // Just after an edit the line stays quiet (the last words, dimmed) rather than flashing "Checking" for a fast answer.
   const neutral = phase === "grace";
   const verdict = state.campaignModel ? state.campaignModel.validation : (read?.value?.validation ?? null);
@@ -152,7 +155,7 @@ function legalityLine(state: BuilderState): LegalityModel {
   const extra = !neutral && !checking && verdict ? switchedOffLine(state, verdict.ok) : { text: "", blocked: false };
   return {
     text: extra.text ? `${verdictText} ${extra.text}` : verdictText,
-    ok: phase === "fresh" && (verdict?.ok ?? false) && !extra.blocked,
+    ok: phase === "fresh" && !dealtPending && (verdict?.ok ?? false) && !extra.blocked,
     ...(neutral ? { neutral: true } : {}),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:

@@ -525,6 +525,9 @@ function checkHouseRuleScope(
     add(at, "effect houseRuleScope needs the pack's houseRule to have traitAdditions");
     return;
   }
+  // Said once for the setting, not once per card.
+  if (!rule.hasRule && scopes.some((scope) => names(scope, "cards").length > 0))
+    add(at, "scope.cards needs the pack to have a houseRule (houseRule: {} will do)");
   const known = typeof rule.mode === "string" ? PACK_HOUSE_RULE_CHANGES[rule.mode as PackHouseRuleMode] : undefined;
   scopes.forEach((scope, index) => {
     const where = `${at}.options[${index}]`;
@@ -538,8 +541,8 @@ function checkHouseRuleScope(
         add(where, `scope.identities names "${code}", which no trait addition of the pack's houseRule covers`);
     for (const id of names(scope, "cards"))
       if (typeof id !== "string") continue;
-      else if (!rule.hasRule) add(where, "scope.cards needs the pack to have a houseRule (houseRule: {} will do)");
-      else if (!rule.ownCards.has(id)) add(where, `scope.cards names "${id}", which is not a card of this pack`);
+      else if (rule.hasRule && !rule.ownCards.has(id))
+        add(where, `scope.cards names "${id}", which is not a card of this pack`);
     for (const id of names(scope, "changes"))
       if (typeof id !== "string") continue;
       else if (known === undefined)

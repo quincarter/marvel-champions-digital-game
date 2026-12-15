@@ -17,7 +17,14 @@ import { newDeck } from "../view/deck-builder-model.js";
 import { legalityModel, switchedOffNote } from "../scenes/deck-builder/model-deck.js";
 import { checkRoomDecks, roomDeckOf } from "../live/room-deck.js";
 import { withSwitchedOffReason } from "../view/campaign-briefing-model.js";
-import { balancedChangeDefaults, switchedOffRuleCards, withLoadedPacks } from "./game-packs.js";
+import { illegalDecksOf } from "@mc/engine";
+import {
+  balancedChangeDefaults,
+  playersAsDealt,
+  switchedOffCardsHeldBy,
+  switchedOffRuleCards,
+  withLoadedPacks,
+} from "./game-packs.js";
 import { setLoadedPacks } from "./pack-registry.js";
 import {
   enabledModeChanges,
@@ -334,5 +341,96 @@ describe("the deck as it will be dealt", () => {
       () => ({ cards: { "01": false } }),
     );
     expect(config.players[0]).toMatchObject({ deckId: "hulk-precon", identityPrinting: "x.rule.10001a" });
+  });
+});
+
+describe("table setup and the campaign deck edit see the dealt deck", () => {
+  it("the real Hulk precon with its card switched off: as dealt it is a plain deck, judged by the engine", async () => {
+    const { readFileSync, existsSync } = await import("node:fs");
+    const dir = new URL("../../../../content-packs/community/hulk-angry-bf/", import.meta.url);
+    if (!existsSync(new URL("pack.json", dir))) return;
+    const read = (path: string): never => JSON.parse(readFileSync(new URL(path, dir), "utf8")) as never;
+    const precon = read("decks/hulk-angry-bf-protection.json") as StarterDeck;
+    const cards = ["01", "02", "03"].map((n) => read(`cards/x.hulk-angry-bf.${n}.json`));
+    const pack: PackRuntime = {
+      id: "hulk-angry-bf",
+      version: "1",
+      name: "Hulk",
+      requires: [],
+      cards,
+      abilities: {},
+      decks: [precon],
+      houseRule: { description: "x" },
+      settings: [
+        {
+          id: "cards",
+          kind: "checklist",
+          label: "Cards",
+          effect: { kind: "houseRuleScope" },
+          options: ["01", "02", "03"].map((n) => ({
+            value: `c${n}`,
+            label: n,
+            scope: { cards: [`x.hulk-angry-bf.${n}`] },
+          })),
+        },
+      ],
+    };
+    setLoadedPacks([pack]);
+    const seat = { starterDeckId: precon.id as string };
+    const off = { cards: { c01: false } };
+    const [dealt] = playersAsDealt([seat], () => off);
+    expect(dealt).toMatchObject({ deckId: precon.id, identityCardId: "10001a" });
+    const deck = (dealt as unknown as { deck: string[] }).deck;
+    expect(deck).not.toContain("x.hulk-angry-bf.01");
+    expect(deck).toHaveLength(precon.cards.reduce((n, line) => n + line.quantity, 0) - 1);
+    expect(switchedOffCardsHeldBy(seat, () => off)).toEqual(["x.hulk-angry-bf.01"]);
+    expect(switchedOffCardsHeldBy(seat, () => ({}))).toEqual([]);
+    // What the setup screen asks the engine: the dealt deck's verdict, with the pack's cards in the pool.
+    const pool = [...POOL_CARDS, ...cards];
+    const verdict = illegalDecksOf({
+      players: [{ identityCardId: "10001a", aspects: ["protection"], deck } as never],
+      cards: pool as never,
+    });
+    // The shipped precon holds 40 without the card, so it stays legal; one card fewer is refused, naming its size.
+    expect(verdict).toEqual([]);
+    const short = illegalDecksOf({
+      players: [{ identityCardId: "10001a", aspects: ["protection"], deck: deck.slice(1) } as never],
+      cards: pool as never,
+    });
+    expect(short[0]?.problems[0]?.message).toMatch(/39 cards/);
+    expect(playersAsDealt([seat], () => ({}))[0]).toBe(seat);
+  });
+
+  it("the campaign deck edit asks the dealt verdict with the campaign's context, and checking is never Legal", () => {
+    setLoadedPacks([
+      hulk([{ ...CHECKLIST, options: CHECKLIST.options.map((o) => ({ ...o, default: false })) } as PackSetting]),
+    ]);
+    const identity = POOL_CARDS.find((card) => card.id === "01001a") as never;
+    const state = new BuilderState();
+    state.identity = identity;
+    state.now = () => 0;
+    state.deck = {
+      ...newDeck(identity, POOL_CARDS, "d", POOL_VERSION, "2026-01-01"),
+      cards: [{ cardId: "x.hulk.01", quantity: 1 }],
+    } as never;
+    state.deckRead = { value: { validation: { ok: true }, stats: {} }, fresh: true, failed: false } as never;
+    // The dealt answer has not landed: the line says Checking, not Legal, and is not kept as the last verdict.
+    state.dealtRead = { value: null, fresh: false, failed: false } as never;
+    const pending = legalityModel(state);
+    expect(pending.ok).toBe(false);
+    expect(pending.text).toBe("Checking this deck…");
+    expect(state.lastVerdictText).toBe("");
+    // In a campaign the answer comes from the campaign op.
+    state.campaign = { seatNumber: 1 } as never;
+    state.campaignChecking = false;
+    state.campaignModel = { validation: { ok: true }, editingDisabledReason: null, rows: [] } as never;
+    state.dealtCampaignRead = {
+      value: { ok: false, problems: [{ message: "The deck has 39 cards." }] },
+      fresh: true,
+      failed: false,
+    } as never;
+    const blocked = legalityModel(state);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.text).toMatch(/not legal: The deck has 39 cards\./);
   });
 });

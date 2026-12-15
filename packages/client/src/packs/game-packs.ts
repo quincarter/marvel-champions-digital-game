@@ -1,3 +1,4 @@
+import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
 import type { SetupHouseRule } from "../view/setup-options.js";
 import { additionsOutsidePrintings } from "@mc/content";
@@ -7,6 +8,7 @@ import {
   cutHouseRulePrintings,
   enabledModeChanges,
   hasHouseRuleScope,
+  offCardsHeldBy,
   offRuleCards,
   offRulePrintings,
   packDecks,
@@ -128,6 +130,30 @@ export function switchedOffRuleCards(
   valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
 ): ReadonlySet<string> {
   return offRuleCards(loadedPacks(), valuesOf);
+}
+
+/**
+ * `players` as a game deals them: the cards the player's checklists switch off taken out of every seat's deck, a pack
+ * precon's included (`withLoadedPacks` does the same with the host's values). Same array when nothing is switched off.
+ */
+export function playersAsDealt(
+  players: readonly CorePlayer[],
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly CorePlayer[] {
+  const loaded = loadedPacks();
+  const decks = packDecks(loaded);
+  const base = new Set(POOL_STARTER_DECKS.map((deck) => deck.id as string));
+  return withoutOffCards(players, offRuleCards(loaded, valuesOf), (id) => decks.get(id), base);
+}
+
+/** The switched-off cards one seat's deck holds, by id (a pack precon read through the loaded packs). */
+export function switchedOffCardsHeldBy(
+  seat: CorePlayer,
+  valuesOf: (pack: PackRuntime) => PackSettingValues = (pack) => packSettingValues(pack.id, pack),
+): readonly string[] {
+  const loaded = loadedPacks();
+  const decks = packDecks(loaded);
+  return offCardsHeldBy(seat, offRuleCards(loaded, valuesOf), (id) => decks.get(id));
 }
 
 /**
