@@ -166,6 +166,7 @@ export function switchedOffRuleCards(
  * every seat's deck, a pack precon's included, then each seat given the player's deck builder lifts cut to the deck left
  * (`withSeatDeckLifts`), so a screen judges a lifted deck as the game will. Same array when nothing is switched off and
  * no pack has a lift setting.
+ * Never used for a guided game: it always stamps the player's lifts, which `withLoadedPacks` leaves off a guided run.
  */
 export function playersAsDealt(
   players: readonly CorePlayer[],
