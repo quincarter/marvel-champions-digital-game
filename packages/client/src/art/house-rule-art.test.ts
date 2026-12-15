@@ -97,14 +97,14 @@ describe("a trait house rule's rebuilt faces (Lost Traits)", () => {
     const config = {
       packs: [{ id: "lost-traits-bf", version: "1.0.0", houseRule: { traitAdditions: [{}] } }, { id: "sample-hero" }],
     };
-    expect(houseRuleFacesOf(config)).toEqual([{ id: "lost-traits-bf", version: "1.0.0" }]);
+    expect(houseRuleFacesOf(config)).toMatchObject([{ id: "lost-traits-bf", version: "1.0.0" }]);
     expect(houseRuleFacesOf({ packs: [{ id: "gmw-fixes-gg", houseRule: {} }] })).toEqual([]);
     gate.setConfig(config);
     expect(shown).toEqual([]);
     gate.enter();
-    expect(shown).toEqual([[{ id: "lost-traits-bf", version: "1.0.0" }]]);
+    expect(shown).toMatchObject([[{ id: "lost-traits-bf", version: "1.0.0" }]]);
     gate.leave();
-    expect(shown).toEqual([[{ id: "lost-traits-bf", version: "1.0.0" }], []]);
+    expect(shown).toMatchObject([[{ id: "lost-traits-bf", version: "1.0.0" }], []]);
   });
 });
 
@@ -119,6 +119,31 @@ describe("a trait house rule's derived identity printings (issue #1443)", () => 
     expect(houseRuleFaceFor("lost-traits-bf", "01001a", "en")?.url).toBe(
       "blob:test/lost-traits-bf/cards/en/01001a.webp",
     );
+  });
+
+  it("suppress a covered face only for a game copy that carries derived printings", async () => {
+    await withPacks(LOST);
+    const rule = { id: "lost-traits-bf", version: "1.0.0", additions: LOST.houseRule!.traitAdditions! };
+    // Old copy (no printings): every trait is pool-wide, so Spider-Man keeps the rebuilt face.
+    expect(houseRuleFaceFor("lost-traits-bf", "01001a", "en", "1.0.0", { ...rule, derived: false })?.url).toMatch(
+      /^blob:/,
+    );
+    expect(houseRuleFaceFor("lost-traits-bf", "01001a", "en", "1.0.0", { ...rule, derived: true })).toBeNull();
+    expect(
+      houseRuleFacesOf({ packs: [{ id: "a", version: "1", houseRule: { traitAdditions: [{}] } }] })[0]?.derived,
+    ).toBe(false);
+    expect(
+      houseRuleFacesOf({ packs: [{ id: "a", version: "1", houseRule: { traitAdditions: [{}] }, printings: [{}] }] })[0]
+        ?.derived,
+    ).toBe(true);
+  });
+
+  it("show a face only for the embedded copy's additions (a rule off keeps only its printings' codes)", async () => {
+    await withPacks(manifest("lost-traits-bf", ALLY.houseRule, ["01011"]));
+    const cut = { id: "lost-traits-bf", version: "1.0.0", additions: [], derived: true };
+    expect(houseRuleFaceFor("lost-traits-bf", "01011", "en", "1.0.0", cut)).toBeNull();
+    const full = { ...cut, additions: ALLY.houseRule!.traitAdditions! };
+    expect(houseRuleFaceFor("lost-traits-bf", "01011", "en", "1.0.0", full)?.url).toMatch(/^blob:/);
   });
 
   it("cover an alter-ego addition's face code too", async () => {
