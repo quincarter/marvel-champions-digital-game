@@ -120,10 +120,8 @@ describe("refusalFromWriter", () => {
     expect(refusalFromWriter({ appVersion: "1.6.0" }, "1.7.0")).toEqual({ kind: "older", savedOn: "1.6.0" });
     expect(refusalFromWriter({ appVersion: "1.8.0" }, "1.7.0")).toEqual({ kind: "newer", savedOn: "1.8.0" });
     // Same version from another commit or card pool: which is newer can't be told.
-    expect(refusalFromWriter({ appVersion: "1.7.0", build: "abc1234" }, "1.7.0")).toEqual({
-      kind: "otherBuild",
-      savedOn: "1.7.0",
-    });
+    // Same version from another commit or card pool: never names the player's own version back to them.
+    expect(refusalFromWriter({ appVersion: "1.7.0", build: "abc1234" }, "1.7.0")).toEqual({ kind: "otherBuild" });
     expect(refusalFromWriter({ contentVersion: "pool-x" }, "1.7.0")).toEqual({ kind: "otherBuild" });
   });
 });

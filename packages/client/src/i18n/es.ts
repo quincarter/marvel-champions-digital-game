@@ -103,9 +103,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.resume.olderOn":
     "Esta partida se guardó con una versión anterior del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
   "title.resume.otherBuild":
-    "Esta partida se guardó con otra compilación del juego y no se puede continuar en esta. Se conserva tal como estaba, para que esa compilación pueda terminarla.",
+    "Esta partida se guardó con otra compilación del juego y no se puede continuar en esta. Se conserva tal como estaba: termínala donde se guardó, o elimínala para empezar de nuevo.",
   "title.resume.otherBuildOn":
-    "Esta partida se guardó con otra compilación del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba, para que esa compilación pueda terminarla.",
+    "Esta partida se guardó con otra compilación del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: termínala donde se guardó, o elimínala para empezar de nuevo.",
   "title.pastGames": "Partidas jugadas",
   "pastGames.title": "Partidas jugadas",
   "choicePrompt.reassignmentFrom": "¿DESDE qué apoyo S.H.I.E.L.D. mueves un contador?",

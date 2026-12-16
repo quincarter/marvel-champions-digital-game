@@ -52,7 +52,8 @@ export function refusalFromWriter(lastPlayedOn: LastPlayedOn | undefined, appVer
     : savedOn !== undefined && isNewerVersion(appVersion, savedOn)
       ? "older"
       : "otherBuild";
-  return savedOn ? { kind, savedOn } : { kind };
+  // Another build of this very version: naming it would name the player's own version, which tells them nothing.
+  return savedOn && savedOn !== appVersion ? { kind, savedOn } : { kind };
 }
 
 const KINDS: readonly ResumeRefusalKind[] = ["newer", "older", "otherBuild"];

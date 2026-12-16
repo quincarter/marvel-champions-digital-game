@@ -92,9 +92,9 @@ export const en = {
   "title.resume.olderOn":
     "This game was saved by an older version of the game ({version}) and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
   "title.resume.otherBuild":
-    "This game was saved by a different build of the game and can't be continued in this one. It's kept as it was, so that build can still finish it.",
+    "This game was saved by a different build of the game and can't be continued in this one. It's kept as it was: finish it where it was saved, or remove it to start over.",
   "title.resume.otherBuildOn":
-    "This game was saved by a different build of the game ({version}) and can't be continued in this one. It's kept as it was, so that build can still finish it.",
+    "This game was saved by a different build of the game ({version}) and can't be continued in this one. It's kept as it was: finish it where it was saved, or remove it to start over.",
   "title.pastGames": "Past games",
   "pastGames.title": "Past games",
   "choicePrompt.reassignmentFrom": "Move a counter FROM which S.H.I.E.L.D. support?",

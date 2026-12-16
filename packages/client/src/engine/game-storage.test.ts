@@ -549,14 +549,8 @@ describe("a game another build wrote that this build cannot replay (the web ship
 
   test("a different card pool, a different commit, a newer or an older app: refused by what it is, and left active", async () => {
     for (const [other, refusal] of [
-      [
-        { ...here, contentVersion: "pool-other" },
-        { kind: "otherBuild", savedOn: "1.0.0" },
-      ],
-      [
-        { ...here, build: "bbb222" },
-        { kind: "otherBuild", savedOn: "1.0.0" },
-      ],
+      [{ ...here, contentVersion: "pool-other" }, { kind: "otherBuild" }],
+      [{ ...here, build: "bbb222" }, { kind: "otherBuild" }],
       [
         { ...here, appVersion: "2.0.0" },
         { kind: "newer", savedOn: "2.0.0" },
