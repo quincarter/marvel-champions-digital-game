@@ -1782,6 +1782,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.refusal.notYourTurn": "No es tu turno de actuar.",
   "board.targetsFailed":
     "No se pudieron calcular los objetivos de Atacar y Intervenir. Pulsa uno de los dos para volver a intentarlo.",
+  "board.playArea.ready_one": "preparada",
+  "board.playArea.ready_other": "preparadas",
+  "board.playArea.readyLeft_one": "{count} carta preparada fuera de la vista a la izquierda.",
+  "board.playArea.readyLeft_other": "{count} cartas preparadas fuera de la vista a la izquierda.",
+  "board.playArea.readyRight_one": "{count} carta preparada fuera de la vista a la derecha.",
+  "board.playArea.readyRight_other": "{count} cartas preparadas fuera de la vista a la derecha.",
   "seat.refusal.illegal": "El anfitrión no aceptó esa jugada.",
   "seat.refusal.strict": "Las reglas del anfitrión no permiten eso.",
   "seat.refusal.buildMismatch": "Tu versión del juego no es la del anfitrión, así que no puedes actuar.",
