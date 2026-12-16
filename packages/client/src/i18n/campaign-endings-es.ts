@@ -183,6 +183,8 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "finale.won": "La campaña está ganada.",
   "finale.primary.saga": "Volver a la saga ▸",
   "finale.primary.expert": "Campaña Experto desbloqueada ▸",
+  "finale.primary.unlocks": "Ver lo que desbloqueé ▸",
+  "finale.expert": "Campaña Experto ▸",
   "finale.reread": "Releer la campaña",
   "finale.back": "Volver a la saga",
   "finale.rereadAll": "Leerlo todo otra vez ▸",

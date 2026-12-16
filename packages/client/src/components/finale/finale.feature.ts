@@ -7,6 +7,7 @@ export const FINALE_FEATURE = defineFeature<FinaleEvent>(FINALE_EVENT, {
   back: {},
   retry: {},
   primary: {},
+  expert: {},
   reread: {},
   page: {},
 });

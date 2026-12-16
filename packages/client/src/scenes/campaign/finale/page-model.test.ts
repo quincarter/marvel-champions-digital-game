@@ -11,7 +11,7 @@ vi.mock("../../../ui/campaign-chrome.js", () => ({ campaignPagePicture: () => nu
 const { finalePageModelOf } = await import("./page-model.js");
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 
-const input = (alreadyExpert: boolean) => ({
+const input = (alreadyExpert: boolean, splash = false) => ({
   frame: campaignFrameOf({ width: 1440, height: 900 }),
   leases: {} as never,
   record: { id: "run-1", campaignId: "trors", seats: [] } as never,
@@ -19,6 +19,7 @@ const input = (alreadyExpert: boolean) => ({
   lastNodeId: "n9",
   status: null,
   glyphs: { primary: null },
+  splash,
 });
 
 describe("finalePageModelOf: one menu back (#1521)", () => {
@@ -32,5 +33,21 @@ describe("finalePageModelOf: one menu back (#1521)", () => {
     const copy = finalePageModelOf(input(true)).copy!;
     expect(copy.primary.label).toBe("Back to the saga ▸");
     expect(copy.back).toBeNull();
+  });
+});
+
+describe("finalePageModelOf: the unlock splash on the big button (#1524)", () => {
+  it("shows what was unlocked, with Expert campaign and Back to the saga beside Reread", () => {
+    const copy = finalePageModelOf(input(false, true)).copy!;
+    expect(copy.primary.label).toBe("Show what I unlocked ▸");
+    expect(copy.expert).toBe("Expert campaign ▸");
+    expect(copy.back).toBe("Back to the saga");
+  });
+
+  it("leaves Expert campaign out after an Expert run, but keeps the way back", () => {
+    const copy = finalePageModelOf(input(true, true)).copy!;
+    expect(copy.primary.label).toBe("Show what I unlocked ▸");
+    expect(copy.expert).toBeNull();
+    expect(copy.back).toBe("Back to the saga");
   });
 });

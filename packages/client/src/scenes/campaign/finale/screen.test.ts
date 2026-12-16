@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   paged: false,
   alreadyExpert: false,
   played: [] as string[],
+  opens: false,
+  everything: false,
 }));
 
 vi.mock("../../../session.js", () => ({
@@ -26,6 +28,8 @@ vi.mock("../../../view/campaign-finale-model.js", () => ({
   finaleViewOf: () => ({ alreadyExpert: h.alreadyExpert }),
   finaleSpreadCropFor: () => (h.paged ? { file: "p" } : null),
 }));
+vi.mock("../../../view/unlock-splash-model.js", () => ({ campaignOpensWaves: () => h.opens }));
+vi.mock("../../../progression/progression.js", () => ({ unlocks: () => ({ everything: h.everything }) }));
 vi.mock("../start-route.js", () => ({
   campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignBriefing", data: { id, expert } }),
 }));
@@ -52,6 +56,8 @@ afterEach(() => {
   h.accept = true;
   h.paged = false;
   h.alreadyExpert = false;
+  h.opens = false;
+  h.everything = false;
 });
 
 const flush = async (): Promise<void> => {
@@ -158,6 +164,30 @@ describe("the Finale screen", () => {
     two.press({ type: "primary" });
     await flush();
     expect(h.requests.at(-1)?.key).toBe(SCENES.campaignSaga);
+  });
+
+  it("the big button plays the unlock splash where the win opened something, and Expert campaign still starts it (#1524)", async () => {
+    h.opens = true;
+    const one = open();
+    await one.loaded();
+    one.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)).toEqual({
+      key: SCENES.campaignUnlocks,
+      data: { campaignId: "trors", expertRun: false, expertAlreadyOpen: false },
+    });
+    const two = open();
+    await two.loaded();
+    two.press({ type: "expert" });
+    await flush();
+    expect(h.requests.at(-1)).toEqual({ key: "CampaignBriefing", data: { id: "trors", expert: true } });
+    // With everything open, nothing was unlocked by the win: the big button keeps Expert campaign.
+    h.everything = true;
+    const three = open();
+    await three.loaded();
+    three.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.key).toBe("CampaignBriefing");
   });
 
   it("presses before the run is read do nothing", async () => {

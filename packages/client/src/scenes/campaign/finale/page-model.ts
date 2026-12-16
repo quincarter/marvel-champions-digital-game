@@ -31,6 +31,8 @@ export interface FinalePageInput {
   readonly lastNodeId: string;
   readonly status: StatusState | null;
   readonly glyphs: { readonly primary: HintGlyph | null };
+  /** Finishing this box opened something the unlock splash shows (#1524): the big button plays it. */
+  readonly splash: boolean;
 }
 
 export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
@@ -126,12 +128,19 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       headline: story?.headline ?? t("finale.won"),
       stats: [{ label: t("finale.issues"), value: `${view.issuesCompleted}/${view.issuesTotal}` }, ...view.stats],
       primary: {
-        label: view.alreadyExpert ? t("finale.primary.saga") : t("finale.primary.expert"),
+        label: input.splash
+          ? t("finale.primary.unlocks")
+          : view.alreadyExpert
+            ? t("finale.primary.saga")
+            : t("finale.primary.expert"),
         glyph: input.glyphs.primary,
       },
       reread: spread ? t("finale.rereadAll") : t("finale.reread"),
-      // One menu back, to the campaign list (#1521): the big button does it once Expert is already open.
-      back: view.alreadyExpert ? null : t("finale.back"),
+      // With the splash on the big button, the Expert campaign it used to start moves beside Reread (#1524).
+      expert: input.splash && !view.alreadyExpert ? t("finale.expert") : null,
+      // One menu back, to the campaign list (#1521): the big button does it once Expert is already open, unless it
+      // plays the unlock splash.
+      back: view.alreadyExpert && !input.splash ? null : t("finale.back"),
     },
   };
 }

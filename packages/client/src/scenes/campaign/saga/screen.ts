@@ -37,6 +37,7 @@ import { archiveRun } from "./archive.js";
 import { settleRead } from "./loader.js";
 import { ctaOfRow } from "./models.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./page-model.js";
+import { unseenSplashFor } from "./unlock-splash.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
 const identityNameOf = (id: string): string => {
@@ -283,7 +284,12 @@ export function startSagaScreen(
   host.element.addEventListener(SAGA_EVENT, (event) => heard(event.detail));
   // A language switch (#390) reads the rows' words again.
   host.own(onLanguageChange(() => void load(true)));
-  void load(false);
+  // A box won without its Finale's "Show what I unlocked" plays its splash now (#1524), once the shelf has been read.
+  void load(false).then(() => {
+    if (!host.alive || state.loadFailed) return;
+    const splash = unseenSplashFor(unlocks());
+    if (splash) void go(SCENES.campaignUnlocks, splash);
+  });
   // Installed packs load a moment after boot, and again after an install or removal in the Mod Store.
   host.own(
     onLoadedPacksChange(() => {
