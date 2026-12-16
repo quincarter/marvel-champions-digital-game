@@ -4,9 +4,20 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../campaign/story.js", () => ({ storyFor: () => undefined, crewLineForSeat: () => null }));
+vi.mock("../../../campaign/story.js", async (original) => ({
+  ...(await original<object>()),
+  storyFor: () => undefined,
+  crewLineForSeat: () => null,
+}));
 vi.mock("../briefing/pictures.js", () => ({ heroFace: () => null, sourcePicture: () => null }));
 vi.mock("../../../ui/campaign-chrome.js", () => ({ campaignPagePicture: () => null, villainPicture: () => null }));
+vi.mock("../../../content/campaign-pool.js", () => ({
+  campaignCardsById: () =>
+    new Map([
+      ["unit", { id: "unit", unitCost: 1 }],
+      ["reward", { id: "reward" }],
+    ]),
+}));
 
 const { finalePageModelOf } = await import("./page-model.js");
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
@@ -14,12 +25,26 @@ const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 const input = (alreadyExpert: boolean, splash = false) => ({
   frame: campaignFrameOf({ width: 1440, height: 900 }),
   leases: {} as never,
-  record: { id: "run-1", campaignId: "trors", seats: [] } as never,
+  record: {
+    id: "run-1",
+    campaignId: "trors",
+    createdAt: 0,
+    seats: [
+      {
+        grants: [
+          { cardId: "unit", permanence: "campaign" },
+          { cardId: "reward", permanence: "campaign" },
+        ],
+      },
+    ],
+    history: [{ outcome: "won", at: 60_000, gameId: "g1", steps: [] }],
+  } as never,
   view: { alreadyExpert, issuesCompleted: 5, issuesTotal: 5, stats: [] } as never,
   lastNodeId: "n9",
   status: null,
   glyphs: { primary: null },
   splash,
+  runProgress: { points: 0, earned: [], nearest: [], playedMs: 60_000 },
 });
 
 describe("finalePageModelOf: one menu back (#1521)", () => {
@@ -49,5 +74,18 @@ describe("finalePageModelOf: the unlock splash on the big button (#1524)", () =>
     expect(copy.primary.label).toBe("Show what I unlocked ▸");
     expect(copy.expert).toBeNull();
     expect(copy.back).toBe("Back to the saga");
+  });
+});
+
+describe("finalePageModelOf: the run panel (#1525)", () => {
+  it("is drawn from the run once it has loaded, with its Market buys told from its rewards", () => {
+    const run = finalePageModelOf(input(false)).run!;
+    expect(run.facts).toContainEqual({ label: "Market buys", value: "1" });
+    expect(run.facts).toContainEqual({ label: "Rewards gained", value: "1" });
+    expect(run.facts).toContainEqual({ label: "At the table", value: "1 min" });
+  });
+
+  it("is absent while the run loads", () => {
+    expect(finalePageModelOf({ ...input(false), status: { kind: "loading" } }).run).toBeNull();
   });
 });

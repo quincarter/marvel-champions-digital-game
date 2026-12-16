@@ -1,5 +1,8 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
+import type { FinaleRunModel } from "../../view/finale-run-stats-model.js";
+
+export type { FinaleRunModel };
 
 /**
  * What the Finale page says to the scene: one `mc-finale` event whose `detail` is a `FinaleEvent` (the feature's own events share one name,
@@ -82,4 +85,9 @@ export interface FinalePageModel {
   readonly grid: FinaleGridModel | null;
   readonly spread: FinaleSpreadModel | null;
   readonly copy: FinaleCopyModel | null;
+  /**
+   * The run panel (#1525): what the run took and earned. Null until the run has loaded; its achievements fill in once
+   * the progress worker has measured them.
+   */
+  readonly run: FinaleRunModel | null;
 }

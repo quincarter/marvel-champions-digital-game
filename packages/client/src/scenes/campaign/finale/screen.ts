@@ -17,7 +17,8 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { campaignStartTarget } from "../start-route.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { finalePageModelOf } from "./page-model.js";
-import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
+import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
+import type { RunProgress } from "../../../progression/run-progress.js";
 import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
@@ -30,6 +31,8 @@ export function startFinaleScreen(
   let status: StatusState | null = LOADING;
   /** The big button plays the unlock splash (#1524): this box's win opened something, and not everything is open. */
   let splash = false;
+  /** The run panel's measure (#1525): its games' time, and what it added to progress, once the worker has worked it out. */
+  let runAdded: RunProgress | null = null;
 
   const saga = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
@@ -70,6 +73,19 @@ export function startFinaleScreen(
       !won.everything &&
       won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
+    host.draw();
+    void measureRun(record);
+  };
+
+  /** Fills the run panel (#1525) after the page is up: the run's own facts show at once, its achievements once measured. */
+  const measureRun = async (found: CampaignRecord): Promise<void> => {
+    const gameIds = found.history.flatMap((entry) => (entry.gameId ? [entry.gameId] : []));
+    // One read of the saves, in `runProgress`: the worker works out the time at the table with the rest.
+    const outcome = await host.load("finale-run", () =>
+      runProgress({ id: found.id, gameIds, finishedAt: found.history.at(-1)?.at }).catch(() => null),
+    );
+    if (outcome.status !== "ok" || record !== found) return;
+    runAdded = outcome.value;
     host.draw();
   };
 
@@ -161,6 +177,7 @@ export function startFinaleScreen(
         status,
         glyphs: { primary: hints.glyph("confirm") },
         splash,
+        runProgress: runAdded,
       });
     },
     focus: () => ({

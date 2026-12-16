@@ -4,6 +4,7 @@
  * `refreshUnlocks` then reads and computes on the main thread, as before.
  */
 import type { ProgressInputs, ProgressResult, ProgressSaves } from "./progress-compute.js";
+import type { RunProgress, RunRef } from "./run-progress.js";
 
 export interface ProgressRequest {
   readonly id: number;
@@ -14,6 +15,8 @@ export interface ProgressRequest {
    * worker parses them and adds the kept rows of games removed from history to `saves`.
    */
   readonly retained?: readonly string[] | null;
+  /** Set to measure what one campaign run added (`run-progress.ts`, the Finale's panel) instead of the whole progress. */
+  readonly run?: RunRef;
 }
 
 export interface ProgressReply {
@@ -21,6 +24,8 @@ export interface ProgressReply {
   readonly result: ProgressResult | null;
   /** Sent once, when the worker has loaded its modules and can take requests. */
   readonly ready?: boolean;
+  /** The answer to a request with `run` (`result` is then null). */
+  readonly run?: RunProgress | null;
 }
 
 /** How long a refresh waits on a worker that answers nothing before computing on the main thread instead. */
@@ -33,7 +38,7 @@ let ready = false;
 /** How many messages the worker has sent: a worker still answering is busy, not stuck. */
 let answers = 0;
 let nextId = 1;
-const pending = new Map<number, (result: ProgressResult | null) => void>();
+const pending = new Map<number, (reply: ProgressReply | null) => void>();
 
 function progressWorker(): Worker | null {
   if (worker !== undefined) return worker;
@@ -50,7 +55,7 @@ function progressWorker(): Worker | null {
         ready = true;
         return;
       }
-      pending.get(event.data.id)?.(event.data.result);
+      pending.get(event.data.id)?.(event.data);
       pending.delete(event.data.id);
     };
     made.onerror = () => retire();
@@ -80,11 +85,26 @@ export function resetProgressWorkerForTests(): void {
 }
 
 /** The progress result computed in the worker, or null when the main thread should compute it itself. */
-export function progressOffMain(
+export async function progressOffMain(
   inputs: ProgressInputs,
   saves: ProgressSaves,
   retained: readonly string[] | null = null,
 ): Promise<ProgressResult | null> {
+  return (await ask({ inputs, saves, retained }))?.result ?? null;
+}
+
+/** What one campaign run added, computed in the worker, or null when the main thread should compute it itself. */
+export async function runProgressOffMain(
+  inputs: ProgressInputs,
+  saves: ProgressSaves,
+  retained: readonly string[] | null,
+  run: RunRef,
+): Promise<RunProgress | null> {
+  return (await ask({ inputs, saves, retained, run }))?.run ?? null;
+}
+
+/** Posts one request and waits for its reply, or null when the worker is missing, fails or goes quiet. */
+function ask(request: Omit<ProgressRequest, "id">): Promise<ProgressReply | null> {
   const computer = progressWorker();
   if (!computer) return Promise.resolve(null);
   const id = nextId++;
@@ -106,12 +126,12 @@ export function progressOffMain(
       if (worker === computer) retire();
     };
     timer = setTimeout(expire, PROGRESS_WORKER_TIMEOUT_MS);
-    pending.set(id, (result) => {
+    pending.set(id, (reply) => {
       clearTimeout(timer);
-      resolve(result);
+      resolve(reply);
     });
     try {
-      computer.postMessage({ id, inputs, saves, retained } satisfies ProgressRequest);
+      computer.postMessage({ id, ...request } satisfies ProgressRequest);
     } catch {
       // Something in the saves that can't be cloned: compute here instead.
       clearTimeout(timer);
