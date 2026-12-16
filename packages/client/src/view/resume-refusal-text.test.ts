@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { setArtLanguage } from "../art/art-source.js";
+import { CLIENT_VERSION } from "../version.js";
+import { EngineSessionCore } from "../engine/session-core.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { MemoryGameStorage } from "../engine/game-storage.js";
+import type { SessionConfig } from "../engine/host.js";
+import { refusalFromWriter, ResumeRefusalError, resumeRefusalOf } from "../engine/resume-refusal.js";
+import { SessionStore } from "../store/session-store.js";
+import { resumeRefusalText } from "./resume-refusal-text.js";
+
+beforeEach(() => vi.stubGlobal("__CARD_LANGS__", "en,es"));
+
+afterEach(() => {
+  setArtLanguage("en");
+  vi.unstubAllGlobals();
+});
+
+const CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "core-spider-man-justice" }],
+  seed: 43523,
+};
+
+/** A real game whose log holds a command this engine rejects, last written by an older release than this build. */
+async function olderReleaseGame(): Promise<MemoryGameStorage> {
+  const storage = new MemoryGameStorage({ platform: "windows", appVersion: "0.0.1", contentVersion: "pool-old" });
+  await new EngineSessionCore({ storage, newId: () => "g" }).start(CONFIG);
+  const saved = (await storage.load("g"))!.meta;
+  await storage.append("g", 0, { type: "basicRecover", playerId: "nobody" } as never, {
+    round: saved.round,
+    commandCount: 1,
+    updatedAt: saved.updatedAt + 1,
+    status: "active",
+    outcome: null,
+  });
+  return storage;
+}
+
+describe("Continue on a game an older release wrote that no longer replays (#1523)", () => {
+  test("the store says it was saved by an older version, never a newer one, and leaves the game active", async () => {
+    const storage = await olderReleaseGame();
+    const store = new SessionStore(new LocalEngineHost(storage));
+    await store.resume("g", { sync: false });
+    expect(store.state.status).toBe("failed");
+    expect(store.state.error).toBe(
+      "This game was saved by an older version of the game (v0.0.1) and can't be continued in this one. It's kept as it was: remove it to start over.",
+    );
+    expect(store.state.error).not.toMatch(/newer/);
+    expect((await storage.load("g"))!.meta.status).toBe("active");
+  });
+
+  test("in Spanish too", async () => {
+    setArtLanguage("es");
+    const store = new SessionStore(new LocalEngineHost(await olderReleaseGame()));
+    await store.resume("g", { sync: false });
+    expect(store.state.error).toBe(
+      "Esta partida se guardó con una versión anterior del juego (v0.0.1) y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
+    );
+  });
+});
+
+describe("refusalFromWriter", () => {
+  test("by the writer's app version against this build's", () => {
+    expect(refusalFromWriter({ appVersion: "1.6.0" }, "1.7.0")).toEqual({ kind: "older", savedOn: "1.6.0" });
+    expect(refusalFromWriter({ appVersion: "1.8.0" }, "1.7.0")).toEqual({ kind: "newer", savedOn: "1.8.0" });
+    // Same version from another commit or card pool: which is newer can't be told.
+    expect(refusalFromWriter({ appVersion: "1.7.0", build: "abc1234" }, "1.7.0")).toEqual({
+      kind: "otherBuild",
+      savedOn: "1.7.0",
+    });
+    expect(refusalFromWriter({ contentVersion: "pool-x" }, "1.7.0")).toEqual({ kind: "otherBuild" });
+  });
+});
+
+describe("resumeRefusalOf", () => {
+  test("reads a refusal off a thrown error, and nothing off any other", () => {
+    expect(resumeRefusalOf(new ResumeRefusalError({ kind: "older", savedOn: "1.6.0" }))).toEqual({
+      kind: "older",
+      savedOn: "1.6.0",
+    });
+    expect(resumeRefusalOf(new Error("this saved game no longer replays"))).toBeNull();
+    expect(resumeRefusalOf({ refusal: { kind: "sideways" } })).toBeNull();
+    expect(resumeRefusalOf(null)).toBeNull();
+  });
+});
+
+describe("resumeRefusalText", () => {
+  test("names the version when the save says, and keeps the newer case's own advice", () => {
+    expect(resumeRefusalText({ kind: "newer", savedOn: "1.8.0" })).toBe(
+      "This game was saved by a newer version (v1.8.0). Update the game to continue it.",
+    );
+    expect(resumeRefusalText({ kind: "newer" })).toBe(
+      "This game was saved by a newer version. Update the game to continue it.",
+    );
+    expect(resumeRefusalText({ kind: "otherBuild", savedOn: "1.7.0" })).toContain(
+      "a different build of the game (v1.7.0)",
+    );
+  });
+
+  test("this build's own version is never newer than itself", () => {
+    expect(refusalFromWriter({ appVersion: CLIENT_VERSION }, CLIENT_VERSION).kind).toBe("otherBuild");
+  });
+});

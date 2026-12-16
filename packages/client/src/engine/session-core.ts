@@ -87,6 +87,7 @@ import { isUnfoldedCampaignGame, settledGameIdsOf } from "../campaign/unfolded-g
 import { isRoomGuestSave, staleHostRowIds, type RoomPlayRecord } from "./room-play.js";
 import { seatResultOfState } from "../view/team-outcome.js";
 import { BACKFILL_BUSY, backfillSummaries } from "./summary-backfill.js";
+import { refusalFromWriter, ResumeRefusalError, resumeRefusalMessage } from "./resume-refusal.js";
 
 /** Commands a backfill replay runs between yields. */
 const BACKFILL_YIELD_EVERY = 40;
@@ -118,7 +119,7 @@ import type {
 } from "./host.js";
 
 /** Shown when a save is from a newer build (a linked device that updated first). */
-export const NEWER_SAVE_MESSAGE = "This game was saved by a newer version. Update the game to continue it.";
+export const NEWER_SAVE_MESSAGE = resumeRefusalMessage({ kind: "newer" });
 
 /** An update as it crosses a thread boundary: no card pool, so it stays ~68 KB. */
 export interface Snapshot {
@@ -718,6 +719,11 @@ export class EngineSessionCore {
     }
   }
 
+  /** Why a game another build wrote is left as it is: newer, older or another build of this version (#1523). */
+  #otherBuildRefusal(meta: SaveMeta): ResumeRefusalError {
+    return new ResumeRefusalError(refusalFromWriter(meta.lastPlayedOn, this.#appVersion));
+  }
+
   /**
    * Picks a stored game back up by replaying its log.
    *
@@ -742,7 +748,8 @@ export class EngineSessionCore {
     // Likewise a game last written by a newer APP: it may hold commands this build's rules do not know, and replaying
     // or appending would either fail (and mark it incompatible, which syncs) or write over what the newer build made.
     if (isNewerSchema(stored.meta) || writtenByNewerApp(stored.meta, this.#appVersion)) {
-      throw new Error(NEWER_SAVE_MESSAGE);
+      const savedOn = stored.meta.lastPlayedOn?.appVersion;
+      throw new ResumeRefusalError(savedOn ? { kind: "newer", savedOn } : { kind: "newer" });
     }
     if (!isCurrentSchema(stored.meta)) {
       await storage.setStatus(gameId, "incompatible");
@@ -755,8 +762,9 @@ export class EngineSessionCore {
     try {
       baseline = rebuildBaseline(stored.meta.config, stored.initialState);
     } catch (cause) {
-      // A game another build wrote (other card pool or commit) may simply be one this build cannot read: untouched.
-      if (writtenByOtherBuild(stored.meta, this.#writer)) throw new Error(NEWER_SAVE_MESSAGE);
+      // A game another build wrote (other card pool or commit) may simply be one this build cannot read: untouched. Said
+      // as what it is, older or another build, never "newer" for a game an older release wrote (#1523).
+      if (writtenByOtherBuild(stored.meta, this.#writer)) throw this.#otherBuildRefusal(stored.meta);
       await storage.setStatus(gameId, "incompatible");
       throw cause;
     }
@@ -779,7 +787,7 @@ export class EngineSessionCore {
     for (const [index, command] of stored.commands.entries()) {
       const result = applyCommand(state, command, depsOf(stored.meta.config), { recordStates: inVillainPhase });
       if (!result.ok) {
-        if (writtenByOtherBuild(stored.meta, this.#writer)) throw new Error(NEWER_SAVE_MESSAGE);
+        if (writtenByOtherBuild(stored.meta, this.#writer)) throw this.#otherBuildRefusal(stored.meta);
         await storage.setStatus(gameId, "incompatible");
         throw new Error(
           `this saved game no longer replays (command ${index + 1} of ${stored.commands.length}: ${result.error.message})`,
