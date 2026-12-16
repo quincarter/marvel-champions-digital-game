@@ -4702,12 +4702,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "cardIcons.amplify_other":
     "Cuenta ahora: cada carta de Aumento que se pone boca arriba durante la activación de un enemigo recibe {count} iconos de Aumento extra.",
   "cardIcons.boostNow_one":
-    "Cuenta ahora: es una carta de Aumento, así que su {count} icono de Aumento suma a esta activación.",
+    "Cuenta ahora: es una carta de Aumento, así que su {count} icono de Aumento suma a esta activación, salvo que un efecto lo ignore.",
   "cardIcons.boostNow_other":
-    "Cuenta ahora: es una carta de Aumento, así que sus {count} iconos de Aumento suman a esta activación.",
+    "Cuenta ahora: es una carta de Aumento, así que sus {count} iconos de Aumento suman a esta activación, salvo que un efecto los ignore.",
   "cardIcons.boostNotNow":
-    "Ahora no cuenta: los iconos de Aumento solo cuentan cuando esta carta se pone boca arriba como carta de Aumento.",
-  "cardIcons.starNow": "Resuelve ahora la capacidad de Aumento de esta carta. La estrella no suma nada al total.",
+    "Ahora no cuenta: los iconos de Aumento solo suman a una activación cuando esta carta se pone boca arriba como carta de Aumento.",
+  "cardIcons.starNow":
+    "Resuelve ahora la capacidad de Aumento de esta carta, salvo que un efecto la ignore. La estrella no suma nada al total.",
   "cardIcons.starNotNow":
     "Ahora no se aplica: su capacidad de Aumento solo se resuelve cuando esta carta se pone boca arriba como carta de Aumento.",
   "cardIcons.statStar": "Lee el texto de esta carta cada vez que use su {stats}.",

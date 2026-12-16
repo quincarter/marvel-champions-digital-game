@@ -9,6 +9,7 @@ import { rulesGlossaryOf, rulesGlossaryPoolOf } from "./rules-reference.js";
 
 let base: GameState;
 let encounterId: InstanceId;
+let ampId: InstanceId;
 
 beforeAll(async () => {
   const store = new SessionStore(new LocalEngineHost());
@@ -20,6 +21,7 @@ beforeAll(async () => {
   });
   base = store.state.game!;
   encounterId = activeEncounterDeck(base).deck[0]!;
+  ampId = activeEncounterDeck(base).deck[1]!;
 });
 
 /** The encounter deck's top card reprinted as `printed`, still in the deck (out of play). */
@@ -71,7 +73,7 @@ function asBoost(printed: string): GameState {
     encounterDecks: withoutCard(state),
     instances: {
       ...state.instances,
-      [encounterId]: { ...state.instances[encounterId]!, facedownAs: null },
+      [encounterId]: { ...state.instances[encounterId]!, facedownAs: null, faceup: true },
       [villain]: { ...state.instances[villain]!, boostCards: [encounterId] },
     },
   } as GameState;
@@ -95,7 +97,7 @@ describe("card icons", () => {
     expect(hazard!.definition).toMatch(/not one per player/);
     expect(hazard!.cite).toBe("RRG 1.8 p. 21");
     expect(boost).toMatchObject({ count: 2, appliesNow: false, label: "Boost icon ×2" });
-    expect(boost!.note).toMatch(/only count when this card is turned face up as a boost card/);
+    expect(boost!.note).toMatch(/add to an activation only when this card is turned face up as a boost card/);
   });
 
   test("a crisis icon in play says player cards can't remove threat (Crowd Control)", () => {
@@ -128,9 +130,40 @@ describe("card icons", () => {
     const icons = cardIconsInGame(asBoost("01107"), CORE_DEPS, encounterId);
     const boost = icons.find((e) => e.kind === "boost")!;
     expect(boost).toMatchObject({ count: 2, appliesNow: true });
-    expect(boost.note).toBe("Counts now: this is a boost card, so its 2 boost icons add to this activation.");
+    expect(boost.note).toBe(
+      "Counts now: this is a boost card, so its 2 boost icons add to this activation unless an effect ignores them.",
+    );
     // Its hazard icon is printed, but a boost card is not in play.
     expect(icons.find((e) => e.kind === "hazard")).toMatchObject({ appliesNow: false });
+  });
+
+  test("a boost card not yet turned face up says nothing counts", () => {
+    const state = asBoost("01107");
+    const facedown = {
+      ...state,
+      instances: { ...state.instances, [encounterId]: { ...state.instances[encounterId]!, faceup: false } },
+    } as GameState;
+    expect(cardIconsInGame(facedown, CORE_DEPS, encounterId).find((e) => e.kind === "boost")).toMatchObject({
+      appliesNow: false,
+    });
+  });
+
+  test("each amplify icon in play adds a boost icon to a boost card, as the engine counts it", () => {
+    const amplifier = PLAYABLE_CARDS.find(
+      (card) => "amplifyIcons" in card && (card.amplifyIcons ?? 0) > 0 && card.type === "side_scheme",
+    )!;
+    const state = asBoost("01107");
+    const withAmplify = {
+      ...state,
+      cardPool: { ...state.cardPool, [amplifier.id]: amplifier },
+      instances: { ...state.instances, [ampId]: { ...state.instances[ampId]!, cardId: cardId(amplifier.id) } },
+      villainArea: [...state.villainArea, ampId],
+    } as GameState;
+    const amplify = (amplifier as { amplifyIcons: number }).amplifyIcons;
+    expect(cardIconsInGame(withAmplify, CORE_DEPS, encounterId).find((e) => e.kind === "boost")).toMatchObject({
+      count: 2 + amplify,
+      appliesNow: true,
+    });
   });
 
   test("a boost star is told apart from boost icons, and only applies as a boost card", () => {
@@ -156,6 +189,10 @@ describe("card icons", () => {
     expect(perPlayer).toMatchObject({ glyph: "t", appliesNow: true });
     const rate = sideScheme.startingThreat.perPlayer;
     expect(perPlayer!.note).toBe(`Starting threat: ${rate} per player, ${rate} with 1 player.`);
+    // The players who started, not the ones left (RRG 1.8 "Per Player Icon", p. 32).
+    const two = { ...inPlay(sideScheme.id), startingPlayerCount: 2 } as GameState;
+    const twoNote = cardIconsInGame(two, CORE_DEPS, encounterId).find((e) => e.kind === "perPlayer")!.note;
+    expect(twoNote).toBe(`Starting threat: ${rate} per player, ${rate * 2} with 2 players.`);
   });
 
   test("with no game, a card lists its printed icons and no context line", () => {

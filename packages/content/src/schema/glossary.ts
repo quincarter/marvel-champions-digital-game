@@ -2588,7 +2588,7 @@ const CONCEPT_RAW: Record<ConceptId, UntaggedEntry<ConceptId>> = {
     kind: "concept",
     displayName: "Boost icon",
     definition:
-      "The icons in the bottom-right boost field of an encounter card, from none to three. They only count when the card is turned face up as a boost card during an enemy's attack or scheme: each one adds 1 to that ATK or SCH. On a card revealed from the encounter deck, or in a discard pile, they do nothing.",
+      "The icons in an encounter card's bottom-right boost field. When the card is turned face up as a boost card for an activation, each adds 1 to that ATK or SCH (amplify icons add more). When the card is revealed they add nothing, though some abilities count them on a discarded card.",
     sources: [{ kind: "rrg", page: 11 }],
   },
   starIcon: {

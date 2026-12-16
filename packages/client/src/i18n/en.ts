@@ -4611,11 +4611,14 @@ export const en = {
     "Counts now: each boost card turned face up during an enemy's activation gets {count} extra boost icon.",
   "cardIcons.amplify_other":
     "Counts now: each boost card turned face up during an enemy's activation gets {count} extra boost icons.",
-  "cardIcons.boostNow_one": "Counts now: this is a boost card, so its {count} boost icon adds to this activation.",
-  "cardIcons.boostNow_other": "Counts now: this is a boost card, so its {count} boost icons add to this activation.",
+  "cardIcons.boostNow_one":
+    "Counts now: this is a boost card, so its {count} boost icon adds to this activation unless an effect ignores it.",
+  "cardIcons.boostNow_other":
+    "Counts now: this is a boost card, so its {count} boost icons add to this activation unless an effect ignores them.",
   "cardIcons.boostNotNow":
-    "Doesn't count right now: boost icons only count when this card is turned face up as a boost card.",
-  "cardIcons.starNow": "Resolve this card's Boost ability now. The star itself adds nothing to the total.",
+    "Doesn't count right now: boost icons add to an activation only when this card is turned face up as a boost card.",
+  "cardIcons.starNow":
+    "Resolve this card's Boost ability now, unless an effect ignores it. The star itself adds nothing to the total.",
   "cardIcons.starNotNow":
     "Doesn't apply right now: its Boost ability only resolves when this card is turned face up as a boost card.",
   "cardIcons.statStar": "Read this card's text whenever it uses its {stats}.",

@@ -946,7 +946,7 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
   boostIcon: {
     name: "Icono de Aumento",
     definition:
-      "Los iconos del recuadro de aumentos, abajo a la derecha de una carta de Encuentro, de ninguno a tres. Solo cuentan cuando la carta se pone boca arriba como carta de Aumento durante el ataque o el plan de un enemigo: cada uno suma 1 a ese ATQ o PLA. En una carta mostrada desde el mazo de Encuentros, o en una pila de descartes, no hacen nada.",
+      "Los iconos del recuadro de aumentos, abajo a la derecha de una carta de Encuentro. Cuando la carta se pone boca arriba como carta de Aumento para una activación, cada uno suma 1 a ese ATQ o PLA (los iconos de Amplificar suman más). Cuando la carta se revela no suman nada, aunque algunas capacidades los cuentan en una carta descartada.",
   },
   starIcon: {
     name: "Icono de Estrella",

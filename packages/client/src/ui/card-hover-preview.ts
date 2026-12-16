@@ -35,7 +35,6 @@ import { textStyle } from "./theme.js";
 import { McHpPlate, fieldsOf, paintThreatMeter } from "./widgets.js";
 import { schemePanel } from "../view/board-model.js";
 import { perRoundHoverLine } from "../view/per-round-threat.js";
-import { cardIconsInGame } from "../view/card-icons.js";
 import {
   HOVER_ICON_DIM_ALPHA,
   HOVER_ICON_FONT_SIZE,
@@ -854,7 +853,7 @@ export class HoverPreview {
     let stripHeight = 0;
     const meterHeight = hp ? HP_PLATE_HEIGHT + 14 : scheme ? METER_HEIGHT + 14 : 0;
     // The card's icons and whether they count now, as read-only lines at the foot of the band (#1518). Not on a Peek.
-    const iconRows = this.#peekAt ? [] : hoverIconLines(cardIconsInGame(game, gameDeps(), id));
+    const iconRows = this.#peekAt ? [] : hoverIconLines(model.icons);
     const icons =
       iconRows.length > 0 ? this.#iconBlock(iconRows, lines.length > 0 || meterHeight > 0 ? 0 : HOVER_ICON_PAD) : null;
     let iconsHeight = icons ? icons.layout(size.width) : 0;

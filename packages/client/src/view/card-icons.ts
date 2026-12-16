@@ -14,6 +14,7 @@
 import type { AnyCard, GlossaryId, ScalingValue, StatStar } from "@mc/content";
 import { glossaryEntry } from "@mc/content";
 import {
+  amplifyIconsInPlay,
   boostIconsFor,
   cardOf,
   cardsInPlay,
@@ -135,7 +136,8 @@ export function cardIconsInGame(
   const printed = printedIconsOf(card, face);
   const inPlay = cardsInPlay(state).includes(instanceId);
   const zone = locateCard(state, instanceId);
-  const asBoost = zone?.kind === "boost";
+  // Only once it is turned face up: before that it is a facedown card whose icons nobody has seen.
+  const asBoost = zone?.kind === "boost" && instance.faceup;
   const out: CardIconEntry[] = [];
   for (const kind of ORDER) {
     const entry = liveEntry(state, deps, instanceId, kind, printed, inPlay, asBoost);
@@ -167,7 +169,9 @@ function liveEntry(
     }
     case "boost": {
       // As a boost card, its icons as they count for this activation ("This card gets +1 boost icon if …" included).
-      const counted = asBoost ? boostIconsFor(state, deps, id) : 0;
+      // Each amplify icon in play adds one more to a boost card turned face up (RRG 1.8 "Amplify Icon", p. 7), as
+      // the engine counts it when it flips (`resolve/enemy-activation.ts` `flipBoostCard`).
+      const counted = asBoost ? boostIconsFor(state, deps, id) + amplifyIconsInPlay(state, deps) : 0;
       if (counted > 0) return entryOf(kind, counted, true, tPlural("cardIcons.boostNow", counted), printed);
       if (printedNumber === 0) return null;
       return entryOf(kind, printedNumber, false, t("cardIcons.boostNotNow"), printed);
