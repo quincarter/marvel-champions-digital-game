@@ -1811,6 +1811,7 @@ function drawRowScrollHint(
     return { direction, x, chevron, zone, count, word };
   });
   const shownCounts = { left: -1, right: -1 };
+  const wordFits = { left: false, right: false };
   const draw = (at: number): void => {
     g.clear();
     // Stepped bars, not a gradient fill: a gradient beside a masked layer blanked the board in headless GPU runs
@@ -1826,21 +1827,23 @@ function drawRowScrollHint(
       const side = direction < 0 ? "left" : "right";
       const n = shown && count && counts ? counts[side] : 0;
       count?.setVisible(n > 0);
-      word?.setVisible(n > 0);
       if (n !== shownCounts[side]) {
         chevron.setColor(cssOf(n > 0 ? surface.paper.hex : surface.ink.hex));
         if (n > 0) {
           count?.setText(stacked ? String(n) : direction < 0 ? `‹${n}` : `${n}›`);
           if (count && !stacked) fitText(count, band - 4, 14);
           if (word) {
-            word.setText(tPlural("board.playArea.ready", n));
-            // Rotated, the word's width runs down the band: fit it to the room under the chevron.
-            fitText(word, wordRoom, typeRole.label.size);
+            // Rotated, the word's width runs down the band. Whole or not at all: where the word is longer than the
+            // room under the chevron ("preparadas" on a phone), the number says it alone rather than "3 prepar…".
+            word.setText(tPlural("board.playArea.ready", n)).setFontSize(typeRole.label.size);
+            wordFits[side] = word.width <= wordRoom;
           }
         }
       }
       shownCounts[side] = n;
-      ready?.drawn(side, n > 0 ? (word ? `${n} ${word.text}` : String(n)) : null);
+      const wordShown = word !== null && n > 0 && wordFits[side];
+      word?.setVisible(wordShown);
+      ready?.drawn(side, n > 0 ? (wordShown ? `${n} ${word.text}` : String(n)) : null);
       if (!shown) continue;
       for (let i = 0; i < steps; i++) {
         g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);
@@ -1849,7 +1852,7 @@ function drawRowScrollHint(
       }
       if (n > 0 && count) {
         const top = stacked ? count.y - countSize / 2 - 4 : middle - 11;
-        const bottom = word ? wordTop + word.width + 4 : stacked ? middle + 15 : middle + 11;
+        const bottom = wordShown ? wordTop + word.width + 4 : stacked ? middle + 15 : middle + 11;
         g.fillStyle(surface.ink.hex, 0.92).fillRoundedRect(x + 3, top, band - 6, bottom - top, 5);
       }
     }

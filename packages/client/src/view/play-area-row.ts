@@ -117,7 +117,8 @@ export class PlayAreaScroll {
   /** Whether each card of the row, in row order, is ready (`setReady`); empty for a row that does not track it. */
   #ready: readonly boolean[] = [];
   readonly #onReadyOutOfView: ((counts: ReadyOutOfView) => void) | null;
-  #reported: ReadyOutOfView = NONE_OUT_OF_VIEW;
+  /** The sentence last told (`readyOutOfViewText`): a new language after a switch tells the same count again. */
+  #reported = "";
   /** Whether the draw in progress has laid the row out (`settle`). */
   #settled = false;
 
@@ -197,12 +198,13 @@ export class PlayAreaScroll {
 
   /** Forgets the last count told, without telling it (the scene shut down: its next game starts from nothing heard). */
   forgetReady(): void {
-    this.#reported = NONE_OUT_OF_VIEW;
+    this.#reported = "";
   }
 
   #report(counts: ReadyOutOfView): void {
-    if (counts.left === this.#reported.left && counts.right === this.#reported.right) return;
-    this.#reported = counts;
+    const text = readyOutOfViewText(counts);
+    if (text === this.#reported) return;
+    this.#reported = text;
     this.#onReadyOutOfView?.(counts);
   }
 
