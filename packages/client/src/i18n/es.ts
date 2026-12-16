@@ -95,6 +95,19 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.games.keep": "Conservar",
   "title.games.confirm": "¿Eliminar esta partida? Cuenta como jugada y no se podrá reanudar.",
   "title.games.needsUpdate": "Jugada en una versión más reciente: actualiza para continuar",
+  "title.resume.newer": "Esta partida se guardó con una versión más reciente. Actualiza el juego para continuarla.",
+  "title.resume.newerOn":
+    "Esta partida se guardó con una versión más reciente ({version}). Actualiza el juego para continuarla.",
+  "title.resume.older":
+    "Esta partida se guardó con una versión anterior del juego y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
+  "title.resume.olderOn":
+    "Esta partida se guardó con una versión anterior del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
+  "title.resume.olderFormat":
+    "Esta partida se guardó con una versión anterior del juego, en un formato de guardado que esta ya no lee, así que no se puede continuar.",
+  "title.resume.otherBuild":
+    "Esta partida se guardó con otra compilación del juego y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
+  "title.resume.otherBuildOn":
+    "Esta partida se guardó con otra compilación del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
   "title.pastGames": "Partidas jugadas",
   "pastGames.title": "Partidas jugadas",
   "choicePrompt.reassignmentFrom": "¿DESDE qué apoyo S.H.I.E.L.D. mueves un contador?",
@@ -1770,6 +1783,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seat.refusal.notYourTurn": "No es tu turno de actuar.",
   "board.targetsFailed":
     "No se pudieron calcular los objetivos de Atacar y Intervenir. Pulsa uno de los dos para volver a intentarlo.",
+  "board.playArea.ready_one": "preparada",
+  "board.playArea.ready_other": "preparadas",
+  "board.playArea.readyLeft_one": "{count} carta preparada fuera de la vista a la izquierda.",
+  "board.playArea.readyLeft_other": "{count} cartas preparadas fuera de la vista a la izquierda.",
+  "board.playArea.readyRight_one": "{count} carta preparada fuera de la vista a la derecha.",
+  "board.playArea.readyRight_other": "{count} cartas preparadas fuera de la vista a la derecha.",
   "seat.refusal.illegal": "El anfitrión no aceptó esa jugada.",
   "seat.refusal.strict": "Las reglas del anfitrión no permiten eso.",
   "seat.refusal.buildMismatch": "Tu versión del juego no es la del anfitrión, así que no puedes actuar.",

@@ -7,6 +7,7 @@
  * picking a game back up and starting one look the same.
  */
 
+import type { ResumeRefusal } from "./resume-refusal.js";
 import type {
   BasicPowerRef,
   Command,
@@ -108,4 +109,6 @@ export type HostResponse =
       readonly message: string;
       readonly code?: EngineErrorCode;
       readonly illegalDecks?: readonly IllegalDeck[];
+      /** Set when `resume` left a game another build wrote untouched (`resume-refusal.ts`, #1523). */
+      readonly resumeRefusal?: ResumeRefusal;
     };

@@ -1,0 +1,3 @@
+kind: Added
+body: The play area's scroll arrows count the ready cards out of view on that side ("4 › ready"), so a ready ally or support isn't forgotten off screen; a screen reader hears the count too. Idea from kitkat on Discord (#1519).
+time: 2026-12-15T19:27:26.520109-05:00

@@ -247,7 +247,8 @@ import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll } from "./board/hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { PlayAreaScroll } from "../view/play-area-row.js";
+import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
+import { LiveStatus } from "../dom/live-status.js";
 import {
   bindGamepad,
   bindKeyboard,
@@ -352,6 +353,15 @@ const POD_LINE = 18;
 /** The games (and sides) the Choosing Sides reward sheet already opened for: once each, kept across a scene's reuse (#883). */
 const choosingSidesOpened = new Set<string>();
 
+/** Dev/QA padding (`__mcBoardDebug.setBoardPad`): how many cards each region shows, and which padded play area cards are exhausted. */
+interface BoardPad {
+  readonly sideSchemes?: number;
+  readonly minions?: number;
+  readonly environments?: number;
+  readonly playArea?: number;
+  /** Indexes into the padded play area row drawn exhausted; every other card ready (issue #1519). */
+  readonly playAreaExhausted?: readonly number[];
+}
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
@@ -563,7 +573,7 @@ export class BoardScene extends Phaser.Scene {
           }),
   });
   /** Dev/QA padding of the schemes column, minions, environments and play area (`__mcBoardDebug.setBoardPad`); null in every real game. */
-  #debugPad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null = null;
+  #debugPad: BoardPad | null = null;
   /** The schemes column's scroll position, which has to survive the whole-board redraw that rebuilds its region. */
   readonly #schemeScroll = new SchemeScrollState();
   /** The targeting panel's tiles' scroll, when they outrun it (a phone with many cards to choose from). */
@@ -573,8 +583,13 @@ export class BoardScene extends Phaser.Scene {
   /** The pulsing rings on the valid targets: redrawn alone when the schemes column scrolls under them. */
   #targetRings: McSelectionRing[] = [];
   readonly #hand = new HandScroll(() => this.#draw());
+  /** What a screen reader hears of the play area's "N ready" counts on its scroll chevrons (issue #1519). */
+  readonly #readyStatus = new LiveStatus("play-area-ready");
   /** The play area row's scroll: a crowded row keeps its cards readable and scrolls sideways, on every layout. */
-  readonly #playAreaScroll = new PlayAreaScroll(() => this.#draw());
+  readonly #playAreaScroll = new PlayAreaScroll(
+    () => this.#draw(),
+    (counts) => this.#readyStatus.say(readyOutOfViewText(counts)),
+  );
   readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
   #formFanOpen = false;
@@ -1119,6 +1134,8 @@ export class BoardScene extends Phaser.Scene {
       this.game.events.off("mc-use-ability", this.#onInspectUseAbility, this);
       this.input.off("wheel", this.#hand.onWheel, this.#hand);
       this.input.off("wheel", this.#playAreaScroll.row.onWheel, this.#playAreaScroll.row);
+      this.#playAreaScroll.forgetReady();
+      this.#readyStatus.dispose();
       this.input.off("wheel", this.#onTableWheel, this);
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.#onTableDown, this);
       this.input.off(Phaser.Input.Events.POINTER_MOVE, this.#onTableMove, this);
@@ -1340,6 +1357,15 @@ export class BoardScene extends Phaser.Scene {
                 labelText: label?.text ?? null,
               };
             }),
+        // The ready cards out of view past each edge of the play area row, counted without telling the screen reader, and
+        // what each chevron's tab reads as drawn (dev e2e hook, #1519).
+        playAreaReady: () => ({
+          ...this.#playAreaScroll.peekReady(),
+          tabs: {
+            left: this.#frame.readyTabs.get("left") ?? null,
+            right: this.#frame.readyTabs.get("right") ?? null,
+          },
+        }),
         // The play area row's scroll position and how far it can go (dev e2e hook).
         playAreaScroll: () => ({
           scrollX: this.#playAreaScroll.row.scrollX,
@@ -1357,9 +1383,7 @@ export class BoardScene extends Phaser.Scene {
         // under fake ids (they render and scroll like real ones, but are not targetable: the engine knows nothing
         // of them).
         setSideSchemeCount: (count: number | null) => this.#setDebugPad(count === null ? null : { sideSchemes: count }),
-        setBoardPad: (
-          pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null,
-        ) => this.#setDebugPad(pad),
+        setBoardPad: (pad: BoardPad | null) => this.#setDebugPad(pad),
         zoneRect: (name: string) => (this.#layout?.zones as Record<string, Rect | null> | undefined)?.[name] ?? null,
       };
     }
@@ -2213,7 +2237,7 @@ export class BoardScene extends Phaser.Scene {
     return this.#leftOutNote.explains;
   }
 
-  #setDebugPad(pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null): void {
+  #setDebugPad(pad: BoardPad | null): void {
     this.#debugPad = pad;
     const state = appSession().store.state;
     if (state.game && state.perspectiveId) {
@@ -2268,6 +2292,8 @@ export class BoardScene extends Phaser.Scene {
         { length: pad.playArea },
         (_unused, index) =>
           model.myPlayArea[index] ?? { ...real[index % real.length]!, instanceId: `padp-${index}` as InstanceId },
+      ).map((panel, index) =>
+        pad.playAreaExhausted ? { ...panel, exhausted: pad.playAreaExhausted.includes(index) } : panel,
       );
       padded = { ...padded, myPlayArea };
     }

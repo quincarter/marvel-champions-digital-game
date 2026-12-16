@@ -13,6 +13,8 @@ import {
   formColumnWidth,
   PlayAreaScroll,
   playAreaRow,
+  readyOutOfView,
+  readyOutOfViewText,
   separateColumnWidth,
   separatePileBoxes,
   separateRowHeight,
@@ -328,5 +330,69 @@ describe("form cards beside the play area (issue #308)", () => {
     expect(formColumnWidth(1000, 40, 3)).toBe(separateColumnWidth(1000, 40));
     // A stack is about one card wide, far narrower than three cards side by side.
     expect(formColumnWidth(2000, 240, 3)).toBeLessThan(3 * (240 - FORM_ROW_HEADER) * CARD_ASPECT * 0.6);
+  });
+});
+
+describe("ready cards out of view (issue #1519)", () => {
+  /** Thirteen cards: about five fit the area, so most of the row starts past the right edge. */
+  const row = playAreaRow(AREA, 13);
+  const allReady = row.slots.map(() => true);
+
+  test("at the start of the row every ready card past the right edge counts, and none on the left", () => {
+    const counts = readyOutOfView(AREA, row.slots, allReady, 0);
+    const inView = row.slots.filter((slot) => slot.x + slot.width <= AREA.x + AREA.width + 0.5).length;
+    expect(inView).toBeGreaterThan(0);
+    expect(counts).toEqual({ left: 0, right: 13 - inView });
+  });
+
+  test("exhausted cards out of view are not counted", () => {
+    const ready = row.slots.map((_slot, at) => at !== 12 && at !== 11);
+    const all = readyOutOfView(AREA, row.slots, allReady, 0);
+    expect(readyOutOfView(AREA, row.slots, ready, 0)).toEqual({ left: 0, right: all.right - 2 });
+  });
+
+  test("a card the edge cuts counts on that edge, until it is wholly in view", () => {
+    const slot = row.slots[6]!;
+    // Scrolled so card 6 sticks 10px out past the right edge.
+    const cut = slot.x + slot.width - (AREA.x + AREA.width) - 10;
+    const only6 = row.slots.map((_slot, at) => at === 6);
+    expect(readyOutOfView(AREA, row.slots, only6, cut)).toEqual({ left: 0, right: 1 });
+    expect(readyOutOfView(AREA, row.slots, only6, cut + 10)).toEqual({ left: 0, right: 0 });
+  });
+
+  test("at the end of the row the ready cards scrolled past the left edge count there instead", () => {
+    const end = row.slots.at(-1)!.x + row.slots.at(-1)!.width - (AREA.x + AREA.width);
+    const counts = readyOutOfView(AREA, row.slots, allReady, end);
+    expect(counts.right).toBe(0);
+    expect(counts.left).toBe(row.slots.filter((slot) => slot.x - end < AREA.x - 0.5).length);
+    expect(counts.left).toBeGreaterThan(0);
+  });
+
+  test("PlayAreaScroll tells its listener each new count as the row scrolls, and zero once the row leaves the table", () => {
+    const heard = vi.fn();
+    const scroll = new PlayAreaScroll(() => {}, heard);
+    scroll.beginDraw();
+    scroll.settle(AREA, ids(13), row.slots, null, null);
+    scroll.setReady(allReady);
+    const start = scroll.trackReady(0);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenLastCalledWith(start);
+    scroll.trackReady(0);
+    expect(heard, "an unchanged count is not told again").toHaveBeenCalledTimes(1);
+    scroll.trackReady(scroll.row.maxScroll);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard.mock.lastCall![0].right).toBe(0);
+    scroll.endDraw();
+    scroll.beginDraw();
+    scroll.endDraw();
+    expect(heard).toHaveBeenLastCalledWith({ left: 0, right: 0 });
+  });
+
+  test("the screen reader's sentence names each edge with ready cards past it, and is empty when there are none", () => {
+    expect(readyOutOfViewText({ left: 0, right: 0 })).toBe("");
+    expect(readyOutOfViewText({ left: 0, right: 1 })).toBe("1 ready card out of view to the right.");
+    expect(readyOutOfViewText({ left: 2, right: 3 })).toBe(
+      "2 ready cards out of view to the left. 3 ready cards out of view to the right.",
+    );
   });
 });
