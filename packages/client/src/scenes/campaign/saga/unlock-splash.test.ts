@@ -44,7 +44,7 @@ describe("the Saga's replay of an unseen unlock splash (#1524)", () => {
     expect(unseenSplashFor(unlocksOf({ wonCampaignIds: ["fne"] }), later, memory({ since: 0, seen: [] }))).toBeNull();
   });
 
-  it("dates each box by its latest own won run, leaving out adjusted runs and copies", () => {
+  it("dates each box by its first won run, copies included, leaving out adjusted runs", () => {
     const summary = (campaignId: string, status: string, updatedAt: number, extra: object = {}) =>
       ({ campaignId, status, updatedAt, ...extra }) as unknown as CampaignSummary;
     const wonAt = wonAtOf([
@@ -54,8 +54,8 @@ describe("the Saga's replay of an unseen unlock splash (#1524)", () => {
       summary("gmw", "won", 700, { adjusted: true }),
       summary("mts", "won", 800, { online: { role: "copy" } }),
     ]);
-    expect(wonAt("trors")).toBe(300);
+    expect(wonAt("trors")).toBe(100);
     expect(wonAt("gmw")).toBe(0);
-    expect(wonAt("mts")).toBe(0);
+    expect(wonAt("mts")).toBe(800);
   });
 });

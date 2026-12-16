@@ -39,6 +39,8 @@ export function startUnlocksScreen(
   let reduced = false;
   /** The next box's run in progress, if there is one: Continue opens its Cover instead of signing a new run. */
   let activeRunId: string | null = null;
+  /** The runs could not be read: Continue cannot tell a run in progress from none, so it goes to the Saga. */
+  let listFailed = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
   const saga = (): void => {
@@ -46,7 +48,7 @@ export function startUnlocksScreen(
   };
   const onward = (): void => {
     const next = splash?.boxes[0];
-    if (!next) return saga();
+    if (!next || listFailed) return saga();
     if (activeRunId !== null) {
       const runId = activeRunId;
       void host.navigate(() => requestScreenAsync(scene, SCENES.campaignCover, { campaignId: next.campaignId, runId }));
@@ -101,12 +103,16 @@ export function startUnlocksScreen(
   const load = async (): Promise<void> => {
     const outcome = await host.load("unlocks", async () => {
       // The heroes' locks read the progress the win just wrote.
-      const [summaries] = await Promise.all([
+      const [listed] = await Promise.all([
         campaignService()
           .storage.list()
-          .catch((): readonly CampaignSummary[] => []),
+          .catch(() => null),
         refreshUnlocks().catch(() => false),
       ]);
+      // A failed read of the runs knows neither when the box was won nor whether the next one has a run in progress:
+      // the splash still plays, but it is not marked seen and Continue goes to the Saga, never to a second run.
+      const listFailed = listed === null;
+      const summaries: readonly CampaignSummary[] = listed ?? [];
       // News only the first time, and only for a win since the splash's record began: a reopened old Finale shows what
       // the box opens, but no points or Expert stamp it already paid.
       const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries)(data.campaignId));
@@ -121,7 +127,7 @@ export function startUnlocksScreen(
       const active = summaries.find(
         (s) => (s.campaignId as string) === next && s.status === "active" && s.online?.role !== "copy",
       );
-      return { found, activeRunId: active?.id ?? null };
+      return { found, activeRunId: active?.id ?? null, listFailed };
     });
     if (outcome.status !== "ok" || !outcome.value.found) {
       // Nothing to show (the last box, everything open already) or the load failed: the Saga is where this goes.
@@ -130,8 +136,9 @@ export function startUnlocksScreen(
     }
     splash = outcome.value.found;
     activeRunId = outcome.value.activeRunId;
+    listFailed = outcome.value.listFailed;
     // Seen as soon as it plays, so leaving early never plays it a second time.
-    rememberUnlockSplashSeen(data.campaignId);
+    if (!listFailed) rememberUnlockSplashSeen(data.campaignId);
     play(splash);
     host.draw();
   };

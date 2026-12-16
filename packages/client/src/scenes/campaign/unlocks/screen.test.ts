@@ -13,13 +13,21 @@ const h = vi.hoisted(() => ({
   splash: null as unknown,
   news: true,
   summaries: [] as unknown[],
+  listFails: false,
   remembered: [] as string[],
   inputs: [] as unknown[],
 }));
 
 vi.mock("../../../session.js", () => ({
   appSession: () => ({ settings: { reducedMotion: h.reduced } }),
-  campaignService: () => ({ storage: { list: async () => h.summaries } }),
+  campaignService: () => ({
+    storage: {
+      list: async () => {
+        if (h.listFails) throw new Error("no store");
+        return h.summaries;
+      },
+    },
+  }),
 }));
 vi.mock("../saga/unlock-splash.js", () => ({ wonAtOf: () => () => 0 }));
 vi.mock("../../../progression/progression.js", () => ({ refreshUnlocks: async () => true, unlocks: () => ({}) }));
@@ -74,6 +82,7 @@ afterEach(() => {
   h.splash = SPLASH;
   h.news = true;
   h.summaries = [];
+  h.listFails = false;
 });
 
 const flush = async (): Promise<void> => {
@@ -220,5 +229,14 @@ describe("the unlock splash screen", () => {
     one.press("continue");
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: SCENES.campaignCover, data: { campaignId: "aoa", runId: "run-7" } });
+  });
+
+  it("a failed read of the runs still plays the splash, but leaves it unseen and Continue goes to the Saga", async () => {
+    h.listFails = true;
+    const one = await open();
+    expect(h.remembered).toEqual([]);
+    one.press("continue");
+    await flush();
+    expect(h.requests.at(-1)).toEqual({ key: SCENES.campaignSaga, data: {} });
   });
 });

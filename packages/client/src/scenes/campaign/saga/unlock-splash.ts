@@ -18,15 +18,19 @@ const offered = new Set<string>();
  * The splash the Saga should play now, in release order, or null: none is news (never seen and won after the record
  * began), or everything is open (nothing was unlocked by a win then). Offered once per page load.
  */
-/** When each box was last won, from the shelf's summaries: a won, unadjusted run of this device's own (never a copy). */
+/**
+ * When each box was first won, from the shelf's summaries: its earliest won, unadjusted run, an online copy included
+ * (a guest's seat in the winning game counts for progress too). The first win is what opened the next box, so a box
+ * won before the seen record began and again since is not news.
+ */
 export function wonAtOf(summaries: readonly CampaignSummary[]): (campaignId: string) => number {
-  const latest = new Map<string, number>();
+  const first = new Map<string, number>();
   for (const summary of summaries) {
-    if (summary.status !== "won" || summary.adjusted || summary.online?.role === "copy") continue;
+    if (summary.status !== "won" || summary.adjusted) continue;
     const id = summary.campaignId as string;
-    latest.set(id, Math.max(latest.get(id) ?? 0, summary.updatedAt));
+    first.set(id, Math.min(first.get(id) ?? Number.POSITIVE_INFINITY, summary.updatedAt));
   }
-  return (campaignId) => latest.get(campaignId) ?? 0;
+  return (campaignId) => first.get(campaignId) ?? 0;
 }
 
 export function unseenSplashFor(
