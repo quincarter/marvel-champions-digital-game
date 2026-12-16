@@ -52,7 +52,7 @@
   "Network": "Red",
   "Test it from inside": "Pruébalo desde dentro",
   "The Network page tests the server's address, gives you the setup to copy for <b>Caddy or a Cloudflare Tunnel</b>, and turns the Live now list and \"Behind a proxy\" on or off.": "La página Red prueba la dirección del servidor, te da la configuración para copiar en <b>Caddy o un Cloudflare Tunnel</b>, y activa o desactiva la lista En vivo y \"Detrás de un proxy\".",
-  "Branding": "Imagen",
+  "Branding": "Personalización",
   "Your logo in every lobby": "Tu logotipo en cada sala",
   "Pick a logo and a background. The panel shrinks them and takes out location data first. The table stays as it is, and players can turn branding off.": "Elige un logotipo y un fondo. El panel los reduce y antes les quita los datos de ubicación. La mesa no cambia, y los jugadores pueden desactivar la imagen.",
   "Rooms": "Salas",

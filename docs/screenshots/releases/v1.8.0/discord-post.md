@@ -20,7 +20,7 @@ Hosts can run a ready check, and every seated player gets Ready / Not yet wherev
 
 ## Encounter cards in the spotlight
 
-Each revealed encounter card comes in facedown and turns over at a press. Click, Auto or Off in Settings.
+Each revealed encounter card comes in facedown and turns over at a press. Click to continue, Auto or Off in Settings.
 
 ## And more
 
