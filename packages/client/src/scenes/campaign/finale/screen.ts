@@ -12,11 +12,13 @@ import { requestScreenAsync } from "../../../ui/transitions.js";
 import { finaleSpreadCropFor, finaleViewOf, type FinaleView } from "../../../view/campaign-finale-model.js";
 import "../../../views/finale/mc-finale-page/mc-finale-page.js";
 import { SCENES } from "../../keys.js";
-import type { CampaignFinaleData } from "../routes.js";
+import type { CampaignFinaleData, CampaignUnlocksData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { campaignStartTarget } from "../start-route.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { finalePageModelOf } from "./page-model.js";
+import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
+import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
   start: CampaignRouteStart<"mc-finale-page", CampaignFinaleData>,
@@ -26,6 +28,8 @@ export function startFinaleScreen(
   let view: FinaleView | null = null;
   let lastNodeId = "";
   let status: StatusState | null = LOADING;
+  /** The big button plays the unlock splash (#1524): this box's win opened something, and not everything is open. */
+  let splash = false;
 
   const saga = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
@@ -42,7 +46,8 @@ export function startFinaleScreen(
     // Visit-scoped and latest-wins (`host.load`).
     const outcome = await host.load("finale", async () => {
       const service = campaignService();
-      const found = await service.load(data.runId);
+      // The splash's button reads the progress this win just wrote.
+      const [found] = await Promise.all([service.load(data.runId), refreshUnlocks().catch(() => false)]);
       if (!found) return null;
       const definition = service.definitionFor(found);
       const stats = storyFor(found.campaignId as string)?.finale.stats;
@@ -59,15 +64,35 @@ export function startFinaleScreen(
     record = outcome.value.record;
     lastNodeId = outcome.value.lastNodeId;
     view = outcome.value.view;
+    const won = unlocks();
+    splash =
+      campaignOpensWaves(record.campaignId as string) &&
+      !won.everything &&
+      won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
     host.draw();
   };
 
-  const onPrimary = (): void => {
-    if (!record || !view) return;
-    if (view.alreadyExpert) return saga();
+  const expert = (): void => {
+    if (!record) return;
     const target = campaignStartTarget(record.campaignId as string, true);
     void host.navigate(() => requestScreenAsync(scene, target.key, target.data));
+  };
+
+  const onPrimary = (): void => {
+    if (!record || !view) return;
+    if (splash) {
+      const data: CampaignUnlocksData = {
+        campaignId: record.campaignId as string,
+        // The Expert bonus only where progress paid it (an adjusted Expert run earns none).
+        expertRun: view.alreadyExpert && unlocks().progress.wonExpertCampaignIds.includes(record.campaignId as string),
+        expertAlreadyOpen: view.alreadyExpert,
+      };
+      void host.navigate(() => requestScreenAsync(scene, SCENES.campaignUnlocks, data));
+      return;
+    }
+    if (view.alreadyExpert) return saga();
+    expert();
   };
 
   /** The plain grid's own "restart the run at The Run screen"; a page-based box rereads through the comic reader from issue #1. */
@@ -107,6 +132,8 @@ export function startFinaleScreen(
     switch (detail.type) {
       case "primary":
         return onPrimary();
+      case "expert":
+        return expert();
       case "reread":
         return reread();
       case "page":
@@ -133,6 +160,7 @@ export function startFinaleScreen(
         lastNodeId,
         status,
         glyphs: { primary: hints.glyph("confirm") },
+        splash,
       });
     },
     focus: () => ({

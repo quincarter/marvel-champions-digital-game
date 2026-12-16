@@ -183,6 +183,8 @@ export const ENDINGS_EN = {
   "finale.won": "The campaign is won.",
   "finale.primary.saga": "Back to the saga ▸",
   "finale.primary.expert": "Expert campaign unlocked ▸",
+  "finale.primary.unlocks": "Show what I unlocked ▸",
+  "finale.expert": "Expert campaign ▸",
   "finale.reread": "Reread the run",
   "finale.back": "Back to the saga",
   "finale.rereadAll": "Read it all again ▸",

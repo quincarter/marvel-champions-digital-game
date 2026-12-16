@@ -41,6 +41,8 @@ export const SCENES = {
   campaignIssue: "CampaignIssue",
   campaignDossier: "CampaignDossier",
   campaignFinale: "CampaignFinale",
+  /** The unlock splash after a campaign's win (#1524): `scenes/campaign/unlocks.ts`. */
+  campaignUnlocks: "CampaignUnlocks",
   campaignDeckEdit: "CampaignDeckEdit",
   /** MC16 p. 5's Expert deck freeze (`scenes/campaign/deck-edit.ts` routes here in place of `deckBuilder`). */
   campaignFrozenDeck: "CampaignFrozenDeck",

@@ -9,7 +9,7 @@ import type { RunPageCrop } from "../../view/campaign-run-model.js";
  */
 export const FINALE_EVENT = "mc-finale";
 
-export type FinaleEvent = { readonly type: "primary" | "reread" | "page" | "back" | "retry" };
+export type FinaleEvent = { readonly type: "primary" | "expert" | "reread" | "page" | "back" | "retry" };
 
 declare global {
   interface FeatureEvents {
@@ -62,6 +62,11 @@ export interface FinaleCopyModel {
   readonly stats: readonly { readonly label: string; readonly value: string }[];
   readonly primary: { readonly label: string; readonly glyph: HintGlyph | null };
   readonly reread: string;
+  /**
+   * "Expert campaign ▸" as an outline button, when the big button plays the unlock splash instead (#1524); null when the
+   * big button itself is Expert campaign or Back to the saga.
+   */
+  readonly expert: string | null;
   /** "Back to the saga" beside Reread (#1521); null when the big button already goes there. */
   readonly back: string | null;
 }

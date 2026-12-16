@@ -37,6 +37,7 @@ import "../views/seats/mc-seats-route/mc-seats-route.js";
 import "../views/table-setup/mc-table-setup-route/mc-table-setup-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
 import "../views/trophy-room/mc-trophy-room-route/mc-trophy-room-route.js";
+import "../views/unlock-splash/mc-unlock-splash-route/mc-unlock-splash-route.js";
 import "../views/account/mc-account-route/mc-account-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
@@ -154,6 +155,7 @@ export function installRouting(
       ["campaign-rewind", () => html`<mc-rewind-route></mc-rewind-route>`],
       ["campaign-dossier", () => html`<mc-dossier-route></mc-dossier-route>`],
       ["campaign-finale", () => html`<mc-finale-route></mc-finale-route>`],
+      ["campaign-unlocks", () => html`<mc-unlock-splash-route></mc-unlock-splash-route>`],
       ["campaign-frozen-deck", () => html`<mc-frozen-deck-route></mc-frozen-deck-route>`],
       ["campaign-deck", () => html`<mc-deck-edit-route></mc-deck-edit-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],

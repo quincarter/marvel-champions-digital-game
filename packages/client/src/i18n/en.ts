@@ -5138,4 +5138,13 @@ export const en = {
   "online.copy.deleteFailed": "That online copy could not be deleted. Try again.",
   "online.copy.continue": "Continue online",
   "online.copy.back": "◂ Saga",
+  "unlockSplash.title": "Unlocked!",
+  "unlockSplash.newCampaign": "New campaign",
+  "unlockSplash.heroes": "Heroes",
+  "unlockSplash.scenarios": "Scenarios",
+  "unlockSplash.expert": "Expert campaign unlocked",
+  "unlockSplash.points": "+{points} champion points",
+  "unlockSplash.continue": "Continue to {name} ▸",
+  "unlockSplash.back": "Back to the saga",
+  "unlockSplash.skip": "Press to skip",
 } as const;

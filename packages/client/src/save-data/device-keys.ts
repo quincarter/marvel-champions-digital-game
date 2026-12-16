@@ -4,7 +4,7 @@
  * with both. A new entry only one machine can use is added here, and nowhere else.
  *
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
- * `mc-rank-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
+ * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
  * (progress, preferences about the player, and a campaign's choices).
  */
 

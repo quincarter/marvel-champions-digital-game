@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
+  splash: null as { campaignId: string; expertRun: boolean; expertAlreadyOpen: boolean } | null,
   lists: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   requests: [] as { key: string; data: unknown }[],
   accept: true,
@@ -35,6 +36,7 @@ vi.mock("../../../session.js", () => ({
 vi.mock("../shared/archive-run.js", () => ({
   archiveRunOf: () => new Promise<void>((resolve, reject) => h.abandons.push({ resolve, reject })),
 }));
+vi.mock("./unlock-splash.js", () => ({ unseenSplashFor: () => h.splash, wonAtOf: () => () => 0 }));
 vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
   unlocks: () => ({ campaignLock: () => null, campaignManual: () => false }),
@@ -100,6 +102,7 @@ afterEach(() => {
   h.deleteFails = false;
   h.active.clear();
   h.accept = true;
+  h.splash = null;
 });
 
 const flush = async (): Promise<void> => {
@@ -155,6 +158,17 @@ function open() {
 }
 
 describe("the Saga screen", () => {
+  it("plays an unlock splash never seen once the shelf is read, and nothing when there is none (#1524)", async () => {
+    const quiet = open();
+    await quiet.shelf();
+    expect(h.requests).toEqual([]);
+    h.splash = { campaignId: "trors", expertRun: false, expertAlreadyOpen: false };
+    const { shelf } = open();
+    expect(h.requests).toEqual([]);
+    await shelf();
+    expect(h.requests).toEqual([{ key: SCENES.campaignUnlocks, data: h.splash }]);
+  });
+
   it("is not ready until the shelf is read, then paints it", async () => {
     const { view, shelf, painted, redraw } = open();
     expect(view.ready?.()).toBe(false);

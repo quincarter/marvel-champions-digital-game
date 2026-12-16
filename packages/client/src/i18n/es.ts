@@ -5240,4 +5240,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.copy.deleteFailed": "No se pudo borrar esa copia en línea. Inténtalo de nuevo.",
   "online.copy.continue": "Continuar en línea",
   "online.copy.back": "◂ Saga",
+  "unlockSplash.title": "¡Desbloqueado!",
+  "unlockSplash.newCampaign": "Nueva campaña",
+  "unlockSplash.heroes": "Héroes",
+  "unlockSplash.scenarios": "Escenarios",
+  "unlockSplash.expert": "Campaña Experto desbloqueada",
+  "unlockSplash.points": "+{points} puntos de campeón",
+  "unlockSplash.continue": "Continuar a {name} ▸",
+  "unlockSplash.back": "Volver a la saga",
+  "unlockSplash.skip": "Pulsa para saltar",
 };
