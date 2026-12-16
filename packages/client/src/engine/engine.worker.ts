@@ -10,7 +10,8 @@
  */
 
 import type { Command, GameEvent, GameOutcome } from "@mc/engine";
-import { EngineSessionCore, SetupError, type AppliedCommand } from "./session-core.js";
+import { EngineSessionCore, type AppliedCommand } from "./session-core.js";
+import { failedReplyOf } from "./failed-reply.js";
 import { IdbCampaignStorage } from "./idb-campaign-storage.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
 import { saveReason } from "./save-reason.js";
@@ -305,18 +306,7 @@ async function handle(request: HostRequest): Promise<void> {
       }
     }
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    reply(
-      cause instanceof SetupError
-        ? {
-            kind: "failed",
-            id: request.id,
-            message,
-            code: cause.code,
-            ...(cause.illegalDecks ? { illegalDecks: cause.illegalDecks } : {}),
-          }
-        : { kind: "failed", id: request.id, message },
-    );
+    reply(failedReplyOf(request.id, cause));
   }
 }
 
