@@ -141,6 +141,7 @@ function settingsFor(mode: Mode, extra: Record<string, unknown> = {}): Record<st
     flipEncounterCards: true,
     boostSpotlight: mode,
     boostSpotlightTime: "2s",
+    encounterSpotlight: "off",
     villainBeatSpeed: "slow",
     ...extra,
   };

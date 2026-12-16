@@ -74,7 +74,13 @@ test("the recap's CONTINUE closes it and shows the response that opened with the
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", boostSpotlight: "auto", boostSpotlightTime: "1.5s" }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        encounterSpotlight: "off",
+      }),
     ),
   );
   await installWave6Helpers(page);

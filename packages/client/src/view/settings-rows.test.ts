@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { t } from "../i18n/translate.js";
 import {
   displayModeRowInfoOf,
   frameRateRowInfoOf,
@@ -95,6 +96,8 @@ const BASE: Settings = {
   holdEncounterCards: true,
   boostSpotlight: "click",
   boostSpotlightTime: "3s",
+  encounterSpotlight: "click",
+  encounterSpotlightTime: "3s",
   flipEncounterCards: true,
   flipEncounterSpeed: "normal",
   villainBeatSpeed: "normal",
@@ -175,6 +178,8 @@ describe("settingsRowInfoOf", () => {
       holdEncounterCards: true,
       boostSpotlight: "off",
       boostSpotlightTime: "3s",
+      encounterSpotlight: "auto",
+      encounterSpotlightTime: "2s",
       flipEncounterCards: true,
       flipEncounterSpeed: "normal",
       villainBeatSpeed: "normal",
@@ -508,6 +513,26 @@ describe("villain phase rows", () => {
     expect(auto.options.map((o) => o.label)).toEqual(["1.5s", "2s", "2.5s", "3s", "4s", "5s"]);
     expect(auto.selected).toBe("3s");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip").flipEncounterCards).toBe(false);
+  });
+
+  test("Spotlight encounter cards (#1531): its own choice and its own Auto time, apart from the boost cards'", () => {
+    const info = villainRowInfoOf(BASE).encounterSpotlight;
+    expect(info.title).toBe("Spotlight encounter cards");
+    expect(info.selected).toBe("click");
+    expect(info.options.map((o) => o.value)).toEqual(["off", "click", "auto"]);
+    // Its Off says where encounter cards go instead, not the boost row.
+    expect(info.options[0]!.detail).toBe(t("settings.encounterSpotlight.offDetail"));
+    expect(info.options[0]!.detail).not.toBe(villainRowInfoOf(BASE).spotlight.options[0]!.detail);
+    const auto = nextSettingsAfterVillainRow(BASE, "villain-encounter-spotlight", "auto");
+    expect(auto.encounterSpotlight).toBe("auto");
+    expect(auto.boostSpotlight).toBe(BASE.boostSpotlight);
+    expect(nextSettingsAfterVillainRow(BASE, "villain-encounter-spotlight", "fast")).toBe(BASE);
+    expect(villainRowInfoOf(BASE).encounterSpotlightTime).toBeNull();
+    expect(villainRowInfoOf(auto).encounterSpotlightTime!.selected).toBe("3s");
+    const timed = nextSettingsAfterVillainRow(auto, "villain-encounter-spotlight-time", "5s");
+    expect(timed.encounterSpotlightTime).toBe("5s");
+    expect(timed.boostSpotlightTime).toBe(BASE.boostSpotlightTime);
+    expect(nextSettingsAfterVillainRow(auto, "villain-encounter-spotlight-time", "fast")).toBe(auto);
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "off").flipEncounterSpeed).toBe("off");
     expect(nextSettingsAfterVillainRow(BASE, "villain-flip-speed", "fast")).toBe(BASE);
     expect(nextSettingsAfterVillainRow(BASE, "villain-dock").villainDockTable).toBe(false);

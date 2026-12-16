@@ -33,7 +33,6 @@ import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
   cardOf,
-  printsBoostAbility,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -105,9 +104,10 @@ import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
 import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
+import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
-import { cardName, playerName } from "../view/names.js";
+import { playerName } from "../view/names.js";
 import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -237,7 +237,7 @@ import {
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
-import { emptyFrame, type BoardDrawContext, type BoardFrame } from "./board/context.js";
+import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
@@ -275,7 +275,7 @@ import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
-import { openActivationsOf, turnBoostSpotlightsOf, type BoostSpotlight } from "../view/boost-spotlight.js";
+import type { CardSpotlight } from "../view/encounter-spotlight.js";
 import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
@@ -425,9 +425,9 @@ export class BoardScene extends Phaser.Scene {
    * The boost spotlight over the table (#1404) launched but not created yet (Phaser starts a launched scene on its next
    * step), with the flips of any later command that came in meanwhile: they join its queue once it is up.
    */
-  #turnSpotlightLaunch: { spots: BoostSpotlight[] } | null = null;
+  #turnSpotlightLaunch: { spots: CardSpotlight[] } | null = null;
   /** Flips waiting for a Team-Up splash to close: one overlay holds the table at a time (`#tryOpenTurnSpotlight`). */
-  #turnSpotsWaiting: BoostSpotlight[] = [];
+  #turnSpotsWaiting: CardSpotlight[] = [];
   /**
    * The draw up to hand size that ends the player phase, folded across commands: it stops for a drawn card's ability
    * and resumes once that resolves (`view/villain-end-of-turn.ts`). `#refillEnded` is the whole refill when this
@@ -1867,30 +1867,22 @@ export class BoardScene extends Phaser.Scene {
   /**
    * Spotlights the boost cards this command turned faceup outside the villain phase (#1404), with the villain phase's
    * own setting: an event that makes the villain attack on a player's turn, a treachery revealed then, a villainous
-   * minion's Quickstrike. The villain phase's flips are its walkthrough's (#1388), so a command that was in it, or
-   * began it, is left to it, as is everything under reduced motion or with the setting off.
+   * minion's Quickstrike. The encounter cards it revealed play too, in order with the flips, under their own setting
+   * (#1531). The villain phase's flips and reveals are its walkthrough's (#1388), so a command that was in it, or began
+   * it, is left to it, as is everything under reduced motion or with the settings off.
    */
   #openTurnBoostSpotlight(state: SessionState, previousGame: GameState | null): void {
     if (this.#replay || !state.game || !previousGame) return;
-    const settings = appSession().settings;
-    if (settings.boostSpotlight === "off" || settings.reducedMotion) return;
     // A guest whose screen follows the host's pacing plays no spotlight of its own, as in the villain phase: the host
     // is not waiting on it, and a decision of the guest's must not wait under it (`view/villain-pacing.ts`).
     if (followsHost(seatContext())) return;
-    // A command that began in the villain phase is its walkthrough's to tell.
-    if (previousGame.step.phase === "villain") return;
-    // Only the flips before the command reached the villain phase, if it did (ending a turn deals boost cards there).
-    const villainAt = state.lastEvents.findIndex(
-      (event) => event.type === "stepChanged" && event.to.phase === "villain",
-    );
-    const events = villainAt < 0 ? state.lastEvents : state.lastEvents.slice(0, villainAt);
-    const game = state.game;
-    const spots = turnBoostSpotlightsOf(
-      events,
-      { nameOf: (id) => cardName(game, id), printsBoost: (id) => printsBoostAbility(game, id) },
-      (index) => `turn:${state.version}:${index}`,
-      // An attack this command answered a question of (a defender, a Boost ability's choice) began before it.
-      openActivationsOf(previousGame),
+    const spots = turnSpotlightsOfCommand(
+      appSession().settings,
+      state.lastEvents,
+      state.game,
+      previousGame,
+      state.perspectiveId,
+      state.version,
     );
     if (spots.length === 0) return;
     // A command that also opened the villain phase: its flips wait for the walkthrough, even with a spotlight up now.
@@ -1923,7 +1915,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase)) return;
     const spots = this.#turnSpotsWaiting;
     this.#turnSpotsWaiting = [];
-    const launch = { spots: [] as BoostSpotlight[] };
+    const launch = { spots: [] as CardSpotlight[] };
     this.#turnSpotlightLaunch = launch;
     this.scene.launch(SCENES.turnBoostSpotlight, { spots } satisfies TurnBoostSpotlightData);
     const overlay = this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay | null;
@@ -2858,6 +2850,14 @@ export class BoardScene extends Phaser.Scene {
     const rect = this.#cardRect(id);
     if (!rect || this.#hiddenByScroll(id, rect)) return null;
     return (stat ? this.#frame.statRects.get(`${id}:${stat}`) : undefined) ?? rect;
+  }
+
+  /**
+   * Where the encounter deck, or a seat's pile of facedown dealt encounter cards, is on screen this draw: where the
+   * encounter card spotlight (#1531) flies a card out of. Null when the pile is not drawn.
+   */
+  tablePileRect(pile: "encounterDeck" | "dealt", playerId?: PlayerId): Rect | null {
+    return this.#frame.pileRects.get(pile === "dealt" ? pileKey("dealt", playerId) : pileKey("encounterDeck")) ?? null;
   }
 
   #drawTargetRings(): void {

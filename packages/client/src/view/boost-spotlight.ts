@@ -25,6 +25,7 @@ export type SpotlightTarget =
   | { readonly kind: "unknown"; readonly instanceId: InstanceId };
 
 export interface BoostSpotlight {
+  readonly kind: "boost";
   /** The flip's `boostHoldKey`: a card dealt as a boost again after a reshuffle is a new flip and plays again. */
   readonly key: string;
   readonly card: InstanceId;
@@ -146,6 +147,7 @@ function spotlightFor(
             : t("villain.boostSpotlight.activation", { enemy });
   const ability = names.printsBoost(card) && flip.cancelled !== "ability" && flip.cancelled !== "discarded";
   return {
+    kind: "boost",
     key,
     card,
     amount: `${icons}`,

@@ -182,6 +182,15 @@ export interface Settings {
   readonly boostSpotlight: BoostSpotlightMode;
   /** How long a spotlight lasts under `boostSpotlight: "auto"`, from coming up to its number landing. Defaults 3s. */
   readonly boostSpotlightTime: BoostSpotlightTime;
+  /**
+   * The encounter card spotlight (issue #1531): each encounter card revealed opens in the middle of the screen, turns
+   * over and says who revealed it, before the phase goes on with what it does. The same choices as `boostSpotlight`:
+   * "click" waits for a tap, a click, Enter or A (the default); "auto" goes on its own after `encounterSpotlightTime`;
+   * "off" shows none.
+   */
+  readonly encounterSpotlight: BoostSpotlightMode;
+  /** How long an encounter card spotlight lasts under `encounterSpotlight: "auto"`. Defaults 3s. */
+  readonly encounterSpotlightTime: BoostSpotlightTime;
   /** Desktop app only: show what you are playing on your Discord profile while Discord is open (`platform/discord-presence.ts`). Defaults on. */
   readonly discordPresence: boolean;
   /** "Always allow people to watch my games" (issue #876): pre-ticks "Let people watch this game" in setup (`liveWatchDefault()`). A game streams to a live room only when its setup is `watchable`. Defaults off. */
@@ -631,6 +640,8 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     holdEncounterCards: true,
     boostSpotlight: "click",
     boostSpotlightTime: "3s",
+    encounterSpotlight: "click",
+    encounterSpotlightTime: "3s",
     discordPresence: true,
     liveWatch: false,
     onlineName: "",

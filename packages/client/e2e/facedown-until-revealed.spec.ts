@@ -84,7 +84,13 @@ test("a card dealt facedown stays off the table until the villain phase reveals 
   await page.addInitScript(() => {
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", boostSpotlight: "auto", boostSpotlightTime: "1.5s" }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        boostSpotlight: "auto",
+        boostSpotlightTime: "1.5s",
+        encounterSpotlight: "off",
+      }),
     );
   });
   await installWave6Helpers(page);

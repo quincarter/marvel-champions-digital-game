@@ -680,8 +680,11 @@ export const flipEncounterSpeedOptions = (): readonly VillainOption<FlipEncounte
   { value: "off", label: t("settings.optionOff"), detail: t("settings.flipSpeed.offDetail") },
 ];
 
-export const boostSpotlightModeOptions = (): readonly VillainOption<BoostSpotlightMode>[] => [
-  { value: "off", label: t("settings.optionOff"), detail: t("settings.villainSpotlight.offDetail") },
+/** The spotlight choices: boost cards' by default, or the encounter cards' with their own Off line (#1531). */
+export const boostSpotlightModeOptions = (
+  offDetail: string = t("settings.villainSpotlight.offDetail"),
+): readonly VillainOption<BoostSpotlightMode>[] => [
+  { value: "off", label: t("settings.optionOff"), detail: offDetail },
   {
     value: "click",
     label: t("settings.villainSpotlight.click"),
@@ -689,6 +692,9 @@ export const boostSpotlightModeOptions = (): readonly VillainOption<BoostSpotlig
   },
   { value: "auto", label: t("settings.villainSpotlight.auto"), detail: t("settings.villainSpotlight.autoDetail") },
 ];
+
+export const encounterSpotlightModeOptions = (): readonly VillainOption<BoostSpotlightMode>[] =>
+  boostSpotlightModeOptions(t("settings.encounterSpotlight.offDetail"));
 
 export const boostSpotlightTimeOptions = (): readonly VillainOption<BoostSpotlightTime>[] =>
   BOOST_SPOTLIGHT_TIME_VALUES.map((value) => ({
@@ -702,6 +708,8 @@ export type VillainRowId =
   | "villain-hold"
   | "villain-spotlight"
   | "villain-spotlight-time"
+  | "villain-encounter-spotlight"
+  | "villain-encounter-spotlight-time"
   | "villain-flip"
   | "villain-flip-speed"
   | "villain-speed"
@@ -724,6 +732,19 @@ export interface VillainRowsInfo {
   };
   /** Shown only with the spotlight on "Auto": "Click to continue" waits as long as the player likes. */
   readonly spotlightTime: {
+    readonly title: string;
+    readonly detail: string;
+    readonly options: readonly VillainOption<BoostSpotlightTime>[];
+    readonly selected: BoostSpotlightTime;
+  } | null;
+  /** "Spotlight encounter cards" (#1531), with its Auto time shown only on Auto, as the boost spotlight's. */
+  readonly encounterSpotlight: {
+    readonly title: string;
+    readonly detail: string;
+    readonly options: readonly VillainOption<BoostSpotlightMode>[];
+    readonly selected: BoostSpotlightMode;
+  };
+  readonly encounterSpotlightTime: {
     readonly title: string;
     readonly detail: string;
     readonly options: readonly VillainOption<BoostSpotlightTime>[];
@@ -772,6 +793,21 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
             detail: t("settings.spotlightTime.detail"),
             options: boostSpotlightTimeOptions(),
             selected: settings.boostSpotlightTime,
+          }
+        : null,
+    encounterSpotlight: {
+      title: t("settings.encounterSpotlight.title"),
+      detail: t("settings.encounterSpotlight.detail"),
+      options: encounterSpotlightModeOptions(),
+      selected: settings.encounterSpotlight,
+    },
+    encounterSpotlightTime:
+      settings.encounterSpotlight === "auto"
+        ? {
+            title: t("settings.encounterSpotlightTime.title"),
+            detail: t("settings.encounterSpotlightTime.detail"),
+            options: boostSpotlightTimeOptions(),
+            selected: settings.encounterSpotlightTime,
           }
         : null,
     flip: {
@@ -832,6 +868,14 @@ export function nextSettingsAfterVillainRow(
     case "villain-spotlight-time":
       return boostSpotlightTimeOptions().some((o) => o.value === value)
         ? { ...settings, boostSpotlightTime: value as BoostSpotlightTime }
+        : settings;
+    case "villain-encounter-spotlight":
+      return encounterSpotlightModeOptions().some((o) => o.value === value)
+        ? { ...settings, encounterSpotlight: value as BoostSpotlightMode }
+        : settings;
+    case "villain-encounter-spotlight-time":
+      return boostSpotlightTimeOptions().some((o) => o.value === value)
+        ? { ...settings, encounterSpotlightTime: value as BoostSpotlightTime }
         : settings;
     case "villain-flip":
       return { ...settings, flipEncounterCards: !settings.flipEncounterCards };

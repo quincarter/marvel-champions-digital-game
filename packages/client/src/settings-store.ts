@@ -130,6 +130,10 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (spotlightMode !== undefined) out.boostSpotlight = spotlightMode;
   const spotlightTime = BOOST_SPOTLIGHT_TIME_VALUES.find((value) => value === source["boostSpotlightTime"]);
   if (spotlightTime !== undefined) out.boostSpotlightTime = spotlightTime;
+  const encounterMode = BOOST_SPOTLIGHT_MODE_VALUES.find((value) => value === source["encounterSpotlight"]);
+  if (encounterMode !== undefined) out.encounterSpotlight = encounterMode;
+  const encounterTime = BOOST_SPOTLIGHT_TIME_VALUES.find((value) => value === source["encounterSpotlightTime"]);
+  if (encounterTime !== undefined) out.encounterSpotlightTime = encounterTime;
   const flipSpeedValue = FLIP_ENCOUNTER_SPEED_VALUES.find((value) => value === source["flipEncounterSpeed"]);
   if (flipSpeedValue !== undefined) out.flipEncounterSpeed = flipSpeedValue;
   const hoverScaleValue = CARD_HOVER_SCALE_VALUES.find((value) => value === source["cardHoverScale"]);

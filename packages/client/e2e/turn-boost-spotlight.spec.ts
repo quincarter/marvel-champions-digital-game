@@ -39,7 +39,13 @@ async function draxTurn(page: Page, mode: "off" | "click" | "auto", damage = 0):
     (boostSpotlight) =>
       localStorage.setItem(
         "mc-settings",
-        JSON.stringify({ version: 1, villainAutoAdvance: "on", boostSpotlight, boostSpotlightTime: "2s" }),
+        JSON.stringify({
+          version: 1,
+          villainAutoAdvance: "on",
+          boostSpotlight,
+          boostSpotlightTime: "2s",
+          encounterSpotlight: "off",
+        }),
       ),
     mode,
   );

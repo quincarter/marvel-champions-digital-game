@@ -39,6 +39,8 @@ describe("settingsSectionsOf", () => {
       "villain-hold",
       "villain-spotlight",
       "villain-spotlight-time",
+      "villain-encounter-spotlight",
+      "villain-encounter-spotlight-time",
       "villain-flip",
       "villain-flip-speed",
       "villain-speed",
