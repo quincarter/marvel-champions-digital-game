@@ -1,10 +1,10 @@
 /**
  * The encounter card spotlight (#1531), drawn over the villain phase or the table: a dark wash, an "Encounter card 3 of
- * 7" heading, and the card coming facedown out of its pile (the hero's dealt cards or the encounter deck; from the bottom
- * of the screen when no pile is on screen) to the middle of the screen. A press turns it over (Auto turns it on its own)
- * and the line under it says who revealed it; the next press sends it on. The pose at any moment is `encounterFrameAt`
- * (plain data, from the time since the spotlight started), so a full redraw mid-way recreates it where it had got to and
- * the tween carries on from there, as the boost card spotlight (`ui/boost-spotlight.ts`) does.
+ * 7" heading, and the card coming facedown out of its pile (the hero's dealt cards or the encounter deck; from the
+ * bottom of the screen when no pile is on screen) to the middle of the screen. A press turns it over (Auto turns it on
+ * its own) and the line under it says who revealed it; the next press sends it on. The pose at any moment is
+ * `encounterFrameAt` (plain data, from the time since the spotlight started), so a full redraw mid-way recreates it
+ * where it had got to and the tween carries on from there, as the boost card spotlight (`ui/boost-spotlight.ts`) does.
  */
 import type Phaser from "phaser";
 import { CARD_BACKS, type ArtSource } from "../art/art-source.js";

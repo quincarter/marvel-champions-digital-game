@@ -1,11 +1,11 @@
 /**
  * "Spotlight encounter cards" (`settings.encounterSpotlight` and `encounterSpotlightTime`, issue #1531): each encounter
- * card revealed comes up facedown, out of the pile it was dealt to or the encounter deck (from the bottom of the screen on
- * a phone), under an "Encounter card 3 of 7" heading, and turns over at a press (on its own on Auto), saying who revealed
- * it; another press, and the phase goes on with what it does. A player on Discord found revealed cards went by faster
- * than they could be read: the full-screen villain phase (a phone held sideways, the docked table off) and a hidden rail
- * never hold a card, a card revealed on a player's turn had no stop at all, and a hero dealt seven cards lost track of
- * them one by one.
+ * card revealed comes up facedown, out of the pile it was dealt to or the encounter deck (from the bottom of the screen
+ * on a phone), under an "Encounter card 3 of 7" heading, and turns over at a press (on its own on Auto), saying who
+ * revealed it; another press, and the phase goes on with what it does. A player on Discord found revealed cards went by
+ * faster than they could be read: the full-screen villain phase (a phone held sideways, the docked table off) and a
+ * hidden rail never hold a card, a card revealed on a player's turn had no stop at all, and a hero dealt seven cards
+ * lost track of them one by one.
  *
  * Plain data, no Phaser: what the spotlight says and when the villain phase's reveal cursor plays one
  * (`encounterSpotlightAt`), the ones a command on a player's turn plays (`turnEncounterSpotlightsOf`), and the pose at
@@ -28,7 +28,9 @@ import type { Rect } from "./layout.js";
 import { encounterStripOf } from "./villain-encounter-strip.js";
 import type { EncounterTracking, WalkthroughBeat } from "./villain-walkthrough.js";
 
-/** Where a revealed card comes from: the pile of facedown cards dealt to its player, or straight off the encounter deck. */
+/**
+ * Where a revealed card comes from: the pile of facedown cards dealt to its player, or straight off the encounter deck.
+ */
 export type EncounterSpotlightFrom = "dealt" | "deck";
 
 export interface EncounterSpotlight {
@@ -82,9 +84,9 @@ export interface EncounterSpotlightNames {
 
 /**
  * Where a card the villain phase reveals came from, and which of the phase's encounter cards it is as far as the screen
- * has got (the panel's "N OF M"). A card dealt before the reveal step began, or before the phase, waited facedown in its
- * player's pile; one a surge (or another effect) dealt during the reveals, or one revealed without a deal, came straight
- * off the deck.
+ * has got (the panel's "N OF M"). A card dealt before the reveal step began, or before the phase, waited facedown in
+ * its player's pile; one a surge (or another effect) dealt during the reveals, or one revealed without a deal, came
+ * straight off the deck.
  */
 export function encounterOriginOf(
   encounter: EncounterTracking,
@@ -257,12 +259,18 @@ export interface EncounterTiming {
   readonly releaseMs: number | null;
 }
 
-/** The timing a card starts with: Auto turns it and sends it on by itself within the chosen seconds. */
+/**
+ * The timing a card starts with. Auto turns it and sends it on by itself within the chosen seconds: the coming in, the
+ * turn and the going take their fixed times, and what is left is split between the wait facedown and the read face up,
+ * so a short setting shortens both rather than running long.
+ */
 export function encounterTimingFor(auto: boolean, seconds: number, faceUp: boolean): EncounterTiming {
-  const wait = faceUp ? 0 : ENCOUNTER_AUTO_WAIT_MS + ENCOUNTER_TURN_MS;
+  const fixed = ENCOUNTER_ENTER_MS + (faceUp ? 0 : ENCOUNTER_TURN_MS) + ENCOUNTER_OUTRO_MS;
+  const left = Math.max(0, seconds * 1000 - fixed);
+  const wait = faceUp ? 0 : Math.min(ENCOUNTER_AUTO_WAIT_MS, left * 0.3);
   return {
-    turnMs: faceUp ? 0 : auto ? ENCOUNTER_ENTER_MS + ENCOUNTER_AUTO_WAIT_MS : null,
-    holdMs: auto ? Math.max(600, seconds * 1000 - ENCOUNTER_ENTER_MS - wait - ENCOUNTER_OUTRO_MS) : null,
+    turnMs: faceUp ? 0 : auto ? ENCOUNTER_ENTER_MS + wait : null,
+    holdMs: auto ? left - wait : null,
     releaseMs: null,
   };
 }
@@ -295,6 +303,8 @@ export function encounterEndAt(timing: EncounterTiming, faceUp: boolean): number
  * one goes, and one already going ends at once ("end").
  */
 export function encounterPress(timing: EncounterTiming, faceUp: boolean, elapsedMs: number): EncounterTiming | "end" {
+  // Every press before it starts to turn only turns it (a quick double tap while it comes in turns it, no more): the
+  // player sees its face before anything can send it on.
   if (!faceUp && elapsedMs < encounterTurnAt(timing)) return { ...timing, turnMs: elapsedMs };
   if (timing.releaseMs !== null || elapsedMs >= encounterLeaveAt(timing, faceUp)) return "end";
   return { ...timing, releaseMs: elapsedMs };

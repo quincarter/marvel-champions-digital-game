@@ -259,11 +259,11 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     const pressed = encounterPress(auto, false, ENCOUNTER_ENTER_MS + 100);
     if (pressed === "end") throw new Error("ended");
     expect(Number.isFinite(encounterEndAt(pressed, false))).toBe(true);
-    // A short setting still leaves the card a moment face up.
-    const fast = encounterTimingFor(true, 1.5, false);
-    expect(encounterEndAt(fast, false) - ENCOUNTER_OUTRO_MS).toBeGreaterThanOrEqual(
-      ENCOUNTER_ENTER_MS + 500 + ENCOUNTER_TURN_MS + 600,
-    );
+    // Every setting is kept to, the short ones by shortening the wait and the read.
+    for (const seconds of [1.5, 2, 2.5, 3, 5]) {
+      expect(encounterEndAt(encounterTimingFor(true, seconds, false), false)).toBe(seconds * 1000);
+      expect(encounterEndAt(encounterTimingFor(true, seconds, true), true)).toBe(seconds * 1000);
+    }
   });
 
   test("the kind-neutral helpers give a boost card its own one-press timing", () => {

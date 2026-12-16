@@ -1581,6 +1581,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           if (this.#flipGate() !== null || this.#flipTurning() !== null) return;
           // A boost card is in the spotlight (#1388): the phase carries on once it has played.
           if (this.#spotlight !== null) return;
+          // A card Flip Encounter Card just turned over starts its spotlight here if no redraw has yet: the tick never
+          // moves past a reveal before its spotlight has had its turn (#1531).
+          this.#startSpotlight();
+          if (this.#spotlight !== null) {
+            this.#draw();
+            return;
+          }
           this.#revealed = advanceReveal(this.#revealed, currentTotal);
           this.#draw();
           if (this.#revealed >= currentTotal) {
@@ -1780,7 +1787,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Click to continue stops the phase on each card even under auto-advance: the player chose to be asked.
     const mode = kind === "boost" ? settings.boostSpotlight : settings.encounterSpotlight;
     if (mode === "off" || settings.reducedMotion) return false;
-    if (this.#review || activeReplay() || this.#following() || this.#logView || this.#hidden) return false;
+    if (this.#review || activeReplay() || this.#following() || this.#logView) return false;
+    // A hidden rail shows no boost card, but an encounter card still plays: a hidden rail never holds one (#1531).
+    if (this.#hidden && kind === "boost") return false;
     return !this.#waitingToStart();
   }
 
@@ -1924,7 +1933,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       : board.tablePileRect("encounterDeck");
   }
 
-  /** Draws the spotlight over everything else this draw put up, a boost card's pointing at the enemy or scheme on the table. */
+  /**
+   * Draws the spotlight over everything else this draw put up: a boost card's pointing at the enemy or scheme on the
+   * table, or an encounter card's coming out of its pile.
+   */
   #drawSpotlight(): void {
     this.#startSpotlight();
     const playing = this.#spotlight;
