@@ -1,4 +1,6 @@
-import type { GameEvent, GameState } from "@mc/engine";
+import { maxHitPoints, type GameEvent, type GameState } from "@mc/engine";
+import { POOL_DEPS } from "../content/pool.js";
+import { DevStateHost } from "../engine/dev-state-host.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -59,4 +61,53 @@ describe("the spotlights a command on a player's turn plays", () => {
     expect(spotsOf(on, [reveal, toVillain])).toHaveLength(1);
     expect(spotsOf(on, [toVillain, reveal])).toEqual([]);
   });
+
+  // Review of PR 1532: a villain's next stage is revealed (RRG 1.8 "Villain Defeat") as a card in play showing its new
+  // face, which never came off the encounter deck. Rhino I one damage from defeat, and the hero attacks.
+  test("a villain stage defeated on the player's turn gets no spotlight: the next stage was never drawn", async () => {
+    const config = {
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 11,
+    } as const;
+    const first = new SessionStore(new LocalEngineHost());
+    await first.start(config);
+    for (let guard = 0; guard < 10 && first.state.legal?.actions.kind === "choice"; guard++) {
+      const choice = first.state.legal.actions.choice;
+      await first.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+    }
+    const flip = first.state.legal?.actions.kind === "turn" ? first.state.legal.actions.legal : [];
+    const change = flip.find((entry) => entry.action.kind === "changeForm");
+    if (change && first.state.game!.players[0]!.identity.form === "alterEgo") await first.dispatch(change.example);
+    const ready = first.state.game!;
+    const villain = ready.villains[0]!.instanceId;
+    const hp = maxHitPoints(ready, villain, POOL_DEPS)!;
+    const staged = {
+      ...ready,
+      instances: { ...ready.instances, [villain]: { ...ready.instances[villain]!, damage: hp - 1 } },
+    } as GameState;
+    const store = new SessionStore(new DevStateHost(staged, POOL_DEPS));
+    await store.start(config);
+    const turn = store.state.legal!.actions;
+    if (turn.kind !== "turn") throw new Error("not the player's turn");
+    const attack = turn.legal.find((entry) => entry.action.kind === "basicAttack");
+    if (!attack) throw new Error("no basic attack");
+    await store.dispatch(attack.example);
+    const events = [...store.state.lastEvents];
+    for (let guard = 0; guard < 10 && store.state.legal?.actions.kind === "choice"; guard++) {
+      const choice = store.state.legal.actions.choice;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o) => o.optionId));
+      events.push(...store.state.lastEvents);
+    }
+    const reveals = events.flatMap((event) => (event.type === "encounterCardRevealed" ? [event] : []));
+    const stage = reveals.find((event) => event.instanceId === villain);
+    expect(stage?.newFace, "the next stage is revealed as a new face").toBe(true);
+    const after = store.state.game!;
+    const spots = turnSpotlightsOfCommand(on, events, after, staged, after.players[0]!.playerId, 1);
+    // Only what was really revealed gets one: Rhino II's side scheme does (it is put into play by a reveal), the stage
+    // does not.
+    expect(spots.map((spot) => spot.card)).not.toContain(villain);
+    expect(spots).toHaveLength(reveals.length - 1);
+  }, 60_000);
 });

@@ -114,6 +114,12 @@ describe("the encounter card spotlight in the villain phase", () => {
     expect(at(sandman!).from).toBe("deck");
   });
 
+  test("a card in play revealing its new face (a villain's next stage) gets no spotlight: it was never drawn", () => {
+    const index = revealsOf(three)[0]!;
+    const beats = three.map((beat, i) => (i === index - 1 ? { ...beat, newFace: true as const } : beat));
+    expect(encounterSpotlightAt(beats, index, new Set(), names, notFlipped, threeCards)).toBeNull();
+  });
+
   test("the heading counts the phase's cards as far as the screen has got: a surge card adds to the count", () => {
     const [explosion, sandman] = revealsOf(surge);
     const at = (revealed: number) => encounterSpotlightAt(surge, revealed, new Set(), names, notFlipped, surgeCards)!;

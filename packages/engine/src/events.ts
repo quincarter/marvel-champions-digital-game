@@ -1746,6 +1746,11 @@ export type GameEvent =
       readonly instanceId: InstanceId;
       readonly cardId: CardId;
       readonly playerId: PlayerId;
+      /**
+       * A card already in play revealing its new face (`revealNewFaceFrame`: a villain's next stage, a flip and
+       * reveal), not one revealed out of a deck or a pile. Absent for those, and in an older log.
+       */
+      readonly newFace?: true;
     }
   /**
    * Two cards exchanged locations (`EffectSpec swapCards`, RRG 1.8 "'Swap'", p. 42; docs/phase7-wave6.md §3.47). `how`:
