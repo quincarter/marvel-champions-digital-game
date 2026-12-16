@@ -27,10 +27,29 @@ export interface WideActionsInput {
   readonly tableBottom: number;
   readonly bodyBottom: number;
   readonly actions: number;
+  /**
+   * The last action is a way back ("Back to villains", #1521): when the column runs into the table panel (a phone held
+   * sideways), it shares Back to title's row, so the column is no taller than it was without it.
+   */
+  readonly lastIsBack?: boolean;
 }
 
 /** Desktop and tablet landscape: a column down the right side, the table panel above it. */
 export function wideActionsLayout(input: WideActionsInput): GameOverActionsLayout {
+  const column = wideColumn(input);
+  if (column.overflow === 0 || !input.lastIsBack || input.actions < 1) return column;
+  // Short of room: the way back and Back to title side by side on the last row.
+  const paired = wideColumn({ ...input, actions: input.actions - 1 });
+  const half = (input.sideWidth - WIDE_TIGHT_GAP) / 2;
+  const row = paired.back;
+  return {
+    ...paired,
+    actions: [...paired.actions, { ...row, width: half }],
+    back: { ...row, x: row.x + half + WIDE_TIGHT_GAP, width: half },
+  };
+}
+
+function wideColumn(input: WideActionsInput): GameOverActionsLayout {
   const { sideX, sideWidth, tableBottom, bodyBottom, actions } = input;
   const room = bodyBottom - (tableBottom + 14);
   const roomy = hit.primary * actions + hit.target + WIDE_GAP * actions;

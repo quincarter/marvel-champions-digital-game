@@ -55,6 +55,40 @@ describe("wideActionsLayout with three rematch buttons", () => {
   });
 });
 
+describe("wideActionsLayout with Back to villains (#1521)", () => {
+  const sideways = { sideX: 672, sideWidth: 221, tableBottom: 280, bodyBottom: 381 };
+
+  test("keeps it in the column, under the table, where there is room", () => {
+    const layout = wideActionsLayout({
+      sideX: 1062,
+      sideWidth: 330,
+      tableBottom: 380,
+      bodyBottom: 852,
+      actions: 4,
+      lastIsBack: true,
+    });
+    expectClean(layout, { width: 1440, height: 900 });
+    expect(layout.actions[3]!.width).toBe(330);
+    expect(layout.back.y).toBeGreaterThan(layout.actions[3]!.y);
+    expect(layout.overflow).toBe(0);
+  });
+
+  test("on a phone held sideways it shares Back to title's row, so the column grows no taller for it", () => {
+    const without = wideActionsLayout({ ...sideways, actions: 3 });
+    const layout = wideActionsLayout({ ...sideways, actions: 4, lastIsBack: true });
+    expectClean(layout, { width: 924, height: 412 });
+    expect(layout.actions[0]!.y).toBe(without.actions[0]!.y);
+    expect(layout.actions[3]!.y).toBe(layout.back.y);
+    expect(layout.actions[3]!.x + layout.actions[3]!.width).toBeLessThan(layout.back.x);
+    expect(layout.back.x + layout.back.width).toBeCloseTo(sideways.sideX + sideways.sideWidth);
+  });
+
+  test("a last action that is not a way back keeps its own row", () => {
+    const layout = wideActionsLayout({ ...sideways, actions: 4 });
+    expect(layout.back.y).toBeGreaterThan(layout.actions[3]!.y);
+  });
+});
+
 describe("tallActionsLayout with three rematch buttons", () => {
   for (const size of [
     { width: 390, height: 844 },

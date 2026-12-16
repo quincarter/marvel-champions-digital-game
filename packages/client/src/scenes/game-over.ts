@@ -555,6 +555,7 @@ export class GameOverScene extends Phaser.Scene {
     const sideX = width - pad - sideWidth;
     const tablePanel = this.add.graphics();
     const tableTitle = this.#display(sideX + 16, bodyTop + 14, t("gameOver.theTable"), 20, surface.paper.hex);
+    const tableObjects: Phaser.GameObjects.GameObject[] = [tablePanel, tableTitle];
     let rowY = tableTitle.y + tableTitle.height + 10;
     for (const seat of model.seats) {
       const alpha = seat.defeated || seat.satOut ? 0.55 : 1;
@@ -563,6 +564,7 @@ export class GameOverScene extends Phaser.Scene {
         .text(sideX + sideWidth - 16, rowY, seat.detail, textStyle(typeRole.emphasis, surface.paper.hex, 0.6 * alpha))
         .setOrigin(1, 0);
       fitText(detail, sideWidth - 32 - name.width - 10, typeRole.emphasis.size);
+      tableObjects.push(name, detail);
       rowY += Math.max(name.height, detail.height) + 8;
     }
     const tableHeight = rowY + 8 - bodyTop;
@@ -576,7 +578,11 @@ export class GameOverScene extends Phaser.Scene {
       tableBottom: bodyTop + tableHeight,
       bodyBottom,
       actions: actions.length,
+      lastIsBack: actions.at(-1)?.stop === "villains",
     });
+    // A short screen (a phone held sideways) has no room under the table for the buttons: they would cover it, so the
+    // table gives way rather than peek out between them.
+    if (stack.overflow > 0) for (const object of tableObjects) object.destroy();
     actions.forEach((action, index) => {
       this.#button(
         action.primary ? "secondary" : "quiet",
