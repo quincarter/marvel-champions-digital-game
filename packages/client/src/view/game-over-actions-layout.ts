@@ -112,6 +112,25 @@ export function tallActionsLayout(input: TallActionsInput): GameOverActionsLayou
   };
 }
 
+/** The top of the highest button in a stack. */
+export function firstTopOf(layout: GameOverActionsLayout): number {
+  return Math.min(layout.back.y, ...layout.actions.map((rect) => rect.y));
+}
+
+/** The gap kept between the wide table panel's bottom edge and the first button under it. */
+const TABLE_CLEAR = 14;
+
+/**
+ * How many of the wide layout's table rows still show when the buttons run up into the table: the rows whose panel
+ * (each row's bottom plus the panel's 8px foot) ends clear of the first button. 0 drops the table, heading and all, since
+ * a heading over no heroes says nothing. `rowBottoms` are the rows' bottoms in order, `buttonsTop` the first button's top.
+ */
+export function tableRowsShown(rowBottoms: readonly number[], buttonsTop: number): number {
+  let shown = 0;
+  while (shown < rowBottoms.length && rowBottoms[shown]! + 8 + TABLE_CLEAR <= buttonsTop) shown++;
+  return shown;
+}
+
 /** The beats panel ("How it went" / "Where it went wrong"): the heading block, one row per beat, the provenance footer. */
 const BEATS_HEAD = 60;
 const BEATS_FOOT = 40;

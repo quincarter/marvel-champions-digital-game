@@ -49,7 +49,13 @@ import {
   rematchConfigOf,
   type GameOverModel,
 } from "../view/game-over-model.js";
-import { beatsPanelHeight, tallActionsLayout, wideActionsLayout } from "../view/game-over-actions-layout.js";
+import {
+  beatsPanelHeight,
+  firstTopOf,
+  tableRowsShown,
+  tallActionsLayout,
+  wideActionsLayout,
+} from "../view/game-over-actions-layout.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -166,6 +172,8 @@ export class GameOverScene extends Phaser.Scene {
       blocked: () => this.scene.isActive(SCENES.inspect),
       onCancel: () => {
         if (this.#villainsOffered()) this.#backToVillains();
+        // Elsewhere B / Escape still only drops the focus ring, as it did before.
+        else this.#route?.focusKey(null);
       },
     });
     this.#hover = new HoverPreview(this, {
@@ -555,7 +563,7 @@ export class GameOverScene extends Phaser.Scene {
     const sideX = width - pad - sideWidth;
     const tablePanel = this.add.graphics();
     const tableTitle = this.#display(sideX + 16, bodyTop + 14, t("gameOver.theTable"), 20, surface.paper.hex);
-    const tableObjects: Phaser.GameObjects.GameObject[] = [tablePanel, tableTitle];
+    const tableRows: { readonly objects: readonly Phaser.GameObjects.GameObject[]; readonly bottom: number }[] = [];
     let rowY = tableTitle.y + tableTitle.height + 10;
     for (const seat of model.seats) {
       const alpha = seat.defeated || seat.satOut ? 0.55 : 1;
@@ -564,12 +572,10 @@ export class GameOverScene extends Phaser.Scene {
         .text(sideX + sideWidth - 16, rowY, seat.detail, textStyle(typeRole.emphasis, surface.paper.hex, 0.6 * alpha))
         .setOrigin(1, 0);
       fitText(detail, sideWidth - 32 - name.width - 10, typeRole.emphasis.size);
-      tableObjects.push(name, detail);
       rowY += Math.max(name.height, detail.height) + 8;
+      tableRows.push({ objects: [name, detail], bottom: rowY });
     }
     const tableHeight = rowY + 8 - bodyTop;
-    tablePanel.fillStyle(surface.ink.hex, 1).fillRect(sideX, bodyTop, sideWidth, tableHeight);
-    tablePanel.lineStyle(4, surface.paper.hex, 1).strokeRect(sideX, bodyTop, sideWidth, tableHeight);
 
     const actions = this.#actions(config);
     const stack = wideActionsLayout({
@@ -580,9 +586,24 @@ export class GameOverScene extends Phaser.Scene {
       actions: actions.length,
       lastIsBack: actions.at(-1)?.stop === "villains",
     });
-    // A short screen (a phone held sideways) has no room under the table for the buttons: they would cover it, so the
-    // table gives way rather than peek out between them.
-    if (stack.overflow > 0) for (const object of tableObjects) object.destroy();
+    // Where the buttons run up into the table (a phone held sideways, a four-hero table with a final blow), the table keeps
+    // the rows that fit above them and gives up the rest, rather than leave a row peeking out between two buttons.
+    const shown =
+      stack.overflow > 0
+        ? tableRowsShown(
+            tableRows.map((row) => row.bottom),
+            firstTopOf(stack),
+          )
+        : tableRows.length;
+    for (const row of tableRows.slice(shown)) for (const object of row.objects) object.destroy();
+    if (shown === 0) {
+      tablePanel.destroy();
+      tableTitle.destroy();
+    } else {
+      const shownHeight = tableRows[shown - 1]!.bottom + 8 - bodyTop;
+      tablePanel.fillStyle(surface.ink.hex, 1).fillRect(sideX, bodyTop, sideWidth, shownHeight);
+      tablePanel.lineStyle(4, surface.paper.hex, 1).strokeRect(sideX, bodyTop, sideWidth, shownHeight);
+    }
     actions.forEach((action, index) => {
       this.#button(
         action.primary ? "secondary" : "quiet",

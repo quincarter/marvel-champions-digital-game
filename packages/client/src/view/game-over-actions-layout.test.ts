@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import {
   beatsPanelHeight,
+  firstTopOf,
+  tableRowsShown,
   tallActionsLayout,
   wideActionsLayout,
   type GameOverActionsLayout,
@@ -138,5 +140,32 @@ describe("beatsPanelHeight", () => {
     ).toBe(440);
     expect(beatsPanelHeight([], 440)).toBe(beatsPanelHeight([14], 440));
     expect(beatsPanelHeight([14], 80)).toBe(80);
+  });
+});
+
+describe("tableRowsShown (#1521)", () => {
+  test("keeps every row the buttons leave clear, and only those", () => {
+    // Four hero rows ending at 250, 280, 310 and 340 under a heading; each row needs its 8px foot and a 14px gap.
+    expect(tableRowsShown([250, 280, 310, 340], 400)).toBe(4);
+    expect(tableRowsShown([250, 280, 310, 340], 330)).toBe(2);
+    expect(tableRowsShown([250, 280, 310, 340], 271)).toBe(0);
+  });
+
+  test("on a phone held sideways with a one-hero table, the table goes when the buttons cover its row", () => {
+    const layout = wideActionsLayout({
+      sideX: 672,
+      sideWidth: 221,
+      tableBottom: 280,
+      bodyBottom: 381,
+      actions: 4,
+      lastIsBack: true,
+    });
+    expect(tableRowsShown([272], firstTopOf(layout))).toBe(0);
+  });
+
+  test("a desktop with room keeps the whole table", () => {
+    const layout = wideActionsLayout({ sideX: 1062, sideWidth: 330, tableBottom: 380, bodyBottom: 852, actions: 4 });
+    expect(layout.overflow).toBe(0);
+    expect(tableRowsShown([300, 330, 360, 372], firstTopOf(layout))).toBe(4);
   });
 });
