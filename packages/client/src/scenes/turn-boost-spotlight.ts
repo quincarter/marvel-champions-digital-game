@@ -220,8 +220,14 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const target = aim
       ? (board?.tableCardRect(aim.instanceId, aim.kind === "attack" ? "ATK" : undefined) ?? null)
       : null;
-    // The whole card the number goes to stays readable through the scrim; everything else on the table is covered.
-    const open = aim ? (board?.tableCardRect(aim.instanceId) ?? target ?? null) : null;
+    // An encounter card comes off the encounter deck on the table; from the bottom of the screen on a phone.
+    const pile =
+      spot.kind === "encounter" && formFactorFor(width, height) !== "phone"
+        ? (board?.tablePileRect("encounterDeck") ?? null)
+        : null;
+    // The whole card the number goes to stays readable through the scrim, as does the deck an encounter card comes out
+    // of; everything else on the table is covered.
+    const open = aim ? (board?.tableCardRect(aim.instanceId) ?? target ?? null) : pile;
     this.#scrim(width, height, open);
     if (__MC_TEST_HOOKS__) {
       const hooks = window as unknown as { __mcBoostSpotlightDebug?: unknown; __mcEncounterSpotlightDebug?: unknown };
@@ -229,6 +235,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         ...spot,
         name: cardName(game, spot.card),
         targetRect: target,
+        pileRect: pile,
         cardRect: encounterSpotlightCardRect({ x: 0, y: 0, width, height }),
         queued: this.#queue.length,
         // The card hover popover over the spotlit card, read when asked (it opens after its hover delay).
@@ -265,7 +272,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         cardId: cardOf(game, spot.card)?.id ?? null,
         view: { x: 0, y: 0, width, height },
         // Off the encounter deck on the table; from the bottom of the screen on a phone.
-        pile: formFactorFor(width, height) === "phone" ? null : (board?.tablePileRect("encounterDeck") ?? null),
+        pile,
         elapsedMs,
         timing: timing as EncounterTiming,
         onPress: () => this.#continue(),

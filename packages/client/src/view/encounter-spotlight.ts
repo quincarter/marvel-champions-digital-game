@@ -259,18 +259,22 @@ export interface EncounterTiming {
   readonly releaseMs: number | null;
 }
 
+/** Auto's shortest read of a card's face: long enough for the line under it to come in and be seen. */
+export const ENCOUNTER_MIN_READ_MS = 500;
+
 /**
  * The timing a card starts with. Auto turns it and sends it on by itself within the chosen seconds: the coming in, the
  * turn and the going take their fixed times, and what is left is split between the wait facedown and the read face up,
- * so a short setting shortens both rather than running long.
+ * so a short setting shortens both. The read never drops under `ENCOUNTER_MIN_READ_MS`: the shortest setting (1.5s)
+ * runs that much long rather than flash the face for a few frames.
  */
 export function encounterTimingFor(auto: boolean, seconds: number, faceUp: boolean): EncounterTiming {
   const fixed = ENCOUNTER_ENTER_MS + (faceUp ? 0 : ENCOUNTER_TURN_MS) + ENCOUNTER_OUTRO_MS;
   const left = Math.max(0, seconds * 1000 - fixed);
-  const wait = faceUp ? 0 : Math.min(ENCOUNTER_AUTO_WAIT_MS, left * 0.3);
+  const wait = faceUp ? 0 : Math.min(ENCOUNTER_AUTO_WAIT_MS, Math.max(0, left - ENCOUNTER_MIN_READ_MS) * 0.3);
   return {
     turnMs: faceUp ? 0 : auto ? ENCOUNTER_ENTER_MS + wait : null,
-    holdMs: auto ? left - wait : null,
+    holdMs: auto ? Math.max(ENCOUNTER_MIN_READ_MS, left - wait) : null,
     releaseMs: null,
   };
 }

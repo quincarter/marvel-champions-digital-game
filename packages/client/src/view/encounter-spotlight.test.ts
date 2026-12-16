@@ -8,6 +8,7 @@ import {
   cardSpotlightPress,
   cardSpotlightTimingFor,
   ENCOUNTER_ENTER_MS,
+  ENCOUNTER_MIN_READ_MS,
   ENCOUNTER_OUTRO_MS,
   ENCOUNTER_TURN_MS,
   encounterCardRect,
@@ -259,10 +260,18 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     const pressed = encounterPress(auto, false, ENCOUNTER_ENTER_MS + 100);
     if (pressed === "end") throw new Error("ended");
     expect(Number.isFinite(encounterEndAt(pressed, false))).toBe(true);
-    // Every setting is kept to, the short ones by shortening the wait and the read.
-    for (const seconds of [1.5, 2, 2.5, 3, 5]) {
+    // Every setting is kept to, the short ones by shortening the wait and the read, down to a read the face can be seen
+    // in: the 1.5s setting runs a little long rather than flash the face.
+    for (const seconds of [2, 2.5, 3, 5]) {
       expect(encounterEndAt(encounterTimingFor(true, seconds, false), false)).toBe(seconds * 1000);
       expect(encounterEndAt(encounterTimingFor(true, seconds, true), true)).toBe(seconds * 1000);
+    }
+    for (const faceUp of [false, true]) {
+      const short = encounterTimingFor(true, 1.5, faceUp);
+      expect(short.holdMs).toBeGreaterThanOrEqual(ENCOUNTER_MIN_READ_MS);
+      // The line under the card comes in fully before it goes.
+      const leave = encounterEndAt(short, faceUp) - ENCOUNTER_OUTRO_MS;
+      expect(encounterFrameAt(leave - 1, short, faceUp).textAlpha).toBe(1);
     }
   });
 

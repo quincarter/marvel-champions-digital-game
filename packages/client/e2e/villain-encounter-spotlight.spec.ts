@@ -52,7 +52,7 @@ const spotlight = (page: Page): Promise<EncounterDebug | null> =>
       null,
   );
 
-async function startAndEndTurn(page: Page, settings: Record<string, unknown>, pad = false): Promise<void> {
+async function startAndEndTurn(page: Page, settings: Record<string, unknown>, pad = false, end = true): Promise<void> {
   await page.addInitScript((extra) => {
     localStorage.setItem(
       "mc-settings",
@@ -97,6 +97,7 @@ async function startAndEndTurn(page: Page, settings: Record<string, unknown>, pa
   await settle(page);
   await declineMulligans(page);
   await settle(page);
+  if (!end) return;
   await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
       appSession: () => {
@@ -249,7 +250,7 @@ test("the full-screen phase (docked table off), which never holds a card, spotli
   expect(errors).toEqual([]);
 });
 
-test("on Auto each card goes on by itself; with the setting off none comes up", async ({ page }, info) => {
+test("on Auto each card turns over and goes on by itself", async ({ page }, info) => {
   test.setTimeout(180_000);
   const phone = info.project.name === "phone";
   await startAndEndTurn(page, { encounterSpotlight: "auto", encounterSpotlightTime: "1.5s" });
@@ -322,4 +323,62 @@ test("the spotlit card opens the card hover popover under a mouse once it is fac
     5000,
   );
   if (SHOT) await page.screenshot({ path: `${SHOT}/encounter-spotlight-hover-${info.project.name}.png` });
+});
+
+/**
+ * A card revealed on a player's turn plays over the table (`TurnBoostSpotlightOverlay`), which the Board starts with the
+ * command's reveals (`turnCardSpotlightsOf`, unit tested for its order among the boost flips). Started here with a card
+ * from Rhino's encounter deck: it comes facedown off the encounter deck (the scrim leaves the deck showing) or up from
+ * the bottom on a phone, turns over at the first press and goes at the second; the table has its input back after.
+ */
+test("a card revealed on a player's turn comes off the encounter deck over the table and takes two presses", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  // The player's own turn, the table up.
+  await startAndEndTurn(page, {}, false, false);
+  const card = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { encounterDecks: Record<string, { deck: string[] }> } } } };
+    };
+    const decks = Object.values(appSession().store.state.game.encounterDecks ?? {});
+    return decks[0]?.deck[0] ?? null;
+  });
+  expect(card, "a card on the encounter deck").not.toBeNull();
+  await page.evaluate((id) => {
+    const scenes = (window as unknown as { __mcGame: { scene: { start: (k: string, d: unknown) => void } } }).__mcGame
+      .scene;
+    scenes.start("TurnBoostSpotlightOverlay", {
+      spots: [
+        {
+          kind: "encounter",
+          key: "encounter:turn:e2e",
+          card: id,
+          heading: "Encounter card",
+          tag: "Encounter card",
+          line: "You revealed a card.",
+          faceUp: false,
+          from: "deck",
+          seat: "p1",
+        },
+      ],
+    });
+  }, card);
+  const up = await waitFor(() => spotlight(page), "the turn spotlight is up", 5000);
+  if (phone) expect(up.pileRect).toBeNull();
+  else expect(up.pileRect, "it comes off the encounter deck").not.toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await turned(page)).toBe(false);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/encounter-spotlight-turn-${info.project.name}.png` });
+  await press(page, phone, await middle(page));
+  await faceShown(page);
+  await press(page, phone, await middle(page));
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("TurnBoostSpotlightOverlay") ? null : true),
+    "the overlay closes",
+    5000,
+  );
+  expect(errors).toEqual([]);
 });
