@@ -420,6 +420,13 @@
       figure.a img {
         border-color: var(--gold);
       }
+      figure video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--gold);
+        background: #000;
+      }
       figcaption {
         font: 700 12px/1.5 var(--b);
         letter-spacing: 0.16em;
@@ -946,6 +953,22 @@
           <figcaption>A press turns it over, the next moves on</figcaption>
         </figure>
       </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="800"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="A villain phase on the table: each encounter card comes in facedown, turns over at a press, and the next one follows"
+        >
+          <source src="img/encounter-spotlight.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: one encounter card at a time, a press each</figcaption>
+      </figure>
       <p class="lead">
         <b>Boost cards got their moment in v1.7.0. Now encounter cards do too.</b> Each revealed card comes in facedown
         under an "Encounter card 3 of 7" heading, turns over at a press and goes at the next, in the villain phase and
@@ -980,6 +1003,22 @@
           <figcaption>The Finale sums up the whole run</figcaption>
         </figure>
       </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="720"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="A campaign's comic page and its Not over summary, then Unlocked! Age of Apocalypse opens its box, deals out its heroes and scenarios, and goes on to Sign the roster"
+        >
+          <source src="img/unlock-splash.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: from the comic to the next box opening</figcaption>
+      </figure>
       <div class="cards cards3">
         <div class="paper">
           <div class="eb">#1524</div>
@@ -1303,12 +1342,12 @@
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">1,091</div>
+          <div class="n">1,093</div>
           <p>across the client, the servers, the desktop apps and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">59,350</div>
+          <div class="n c-green">59,393</div>
           <p>LAN games, the admin panel, app sign-in, their tests and this report.</p>
         </div>
         <div class="tile">
