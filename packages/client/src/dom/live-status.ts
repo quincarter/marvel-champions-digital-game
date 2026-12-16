@@ -1,7 +1,9 @@
 /**
  * A polite status line only a screen reader hears, for something the Phaser table draws as text a screen reader cannot
  * read (the play area's "2 ready" count on its scroll chevrons, issue #1519). The line is a visually hidden
- * `role="status"` element on the document body, made on the first line said and removed by `dispose`.
+ * `role="status"` element on the document body, put there empty on the first line said and removed by `dispose`: a
+ * screen reader often skips the text of a live region that arrives already filled, so the element is in the page a
+ * settle delay before anything is written to it.
  *
  * A line that changes quickly (a row scrolled past several cards) is said once it settles: `say` waits `delayMs` for
  * the next line before writing, and writes nothing when the line has not changed.
@@ -21,6 +23,7 @@ export class LiveStatus {
 
   /** Says `text` once it stops changing; "" clears the line. */
   say(text: string): void {
+    if (this.#element === null && typeof document !== "undefined") this.#make();
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.#timer = null;
@@ -40,9 +43,7 @@ export class LiveStatus {
   #write(text: string): void {
     if (text === this.#written) return;
     this.#written = text;
-    if (typeof document === "undefined") return;
-    const element = this.#element ?? this.#make();
-    element.textContent = text;
+    if (this.#element) this.#element.textContent = text;
   }
 
   #make(): HTMLElement {

@@ -1722,9 +1722,10 @@ export function drawPlayArea(
     clipToViewport([strip], clip);
   };
   place(drawnAt);
-  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron", (scrollX) =>
-    ctx.playAreaScroll.trackReady(scrollX),
-  );
+  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron", {
+    at: (scrollX) => ctx.playAreaScroll.trackReady(scrollX),
+    drawn: (side, text) => ctx.frame.readyTabs.set(side, text),
+  });
   row.attach((scrollX) => {
     strip.setX(drawnAt - scrollX);
     place(scrollX);
@@ -1755,7 +1756,7 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * swipe that lifts over a chevron is the swipe's, and a drag that starts on one scrolls the row like anywhere else in
  * the zone. Returns the redraw for a new scroll position.
  *
- * `readyAt`, for the play area, counts the ready cards out of view past each edge (issue #1519): the count sits on that
+ * `ready`, for the play area, counts the ready cards out of view past each edge (issue #1519): the count sits on that
  * edge's chevron, the number over it and the word under it, read across the narrow band from bottom to top. It is part
  * of the chevron, so it is no new focus stop and takes the chevron's tap; exhausted cards are not counted.
  */
@@ -1765,8 +1766,13 @@ function drawRowScrollHint(
   area: Rect,
   scrollX: number,
   tapKey: string,
-  readyAt?: (scrollX: number) => ReadyOutOfView,
+  ready?: {
+    readonly at: (scrollX: number) => ReadyOutOfView;
+    /** What the edge's tab now reads ("4 ready", or "4" with no room for the word), or null when it shows none. */
+    readonly drawn: (side: "left" | "right", text: string | null) => void;
+  },
 ): (scrollX: number) => void {
+  const readyAt = ready?.at;
   const { scene } = ctx;
   const band = 28;
   const g = scene.add.graphics();
@@ -1808,13 +1814,13 @@ function drawRowScrollHint(
     // (`drawHandScrollHint`).
     const steps = 6;
     const step = band / steps;
-    const ready = readyAt?.(at) ?? null;
+    const counts = readyAt?.(at) ?? null;
     for (const { direction, x, chevron, zone, count, word } of edges) {
       const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
       chevron.setVisible(shown);
       if (zone.input) zone.input.enabled = shown;
       const side = direction < 0 ? "left" : "right";
-      const n = shown && count && ready ? ready[side] : 0;
+      const n = shown && count && counts ? counts[side] : 0;
       count?.setVisible(n > 0);
       word?.setVisible(n > 0);
       if (n !== shownCounts[side]) {
@@ -1829,6 +1835,7 @@ function drawRowScrollHint(
         }
       }
       shownCounts[side] = n;
+      ready?.drawn(side, n > 0 && count ? (word ? `${count.text} ${word.text}` : count.text) : null);
       if (!shown) continue;
       for (let i = 0; i < steps; i++) {
         g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);

@@ -12,8 +12,14 @@ import { openTitle, shot, startFixture } from "./wave7-screens-helpers.js";
 
 const board = <T>(page: Page, method: string, ...args: unknown[]): Promise<T | null> =>
   hook<T>(page, "__mcBoardDebug", method, ...args);
-const readyOf = async (page: Page): Promise<{ left: number; right: number }> =>
-  (await board<{ left: number; right: number }>(page, "playAreaReady"))!;
+interface Ready {
+  readonly left: number;
+  readonly right: number;
+  /** What each chevron's tab reads as drawn, null where it shows none. */
+  readonly tabs: { readonly left: string | null; readonly right: string | null };
+}
+/** The row's count (read without telling the screen reader) and what the chevrons draw. */
+const readyOf = async (page: Page): Promise<Ready> => (await board<Ready>(page, "playAreaReady"))!;
 const scrollOf = async (page: Page): Promise<{ scrollX: number; maxScroll: number }> =>
   (await board<{ scrollX: number; maxScroll: number }>(page, "playAreaScroll"))!;
 /**
@@ -45,7 +51,7 @@ test("issue #1519: the play area's scroll chevrons count the ready cards out of 
   // A row that fits counts nothing.
   await board(page, "setBoardPad", { playArea: 3 });
   await settle(page);
-  expect(await readyOf(page)).toEqual({ left: 0, right: 0 });
+  expect(await readyOf(page)).toEqual({ left: 0, right: 0, tabs: { left: null, right: null } });
 
   // Thirteen cards, two of them exhausted and out of view at the end of the row.
   const exhausted = [11, 12];
@@ -55,14 +61,19 @@ test("issue #1519: the play area's scroll chevrons count the ready cards out of 
   // Both exhausted cards are at the end of the row, out of view at its start.
   const readyHidden = 13 - exhausted.length - (await wholeCardsInView(page, zone));
   expect(readyHidden, "some ready cards start out of view").toBeGreaterThan(0);
-  expect(await readyOf(page), "exhausted cards out of view are not counted").toEqual({ left: 0, right: readyHidden });
+  // The hook only reads; what the screen reader hears comes from the row's own draw.
   await expect.poll(() => spoken(page)).toBe(`${readyHidden} ready cards out of view to the right.`);
+  expect(await readyOf(page), "exhausted cards out of view are not counted").toEqual({
+    left: 0,
+    right: readyHidden,
+    tabs: { left: null, right: `${readyHidden} ready` },
+  });
   await shot(page, "play-area-ready-count-start");
 
   // Readying one of the two exhausted cards adds it to the count.
   await board(page, "setBoardPad", { playArea: 13, playAreaExhausted: [12] });
   await settle(page);
-  expect((await readyOf(page)).right).toBe(readyHidden + 1);
+  expect((await readyOf(page)).tabs.right).toBe(`${readyHidden + 1} ready`);
 
   // Scrolled to the end, the count moves to the left chevron.
   await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2);
@@ -73,8 +84,11 @@ test("issue #1519: the play area's scroll chevrons count the ready cards out of 
   // The exhausted last card is wholly in view at the end of the row: one of the whole slots is not a ready card.
   const readyLeft = 12 - ((await wholeCardsInView(page, zone)) - 1);
   expect(readyLeft).toBeGreaterThan(0);
-  expect(await readyOf(page)).toEqual({ left: readyLeft, right: 0 });
-  await expect.poll(() => spoken(page)).toMatch(/ready cards? out of view to the left\.$/);
+  // The wheel scroll alone (no redraw of the board) moves the count and the spoken line to the left.
+  await expect
+    .poll(() => spoken(page))
+    .toBe(`${readyLeft} ready ${readyLeft === 1 ? "card" : "cards"} out of view to the left.`);
+  expect(await readyOf(page)).toEqual({ left: readyLeft, right: 0, tabs: { left: `${readyLeft} ready`, right: null } });
   await shot(page, "play-area-ready-count-end");
 
   // The count is part of the chevron: a click on it still pages the row back.

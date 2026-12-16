@@ -185,9 +185,14 @@ export class PlayAreaScroll {
    * count changed. Call on every draw of the row and every scroll.
    */
   trackReady(scrollX: number = this.row.scrollX): ReadyOutOfView {
-    const counts = this.#area ? readyOutOfView(this.#area, this.#slots, this.#ready, scrollX) : NONE_OUT_OF_VIEW;
+    const counts = this.peekReady(scrollX);
     this.#report(counts);
     return counts;
+  }
+
+  /** The ready cards out of view past each edge at `scrollX`, told to no one: what a test reads without speaking. */
+  peekReady(scrollX: number = this.row.scrollX): ReadyOutOfView {
+    return this.#area ? readyOutOfView(this.#area, this.#slots, this.#ready, scrollX) : NONE_OUT_OF_VIEW;
   }
 
   /** Forgets the last count told, without telling it (the scene shut down: its next game starts from nothing heard). */

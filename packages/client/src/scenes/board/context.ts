@@ -52,6 +52,11 @@ export interface BoardFrame {
   /** Rects of everything focusable this draw, so the focus ring knows where to go. */
   readonly focusRects: Map<string, Rect>;
   /**
+   * What each edge's ready-count tab on the play area's scroll chevrons reads as last drawn ("4 ready"), null where it
+   * shows none (issue #1519). Kept current as the row scrolls; read by the dev e2e hook.
+   */
+  readonly readyTabs: Map<"left" | "right", string | null>;
+  /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
    */
@@ -134,6 +139,7 @@ export const emptyFrame = (): BoardFrame => ({
   cardActivate: new Map(),
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
+  readyTabs: new Map(),
   statRects: new Map(),
   pileRects: new Map(),
   handStrip: [],

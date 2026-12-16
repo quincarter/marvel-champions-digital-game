@@ -12,11 +12,12 @@ describe("LiveStatus", () => {
     const status = new LiveStatus("test", 500);
     status.say("3 ready cards out of view to the right.");
     status.say("2 ready cards out of view to the right.");
-    expect(element(), "nothing is written while the line is still changing").toBeNull();
-    vi.advanceTimersByTime(500);
+    // The region is in the page, empty, before its first line: a screen reader skips one that arrives filled.
     const line = element()!;
     expect(line.getAttribute("role")).toBe("status");
     expect(line.getAttribute("aria-live")).toBe("polite");
+    expect(line.textContent, "nothing is written while the line is still changing").toBe("");
+    vi.advanceTimersByTime(500);
     expect(line.textContent).toBe("2 ready cards out of view to the right.");
     status.say("");
     vi.advanceTimersByTime(500);

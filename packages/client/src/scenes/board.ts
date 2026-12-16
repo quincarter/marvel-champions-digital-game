@@ -1357,8 +1357,15 @@ export class BoardScene extends Phaser.Scene {
                 labelText: label?.text ?? null,
               };
             }),
-        // The ready cards out of view past each edge of the play area row, as its chevrons count them (dev e2e hook, #1519).
-        playAreaReady: () => this.#playAreaScroll.trackReady(),
+        // The ready cards out of view past each edge of the play area row, counted without telling the screen reader, and
+        // what each chevron's tab reads as drawn (dev e2e hook, #1519).
+        playAreaReady: () => ({
+          ...this.#playAreaScroll.peekReady(),
+          tabs: {
+            left: this.#frame.readyTabs.get("left") ?? null,
+            right: this.#frame.readyTabs.get("right") ?? null,
+          },
+        }),
         // The play area row's scroll position and how far it can go (dev e2e hook).
         playAreaScroll: () => ({
           scrollX: this.#playAreaScroll.row.scrollX,
