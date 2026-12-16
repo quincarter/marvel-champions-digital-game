@@ -6,6 +6,7 @@
 import { t } from "../../i18n/translate.js";
 import type {
   InspectChipRowInput,
+  InspectIconInput,
   InspectNoteInput,
   InspectNoticeInput,
   InspectSectionsInput,
@@ -120,6 +121,22 @@ function countNotes(model: InspectModel, titled: boolean): readonly InspectNoteI
   });
 }
 
+/** "Icons on this card": each icon the card shows, with its rule and whether it counts right now (issue #1518). */
+function iconsOf(model: InspectModel, heading: string): NonNullable<InspectSectionsInput["icons"]> | null {
+  if (model.icons.length === 0) return null;
+  return {
+    heading,
+    entries: model.icons.map((icon): InspectIconInput => ({
+      glyph: icon.glyph,
+      label: icon.label,
+      glossaryId: icon.glossaryId,
+      definition: icon.cite ? `${icon.definition} (${icon.cite})` : icon.definition,
+      note: icon.note,
+      applies: icon.appliesNow,
+    })),
+  };
+}
+
 const baseSections = (ground: "ink" | "paper"): InspectSectionsInput => ({
   ground,
   notices: [],
@@ -130,6 +147,7 @@ const baseSections = (ground: "ink" | "paper"): InspectSectionsInput => ({
   notes: [],
   chipRows: [],
   keywords: null,
+  icons: null,
   yourPlay: null,
   history: null,
   empty: null,
@@ -187,6 +205,7 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
           }
         : null,
     notes: [...countNotes(model, true), ...extraNotesOf(model)],
+    icons: iconsOf(model, t("cardIcons.heading")),
     chipRows: [
       ...linkRowsOf(model),
       ...linkedRowsOf(ctx),
@@ -209,6 +228,7 @@ export function panelSectionCount(sections: InspectSectionsInput, ctx: InspectCo
     (sections.perPlayer ? 1 : 0) +
     (sections.howItWorks ? 1 : 0) +
     (sections.timing ? 1 : 0) +
+    (sections.icons ? 1 : 0) +
     sections.notes.length +
     sections.chipRows.length +
     (sections.yourPlay ? 1 : 0) +
@@ -253,6 +273,7 @@ export function sheetSections(ctx: InspectContext): InspectSectionsInput {
             })),
           }
         : null,
+    icons: iconsOf(model, t("cardIcons.headingShort")),
     yourPlay: yourPlayOf(ctx),
     about: aboutOf(ctx),
     history: historyOf(model, t("inspect.historyShort")),

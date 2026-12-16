@@ -4683,6 +4683,47 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.keywordsOnCard": "palabras clave de esta carta",
   "inspect.traits": "rasgos",
   "inspect.keywords": "palabras clave",
+  // Los iconos de una carta y si cuentan ahora (issue #1518, `view/card-icons.ts`).
+  "cardIcons.heading": "iconos de esta carta",
+  "cardIcons.headingShort": "iconos",
+  "cardIcons.chip_one": "{name}",
+  "cardIcons.chip_other": "{name} ×{count}",
+  "cardIcons.notInPlay": "Ahora no cuenta: solo cuenta mientras esta carta está en juego.",
+  "cardIcons.blanked": "Ahora no cuenta: los iconos de esta carta están anulados, o ha perdido este icono.",
+  "cardIcons.acceleration_one": "Cuenta ahora: añade {count} de Amenaza al plan principal en cada fase del villano.",
+  "cardIcons.acceleration_other": "Cuenta ahora: añade {count} de Amenaza al plan principal en cada fase del villano.",
+  "cardIcons.hazard_one": "Cuenta ahora: reparte {count} carta de Encuentro adicional en cada fase del villano.",
+  "cardIcons.hazard_other": "Cuenta ahora: reparte {count} cartas de Encuentro adicionales en cada fase del villano.",
+  "cardIcons.crisis":
+    "Cuenta ahora: las cartas de jugador no pueden quitar Amenaza del plan principal mientras esta carta esté en juego.",
+  "cardIcons.amplify_one":
+    "Cuenta ahora: cada carta de Aumento que se pone boca arriba durante la activación de un enemigo recibe {count} icono de Aumento extra.",
+  "cardIcons.amplify_other":
+    "Cuenta ahora: cada carta de Aumento que se pone boca arriba durante la activación de un enemigo recibe {count} iconos de Aumento extra.",
+  "cardIcons.boostNow_one":
+    "Cuenta ahora: es una carta de Aumento, así que su {count} icono de Aumento suma a esta activación.",
+  "cardIcons.boostNow_other":
+    "Cuenta ahora: es una carta de Aumento, así que sus {count} iconos de Aumento suman a esta activación.",
+  "cardIcons.boostNotNow":
+    "Ahora no cuenta: los iconos de Aumento solo cuentan cuando esta carta se pone boca arriba como carta de Aumento.",
+  "cardIcons.starNow": "Resuelve ahora la capacidad de Aumento de esta carta. La estrella no suma nada al total.",
+  "cardIcons.starNotNow":
+    "Ahora no se aplica: su capacidad de Aumento solo se resuelve cuando esta carta se pone boca arriba como carta de Aumento.",
+  "cardIcons.statStar": "Lee el texto de esta carta cada vez que use su {stats}.",
+  "cardIcons.statJoin": " y ",
+  "cardIcons.perPlayerLive_one": "{field}: {rate} por jugador, {total} con {count} jugador.",
+  "cardIcons.perPlayerLive_other": "{field}: {rate} por jugador, {total} con {count} jugadores.",
+  "cardIcons.perPlayerPrinted": "{field}: {rate} por jugador.",
+  "cardIcons.field.startingThreat": "Amenaza inicial",
+  "cardIcons.field.targetThreat": "Amenaza para completarlo",
+  "cardIcons.field.acceleration": "Amenaza en cada fase del villano",
+  "cardIcons.field.hp": "Puntos de vida",
+  "cardIcons.stat.atk": "ATQ",
+  "cardIcons.stat.sch": "PLA",
+  "cardIcons.stat.thw": "INT",
+  "cardIcons.stat.def": "DEF",
+  "cardIcons.stat.hp": "PV",
+  "cardIcons.stat.rec": "REC",
   "inspect.history": "esta carta, esta partida",
   "inspect.about": "Sobre esta carta",
   "inspect.aboutTags": "Etiquetas de búsqueda (en inglés)",

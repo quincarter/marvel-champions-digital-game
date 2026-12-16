@@ -47,6 +47,24 @@ export interface InspectKeywordInput {
   readonly definition: string;
 }
 
+/**
+ * One icon the card shows (issue #1518): its glyph, its name, its rule, and on a card in a game how it counts right now
+ * or why it doesn't. A press on the name opens the glossary at `glossaryId`, as a keyword chip does.
+ */
+export interface InspectIconInput {
+  /** The icon's letter in the Champions Icons font (`--mc-font-icons`). */
+  readonly glyph: string;
+  /** "Hazard icon ×2". */
+  readonly label: string;
+  readonly glossaryId: string;
+  /** What it does and when it is used, with its source ("… (RRG 1.8 p. 21)"). */
+  readonly definition: string;
+  /** "Counts now: …" or "Doesn't count right now: …"; null with no game behind the card. */
+  readonly note: string | null;
+  /** Whether it counts right now (the note's tone): true, false, or null with no game. Never shown by colour alone. */
+  readonly applies: boolean | null;
+}
+
 /** The sections both Rules & state and the sheet's body list, in the order they read. */
 export interface InspectSectionsInput {
   readonly ground: "ink" | "paper";
@@ -64,6 +82,8 @@ export interface InspectSectionsInput {
   readonly notes: readonly InspectNoteInput[];
   readonly chipRows: readonly InspectChipRowInput[];
   readonly keywords: { readonly heading: string; readonly entries: readonly InspectKeywordInput[] } | null;
+  /** The icons the card shows, each defined; absent or null on a card with none. */
+  readonly icons?: { readonly heading: string; readonly entries: readonly InspectIconInput[] } | null;
   readonly yourPlay: {
     readonly heading: string;
     readonly lines: readonly { readonly label: string; readonly value: string }[];
