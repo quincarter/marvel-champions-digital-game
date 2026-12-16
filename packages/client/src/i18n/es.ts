@@ -4686,6 +4686,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // Los iconos de una carta y si cuentan ahora (issue #1518, `view/card-icons.ts`).
   "cardIcons.heading": "iconos de esta carta",
   "cardIcons.headingShort": "iconos",
+  "cardIcons.hoverMore": "y {count} más: Inspeccionar para verlos todos",
   "cardIcons.chip_one": "{name}",
   "cardIcons.chip_other": "{name} ×{count}",
   "cardIcons.notInPlay": "Ahora no cuenta: solo cuenta mientras esta carta está en juego.",

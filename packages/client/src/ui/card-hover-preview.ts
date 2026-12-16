@@ -28,13 +28,24 @@ import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import type { FacedownHover } from "../scenes/board/context.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
-import { surface, typeRole } from "../tokens.js";
+import { font, surface, typeRole } from "../tokens.js";
 import { drawGeneratedFace, faceModelOf } from "./generated-card-face.js";
 import { setChromeCover } from "./chrome-cover.js";
 import { textStyle } from "./theme.js";
 import { McHpPlate, fieldsOf, paintThreatMeter } from "./widgets.js";
 import { schemePanel } from "../view/board-model.js";
 import { perRoundHoverLine } from "../view/per-round-threat.js";
+import { cardIconsInGame } from "../view/card-icons.js";
+import {
+  HOVER_ICON_DIM_ALPHA,
+  HOVER_ICON_FONT_SIZE,
+  HOVER_ICON_GLYPH_WIDTH,
+  HOVER_ICON_PAD,
+  hoverIconLineOffsets,
+  hoverIconLines,
+  hoverIconsBlockHeight,
+  type HoverIconLine,
+} from "../view/card-hover-icons.js";
 import {
   HOVER_DELAY_MS,
   HOVER_PREFETCH_MS,
@@ -842,6 +853,11 @@ export class HoverPreview {
     let strip: Phaser.GameObjects.Text | null = null;
     let stripHeight = 0;
     const meterHeight = hp ? HP_PLATE_HEIGHT + 14 : scheme ? METER_HEIGHT + 14 : 0;
+    // The card's icons and whether they count now, as read-only lines at the foot of the band (#1518). Not on a Peek.
+    const iconRows = this.#peekAt ? [] : hoverIconLines(cardIconsInGame(game, gameDeps(), id));
+    const icons =
+      iconRows.length > 0 ? this.#iconBlock(iconRows, lines.length > 0 || meterHeight > 0 ? 0 : HOVER_ICON_PAD) : null;
+    let iconsHeight = icons ? icons.layout(size.width) : 0;
     // Long-press Peek (#1117) is sized around the finger, card and band together, and never by the hover setting.
     const peekAt = this.#peekAt;
     const peekRatio = aspect ?? drawn.width / Math.max(1, drawn.height);
@@ -861,10 +877,13 @@ export class HoverPreview {
         strip.setWordWrapWidth(Math.max(1, size.width - 20));
       }
       stripHeight = strip.height + 14;
-    } else if (!peekAt && (scheme || hp) && lines.length === 0) {
-      const room: Rect = { ...area, height: Math.max(1, area.height - meterHeight - STRIP_GAP) };
+    } else if (!peekAt && (scheme || hp || iconsHeight > 0) && lines.length === 0) {
+      const room: Rect = { ...area, height: Math.max(1, area.height - meterHeight - iconsHeight - STRIP_GAP) };
       const fitted = hoverCardSize(drawn, aspect, scale, room);
-      if (fitted.width < size.width) size = fitted;
+      if (fitted.width < size.width) {
+        size = fitted;
+        iconsHeight = icons ? icons.layout(size.width) : 0;
+      }
     }
     if (!peekAt && lines.length > 0) {
       strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
@@ -872,28 +891,31 @@ export class HoverPreview {
         wordWrap: { width: Math.max(1, size.width - 20) },
       });
       stripHeight = strip.height + 14;
-      const room: Rect = { ...area, height: Math.max(1, area.height - stripHeight - meterHeight - STRIP_GAP) };
+      const room: Rect = {
+        ...area,
+        height: Math.max(1, area.height - stripHeight - meterHeight - iconsHeight - STRIP_GAP),
+      };
       const fitted = hoverCardSize(drawn, aspect, scale, room);
       if (fitted.width < size.width) {
         size = fitted;
         strip.setWordWrapWidth(Math.max(1, size.width - 20));
         stripHeight = strip.height + 14;
+        iconsHeight = icons ? icons.layout(size.width) : 0;
       }
     }
 
+    const band = stripHeight + meterHeight + iconsHeight;
     const card: Rect = { x: 0, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
-    shadow
-      .fillStyle(surface.ink.hex, 0.35)
-      .fillRect(5, 6, size.width, size.height + (strip || meterHeight ? STRIP_GAP + stripHeight + meterHeight : 0));
+    shadow.fillStyle(surface.ink.hex, 0.35).fillRect(5, 6, size.width, size.height + (band > 0 ? STRIP_GAP + band : 0));
     container.add(shadow);
     const image = drawArt(this.scene, key, card);
     if (image) container.add(image);
     else container.add(this.#plainFrame(card, model));
     const bandTop = size.height + STRIP_GAP;
-    if (strip || meterHeight) {
+    if (band > 0) {
       const bar = this.scene.add.graphics();
-      bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, size.width, stripHeight + meterHeight);
+      bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, size.width, band);
       container.add(bar);
     }
     if (scheme && instance) {
@@ -919,12 +941,74 @@ export class HoverPreview {
       strip.setPosition(10, bandTop + meterHeight + 7);
       container.add(strip);
     }
-    const extra = strip || meterHeight ? STRIP_GAP + stripHeight + meterHeight : 0;
+    if (icons) {
+      icons.place(10, bandTop + meterHeight + stripHeight);
+      container.add(icons.objects);
+    }
+    const extra = band > 0 ? STRIP_GAP + band : 0;
     return {
       container,
       size: { width: size.width, height: size.height + extra },
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : (model.art?.key ?? null),
       scanned: image !== null,
+    };
+  }
+
+  /**
+   * The icon lines of a card's popover (`view/card-hover-icons.ts`): a glyph in the icon font and its words, drawn as
+   * plain text (nothing interactive). `layout` wraps them to a card width and returns the block's height; `place` puts
+   * them at the band's left edge.
+   */
+  #iconBlock(
+    rows: readonly HoverIconLine[],
+    padTop: number,
+  ): {
+    readonly objects: Phaser.GameObjects.Text[];
+    layout(width: number): number;
+    place(x: number, y: number): void;
+  } {
+    const objects: Phaser.GameObjects.Text[] = [];
+    const parts = rows.map((row) => {
+      const alpha = row.appliesNow ? 1 : HOVER_ICON_DIM_ALPHA;
+      const words = this.scene.add.text(
+        0,
+        0,
+        row.text,
+        textStyle({ ...typeRole.body, size: HOVER_ICON_FONT_SIZE, weight: 700 }, surface.paper.hex, alpha),
+      );
+      const glyph = row.glyph
+        ? this.scene.add.text(
+            0,
+            0,
+            row.glyph,
+            textStyle(
+              { ...typeRole.body, family: font.icons, size: HOVER_ICON_FONT_SIZE + 3, weight: 400 },
+              surface.paper.hex,
+              alpha,
+            ),
+          )
+        : null;
+      objects.push(words, ...(glyph ? [glyph] : []));
+      return { words, glyph };
+    });
+    let offsets: number[] = [];
+    return {
+      objects,
+      layout: (width) => {
+        const inset = HOVER_ICON_GLYPH_WIDTH;
+        const heights = parts.map(({ words, glyph }) => {
+          words.setWordWrapWidth(Math.max(1, width - 20 - inset));
+          return Math.max(words.height, glyph?.height ?? 0);
+        });
+        offsets = hoverIconLineOffsets(heights, padTop);
+        return hoverIconsBlockHeight(heights, padTop);
+      },
+      place: (x, y) => {
+        parts.forEach(({ words, glyph }, i) => {
+          glyph?.setPosition(x, y + offsets[i]!);
+          words.setPosition(x + HOVER_ICON_GLYPH_WIDTH, y + offsets[i]!);
+        });
+      },
     };
   }
 

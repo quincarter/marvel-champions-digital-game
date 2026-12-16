@@ -4597,6 +4597,7 @@ export const en = {
   // The icons a card prints and whether each counts right now (issue #1518, `view/card-icons.ts`).
   "cardIcons.heading": "icons on this card",
   "cardIcons.headingShort": "icons",
+  "cardIcons.hoverMore": "and {count} more: Inspect for all",
   "cardIcons.chip_one": "{name}",
   "cardIcons.chip_other": "{name} ×{count}",
   "cardIcons.notInPlay": "Doesn't count right now: it only counts while this card is in play.",
