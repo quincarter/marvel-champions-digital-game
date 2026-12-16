@@ -1788,6 +1788,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=saga`: the Saga shelf. `?screen=campaign-opener&campaign=shadowland&node=heart-of-shadow`: that issue's opener
   // read from Extras (no run needed), for checking a story's pictures. Dev builds only.
   if (screen === "saga" && __MC_TEST_HOOKS__) return { key: SCENES.campaignSaga, data: {} };
+  // `?screen=finale[&campaign=<box id>]`: that box's Finale over a run played to its win (#1524; NeXt Evolution when
+  // `campaign` is left out), so the victory screen is one link away. Dev builds only.
+  if (screen === "finale" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const record = await fixtures.seedFinishedRun(campaignService(), params.get("campaign") ?? "next_evol");
+    const { refreshUnlocks } = await import("../progression/progression.js");
+    await refreshUnlocks().catch(() => false);
+    return { key: SCENES.campaignFinale, data: { runId: record.id } };
+  }
   // `?screen=campaign-balanced[&expert=1]`: the Galaxy's Most Wanted Balanced prompt (issue #609). Dev builds only.
   if (screen === "campaign-balanced" && __MC_TEST_HOOKS__) {
     return {

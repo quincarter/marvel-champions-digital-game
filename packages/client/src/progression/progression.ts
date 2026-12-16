@@ -21,6 +21,7 @@ import { parsePackAchievements } from "@mc/content";
 import { IdbPackStore, type InstalledPack } from "../packs/pack-store.js";
 import { loadedPacks, onLoadedPacksChange } from "../packs/pack-registry.js";
 import { noteModInstalls, readModInstalls } from "./mod-installs.js";
+import { baselineUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { readDeckFeats } from "./deck-feats.js";
 import {
   NO_HISTORY,
@@ -235,6 +236,8 @@ export async function refreshUnlocks(): Promise<boolean> {
     currentExtras = null;
   }
   lifetimePoints = result.lifetimePoints;
+  // The first read after the unlock splash shipped marks every box already won as seen (#1524).
+  baselineUnlockSplashSeen(result.progress.wonCampaignIds);
   const next = result.progress;
   const nextAchievementPoints = result.achievementPoints;
   if (sameProgress(next, progress) && nextAchievementPoints === achievementPoints) {

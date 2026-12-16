@@ -261,6 +261,19 @@ export async function seedFreshRun(service: CampaignService, campaignId: string)
   return service.start({ campaignId, seats, poolVersion: POOL_VERSION, seed: 1616 });
 }
 
+/**
+ * A run of any campaign played to its win with two precons, for the Finale and the unlock splash (#1524): each issue
+ * substitutes a win and every campaign choice takes its first options. A box whose run never ends that way stops after
+ * 30 issues, still active.
+ */
+export async function seedFinishedRun(service: CampaignService, campaignId: string): Promise<CampaignRecord> {
+  let record = await seedFreshRun(service, campaignId);
+  for (let issues = 0; record.status === "active" && issues < 30; issues++) {
+    record = await playIssue(service, record, "win");
+  }
+  return record;
+}
+
 export async function seedDesignRun(
   service: CampaignService,
   stop: DesignRunStop = "afterIssue2",
