@@ -37,6 +37,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.campaignIssue]: () => import("./campaign/issue.js").then((m) => m.CampaignIssueScene),
   [SCENES.campaignDossier]: () => import("./campaign/dossier.js").then((m) => m.CampaignDossierScene),
   [SCENES.campaignFinale]: () => import("./campaign/finale.js").then((m) => m.CampaignFinaleScene),
+  [SCENES.campaignUnlocks]: () => import("./campaign/unlocks.js").then((m) => m.CampaignUnlocksScene),
   [SCENES.campaignDeckEdit]: () => import("./campaign/deck-edit.js").then((m) => m.CampaignDeckEditScene),
   [SCENES.campaignFrozenDeck]: () => import("./campaign/frozen-deck.js").then((m) => m.CampaignFrozenDeckScene),
   [SCENES.extras]: () => import("./extras.js").then((m) => m.ExtrasScene),

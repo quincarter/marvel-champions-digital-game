@@ -335,7 +335,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.controls, data: {} };
   }
   // `?screen=unlocks[&guide=1]` and `?screen=save-data`: Settings' Unlocks and Save data sheets (as `settings` opens them).
-  if (screen === "unlocks")
+  if (screen === "unlocks" && !params.has("campaign"))
     return { key: SCENES.unlocks, data: params.get("guide") === "1" ? { guideSection: 0 } : {} };
   if (screen === "save-data") return { key: SCENES.saveData, data: {} };
   // `?screen=room-lobby&competitive=host|guest[&phase=building|sealed|ready][&size=2][&side=resistance]`: the Civil War Competitive
@@ -1796,6 +1796,20 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { refreshUnlocks } = await import("../progression/progression.js");
     await refreshUnlocks().catch(() => false);
     return { key: SCENES.campaignFinale, data: { runId: record.id } };
+  }
+  // `?screen=unlock-splash[&campaign=<box id>][&expert=1]` (also `?screen=unlocks&campaign=<box id>`, since a bare `unlocks` is
+  // Settings' sheet): the unlock splash (#1524) for that box over a run played to its win (NeXt Evolution when `campaign` is left
+  // out); `&expert=1` plays it as an Expert run. Dev builds only.
+  if ((screen === "unlock-splash" || (screen === "unlocks" && params.has("campaign"))) && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const campaignId = params.get("campaign") ?? "next_evol";
+    await fixtures.seedFinishedRun(campaignService(), campaignId);
+    const { refreshUnlocks } = await import("../progression/progression.js");
+    await refreshUnlocks().catch(() => false);
+    return {
+      key: SCENES.campaignUnlocks,
+      data: { campaignId, expertRun: params.get("expert") === "1", expertAlreadyOpen: false },
+    };
   }
   // `?screen=campaign-balanced[&expert=1]`: the Galaxy's Most Wanted Balanced prompt (issue #609). Dev builds only.
   if (screen === "campaign-balanced" && __MC_TEST_HOOKS__) {

@@ -35,6 +35,7 @@ const CAMPAIGN_SCREENS: ReadonlySet<string> = new Set([
   SCENES.campaignIssue,
   SCENES.campaignDossier,
   SCENES.campaignFinale,
+  SCENES.campaignUnlocks,
 ]);
 
 /** True for a scene whose start data may name a campaign (`campaignId` or `runId`). */
