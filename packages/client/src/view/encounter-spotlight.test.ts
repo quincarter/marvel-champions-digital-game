@@ -243,11 +243,13 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     expect(up).toMatchObject({ side: "face", turnScaleX: 1, turned: true, textAlpha: 1 });
     expect(encounterEndAt(turned, false)).toBe(Number.POSITIVE_INFINITY);
 
-    // A press mid-turn waits for the turn to finish before it goes.
-    const going = encounterPress(turned, false, 2100);
+    // A press mid-turn (the second of a double tap) is ignored: the face stays up for the next press.
+    expect(encounterPress(turned, false, 2100)).toEqual(turned);
+    const at = 2000 + ENCOUNTER_TURN_MS + 300;
+    const going = encounterPress(turned, false, at);
     if (going === "end") throw new Error("ended");
-    expect(encounterEndAt(going, false)).toBe(2000 + ENCOUNTER_TURN_MS + ENCOUNTER_OUTRO_MS);
-    expect(encounterPress(going, false, 2200)).toBe("end");
+    expect(encounterEndAt(going, false)).toBe(at + ENCOUNTER_OUTRO_MS);
+    expect(encounterPress(going, false, at + 100)).toBe("end");
     expect(encounterFrameAt(encounterEndAt(going, false), going, false).cardAlpha).toBe(0);
   });
 

@@ -3068,7 +3068,8 @@ export const en = {
   "settings.encounterSpotlight.title": "Spotlight encounter cards",
   "settings.encounterSpotlight.detail":
     "Open each revealed encounter card in the middle of the screen, in the villain phase and on a player's turn, before it resolves.",
-  "settings.encounterSpotlight.offDetail": "Encounter cards are shown only in the villain phase panel",
+  "settings.encounterSpotlight.offDetail":
+    "Encounter cards are not spotlighted: they show in the villain phase panel and the game log",
   "settings.encounterSpotlightTime.title": "Encounter card time",
   "settings.encounterSpotlightTime.detail": "How long each encounter card stays up with its spotlight on Auto.",
   "settings.villainFlip.title": "Flip each encounter card",

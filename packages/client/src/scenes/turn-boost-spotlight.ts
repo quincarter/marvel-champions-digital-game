@@ -22,7 +22,6 @@ import { artFor } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
 import { cardOf } from "@mc/engine";
 import { appSession } from "../session.js";
-import { boostSpotlightSeconds } from "../settings.js";
 import { surface } from "../tokens.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
 import {
@@ -38,7 +37,7 @@ import type { SpotlightTiming } from "../view/boost-spotlight.js";
 import {
   cardSpotlightEndAt,
   cardSpotlightPress,
-  cardSpotlightTimingFor,
+  cardSpotlightTimingOf,
   encounterFrameAt,
   type CardSpotlight,
   type CardSpotlightTiming,
@@ -167,11 +166,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       this.scene.stop();
       return;
     }
-    const settings = appSession().settings;
-    const boost = spot.kind === "boost";
-    const auto = (boost ? settings.boostSpotlight : settings.encounterSpotlight) === "auto";
-    const seconds = boostSpotlightSeconds(boost ? settings.boostSpotlightTime : settings.encounterSpotlightTime);
-    const timing = cardSpotlightTimingFor(spot, auto, seconds);
+    const timing = cardSpotlightTimingOf(spot, appSession().settings);
     this.#playing = { spot, startedAt: this.time.now, timing };
     this.#cover();
     this.#arm();

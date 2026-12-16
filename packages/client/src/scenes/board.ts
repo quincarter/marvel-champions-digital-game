@@ -33,7 +33,6 @@ import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
 import {
   cardOf,
-  printsBoostAbility,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -104,10 +103,11 @@ import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
-import { appendEvents, logLine, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
+import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
+import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
-import { cardName, playerName } from "../view/names.js";
+import { playerName } from "../view/names.js";
 import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -275,8 +275,7 @@ import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
-import { openActivationsOf } from "../view/boost-spotlight.js";
-import { encounterTypeWordOf, turnCardSpotlightsOf, type CardSpotlight } from "../view/encounter-spotlight.js";
+import type { CardSpotlight } from "../view/encounter-spotlight.js";
 import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
@@ -1874,33 +1873,16 @@ export class BoardScene extends Phaser.Scene {
    */
   #openTurnBoostSpotlight(state: SessionState, previousGame: GameState | null): void {
     if (this.#replay || !state.game || !previousGame) return;
-    const settings = appSession().settings;
-    const boosts = settings.boostSpotlight !== "off";
-    const reveals = settings.encounterSpotlight !== "off";
-    if ((!boosts && !reveals) || settings.reducedMotion) return;
     // A guest whose screen follows the host's pacing plays no spotlight of its own, as in the villain phase: the host
     // is not waiting on it, and a decision of the guest's must not wait under it (`view/villain-pacing.ts`).
     if (followsHost(seatContext())) return;
-    // A command that began in the villain phase is its walkthrough's to tell.
-    if (previousGame.step.phase === "villain") return;
-    // Only the flips before the command reached the villain phase, if it did (ending a turn deals boost cards there).
-    const villainAt = state.lastEvents.findIndex(
-      (event) => event.type === "stepChanged" && event.to.phase === "villain",
-    );
-    const events = villainAt < 0 ? state.lastEvents : state.lastEvents.slice(0, villainAt);
-    const game = state.game;
-    const spots = turnCardSpotlightsOf(
-      events,
-      {
-        nameOf: (id) => cardName(game, id),
-        printsBoost: (id) => printsBoostAbility(game, id),
-        typeOf: (id) => encounterTypeWordOf(cardOf(game, id)?.type),
-      },
-      (event) => logLine(event, game, state.perspectiveId, gameDeps())?.text ?? null,
-      (index) => `turn:${state.version}:${index}`,
-      // An attack this command answered a question of (a defender, a Boost ability's choice) began before it.
-      openActivationsOf(previousGame),
-      { boosts, reveals },
+    const spots = turnSpotlightsOfCommand(
+      appSession().settings,
+      state.lastEvents,
+      state.game,
+      previousGame,
+      state.perspectiveId,
+      state.version,
     );
     if (spots.length === 0) return;
     // A command that also opened the villain phase: its flips wait for the walkthrough, even with a spotlight up now.

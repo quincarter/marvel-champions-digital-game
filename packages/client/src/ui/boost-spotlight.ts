@@ -7,7 +7,6 @@
  */
 import type Phaser from "phaser";
 import { CARD_BACKS, type ArtSource } from "../art/art-source.js";
-import { cardArt, drawArt } from "../art/card-art.js";
 import { t } from "../i18n/translate.js";
 import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
 import {
@@ -22,6 +21,7 @@ import {
 } from "../view/boost-spotlight.js";
 import type { Rect } from "../view/layout.js";
 import { noteHoverCard } from "./card-hover-preview.js";
+import { drawSpotlightCardSide } from "./spotlight-card.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 
@@ -56,25 +56,8 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   const card = scene.add.container(cx, cy);
   const local: Rect = { x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height };
   // Each side of the card: its scan, or its name on a blank while the scan has not arrived.
-  const side = (art: ArtSource | null, name: string): Phaser.GameObjects.Container => {
-    const ground = scene.add.graphics();
-    ground.fillStyle(signal.spent.hex, 1).fillRect(local.x, local.y, local.width, local.height);
-    const objects: Phaser.GameObjects.GameObject[] = [ground];
-    const image = art ? drawArt(scene, cardArt(scene).request(scene, art), local) : null;
-    if (image) objects.push(image);
-    else
-      objects.push(
-        scene.add
-          .text(0, 0, name, textStyle({ ...typeRole.rowTitle, size: 15 }, surface.paper.hex, ink.secondary))
-          .setOrigin(0.5)
-          .setAlign("center")
-          .setWordWrapWidth(local.width - 16),
-      );
-    const frame = scene.add.graphics();
-    frame.lineStyle(border.object, surface.paper.hex, 1).strokeRect(local.x, local.y, local.width, local.height);
-    objects.push(frame);
-    return scene.add.container(0, 0, objects);
-  };
+  const side = (art: ArtSource | null, name: string): Phaser.GameObjects.Container =>
+    drawSpotlightCardSide(scene, local, art, name);
   const back = side(CARD_BACKS.encounter, t("villain.boostSpotlight.tag"));
   const face = side(draw.art, draw.name);
   card.add([back, face]);

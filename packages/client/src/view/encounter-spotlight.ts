@@ -13,6 +13,7 @@
  */
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { boostSpotlightSeconds, type BoostSpotlightMode, type BoostSpotlightTime } from "../settings.js";
 import {
   autoSpotlightHoldMs,
   spotlightEndAt,
@@ -304,12 +305,13 @@ export function encounterEndAt(timing: EncounterTiming, faceUp: boolean): number
 
 /**
  * A press (a tap, a click, Enter / A) `elapsedMs` in: a facedown card turns over (as soon as it has arrived), a face up
- * one goes, and one already going ends at once ("end").
+ * one goes, and one already going ends at once ("end"). Until the card is face up a press only turns it: one while it
+ * comes in or while it turns (a double tap) changes nothing more, so the player always sees its face before anything
+ * can send it on.
  */
 export function encounterPress(timing: EncounterTiming, faceUp: boolean, elapsedMs: number): EncounterTiming | "end" {
-  // Every press before it starts to turn only turns it (a quick double tap while it comes in turns it, no more): the
-  // player sees its face before anything can send it on.
-  if (!faceUp && elapsedMs < encounterTurnAt(timing)) return { ...timing, turnMs: elapsedMs };
+  if (!faceUp && elapsedMs < turnedAt(timing, false))
+    return elapsedMs < encounterTurnAt(timing) ? { ...timing, turnMs: elapsedMs } : timing;
   if (timing.releaseMs !== null || elapsedMs >= encounterLeaveAt(timing, faceUp)) return "end";
   return { ...timing, releaseMs: elapsedMs };
 }
@@ -395,6 +397,22 @@ export function cardSpotlightTimingFor(spot: CardSpotlight, auto: boolean, secon
   return spot.kind === "boost"
     ? { holdMs: auto ? autoSpotlightHoldMs(seconds) : null, releaseMs: null }
     : encounterTimingFor(auto, seconds, spot.faceUp);
+}
+
+/** The spotlight settings, as `Settings` holds them. */
+export interface CardSpotlightSettings {
+  readonly boostSpotlight: BoostSpotlightMode;
+  readonly boostSpotlightTime: BoostSpotlightTime;
+  readonly encounterSpotlight: BoostSpotlightMode;
+  readonly encounterSpotlightTime: BoostSpotlightTime;
+}
+
+/** The timing a spotlight starts with under its own kind's setting: Auto or not, and its time. */
+export function cardSpotlightTimingOf(spot: CardSpotlight, settings: CardSpotlightSettings): CardSpotlightTiming {
+  const boost = spot.kind === "boost";
+  const auto = (boost ? settings.boostSpotlight : settings.encounterSpotlight) === "auto";
+  const seconds = boostSpotlightSeconds(boost ? settings.boostSpotlightTime : settings.encounterSpotlightTime);
+  return cardSpotlightTimingFor(spot, auto, seconds);
 }
 
 const isEncounterTiming = (timing: CardSpotlightTiming): timing is EncounterTiming => "turnMs" in timing;

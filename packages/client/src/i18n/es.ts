@@ -3123,7 +3123,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.encounterSpotlight.title": "Destacar las cartas de encuentro",
   "settings.encounterSpotlight.detail":
     "Abre cada carta de encuentro revelada en el centro de la pantalla, en la fase del villano y en el turno de un jugador, antes de que se resuelva.",
-  "settings.encounterSpotlight.offDetail": "Las cartas de encuentro solo se ven en el panel de la fase del villano",
+  "settings.encounterSpotlight.offDetail":
+    "Las cartas de encuentro no se destacan: se ven en el panel de la fase del villano y en el registro",
   "settings.encounterSpotlightTime.title": "Tiempo de la carta de encuentro",
   "settings.encounterSpotlightTime.detail": "Cuánto tiempo se queda cada carta de encuentro con su modo Automático.",
   "settings.villainFlip.title": "Poner boca arriba cada carta de encuentro",

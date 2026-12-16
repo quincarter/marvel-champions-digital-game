@@ -232,7 +232,7 @@ import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encoun
 import {
   cardSpotlightEndAt,
   cardSpotlightPress,
-  cardSpotlightTimingFor,
+  cardSpotlightTimingOf,
   encounterFrameAt,
   encounterSpotlightAt,
   encounterTypeWordOf,
@@ -276,13 +276,7 @@ import { RECAP_SCROLL_SLOTS, drawVillainRecapPanel } from "../ui/villain-recap-p
 import { villainRecapOf } from "../view/villain-recap.js";
 import { recapMarginFor } from "../view/villain-recap-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
-import {
-  VILLAIN_RECAP_PAUSE_MS,
-  boostSpotlightSeconds,
-  cardSizeFactor,
-  flipDurationMs,
-  villainBeatIntervalMs,
-} from "../settings.js";
+import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
   villainDockWidthFor,
   villainPresentationFor,
@@ -1800,12 +1794,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!game) return;
     const spot = this.#dueSpotlight(game);
     if (spot === null) return;
-    const settings = appSession().settings;
-    const auto = spot.kind === "boost" ? settings.boostSpotlight === "auto" : settings.encounterSpotlight === "auto";
-    const seconds = boostSpotlightSeconds(
-      spot.kind === "boost" ? settings.boostSpotlightTime : settings.encounterSpotlightTime,
-    );
-    const timing = cardSpotlightTimingFor(spot, auto, seconds);
+    const timing = cardSpotlightTimingOf(spot, appSession().settings);
     this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
