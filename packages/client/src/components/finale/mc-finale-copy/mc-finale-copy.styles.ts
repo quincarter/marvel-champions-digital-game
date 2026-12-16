@@ -68,8 +68,16 @@ export const McFinaleCopyStyles = css`
     margin-bottom: -10px;
     --mc-button-size: 17px;
   }
-  .reread {
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .outline {
     all: unset;
+    flex: 1 1 160px;
+    padding: 0 10px;
+    text-align: center;
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -82,10 +90,10 @@ export const McFinaleCopyStyles = css`
     letter-spacing: 0.5px;
     color: var(--mc-text-ink-on-hue);
   }
-  .reread:hover {
+  .outline:hover {
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
-  .reread:focus-visible {
+  .outline:focus-visible {
     outline: 3px solid var(--mc-line-red);
     outline-offset: 2px;
   }

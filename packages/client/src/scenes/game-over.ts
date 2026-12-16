@@ -23,6 +23,9 @@ import Phaser from "phaser";
 import { activeSeat, leaveSeatGame } from "../platform/seat-play.js";
 import { onRoomState, roomState } from "../platform/room.js";
 import { backToRoomOffered, finishedGidOf, followsNextGame } from "../view/room-game-over.js";
+import { backToVillainsOffered } from "../view/game-over-back.js";
+import type { ScenarioSelectData } from "./scenario-select.js";
+import { newGameDraft } from "./title-draft.js";
 import { activeVillain, type GameOutcome, type GameState, type InstanceId } from "@mc/engine";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
@@ -46,7 +49,13 @@ import {
   rematchConfigOf,
   type GameOverModel,
 } from "../view/game-over-model.js";
-import { beatsPanelHeight, tallActionsLayout, wideActionsLayout } from "../view/game-over-actions-layout.js";
+import {
+  beatsPanelHeight,
+  firstTopOf,
+  tableRowsShown,
+  tallActionsLayout,
+  wideActionsLayout,
+} from "../view/game-over-actions-layout.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { rollSeed } from "../view/seed.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -158,7 +167,17 @@ export class GameOverScene extends Phaser.Scene {
       this.#buttons = [];
     });
     // Inspect opens over this screen for the card that ended the game, and has the keys while it is up.
-    this.#route = new FocusRoute(this, { blocked: () => this.scene.isActive(SCENES.inspect) });
+    // B / Escape goes one menu back where there is one: a standalone game's villain list (#1521).
+    this.#route = new FocusRoute(this, {
+      blocked: () => this.scene.isActive(SCENES.inspect),
+      onCancel: () => {
+        // The first press only puts the ring on Back to villains, and a second takes it: B / Escape is also how the
+        // villain phase is skipped, so a press too many there must not leave the result before it was read.
+        if (!this.#villainsOffered()) this.#route?.focusKey(null);
+        else if (this.#route?.focused === "villains") this.#backToVillains();
+        else this.#route?.focusKey("villains");
+      },
+    });
     this.#hover = new HoverPreview(this, {
       cards: () => hoverCardsOf(this),
       area: (pointer) =>
@@ -546,6 +565,7 @@ export class GameOverScene extends Phaser.Scene {
     const sideX = width - pad - sideWidth;
     const tablePanel = this.add.graphics();
     const tableTitle = this.#display(sideX + 16, bodyTop + 14, t("gameOver.theTable"), 20, surface.paper.hex);
+    const tableRows: { readonly objects: readonly Phaser.GameObjects.GameObject[]; readonly bottom: number }[] = [];
     let rowY = tableTitle.y + tableTitle.height + 10;
     for (const seat of model.seats) {
       const alpha = seat.defeated || seat.satOut ? 0.55 : 1;
@@ -555,10 +575,9 @@ export class GameOverScene extends Phaser.Scene {
         .setOrigin(1, 0);
       fitText(detail, sideWidth - 32 - name.width - 10, typeRole.emphasis.size);
       rowY += Math.max(name.height, detail.height) + 8;
+      tableRows.push({ objects: [name, detail], bottom: rowY });
     }
     const tableHeight = rowY + 8 - bodyTop;
-    tablePanel.fillStyle(surface.ink.hex, 1).fillRect(sideX, bodyTop, sideWidth, tableHeight);
-    tablePanel.lineStyle(4, surface.paper.hex, 1).strokeRect(sideX, bodyTop, sideWidth, tableHeight);
 
     const actions = this.#actions(config);
     const stack = wideActionsLayout({
@@ -567,7 +586,28 @@ export class GameOverScene extends Phaser.Scene {
       tableBottom: bodyTop + tableHeight,
       bodyBottom,
       actions: actions.length,
+      lastIsBack: actions.at(-1)?.stop === "villains",
     });
+    // Where the buttons run up into the table (a phone held sideways, a four-hero table with a final blow), the table keeps
+    // the rows that fit above them and gives up the rest, rather than leave a row peeking out between two buttons.
+    const shown =
+      stack.overflow > 0
+        ? tableRowsShown(
+            tableRows.map((row) => row.bottom),
+            firstTopOf(stack),
+          )
+        : tableRows.length;
+    for (const row of tableRows.slice(shown)) for (const object of row.objects) object.destroy();
+    if (shown === 0) {
+      tablePanel.destroy();
+      tableTitle.destroy();
+    } else {
+      const shownHeight = tableRows[shown - 1]!.bottom + 8 - bodyTop;
+      tablePanel.fillStyle(surface.ink.hex, 1).fillRect(sideX, bodyTop, sideWidth, shownHeight);
+      tablePanel.lineStyle(4, surface.paper.hex, 1).strokeRect(sideX, bodyTop, sideWidth, shownHeight);
+    }
+    // Two buttons sharing the last row (a phone held sideways) wrap their labels rather than shrink them.
+    const paired = stack.back.width < sideWidth;
     actions.forEach((action, index) => {
       this.#button(
         action.primary ? "secondary" : "quiet",
@@ -575,9 +615,19 @@ export class GameOverScene extends Phaser.Scene {
         stack.actions[index]!,
         action.run,
         action.unavailable,
+        action.stop,
+        paired && index === actions.length - 1,
       );
     });
-    this.#button("quiet", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
+    this.#button(
+      "quiet",
+      t("gameOver.backToTitle"),
+      stack.back,
+      () => goToScreen(this, SCENES.title),
+      undefined,
+      undefined,
+      paired,
+    );
     this.#status = this.add
       .text(stack.status.x, stack.status.y, "", textStyle(typeRole.emphasis, surface.paper.hex))
       .setWordWrapWidth(sideWidth);
@@ -745,6 +795,7 @@ export class GameOverScene extends Phaser.Scene {
         stack.actions[index]!,
         action.run,
         action.unavailable,
+        action.stop,
       );
     });
     this.#button("secondary", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
@@ -844,9 +895,13 @@ export class GameOverScene extends Phaser.Scene {
    * to a campaign log that has to fold this result first — so the only action is "Continue the campaign ▸", which
    * finds the run this game came from and hands off to Aftermath. A standalone game's actions are unchanged.
    */
-  #actions(
-    config: SessionConfig | null,
-  ): readonly { label: string; primary: boolean; run: () => void; unavailable: string | undefined }[] {
+  #actions(config: SessionConfig | null): readonly {
+    label: string;
+    primary: boolean;
+    run: () => void;
+    unavailable: string | undefined;
+    stop?: string;
+  }[] {
     // Civil War Competitive: the result sheet can be opened again after it was closed (#883).
     const sheet =
       appSession().store.state.game?.outcome?.result === "teams"
@@ -861,7 +916,36 @@ export class GameOverScene extends Phaser.Scene {
             },
           ]
         : [];
-    return [...this.#playActions(config), this.#replayAction(), ...sheet];
+    const villains = this.#villainsOffered()
+      ? [
+          {
+            label: t("gameOver.backToVillains"),
+            primary: false,
+            run: () => this.#backToVillains(),
+            unavailable: undefined,
+            stop: "villains",
+          },
+        ]
+      : [];
+    return [...this.#playActions(config), this.#replayAction(), ...sheet, ...villains];
+  }
+
+  /** "Back to villains" (#1521): a standalone game set up on Scenario select goes back there, not only to the title. */
+  #villainsOffered(): boolean {
+    const { game, config } = appSession().store.state;
+    return backToVillainsOffered({
+      hasGame: game !== null && config !== null,
+      campaign: config?.campaign !== undefined,
+      guided: appSession().guidedRun,
+      inRoom: roomState().roomId !== null,
+      seatUp: activeSeat() !== null,
+    });
+  }
+
+  /** The villain list with a fresh New game draft, as the title's New game opens it. */
+  #backToVillains(): void {
+    if (this.#busy) return;
+    goToScreen(this, SCENES.scenarioSelect, { draft: newGameDraft() } satisfies ScenarioSelectData);
   }
 
   #playActions(
@@ -1025,8 +1109,12 @@ export class GameOverScene extends Phaser.Scene {
     rect: Rect,
     onClick: () => void,
     unavailable?: string,
+    /** A named stop (e2e and focus find it by name); the button's place in the order otherwise. */
+    stop?: string,
+    /** Wrap a long label onto two lines instead of shrinking it (a half-width button). */
+    wrap = false,
   ): void {
-    const key = `button:${this.#order.length}`;
+    const key = stop ?? `button:${this.#order.length}`;
     this.#order.push(key);
     // Enter on an unavailable action does what a tap on it does: nothing.
     this.#stops.set(key, { rect, activate: () => (unavailable === undefined ? onClick() : undefined) });
@@ -1039,6 +1127,7 @@ export class GameOverScene extends Phaser.Scene {
         onClick,
         enabled: unavailable === undefined,
         ...(unavailable ? { reason: unavailable } : {}),
+        ...(wrap ? { wrap, wrapFit: true } : {}),
       }),
     );
   }

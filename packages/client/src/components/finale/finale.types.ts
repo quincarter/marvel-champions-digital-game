@@ -4,8 +4,8 @@ import type { RunPageCrop } from "../../view/campaign-run-model.js";
 /**
  * What the Finale page says to the scene: one `mc-finale` event whose `detail` is a `FinaleEvent` (the feature's own events share one name,
  * `packages/ui/ARCHITECTURE.md`; it is in `GUARDED_EVENTS`, `dom/dom-region.ts`). `primary` is the big button (Expert campaign, or Back to the
- * saga), `reread` the outline button under it, `page` the lettered finale page (read it in the comic reader), `back` leaves for the Saga from a
- * failed load, `retry` tries it again.
+ * saga), `reread` the outline button under it, `page` the lettered finale page (read it in the comic reader), `back` leaves for the Saga (the
+ * outline button beside Reread, or a failed load's Back; #1521), `retry` tries it again.
  */
 export const FINALE_EVENT = "mc-finale";
 
@@ -62,6 +62,8 @@ export interface FinaleCopyModel {
   readonly stats: readonly { readonly label: string; readonly value: string }[];
   readonly primary: { readonly label: string; readonly glyph: HintGlyph | null };
   readonly reread: string;
+  /** "Back to the saga" beside Reread (#1521); null when the big button already goes there. */
+  readonly back: string | null;
 }
 
 export interface FinalePageModel {

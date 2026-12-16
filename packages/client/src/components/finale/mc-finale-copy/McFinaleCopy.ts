@@ -10,7 +10,8 @@ import { McFinaleCopyStyles } from "./mc-finale-copy.styles.js";
  * # Finale copy
  * The words and buttons of the finale, bottom-aligned in their column: the caption in a paper box (the plain grid only), the headline in
  * Bangers one word to a line, the stat boxes (Issues first, then the box's own), the big button (Expert campaign, or Back to the saga) and
- * the outline button under it that reads the run again. Both buttons are focus stops (`primary`, `reread`).
+ * the outline buttons under it: read the run again, and back to the Saga's campaign list when the big button goes elsewhere (#1521).
+ * Every button is a focus stop (`primary`, `reread`, `back`).
  *
  * @element mc-finale-copy
  * @prop model - `FinaleCopyModel`.
@@ -67,8 +68,17 @@ export class McFinaleCopy extends LitElement {
         .glyph=${m.primary.glyph}
         @mc-press=${this.#say("primary")}
       ></mc-hint-button>
-      <button type="button" class="reread" data-stop="reread" @click=${this.#say("reread")}>
-        ${m.reread.toLocaleUpperCase()}
-      </button>`;
+      <div class="more">
+        <button type="button" class="outline" data-stop="reread" @click=${this.#say("reread")}>
+          ${m.reread.toLocaleUpperCase()}
+        </button>
+        ${
+          m.back
+            ? html`<button type="button" class="outline" data-stop="back" @click=${this.#say("back")}>
+                ${m.back.toLocaleUpperCase()}
+              </button>`
+            : nothing
+        }
+      </div>`;
   }
 }

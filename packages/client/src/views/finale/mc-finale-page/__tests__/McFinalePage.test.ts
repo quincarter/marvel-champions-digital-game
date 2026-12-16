@@ -20,6 +20,7 @@ const model: FinalePageModel = {
     stats: [{ label: "Issues", value: "5/5" }],
     primary: { label: "Back to the saga ▸", glyph: null },
     reread: "Reread the run",
+    back: null,
   },
 };
 

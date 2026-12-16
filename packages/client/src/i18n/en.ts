@@ -344,6 +344,7 @@ export const en = {
   "stats.damageBySource.other": "Other cards",
   "gameOver.watchReplay": "Watch replay",
   "gameOver.backToTitle": "Back to title",
+  "gameOver.backToVillains": "Back to villains",
   "gameOver.backToRoom": "Back to the room",
   "gameOver.finalBlow": "Final blow",
   "gameOver.theTable": "The table",
