@@ -64,7 +64,7 @@ export const McUnlockBoxStyles = css`
     inset: 0;
     overflow: hidden;
     background: var(--mc-fill-ink);
-    border: 4px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 4px solid var(--mc-line-ink-on-hue);
     box-shadow: 7px 7px 0 var(--mc-fill-ink);
   }
   .front mc-picture-tile {
@@ -92,7 +92,7 @@ export const McUnlockBoxStyles = css`
     padding: 2px 8px;
     background: var(--mc-fill-caution);
     color: var(--mc-text-ink);
-    border: 2px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 2px solid var(--mc-line-ink-on-hue);
     font-family: var(--mc-font-display);
     font-size: 14px;
     letter-spacing: 1px;
@@ -109,7 +109,7 @@ export const McUnlockBoxStyles = css`
       var(--mc-fill-caution) 40%,
       var(--mc-fill-ink) 100%
     );
-    border: 4px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 4px solid var(--mc-line-ink-on-hue);
     border-bottom: 0;
     opacity: 0;
     transition: opacity 300ms 200ms;
@@ -132,7 +132,7 @@ export const McUnlockBoxStyles = css`
         color-mix(in srgb, var(--mc-fill-ink) 22%, transparent) 14px 28px
       ),
       var(--mc-fill-red);
-    border: 4px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 4px solid var(--mc-line-ink-on-hue);
     box-shadow: 4px 4px 0 var(--mc-fill-ink);
   }
   :host([state="open"]) .flap {

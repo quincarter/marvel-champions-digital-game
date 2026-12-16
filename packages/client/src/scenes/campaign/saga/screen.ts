@@ -37,7 +37,8 @@ import { archiveRun } from "./archive.js";
 import { settleRead } from "./loader.js";
 import { ctaOfRow } from "./models.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./page-model.js";
-import { unseenSplashFor } from "./unlock-splash.js";
+import { unseenSplashFor, wonAtOf } from "./unlock-splash.js";
+import type { CampaignSummary } from "../../../engine/campaign-storage.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
 const identityNameOf = (id: string): string => {
@@ -80,11 +81,14 @@ export function startSagaScreen(
     state.rows.find((row) => row.volume.number === state.featured) ?? state.rows[0];
 
   /** The stored online copies each read of the storage found, by the rows it returned. */
+  /** The shelf's last read of the runs: when each box was last won, for the unlock splash's replay (#1524). */
+  let lastSummaries: readonly CampaignSummary[] = [];
   const copiesOfRead = new WeakMap<readonly SagaVolumeRow[], readonly CampaignListRow[]>();
 
   /** Reads the saved runs and the unlocks into the rows (the words and all). */
   const fetchRows = async (): Promise<readonly SagaVolumeRow[]> => {
     const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
+    lastSummaries = summaries;
     const unlocked = unlocks();
     const packs = loadedPacks();
     const custom = customSagaVolumes(packs, summaries);
@@ -287,7 +291,7 @@ export function startSagaScreen(
   // A box won without its Finale's "Show what I unlocked" plays its splash now (#1524), once the shelf has been read.
   void load(false).then(() => {
     if (!host.alive || state.loadFailed) return;
-    const splash = unseenSplashFor(unlocks());
+    const splash = unseenSplashFor(unlocks(), wonAtOf(lastSummaries));
     if (splash) void go(SCENES.campaignUnlocks, splash);
   });
   // Installed packs load a moment after boot, and again after an install or removal in the Mod Store.

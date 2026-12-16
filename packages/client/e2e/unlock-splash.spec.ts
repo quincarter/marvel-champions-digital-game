@@ -96,5 +96,14 @@ test("a win whose splash was never seen plays it on the next Saga visit, and onl
   await waitForScene(page, "CampaignSaga", 30000);
   await settle(page, { quietMs: 1500, maxMs: 5000 });
   expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("CampaignUnlocks"))).toBe(false);
+  // The mark is saved, not only remembered by this page load: after a reload the Saga still plays nothing.
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("mc-unlock-splash-seen") ?? "null"));
+  expect(stored?.seen).toContain("next_evol");
+  await page.reload();
+  await openApp(page, "");
+  await startScene(page, "CampaignSaga", {});
+  await waitForScene(page, "CampaignSaga", 30000);
+  await settle(page, { quietMs: 1500, maxMs: 5000 });
+  expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("CampaignUnlocks"))).toBe(false);
   expect(errors).toEqual([]);
 });

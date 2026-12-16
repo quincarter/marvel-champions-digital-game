@@ -13,7 +13,7 @@ export const McUnlockHeroStyles = css`
     aspect-ratio: 3 / 4;
     overflow: hidden;
     background: var(--mc-fill-ink);
-    border: 3px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 3px solid var(--mc-line-ink-on-hue);
     box-shadow: 4px 4px 0 var(--mc-fill-ink);
   }
   mc-picture-tile {

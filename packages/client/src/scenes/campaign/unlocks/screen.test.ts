@@ -11,15 +11,20 @@ const h = vi.hoisted(() => ({
   accept: true,
   reduced: false,
   splash: null as unknown,
-  seen: null as ReadonlySet<string> | null,
+  news: true,
+  summaries: [] as unknown[],
   remembered: [] as string[],
   inputs: [] as unknown[],
 }));
 
-vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: h.reduced } }) }));
+vi.mock("../../../session.js", () => ({
+  appSession: () => ({ settings: { reducedMotion: h.reduced } }),
+  campaignService: () => ({ storage: { list: async () => h.summaries } }),
+}));
+vi.mock("../saga/unlock-splash.js", () => ({ wonAtOf: () => () => 0 }));
 vi.mock("../../../progression/progression.js", () => ({ refreshUnlocks: async () => true, unlocks: () => ({}) }));
 vi.mock("../../../platform/unlock-splash-seen.js", () => ({
-  unlockSplashesSeen: () => h.seen,
+  splashIsNews: () => h.news,
   rememberUnlockSplashSeen: (id: string) => h.remembered.push(id),
 }));
 vi.mock("../../../view/unlock-splash-model.js", () => ({
@@ -29,7 +34,7 @@ vi.mock("../../../view/unlock-splash-model.js", () => ({
   },
 }));
 vi.mock("../start-route.js", () => ({
-  campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignCover", data: { id, expert } }),
+  campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignRoster", data: { id, expert } }),
 }));
 vi.mock("../../../views/unlock-splash/mc-unlock-splash-page/mc-unlock-splash-page.js", () => ({}));
 vi.mock("./page-model.js", () => ({ unlocksPageModelOf: (input: unknown) => input }));
@@ -67,7 +72,8 @@ afterEach(() => {
   h.accept = true;
   h.reduced = false;
   h.splash = SPLASH;
-  h.seen = null;
+  h.news = true;
+  h.summaries = [];
 });
 
 const flush = async (): Promise<void> => {
@@ -132,10 +138,10 @@ describe("the unlock splash screen", () => {
     expect(painted()).toMatchObject({ stage: UNLOCK_STAGE.sealed, reduced: false });
   });
 
-  it("points are news only the first time: a splash already seen is built with firstShowing false", async () => {
-    h.seen = new Set(["next_evol"]);
+  it("a splash that is not news (seen, or won before its record) pays no points and stamps no Expert again", async () => {
+    h.news = false;
     await open();
-    expect(h.inputs[0]).toMatchObject({ firstShowing: false });
+    expect(h.inputs[0]).toMatchObject({ firstShowing: false, expertAlreadyOpen: true });
   });
 
   it("advances through the stages on its clock, ending on the buttons", async () => {
@@ -167,11 +173,11 @@ describe("the unlock splash screen", () => {
     expect(painted()).toMatchObject({ stage: UNLOCK_STAGE.done, reduced: true });
   });
 
-  it("Continue goes to the next box's Cover, Back to the saga, and a refused hand-over gives the page back", async () => {
+  it("Continue signs the next box's first run, Back goes to the saga, and a refused hand-over gives the page back", async () => {
     const one = await open();
     one.press("continue");
     await flush();
-    expect(h.requests.at(-1)).toEqual({ key: "CampaignCover", data: { id: "aoa", expert: false } });
+    expect(h.requests.at(-1)).toEqual({ key: "CampaignRoster", data: { id: "aoa", expert: false } });
     const two = await open();
     two.press("back");
     await flush();
@@ -203,5 +209,16 @@ describe("the unlock splash screen", () => {
     await flush();
     expect(h.requests.at(-1)?.key).toBe(SCENES.campaignSaga);
     void press;
+  });
+
+  it("Continue opens the Cover of the next box's run in progress instead of signing a second one", async () => {
+    h.summaries = [
+      { id: "copy-1", campaignId: "aoa", status: "active", online: { role: "copy" } },
+      { id: "run-7", campaignId: "aoa", status: "active" },
+    ];
+    const one = await open();
+    one.press("continue");
+    await flush();
+    expect(h.requests.at(-1)).toEqual({ key: SCENES.campaignCover, data: { campaignId: "aoa", runId: "run-7" } });
   });
 });

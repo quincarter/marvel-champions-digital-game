@@ -148,7 +148,7 @@ export interface CampaignFinaleData {
 /**
  * The unlock splash (#1524): what winning `campaignId` opened (`view/unlock-splash-model.ts`), played from the Finale's
  * "Show what I unlocked" or by the Saga on its next visit when never seen. Its own two ways out are "Continue to" the
- * next box's Cover and Back to the saga.
+ * next box (its run in progress's Cover, else signing its first run) and Back to the saga.
  */
 export interface CampaignUnlocksData {
   /** The box whose win opened what the splash shows. */

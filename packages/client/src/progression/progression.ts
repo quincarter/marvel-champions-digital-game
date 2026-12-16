@@ -236,8 +236,8 @@ export async function refreshUnlocks(): Promise<boolean> {
     currentExtras = null;
   }
   lifetimePoints = result.lifetimePoints;
-  // The first read after the unlock splash shipped marks every box already won as seen (#1524).
-  baselineUnlockSplashSeen(result.progress.wonCampaignIds);
+  // The first read after the unlock splash shipped starts its record: no win before now is news (#1524).
+  baselineUnlockSplashSeen(Date.now());
   const next = result.progress;
   const nextAchievementPoints = result.achievementPoints;
   if (sameProgress(next, progress) && nextAchievementPoints === achievementPoints) {

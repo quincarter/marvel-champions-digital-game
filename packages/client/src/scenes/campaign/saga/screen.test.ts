@@ -36,7 +36,7 @@ vi.mock("../../../session.js", () => ({
 vi.mock("../shared/archive-run.js", () => ({
   archiveRunOf: () => new Promise<void>((resolve, reject) => h.abandons.push({ resolve, reject })),
 }));
-vi.mock("./unlock-splash.js", () => ({ unseenSplashFor: () => h.splash }));
+vi.mock("./unlock-splash.js", () => ({ unseenSplashFor: () => h.splash, wonAtOf: () => () => 0 }));
 vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
   unlocks: () => ({ campaignLock: () => null, campaignManual: () => false }),

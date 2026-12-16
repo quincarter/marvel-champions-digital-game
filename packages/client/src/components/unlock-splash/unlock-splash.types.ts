@@ -3,7 +3,7 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
 /**
  * What the unlock splash says to the scene: one `mc-unlock-splash` event whose `detail` is an `UnlockSplashEvent` (a feature's own
  * events share one name, `packages/ui/ARCHITECTURE.md`; it is in `GUARDED_EVENTS`, `dom/dom-region.ts`). `skip` is any press while
- * the reveal plays (it jumps to the end state), `continue` goes to the next box's Cover, `back` leaves for the Saga.
+ * the reveal plays (it jumps to the end state), `continue` goes on to the next box (its run's Cover, or signing one), `back` leaves for the Saga.
  */
 export const UNLOCK_SPLASH_EVENT = "mc-unlock-splash";
 

@@ -11,9 +11,11 @@ import {
   UNLOCK_STAGE,
   type UnlockSplashEvent,
 } from "../../../components/unlock-splash/unlock-splash.types.js";
-import { unlockSplashesSeen, rememberUnlockSplashSeen } from "../../../platform/unlock-splash-seen.js";
+import { rememberUnlockSplashSeen, splashIsNews } from "../../../platform/unlock-splash-seen.js";
 import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
-import { appSession } from "../../../session.js";
+import { appSession, campaignService } from "../../../session.js";
+import type { CampaignSummary } from "../../../engine/campaign-storage.js";
+import { wonAtOf } from "../saga/unlock-splash.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { unlockSplashOf, type UnlockSplash } from "../../../view/unlock-splash-model.js";
 import "../../../views/unlock-splash/mc-unlock-splash-page/mc-unlock-splash-page.js";
@@ -35,6 +37,8 @@ export function startUnlocksScreen(
   let splash: UnlockSplash | null = null;
   let stage: number = UNLOCK_STAGE.sealed;
   let reduced = false;
+  /** The next box's run in progress, if there is one: Continue opens its Cover instead of signing a new run. */
+  let activeRunId: string | null = null;
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
   const saga = (): void => {
@@ -43,6 +47,11 @@ export function startUnlocksScreen(
   const onward = (): void => {
     const next = splash?.boxes[0];
     if (!next) return saga();
+    if (activeRunId !== null) {
+      const runId = activeRunId;
+      void host.navigate(() => requestScreenAsync(scene, SCENES.campaignCover, { campaignId: next.campaignId, runId }));
+      return;
+    }
     const target = campaignStartTarget(next.campaignId, false);
     void host.navigate(() => requestScreenAsync(scene, target.key, target.data));
   };
@@ -77,8 +86,13 @@ export function startUnlocksScreen(
     for (const step of steps) {
       const timer = setTimeout(() => {
         timers.delete(timer);
+        const hadSkipFocus = step.stage >= UNLOCK_STAGE.done && host.route.focused === "skip";
         stage = step.stage;
         host.draw();
+        // The skip control goes away at the end: a keyboard or pad player's focus moves on to the first button.
+        if (hadSkipFocus) {
+          void host.after(() => host.route.focusKey(host.stops.has("continue") ? "continue" : "back"));
+        }
       }, step.at);
       timers.add(timer);
     }
@@ -87,22 +101,35 @@ export function startUnlocksScreen(
   const load = async (): Promise<void> => {
     const outcome = await host.load("unlocks", async () => {
       // The heroes' locks read the progress the win just wrote.
-      await refreshUnlocks().catch(() => false);
-      const firstShowing = !unlockSplashesSeen()?.has(data.campaignId);
-      return unlockSplashOf({
+      const [summaries] = await Promise.all([
+        campaignService()
+          .storage.list()
+          .catch((): readonly CampaignSummary[] => []),
+        refreshUnlocks().catch(() => false),
+      ]);
+      // News only the first time, and only for a win since the splash's record began: a reopened old Finale shows what
+      // the box opens, but no points or Expert stamp it already paid.
+      const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries)(data.campaignId));
+      const found = unlockSplashOf({
         finishedCampaignId: data.campaignId,
         unlocks: unlocks(),
-        expertAlreadyOpen: data.expertAlreadyOpen,
+        expertAlreadyOpen: data.expertAlreadyOpen || !firstShowing,
         expertRun: data.expertRun,
         firstShowing,
       });
+      const next = found?.boxes[0]?.campaignId;
+      const active = summaries.find(
+        (s) => (s.campaignId as string) === next && s.status === "active" && s.online?.role !== "copy",
+      );
+      return { found, activeRunId: active?.id ?? null };
     });
-    if (outcome.status !== "ok" || !outcome.value) {
+    if (outcome.status !== "ok" || !outcome.value.found) {
       // Nothing to show (the last box, everything open already) or the load failed: the Saga is where this goes.
       if (outcome.status !== "stale") saga();
       return;
     }
-    splash = outcome.value;
+    splash = outcome.value.found;
+    activeRunId = outcome.value.activeRunId;
     // Seen as soon as it plays, so leaving early never plays it a second time.
     rememberUnlockSplashSeen(data.campaignId);
     play(splash);

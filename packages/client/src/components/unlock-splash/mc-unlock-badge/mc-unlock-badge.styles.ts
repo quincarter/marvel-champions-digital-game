@@ -22,7 +22,7 @@ export const McUnlockBadgeStyles = css`
     padding: 6px 18px 4px;
     background: var(--mc-fill-red);
     color: var(--mc-text-paper);
-    border: 4px solid var(--mc-line-ink-on-hue, #14110f);
+    border: 4px solid var(--mc-line-ink-on-hue);
     box-shadow: 5px 5px 0 var(--mc-fill-ink);
     font-family: var(--mc-font-display);
     font-size: 30px;
