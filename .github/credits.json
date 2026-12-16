@@ -46,6 +46,12 @@
     "v1.7.0": [
       "@ZanVanSer asked for #1388 on Discord.",
       "@GarethMagi reported #1401, #1468, The Red House offered twice and card names missing their link in the game log on Discord."
+    ],
+    "v1.8.0": [
+      "@bluefireF5ran asked for #1443: the Showcase picture, mod settings that act, Lost Traits as a printing and cards on a scheme's row.",
+      "@GarethMagi reported #1511, #1521 and #1523 on Discord.",
+      "kitkat suggested #1518 and #1519 on Discord.",
+      "TwitchyFrost suggested #1498 on Discord."
     ]
   },
   "exclude": []
