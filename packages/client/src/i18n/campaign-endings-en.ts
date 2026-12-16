@@ -184,6 +184,7 @@ export const ENDINGS_EN = {
   "finale.primary.saga": "Back to the saga ▸",
   "finale.primary.expert": "Expert campaign unlocked ▸",
   "finale.reread": "Reread the run",
+  "finale.back": "Back to the saga",
   "finale.rereadAll": "Read it all again ▸",
   "finale.tap": "Tap the page to read it ▸",
   "finale.pageName": "The finale page",

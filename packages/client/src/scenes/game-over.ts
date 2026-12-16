@@ -23,6 +23,9 @@ import Phaser from "phaser";
 import { activeSeat, leaveSeatGame } from "../platform/seat-play.js";
 import { onRoomState, roomState } from "../platform/room.js";
 import { backToRoomOffered, finishedGidOf, followsNextGame } from "../view/room-game-over.js";
+import { backToVillainsOffered } from "../view/game-over-back.js";
+import type { ScenarioSelectData } from "./scenario-select.js";
+import { newGameDraft } from "./title-draft.js";
 import { activeVillain, type GameOutcome, type GameState, type InstanceId } from "@mc/engine";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
@@ -158,7 +161,13 @@ export class GameOverScene extends Phaser.Scene {
       this.#buttons = [];
     });
     // Inspect opens over this screen for the card that ended the game, and has the keys while it is up.
-    this.#route = new FocusRoute(this, { blocked: () => this.scene.isActive(SCENES.inspect) });
+    // B / Escape goes one menu back where there is one: a standalone game's villain list (#1521).
+    this.#route = new FocusRoute(this, {
+      blocked: () => this.scene.isActive(SCENES.inspect),
+      onCancel: () => {
+        if (this.#villainsOffered()) this.#backToVillains();
+      },
+    });
     this.#hover = new HoverPreview(this, {
       cards: () => hoverCardsOf(this),
       area: (pointer) =>
@@ -575,6 +584,7 @@ export class GameOverScene extends Phaser.Scene {
         stack.actions[index]!,
         action.run,
         action.unavailable,
+        action.stop,
       );
     });
     this.#button("quiet", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
@@ -745,6 +755,7 @@ export class GameOverScene extends Phaser.Scene {
         stack.actions[index]!,
         action.run,
         action.unavailable,
+        action.stop,
       );
     });
     this.#button("secondary", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
@@ -844,9 +855,13 @@ export class GameOverScene extends Phaser.Scene {
    * to a campaign log that has to fold this result first — so the only action is "Continue the campaign ▸", which
    * finds the run this game came from and hands off to Aftermath. A standalone game's actions are unchanged.
    */
-  #actions(
-    config: SessionConfig | null,
-  ): readonly { label: string; primary: boolean; run: () => void; unavailable: string | undefined }[] {
+  #actions(config: SessionConfig | null): readonly {
+    label: string;
+    primary: boolean;
+    run: () => void;
+    unavailable: string | undefined;
+    stop?: string;
+  }[] {
     // Civil War Competitive: the result sheet can be opened again after it was closed (#883).
     const sheet =
       appSession().store.state.game?.outcome?.result === "teams"
@@ -861,7 +876,36 @@ export class GameOverScene extends Phaser.Scene {
             },
           ]
         : [];
-    return [...this.#playActions(config), this.#replayAction(), ...sheet];
+    const villains = this.#villainsOffered()
+      ? [
+          {
+            label: t("gameOver.backToVillains"),
+            primary: false,
+            run: () => this.#backToVillains(),
+            unavailable: undefined,
+            stop: "villains",
+          },
+        ]
+      : [];
+    return [...this.#playActions(config), this.#replayAction(), ...sheet, ...villains];
+  }
+
+  /** "Back to villains" (#1521): a standalone game set up on Scenario select goes back there, not only to the title. */
+  #villainsOffered(): boolean {
+    const { game, config } = appSession().store.state;
+    return backToVillainsOffered({
+      hasGame: game !== null && config !== null,
+      campaign: config?.campaign !== undefined,
+      guided: appSession().guidedRun,
+      inRoom: roomState().roomId !== null,
+      seatUp: activeSeat() !== null,
+    });
+  }
+
+  /** The villain list with a fresh New game draft, as the title's New game opens it. */
+  #backToVillains(): void {
+    if (this.#busy) return;
+    goToScreen(this, SCENES.scenarioSelect, { draft: newGameDraft() } satisfies ScenarioSelectData);
   }
 
   #playActions(
@@ -1025,8 +1069,10 @@ export class GameOverScene extends Phaser.Scene {
     rect: Rect,
     onClick: () => void,
     unavailable?: string,
+    /** A named stop (e2e and focus find it by name); the button's place in the order otherwise. */
+    stop?: string,
   ): void {
-    const key = `button:${this.#order.length}`;
+    const key = stop ?? `button:${this.#order.length}`;
     this.#order.push(key);
     // Enter on an unavailable action does what a tap on it does: nothing.
     this.#stops.set(key, { rect, activate: () => (unavailable === undefined ? onClick() : undefined) });

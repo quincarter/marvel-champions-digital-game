@@ -130,6 +130,8 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
         glyph: input.glyphs.primary,
       },
       reread: spread ? t("finale.rereadAll") : t("finale.reread"),
+      // One menu back, to the campaign list (#1521): the big button does it once Expert is already open.
+      back: view.alreadyExpert ? null : t("finale.back"),
     },
   };
 }

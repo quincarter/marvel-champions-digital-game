@@ -342,6 +342,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "stats.damageBySource.other": "Otras cartas",
   "gameOver.watchReplay": "Ver repetición",
   "gameOver.backToTitle": "Volver al título",
+  "gameOver.backToVillains": "Volver a los villanos",
   "gameOver.backToRoom": "Volver a la sala",
   "gameOver.finalBlow": "Golpe final",
   "gameOver.theTable": "La mesa",
