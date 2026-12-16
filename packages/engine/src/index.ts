@@ -677,7 +677,7 @@ export { damagePreventionAhead, defenseWindowsAhead, plannedDefender } from "./d
 export { heldBoostCardsOf } from "./resolve/villainous.js";
 
 export type { ActiveModifier, ModifiedStat } from "./modifiers.js";
-export { amplifyIconsInPlay, boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";
+export { boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";
 
 export type { AttackBar, EffectContext, PlayerCardClassification, QueryExclusion } from "./select.js";
 export {

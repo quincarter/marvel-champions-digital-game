@@ -4702,9 +4702,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "cardIcons.amplify_other":
     "Cuenta ahora: cada carta de Aumento que se pone boca arriba durante la activación de un enemigo recibe {count} iconos de Aumento extra.",
   "cardIcons.boostNow_one":
-    "Cuenta ahora: es una carta de Aumento, así que su {count} icono de Aumento suma a esta activación, salvo que un efecto lo ignore.",
+    "Cuenta ahora: es una carta de Aumento, así que su {count} icono de Aumento suma a esta activación. Los iconos de Amplificar y algunos efectos suman más, y un efecto puede ignorarlo.",
   "cardIcons.boostNow_other":
-    "Cuenta ahora: es una carta de Aumento, así que sus {count} iconos de Aumento suman a esta activación, salvo que un efecto los ignore.",
+    "Cuenta ahora: es una carta de Aumento, así que sus {count} iconos de Aumento suman a esta activación. Los iconos de Amplificar y algunos efectos suman más, y un efecto puede ignorarlos.",
   "cardIcons.boostNotNow":
     "Ahora no cuenta: los iconos de Aumento solo suman a una activación cuando esta carta se pone boca arriba como carta de Aumento.",
   "cardIcons.starNow":

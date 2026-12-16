@@ -9,7 +9,6 @@ import { rulesGlossaryOf, rulesGlossaryPoolOf } from "./rules-reference.js";
 
 let base: GameState;
 let encounterId: InstanceId;
-let ampId: InstanceId;
 
 beforeAll(async () => {
   const store = new SessionStore(new LocalEngineHost());
@@ -21,7 +20,6 @@ beforeAll(async () => {
   });
   base = store.state.game!;
   encounterId = activeEncounterDeck(base).deck[0]!;
-  ampId = activeEncounterDeck(base).deck[1]!;
 });
 
 /** The encounter deck's top card reprinted as `printed`, still in the deck (out of play). */
@@ -131,7 +129,7 @@ describe("card icons", () => {
     const boost = icons.find((e) => e.kind === "boost")!;
     expect(boost).toMatchObject({ count: 2, appliesNow: true });
     expect(boost.note).toBe(
-      "Counts now: this is a boost card, so its 2 boost icons add to this activation unless an effect ignores them.",
+      "Counts now: this is a boost card, so its 2 boost icons add to this activation. Amplify icons and some effects add more, and an effect may ignore them.",
     );
     // Its hazard icon is printed, but a boost card is not in play.
     expect(icons.find((e) => e.kind === "hazard")).toMatchObject({ appliesNow: false });
@@ -145,24 +143,6 @@ describe("card icons", () => {
     } as GameState;
     expect(cardIconsInGame(facedown, CORE_DEPS, encounterId).find((e) => e.kind === "boost")).toMatchObject({
       appliesNow: false,
-    });
-  });
-
-  test("each amplify icon in play adds a boost icon to a boost card, as the engine counts it", () => {
-    const amplifier = PLAYABLE_CARDS.find(
-      (card) => "amplifyIcons" in card && (card.amplifyIcons ?? 0) > 0 && card.type === "side_scheme",
-    )!;
-    const state = asBoost("01107");
-    const withAmplify = {
-      ...state,
-      cardPool: { ...state.cardPool, [amplifier.id]: amplifier },
-      instances: { ...state.instances, [ampId]: { ...state.instances[ampId]!, cardId: cardId(amplifier.id) } },
-      villainArea: [...state.villainArea, ampId],
-    } as GameState;
-    const amplify = (amplifier as { amplifyIcons: number }).amplifyIcons;
-    expect(cardIconsInGame(withAmplify, CORE_DEPS, encounterId).find((e) => e.kind === "boost")).toMatchObject({
-      count: 2 + amplify,
-      appliesNow: true,
     });
   });
 

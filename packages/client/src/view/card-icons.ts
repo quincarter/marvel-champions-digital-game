@@ -14,7 +14,6 @@
 import type { AnyCard, GlossaryId, ScalingValue, StatStar } from "@mc/content";
 import { glossaryEntry } from "@mc/content";
 import {
-  amplifyIconsInPlay,
   boostIconsFor,
   cardOf,
   cardsInPlay,
@@ -168,13 +167,13 @@ function liveEntry(
       return entryOf(kind, printedNumber, false, t(inPlay ? "cardIcons.blanked" : "cardIcons.notInPlay"), printed);
     }
     case "boost": {
-      // As a boost card, its icons as they count for this activation ("This card gets +1 boost icon if …" included).
-      // Each amplify icon in play adds one more to a boost card turned face up (RRG 1.8 "Amplify Icon", p. 7), as
-      // the engine counts it when it flips (`resolve/enemy-activation.ts` `flipBoostCard`).
-      const counted = asBoost ? boostIconsFor(state, deps, id) + amplifyIconsInPlay(state, deps) : 0;
+      // As a boost card, the card's own icons ("This card gets +1 boost icon if …" included). The activation's total
+      // can differ (amplify icons, RRG 1.8 p. 7; "+N boost icons each"; an effect ignoring it), which only the engine
+      // knows at the flip (`resolve/enemy-activation.ts` `flipBoostCard`): the note says so rather than give a total.
+      const counted = asBoost ? boostIconsFor(state, deps, id) : 0;
       if (counted > 0) return entryOf(kind, counted, true, tPlural("cardIcons.boostNow", counted), printed);
       if (printedNumber === 0) return null;
-      return entryOf(kind, printedNumber, false, t("cardIcons.boostNotNow"), printed);
+      return entryOf(kind, printedNumber, false, t(asBoost ? "cardIcons.blanked" : "cardIcons.boostNotNow"), printed);
     }
     case "boostStar":
       if (printedNumber === 0) return null;

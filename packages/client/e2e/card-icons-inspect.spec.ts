@@ -89,6 +89,8 @@ test("issue #1518: Inspect explains a side scheme's icons, and an icon's name op
     15_000,
   );
   await settle(page, { quietMs: 500, maxMs: 4000 });
-  expect(await textsOf(page, "#mc-ui")).toContain("hazardicon");
+  // The glossary's own page, not the Inspect sheet that held the chip: the hazard icon's definition is on it.
+  const rules = await textsOf(page, '#mc-ui [data-scene="RulesOverlay"]');
+  expect(rules).toContain("eachhazardiconinplaydealsoneextraencountercard");
   expect(errors).toEqual([]);
 });
