@@ -55,7 +55,7 @@ El anfitrión puede preguntar si todos están a punto, y cada jugador sentado re
 
 ## Las cartas de encuentro, en primer plano
 
-Cada carta de encuentro revelada llega boca abajo y se voltea con un toque. Pulsar, Automático o apagado en Opciones.
+Cada carta de encuentro revelada llega boca abajo y se voltea con un toque. Pulsar para seguir, Automático o No en Opciones.
 
 ## Y más
 
