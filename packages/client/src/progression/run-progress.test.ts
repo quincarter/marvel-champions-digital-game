@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import type { AchievementStatus } from "./achievements.js";
+import type { ProgressReads } from "./progress-compute.js";
+import { NEAREST_LIMIT, readsWithoutRun, runProgressBetween } from "./run-progress.js";
+
+function status(id: string, earned: boolean, progress: { current: number; target: number } | null = null, points = 10) {
+  return {
+    def: { id, name: `Name ${id}`, description: `Does ${id}`, points },
+    earned,
+    progress,
+  } as unknown as AchievementStatus;
+}
+
+describe("what a campaign run added (#1525)", () => {
+  it("lists what the run earned, with its points, and never what was earned before it", () => {
+    const before = [status("old", true), status("new", false, { current: 0, target: 1 })];
+    const after = [status("old", true), status("new", true, { current: 1, target: 1 }, 25)];
+    const run = runProgressBetween(before, after, 75);
+    expect(run.points).toBe(75);
+    expect(run.earned).toEqual([{ id: "new", name: "Name new", description: "Does new", points: 25 }]);
+    expect(run.nearest).toEqual([]);
+  });
+
+  it("lists the unearned achievements the run moved, the closest to done first, and only so many", () => {
+    const before = [
+      status("far", false, { current: 0, target: 10 }),
+      status("close", false, { current: 1, target: 3 }),
+      status("still", false, { current: 4, target: 5 }),
+      status("half", false, { current: 0, target: 4 }),
+      status("next", false, { current: 0, target: 2 }),
+    ];
+    const after = [
+      status("far", false, { current: 1, target: 10 }),
+      status("close", false, { current: 2, target: 3 }),
+      status("still", false, { current: 4, target: 5 }),
+      status("half", false, { current: 2, target: 4 }),
+      status("next", false, { current: 1, target: 2 }),
+    ];
+    const run = runProgressBetween(before, after, 0);
+    // "still" did not move; "half" and "next" tie at a half and keep definition order.
+    expect(run.nearest.map((one) => one.id)).toEqual(["close", "half", "next"]);
+    expect(run.nearest).toHaveLength(NEAREST_LIMIT);
+    expect(run.nearest[0]).toMatchObject({ current: 2, target: 3 });
+  });
+
+  it("names a pack's achievement as one, so it is not translated", () => {
+    const pack = { ...status("mod:x", true), def: { ...status("mod:x", true).def, pack: { id: "p" } } };
+    const run = runProgressBetween([status("mod:x", false)], [pack as AchievementStatus], 10);
+    expect(run.earned[0]).toMatchObject({ id: "mod:x", pack: true });
+  });
+
+  it("never reports points below zero", () => {
+    expect(runProgressBetween([], [], -5).points).toBe(0);
+  });
+
+  it("leaves out the run's record and its games, and nothing else", () => {
+    const reads = {
+      saves: [{ id: "g1" }, { id: "g2" }, { id: "other" }],
+      campaigns: [{ id: "run" }, { id: "older" }],
+      decksBuilt: true,
+    } as unknown as ProgressReads;
+    const without = readsWithoutRun(reads, { id: "run", gameIds: ["g1", "g2"] });
+    expect((without.saves as unknown as { id: string }[]).map((s) => s.id)).toEqual(["other"]);
+    expect((without.campaigns as unknown as { id: string }[]).map((c) => c.id)).toEqual(["older"]);
+    expect(without.decksBuilt).toBe(true);
+  });
+});

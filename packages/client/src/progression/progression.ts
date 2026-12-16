@@ -37,10 +37,12 @@ import {
   type MeasuredAchievement,
   type ProgressCampaigns,
   type ProgressInputs,
+  type ProgressReads,
   type ProgressResult,
   type ProgressSaves,
 } from "./progress-compute.js";
-import { progressOffMain } from "./progress-client.js";
+import { progressOffMain, runProgressOffMain } from "./progress-client.js";
+import { runProgressOf, type RunProgress, type RunRef } from "./run-progress.js";
 import { parseRetainedGames, readRetainedRaw, withRetainedGames } from "./retained-progress.js";
 import { earnedItemIdsOf, shownStandInsOf, type EarnedItemId } from "./earned-items.js";
 import { Extras, NO_EXTRAS_PROGRESS, type ExtrasProgress } from "./extras.js";
@@ -260,6 +262,11 @@ async function progressOnMain(
   saves: ProgressSaves,
   retained: readonly string[],
 ): Promise<ProgressResult> {
+  return computeProgress(inputs, await readsOnMain(saves, retained));
+}
+
+/** The campaign runs and decks read here, with the saves and what removed games kept: the worker's reads, on main. */
+async function readsOnMain(saves: ProgressSaves, retained: readonly string[]): Promise<ProgressReads> {
   const [campaigns, savedDecks] = await Promise.all([
     campaignService()
       .storage.list()
@@ -268,11 +275,27 @@ async function progressOnMain(
       .list()
       .catch(() => []),
   ]);
-  return computeProgress(inputs, {
+  return {
     saves: withRetainedGames(saves, parseRetainedGames(retained)) as ProgressSaves,
     campaigns: campaigns as unknown as ProgressCampaigns,
     decksBuilt: savedDecks.some((deck) => deck.source.kind === "userBuilt"),
-  });
+  };
+}
+
+/**
+ * What one campaign run added to the player's progress (the Finale's run panel, #1525): its points, the achievements
+ * it earned and the nearest ones it moved. Measured in the progress worker where there is one, like `refreshUnlocks`.
+ */
+export async function runProgress(run: RunRef): Promise<RunProgress> {
+  if (!progressInputs) await refreshUnlocks();
+  const inputs = progressInputs;
+  if (!inputs) return { points: 0, earned: [], nearest: [] };
+  const saves = (await appSession().store.listSaves()) as ProgressSaves;
+  const retained = readRetainedRaw();
+  return (
+    (await runProgressOffMain(inputs, saves, retained, run)) ??
+    runProgressOf(inputs, await readsOnMain(saves, retained), run)
+  );
 }
 
 /**
