@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../session.js", () => ({
-  appSession: () => ({ settings: { reducedMotion: h.reduced } }),
+  appSession: () => ({ settings: { reducedMotion: h.reduced }, store: { listSaves: async () => [] } }),
   campaignService: () => ({
     storage: {
       list: async () => {

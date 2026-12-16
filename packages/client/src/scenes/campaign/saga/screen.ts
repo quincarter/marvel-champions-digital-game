@@ -83,12 +83,14 @@ export function startSagaScreen(
   /** The stored online copies each read of the storage found, by the rows it returned. */
   /** The shelf's last read of the runs: when each box was last won, for the unlock splash's replay (#1524). */
   let lastSummaries: readonly CampaignSummary[] = [];
+  let lastSaves: readonly PlayedInRunSave[] = [];
   const copiesOfRead = new WeakMap<readonly SagaVolumeRow[], readonly CampaignListRow[]>();
 
   /** Reads the saved runs and the unlocks into the rows (the words and all). */
   const fetchRows = async (): Promise<readonly SagaVolumeRow[]> => {
     const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
     lastSummaries = summaries;
+    lastSaves = [];
     const unlocked = unlocks();
     const packs = loadedPacks();
     const custom = customSagaVolumes(packs, summaries);
@@ -102,6 +104,7 @@ export function startSagaScreen(
     const saves = summaries.some((s) => s.online?.role === "copy")
       ? ((await appSession().store.listSaves()) as readonly PlayedInRunSave[])
       : [];
+    lastSaves = saves;
     const rows = campaignSagaRows(summaries, {
       saves,
       customVolumes: [...custom, ...partial],
@@ -291,7 +294,7 @@ export function startSagaScreen(
   // A box won without its Finale's "Show what I unlocked" plays its splash now (#1524), once the shelf has been read.
   void load(false).then(() => {
     if (!host.alive || state.loadFailed) return;
-    const splash = unseenSplashFor(unlocks(), wonAtOf(lastSummaries));
+    const splash = unseenSplashFor(unlocks(), wonAtOf(lastSummaries, lastSaves));
     if (splash) void go(SCENES.campaignUnlocks, splash);
   });
   // Installed packs load a moment after boot, and again after an install or removal in the Mod Store.

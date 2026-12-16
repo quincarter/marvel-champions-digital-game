@@ -15,6 +15,7 @@ import { rememberUnlockSplashSeen, splashIsNews } from "../../../platform/unlock
 import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
 import { appSession, campaignService } from "../../../session.js";
 import type { CampaignSummary } from "../../../engine/campaign-storage.js";
+import type { PlayedInRunSave } from "../../../engine/room-play.js";
 import { wonAtOf } from "../saga/unlock-splash.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { unlockSplashOf, type UnlockSplash } from "../../../view/unlock-splash-model.js";
@@ -113,9 +114,15 @@ export function startUnlocksScreen(
       // the splash still plays, but it is not marked seen and Continue goes to the Saga, never to a second run.
       const listFailed = listed === null;
       const summaries: readonly CampaignSummary[] = listed ?? [];
+      // The saves only matter for an online copy (it counts once this device played in the run), as on the Saga.
+      const saves = summaries.some((s) => s.online?.role === "copy")
+        ? ((await appSession()
+            .store.listSaves()
+            .catch(() => [])) as readonly PlayedInRunSave[])
+        : [];
       // News only the first time, and only for a win since the splash's record began: a reopened old Finale shows what
       // the box opens, but no points or Expert stamp it already paid.
-      const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries)(data.campaignId));
+      const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries, saves)(data.campaignId));
       const found = unlockSplashOf({
         finishedCampaignId: data.campaignId,
         unlocks: unlocks(),

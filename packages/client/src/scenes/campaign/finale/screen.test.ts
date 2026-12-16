@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   played: [] as string[],
   opens: false,
   everything: false,
+  wonTrors: true,
 }));
 
 vi.mock("../../../session.js", () => ({
@@ -29,7 +30,10 @@ vi.mock("../../../view/campaign-finale-model.js", () => ({
   finaleSpreadCropFor: () => (h.paged ? { file: "p" } : null),
 }));
 vi.mock("../../../view/unlock-splash-model.js", () => ({ campaignOpensWaves: () => h.opens }));
-vi.mock("../../../progression/progression.js", () => ({ unlocks: () => ({ everything: h.everything }) }));
+vi.mock("../../../progression/progression.js", () => ({
+  refreshUnlocks: async () => true,
+  unlocks: () => ({ everything: h.everything, progress: { wonCampaignIds: h.wonTrors ? ["trors"] : [] } }),
+}));
 vi.mock("../start-route.js", () => ({
   campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignBriefing", data: { id, expert } }),
 }));
@@ -58,6 +62,7 @@ afterEach(() => {
   h.alreadyExpert = false;
   h.opens = false;
   h.everything = false;
+  h.wonTrors = true;
 });
 
 const flush = async (): Promise<void> => {

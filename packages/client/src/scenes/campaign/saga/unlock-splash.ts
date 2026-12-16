@@ -4,6 +4,7 @@
  * places; the splash marks it seen as it plays.
  */
 import type { CampaignSummary } from "../../../engine/campaign-storage.js";
+import { countsForRun, type PlayedInRunSave } from "../../../engine/room-play.js";
 import { unseenUnlockSplash } from "../../../platform/unlock-splash-seen.js";
 import { UNLOCK_CAMPAIGNS, type Unlocks } from "../../../progression/unlocks.js";
 import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
@@ -19,14 +20,18 @@ const offered = new Set<string>();
  * began), or everything is open (nothing was unlocked by a win then). Offered once per page load.
  */
 /**
- * When each box was first won, from the shelf's summaries: its earliest won, unadjusted run, an online copy included
- * (a guest's seat in the winning game counts for progress too). The first win is what opened the next box, so a box
+ * When each box was first won, from the shelf's summaries: its earliest won, unadjusted run that counts for this
+ * device, an online copy included where this device held a seat in it (`saves` says which). The first win is what opened the next box, so a box
  * won before the seen record began and again since is not news.
  */
-export function wonAtOf(summaries: readonly CampaignSummary[]): (campaignId: string) => number {
+export function wonAtOf(
+  summaries: readonly CampaignSummary[],
+  saves: readonly PlayedInRunSave[] = [],
+): (campaignId: string) => number {
   const first = new Map<string, number>();
   for (const summary of summaries) {
-    if (summary.status !== "won" || summary.adjusted) continue;
+    // A copy counts only where this device held a seat in its game, as progress counts it (`countsForRun`).
+    if (summary.status !== "won" || summary.adjusted || !countsForRun(summary, saves)) continue;
     const id = summary.campaignId as string;
     first.set(id, Math.min(first.get(id) ?? Number.POSITIVE_INFINITY, summary.updatedAt));
   }

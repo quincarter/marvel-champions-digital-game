@@ -17,7 +17,7 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { campaignStartTarget } from "../start-route.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { finalePageModelOf } from "./page-model.js";
-import { unlocks } from "../../../progression/progression.js";
+import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
 import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
@@ -46,7 +46,8 @@ export function startFinaleScreen(
     // Visit-scoped and latest-wins (`host.load`).
     const outcome = await host.load("finale", async () => {
       const service = campaignService();
-      const found = await service.load(data.runId);
+      // The splash's button reads the progress this win just wrote.
+      const [found] = await Promise.all([service.load(data.runId), refreshUnlocks().catch(() => false)]);
       if (!found) return null;
       const definition = service.definitionFor(found);
       const stats = storyFor(found.campaignId as string)?.finale.stats;
@@ -63,7 +64,11 @@ export function startFinaleScreen(
     record = outcome.value.record;
     lastNodeId = outcome.value.lastNodeId;
     view = outcome.value.view;
-    splash = campaignOpensWaves(record.campaignId as string) && !unlocks().everything;
+    const won = unlocks();
+    splash =
+      campaignOpensWaves(record.campaignId as string) &&
+      !won.everything &&
+      won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
     host.draw();
   };

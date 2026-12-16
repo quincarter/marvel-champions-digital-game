@@ -44,16 +44,23 @@ describe("the Saga's replay of an unseen unlock splash (#1524)", () => {
     expect(unseenSplashFor(unlocksOf({ wonCampaignIds: ["fne"] }), later, memory({ since: 0, seen: [] }))).toBeNull();
   });
 
-  it("dates each box by its first won run, copies included, leaving out adjusted runs", () => {
+  it("dates each box by its first counted won run: adjusted runs and copies this device never played in are left out", () => {
     const summary = (campaignId: string, status: string, updatedAt: number, extra: object = {}) =>
       ({ campaignId, status, updatedAt, ...extra }) as unknown as CampaignSummary;
-    const wonAt = wonAtOf([
-      summary("trors", "won", 100),
-      summary("trors", "won", 300),
-      summary("trors", "active", 900),
-      summary("gmw", "won", 700, { adjusted: true }),
-      summary("mts", "won", 800, { online: { role: "copy" } }),
-    ]);
+    const wonAt = wonAtOf(
+      [
+        summary("trors", "won", 100),
+        summary("trors", "won", 300),
+        summary("trors", "active", 900),
+        summary("gmw", "won", 700, { adjusted: true }),
+        summary("mts", "won", 800, { id: "copy-1", online: { role: "copy" } }),
+        summary("mts", "won", 400, { id: "copy-2", online: { role: "copy" } }),
+      ],
+      [
+        { status: "won", roomPlay: { campaign: { runId: "copy-1" }, mySeats: [1] } },
+        { status: "won", roomPlay: { campaign: { runId: "copy-2" }, mySeats: [] } },
+      ] as never,
+    );
     expect(wonAt("trors")).toBe(100);
     expect(wonAt("gmw")).toBe(0);
     expect(wonAt("mts")).toBe(800);

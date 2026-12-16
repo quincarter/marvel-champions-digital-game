@@ -76,6 +76,10 @@ describe("unlockSplashOf (#1524)", () => {
     expect(unlockSplashOf({ ...base, finishedCampaignId: "trors", unlocks, firstShowing: false })!.points).toBe(0);
   });
 
+  it("is null for a win that earned nothing", () => {
+    expect(unlockSplashOf({ ...base, finishedCampaignId: "trors", unlocks: unlocksOf({}) })).toBeNull();
+  });
+
   it("is null for a box that opens nothing, and with everything open", () => {
     expect(campaignOpensWaves("fne")).toBe(false);
     expect(unlockSplashOf({ ...base, finishedCampaignId: "fne", unlocks: unlocksOf({}) })).toBeNull();

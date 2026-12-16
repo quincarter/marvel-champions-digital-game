@@ -77,13 +77,17 @@ export interface UnlockSplashInput {
 
 /**
  * The splash for finishing `finishedCampaignId`, or null where it opens nothing (the last box, a custom pack's
- * campaign) or everything is already open (the setting, or `?unlock=all`), where nothing was unlocked by the win.
+ * campaign), the win did not count for progress (an adjusted run, a copy this device never played in), or everything is
+ * already open (the setting, or `?unlock=all`), where nothing was unlocked by the win.
  */
 export function unlockSplashOf(input: UnlockSplashInput): UnlockSplash | null {
   const { unlocks } = input;
   const lang = input.lang ?? artLanguageNow();
   const waves = wavesOpenedBy(input.finishedCampaignId);
-  if (waves.length === 0 || unlocks.everything) return null;
+  // A win that earned nothing (an adjusted run, a copy this device never played in) opened nothing either.
+  if (waves.length === 0 || unlocks.everything || !unlocks.progress.wonCampaignIds.includes(input.finishedCampaignId)) {
+    return null;
+  }
   const boxIds = waves.flatMap((wave) => (wave.campaignId ? [wave.campaignId, ...(wave.alsoCampaignIds ?? [])] : []));
   const boxes = boxIds.flatMap((id) => {
     const box = UNLOCK_CAMPAIGNS.find((c) => c.campaignId === id);
