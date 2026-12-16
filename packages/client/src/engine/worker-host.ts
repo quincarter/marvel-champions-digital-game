@@ -27,6 +27,7 @@ import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 import { SetupError, type Snapshot } from "./session-core.js";
+import { ResumeRefusalError } from "./resume-refusal.js";
 
 type Pending = {
   readonly resolve: (response: HostResponse) => void;
@@ -242,7 +243,9 @@ export class WorkerEngineHost implements EngineHost {
               command: null,
               ...(response.illegalDecks ? { illegalDecks: response.illegalDecks } : {}),
             })
-          : new Error(response.message),
+          : response.resumeRefusal
+            ? new ResumeRefusalError(response.resumeRefusal)
+            : new Error(response.message),
       );
     } else pending.resolve(response);
   };
