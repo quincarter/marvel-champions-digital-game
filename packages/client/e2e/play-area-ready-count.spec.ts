@@ -16,15 +16,21 @@ const readyOf = async (page: Page): Promise<{ left: number; right: number }> =>
   (await board<{ left: number; right: number }>(page, "playAreaReady"))!;
 const scrollOf = async (page: Page): Promise<{ scrollX: number; maxScroll: number }> =>
   (await board<{ scrollX: number; maxScroll: number }>(page, "playAreaScroll"))!;
-/** The padded cards wholly in view, by pad index (a card cut by an edge has a sliced rect narrower than a whole one). */
-const wholeInView = async (page: Page): Promise<Set<number>> => {
+/**
+ * How many cards the play area shows wholly in view: every card's focus rect inside the zone, of a ready card's
+ * full width (the most common width; a card cut by an edge is narrower). An exhausted card's focus rect is its whole
+ * slot too, so the caller takes out the exhausted cards it knows are in view.
+ */
+const wholeCardsInView = async (page: Page, zone: Rect): Promise<number> => {
   const all = (await board<[string, Rect][]>(page, "allFocusRects")) ?? [];
-  const pads = all.flatMap(([key, rect]): [number, Rect][] => {
-    const match = /^card:padp-(\d+)$/.exec(key);
-    return match ? [[Number(match[1]), rect]] : [];
-  });
-  const widest = Math.max(...pads.map(([, rect]) => rect.width));
-  return new Set(pads.filter(([, rect]) => rect.width >= widest - 1).map(([at]) => at));
+  const cards = all
+    .filter(([key]) => key.startsWith("card:"))
+    .map(([, rect]) => rect)
+    .filter((rect) => rect.y >= zone.y && rect.y + rect.height <= zone.y + zone.height + 1);
+  const widths = new Map<number, number>();
+  for (const rect of cards) widths.set(Math.round(rect.width), (widths.get(Math.round(rect.width)) ?? 0) + 1);
+  const full = [...widths.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  return cards.filter((rect) => Math.abs(Math.round(rect.width) - full) <= 1).length;
 };
 const spoken = (page: Page): Promise<string | null> =>
   page.evaluate(() => document.querySelector('[data-live-status="play-area-ready"]')?.textContent ?? null);
@@ -46,9 +52,8 @@ test("issue #1519: the play area's scroll chevrons count the ready cards out of 
   await board(page, "setBoardPad", { playArea: 13, playAreaExhausted: exhausted });
   await settle(page);
   expect((await scrollOf(page)).scrollX).toBe(0);
-  const shown = await wholeInView(page);
-  const hidden = Array.from({ length: 13 }, (_unused, at) => at).filter((at) => !shown.has(at));
-  const readyHidden = hidden.filter((at) => !exhausted.includes(at)).length;
+  // Both exhausted cards are at the end of the row, out of view at its start.
+  const readyHidden = 13 - exhausted.length - (await wholeCardsInView(page, zone));
   expect(readyHidden, "some ready cards start out of view").toBeGreaterThan(0);
   expect(await readyOf(page), "exhausted cards out of view are not counted").toEqual({ left: 0, right: readyHidden });
   await expect.poll(() => spoken(page)).toBe(`${readyHidden} ready cards out of view to the right.`);
@@ -65,9 +70,10 @@ test("issue #1519: the play area's scroll chevrons count the ready cards out of 
   await settle(page);
   const end = await scrollOf(page);
   expect(end.scrollX).toBe(end.maxScroll);
-  const shownAtEnd = await wholeInView(page);
-  const hiddenLeft = Array.from({ length: 13 }, (_unused, at) => at).filter((at) => !shownAtEnd.has(at));
-  expect(await readyOf(page)).toEqual({ left: hiddenLeft.filter((at) => at !== 12).length, right: 0 });
+  // The exhausted last card is wholly in view at the end of the row: one of the whole slots is not a ready card.
+  const readyLeft = 12 - ((await wholeCardsInView(page, zone)) - 1);
+  expect(readyLeft).toBeGreaterThan(0);
+  expect(await readyOf(page)).toEqual({ left: readyLeft, right: 0 });
   await expect.poll(() => spoken(page)).toMatch(/ready cards? out of view to the left\.$/);
   await shot(page, "play-area-ready-count-end");
 
