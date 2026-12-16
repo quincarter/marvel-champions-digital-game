@@ -86,8 +86,8 @@ const RECORD = {
   id: "run-1",
   campaignId: "trors",
   history: [
-    { gameId: "g1", outcome: "won" },
-    { gameId: null, outcome: "lost" },
+    { gameId: "g1", outcome: "won", at: 100 },
+    { gameId: null, outcome: "lost", at: 200 },
   ],
 };
 
@@ -149,7 +149,7 @@ describe("the Finale screen", () => {
     expect(painted()).toMatchObject({ runProgress: null });
     await loaded();
     await flush();
-    expect(h.runAsked).toEqual([{ id: "run-1", gameIds: ["g1"] }]);
+    expect(h.runAsked).toEqual([{ id: "run-1", gameIds: ["g1"], finishedAt: 200 }]);
     expect(painted().runProgress).toEqual({ points: 60, earned: [], nearest: [], playedMs: 60_000 });
   });
 

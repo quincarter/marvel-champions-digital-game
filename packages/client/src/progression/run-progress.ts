@@ -18,6 +18,12 @@ import {
 export interface RunRef {
   readonly id: string;
   readonly gameIds: readonly string[];
+  /**
+   * When the run was won (its last history entry's `at`). Progress is measured as it stood then, so reopening an old
+   * run's Finale after later play still credits the run with what it earned, not with what is left once later games
+   * have earned it too. Absent: measured as it stands now.
+   */
+  readonly finishedAt?: number | undefined;
 }
 
 /** An achievement as the panel names it: what `achievementTextIn` translates, in English. */
@@ -57,6 +63,35 @@ interface RunSave {
   readonly id?: string;
   readonly playedMs?: number;
   readonly roomPlay?: { readonly campaign?: { readonly runId?: string } };
+  readonly updatedAt?: number;
+}
+
+/** What is read of a campaign record: its id and when its last issue was played. */
+interface RunRecord {
+  readonly id?: string;
+  readonly createdAt?: number;
+  readonly history?: readonly { readonly at: number }[];
+}
+
+/**
+ * The reads as they stood when the run was won: the run's own record and games, and every other game or run that had
+ * finished by then (a game by its last write, a run by its last issue). Later play is left out of both measures.
+ */
+export function readsAsOf(reads: ProgressReads, run: RunRef): ProgressReads {
+  const at = run.finishedAt;
+  if (at === undefined) return reads;
+  const games = new Set(run.gameIds);
+  const saves = reads.saves as readonly RunSave[];
+  const campaigns = reads.campaigns as readonly RunRecord[];
+  return {
+    ...reads,
+    saves: saves.filter(
+      (save) => ofRun(save, run, games) || save.updatedAt === undefined || save.updatedAt <= at,
+    ) as unknown as ProgressSaves,
+    campaigns: campaigns.filter(
+      (record) => record.id === run.id || (record.history?.at(-1)?.at ?? record.createdAt ?? 0) <= at,
+    ) as unknown as ProgressCampaigns,
+  };
 }
 
 /**
@@ -89,7 +124,8 @@ export function runPlayedMsOf(reads: ProgressReads, run: RunRef): number | null 
 }
 
 /** What the run added, from the full reads. */
-export function runProgressOf(inputs: ProgressInputs, reads: ProgressReads, run: RunRef): RunProgress {
+export function runProgressOf(inputs: ProgressInputs, allReads: ProgressReads, run: RunRef): RunProgress {
+  const reads = readsAsOf(allReads, run);
   const withRun = historyOf(inputs, reads);
   const without = historyOf(inputs, readsWithoutRun(reads, run));
   return {

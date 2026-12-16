@@ -81,7 +81,9 @@ export function startFinaleScreen(
   const measureRun = async (found: CampaignRecord): Promise<void> => {
     const gameIds = found.history.flatMap((entry) => (entry.gameId ? [entry.gameId] : []));
     // One read of the saves, in `runProgress`: the worker works out the time at the table with the rest.
-    const outcome = await host.load("finale-run", () => runProgress({ id: found.id, gameIds }).catch(() => null));
+    const outcome = await host.load("finale-run", () =>
+      runProgress({ id: found.id, gameIds, finishedAt: found.history.at(-1)?.at }).catch(() => null),
+    );
     if (outcome.status !== "ok" || record !== found) return;
     runAdded = outcome.value;
     host.draw();

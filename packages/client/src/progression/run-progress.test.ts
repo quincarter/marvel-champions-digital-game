@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AchievementStatus } from "./achievements.js";
 import type { ProgressReads } from "./progress-compute.js";
-import { NEAREST_LIMIT, readsWithoutRun, runPlayedMsOf, runProgressBetween } from "./run-progress.js";
+import { NEAREST_LIMIT, readsAsOf, readsWithoutRun, runPlayedMsOf, runProgressBetween } from "./run-progress.js";
 
 function status(id: string, earned: boolean, progress: { current: number; target: number } | null = null, points = 10) {
   return {
@@ -83,5 +83,27 @@ describe("what a campaign run added (#1525)", () => {
     ]);
     expect(runPlayedMsOf(reads, run)).toBe(120_000);
     expect(runPlayedMsOf(reads, { id: "none", gameIds: [] })).toBeNull();
+  });
+
+  it("measures as things stood when the run was won: later games and later runs are left out", () => {
+    const reads = {
+      saves: [
+        { id: "before", updatedAt: 50 },
+        { id: "g1", updatedAt: 300 },
+        { id: "later-win", updatedAt: 500 },
+        { id: "old-row" },
+      ],
+      campaigns: [
+        { id: "run", createdAt: 0, history: [{ at: 100 }] },
+        { id: "earlier", createdAt: 0, history: [{ at: 80 }] },
+        { id: "later", createdAt: 10, history: [{ at: 400 }] },
+      ],
+      decksBuilt: false,
+    } as unknown as ProgressReads;
+    const asOf = readsAsOf(reads, { id: "run", gameIds: ["g1"], finishedAt: 100 });
+    // The run's own game counts even if it was written after (a save's last write can trail the win).
+    expect((asOf.saves as unknown as { id: string }[]).map((s) => s.id)).toEqual(["before", "g1", "old-row"]);
+    expect((asOf.campaigns as unknown as { id: string }[]).map((c) => c.id)).toEqual(["run", "earlier"]);
+    expect(readsAsOf(reads, { id: "run", gameIds: [] })).toBe(reads);
   });
 });
