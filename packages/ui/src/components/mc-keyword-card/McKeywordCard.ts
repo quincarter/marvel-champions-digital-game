@@ -69,7 +69,9 @@ export class McKeywordCard extends McPress {
     const keyword = this.keyword;
     if (!keyword) return nothing;
     return html`<div class="card">
-      <h4 class="term">${keyword.term}</h4>
+      <h4 class="term">
+        ${keyword.glyph ? html`<span class="glyph" aria-hidden="true">${keyword.glyph}</span>` : nothing}${keyword.term}
+      </h4>
       <p class="definition">${keyword.definition}</p>
       ${keyword.tail ? html`<span class="tail">${keyword.tail.text}</span>` : nothing}
     </div>`;
