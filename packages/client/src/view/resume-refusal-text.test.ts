@@ -115,11 +115,28 @@ describe("a newer save format from this same version (the web ships ahead of a r
   });
 });
 
+describe("an older release's save format this build no longer reads", () => {
+  test("is retired, and the player reads why in Spanish", async () => {
+    setArtLanguage("es");
+    const storage = new MemoryGameStorage();
+    await new EngineSessionCore({ storage, newId: () => "g" }).start(CONFIG);
+    const stored = (await storage.load("g"))!;
+    // Schema 2: old enough that no migration exists for it (see game-storage.test.ts).
+    const old = new MemoryGameStorage();
+    await old.importGame({ ...stored.meta, schema: 2 }, stored.initialState, []);
+    const store = new SessionStore(new LocalEngineHost(old));
+    await store.resume("g", { sync: false });
+    expect(store.state.error).toBe(
+      "Esta partida se guardó con una versión anterior del juego, en un formato de guardado que esta ya no lee, así que no se puede continuar.",
+    );
+    expect((await old.load("g"))!.meta.status).toBe("incompatible");
+  });
+});
+
 describe("refusalFromWriter", () => {
   test("by the writer's app version against this build's", () => {
     expect(refusalFromWriter({ appVersion: "1.6.0" }, "1.7.0")).toEqual({ kind: "older", savedOn: "1.6.0" });
     expect(refusalFromWriter({ appVersion: "1.8.0" }, "1.7.0")).toEqual({ kind: "newer", savedOn: "1.8.0" });
-    // Same version from another commit or card pool: which is newer can't be told.
     // Same version from another commit or card pool: never names the player's own version back to them.
     expect(refusalFromWriter({ appVersion: "1.7.0", build: "abc1234" }, "1.7.0")).toEqual({ kind: "otherBuild" });
     expect(refusalFromWriter({ contentVersion: "pool-x" }, "1.7.0")).toEqual({ kind: "otherBuild" });

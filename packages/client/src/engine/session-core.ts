@@ -752,9 +752,7 @@ export class EngineSessionCore {
     if (isNewerSchema(stored.meta)) throw new ResumeRefusalError({ kind: "newer" });
     if (!isCurrentSchema(stored.meta)) {
       await storage.setStatus(gameId, "incompatible");
-      throw new Error(
-        `this saved game was made by an older version of the game (save format ${stored.meta.schema}; this build reads ${SAVE_SCHEMA}) and can't be continued`,
-      );
+      throw new ResumeRefusalError({ kind: "olderFormat" });
     }
 
     let baseline: ReplayBaseline;

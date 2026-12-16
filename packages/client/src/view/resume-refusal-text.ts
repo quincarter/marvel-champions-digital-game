@@ -6,6 +6,8 @@ const KEYS: Readonly<Record<ResumeRefusal["kind"], readonly [plain: MessageKey, 
   newer: ["title.resume.newer", "title.resume.newerOn"],
   older: ["title.resume.older", "title.resume.olderOn"],
   otherBuild: ["title.resume.otherBuild", "title.resume.otherBuildOn"],
+  // Never carries a version: the save format, not the app, is what tells it apart.
+  olderFormat: ["title.resume.olderFormat", "title.resume.olderFormat"],
 };
 
 /** `refusal` in the player's language, naming the version that saved the game when the save says. */
