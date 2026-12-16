@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { AchievementStatus } from "./achievements.js";
 import type { ProgressReads } from "./progress-compute.js";
-import { NEAREST_LIMIT, readsAsOf, readsWithoutRun, runPlayedMsOf, runProgressBetween } from "./run-progress.js";
+import { POOL_SCENARIOS } from "../content/pool.js";
+import { NO_DECK_FEATS } from "./deck-feats.js";
+import type { ProgressInputs } from "./progress-compute.js";
+import {
+  NEAREST_LIMIT,
+  readsAsOf,
+  readsWithoutRun,
+  runPlayedMsOf,
+  runProgressBetween,
+  runProgressOf,
+} from "./run-progress.js";
+import { UNLOCK_HEROES } from "./unlocks.js";
+
+const SPIDER_MAN = UNLOCK_HEROES.find((h) => h.name === "Spider-Man (Peter Parker)")!.identityCardId;
 
 function status(id: string, earned: boolean, progress: { current: number; target: number } | null = null, points = 10) {
   return {
@@ -105,5 +118,43 @@ describe("what a campaign run added (#1525)", () => {
     expect((asOf.saves as unknown as { id: string }[]).map((s) => s.id)).toEqual(["before", "g1", "old-row"]);
     expect((asOf.campaigns as unknown as { id: string }[]).map((c) => c.id)).toEqual(["run", "earlier"]);
     expect(readsAsOf(reads, { id: "run", gameIds: [] })).toBe(reads);
+  });
+});
+
+describe("runProgressOf: the whole measure (#1525)", () => {
+  const inputs = {
+    howToPlay: { done: 0, total: 6 },
+    unlockedEverything: false,
+    watched: 0,
+    deckFeats: NO_DECK_FEATS,
+    mods: { installed: {}, packs: [] },
+  } as unknown as ProgressInputs;
+  const won = (id: string, updatedAt: number) => ({
+    id,
+    status: "won",
+    round: 5,
+    updatedAt,
+    config: {
+      scenarioId: POOL_SCENARIOS[0]!.id,
+      difficulty: "standard",
+      players: [{ identityCardId: SPIDER_MAN, deck: [] }],
+    },
+  });
+  // The run's own win, then a later win outside it.
+  const reads = {
+    saves: [won("g1", 100), won("later", 500)],
+    campaigns: [],
+    decksBuilt: false,
+  } as unknown as ProgressReads;
+
+  it("credits the run with its first win as things stood then, even after a later win", () => {
+    const run = runProgressOf(inputs, reads, { id: "run", gameIds: ["g1"], finishedAt: 100 });
+    expect(run.earned.map((one) => one.id)).toContain("wins-1");
+    expect(run.points).toBeGreaterThan(0);
+  });
+
+  it("measured as things stand now, the later win would have earned it anyway", () => {
+    const run = runProgressOf(inputs, reads, { id: "run", gameIds: ["g1"] });
+    expect(run.earned.map((one) => one.id)).not.toContain("wins-1");
   });
 });
