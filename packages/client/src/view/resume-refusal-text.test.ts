@@ -3,6 +3,9 @@ import { setArtLanguage } from "../art/art-source.js";
 import { CLIENT_VERSION } from "../version.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { WorkerEngineHost } from "../engine/worker-host.js";
+import { failedReplyOf } from "../engine/failed-reply.js";
+import type { HostRequest } from "../engine/protocol.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
 import { refusalFromWriter, ResumeRefusalError, resumeRefusalOf } from "../engine/resume-refusal.js";
@@ -45,7 +48,7 @@ describe("Continue on a game an older release wrote that no longer replays (#152
     await store.resume("g", { sync: false });
     expect(store.state.status).toBe("failed");
     expect(store.state.error).toBe(
-      "This game was saved by an older version of the game (v0.0.1) and can't be continued in this one. It's kept as it was: remove it to start over.",
+      "This game was saved by an older version of the game (v0.0.1) and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
     );
     expect(store.state.error).not.toMatch(/newer/);
     expect((await storage.load("g"))!.meta.status).toBe("active");
@@ -56,8 +59,58 @@ describe("Continue on a game an older release wrote that no longer replays (#152
     const store = new SessionStore(new LocalEngineHost(await olderReleaseGame()));
     await store.resume("g", { sync: false });
     expect(store.state.error).toBe(
-      "Esta partida se guardó con una versión anterior del juego (v0.0.1) y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
+      "Esta partida se guardó con una versión anterior del juego (v0.0.1) y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
     );
+  });
+});
+
+/**
+ * The shipped client resumes in the engine worker: a stand-in worker runs the real session core and answers with the
+ * worker's own `failed` reply, structured-cloned as `postMessage` would, so the refusal has to survive the boundary.
+ */
+function workerOver(storage: MemoryGameStorage): Worker {
+  const target = new EventTarget();
+  const core = new EngineSessionCore({ storage });
+  return Object.assign(target, {
+    postMessage(request: HostRequest) {
+      if (request.kind !== "resume") return;
+      void core.resume(request.gameId).then(
+        () => {
+          throw new Error("expected the resume to be refused");
+        },
+        (cause: unknown) => {
+          const event = new MessageEvent("message", { data: structuredClone(failedReplyOf(request.id, cause)) });
+          target.dispatchEvent(event);
+        },
+      );
+    },
+    terminate() {},
+  }) as unknown as Worker;
+}
+
+describe("through the engine worker", () => {
+  test("the refusal crosses the worker boundary and the player reads it in Spanish", async () => {
+    setArtLanguage("es");
+    const storage = await olderReleaseGame();
+    const store = new SessionStore(new WorkerEngineHost(() => workerOver(storage)));
+    await store.resume("g", { sync: false });
+    expect(store.state.status).toBe("failed");
+    expect(store.state.error).toBe(
+      "Esta partida se guardó con una versión anterior del juego (v0.0.1) y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
+    );
+  });
+});
+
+describe("a newer save format from this same version (the web ships ahead of a release)", () => {
+  test("says newer without naming this build's own version as the one to update to", async () => {
+    const storage = new MemoryGameStorage({ platform: "web", appVersion: CLIENT_VERSION, contentVersion: "pool-web" });
+    await new EngineSessionCore({ storage, newId: () => "g" }).start(CONFIG);
+    const stored = (await storage.load("g"))!;
+    const ahead = new MemoryGameStorage();
+    await ahead.importGame({ ...stored.meta, schema: stored.meta.schema + 1 }, stored.initialState, []);
+    const failure = await new EngineSessionCore({ storage: ahead }).resume("g").catch((cause: unknown) => cause);
+    expect(resumeRefusalOf(failure)).toEqual({ kind: "newer" });
+    expect(resumeRefusalText({ kind: "newer" })).not.toContain(CLIENT_VERSION);
   });
 });
 

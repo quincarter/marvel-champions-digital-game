@@ -99,9 +99,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.resume.newerOn":
     "Esta partida se guardó con una versión más reciente ({version}). Actualiza el juego para continuarla.",
   "title.resume.older":
-    "Esta partida se guardó con una versión anterior del juego y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
+    "Esta partida se guardó con una versión anterior del juego y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
   "title.resume.olderOn":
-    "Esta partida se guardó con una versión anterior del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: elimínala para empezar de nuevo.",
+    "Esta partida se guardó con una versión anterior del juego ({version}) y no se puede continuar en esta. Se conserva tal como estaba: termínala en un dispositivo que siga con esa versión, o elimínala para empezar de nuevo.",
   "title.resume.otherBuild":
     "Esta partida se guardó con otra compilación del juego y no se puede continuar en esta. Se conserva tal como estaba, para que esa compilación pueda terminarla.",
   "title.resume.otherBuildOn":

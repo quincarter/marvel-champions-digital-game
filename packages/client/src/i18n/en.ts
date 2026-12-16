@@ -88,9 +88,9 @@ export const en = {
   "title.resume.newer": "This game was saved by a newer version. Update the game to continue it.",
   "title.resume.newerOn": "This game was saved by a newer version ({version}). Update the game to continue it.",
   "title.resume.older":
-    "This game was saved by an older version of the game and can't be continued in this one. It's kept as it was: remove it to start over.",
+    "This game was saved by an older version of the game and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
   "title.resume.olderOn":
-    "This game was saved by an older version of the game ({version}) and can't be continued in this one. It's kept as it was: remove it to start over.",
+    "This game was saved by an older version of the game ({version}) and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
   "title.resume.otherBuild":
     "This game was saved by a different build of the game and can't be continued in this one. It's kept as it was, so that build can still finish it.",
   "title.resume.otherBuildOn":

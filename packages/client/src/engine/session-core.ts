@@ -747,10 +747,9 @@ export class EngineSessionCore {
     // hide a game the other device can still play.
     // Likewise a game last written by a newer APP: it may hold commands this build's rules do not know, and replaying
     // or appending would either fail (and mark it incompatible, which syncs) or write over what the newer build made.
-    if (isNewerSchema(stored.meta) || writtenByNewerApp(stored.meta, this.#appVersion)) {
-      const savedOn = stored.meta.lastPlayedOn?.appVersion;
-      throw new ResumeRefusalError(savedOn ? { kind: "newer", savedOn } : { kind: "newer" });
-    }
+    if (writtenByNewerApp(stored.meta, this.#appVersion)) throw this.#otherBuildRefusal(stored.meta);
+    // A newer save format from a build of this same version (the web ships ahead of a release): no version to name.
+    if (isNewerSchema(stored.meta)) throw new ResumeRefusalError({ kind: "newer" });
     if (!isCurrentSchema(stored.meta)) {
       await storage.setStatus(gameId, "incompatible");
       throw new Error(
