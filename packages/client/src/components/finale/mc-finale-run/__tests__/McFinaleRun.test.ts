@@ -45,4 +45,23 @@ describe("mc-finale-run", () => {
     expect(find(el, ".earned")).toBeNull();
     expect(find(el, ".nearest")).toBeNull();
   });
+
+  it("sets the fade while content overflows below, and clears it at the end", async () => {
+    const el = await mount<HTMLElement & { measure(): void; updateComplete: Promise<boolean> }>("mc-finale-run", {
+      model,
+    });
+    const size = async (scrollHeight: number, clientHeight: number, scrollTop: number): Promise<void> => {
+      Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
+      Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
+      el.scrollTop = scrollTop;
+      el.measure();
+      await el.updateComplete;
+    };
+    await size(500, 240, 0);
+    expect(el.hasAttribute("more")).toBe(true);
+    await size(500, 240, 260);
+    expect(el.hasAttribute("more")).toBe(false);
+    await size(200, 240, 0);
+    expect(el.hasAttribute("more")).toBe(false);
+  });
 });

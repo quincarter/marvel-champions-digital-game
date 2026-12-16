@@ -9,6 +9,9 @@ export const McFinaleRunStyles = css`
     overscroll-behavior: contain;
     color: var(--mc-text-ink-on-hue);
   }
+  :host([more]) {
+    mask-image: linear-gradient(to bottom, var(--mc-fill-ink) calc(100% - 36px), transparent);
+  }
   h2 {
     margin: 0 0 10px;
     font-family: var(--mc-font-display);
@@ -29,7 +32,7 @@ export const McFinaleRunStyles = css`
   }
   .facts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
     gap: 8px;
   }
   .facts li,
@@ -52,7 +55,7 @@ export const McFinaleRunStyles = css`
   .value {
     display: block;
     font-family: var(--mc-font-display);
-    font-size: 22px;
+    font-size: 20px;
     line-height: 1.1;
     overflow-wrap: anywhere;
   }

@@ -9,24 +9,50 @@ import { McFinaleRunStyles } from "./mc-finale-run.styles.js";
  * # Finale run panel
  * What the run took and earned (#1525): a title, a row of fact tiles (time to beat, time at the table, issues won and lost, rewards, Market
  * buys), the champion points the run added, the achievements it earned and the ones closest to unlocking (with a progress bar), or one note
- * line in place of the achievements. It renders and decides nothing: no events and no focus stops. Taller than its room, it scrolls inside
+ * line in place of the achievements. A bottom fade (`more`) shows while there is more to scroll to. It renders and decides nothing: no events and no focus stops. Taller than its room, it scrolls inside
  * itself.
  *
  * @element mc-finale-run
  * @prop model - `FinaleRunModel`.
+ * @attr more - Set while content is hidden below: the fade.
  */
 export class McFinaleRun extends LitElement {
   static override styles = [ThemeStyles, McFinaleRunStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
+    more: { type: Boolean, reflect: true },
   };
 
   declare model: FinaleRunModel | null;
+  /** Set while there is more below the fold: the bottom fade shows. */
+  declare more: boolean;
+  readonly #resize = new ResizeObserver(() => this.measure());
 
   constructor() {
     super();
     this.model = null;
+    this.more = false;
+    this.addEventListener("scroll", () => this.measure(), { passive: true });
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#resize.observe(this);
+  }
+
+  override disconnectedCallback(): void {
+    this.#resize.disconnect();
+    super.disconnectedCallback();
+  }
+
+  /** Sets `more` when content overflows and the end is not yet in view (1px slack for fractional sizes). */
+  measure(): void {
+    this.more = this.scrollHeight - this.clientHeight > 1 && this.scrollTop + this.clientHeight < this.scrollHeight - 1;
+  }
+
+  protected override updated(): void {
+    this.measure();
   }
 
   #items(
