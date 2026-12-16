@@ -2596,7 +2596,7 @@ const CONCEPT_RAW: Record<ConceptId, UntaggedEntry<ConceptId>> = {
     kind: "concept",
     displayName: "Star icon",
     definition:
-      "A reminder to read the card's text. In the boost field it means the card has a Boost ability, which resolves when the card is turned face up as a boost card; the star itself is not a boost icon and adds nothing. Beside an enemy's ATK or SCH, it means its text changes something whenever it attacks or schemes.",
+      "A reminder to read the card's text. In the boost field it means the card has a Boost ability, which resolves when the card is turned face up as a boost card; the star itself is not a boost icon and adds nothing. Beside a stat, such as an enemy's ATK or SCH or an ally's ATK or THW, it means the card's text changes something whenever that stat is used.",
     sources: [
       { kind: "rrg", page: 40 },
       { kind: "rrg", page: 11 },

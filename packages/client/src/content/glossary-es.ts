@@ -946,12 +946,12 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
   boostIcon: {
     name: "Icono de Aumento",
     definition:
-      "Los iconos del recuadro de aumentos, abajo a la derecha de una carta de Encuentro. Cuando la carta se pone boca arriba como carta de Aumento para una activación, cada uno suma 1 a ese ATQ o PLA (los iconos de Amplificar suman más). Cuando la carta se revela no suman nada, aunque algunas capacidades los cuentan en una carta descartada.",
+      "Los iconos del recuadro de aumentos, abajo a la derecha de una carta de Encuentro. Cuando la carta se pone boca arriba como carta de Aumento para una activación, cada uno suma 1 a ese ATQ o PLA (los iconos de Amplificación suman más). Cuando la carta se revela no suman nada, aunque algunas capacidades los cuentan en una carta descartada.",
   },
   starIcon: {
     name: "Icono de Estrella",
     definition:
-      "Un recordatorio para leer el texto de la carta. En el recuadro de aumentos indica que la carta tiene una capacidad de Aumento, que se resuelve cuando la carta se pone boca arriba como carta de Aumento; la estrella no es un icono de Aumento y no suma nada. Junto al ATQ o el PLA de un enemigo, indica que su texto cambia algo cada vez que ataca o ejecuta su plan.",
+      "Un recordatorio para leer el texto de la carta. En el recuadro de aumentos indica que la carta tiene una capacidad de Aumento, que se resuelve cuando la carta se pone boca arriba como carta de Aumento; la estrella no es un icono de Aumento y no suma nada. Junto a un valor, como el ATQ o el PLA de un enemigo o el ATQ o la INT de un aliado, indica que el texto de la carta cambia algo cada vez que se usa ese valor.",
   },
   perPlayerIcon: {
     name: "Icono por jugador",
