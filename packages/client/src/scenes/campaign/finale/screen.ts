@@ -17,7 +17,9 @@ import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-
 import { campaignStartTarget } from "../start-route.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { finalePageModelOf } from "./page-model.js";
-import { refreshUnlocks, unlocks } from "../../../progression/progression.js";
+import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
+import type { RunProgress } from "../../../progression/run-progress.js";
+import type { FinaleRunSave } from "../../../view/finale-run-stats-model.js";
 import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
@@ -30,6 +32,9 @@ export function startFinaleScreen(
   let status: StatusState | null = LOADING;
   /** The big button plays the unlock splash (#1524): this box's win opened something, and not everything is open. */
   let splash = false;
+  /** The run panel's reads (#1525): its games' time, and what it added to progress once the worker has measured it. */
+  let runSaves: readonly FinaleRunSave[] = [];
+  let runAdded: RunProgress | null = null;
 
   const saga = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
@@ -70,6 +75,25 @@ export function startFinaleScreen(
       !won.everything &&
       won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
+    host.draw();
+    void measureRun(record);
+  };
+
+  /** Fills the run panel (#1525) after the page is up: the run's own facts show at once, its achievements once measured. */
+  const measureRun = async (found: CampaignRecord): Promise<void> => {
+    const gameIds = found.history.flatMap((entry) => (entry.gameId ? [entry.gameId] : []));
+    const outcome = await host.load("finale-run", async () => {
+      const [saves, added] = await Promise.all([
+        appSession()
+          .store.listSaves()
+          .catch(() => []),
+        runProgress({ id: found.id, gameIds }).catch(() => null),
+      ]);
+      return { saves: saves as readonly FinaleRunSave[], added };
+    });
+    if (outcome.status !== "ok" || record !== found) return;
+    runSaves = outcome.value.saves;
+    runAdded = outcome.value.added;
     host.draw();
   };
 
@@ -161,6 +185,8 @@ export function startFinaleScreen(
         status,
         glyphs: { primary: hints.glyph("confirm") },
         splash,
+        runSaves,
+        runProgress: runAdded,
       });
     },
     focus: () => ({
