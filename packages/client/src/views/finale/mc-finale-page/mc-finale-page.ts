@@ -6,6 +6,7 @@ import "../../../components/briefing/mc-briefing-speech-bubble/mc-briefing-speec
 import "../../../components/campaign/mc-page-crop/mc-page-crop.js";
 import "../../../components/finale/mc-finale-copy/mc-finale-copy.js";
 import "../../../components/finale/mc-finale-grid/mc-finale-grid.js";
+import "../../../components/finale/mc-finale-run/mc-finale-run.js";
 import { FINALE_FEATURE } from "../../../components/finale/finale.feature.js";
 import type { FinaleEvent, FinalePageModel } from "../../../components/finale/finale.types.js";
 import { McFinalePageStyles } from "./mc-finale-page.styles.js";
@@ -13,7 +14,7 @@ import { McFinalePageStyles } from "./mc-finale-page.styles.js";
 /**
  * # Campaign Finale (page)
  * The campaign's last page, on the yellow with its ink dot grid, as one element that only composes. A plain box shows the comic grid
- * (`mc-finale-grid`) beside the copy column (`mc-finale-copy`); a page-based box shows its finale page full-bleed across the top (cropped to
+ * (`mc-finale-grid`) beside the copy column (`mc-finale-copy`, with the run panel `mc-finale-run` filling the room above it on a wide screen, or under the buttons on a phone or a spread); a page-based box shows its finale page full-bleed across the top (cropped to
  * fill under the lead hero's bubble, or a lettered page fitted whole that opens the comic reader when pressed) and the copy band under it.
  * A phone stacks the parts and scrolls. While the run loads, or when it cannot be read, one message with Try again and Back to the saga takes
  * their place. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-finale` (a `FinaleEvent`); every control is a `data-stop`.
@@ -102,7 +103,10 @@ export class McFinalePage extends LitElement {
               @mc-campaign-back=${this.#say("back")}
             ></mc-campaign-status>`
           : html`${m.spread ? this.#spread(m.spread) : html`<mc-finale-grid class="grid" .model=${m.grid}></mc-finale-grid>`}
-              <mc-finale-copy class="copy" ?phone=${m.phone} .model=${m.copy}></mc-finale-copy>`
+              <div class="column">
+                <mc-finale-copy class="copy" ?phone=${m.phone} .model=${m.copy}></mc-finale-copy>
+                ${m.run ? html`<mc-finale-run class="run" .model=${m.run}></mc-finale-run>` : nothing}
+              </div>`
       }
     </div>`;
   }

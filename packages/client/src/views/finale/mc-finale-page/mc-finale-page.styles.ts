@@ -22,6 +22,7 @@ export const McFinalePageStyles = css`
     height: 100%;
     display: grid;
     grid-template-columns: 58.5fr 41.5fr;
+    grid-template-rows: minmax(0, 1fr);
     column-gap: 24px;
     padding: 24px;
     overflow-y: auto;
@@ -40,8 +41,28 @@ export const McFinalePageStyles = css`
     height: 42vh;
     min-height: 260px;
   }
-  .copy {
+  .column {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
     min-height: 0;
+    min-width: 0;
+  }
+  :host([phone]) .column {
+    flex: none;
+  }
+  .copy {
+    flex: none;
+  }
+  .run {
+    flex: 0 1 auto;
+    order: -1;
+  }
+  :host([phone]) .run,
+  :host([spread]) .run {
+    order: 0;
+    overflow: visible;
   }
   :host([spread]) .body {
     display: flex;
@@ -49,7 +70,7 @@ export const McFinalePageStyles = css`
     padding: 0 0 24px;
     gap: 0;
   }
-  :host([spread]) .copy {
+  :host([spread]) .column {
     flex: none;
     padding: 24px 24px 0;
   }

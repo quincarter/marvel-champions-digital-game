@@ -23,6 +23,7 @@ const model: FinalePageModel = {
     expert: null,
     back: null,
   },
+  run: null,
 };
 
 const stops = (el: Element): string[] =>
