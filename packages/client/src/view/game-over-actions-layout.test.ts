@@ -145,10 +145,23 @@ describe("beatsPanelHeight", () => {
 
 describe("tableRowsShown (#1521)", () => {
   test("keeps every row the buttons leave clear, and only those", () => {
-    // Four hero rows ending at 250, 280, 310 and 340 under a heading; each row needs its 8px foot and a 14px gap.
+    // Four hero rows ending at 250, 280, 310 and 340 under a heading; each row's panel ends 8px below it.
     expect(tableRowsShown([250, 280, 310, 340], 400)).toBe(4);
-    expect(tableRowsShown([250, 280, 310, 340], 330)).toBe(2);
-    expect(tableRowsShown([250, 280, 310, 340], 271)).toBe(0);
+    expect(tableRowsShown([250, 280, 310, 340], 300)).toBe(2);
+    expect(tableRowsShown([250, 280, 310, 340], 261)).toBe(0);
+  });
+
+  test("a column only a few pixels short of its roomy gap loses no hero", () => {
+    // The panel ends at 348; the buttons start 13px under it, inside the layout's 14px gap but clear of the panel.
+    const layout = wideActionsLayout({
+      sideX: 1000,
+      sideWidth: 300,
+      tableBottom: 348,
+      bodyBottom: 361 + 194,
+      actions: 3,
+    });
+    expect(layout.overflow).toBeGreaterThan(0);
+    expect(tableRowsShown([250, 280, 310, 340], firstTopOf(layout))).toBe(4);
   });
 
   test("on a phone held sideways with a one-hero table, the table goes when the buttons cover its row", () => {

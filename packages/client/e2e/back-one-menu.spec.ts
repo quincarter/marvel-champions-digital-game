@@ -61,16 +61,48 @@ test("Game Over's Back to villains opens the villain list, on screen and apart f
 
 /** A phone held sideways draws the wide layout on a short screen: Back to villains shares Back to title's row there. */
 for (const size of [
-  { name: "pixel-landscape", width: 924, height: 412 },
-  { name: "short-landscape", width: 860, height: 360 },
+  { name: "pixel-landscape", width: 924, height: 412, lang: "en" },
+  { name: "short-landscape", width: 860, height: 360, lang: "en" },
+  { name: "short-landscape-es", width: 860, height: 360, lang: "es" },
 ]) {
   test(`Game Over keeps every button on screen and apart on a phone held sideways (${size.name})`, async ({ page }) => {
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: size.width, height: size.height });
+    if (size.lang === "es")
+      await page.addInitScript(() =>
+        localStorage.setItem("mc-settings", JSON.stringify({ version: 1, cardLanguage: "es" })),
+      );
     await openApp(page, "unlock=all");
     await concededGame(page);
     const stops = (await routeStops(page, "GameOver"))?.stops ?? [];
     expect(stops.map((stop) => stop.key)).toContain("villains");
+    // The half-width Back to villains wraps its label, and the whole label stays inside its button, at a readable size.
+    const villainsRect = stops.find((stop) => stop.key === "villains")!.rect;
+    const label = await page.evaluate((r) => {
+      const scene = (window as any).__mcGame.scene.getScene("GameOver");
+      const all: any[] = [];
+      const walk = (list: any[]): void => {
+        for (const child of list) {
+          all.push(child);
+          if (Array.isArray(child.list)) walk(child.list);
+        }
+      };
+      walk(scene.children.list);
+      const text = all.find((child: any) => {
+        if (child.type !== "Text" || !/villa/i.test(child.text)) return false;
+        const b = child.getBounds();
+        return b.centerX > r.x && b.centerX < r.x + r.width && b.centerY > r.y && b.centerY < r.y + r.height;
+      });
+      if (!text) return null;
+      const b = text.getBounds();
+      return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, size: parseFloat(text.style.fontSize) };
+    }, villainsRect);
+    expect(label, "Back to villains has its label").not.toBeNull();
+    expect(label!.x).toBeGreaterThanOrEqual(villainsRect.x);
+    expect(label!.right).toBeLessThanOrEqual(villainsRect.x + villainsRect.width);
+    expect(label!.y).toBeGreaterThanOrEqual(villainsRect.y);
+    expect(label!.bottom).toBeLessThanOrEqual(villainsRect.y + villainsRect.height);
+    expect(label!.size).toBeGreaterThanOrEqual(12);
     for (const stop of stops) {
       const r = stop.rect;
       expect(r.x, `${stop.key} left`).toBeGreaterThanOrEqual(0);
@@ -107,10 +139,15 @@ for (const size of [
   });
 }
 
-test("Escape on a standalone Game Over goes back to the villain list", async ({ page }) => {
+test("Escape on a standalone Game Over first marks Back to villains, then takes it", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openApp(page, "unlock=all");
   await concededGame(page);
+  // One press too many from skipping the villain phase must not leave the result unread.
+  await page.keyboard.press("Escape");
+  await settle(page, { quietMs: 300, maxMs: 1500 });
+  expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("GameOver"))).toBe(true);
+  expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("ScenarioSelect"))).toBe(false);
   await page.keyboard.press("Escape");
   await waitForScene(page, "ScenarioSelect", 30000);
   expect(errors).toEqual([]);

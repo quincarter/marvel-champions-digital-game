@@ -117,8 +117,11 @@ export function firstTopOf(layout: GameOverActionsLayout): number {
   return Math.min(layout.back.y, ...layout.actions.map((rect) => rect.y));
 }
 
-/** The gap kept between the wide table panel's bottom edge and the first button under it. */
-const TABLE_CLEAR = 14;
+/**
+ * The least gap left between the table panel's bottom edge and the first button: a row is given up only when a button
+ * would really cover it, not when the column merely eats into the layout's roomier 14px gap.
+ */
+const TABLE_CLEAR = 4;
 
 /**
  * How many of the wide layout's table rows still show when the buttons run up into the table: the rows whose panel

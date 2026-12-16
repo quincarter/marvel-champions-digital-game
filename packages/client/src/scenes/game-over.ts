@@ -171,9 +171,11 @@ export class GameOverScene extends Phaser.Scene {
     this.#route = new FocusRoute(this, {
       blocked: () => this.scene.isActive(SCENES.inspect),
       onCancel: () => {
-        if (this.#villainsOffered()) this.#backToVillains();
-        // Elsewhere B / Escape still only drops the focus ring, as it did before.
-        else this.#route?.focusKey(null);
+        // The first press only puts the ring on Back to villains, and a second takes it: B / Escape is also how the
+        // villain phase is skipped, so a press too many there must not leave the result before it was read.
+        if (!this.#villainsOffered()) this.#route?.focusKey(null);
+        else if (this.#route?.focused === "villains") this.#backToVillains();
+        else this.#route?.focusKey("villains");
       },
     });
     this.#hover = new HoverPreview(this, {
@@ -604,6 +606,8 @@ export class GameOverScene extends Phaser.Scene {
       tablePanel.fillStyle(surface.ink.hex, 1).fillRect(sideX, bodyTop, sideWidth, shownHeight);
       tablePanel.lineStyle(4, surface.paper.hex, 1).strokeRect(sideX, bodyTop, sideWidth, shownHeight);
     }
+    // Two buttons sharing the last row (a phone held sideways) wrap their labels rather than shrink them.
+    const paired = stack.back.width < sideWidth;
     actions.forEach((action, index) => {
       this.#button(
         action.primary ? "secondary" : "quiet",
@@ -612,9 +616,18 @@ export class GameOverScene extends Phaser.Scene {
         action.run,
         action.unavailable,
         action.stop,
+        paired && index === actions.length - 1,
       );
     });
-    this.#button("quiet", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
+    this.#button(
+      "quiet",
+      t("gameOver.backToTitle"),
+      stack.back,
+      () => goToScreen(this, SCENES.title),
+      undefined,
+      undefined,
+      paired,
+    );
     this.#status = this.add
       .text(stack.status.x, stack.status.y, "", textStyle(typeRole.emphasis, surface.paper.hex))
       .setWordWrapWidth(sideWidth);
@@ -1098,6 +1111,8 @@ export class GameOverScene extends Phaser.Scene {
     unavailable?: string,
     /** A named stop (e2e and focus find it by name); the button's place in the order otherwise. */
     stop?: string,
+    /** Wrap a long label onto two lines instead of shrinking it (a half-width button). */
+    wrap = false,
   ): void {
     const key = stop ?? `button:${this.#order.length}`;
     this.#order.push(key);
@@ -1112,6 +1127,7 @@ export class GameOverScene extends Phaser.Scene {
         onClick,
         enabled: unavailable === undefined,
         ...(unavailable ? { reason: unavailable } : {}),
+        ...(wrap ? { wrap, wrapFit: true } : {}),
       }),
     );
   }
