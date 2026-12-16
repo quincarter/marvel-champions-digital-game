@@ -19,6 +19,11 @@ export const McKeywordCardStyles = [
       background: var(--mc-fill-card);
       border: 2px solid var(--mc-line-ink);
     }
+    .glyph {
+      font-family: var(--mc-font-icons, inherit);
+      letter-spacing: 0;
+      margin-right: 6px;
+    }
     .term {
       margin: 0;
       font-family: var(--mc-font-display);

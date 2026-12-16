@@ -60,6 +60,12 @@ export interface Tip {
 }
 
 const EXCLUDED_TABLE_STATE_IDS = new Set(["exhausted", "ready", "facedownBoostCard"]);
+/**
+ * Card icons on the table (issue #1518) whose situation tip already teaches them (`crisisTip`, `accelerationTip`): the
+ * glossary's own entry for them would be a second tip about the same thing. Hazard and amplify have no situation tip,
+ * so they come through the glossary like a keyword: "New on the table: Hazard icon".
+ */
+const TAUGHT_BY_A_SITUATION = new Set(["crisisIcon", "acceleration"]);
 
 // ---------------------------------------------------------------------------
 // Situations
@@ -1370,7 +1376,7 @@ const SITUATION_TIPS: readonly SituationTrigger[] = [
 
 function glossaryTips(game: LessonObservation["game"], deps: EngineDeps): readonly Tip[] {
   return rulesGlossaryOf(game, deps)
-    .filter((entry) => !EXCLUDED_TABLE_STATE_IDS.has(entry.id))
+    .filter((entry) => !EXCLUDED_TABLE_STATE_IDS.has(entry.id) && !TAUGHT_BY_A_SITUATION.has(entry.id))
     .map((entry) => ({
       id: `keyword:${entry.id}`,
       title: `New on the table: ${entry.displayName}`,

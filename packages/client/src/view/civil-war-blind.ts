@@ -116,6 +116,7 @@ export function maskedStageInspect(model: InspectModel): InspectModel {
     keywords: [],
     keywordChips: [],
     keywordDefinitions: [],
+    icons: [],
     traits: [],
     stats: [],
     abilities: [],

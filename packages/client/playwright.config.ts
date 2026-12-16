@@ -207,6 +207,7 @@ export default defineConfig({
         "x-cost.spec.ts",
         "wonder-man-overpay.spec.ts",
         "payment-order.spec.ts",
+        "card-icons-inspect.spec.ts",
         "scheme-other-side.spec.ts",
         "identity-sides-inspect.spec.ts",
         "qa-v0200-client.spec.ts",

@@ -91,6 +91,7 @@ export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
       id: entry.id,
       name: entry.displayName,
       definition: entry.definition,
+      ...(entry.glyph ? { glyph: entry.glyph } : {}),
       cite: entry.playerCiteLabel,
       ...(entry.playerNote ? { note: entry.playerNote } : {}),
       // Where the entry was added, linking to that box's page in How to play: only with no game running, since opening a

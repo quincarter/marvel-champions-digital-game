@@ -73,6 +73,52 @@ export const McInspectSectionsStyles = css`
     flex-direction: column;
     gap: 6px;
   }
+  .icons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .icon-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .glyph {
+    flex: none;
+    font-family: var(--mc-font-icons, var(--mc-font-display));
+    font-size: 22px;
+    line-height: 1;
+  }
+  .icon-name {
+    color: inherit;
+    --chip-color: currentColor;
+    --chip-font: var(--mc-font-body);
+    --chip-weight: 800;
+    --chip-size: 13px;
+    --chip-pad: 0;
+    --chip-tracking: 0.02em;
+  }
+  .icon-def,
+  .icon-note {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .icon-def {
+    opacity: 0.85;
+  }
+  .icon-note {
+    font-weight: 700;
+    padding-left: 8px;
+    border-left: 3px solid currentColor;
+  }
+  .icon.counts .icon-note {
+    border-left-color: var(--mc-fill-red);
+  }
+  .icon.idle .icon-note {
+    opacity: 0.7;
+    border-left-style: dashed;
+  }
   .play {
     display: flex;
     justify-content: space-between;

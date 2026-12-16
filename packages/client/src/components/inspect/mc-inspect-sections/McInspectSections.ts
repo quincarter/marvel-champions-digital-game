@@ -45,6 +45,35 @@ export class McInspectSections extends LitElement {
     if (this.input) this.ground = this.input.ground;
   }
 
+  #icons(s: InspectSectionsInput) {
+    return html`${
+      s.icons && s.icons.entries.length > 0
+        ? html`<section>
+            <h4 class="label">${s.icons.heading}</h4>
+            <div class="icons">
+              ${s.icons.entries.map(
+                (entry) =>
+                  html`<div class=${entry.applies === null ? "icon" : `icon ${entry.applies ? "counts" : "idle"}`}>
+                    <div class="icon-head">
+                      <span class="glyph" aria-hidden="true">${entry.glyph}</span>
+                      <mc-chip
+                        link
+                        class="icon-name"
+                        data-stop=${`chip:keyword:${entry.glossaryId}`}
+                        .label=${entry.label}
+                        .action=${{ type: "keyword", id: entry.glossaryId }}
+                      ></mc-chip>
+                    </div>
+                    <p class="icon-def">${entry.definition}</p>
+                    ${entry.note ? html`<p class="icon-note">${entry.note}</p>` : nothing}
+                  </div>`,
+              )}
+            </div>
+          </section>`
+        : nothing
+    }`;
+  }
+
   override render() {
     const s = this.input;
     if (!s) return nothing;
@@ -105,6 +134,7 @@ export class McInspectSections extends LitElement {
           <p class="note">${note.text}</p>
         </section>`,
     )}
+    ${s.ground === "ink" ? this.#icons(s) : nothing}
     ${s.chipRows.map((row) => html`<mc-inspect-chips .row=${row}></mc-inspect-chips>`)}
     ${
       s.keywords
@@ -121,6 +151,7 @@ export class McInspectSections extends LitElement {
           </section>`
         : nothing
     }
+    ${s.ground === "paper" ? this.#icons(s) : nothing}
     ${
       s.yourPlay
         ? html`<section>

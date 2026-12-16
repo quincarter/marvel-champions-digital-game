@@ -305,7 +305,12 @@ export type ConceptId =
   | "ionicPhysiology"
   | "overpaying"
   | "laborGiftDecks"
-  | "teamworkEvent";
+  | "teamworkEvent"
+  | "crisisIcon"
+  | "hazardIcon"
+  | "boostIcon"
+  | "starIcon"
+  | "perPlayerIcon";
 
 export const CONCEPT_IDS: readonly ConceptId[] = [
   "threat",
@@ -449,6 +454,11 @@ export const CONCEPT_IDS: readonly ConceptId[] = [
   "overpaying",
   "laborGiftDecks",
   "teamworkEvent",
+  "crisisIcon",
+  "hazardIcon",
+  "boostIcon",
+  "starIcon",
+  "perPlayerIcon",
 ];
 
 export type GlossaryId = KeywordName | StatusName | ConceptId;
@@ -656,6 +666,12 @@ const INTRODUCED_IN: Record<GlossaryId, Intro> = {
   overpaying: { box: "cycle10", group: "hero" },
   laborGiftDecks: { box: "cycle10", group: "hero" },
   teamworkEvent: { box: "cycle10", group: "hero" },
+  // The card icons (issue #1518): every one of them is already on Core Set cards.
+  crisisIcon: { box: "core" },
+  hazardIcon: { box: "core" },
+  boostIcon: { box: "core" },
+  starIcon: { box: "core" },
+  perPlayerIcon: { box: "core" },
 };
 
 function tagged<Id extends GlossaryId>(raw: Record<Id, UntaggedEntry<Id>>): Record<Id, GlossaryEntry<Id>> {
@@ -2547,6 +2563,52 @@ const CONCEPT_RAW: Record<ConceptId, UntaggedEntry<ConceptId>> = {
       { kind: "card", cards: "Teamwork 59021" },
       { kind: "ruling", date: "June 19, 2026 - Ruling 1" },
     ],
+  },
+  // The card icons a player sees on encounter cards and schemes (issue #1518). Each definition says what the icon does
+  // and when it matters; the client adds whether it applies to the card in front of the player right now
+  // (`view/card-icons.ts`). Acceleration and amplify already have entries of their own (`acceleration`, `amplify`).
+  crisisIcon: {
+    id: "crisisIcon",
+    kind: "concept",
+    displayName: "Crisis icon",
+    definition:
+      "While any crisis icon is in play, no player card can remove threat from the main scheme, at any time. Encounter cards still can. Defeating the card that shows the icon, usually a side scheme, lifts it.",
+    sources: [{ kind: "rrg", page: 14 }],
+  },
+  hazardIcon: {
+    id: "hazardIcon",
+    kind: "concept",
+    displayName: "Hazard icon",
+    definition:
+      "In the villain phase, when encounter cards are dealt, each hazard icon in play deals one extra encounter card: one card per icon in total, not one per player, handed out in player order starting with the first player.",
+    sources: [{ kind: "rrg", page: 21 }],
+  },
+  boostIcon: {
+    id: "boostIcon",
+    kind: "concept",
+    displayName: "Boost icon",
+    definition:
+      "The icons in an encounter card's bottom-right boost field. When the card is turned face up as a boost card for an activation, each adds 1 to that ATK or SCH (amplify icons add more). When the card is revealed they add nothing, though some abilities count them on a discarded card.",
+    sources: [{ kind: "rrg", page: 11 }],
+  },
+  starIcon: {
+    id: "starIcon",
+    kind: "concept",
+    displayName: "Star icon",
+    definition:
+      "A reminder to read the card's text. In the boost field it means the card has a Boost ability, which resolves when the card is turned face up as a boost card; the star itself is not a boost icon and adds nothing. Beside a stat, such as an enemy's ATK or SCH or an ally's ATK or THW, it means the card's text changes something whenever that stat is used.",
+    sources: [
+      { kind: "rrg", page: 40 },
+      { kind: "rrg", page: 11 },
+    ],
+  },
+  perPlayerIcon: {
+    id: "perPlayerIcon",
+    kind: "concept",
+    displayName: "Per player icon",
+    definition:
+      "A value printed with this icon is multiplied by the number of players who started the scenario. It stays the same if a player is eliminated.",
+    sources: [{ kind: "rrg", page: 32 }],
   },
 };
 

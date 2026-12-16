@@ -33,6 +33,15 @@ describe("mc-keyword-card", () => {
     expect(root.querySelector(".tail")!.textContent).toBe("On Rhino.");
   });
 
+  it("draws a card icon's glyph before the term, hidden from screen readers", async () => {
+    const root = (await card(keyword({ id: "hazardIcon", term: "Hazard icon", tone: "plain", glyph: "h" })))
+      .shadowRoot!;
+    const glyph = root.querySelector(".term .glyph")!;
+    expect(glyph.textContent).toBe("h");
+    expect(glyph.getAttribute("aria-hidden")).toBe("true");
+    expect((await card(keyword())).shadowRoot!.querySelector(".glyph")).toBeNull();
+  });
+
   it("raises a keyword action when pressed, and has no tail when no card carries it", async () => {
     const el = await card(keyword({ tone: "plain", tail: null }));
     expect(el.shadowRoot!.querySelector(".tail")).toBeNull();
