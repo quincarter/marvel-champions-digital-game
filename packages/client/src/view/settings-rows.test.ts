@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { t } from "../i18n/translate.js";
 import {
   displayModeRowInfoOf,
   frameRateRowInfoOf,
@@ -520,7 +521,8 @@ describe("villain phase rows", () => {
     expect(info.selected).toBe("click");
     expect(info.options.map((o) => o.value)).toEqual(["off", "click", "auto"]);
     // Its Off says where encounter cards go instead, not the boost row.
-    expect(info.options[0]!.detail).toBe("Encounter cards are shown only in the villain phase panel");
+    expect(info.options[0]!.detail).toBe(t("settings.encounterSpotlight.offDetail"));
+    expect(info.options[0]!.detail).not.toBe(villainRowInfoOf(BASE).spotlight.options[0]!.detail);
     const auto = nextSettingsAfterVillainRow(BASE, "villain-encounter-spotlight", "auto");
     expect(auto.encounterSpotlight).toBe("auto");
     expect(auto.boostSpotlight).toBe(BASE.boostSpotlight);

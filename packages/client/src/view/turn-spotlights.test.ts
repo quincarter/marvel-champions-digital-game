@@ -47,6 +47,8 @@ describe("the spotlights a command on a player's turn plays", () => {
 
   test("none with its setting off, under reduced motion, or in a command that began in the villain phase", () => {
     expect(spotsOf({ ...on, encounterSpotlight: "off" }, [reveal])).toEqual([]);
+    // The boost cards' setting is their own: with it off, a reveal still plays.
+    expect(spotsOf({ ...on, boostSpotlight: "off" }, [reveal])).toHaveLength(1);
     expect(spotsOf({ ...on, reducedMotion: true }, [reveal])).toEqual([]);
     const inVillainPhase = { ...game, step: { ...game.step, phase: "villain" } } as GameState;
     expect(spotsOf(on, [reveal], inVillainPhase)).toEqual([]);
