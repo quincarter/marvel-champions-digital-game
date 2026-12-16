@@ -266,6 +266,7 @@ export function composePause(c: PauseContext): ComposedPause {
           id: entry.id,
           term: entry.displayName,
           definition: entry.definition,
+          ...(entry.glyph ? { glyph: entry.glyph } : {}),
           tone: STATUS_TONES.has(entry.id) ? (entry.id as "stunned" | "confused" | "tough") : "plain",
           tail: card ? { text: t("pause.onCard", { card: card.name }), cardId: card.cardId } : null,
         };

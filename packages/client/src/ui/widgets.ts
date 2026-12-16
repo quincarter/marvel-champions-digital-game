@@ -307,6 +307,8 @@ export interface McButtonOptions {
   readonly labelInsetRight?: number;
   /** Wrap a long label onto more lines, centered, instead of shrinking it: a name is never cut off on a narrow screen. */
   readonly wrap?: boolean;
+  /** With `wrap`: a label still taller than the button once wrapped steps its size down until it fits (a half-width button). */
+  readonly wrapFit?: boolean;
 }
 
 /**
@@ -542,7 +544,14 @@ export class McButton {
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : 16);
-    if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
+    if (this.#options.wrap && this.#options.wrapFit) {
+      this.#label.setFontSize(type.size).setWordWrapWidth(room).setAlign("center");
+      // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
+      // time until it fits, never below the caption floor.
+      for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
+        this.#label.setFontSize(size);
+      }
+    } else if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
     else fitText(this.#label, room, type.size);
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }

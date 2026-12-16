@@ -77,3 +77,63 @@ describe("mc-inspect-sections", () => {
     expect(leaked).toBe(0);
   });
 });
+
+describe("mc-inspect-sections icons (#1518)", () => {
+  const icons = {
+    heading: "icons on this card",
+    entries: [
+      {
+        glyph: "H",
+        label: "Hazard icon ×2",
+        glossaryId: "hazard-icon",
+        definition: "Adds threat. (RRG 1.8 p. 21)",
+        note: "Counts now: a scheme is in play.",
+        applies: true,
+      },
+      {
+        glyph: "C",
+        label: "Crisis icon",
+        glossaryId: "crisis-icon",
+        definition: "Blocks removal. (RRG 1.8 p. 10)",
+        note: null,
+        applies: null,
+      },
+    ],
+  };
+
+  it("draws each icon with its glyph, label, definition and note", async () => {
+    const el = await sections({ ...base, icons });
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".label")!.textContent).toBe("icons on this card");
+    const rows = root.querySelectorAll(".icon");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector(".glyph")!.textContent).toBe("H");
+    expect(
+      rows[0]!.querySelector("mc-chip")!.getAttribute("label") ?? (rows[0]!.querySelector("mc-chip") as any).label,
+    ).toBe("Hazard icon ×2");
+    expect(rows[0]!.querySelector(".icon-def")!.textContent).toContain("RRG 1.8 p. 21");
+    expect(rows[0]!.querySelector(".icon-note")!.textContent).toBe("Counts now: a scheme is in play.");
+    expect(rows[0]!.classList.contains("counts")).toBe(true);
+    expect(rows[1]!.querySelector(".icon-note")).toBeNull();
+  });
+
+  it("raises the keyword press with the glossary id, and sits on the sheet after the keywords", async () => {
+    const el = await sections({
+      ...base,
+      ground: "paper",
+      icons,
+      keywords: { heading: "keywords", entries: [{ id: "toughness", term: "Toughness", definition: "x" }] },
+    });
+    const root = el.shadowRoot!;
+    const chip = root.querySelector("mc-chip") as HTMLElement & { action: unknown };
+    expect(chip.action).toEqual({ type: "keyword", id: "hazard-icon" });
+    expect(chip.dataset.stop).toBe("chip:keyword:hazard-icon");
+    const labels = [...root.querySelectorAll(".label")].map((l) => l.textContent);
+    expect(labels).toEqual(["keywords", "icons on this card"]);
+  });
+
+  it("draws nothing when icons is null", async () => {
+    const el = await sections({ ...base, icons: null });
+    expect(el.shadowRoot!.querySelector(".icons")).toBeNull();
+  });
+});

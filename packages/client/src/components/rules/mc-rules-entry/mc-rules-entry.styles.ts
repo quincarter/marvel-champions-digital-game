@@ -33,6 +33,10 @@ export const McRulesEntryStyles = css`
   .tough {
     --stripe: var(--mc-fill-tough);
   }
+  .glyph {
+    margin-right: 8px;
+    font-family: var(--mc-font-icons, var(--mc-font-display));
+  }
   .term {
     font-family: var(--mc-font-display);
     font-size: 24px;

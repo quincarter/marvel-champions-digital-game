@@ -145,6 +145,20 @@ export interface CampaignFinaleData {
   readonly runId: string;
 }
 
+/**
+ * The unlock splash (#1524): what winning `campaignId` opened (`view/unlock-splash-model.ts`), played from the Finale's
+ * "Show what I unlocked" or by the Saga on its next visit when never seen. Its own two ways out are "Continue to" the
+ * next box (its run in progress's Cover, else signing its first run) and Back to the saga.
+ */
+export interface CampaignUnlocksData {
+  /** The box whose win opened what the splash shows. */
+  readonly campaignId: string;
+  /** The won run was an Expert campaign. */
+  readonly expertRun: boolean;
+  /** The box's Expert campaign was open before this win: the splash leaves out "Expert campaign unlocked". */
+  readonly expertAlreadyOpen: boolean;
+}
+
 /** Between issues: one seat's deck, edited under the campaign's deck rules (identity locked, grants pinned). */
 export interface CampaignDeckEditData {
   readonly runId: string;

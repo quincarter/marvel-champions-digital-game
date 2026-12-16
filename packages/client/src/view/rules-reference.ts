@@ -41,7 +41,8 @@
  */
 import { queryScoreOf } from "./deck-search.js";
 import type { AnyCard, KeywordInstance, KeywordName } from "@mc/content";
-import { GLOSSARY_ENTRIES, glossaryEntry, type GlossaryEntry, type GlossarySource } from "@mc/content";
+import { GLOSSARY_ENTRIES, glossaryEntry, type GlossaryEntry, type GlossaryId, type GlossarySource } from "@mc/content";
+import { iconGlyphOf } from "./icon-glyphs.js";
 import { originNoteOf } from "./new-in-box-model.js";
 import { ASPECT_CARD_DEFINITION } from "./resource-limit.js";
 import { artLanguageNow } from "../art/art-source.js";
@@ -49,7 +50,9 @@ import { GLOSSARY_ES } from "../content/glossary-es.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import {
   getInstance,
+  iconsOn,
   keywordsOf,
+  type CardIcon,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -95,6 +98,8 @@ export interface RulesEntry {
   readonly originBoxId?: string;
   /** The English term, when `displayName` is in another language: a search for "retaliate" still finds "Represalia X". */
   readonly englishName?: string;
+  /** The icon's Champions Icons letter, for an entry that defines a card icon (`view/icon-glyphs.ts`, issue #1518). */
+  readonly glyph?: string;
 }
 
 /**
@@ -264,6 +269,7 @@ function toRulesEntry(entry: GlossaryEntry, cardRefs: readonly RulesCardRef[] = 
     ...(words.note ? { playerNote: words.note } : {}),
     ...(origin ? { originNote: origin.text, originBoxId: origin.boxId } : {}),
     ...(words.englishName ? { englishName: words.englishName } : {}),
+    ...(iconGlyphOf(entry.id) ? { glyph: iconGlyphOf(entry.id)! } : {}),
   };
 }
 
@@ -330,8 +336,10 @@ function tableAssociationsOf(
   readonly keywords: ReadonlyMap<KeywordName, readonly RulesCardRef[]>;
   readonly statuses: ReadonlyMap<keyof StatusCounts, readonly RulesCardRef[]>;
   readonly aspectCard: readonly RulesCardRef[];
+  readonly icons: ReadonlyMap<GlossaryId, readonly RulesCardRef[]>;
 } {
   const keywordRefs = new Map<KeywordName, RulesCardRef[]>();
+  const iconRefs = new Map<GlossaryId, RulesCardRef[]>();
   const statusRefs = new Map<keyof StatusCounts, RulesCardRef[]>();
   const aspectCardRefs: RulesCardRef[] = [];
   for (const id of tableInstanceIds(state)) {
@@ -349,6 +357,13 @@ function tableAssociationsOf(
       keywordRefs.set(keyword.name, list);
     }
     if (mentionsAspectCard(card)) aspectCardRefs.push(ref);
+    // The card icons counting on the table right now (issue #1518): the engine's count, so gained ones show too.
+    for (const [icon, glossaryId] of TABLE_ICONS) {
+      if (iconsOn(state, deps, id, icon) <= 0) continue;
+      const list = iconRefs.get(glossaryId) ?? [];
+      list.push(ref);
+      iconRefs.set(glossaryId, list);
+    }
     for (const status of ["stunned", "confused", "tough"] as const) {
       if (instance.statuses[status] <= 0) continue;
       const list = statusRefs.get(status) ?? [];
@@ -360,8 +375,17 @@ function tableAssociationsOf(
     keywords: new Map([...keywordRefs.entries()].map(([name, refs]) => [name, dedupeCardRefs(refs)])),
     statuses: new Map([...statusRefs.entries()].map(([name, refs]) => [name, dedupeCardRefs(refs)])),
     aspectCard: dedupeCardRefs(aspectCardRefs),
+    icons: new Map([...iconRefs.entries()].map(([id, refs]) => [id, dedupeCardRefs(refs)])),
   };
 }
+
+/** The icons that count while their card is in play, with the glossary entry each opens. */
+const TABLE_ICONS: readonly (readonly [CardIcon, GlossaryId])[] = [
+  ["acceleration", "acceleration"],
+  ["crisis", "crisisIcon"],
+  ["hazard", "hazardIcon"],
+  ["amplify", "amplify"],
+];
 
 const normalize = (text: string): string => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -456,9 +480,15 @@ export function rulesGlossaryOf(
     const entry = glossaryEntry(status);
     if (entry) entries.push(toRulesEntry(entry, refs));
   }
+  for (const [id, refs] of assoc.icons) {
+    const entry = glossaryEntry(id);
+    if (entry) entries.push(toRulesEntry(entry, refs));
+  }
   if (assoc.aspectCard.length > 0) entries.push(aspectCardEntry(assoc.aspectCard));
   entries.push(...tableStateEntries());
-  if (options?.includeConcepts) entries.push(...conceptEntries());
+  // A concept an icon on the table already listed (with its cards) is not listed a second time without them.
+  if (options?.includeConcepts)
+    entries.push(...conceptEntries().filter((concept) => !assoc.icons.has(concept.id as GlossaryId)));
   entries.sort((a, b) => a.displayName.localeCompare(b.displayName));
   return filterByQuery(entries, query);
 }

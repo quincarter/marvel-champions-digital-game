@@ -932,6 +932,33 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
       "Trabajo en equipo es un evento de Liderazgo, no la palabra clave Trabajo en equipo de los esbirros Vengador. Juégalo como Interrupción de Héroe cuando uses tu intervención básica o tu ataque básico: agota un aliado que controles y suma el atributo correspondiente de ese aliado al de tu héroe para ese uso.",
   },
 
+  // The card icons (issue #1518).
+  crisisIcon: {
+    name: "Icono de Crisis",
+    definition:
+      "Mientras haya algún icono de Crisis en juego, ninguna carta de jugador puede quitar Amenaza del plan principal, en ningún momento. Las cartas de Encuentro sí pueden. Derrotar la carta que muestra el icono, normalmente un plan secundario, lo levanta.",
+  },
+  hazardIcon: {
+    name: "Icono de Riesgo",
+    definition:
+      "En la fase del villano, al repartir las cartas de Encuentro, cada icono de Riesgo en juego reparte una carta de Encuentro adicional: una carta por icono en total, no una por jugador, repartidas en orden de jugador empezando por el jugador inicial.",
+  },
+  boostIcon: {
+    name: "Icono de Aumento",
+    definition:
+      "Los iconos del recuadro de aumentos, abajo a la derecha de una carta de Encuentro. Cuando la carta se pone boca arriba como carta de Aumento para una activación, cada uno suma 1 a ese ATQ o PLA (los iconos de Amplificación suman más). Cuando la carta se revela no suman nada, aunque algunas capacidades los cuentan en una carta descartada.",
+  },
+  starIcon: {
+    name: "Icono de Estrella",
+    definition:
+      "Un recordatorio para leer el texto de la carta. En el recuadro de aumentos indica que la carta tiene una capacidad de Aumento, que se resuelve cuando la carta se pone boca arriba como carta de Aumento; la estrella no es un icono de Aumento y no suma nada. Junto a un valor, como el ATQ o el PLA de un enemigo o el ATQ o la INT de un aliado, indica que el texto de la carta cambia algo cada vez que se usa ese valor.",
+  },
+  perPlayerIcon: {
+    name: "Icono por jugador",
+    definition:
+      "Un valor impreso con este icono se multiplica por el número de jugadores que empezaron el escenario. No cambia si se elimina a un jugador.",
+  },
+
   // The client's own entries (`view/rules-reference.ts`).
   exhausted: {
     name: "Agotada",

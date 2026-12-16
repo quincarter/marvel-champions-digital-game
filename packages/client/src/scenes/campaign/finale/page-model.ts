@@ -12,7 +12,10 @@ import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { finaleHeroLineFor, finaleSpreadCropFor, type FinaleView } from "../../../view/campaign-finale-model.js";
+import { finaleRunModelOf } from "../../../view/finale-run-stats-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
+import { artLanguageNow } from "../../../art/art-source.js";
+import type { RunProgress } from "../../../progression/run-progress.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
 import type { StatusState } from "../status/status-state.js";
 
@@ -31,6 +34,21 @@ export interface FinalePageInput {
   readonly lastNodeId: string;
   readonly status: StatusState | null;
   readonly glyphs: { readonly primary: HintGlyph | null };
+  /** Finishing this box opened something the unlock splash shows (#1524): the big button plays it. */
+  readonly splash: boolean;
+  /** What the run added to progress (#1525), or null until it is measured (or when measuring failed). */
+  readonly runProgress: RunProgress | null;
+}
+
+let marketCards: ReadonlySet<string> | null = null;
+/** The campaign cards that cost Market units (`PlayerCardCommon.unitCost`, MC16 p. 5): their grants are Market buys. */
+function marketCardIds(): ReadonlySet<string> {
+  marketCards ??= new Set(
+    [...campaignCardsById().values()].flatMap((card) =>
+      (card as { readonly unitCost?: number }).unitCost === undefined ? [] : [card.id as string],
+    ),
+  );
+  return marketCards;
 }
 
 export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
@@ -48,6 +66,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       grid: null,
       spread: null,
       copy: null,
+      run: null,
     };
   }
   const campaignId = record.campaignId as string;
@@ -126,10 +145,25 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       headline: story?.headline ?? t("finale.won"),
       stats: [{ label: t("finale.issues"), value: `${view.issuesCompleted}/${view.issuesTotal}` }, ...view.stats],
       primary: {
-        label: view.alreadyExpert ? t("finale.primary.saga") : t("finale.primary.expert"),
+        label: input.splash
+          ? t("finale.primary.unlocks")
+          : view.alreadyExpert
+            ? t("finale.primary.saga")
+            : t("finale.primary.expert"),
         glyph: input.glyphs.primary,
       },
       reread: spread ? t("finale.rereadAll") : t("finale.reread"),
+      // With the splash on the big button, the Expert campaign it used to start moves beside Reread (#1524).
+      expert: input.splash && !view.alreadyExpert ? t("finale.expert") : null,
+      // One menu back, to the campaign list (#1521): the big button does it once Expert is already open, unless it
+      // plays the unlock splash.
+      back: view.alreadyExpert && !input.splash ? null : t("finale.back"),
     },
+    run: finaleRunModelOf({
+      record,
+      progress: input.runProgress,
+      marketCards: marketCardIds(),
+      lang: artLanguageNow(),
+    }),
   };
 }

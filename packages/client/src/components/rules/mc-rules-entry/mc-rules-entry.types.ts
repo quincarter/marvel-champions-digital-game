@@ -7,6 +7,8 @@ export interface RulesEntryModel {
   readonly id: string;
   readonly name: string;
   readonly definition: string;
+  /** The card icon's letter in the Champions Icons font, for a term that defines one (drawn before the name). */
+  readonly glyph?: string;
   /** The source(s), worded for a player ("RRG 1.8 p. 21"). */
   readonly cite: string;
   readonly note?: string;

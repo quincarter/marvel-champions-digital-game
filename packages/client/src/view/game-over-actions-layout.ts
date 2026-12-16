@@ -27,10 +27,29 @@ export interface WideActionsInput {
   readonly tableBottom: number;
   readonly bodyBottom: number;
   readonly actions: number;
+  /**
+   * The last action is a way back ("Back to villains", #1521): when the column runs into the table panel (a phone held
+   * sideways), it shares Back to title's row, so the column is no taller than it was without it.
+   */
+  readonly lastIsBack?: boolean;
 }
 
 /** Desktop and tablet landscape: a column down the right side, the table panel above it. */
 export function wideActionsLayout(input: WideActionsInput): GameOverActionsLayout {
+  const column = wideColumn(input);
+  if (column.overflow === 0 || !input.lastIsBack || input.actions < 1) return column;
+  // Short of room: the way back and Back to title side by side on the last row.
+  const paired = wideColumn({ ...input, actions: input.actions - 1 });
+  const half = (input.sideWidth - WIDE_TIGHT_GAP) / 2;
+  const row = paired.back;
+  return {
+    ...paired,
+    actions: [...paired.actions, { ...row, width: half }],
+    back: { ...row, x: row.x + half + WIDE_TIGHT_GAP, width: half },
+  };
+}
+
+function wideColumn(input: WideActionsInput): GameOverActionsLayout {
   const { sideX, sideWidth, tableBottom, bodyBottom, actions } = input;
   const room = bodyBottom - (tableBottom + 14);
   const roomy = hit.primary * actions + hit.target + WIDE_GAP * actions;
@@ -91,6 +110,28 @@ export function tallActionsLayout(input: TallActionsInput): GameOverActionsLayou
     status: { x: pad, y: startY - 18 },
     overflow: Math.max(0, top - startY),
   };
+}
+
+/** The top of the highest button in a stack. */
+export function firstTopOf(layout: GameOverActionsLayout): number {
+  return Math.min(layout.back.y, ...layout.actions.map((rect) => rect.y));
+}
+
+/**
+ * The least gap left between the table panel's bottom edge and the first button: a row is given up only when a button
+ * would really cover it, not when the column merely eats into the layout's roomier 14px gap.
+ */
+const TABLE_CLEAR = 4;
+
+/**
+ * How many of the wide layout's table rows still show when the buttons run up into the table: the rows whose panel
+ * (each row's bottom plus the panel's 8px foot) ends clear of the first button. 0 drops the table, heading and all, since
+ * a heading over no heroes says nothing. `rowBottoms` are the rows' bottoms in order, `buttonsTop` the first button's top.
+ */
+export function tableRowsShown(rowBottoms: readonly number[], buttonsTop: number): number {
+  let shown = 0;
+  while (shown < rowBottoms.length && rowBottoms[shown]! + 8 + TABLE_CLEAR <= buttonsTop) shown++;
+  return shown;
 }
 
 /** The beats panel ("How it went" / "Where it went wrong"): the heading block, one row per beat, the provenance footer. */

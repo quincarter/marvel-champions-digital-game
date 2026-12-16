@@ -37,6 +37,8 @@ import { archiveRun } from "./archive.js";
 import { settleRead } from "./loader.js";
 import { ctaOfRow } from "./models.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./page-model.js";
+import { unseenSplashFor, wonAtOf } from "./unlock-splash.js";
+import type { CampaignSummary } from "../../../engine/campaign-storage.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
 const identityNameOf = (id: string): string => {
@@ -78,12 +80,17 @@ export function startSagaScreen(
   const featuredRow = (): SagaVolumeRow | undefined =>
     state.rows.find((row) => row.volume.number === state.featured) ?? state.rows[0];
 
+  /** The shelf's last read of the runs and saves: when each box was first won, for the unlock splash's replay (#1524). */
+  let lastSummaries: readonly CampaignSummary[] = [];
+  let lastSaves: readonly PlayedInRunSave[] = [];
   /** The stored online copies each read of the storage found, by the rows it returned. */
   const copiesOfRead = new WeakMap<readonly SagaVolumeRow[], readonly CampaignListRow[]>();
 
   /** Reads the saved runs and the unlocks into the rows (the words and all). */
   const fetchRows = async (): Promise<readonly SagaVolumeRow[]> => {
     const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
+    lastSummaries = summaries;
+    lastSaves = [];
     const unlocked = unlocks();
     const packs = loadedPacks();
     const custom = customSagaVolumes(packs, summaries);
@@ -97,6 +104,7 @@ export function startSagaScreen(
     const saves = summaries.some((s) => s.online?.role === "copy")
       ? ((await appSession().store.listSaves()) as readonly PlayedInRunSave[])
       : [];
+    lastSaves = saves;
     const rows = campaignSagaRows(summaries, {
       saves,
       customVolumes: [...custom, ...partial],
@@ -283,7 +291,12 @@ export function startSagaScreen(
   host.element.addEventListener(SAGA_EVENT, (event) => heard(event.detail));
   // A language switch (#390) reads the rows' words again.
   host.own(onLanguageChange(() => void load(true)));
-  void load(false);
+  // A box won without its Finale's "Show what I unlocked" plays its splash now (#1524), once the shelf has been read.
+  void load(false).then(() => {
+    if (!host.alive || state.loadFailed) return;
+    const splash = unseenSplashFor(unlocks(), wonAtOf(lastSummaries, lastSaves));
+    if (splash) void go(SCENES.campaignUnlocks, splash);
+  });
   // Installed packs load a moment after boot, and again after an install or removal in the Mod Store.
   host.own(
     onLoadedPacksChange(() => {

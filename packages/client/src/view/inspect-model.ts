@@ -96,6 +96,7 @@ import {
 import { aspectName } from "./aspect-stamp.js";
 import { foeWord } from "./foe-words.js";
 import { cardForFace } from "./identity-printing-face.js";
+import { cardIconsInGame, printedCardIcons, type CardIconEntry } from "./card-icons.js";
 
 /** One action ability this card could use right now, named and priced. */
 export interface UsableAbility {
@@ -270,6 +271,11 @@ export interface InspectModel {
   /** Every keyword this card prints, each with the glossary's own definition — `keywords` above, defined. */
   readonly keywordDefinitions: readonly KeywordDefinition[];
   /**
+   * The icons the card shows (scheme icons, amplify, boost icons and stars, per player values), each with its rule and,
+   * on a card in a game, whether it counts right now and why (`view/card-icons.ts`, issue #1518).
+   */
+  readonly icons: readonly CardIconEntry[];
+  /**
    * "Round 1 — drawn ...", oldest first: every batch of the client's own accumulated event history
    * (`view/card-history.ts`) that names this instance. Empty for a card with no game behind it, and for a card
    * that hasn't done anything yet this session (drawn but never played, an untouched enemy).
@@ -376,6 +382,7 @@ export function inspectModel(
       hidden: true,
       timing: [],
       keywordDefinitions: [],
+      icons: [],
       // A facedown card's history is still real — a player can watch their own card get drawn, then played
       // facedown as a boost or a Drone before it's ever revealed — so this one branch keeps it, unlike every
       // other field here, which has nothing honest to say about a face nobody can see.
@@ -470,6 +477,7 @@ export function inspectModel(
     hidden: false,
     timing: timingEntriesFor(state, instanceId, deps),
     keywordDefinitions: keywordDefinitionsFor(state, instanceId, deps),
+    icons: cardIconsInGame(state, deps, instanceId, face),
     history: cardHistoryOf(history, instanceId, state, perspectiveId, deps),
     damageNote:
       neutralNotes(state, instanceId)?.damage ??
@@ -932,6 +940,7 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
       hidden: false,
       timing: [],
       keywordDefinitions: [],
+      icons: [],
       history: [],
       damageNote: null,
       threatNote: null,
@@ -986,6 +995,7 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
     timing: [],
     // Keywords need no game: they're printed on the card, and the glossary is `@mc/content`'s own data.
     keywordDefinitions: printedKeywordDefinitions(card, face),
+    icons: printedCardIcons(card, face),
     // Neither does "this card, this game": there is no game.
     history: [],
     damageNote: null,
