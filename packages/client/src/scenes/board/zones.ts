@@ -3,7 +3,7 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
@@ -118,6 +118,7 @@ import {
   separatePileBoxes,
   separateRowHeight,
   sliceWithin,
+  type ReadyOutOfView,
 } from "../../view/play-area-row.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import { setMask } from "../../ui/rex.js";
@@ -1651,7 +1652,10 @@ export function drawPlayArea(
     ctx.focusedCard,
     selection.kind === "targeting" ? selection.action.targets : null,
   );
+  // Ready cards scrolled out of view are counted on their edge's chevron (issue #1519); exhausted ones are not.
+  ctx.playAreaScroll.setReady(model.myPlayArea.map((panel) => !panel.exhausted));
   if (!row.canScroll) {
+    ctx.playAreaScroll.trackReady(0);
     model.myPlayArea.forEach((panel, index) => drawCharacter(ctx, slots[index]!, panel));
     if (compact) drawCompactPlayNote(scene, inner, slots, model);
     return;
@@ -1718,7 +1722,9 @@ export function drawPlayArea(
     clipToViewport([strip], clip);
   };
   place(drawnAt);
-  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron");
+  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron", (scrollX) =>
+    ctx.playAreaScroll.trackReady(scrollX),
+  );
   row.attach((scrollX) => {
     strip.setX(drawnAt - scrollX);
     place(scrollX);
@@ -1748,6 +1754,10 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * moves the row most of a zone's width that way, for a mouse with no wheel to hand. Only a real tap (`onTap`): a
  * swipe that lifts over a chevron is the swipe's, and a drag that starts on one scrolls the row like anywhere else in
  * the zone. Returns the redraw for a new scroll position.
+ *
+ * `readyAt`, for the play area, counts the ready cards out of view past each edge (issue #1519): the count sits on that
+ * edge's chevron, the number over it and the word under it, read across the narrow band from bottom to top. It is part
+ * of the chevron, so it is no new focus stop and takes the chevron's tap; exhausted cards are not counted.
  */
 function drawRowScrollHint(
   ctx: BoardDrawContext,
@@ -1755,37 +1765,80 @@ function drawRowScrollHint(
   area: Rect,
   scrollX: number,
   tapKey: string,
+  readyAt?: (scrollX: number) => ReadyOutOfView,
 ): (scrollX: number) => void {
   const { scene } = ctx;
   const band = 28;
   const g = scene.add.graphics();
   const ground = skin("rail", "rest").fill;
   const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.ink.hex), fontStyle: "bold" };
+  const middle = area.y + area.height / 2;
+  // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band
+  // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on.
+  const countSize = 16;
+  const countY = middle - 13 - countSize / 2 - 2;
+  const fitsCount = countY - countSize / 2 >= area.y + 4;
+  const wordTop = middle + 15;
+  const wordRoom = area.y + area.height - 4 - wordTop - 4;
+  const onTab = (size: number): Phaser.Types.GameObjects.Text.TextStyle => ({
+    ...textStyle({ ...typeRole.label, size }, surface.paper.hex),
+    fontStyle: "bold",
+  });
   const edges = ([-1, 1] as const).map((direction) => {
     const x = direction < 0 ? area.x : area.x + area.width - band;
-    const chevron = scene.add
-      .text(x + band / 2, area.y + area.height / 2, direction < 0 ? "‹" : "›", style)
-      .setOrigin(0.5);
+    const chevron = scene.add.text(x + band / 2, middle, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
+    const count =
+      readyAt && fitsCount ? scene.add.text(x + band / 2, countY, "", onTab(countSize)).setOrigin(0.5) : null;
+    const word =
+      count && wordRoom >= 24
+        ? scene.add
+            .text(x + band / 2, wordTop, "", onTab(typeRole.label.size))
+            .setOrigin(1, 0.5)
+            .setAngle(-90)
+        : null;
     const zone = scene.add.zone(x, area.y, band, area.height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     bindDragSurface(scene, zone, row.drag);
     onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `${tapKey}:${direction}`);
-    return { direction, chevron, zone };
+    return { direction, x, chevron, zone, count, word };
   });
+  const shownCounts = { left: -1, right: -1 };
   const draw = (at: number): void => {
     g.clear();
     // Stepped bars, not a gradient fill: a gradient beside a masked layer blanked the board in headless GPU runs
     // (`drawHandScrollHint`).
     const steps = 6;
     const step = band / steps;
-    for (const { direction, chevron, zone } of edges) {
+    const ready = readyAt?.(at) ?? null;
+    for (const { direction, x, chevron, zone, count, word } of edges) {
       const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
       chevron.setVisible(shown);
       if (zone.input) zone.input.enabled = shown;
+      const side = direction < 0 ? "left" : "right";
+      const n = shown && count && ready ? ready[side] : 0;
+      count?.setVisible(n > 0);
+      word?.setVisible(n > 0);
+      if (n !== shownCounts[side]) {
+        chevron.setColor(cssOf(n > 0 ? surface.paper.hex : surface.ink.hex));
+        if (n > 0) {
+          count?.setText(String(n));
+          if (word) {
+            word.setText(tPlural("board.playArea.ready", n));
+            // Rotated, the word's width runs down the band: fit it to the room under the chevron.
+            fitText(word, wordRoom, typeRole.label.size);
+          }
+        }
+      }
+      shownCounts[side] = n;
       if (!shown) continue;
       for (let i = 0; i < steps; i++) {
         g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);
         if (direction > 0) g.fillRect(area.x + area.width - band + i * step, area.y, step, area.height);
         else g.fillRect(area.x + band - (i + 1) * step, area.y, step, area.height);
+      }
+      if (n > 0 && count) {
+        const top = count.y - countSize / 2 - 4;
+        const bottom = word ? wordTop + word.width + 4 : middle + 15;
+        g.fillStyle(surface.ink.hex, 0.92).fillRoundedRect(x + 3, top, band - 6, bottom - top, 5);
       }
     }
   };

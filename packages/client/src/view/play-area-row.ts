@@ -10,6 +10,7 @@
  */
 
 import type { InstanceId } from "@mc/engine";
+import { tPlural } from "../i18n/translate.js";
 import { HandScroll } from "./hand-scroll.js";
 import { CARD_ASPECT, cardRow, type CardSlot, type Rect } from "./layout.js";
 
@@ -50,6 +51,49 @@ export function playAreaRow(inner: Rect, count: number, cardScale = 1): PlayArea
   return { slots, scrolls: slots.at(-1)!.x + width > inner.x + inner.width + 0.5 };
 }
 
+/** How many ready cards a scrolling row has out of view past each edge (issue #1519). */
+export interface ReadyOutOfView {
+  readonly left: number;
+  readonly right: number;
+}
+
+export const NONE_OUT_OF_VIEW: ReadyOutOfView = { left: 0, right: 0 };
+
+/**
+ * Counts the ready cards (`ready[i]` for `slots[i]`) that are not wholly in `area` at scroll `scrollX`, by the edge they
+ * are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view (`sliceWithin`).
+ * Exhausted cards are not counted: the count is there so a ready ally or support is not forgotten off screen.
+ */
+export function readyOutOfView(
+  area: Rect,
+  slots: readonly Rect[],
+  ready: readonly boolean[],
+  scrollX: number,
+): ReadyOutOfView {
+  let left = 0;
+  let right = 0;
+  const areaRight = area.x + area.width;
+  slots.forEach((slot, at) => {
+    if (!ready[at]) return;
+    const x = slot.x - scrollX;
+    const pastLeft = x < area.x - 0.5;
+    const pastRight = x + slot.width > areaRight + 0.5;
+    if (!pastLeft && !pastRight) return;
+    // A card wider than the zone sticks out of both edges: it counts on the side its middle is nearer.
+    if (pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2)) left++;
+    else right++;
+  });
+  return { left, right };
+}
+
+/** What a screen reader hears for `counts`: a sentence per edge with ready cards past it, or "" when there are none. */
+export function readyOutOfViewText(counts: ReadyOutOfView): string {
+  const parts: string[] = [];
+  if (counts.left > 0) parts.push(tPlural("board.playArea.readyLeft", counts.left));
+  if (counts.right > 0) parts.push(tPlural("board.playArea.readyRight", counts.right));
+  return parts.join(" ");
+}
+
 /** The part of `rect` between `area`'s left and right edges, or null when none of it is. */
 export function sliceWithin(rect: Rect, area: Rect): Rect | null {
   const left = Math.max(rect.x, area.x);
@@ -69,11 +113,21 @@ export class PlayAreaScroll {
   #targets: string | null = null;
   #slots: readonly Rect[] = [];
   #order: readonly InstanceId[] = [];
+  #area: Rect | null = null;
+  /** Whether each card of the row, in row order, is ready (`setReady`); empty for a row that does not track it. */
+  #ready: readonly boolean[] = [];
+  readonly #onReadyOutOfView: ((counts: ReadyOutOfView) => void) | null;
+  #reported: ReadyOutOfView = NONE_OUT_OF_VIEW;
   /** Whether the draw in progress has laid the row out (`settle`). */
   #settled = false;
 
-  constructor(redraw: () => void) {
+  /**
+   * `onReadyOutOfView` hears the count of ready cards out of view (`trackReady`) each time it changes, and a zero
+   * count when the row leaves the screen, so the table can say it to a screen reader.
+   */
+  constructor(redraw: () => void, onReadyOutOfView?: (counts: ReadyOutOfView) => void) {
     this.row = new HandScroll(redraw, { wheelWithinX: true });
+    this.#onReadyOutOfView = onReadyOutOfView ?? null;
   }
 
   /** At the start of every board draw, before any zone is drawn. */
@@ -91,6 +145,9 @@ export class PlayAreaScroll {
     this.row.release();
     this.#order = [];
     this.#slots = [];
+    this.#area = null;
+    this.#ready = [];
+    this.#report(NONE_OUT_OF_VIEW);
     this.#focus = null;
     this.#targets = null;
   }
@@ -118,6 +175,32 @@ export class PlayAreaScroll {
     return true;
   }
 
+  /** Which of this draw's cards, in row order, are ready. Call after `settle`; a row that never calls it counts none. */
+  setReady(ready: readonly boolean[]): void {
+    this.#ready = ready;
+  }
+
+  /**
+   * The ready cards out of view past each edge at `scrollX` (`readyOutOfView`), told to `onReadyOutOfView` when the
+   * count changed. Call on every draw of the row and every scroll.
+   */
+  trackReady(scrollX: number = this.row.scrollX): ReadyOutOfView {
+    const counts = this.#area ? readyOutOfView(this.#area, this.#slots, this.#ready, scrollX) : NONE_OUT_OF_VIEW;
+    this.#report(counts);
+    return counts;
+  }
+
+  /** Forgets the last count told, without telling it (the scene shut down: its next game starts from nothing heard). */
+  forgetReady(): void {
+    this.#reported = NONE_OUT_OF_VIEW;
+  }
+
+  #report(counts: ReadyOutOfView): void {
+    if (counts.left === this.#reported.left && counts.right === this.#reported.right) return;
+    this.#reported = counts;
+    this.#onReadyOutOfView?.(counts);
+  }
+
   /** Measures this draw's row and brings into view what the player now needs to see. Call once per draw, before drawing. */
   settle(
     area: Rect,
@@ -127,6 +210,8 @@ export class PlayAreaScroll {
     targets: readonly InstanceId[] | null,
   ): void {
     this.#settled = true;
+    this.#area = area;
+    this.#ready = [];
     const rowRight = slots.reduce((right, slot) => Math.max(right, slot.x + slot.width), area.x);
     this.row.measure(area, rowRight);
     this.#slots = slots;
