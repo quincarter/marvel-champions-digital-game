@@ -16,6 +16,8 @@ import { roomUndoOffOf } from "../view/room-strict.js";
 import { seatContext } from "../view/seat-context.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { t } from "../i18n/translate.js";
+import { resumeRefusalOf } from "../engine/resume-refusal.js";
+import { resumeRefusalText } from "../view/resume-refusal-text.js";
 import {
   type ChoiceId,
   type Command,
@@ -651,7 +653,14 @@ export class SessionStore {
       await open();
       this.#set({ ...this.#state, status: "playing" });
     } catch (cause) {
-      this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+      const refusal = resumeRefusalOf(cause);
+      this.#set({
+        ...this.#state,
+        status: "failed",
+        // A game another build wrote, left untouched: said in the player's language, by what it is (#1523).
+        error: refusal ? resumeRefusalText(refusal) : message(cause),
+        setupError: setupFailureOf(cause),
+      });
     }
   }
 

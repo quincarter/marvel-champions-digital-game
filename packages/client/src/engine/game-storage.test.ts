@@ -10,6 +10,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
 import type { Command } from "@mc/engine";
 import { EngineSessionCore } from "./session-core.js";
+import { ResumeRefusalError, resumeRefusalMessage } from "./resume-refusal.js";
 import type { SessionConfig } from "./host.js";
 import { MemoryGameStorage, SAVE_SCHEMA, type GameStorage, type SaveMeta } from "./game-storage.js";
 import { IdbGameStorage } from "./idb-game-storage.js";
@@ -546,15 +547,29 @@ describe("a game another build wrote that this build cannot replay (the web ship
   }
   const here = { appVersion: "1.0.0", contentVersion: "pool-here", build: "aaa111" };
 
-  test("a different card pool, a different commit or a newer app: 'update to continue', and the game is left active", async () => {
-    for (const other of [
-      { ...here, contentVersion: "pool-other" },
-      { ...here, build: "bbb222" },
-      { ...here, appVersion: "2.0.0" },
-    ]) {
+  test("a different card pool, a different commit, a newer or an older app: refused by what it is, and left active", async () => {
+    for (const [other, refusal] of [
+      [{ ...here, contentVersion: "pool-other" }, { kind: "otherBuild" }],
+      [{ ...here, build: "bbb222" }, { kind: "otherBuild" }],
+      [
+        { ...here, appVersion: "2.0.0" },
+        { kind: "newer", savedOn: "2.0.0" },
+      ],
+      // An older release's game that no longer replays is never called "newer" (#1523: a v1.6 save on v1.7.0).
+      [
+        { appVersion: "0.9.0", contentVersion: "pool-old", build: "ccc333" },
+        { kind: "older", savedOn: "0.9.0" },
+      ],
+    ] as const) {
       const storage = await brokenGame(other);
       const core = new EngineSessionCore({ storage, ...here });
-      await expect(core.resume("g")).rejects.toThrow("Update the game to continue it.");
+      const failure = await core.resume("g").then(
+        () => null,
+        (cause: unknown) => cause,
+      );
+      expect(failure).toBeInstanceOf(ResumeRefusalError);
+      expect((failure as ResumeRefusalError).refusal).toEqual(refusal);
+      expect((failure as Error).message).toBe(resumeRefusalMessage(refusal));
       expect((await storage.load("g"))!.meta.status).toBe("active");
     }
   });

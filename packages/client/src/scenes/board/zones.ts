@@ -3,7 +3,7 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
@@ -118,6 +118,7 @@ import {
   separatePileBoxes,
   separateRowHeight,
   sliceWithin,
+  type ReadyOutOfView,
 } from "../../view/play-area-row.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import { setMask } from "../../ui/rex.js";
@@ -1651,7 +1652,10 @@ export function drawPlayArea(
     ctx.focusedCard,
     selection.kind === "targeting" ? selection.action.targets : null,
   );
+  // Ready cards scrolled out of view are counted on their edge's chevron (issue #1519); exhausted ones are not.
+  ctx.playAreaScroll.setReady(model.myPlayArea.map((panel) => !panel.exhausted));
   if (!row.canScroll) {
+    ctx.playAreaScroll.trackReady(0);
     model.myPlayArea.forEach((panel, index) => drawCharacter(ctx, slots[index]!, panel));
     if (compact) drawCompactPlayNote(scene, inner, slots, model);
     return;
@@ -1718,7 +1722,10 @@ export function drawPlayArea(
     clipToViewport([strip], clip);
   };
   place(drawnAt);
-  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron");
+  const hint = drawRowScrollHint(ctx, row, inner, drawnAt, "playAreaChevron", {
+    at: (scrollX) => ctx.playAreaScroll.trackReady(scrollX),
+    drawn: (side, text) => ctx.frame.readyTabs.set(side, text),
+  });
   row.attach((scrollX) => {
     strip.setX(drawnAt - scrollX);
     place(scrollX);
@@ -1748,6 +1755,10 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * moves the row most of a zone's width that way, for a mouse with no wheel to hand. Only a real tap (`onTap`): a
  * swipe that lifts over a chevron is the swipe's, and a drag that starts on one scrolls the row like anywhere else in
  * the zone. Returns the redraw for a new scroll position.
+ *
+ * `ready`, for the play area, counts the ready cards out of view past each edge (issue #1519): the count sits on that
+ * edge's chevron, the number over it and the word under it, read across the narrow band from bottom to top. It is part
+ * of the chevron, so it is no new focus stop and takes the chevron's tap; exhausted cards are not counted.
  */
 function drawRowScrollHint(
   ctx: BoardDrawContext,
@@ -1755,37 +1766,94 @@ function drawRowScrollHint(
   area: Rect,
   scrollX: number,
   tapKey: string,
+  ready?: {
+    readonly at: (scrollX: number) => ReadyOutOfView;
+    /** What the edge's tab now reads ("4 ready", or "4" with no room for the word), or null when it shows none. */
+    readonly drawn: (side: "left" | "right", text: string | null) => void;
+  },
 ): (scrollX: number) => void {
+  const readyAt = ready?.at;
   const { scene } = ctx;
   const band = 28;
   const g = scene.add.graphics();
   const ground = skin("rail", "rest").fill;
   const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.ink.hex), fontStyle: "bold" };
+  const middle = area.y + area.height / 2;
+  // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band
+  // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on. A row too
+  // short to stack them (the compact strip under a tall villain band) puts the number beside the arrow instead ("4›").
+  const countSize = 16;
+  const stacked = middle - 13 - countSize - 2 >= area.y + 4;
+  const countY = stacked ? middle - 13 - countSize / 2 - 2 : middle;
+  const wordTop = middle + 15;
+  const wordRoom = area.y + area.height - 4 - wordTop - 4;
+  const onTab = (size: number): Phaser.Types.GameObjects.Text.TextStyle => ({
+    ...textStyle({ ...typeRole.label, size }, surface.paper.hex),
+    fontStyle: "bold",
+  });
   const edges = ([-1, 1] as const).map((direction) => {
     const x = direction < 0 ? area.x : area.x + area.width - band;
-    const chevron = scene.add
-      .text(x + band / 2, area.y + area.height / 2, direction < 0 ? "‹" : "›", style)
-      .setOrigin(0.5);
+    const chevron = scene.add.text(x + band / 2, middle, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
+    const count =
+      readyAt === undefined
+        ? null
+        : scene.add.text(x + band / 2, countY, "", onTab(stacked ? countSize : 14)).setOrigin(0.5);
+    const word =
+      count && stacked && wordRoom >= 24
+        ? scene.add
+            .text(x + band / 2, wordTop, "", onTab(typeRole.label.size))
+            .setOrigin(1, 0.5)
+            .setAngle(-90)
+        : null;
     const zone = scene.add.zone(x, area.y, band, area.height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     bindDragSurface(scene, zone, row.drag);
     onTap(zone, () => row.scrollBy(direction * area.width * 0.8), `${tapKey}:${direction}`);
-    return { direction, chevron, zone };
+    return { direction, x, chevron, zone, count, word };
   });
+  const shownCounts = { left: -1, right: -1 };
+  const wordFits = { left: false, right: false };
   const draw = (at: number): void => {
     g.clear();
     // Stepped bars, not a gradient fill: a gradient beside a masked layer blanked the board in headless GPU runs
     // (`drawHandScrollHint`).
     const steps = 6;
     const step = band / steps;
-    for (const { direction, chevron, zone } of edges) {
+    const counts = readyAt?.(at) ?? null;
+    for (const { direction, x, chevron, zone, count, word } of edges) {
       const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
-      chevron.setVisible(shown);
+      // Beside the arrow, the number's text carries the arrow itself.
+      chevron.setVisible(shown && (stacked || !(counts && counts[direction < 0 ? "left" : "right"] > 0)));
       if (zone.input) zone.input.enabled = shown;
+      const side = direction < 0 ? "left" : "right";
+      const n = shown && count && counts ? counts[side] : 0;
+      count?.setVisible(n > 0);
+      if (n !== shownCounts[side]) {
+        chevron.setColor(cssOf(n > 0 ? surface.paper.hex : surface.ink.hex));
+        if (n > 0) {
+          count?.setText(stacked ? String(n) : direction < 0 ? `‹${n}` : `${n}›`);
+          if (count && !stacked) fitText(count, band - 4, 14);
+          if (word) {
+            // Rotated, the word's width runs down the band. Whole or not at all: where the word is longer than the
+            // room under the chevron ("preparadas" on a phone), the number says it alone rather than "3 prepar…".
+            word.setText(tPlural("board.playArea.ready", n)).setFontSize(typeRole.label.size);
+            wordFits[side] = word.width <= wordRoom;
+          }
+        }
+      }
+      shownCounts[side] = n;
+      const wordShown = word !== null && n > 0 && wordFits[side];
+      word?.setVisible(wordShown);
+      ready?.drawn(side, n > 0 ? (wordShown ? `${n} ${word.text}` : String(n)) : null);
       if (!shown) continue;
       for (let i = 0; i < steps; i++) {
         g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);
         if (direction > 0) g.fillRect(area.x + area.width - band + i * step, area.y, step, area.height);
         else g.fillRect(area.x + band - (i + 1) * step, area.y, step, area.height);
+      }
+      if (n > 0 && count) {
+        const top = stacked ? count.y - countSize / 2 - 4 : middle - 11;
+        const bottom = wordShown ? wordTop + word.width + 4 : stacked ? middle + 15 : middle + 11;
+        g.fillStyle(surface.ink.hex, 0.92).fillRoundedRect(x + 3, top, band - 6, bottom - top, 5);
       }
     }
   };

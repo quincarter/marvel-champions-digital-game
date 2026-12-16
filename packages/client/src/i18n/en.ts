@@ -85,6 +85,18 @@ export const en = {
   "title.games.keep": "Keep it",
   "title.games.confirm": "Remove this game? It counts as played; you can't resume it.",
   "title.games.needsUpdate": "Played on a newer version: update to continue",
+  "title.resume.newer": "This game was saved by a newer version. Update the game to continue it.",
+  "title.resume.newerOn": "This game was saved by a newer version ({version}). Update the game to continue it.",
+  "title.resume.older":
+    "This game was saved by an older version of the game and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
+  "title.resume.olderOn":
+    "This game was saved by an older version of the game ({version}) and can't be continued in this one. It's kept as it was: finish it on a device still on that version, or remove it to start over.",
+  "title.resume.olderFormat":
+    "This game was saved by an older version of the game, in a save format this one no longer reads, so it can't be continued.",
+  "title.resume.otherBuild":
+    "This game was saved by a different build of the game and can't be continued in this one. It's kept as it was: remove it to start over.",
+  "title.resume.otherBuildOn":
+    "This game was saved by a different build of the game ({version}) and can't be continued in this one. It's kept as it was: remove it to start over.",
   "title.pastGames": "Past games",
   "pastGames.title": "Past games",
   "choicePrompt.reassignmentFrom": "Move a counter FROM which S.H.I.E.L.D. support?",
@@ -1741,6 +1753,12 @@ export const en = {
     "The table moved on before your move arrived. Look at it and try again. If it keeps happening, your game and the host's may be different builds: update both to the same version and rejoin.",
   "seat.refusal.notYourTurn": "It is not your turn to act.",
   "board.targetsFailed": "Couldn't work out the targets for Attack and Thwart. Press one of them to try again.",
+  "board.playArea.ready_one": "ready",
+  "board.playArea.ready_other": "ready",
+  "board.playArea.readyLeft_one": "{count} ready card out of view to the left.",
+  "board.playArea.readyLeft_other": "{count} ready cards out of view to the left.",
+  "board.playArea.readyRight_one": "{count} ready card out of view to the right.",
+  "board.playArea.readyRight_other": "{count} ready cards out of view to the right.",
   "seat.refusal.illegal": "The host did not accept that move.",
   "seat.refusal.strict": "The host's rules do not allow that.",
   "seat.refusal.buildMismatch": "Your game version is not the host's, so you cannot act.",
