@@ -58,3 +58,14 @@ describe("mc-rules-entry", () => {
     expect(el.shadowRoot!.querySelector(".term")!.textContent).toBe("Stunned");
   });
 });
+
+describe("mc-rules-entry glyph (#1518)", () => {
+  it("draws a hidden icon glyph before the name when the entry has one, and none otherwise", async () => {
+    const el = await make(entry({ id: "hazard-icon", name: "Hazard icon", glyph: "H" }));
+    const glyph = el.shadowRoot!.querySelector(".term .glyph")!;
+    expect(glyph.textContent).toBe("H");
+    expect(glyph.getAttribute("aria-hidden")).toBe("true");
+    const plain = await make(entry());
+    expect(plain.shadowRoot!.querySelector(".glyph")).toBeNull();
+  });
+});

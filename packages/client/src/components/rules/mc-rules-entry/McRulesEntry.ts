@@ -55,8 +55,9 @@ export class McRulesEntry extends RulesElement implements McRulesEntryProps {
     const entry = this.entry;
     if (!entry) return nothing;
     const origin = entry.origin;
+    const glyph = entry.glyph ? html`<span class="glyph" aria-hidden="true">${entry.glyph}</span>` : nothing;
     return html`<div class=${entry.status ? `card status ${entry.status}` : "card"}>
-      <div class="term">${entry.name}</div>
+      <div class="term">${glyph}${entry.name}</div>
       <p class="definition">${entry.definition}</p>
       <p class="cite">${entry.cite}</p>
       ${entry.note ? html`<p class="note">${entry.note}</p>` : nothing}
