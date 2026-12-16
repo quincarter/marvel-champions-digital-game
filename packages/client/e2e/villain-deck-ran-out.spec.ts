@@ -37,6 +37,7 @@ async function startWithDeckAboutToRunOut(page: Page): Promise<void> {
         villainAutoAdvance: "off",
         boostSpotlight: "auto",
         boostSpotlightTime: "1.5s",
+        encounterSpotlight: "off",
         flipEncounterCards: false,
       }),
     );

@@ -378,6 +378,17 @@ export class SettingsItems {
     if (villain.spotlightTime) {
       choice("villain-spotlight-time", villain.spotlightTime, (v) => this.#setVillain("villain-spotlight-time", v));
     }
+    choice(
+      "villain-encounter-spotlight",
+      villain.encounterSpotlight,
+      (v) => this.#setVillain("villain-encounter-spotlight", v),
+      true,
+    );
+    if (villain.encounterSpotlightTime) {
+      choice("villain-encounter-spotlight-time", villain.encounterSpotlightTime, (v) =>
+        this.#setVillain("villain-encounter-spotlight-time", v),
+      );
+    }
     choice("villain-flip-speed", villain.flipSpeed, (v) => this.#setVillain("villain-flip-speed", v));
     choice("villain-speed", villain.beatSpeed, (v) => this.#setVillain("villain-speed", v));
     for (const [id, row] of [

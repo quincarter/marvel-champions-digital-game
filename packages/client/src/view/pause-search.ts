@@ -202,6 +202,13 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("villain-spotlight", villain.spotlight, villainNext("villain-spotlight"));
   if (villain.spotlightTime)
     choice("villain-spotlight-time", villain.spotlightTime, villainNext("villain-spotlight-time"));
+  choice("villain-encounter-spotlight", villain.encounterSpotlight, villainNext("villain-encounter-spotlight"));
+  if (villain.encounterSpotlightTime)
+    choice(
+      "villain-encounter-spotlight-time",
+      villain.encounterSpotlightTime,
+      villainNext("villain-encounter-spotlight-time"),
+    );
   choice("villain-flip-speed", villain.flipSpeed, villainNext("villain-flip-speed"));
   choice("villain-speed", villain.beatSpeed, villainNext("villain-speed"));
   for (const [id, row] of [

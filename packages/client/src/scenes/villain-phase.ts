@@ -221,20 +221,28 @@ import {
   type Pause,
   type StepStatus,
   type Walkthrough,
+  type WalkthroughBeat,
   windowTitleOf,
 } from "../view/villain-walkthrough.js";
 import { villainDefendFocusOrder, villainPhaseFocusOrder, villainRailFocusOrder } from "../view/screen-focus.js";
 import { appSession } from "../session.js";
 import { activeReplay } from "../replay/replay-mode.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
+import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
 import {
-  SPOTLIGHT_OUTRO_MS,
-  autoSpotlightHoldMs,
-  boostSpotlightAt,
-  spotlightEndAt,
-  type BoostSpotlight,
-  type SpotlightTiming,
-} from "../view/boost-spotlight.js";
+  cardSpotlightEndAt,
+  cardSpotlightPress,
+  cardSpotlightTimingFor,
+  encounterFrameAt,
+  encounterSpotlightAt,
+  encounterTypeWordOf,
+  spotlightShowedBeat,
+  type CardSpotlight,
+  type CardSpotlightTiming,
+  type EncounterSpotlight,
+  type EncounterTiming,
+} from "../view/encounter-spotlight.js";
+import { type BoostSpotlight, boostSpotlightAt, type SpotlightTiming } from "../view/boost-spotlight.js";
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverBoard } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -248,6 +256,7 @@ import { OverlayMotion, slideIn, slideOut } from "../ui/transitions.js";
 import {
   HoverPreview,
   hoverCardHitsOf,
+  hoverCardIdsOf,
   hoverCardsOf,
   isMousePointer,
   noteHoverCard,
@@ -444,15 +453,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #released = new Set<string>();
   /** Facedown encounter cards the player has flipped (`#flipGate`, #287). */
   #flipped = new Set<string>();
-  /** Boost card flips already spotlit this phase, by `boostHoldKey` (#1388), so each plays once. */
+  /**
+   * Boost card flips (#1388) and encounter card reveals (#1531) already spotlit this phase, by `boostHoldKey` and
+   * `encounterSpotlightKey`, so each plays once.
+   */
   #spotlit = new Set<string>();
-  /** The boost card spotlight playing now and when it began, so a redraw mid-way recreates it where it had got to. */
-  /** `at` is the reveal cursor the flip came up on: the panel under the spotlight is drawn one beat before it. */
+  /**
+   * The card spotlight playing now (a boost card's or an encounter card's) and when it began, so a redraw mid-way
+   * recreates it where it had got to. `at` is the reveal cursor the card came up on: the panel under the spotlight is
+   * drawn one beat before it.
+   */
   #spotlight: {
-    readonly spot: BoostSpotlight;
+    readonly spot: CardSpotlight;
     readonly at: number;
     readonly startedAt: number;
-    readonly timing: SpotlightTiming;
+    readonly timing: CardSpotlightTiming;
   } | null = null;
   #spotlightTimer: Phaser.Time.TimerEvent | null = null;
   /** The main scheme callout this draw put up, if any: where a scheme's boost number lands under a full-screen phase. */
@@ -668,7 +683,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // One entry per picture: the recap shows the villain once per attack, and its steps scroll without a redraw.
       hits: () => hoverCardHitsOf(this),
       // A card name in the game log opened inside the phase (issue #1340).
-      cardIds: () => this.#logPanel.hoveredCards(),
+      // And the spotlit encounter card (#1531), noted by its card id: the table's game still has it facedown.
+      cardIds: () => {
+        const spotlit = hoverCardIdsOf(this);
+        const logged = this.#logPanel.hoveredCards();
+        return spotlit.size === 0 ? logged : new Map([...logged, ...spotlit]);
+      },
       skipLarge: false,
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
@@ -1648,6 +1668,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ? boostHoldAt(beats, revealed, this.#released, (id) => printsBoostAbility(game, id as InstanceId))
       : null;
     if (boost !== null) return boostHoldKey(boost, revealed);
+    // A card the spotlight showed, with nothing of its own after its reveal: the spotlight was its stop (#1531).
+    if (spotlightShowedBeat(beats, revealed, this.#spotlit)) return null;
     return encounterHoldAt(beats, revealed, this.#released);
   }
 
@@ -1749,41 +1771,32 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /**
-   * Whether a boost card flip gets the spotlight (#1388): the setting is on, there is motion to show, and the player is
-   * watching the phase play (not a review, a replay, a following guest's screen, the log, or a hidden panel).
+   * Whether a card gets the spotlight: a boost card's flip (`boostSpotlight`, #1388) or an encounter card's reveal
+   * (`encounterSpotlight`, #1531). Its setting is on, there is motion to show, and the player is watching the phase play
+   * (not a review, a replay, a following guest's screen, the log, or a hidden panel).
    */
-  #spotlightOn(): boolean {
+  #spotlightOn(kind: CardSpotlight["kind"]): boolean {
     const settings = appSession().settings;
-    // Click to continue stops the phase on each boost card even under auto-advance: the player chose to be asked.
-    if (settings.boostSpotlight === "off" || settings.reducedMotion) return false;
+    // Click to continue stops the phase on each card even under auto-advance: the player chose to be asked.
+    const mode = kind === "boost" ? settings.boostSpotlight : settings.encounterSpotlight;
+    if (mode === "off" || settings.reducedMotion) return false;
     if (this.#review || activeReplay() || this.#following() || this.#logView || this.#hidden) return false;
     return !this.#waitingToStart();
   }
 
-  /** Starts the spotlight on the boost card just turned faceup, if one is due and none is playing. */
+  /** Starts the spotlight on the boost card just turned faceup or the encounter card just revealed, if one is due. */
   #startSpotlight(): void {
-    if (this.#spotlight !== null || this.#motion.leaving || !this.#spotlightOn()) return;
+    if (this.#spotlight !== null || this.#motion.leaving) return;
     const game = this.#latest?.game;
     if (!game) return;
-    const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
-    const spot = boostSpotlightAt(beats, this.#revealed, this.#spotlit, {
-      nameOf: (id) => cardName(game, id),
-      printsBoost: (id) => printsBoostAbility(game, id),
-    });
+    const spot = this.#dueSpotlight(game);
     if (spot === null) return;
-    this.#spotlit.add(spot.key);
-    // A window open on this very boost card (Preemptive Strike as it turns faceup, Chaos Control counting its icons) is
-    // the player's to answer first, and the panel shows the card for it: the spotlight stands down. Any other decision
-    // due after the flip (a damage window, a defend) waits under it until it has played (`#orderAgainstChoice`).
-    if (this.#shownPause()?.countedBoost?.instanceId === spot.card) return;
     const settings = appSession().settings;
-    const timing: SpotlightTiming = {
-      holdMs:
-        settings.boostSpotlight === "auto"
-          ? autoSpotlightHoldMs(boostSpotlightSeconds(settings.boostSpotlightTime))
-          : null,
-      releaseMs: null,
-    };
+    const auto = spot.kind === "boost" ? settings.boostSpotlight === "auto" : settings.encounterSpotlight === "auto";
+    const seconds = boostSpotlightSeconds(
+      spot.kind === "boost" ? settings.boostSpotlightTime : settings.encounterSpotlightTime,
+    );
+    const timing = cardSpotlightTimingFor(spot, auto, seconds);
     this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
@@ -1794,13 +1807,54 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#armSpotlightEnd();
   }
 
+  /** The spotlight the beat on screen is due, marked as played, or null. */
+  #dueSpotlight(game: GameState): CardSpotlight | null {
+    const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
+    if (this.#spotlightOn("boost")) {
+      const spot = boostSpotlightAt(beats, this.#revealed, this.#spotlit, {
+        nameOf: (id) => cardName(game, id),
+        printsBoost: (id) => printsBoostAbility(game, id),
+      });
+      if (spot !== null) {
+        this.#spotlit.add(spot.key);
+        // A window open on this very boost card (Preemptive Strike as it turns faceup, Chaos Control counting its
+        // icons) is the player's to answer first, and the panel shows the card for it: the spotlight stands down. Any
+        // other decision due after the flip (a damage window, a defend) waits under it until it has played
+        // (`#orderAgainstChoice`).
+        return this.#shownPause()?.countedBoost?.instanceId === spot.card ? null : spot;
+      }
+    }
+    return this.#spotlightOn("encounter") ? this.#dueEncounterSpotlight(game, beats) : null;
+  }
+
+  /**
+   * The encounter card just revealed, for its spotlight (#1531), marked as played. A facedown card waiting on Flip
+   * Encounter Card, or still turning over, plays once it is face up, and opens on its face. A decision its reveal opened
+   * (a "When Revealed" choice, an interrupt on the reveal) waits under it, as one after a boost card does.
+   */
+  #dueEncounterSpotlight(game: GameState, beats: readonly WalkthroughBeat[]): EncounterSpotlight | null {
+    if (this.#flipGate() !== null || this.#flipTurning() !== null) return null;
+    const spot = encounterSpotlightAt(
+      beats,
+      this.#revealed,
+      this.#spotlit,
+      {
+        typeOf: (id) => encounterTypeWordOf(cardOf(game, id)?.type),
+      },
+      (card) => this.#flipped.has(card),
+      this.#walkthrough.encounter,
+    );
+    if (spot !== null) this.#spotlit.add(spot.key);
+    return spot;
+  }
+
   /** Ends the spotlight when its timing says it is over, if that is known yet. */
   #armSpotlightEnd(): void {
     const playing = this.#spotlight;
     this.#spotlightTimer?.remove();
     this.#spotlightTimer = null;
     if (playing === null) return;
-    const end = spotlightEndAt(playing.timing);
+    const end = cardSpotlightEndAt(playing.spot, playing.timing);
     if (!Number.isFinite(end)) return;
     this.#spotlightTimer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () =>
       this.#endSpotlight(),
@@ -1808,16 +1862,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /**
-   * A tap, a click, Enter / A / Start or Esc / B on the spotlight: the first sends the card on (its number flies, then
-   * the phase carries on); one while it is already going ends it at once.
+   * A tap, a click, Enter / A / Start or Esc / B on the spotlight: a boost card's first press sends it on (its number
+   * flies, then the phase carries on), an encounter card's turns it over and its next sends it on; one while it is
+   * already going ends it at once (`cardSpotlightPress`).
    */
   #continueSpotlight(): void {
     const playing = this.#spotlight;
     if (playing === null) return;
-    const elapsed = this.time.now - playing.startedAt;
-    const leaving = playing.timing.releaseMs !== null || elapsed >= spotlightEndAt(playing.timing) - SPOTLIGHT_OUTRO_MS;
-    if (leaving) return this.#endSpotlight();
-    this.#spotlight = { ...playing, timing: { ...playing.timing, releaseMs: elapsed } };
+    const timing = cardSpotlightPress(playing.spot, playing.timing, this.time.now - playing.startedAt);
+    if (timing === "end") return this.#endSpotlight();
+    this.#spotlight = { ...playing, timing };
     this.#armSpotlightEnd();
     this.#draw();
   }
@@ -1833,14 +1887,54 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#draw();
   }
 
-  /** Draws the spotlight over everything else this draw put up, pointing at the enemy or scheme on the table. */
+  /**
+   * Where a boost card's number lands: the card on the table where the table is beside the phase; under a full-screen
+   * phase (a phone), the same card as this panel draws it (the activation's enemy, the main scheme callout), if it draws
+   * it. Nowhere known yet (a scheme still on its way): nothing to point at.
+   */
+  #spotlightTarget(spot: BoostSpotlight, game: GameState): Rect | null {
+    if (spot.target.kind === "unknown") return null;
+    const onTable =
+      this.#presentation === "full"
+        ? null
+        : (this.#boardScene()?.tableCardRect(
+            spot.target.instanceId,
+            spot.target.kind === "attack" ? "ATK" : undefined,
+          ) ?? null);
+    return (
+      onTable ??
+      hoverCardsOf(this).get(spot.target.instanceId) ??
+      (spot.target.kind === "scheme" && spot.target.instanceId === game.mainScheme.instanceId
+        ? this.#mainSchemeRect
+        : null)
+    );
+  }
+
+  /**
+   * The pile an encounter card comes out of on the table beside the phase (#1531): its player's dealt cards, or the
+   * encounter deck. None on a phone, or under the full-screen phase: it comes up from the bottom of the screen.
+   */
+  #encounterPile(spot: EncounterSpotlight): Rect | null {
+    const { width, height } = this.scale.gameSize;
+    if (this.#presentation === "full" || formFactorFor(width, height) === "phone") return null;
+    const board = this.#boardScene();
+    if (!board) return null;
+    return spot.from === "dealt" && spot.seat !== null
+      ? (board.tablePileRect("dealt", spot.seat) ?? board.tablePileRect("encounterDeck"))
+      : board.tablePileRect("encounterDeck");
+  }
+
+  /** Draws the spotlight over everything else this draw put up, a boost card's pointing at the enemy or scheme on the table. */
   #drawSpotlight(): void {
     this.#startSpotlight();
     const playing = this.#spotlight;
     const state = this.#latest;
-    const debug = (value: unknown): void => {
-      if (__MC_TEST_HOOKS__)
-        (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug = value;
+    // Each kind of card publishes its own debug: a boost card's (#1388) and an encounter card's (#1531).
+    const debug = (boost: unknown, encounter: unknown = null): void => {
+      if (!__MC_TEST_HOOKS__) return;
+      const hooks = window as unknown as { __mcBoostSpotlightDebug?: unknown; __mcEncounterSpotlightDebug?: unknown };
+      hooks.__mcBoostSpotlightDebug = boost;
+      hooks.__mcEncounterSpotlightDebug = encounter;
     };
     if (!playing || !state?.game || this.#motion.leaving) {
       debug(null);
@@ -1848,37 +1942,53 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     const { spot, startedAt, timing } = playing;
     const { width, height } = this.scale.gameSize;
-    // The card on the table where the table is beside the phase; under a full-screen phase (a phone), the same card as
-    // this panel draws it (the activation's enemy, the main scheme callout), if it draws it.
-    // Nowhere known yet (a scheme still on its way): nothing to point at.
-    const onTable =
-      spot.target.kind === "unknown" || this.#presentation === "full"
-        ? null
-        : (this.#boardScene()?.tableCardRect(
-            spot.target.instanceId,
-            spot.target.kind === "attack" ? "ATK" : undefined,
-          ) ?? null);
-    const target =
-      spot.target.kind === "unknown"
-        ? null
-        : (onTable ??
-          hoverCardsOf(this).get(spot.target.instanceId) ??
-          (spot.target.kind === "scheme" && spot.target.instanceId === state.game.mainScheme.instanceId
-            ? this.#mainSchemeRect
-            : null));
-    debug({ ...spot, name: cardName(state.game, spot.card), targetRect: target });
     // The wash covers the panel's cards: their hover rects go, and the spotlit card registers its own.
     resetHoverCards(this);
-    drawBoostSpotlight(this, {
-      spotlight: spot,
-      art: artFor(cardOf(state.game, spot.card), { kind: "front" }),
-      name: cardName(state.game, spot.card),
-      view: { x: 0, y: 0, width, height },
-      target,
-      elapsedMs: this.time.now - startedAt,
-      timing,
-      onContinue: () => this.#continueSpotlight(),
-    });
+    const art = artFor(cardOf(state.game, spot.card), { kind: "front" });
+    const name = cardName(state.game, spot.card);
+    const elapsedMs = this.time.now - startedAt;
+    if (spot.kind === "boost") {
+      const target = this.#spotlightTarget(spot, state.game);
+      debug({ ...spot, name, targetRect: target });
+      drawBoostSpotlight(this, {
+        spotlight: spot,
+        art,
+        name,
+        view: { x: 0, y: 0, width, height },
+        target,
+        elapsedMs,
+        timing: timing as SpotlightTiming,
+        onContinue: () => this.#continueSpotlight(),
+      });
+    } else {
+      const pile = this.#encounterPile(spot);
+      const encounterTiming = timing as EncounterTiming;
+      debug(null, {
+        ...spot,
+        name,
+        presentation: this.#presentation,
+        pileRect: pile,
+        cardRect: encounterSpotlightCardRect({ x: 0, y: 0, width, height }),
+        // Read when asked: Auto turns the card over without a redraw.
+        turned: () => {
+          const now = this.#spotlight;
+          if (now?.spot.key !== spot.key) return null;
+          return encounterFrameAt(this.time.now - now.startedAt, now.timing as EncounterTiming, spot.faceUp).turned;
+        },
+        hover: () => this.#hover?.shownKey ?? null,
+      });
+      drawEncounterSpotlight(this, {
+        spotlight: spot,
+        art,
+        name,
+        cardId: cardOf(state.game, spot.card)?.id ?? null,
+        view: { x: 0, y: 0, width, height },
+        pile,
+        elapsedMs,
+        timing: encounterTiming,
+        onPress: () => this.#continueSpotlight(),
+      });
+    }
     // The keys and the pad reach only the spotlight while it plays: Enter / A / Start (its one stop, the primary) and
     // Esc / B skip it. The panel's own stops, picks and toggles come back with the redraw that ends it.
     this.#pickTaps.clear();

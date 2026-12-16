@@ -10,6 +10,10 @@
  * decision the attack opened waits under it, and a game the attack ended shows Game over once it has played
  * (`BoardScene.releaseOutcome`).
  *
+ * An encounter card revealed on a player's turn (a card effect that reveals one) plays here too, in order with the flips,
+ * under its own setting (`encounterSpotlight`, #1531): it comes facedown out of the encounter deck (from the bottom of
+ * the screen on a phone), turns over at a press and goes at the next (`ui/encounter-spotlight.ts`).
+ *
  * The table under it already shows what the command did (the damage, the boost card in the encounter discard pile), so
  * a near-opaque scrim covers it from the first frame, with a window left over the card the number flies to.
  */
@@ -21,15 +25,26 @@ import { appSession } from "../session.js";
 import { boostSpotlightSeconds } from "../settings.js";
 import { surface } from "../tokens.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
-import { HoverPreview, hoverCardHitsOf, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
-import { destroyChildren } from "../ui/destroy-children.js";
 import {
-  autoSpotlightHoldMs,
-  SPOTLIGHT_OUTRO_MS,
-  spotlightEndAt,
-  type BoostSpotlight,
-  type SpotlightTiming,
-} from "../view/boost-spotlight.js";
+  HoverPreview,
+  hoverCardHitsOf,
+  hoverCardIdsOf,
+  resetHoverCards,
+  screenHoverArea,
+} from "../ui/card-hover-preview.js";
+import { destroyChildren } from "../ui/destroy-children.js";
+import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
+import type { SpotlightTiming } from "../view/boost-spotlight.js";
+import {
+  cardSpotlightEndAt,
+  cardSpotlightPress,
+  cardSpotlightTimingFor,
+  encounterFrameAt,
+  type CardSpotlight,
+  type CardSpotlightTiming,
+  type EncounterTiming,
+} from "../view/encounter-spotlight.js";
+import { formFactorFor } from "../view/layout.js";
 import type { Rect } from "../view/layout.js";
 import { cardName } from "../view/names.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -37,12 +52,13 @@ import { lockInput, releaseInput, type SilencedInput } from "./overlay/silenced-
 import { SCENES } from "./keys.js";
 
 export interface TurnBoostSpotlightData {
-  readonly spots: readonly BoostSpotlight[];
+  readonly spots: readonly CardSpotlight[];
 }
 
 /** What the overlay needs of the Board under it. */
 interface TableUnder {
   tableCardRect(id: string, stat?: "ATK" | "SCH"): Rect | null;
+  tablePileRect(pile: "encounterDeck"): Rect | null;
   releaseOutcome(from: "turnBoostSpotlight"): void;
 }
 
@@ -57,8 +73,8 @@ const COVERED = [SCENES.board] as const;
 const TABLE_SCRIM_ALPHA = 0.9;
 
 export class TurnBoostSpotlightOverlay extends Phaser.Scene {
-  #queue: BoostSpotlight[] = [];
-  #playing: { readonly spot: BoostSpotlight; readonly startedAt: number; readonly timing: SpotlightTiming } | null =
+  #queue: CardSpotlight[] = [];
+  #playing: { readonly spot: CardSpotlight; readonly startedAt: number; readonly timing: CardSpotlightTiming } | null =
     null;
   #timer: Phaser.Time.TimerEvent | null = null;
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
@@ -92,6 +108,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     // The card hover popover over the spotlit card, as everywhere a card is shown (the card notes itself as it is drawn).
     this.#hover = new HoverPreview(this, {
       hits: () => hoverCardHitsOf(this),
+      // An encounter card notes itself by its card id (`drawEncounterSpotlight`).
+      cardIds: () => hoverCardIdsOf(this),
       skipLarge: false,
       area: (pointer) => screenHoverArea(this, pointer, { beneath: [SCENES.choice, SCENES.villainPhase] }),
     });
@@ -105,15 +123,18 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       // A pad button still down from the last press is this overlay's, not the table's (`holdForPad`).
       releaseInput(this.#leases, true);
       this.#leases = [];
-      if (__MC_TEST_HOOKS__)
-        delete (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug;
+      if (__MC_TEST_HOOKS__) {
+        const hooks = window as unknown as { __mcBoostSpotlightDebug?: unknown; __mcEncounterSpotlightDebug?: unknown };
+        delete hooks.__mcBoostSpotlightDebug;
+        delete hooks.__mcEncounterSpotlightDebug;
+      }
       this.#board()?.releaseOutcome("turnBoostSpotlight");
     });
     this.#next();
   }
 
   /** More flips, from a command that came in while this plays: they play after the ones already queued. */
-  enqueue(spots: readonly BoostSpotlight[]): void {
+  enqueue(spots: readonly CardSpotlight[]): void {
     for (const spot of spots) {
       if (this.#seen.has(spot.key)) continue;
       this.#seen.add(spot.key);
@@ -147,13 +168,10 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       return;
     }
     const settings = appSession().settings;
-    const timing: SpotlightTiming = {
-      holdMs:
-        settings.boostSpotlight === "auto"
-          ? autoSpotlightHoldMs(boostSpotlightSeconds(settings.boostSpotlightTime))
-          : null,
-      releaseMs: null,
-    };
+    const boost = spot.kind === "boost";
+    const auto = (boost ? settings.boostSpotlight : settings.encounterSpotlight) === "auto";
+    const seconds = boostSpotlightSeconds(boost ? settings.boostSpotlightTime : settings.encounterSpotlightTime);
+    const timing = cardSpotlightTimingFor(spot, auto, seconds);
     this.#playing = { spot, startedAt: this.time.now, timing };
     this.#cover();
     this.#arm();
@@ -166,22 +184,24 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#timer = null;
     const playing = this.#playing;
     if (playing === null) return;
-    const end = spotlightEndAt(playing.timing);
+    const end = cardSpotlightEndAt(playing.spot, playing.timing);
     if (!Number.isFinite(end)) return;
     this.#timer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () => this.#next());
   }
 
-  /** A press: the first sends the card on (its number flies), one while it is going ends it at once. */
+  /**
+   * A press: a boost card's first sends it on (its number flies), an encounter card's turns it over and its next sends
+   * it on; one while it is going ends it at once (`cardSpotlightPress`).
+   */
   #continue(): void {
     const playing = this.#playing;
     if (playing === null) return;
-    const elapsed = this.time.now - playing.startedAt;
-    const leaving = playing.timing.releaseMs !== null || elapsed >= spotlightEndAt(playing.timing) - SPOTLIGHT_OUTRO_MS;
-    if (leaving) {
+    const timing = cardSpotlightPress(playing.spot, playing.timing, this.time.now - playing.startedAt);
+    if (timing === "end") {
       this.#next();
       return;
     }
-    this.#playing = { ...playing, timing: { ...playing.timing, releaseMs: elapsed } };
+    this.#playing = { ...playing, timing };
     this.#arm();
     this.#draw();
   }
@@ -195,34 +215,61 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const { spot, startedAt, timing } = playing;
     const { width, height } = this.scale.gameSize;
     const board = this.#board();
-    const target =
-      spot.target.kind === "unknown"
-        ? null
-        : (board?.tableCardRect(spot.target.instanceId, spot.target.kind === "attack" ? "ATK" : undefined) ?? null);
+    // A boost card's number goes to its enemy's ATK or its scheme; an encounter card has no number and points nowhere.
+    const aim = spot.kind === "boost" && spot.target.kind !== "unknown" ? spot.target : null;
+    const target = aim
+      ? (board?.tableCardRect(aim.instanceId, aim.kind === "attack" ? "ATK" : undefined) ?? null)
+      : null;
     // The whole card the number goes to stays readable through the scrim; everything else on the table is covered.
-    const open =
-      spot.target.kind === "unknown" ? null : (board?.tableCardRect(spot.target.instanceId) ?? target ?? null);
+    const open = aim ? (board?.tableCardRect(aim.instanceId) ?? target ?? null) : null;
     this.#scrim(width, height, open);
     if (__MC_TEST_HOOKS__) {
-      (window as unknown as { __mcBoostSpotlightDebug?: unknown }).__mcBoostSpotlightDebug = {
+      const hooks = window as unknown as { __mcBoostSpotlightDebug?: unknown; __mcEncounterSpotlightDebug?: unknown };
+      const shown = {
         ...spot,
         name: cardName(game, spot.card),
         targetRect: target,
+        cardRect: encounterSpotlightCardRect({ x: 0, y: 0, width, height }),
         queued: this.#queue.length,
         // The card hover popover over the spotlit card, read when asked (it opens after its hover delay).
         hover: () => this.#hover?.shownKey ?? null,
+        // An encounter card turned over yet (Auto turns it without a redraw), read when asked.
+        turned: () => {
+          const now = this.#playing;
+          if (now?.spot.key !== spot.key || now.spot.kind !== "encounter") return null;
+          return encounterFrameAt(this.time.now - now.startedAt, now.timing as EncounterTiming, now.spot.faceUp).turned;
+        },
       };
+      hooks.__mcBoostSpotlightDebug = spot.kind === "boost" ? shown : null;
+      hooks.__mcEncounterSpotlightDebug = spot.kind === "encounter" ? shown : null;
     }
-    drawBoostSpotlight(this, {
-      spotlight: spot,
-      art: artFor(cardOf(game, spot.card), { kind: "front" }),
-      name: cardName(game, spot.card),
-      view: { x: 0, y: 0, width, height },
-      target,
-      elapsedMs: this.time.now - startedAt,
-      timing,
-      onContinue: () => this.#continue(),
-    });
+    const art = artFor(cardOf(game, spot.card), { kind: "front" });
+    const name = cardName(game, spot.card);
+    const elapsedMs = this.time.now - startedAt;
+    if (spot.kind === "boost")
+      drawBoostSpotlight(this, {
+        spotlight: spot,
+        art,
+        name,
+        view: { x: 0, y: 0, width, height },
+        target,
+        elapsedMs,
+        timing: timing as SpotlightTiming,
+        onContinue: () => this.#continue(),
+      });
+    else
+      drawEncounterSpotlight(this, {
+        spotlight: spot,
+        art,
+        name,
+        cardId: cardOf(game, spot.card)?.id ?? null,
+        view: { x: 0, y: 0, width, height },
+        // Off the encounter deck on the table; from the bottom of the screen on a phone.
+        pile: formFactorFor(width, height) === "phone" ? null : (board?.tablePileRect("encounterDeck") ?? null),
+        elapsedMs,
+        timing: timing as EncounterTiming,
+        onPress: () => this.#continue(),
+      });
     this.#hover?.onDraw();
   }
 

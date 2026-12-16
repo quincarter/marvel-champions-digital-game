@@ -23,6 +23,7 @@ async function startAndEndTurn(page: Page, settings: Record<string, unknown>): P
         villainAutoAdvance: "off",
         boostSpotlight: "auto",
         boostSpotlightTime: "1.5s",
+        encounterSpotlight: "off",
         ...extra,
       }),
     );

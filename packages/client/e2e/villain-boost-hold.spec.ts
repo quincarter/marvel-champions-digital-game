@@ -99,7 +99,13 @@ test("issue #1342: a Boost ability gets its own stop, and the defend panel shows
   await page.addInitScript(() =>
     localStorage.setItem(
       "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", holdEncounterCards: true, flipEncounterCards: true }),
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "off",
+        holdEncounterCards: true,
+        flipEncounterCards: true,
+        encounterSpotlight: "off",
+      }),
     ),
   );
   await installWave6Helpers(page);

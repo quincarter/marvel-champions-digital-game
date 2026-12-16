@@ -55,7 +55,13 @@ for (const [seed, shape] of [
     await page.addInitScript(() =>
       localStorage.setItem(
         "mc-settings",
-        JSON.stringify({ version: 1, villainAutoAdvance: "off", boostSpotlight: "auto", boostSpotlightTime: "1.5s" }),
+        JSON.stringify({
+          version: 1,
+          villainAutoAdvance: "off",
+          boostSpotlight: "auto",
+          boostSpotlightTime: "1.5s",
+          encounterSpotlight: "off",
+        }),
       ),
     );
     await installWave6Helpers(page);
