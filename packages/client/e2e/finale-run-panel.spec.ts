@@ -22,6 +22,7 @@ async function finishedTrors(page: Page): Promise<string> {
 for (const size of [
   { name: "desktop", width: 1440, height: 900 },
   { name: "phone", width: 375, height: 667 },
+  { name: "tablet", width: 1024, height: 768 },
 ]) {
   test(`the Finale shows the run's panel with its points and achievements (${size.name})`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -46,6 +47,12 @@ for (const size of [
       // It fills the copy column's top, and the buttons stay on screen under it.
       await expect(panel).toBeInViewport();
       await expect(page.getByText(/Show what I unlocked/i).first()).toBeInViewport();
+    }
+    if (size.name === "tablet") {
+      // The panel scrolls inside itself there, and the page keys move it, so its achievements need no mouse.
+      await expect(panel).toHaveAttribute("more", "", { timeout: 10000 });
+      await page.keyboard.press("PageDown");
+      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     }
     expect(errors).toEqual([]);
   });

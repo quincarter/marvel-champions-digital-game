@@ -26,7 +26,6 @@ vi.mock("../../../session.js", () => ({
   }),
   appSession: () => ({
     music: { playFinale: (id: string) => h.played.push(id) },
-    store: { listSaves: async () => [{ id: "g1", playedMs: 60_000 }] },
   }),
 }));
 vi.mock("../../../campaign/story.js", () => ({ storyFor: () => ({ finale: {} }) }));
@@ -39,7 +38,7 @@ vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
   runProgress: async (run: unknown) => {
     h.runAsked.push(run);
-    return { points: 60, earned: [], nearest: [] };
+    return { points: 60, earned: [], nearest: [], playedMs: 60_000 };
   },
   unlocks: () => ({
     everything: h.everything,
@@ -95,7 +94,6 @@ const RECORD = {
 interface Painted {
   status: { kind: string; retry?: boolean } | null;
   record: unknown;
-  runSaves: readonly unknown[];
   runProgress: unknown;
 }
 
@@ -146,14 +144,13 @@ describe("the Finale screen", () => {
     expect(h.played).toEqual(["trors"]);
   });
 
-  it("measures the run for its panel once the page is up: its games' time and what it added (#1525)", async () => {
+  it("measures the run for its panel once the page is up: its games' time and what it added, in one read (#1525)", async () => {
     const { painted, loaded } = open();
-    expect(painted()).toMatchObject({ runSaves: [], runProgress: null });
+    expect(painted()).toMatchObject({ runProgress: null });
     await loaded();
     await flush();
     expect(h.runAsked).toEqual([{ id: "run-1", gameIds: ["g1"] }]);
-    expect(painted().runSaves).toEqual([{ id: "g1", playedMs: 60_000 }]);
-    expect(painted().runProgress).toEqual({ points: 60, earned: [], nearest: [] });
+    expect(painted().runProgress).toEqual({ points: 60, earned: [], nearest: [], playedMs: 60_000 });
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

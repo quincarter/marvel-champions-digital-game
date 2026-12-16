@@ -1,8 +1,7 @@
 /**
  * The Finale's run panel (#1525): what the whole run took and what it earned, from what the game already stores. The
- * run's history gives the issues won and lost and the rewards its steps granted, its games' saves the time at the
- * table (`SaveMeta.playedMs`), and the progress worker what the run added to the player's progress (`RunProgress`,
- * `progression/run-progress.ts`). Plain data for `mc-finale-run`; nothing here is recorded.
+ * run's history gives the issues won and lost, its seats the reward cards they kept, and the progress worker the
+ * time at the table and what the run added to the player's progress (`RunProgress`, `progression/run-progress.ts`). Plain data for `mc-finale-run`; nothing here is recorded.
  */
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { CardLanguage } from "../art/card-language.js";
@@ -36,15 +35,8 @@ export interface FinaleRunModel {
   readonly note: string | null;
 }
 
-/** What the panel reads of the run's games: their ids and time played. */
-export interface FinaleRunSave {
-  readonly id: string;
-  readonly playedMs?: number;
-}
-
 export interface FinaleRunInput {
-  readonly record: Pick<CampaignRecord, "createdAt" | "history" | "adjusted">;
-  readonly saves: readonly FinaleRunSave[];
+  readonly record: Pick<CampaignRecord, "createdAt" | "history" | "adjusted" | "seats">;
   /** Null while it is being measured, or when measuring failed: the panel shows the run's own facts only. */
   readonly progress: RunProgress | null;
   /** Card ids that cost Market units (`PlayerCardCommon.unitCost`): their grants are Market buys. */
@@ -82,25 +74,23 @@ export function finaleRunModelOf(input: FinaleRunInput): FinaleRunModel {
       value: spanWords(last.at - record.createdAt, lang),
     });
   }
-  const games = new Set(history.flatMap((entry) => (entry.gameId ? [entry.gameId] : [])));
-  const timed = input.saves.filter((save) => games.has(save.id) && save.playedMs !== undefined && save.playedMs > 0);
-  if (timed.length > 0) {
-    const played = timed.reduce((sum, save) => sum + save.playedMs!, 0);
-    facts.push({ label: t("finale.run.atTable", undefined, lang), value: spanWords(played, lang) });
+  if (input.progress?.playedMs) {
+    facts.push({ label: t("finale.run.atTable", undefined, lang), value: spanWords(input.progress.playedMs, lang) });
   }
   const won = history.filter((entry) => entry.outcome === "won").length;
   const lost = history.filter((entry) => entry.outcome === "lost").length;
   facts.push({ label: t("finale.run.won", undefined, lang), value: String(won) });
   facts.push({ label: t("finale.run.lost", undefined, lang), value: String(lost) });
-  // Every card a step granted: a Market buy where the card costs units, a reward otherwise (MC16 p. 5).
+  // The cards the seats kept for the campaign: a Market buy where the card costs units, a reward otherwise (MC16 p. 5).
+  // Read off the seats, not the steps, so a lost attempt's grants that a retry rolled back (GMW's Market runs in an
+  // issue's setup) and a one-game grant (`thisGame`) are not counted.
   let market = 0;
   let rewards = 0;
-  for (const entry of history) {
-    for (const step of entry.steps) {
-      for (const grant of step.grants) {
-        if (input.marketCards.has(grant.cardId as string)) market++;
-        else rewards++;
-      }
+  for (const seat of record.seats) {
+    for (const grant of seat.grants) {
+      if (grant.permanence !== "campaign") continue;
+      if (input.marketCards.has(grant.cardId as string)) market++;
+      else rewards++;
     }
   }
   if (rewards > 0) facts.push({ label: t("finale.run.rewards", undefined, lang), value: String(rewards) });

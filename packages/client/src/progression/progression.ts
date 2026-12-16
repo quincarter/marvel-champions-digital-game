@@ -289,7 +289,7 @@ async function readsOnMain(saves: ProgressSaves, retained: readonly string[]): P
 export async function runProgress(run: RunRef): Promise<RunProgress> {
   if (!progressInputs) await refreshUnlocks();
   const inputs = progressInputs;
-  if (!inputs) return { points: 0, earned: [], nearest: [] };
+  if (!inputs) return { points: 0, earned: [], nearest: [], playedMs: null };
   const saves = (await appSession().store.listSaves()) as ProgressSaves;
   const retained = readRetainedRaw();
   return (

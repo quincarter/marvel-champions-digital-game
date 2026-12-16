@@ -46,9 +46,15 @@ export class McFinalePage extends LitElement {
     this.spread = false;
   }
 
-  /** The scroller the stick and the page keys move. */
+  /**
+   * The scroller the stick and the page keys move: the page, or on desktop and tablet, where the page fits and the run
+   * panel scrolls inside itself (#1525), the panel, so its achievements are reachable without a mouse.
+   */
   get scroller(): HTMLElement | null {
-    return this.renderRoot.querySelector<HTMLElement>(".body");
+    const body = this.renderRoot.querySelector<HTMLElement>(".body");
+    if (body && body.scrollHeight > body.clientHeight + 1) return body;
+    const run = this.renderRoot.querySelector<HTMLElement>("mc-finale-run");
+    return run && run.scrollHeight > run.clientHeight + 1 ? run : body;
   }
 
   protected override willUpdate(): void {

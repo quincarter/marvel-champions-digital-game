@@ -28,19 +28,23 @@ const input = (alreadyExpert: boolean, splash = false) => ({
   record: {
     id: "run-1",
     campaignId: "trors",
-    seats: [],
     createdAt: 0,
-    history: [
-      { outcome: "won", at: 60_000, gameId: "g1", steps: [{ grants: [{ cardId: "unit" }, { cardId: "reward" }] }] },
+    seats: [
+      {
+        grants: [
+          { cardId: "unit", permanence: "campaign" },
+          { cardId: "reward", permanence: "campaign" },
+        ],
+      },
     ],
+    history: [{ outcome: "won", at: 60_000, gameId: "g1", steps: [] }],
   } as never,
   view: { alreadyExpert, issuesCompleted: 5, issuesTotal: 5, stats: [] } as never,
   lastNodeId: "n9",
   status: null,
   glyphs: { primary: null },
   splash,
-  runSaves: [{ id: "g1", playedMs: 60_000 }],
-  runProgress: null,
+  runProgress: { points: 0, earned: [], nearest: [], playedMs: 60_000 },
 });
 
 describe("finalePageModelOf: one menu back (#1521)", () => {

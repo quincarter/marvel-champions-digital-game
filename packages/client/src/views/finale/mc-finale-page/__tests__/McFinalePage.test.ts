@@ -81,4 +81,26 @@ describe("mc-finale-page", () => {
     });
     expect(stops(el)).toEqual(["retry", "status-back"]);
   });
+
+  it("hands the stick and the page keys the run panel where it scrolls and the page does not (#1525)", async () => {
+    const run = { title: "Your run", facts: [], points: null, earned: null, nearest: null, note: null };
+    const el = (await mount("mc-finale-page", { model: { ...model, run } })) as HTMLElement & {
+      scroller: HTMLElement | null;
+    };
+    const body = el.shadowRoot!.querySelector<HTMLElement>(".body")!;
+    const panelEl = el.shadowRoot!.querySelector<HTMLElement>("mc-finale-run")!;
+    const size = (node: HTMLElement, scrollHeight: number, clientHeight: number): void => {
+      Object.defineProperty(node, "scrollHeight", { configurable: true, value: scrollHeight });
+      Object.defineProperty(node, "clientHeight", { configurable: true, value: clientHeight });
+    };
+    size(body, 800, 800);
+    size(panelEl, 600, 240);
+    expect(el.scroller).toBe(panelEl);
+    // A phone: the page itself scrolls, panel and all.
+    size(body, 1600, 667);
+    expect(el.scroller).toBe(body);
+    size(body, 800, 800);
+    size(panelEl, 240, 240);
+    expect(el.scroller).toBe(body);
+  });
 });

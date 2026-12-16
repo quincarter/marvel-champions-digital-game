@@ -19,7 +19,6 @@ import { LOADING, type StatusState } from "../status/status-state.js";
 import { finalePageModelOf } from "./page-model.js";
 import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
-import type { FinaleRunSave } from "../../../view/finale-run-stats-model.js";
 import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
@@ -32,8 +31,7 @@ export function startFinaleScreen(
   let status: StatusState | null = LOADING;
   /** The big button plays the unlock splash (#1524): this box's win opened something, and not everything is open. */
   let splash = false;
-  /** The run panel's reads (#1525): its games' time, and what it added to progress once the worker has measured it. */
-  let runSaves: readonly FinaleRunSave[] = [];
+  /** The run panel's measure (#1525): its games' time, and what it added to progress, once the worker has worked it out. */
   let runAdded: RunProgress | null = null;
 
   const saga = (): void => {
@@ -82,18 +80,10 @@ export function startFinaleScreen(
   /** Fills the run panel (#1525) after the page is up: the run's own facts show at once, its achievements once measured. */
   const measureRun = async (found: CampaignRecord): Promise<void> => {
     const gameIds = found.history.flatMap((entry) => (entry.gameId ? [entry.gameId] : []));
-    const outcome = await host.load("finale-run", async () => {
-      const [saves, added] = await Promise.all([
-        appSession()
-          .store.listSaves()
-          .catch(() => []),
-        runProgress({ id: found.id, gameIds }).catch(() => null),
-      ]);
-      return { saves: saves as readonly FinaleRunSave[], added };
-    });
+    // One read of the saves, in `runProgress`: the worker works out the time at the table with the rest.
+    const outcome = await host.load("finale-run", () => runProgress({ id: found.id, gameIds }).catch(() => null));
     if (outcome.status !== "ok" || record !== found) return;
-    runSaves = outcome.value.saves;
-    runAdded = outcome.value.added;
+    runAdded = outcome.value;
     host.draw();
   };
 
@@ -185,7 +175,6 @@ export function startFinaleScreen(
         status,
         glyphs: { primary: hints.glyph("confirm") },
         splash,
-        runSaves,
         runProgress: runAdded,
       });
     },

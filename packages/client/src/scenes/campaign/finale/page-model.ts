@@ -12,7 +12,7 @@ import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { finaleHeroLineFor, finaleSpreadCropFor, type FinaleView } from "../../../view/campaign-finale-model.js";
-import { finaleRunModelOf, type FinaleRunSave } from "../../../view/finale-run-stats-model.js";
+import { finaleRunModelOf } from "../../../view/finale-run-stats-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
@@ -36,8 +36,6 @@ export interface FinalePageInput {
   readonly glyphs: { readonly primary: HintGlyph | null };
   /** Finishing this box opened something the unlock splash shows (#1524): the big button plays it. */
   readonly splash: boolean;
-  /** The run's games, for its time at the table (#1525); empty until they are read. */
-  readonly runSaves: readonly FinaleRunSave[];
   /** What the run added to progress (#1525), or null until it is measured (or when measuring failed). */
   readonly runProgress: RunProgress | null;
 }
@@ -163,7 +161,6 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
     },
     run: finaleRunModelOf({
       record,
-      saves: input.runSaves,
       progress: input.runProgress,
       marketCards: marketCardIds(),
       lang: artLanguageNow(),

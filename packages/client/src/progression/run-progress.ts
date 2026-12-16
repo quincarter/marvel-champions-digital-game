@@ -45,34 +45,61 @@ export interface RunProgress {
   readonly earned: readonly RunAchievement[];
   /** Unearned achievements the run moved forward, the closest to done first (at most `NEAREST_LIMIT`). */
   readonly nearest: readonly RunNearAchievement[];
+  /** Time played in the run's games (`SaveMeta.playedMs`), or null when none of them kept it. */
+  readonly playedMs: number | null;
 }
 
 /** How many achievements in progress the panel lists. */
 export const NEAREST_LIMIT = 3;
 
+/** What is read of a save here: the progress types name only what the math reads, and every save is a `SaveMeta`. */
+interface RunSave {
+  readonly id?: string;
+  readonly playedMs?: number;
+  readonly roomPlay?: { readonly campaign?: { readonly runId?: string } };
+}
+
+/**
+ * Is this save one of the run's games? By the history's save ids, or, for a guest's online copy (whose history names
+ * the host's saves), by the run its room game was played for (`roomPlay.campaign.runId`, as `countsForRun` reads it).
+ */
+function ofRun(save: RunSave, run: RunRef, games: ReadonlySet<string>): boolean {
+  return (save.id !== undefined && games.has(save.id)) || save.roomPlay?.campaign?.runId === run.id;
+}
+
 /** The reads without the run: its record and its games left out. */
 export function readsWithoutRun(reads: ProgressReads, run: RunRef): ProgressReads {
   const games = new Set(run.gameIds);
-  // The saves are `SaveMeta` rows (every one has its id), the runs `CampaignRecord`s; the progress types name only
-  // what the math reads.
-  const saves = reads.saves as readonly { readonly id?: string }[];
+  const saves = reads.saves as readonly RunSave[];
   const campaigns = reads.campaigns as readonly { readonly id?: string }[];
   return {
     ...reads,
-    saves: saves.filter((save) => save.id === undefined || !games.has(save.id)) as unknown as ProgressSaves,
+    saves: saves.filter((save) => !ofRun(save, run, games)) as unknown as ProgressSaves,
     campaigns: campaigns.filter((campaign) => campaign.id !== run.id) as unknown as ProgressCampaigns,
   };
+}
+
+/** Time played in the run's games, or null when none of them kept it (games from before `playedMs`). */
+export function runPlayedMsOf(reads: ProgressReads, run: RunRef): number | null {
+  const games = new Set(run.gameIds);
+  const timed = (reads.saves as readonly RunSave[]).filter(
+    (save) => ofRun(save, run, games) && save.playedMs !== undefined && save.playedMs > 0,
+  );
+  return timed.length === 0 ? null : timed.reduce((sum, save) => sum + save.playedMs!, 0);
 }
 
 /** What the run added, from the full reads. */
 export function runProgressOf(inputs: ProgressInputs, reads: ProgressReads, run: RunRef): RunProgress {
   const withRun = historyOf(inputs, reads);
   const without = historyOf(inputs, readsWithoutRun(reads, run));
-  return runProgressBetween(
-    achievementStatuses(without),
-    achievementStatuses(withRun),
-    lifetimePointsOf(withRun) - lifetimePointsOf(without),
-  );
+  return {
+    ...runProgressBetween(
+      achievementStatuses(without),
+      achievementStatuses(withRun),
+      lifetimePointsOf(withRun) - lifetimePointsOf(without),
+    ),
+    playedMs: runPlayedMsOf(reads, run),
+  };
 }
 
 /** The difference between the statuses without the run and with it. */
@@ -80,7 +107,7 @@ export function runProgressBetween(
   before: readonly AchievementStatus[],
   after: readonly AchievementStatus[],
   points: number,
-): RunProgress {
+): Omit<RunProgress, "playedMs"> {
   const was = new Map(before.map((status) => [status.def.id, status]));
   const earned: RunAchievement[] = [];
   const moved: (RunNearAchievement & { readonly left: number })[] = [];

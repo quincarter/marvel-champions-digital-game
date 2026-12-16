@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AchievementStatus } from "./achievements.js";
 import type { ProgressReads } from "./progress-compute.js";
-import { NEAREST_LIMIT, readsWithoutRun, runProgressBetween } from "./run-progress.js";
+import { NEAREST_LIMIT, readsWithoutRun, runPlayedMsOf, runProgressBetween } from "./run-progress.js";
 
 function status(id: string, earned: boolean, progress: { current: number; target: number } | null = null, points = 10) {
   return {
@@ -63,5 +63,25 @@ describe("what a campaign run added (#1525)", () => {
     expect((without.saves as unknown as { id: string }[]).map((s) => s.id)).toEqual(["other"]);
     expect((without.campaigns as unknown as { id: string }[]).map((c) => c.id)).toEqual(["older"]);
     expect(without.decksBuilt).toBe(true);
+  });
+
+  it("finds a guest's games by the run their room game was played for, and sums their time", () => {
+    const reads = {
+      saves: [
+        { id: "host-g1-copy", playedMs: 60_000 },
+        { id: "mine", playedMs: 120_000, roomPlay: { campaign: { runId: "copy-run" } } },
+        { id: "untimed", roomPlay: { campaign: { runId: "copy-run" } } },
+        { id: "other", playedMs: 999_000 },
+      ],
+      campaigns: [{ id: "copy-run" }],
+      decksBuilt: false,
+    } as unknown as ProgressReads;
+    const run = { id: "copy-run", gameIds: ["host-g1"] };
+    expect((readsWithoutRun(reads, run).saves as unknown as { id: string }[]).map((s) => s.id)).toEqual([
+      "host-g1-copy",
+      "other",
+    ]);
+    expect(runPlayedMsOf(reads, run)).toBe(120_000);
+    expect(runPlayedMsOf(reads, { id: "none", gameIds: [] })).toBeNull();
   });
 });

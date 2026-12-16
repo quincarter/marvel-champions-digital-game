@@ -10,6 +10,7 @@ export const McFinaleRunStyles = css`
     color: var(--mc-text-ink-on-hue);
   }
   :host([more]) {
+    -webkit-mask-image: linear-gradient(to bottom, var(--mc-fill-ink) calc(100% - 36px), transparent);
     mask-image: linear-gradient(to bottom, var(--mc-fill-ink) calc(100% - 36px), transparent);
   }
   h2 {
