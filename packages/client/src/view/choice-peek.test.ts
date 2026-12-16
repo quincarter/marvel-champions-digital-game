@@ -15,6 +15,8 @@ import {
   onPeekTableDockChange,
   onTableLogLineChange,
   onTableLogShut,
+  peekLogPress,
+  bannerStepBackToLog,
   peekTableDock,
   peekViewportClearOf,
   setChoicePeeking,
@@ -193,5 +195,72 @@ describe("the log's key and line under a decision (issue #1514)", () => {
     setTableLogLine({ x: 0, y: 0, width: 10, height: 10 });
     expect(heard).toBe(3);
     setTableLogLine(null);
+  });
+});
+
+describe("peekLogPress: the log's card names beside a peeking decision (#1516)", () => {
+  const at = (intent: string, over: Partial<Parameters<typeof peekLogPress>[0]> = {}) =>
+    peekLogPress({ peeking: true, logOpen: true, bannerFocused: false, marked: true, intent, ...over });
+
+  it("left and right step the marked name, Enter / A opens it, while no banner control is focused", () => {
+    expect(at("left")).toBe("stepCue");
+    expect(at("right")).toBe("stepCue");
+    expect(at("activate")).toBe("openCue");
+  });
+
+  it("on a log a click or a tap opened, the first arrow only marks the newest name; A and Inspect act at once", () => {
+    expect(at("left", { marked: false })).toBe("markCue");
+    expect(at("right", { marked: false })).toBe("markCue");
+    expect(at("activate", { marked: false })).toBe("openCue");
+    expect(at("inspect", { marked: false })).toBe("inspectCue");
+  });
+
+  it("Inspect / Y opens the marked name wherever the focus is", () => {
+    expect(at("inspect")).toBe("inspectCue");
+    expect(at("inspect", { bannerFocused: true })).toBe("inspectCue");
+  });
+
+  it("with a banner control focused, the arrows and A stay the banner's, so BACK and the seats are reached", () => {
+    for (const marked of [true, false]) {
+      expect(at("left", { bannerFocused: true, marked })).toBe("sheet");
+      expect(at("right", { bannerFocused: true, marked })).toBe("sheet");
+      expect(at("activate", { bannerFocused: true, marked })).toBe("sheet");
+    }
+  });
+
+  it("up, down, Tab, B and the rest stay the banner's", () => {
+    for (const intent of ["up", "down", "next", "previous", "cancel", "view", "pause"])
+      expect(at(intent)).toBe("sheet");
+  });
+
+  it("nothing reaches the log while the sheet is up or the log is shut", () => {
+    for (const intent of ["left", "right", "activate", "inspect"]) {
+      expect(at(intent, { peeking: false })).toBe("sheet");
+      expect(at(intent, { logOpen: false })).toBe("sheet");
+    }
+  });
+});
+
+describe("bannerStepBackToLog: a step off the peek banner's edge (#1516)", () => {
+  const at = (over: Partial<Parameters<typeof bannerStepBackToLog>[0]> = {}) =>
+    bannerStepBackToLog({ intent: "left", stayed: true, logBeside: true, nameInView: true, ...over });
+
+  it("a sideways step that finds no control goes back to the log's names", () => {
+    expect(at()).toBe(true);
+    expect(at({ intent: "right" })).toBe(true);
+  });
+
+  it("not a step that moved along the banner", () => {
+    expect(at({ stayed: false })).toBe(false);
+  });
+
+  it("not Up or Down: a one-row banner never leaves by them", () => {
+    expect(at({ intent: "up" })).toBe(false);
+    expect(at({ intent: "down" })).toBe(false);
+  });
+
+  it("not while no name is in view, nor with the log shut", () => {
+    expect(at({ nameInView: false })).toBe(false);
+    expect(at({ logBeside: false })).toBe(false);
   });
 });

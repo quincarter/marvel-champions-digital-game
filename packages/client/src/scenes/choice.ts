@@ -44,6 +44,8 @@ import {
   onPeekTableDockChange,
   onTableLogLineChange,
   onTableLogShut,
+  peekLogPress,
+  bannerStepBackToLog,
   tableLogLine,
   peekTableDock,
   choiceCollapseButtonRect,
@@ -397,6 +399,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #peekForLog = false;
   /** The table's log was already open when the peek began (kept docked from the table): BACK leaves it open. */
   #logOpenBeforePeek = false;
+  /** A key or the pad drives the log open beside the peek, so its card names are marked (`#syncLogCue`, issue #1516). */
+  #logByKeys = false;
   /**
    * What the pad's View and R3 (and the Peek and Expand keys) do on the sheet drawn now: its PEEK AT TABLE and COLLAPSE
    * controls, set by the draw that shows them. Null where the sheet has no such control, so the press does nothing.
@@ -576,7 +580,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       blocked: binding.blocked,
       peekExpand: { peek: () => this.#padAction("peek"), expand: () => this.#padAction("expand") },
       // The Board's own log key is held while this sheet is up (issue #1514).
-      log: () => this.#toggleLog(),
+      log: () => this.#toggleLog(true),
     });
     // 1 to 4: a seat's look-at button (View table on a choose-a-player row, a seat on the peek banner), by seat order.
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
@@ -602,6 +606,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       setChoicePeeking(false);
       setSceneBannerOnly(SCENES.choice, false);
+      this.#boardScene()?.setDecisionLogCue(false);
       offTableDock();
       offLogShut();
       offLogLine();
@@ -704,7 +709,29 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#rebuildSheet();
     } finally {
       setSceneBannerOnly(SCENES.choice, this.#bannerOnly);
+      this.#syncLogCue();
     }
+  }
+
+  /** The table's log is open beside this sheet's peek banner, which holds the table's input while it is up (#1516). */
+  #peekLogOpen(): boolean {
+    return this.#peekingAt !== null && this.#bannerOnly && this.#boardScene()?.tableLogOpen() === true;
+  }
+
+  /** A key or the pad drives the log beside the peek: its names are marked from now on (`#syncLogCue`). */
+  #markLog(): void {
+    if (this.#logByKeys) return;
+    this.#logByKeys = true;
+    this.#syncLogCue();
+  }
+
+  /**
+   * The log's card names are marked while a key or the pad drives the log beside the peek, as a focused log's are on the
+   * table (#1340): not for a log opened by a click or a tap, until a key or the pad reaches it (issue #1516).
+   */
+  #syncLogCue(): void {
+    if (!this.#peekLogOpen()) this.#logByKeys = false;
+    this.#boardScene()?.setDecisionLogCue(this.#logByKeys);
   }
 
   #rebuildSheet(): void {
@@ -4162,6 +4189,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const pending = this.#sessionState().game?.pendingChoice;
     if (!pending) return;
     const choice = shownChoiceOf(pending);
+    if (this.#pressPeekLog(intent, source)) return;
     switch (intent) {
       case "next":
       case "previous":
@@ -4178,7 +4206,18 @@ export class ChoiceOverlay extends Phaser.Scene {
               ? choiceFocusKey(this.#focus)
               : null;
           const next = spatialStep(keys, (key) => this.#screenRect(key), current, direction);
-          this.#focus = next === null ? null : (this.#route[keys.indexOf(next)] ?? null);
+          // Beside the table's open log, a sideways step off the peek banner's edge goes back to the log's card names
+          // (`bannerStepBackToLog`, issue #1516). Its names are marked first, so the step lands on a name it shows.
+          const stayed = current !== null && next === current;
+          const logBeside = this.#peekLogOpen();
+          if (stayed && logBeside && (intent === "left" || intent === "right")) this.#markLog();
+          const backToLog = bannerStepBackToLog({
+            intent,
+            stayed,
+            logBeside,
+            nameInView: this.#boardScene()?.logCueShown() === true,
+          });
+          this.#focus = next === null || backToLog ? null : (this.#route[keys.indexOf(next)] ?? null);
         } else {
           const at = this.#route.findIndex((target) => sameChoiceTarget(target, this.#focus));
           const next = stepFocus(this.#route, at, intent === "next" ? 1 : -1);
@@ -4241,7 +4280,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         break;
       case "view":
         // A held View: the log, as on the table (`onViewTap` has the tap).
-        this.#toggleLog();
+        this.#toggleLog(true);
         break;
       case "expand":
         this.#padAction("expand");
@@ -4250,13 +4289,48 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
+   * Peeking beside the table's open log, its card names are stepped and opened from here, as on the table (#1340): this
+   * sheet's input holds the Board's while it is up (issue #1516). True when the log took the press; false leaves it to
+   * the banner, as when the mark is at the end of the names or there is no name in view.
+   */
+  #pressPeekLog(intent: GamepadIntent, source?: "key"): boolean {
+    const board = this.#boardScene();
+    if (!board) return false;
+    const focus = this.#focus;
+    const press = peekLogPress({
+      peeking: this.#peekingAt !== null && this.#bannerOnly,
+      logOpen: board.tableLogOpen(),
+      bannerFocused: focus !== null && this.#route.some((target) => sameChoiceTarget(target, focus)),
+      marked: this.#logByKeys,
+      intent,
+    });
+    // A key or the pad reaching the log marks its names (`peekLogPress`).
+    if (press !== "sheet") this.#markLog();
+    switch (press) {
+      case "markCue":
+        // With no name in view there is nothing to show: the arrow goes on to the banner, as it did before.
+        return board.logCueShown();
+      case "stepCue":
+        return board.moveLogCue(intent === "left" ? -1 : 1);
+      case "openCue":
+        return !ignoreActivate(source, this.#revealKeyDown) && board.pressLogCue(true);
+      case "inspectCue":
+        return board.pressLogCue(false);
+      case "sheet":
+        return false;
+    }
+  }
+
+  /**
    * The log's key, or a press of the title bar's log line while this sheet is over the table (issue #1514). The log's
    * panel shows only beside the table (`setSceneBannerOnly`), so a full sheet steps aside for it as PEEK AT TABLE does,
    * and comes back when that log shuts. Over the villain phase the phase shows the log (`BoardScene#toggleLog`).
    */
-  #toggleLog(): void {
+  #toggleLog(byKeys: boolean): void {
     const board = this.#boardScene();
     if (!board || this.#motion.leaving) return;
+    // Opened by its key or the pad, the log has the controller: its card names are marked (`#syncLogCue`, issue #1516).
+    this.#logByKeys = byKeys;
     const key = this.#logPeekKey;
     const press = decisionLogPress({
       villainPhase: this.scene.isActive(SCENES.villainPhase),
@@ -4289,7 +4363,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       .zone(rect.x, rect.y, rect.width, rect.height)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
-    onTap(zone, () => this.#toggleLog(), "choice-log-line");
+    onTap(zone, () => this.#toggleLog(false), "choice-log-line");
   }
 
   /** View / P and R3 / X: what the sheet's PEEK AT TABLE (or BACK) and COLLAPSE controls do, only where drawn. */

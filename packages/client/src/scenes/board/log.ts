@@ -163,6 +163,11 @@ export class LogPanel {
     return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
   }
 
+  /** Whether a card name is marked now (`cueCards`): none is while no name is in view. */
+  hasCue(): boolean {
+    return this.#rect !== null && (this.#region?.element.cuedCard ?? null) !== null;
+  }
+
   /** Left / right with the log focused: the mark steps to the card name before or after it (true when it moved). */
   moveCue(step: 1 | -1): boolean {
     return this.#rect !== null && (this.#region?.element.moveCue(step) ?? false);
@@ -192,13 +197,20 @@ export class LogPanel {
    * a ring round it: the Villain phase's log view, whose only stop is its close button.
    */
   cueCards(on: boolean): void {
-    if (this.#region) this.#region.element.cue = on;
+    const element = this.#region?.element;
+    if (!element || element.cue === on) return;
+    element.cue = on;
+    // Marked now, not at the element's next update: a key press that turned the mark on acts on it at once (#1516).
+    renderNow(element);
   }
 
-  /** The focus ring round the whole panel (the log has no stop to ring), or none for `null`. */
-  showRing(rect: Rect | null): void {
+  /**
+   * The focus ring round the whole panel (the log has no stop to ring), or none for `null`. `marked` keeps the card names
+   * marked without a ring: the controller drives the log from a decision peeking beside it (issue #1516).
+   */
+  showRing(rect: Rect | null, marked = false): void {
     // The ring means the log has the controller: mark the card name its Inspect opens.
-    this.cueCards(rect !== null);
+    this.cueCards(rect !== null || marked);
     const scene = this.#scene;
     if (!rect || !scene) {
       this.#ring?.hide();

@@ -238,3 +238,44 @@ export function decisionAfterLogShut(at: {
   if (!at.peekForLog) return "stay";
   return at.cause === "control" ? "back" : "forget";
 }
+
+/**
+ * What a press on the decision's peek banner does while the table's log is open beside it (issue #1516). The log's card
+ * names are stepped and opened as on the table (#1340): left / right step the marked name and Enter / A opens it while
+ * no banner control has the focus, and Inspect / Y opens it wherever the focus is. The names are marked only while a key
+ * or the pad drives the log (`marked`): on a log a click or a tap opened, the first arrow only marks the newest name
+ * ("markCue"), as the table's log does when it takes the focus, while Enter / A and Inspect mark it and act at once.
+ * Every other press, and these when a banner control is focused, stays the banner's own, so BACK and the seat buttons
+ * are still reached. "sheet" also stands for the fallback when the log has nothing to mark, step to or open: the press
+ * goes on to the banner.
+ */
+export type PeekLogPress = "markCue" | "stepCue" | "openCue" | "inspectCue" | "sheet";
+
+export function peekLogPress(at: {
+  readonly peeking: boolean;
+  readonly logOpen: boolean;
+  readonly bannerFocused: boolean;
+  readonly marked: boolean;
+  readonly intent: string;
+}): PeekLogPress {
+  if (!at.peeking || !at.logOpen) return "sheet";
+  if (at.intent === "inspect") return "inspectCue";
+  if (at.bannerFocused) return "sheet";
+  if (at.intent === "left" || at.intent === "right") return at.marked ? "stepCue" : "markCue";
+  if (at.intent === "activate") return "openCue";
+  return "sheet";
+}
+
+/**
+ * A sideways step on the peek banner that finds no control that way (`stayed`: the spatial step kept the focus) gives
+ * the controller back to the log's names beside it, as a step past the last name reached the banner (issue #1516). Not
+ * Up or Down, which a one-row banner never leaves, and not while the log shows no name to mark: the focus stays put.
+ */
+export function bannerStepBackToLog(at: {
+  readonly intent: string;
+  readonly stayed: boolean;
+  readonly logBeside: boolean;
+  readonly nameInView: boolean;
+}): boolean {
+  return (at.intent === "left" || at.intent === "right") && at.stayed && at.logBeside && at.nameInView;
+}
