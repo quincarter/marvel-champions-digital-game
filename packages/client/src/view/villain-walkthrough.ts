@@ -225,8 +225,8 @@ export interface WalkthroughBeat {
   readonly startsActivation?: true;
   /** The engine event this beat narrates (absent on a pause beat), so a view can tell a response from narration. */
   readonly eventType?: GameEvent["type"];
-  /** On an `encounterCardRevealed` beat: a card in play revealing its new face (a villain's next stage), not a draw. */
-  readonly newFace?: true;
+  /** On an `encounterCardRevealed` beat: a card revealed where it was in play (a villain's next stage), not a draw. */
+  readonly inPlay?: true;
   /**
    * Set on the beat that narrates the active counter moving (`activeVillainChanged`): who holds it now, why, and the
    * encounter card being revealed when it moved (Buddy System), so the rail and the recap can give it a beat of its own.
@@ -476,7 +476,7 @@ export function appendWalkthrough(
       ...(startsActivation ? { startsActivation: true as const } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
-      ...(event?.type === "encounterCardRevealed" && event.newFace ? { newFace: true as const } : {}),
+      ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
       ...(event?.type === "activeVillainChanged"
         ? { activeChange: { from: event.from, to: event.to, reason: event.reason, via: revealing?.instanceId ?? null } }
         : {}),

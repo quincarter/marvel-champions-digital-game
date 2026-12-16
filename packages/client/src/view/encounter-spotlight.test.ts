@@ -116,7 +116,7 @@ describe("the encounter card spotlight in the villain phase", () => {
 
   test("a card in play revealing its new face (a villain's next stage) gets no spotlight: it was never drawn", () => {
     const index = revealsOf(three)[0]!;
-    const beats = three.map((beat, i) => (i === index - 1 ? { ...beat, newFace: true as const } : beat));
+    const beats = three.map((beat, i) => (i === index - 1 ? { ...beat, inPlay: true as const } : beat));
     expect(encounterSpotlightAt(beats, index, new Set(), names, notFlipped, threeCards)).toBeNull();
   });
 

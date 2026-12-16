@@ -298,7 +298,7 @@ describe("§3.1 test 1: a minion found in play and revealed (RRG 1.8 'Find', p. 
     expect(counterOn(state, p1, "hunted")).toBe(1);
     expect(counterOn(state, p2, "hunted")).toBe(0);
     expect(revealsOf(events, hunter)).toEqual([
-      { type: "encounterCardRevealed", instanceId: hunter, cardId: HUNTER.id, playerId: p1 },
+      { type: "encounterCardRevealed", instanceId: hunter, cardId: HUNTER.id, playerId: p1, inPlay: true },
     ]);
     // The cuff on it was not revealed: its own When Revealed did not resolve.
     expect(counterOn(state, p1, "cuffed")).toBe(0);

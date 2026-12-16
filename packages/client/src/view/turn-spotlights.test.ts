@@ -49,6 +49,8 @@ describe("the spotlights a command on a player's turn plays", () => {
 
   test("none with its setting off, under reduced motion, or in a command that began in the villain phase", () => {
     expect(spotsOf({ ...on, encounterSpotlight: "off" }, [reveal])).toEqual([]);
+    // A card revealed where it already was in play (found in play, RRG 1.8 "Find" p. 19) never came off the deck.
+    expect(spotsOf(on, [{ ...reveal, inPlay: true } as GameEvent])).toEqual([]);
     // The boost cards' setting is their own: with it off, a reveal still plays.
     expect(spotsOf({ ...on, boostSpotlight: "off" }, [reveal])).toHaveLength(1);
     expect(spotsOf({ ...on, reducedMotion: true }, [reveal])).toEqual([]);
@@ -102,7 +104,7 @@ describe("the spotlights a command on a player's turn plays", () => {
     }
     const reveals = events.flatMap((event) => (event.type === "encounterCardRevealed" ? [event] : []));
     const stage = reveals.find((event) => event.instanceId === villain);
-    expect(stage?.newFace, "the next stage is revealed as a new face").toBe(true);
+    expect(stage?.inPlay, "the next stage is revealed as a new face").toBe(true);
     const after = store.state.game!;
     const spots = turnSpotlightsOfCommand(on, events, after, staged, after.players[0]!.playerId, 1);
     // Only what was really revealed gets one: Rhino II's side scheme does (it is put into play by a reveal), the stage

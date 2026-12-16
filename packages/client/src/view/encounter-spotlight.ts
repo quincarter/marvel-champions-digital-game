@@ -137,8 +137,8 @@ export function encounterSpotlightAt(
 ): EncounterSpotlight | null {
   const beat = beats[revealed - 1];
   const card = beat?.encounterInstanceId;
-  // A card in play turning to its new face (a villain's next stage) was never drawn: it gets no spotlight.
-  if (!beat || !card || beat.eventType !== "encounterCardRevealed" || beat.newFace) return null;
+  // A card revealed where it was in play (a villain's next stage, a card found in play) was never drawn: it gets no spotlight.
+  if (!beat || !card || beat.eventType !== "encounterCardRevealed" || beat.inPlay) return null;
   const key = encounterSpotlightKey(card, revealed);
   if (played.has(key)) return null;
   const origin = encounterOriginOf(encounter, beats, revealed, card);
@@ -190,8 +190,8 @@ export function turnEncounterSpotlightsOf(
 ): readonly TurnEncounterSpotlight[] {
   const out: TurnEncounterSpotlight[] = [];
   events.forEach((event, index) => {
-    // A card in play turning to its new face (a villain's next stage) was never drawn: no card comes off the deck.
-    if (event.type !== "encounterCardRevealed" || event.newFace) return;
+    // A card revealed where it was in play (a villain's next stage, a card found in play) was never drawn: no card comes off the deck.
+    if (event.type !== "encounterCardRevealed" || event.inPlay) return;
     out.push({
       index,
       spot: {

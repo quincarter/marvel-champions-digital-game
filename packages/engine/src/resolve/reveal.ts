@@ -249,8 +249,9 @@ export function executeRevealFrame(ctx: Ctx, frame: Frame<"reveal">): void {
         instanceId: frame.instanceId,
         cardId: card.id,
         playerId: frame.playerId,
-        // A card in play showing its other face (a villain's next stage, a flip and reveal) came out of no pile.
-        ...(frame.newFace ? { newFace: true as const } : {}),
+        // A card already in play (its new face, a villain's next stage; or found in play, RRG 1.8 "Find" p. 19) came
+        // out of no pile.
+        ...(frame.newFace || frame.foundInPlay ? { inPlay: true as const } : {}),
       });
       // "The first … revealed each round gains surge" is read as the card is revealed, against the reveals before it
       // (docs/phase7-wave3.md §3.8); then this reveal joins the round's history.
