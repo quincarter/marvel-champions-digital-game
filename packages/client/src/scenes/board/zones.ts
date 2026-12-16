@@ -1780,10 +1780,11 @@ function drawRowScrollHint(
   const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.ink.hex), fontStyle: "bold" };
   const middle = area.y + area.height / 2;
   // A counted edge turns its chevron into a dark tab: the number over the chevron and the word running up the band
-  // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on.
+  // under it, when there is room for the word. Paper on ink, so it reads over any card art the fade lies on. A row too
+  // short to stack them (the compact strip under a tall villain band) puts the number beside the arrow instead ("4›").
   const countSize = 16;
-  const countY = middle - 13 - countSize / 2 - 2;
-  const fitsCount = countY - countSize / 2 >= area.y + 4;
+  const stacked = middle - 13 - countSize - 2 >= area.y + 4;
+  const countY = stacked ? middle - 13 - countSize / 2 - 2 : middle;
   const wordTop = middle + 15;
   const wordRoom = area.y + area.height - 4 - wordTop - 4;
   const onTab = (size: number): Phaser.Types.GameObjects.Text.TextStyle => ({
@@ -1794,9 +1795,11 @@ function drawRowScrollHint(
     const x = direction < 0 ? area.x : area.x + area.width - band;
     const chevron = scene.add.text(x + band / 2, middle, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
     const count =
-      readyAt && fitsCount ? scene.add.text(x + band / 2, countY, "", onTab(countSize)).setOrigin(0.5) : null;
+      readyAt === undefined
+        ? null
+        : scene.add.text(x + band / 2, countY, "", onTab(stacked ? countSize : 14)).setOrigin(0.5);
     const word =
-      count && wordRoom >= 24
+      count && stacked && wordRoom >= 24
         ? scene.add
             .text(x + band / 2, wordTop, "", onTab(typeRole.label.size))
             .setOrigin(1, 0.5)
@@ -1817,7 +1820,8 @@ function drawRowScrollHint(
     const counts = readyAt?.(at) ?? null;
     for (const { direction, x, chevron, zone, count, word } of edges) {
       const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
-      chevron.setVisible(shown);
+      // Beside the arrow, the number's text carries the arrow itself.
+      chevron.setVisible(shown && (stacked || !(counts && counts[direction < 0 ? "left" : "right"] > 0)));
       if (zone.input) zone.input.enabled = shown;
       const side = direction < 0 ? "left" : "right";
       const n = shown && count && counts ? counts[side] : 0;
@@ -1826,7 +1830,8 @@ function drawRowScrollHint(
       if (n !== shownCounts[side]) {
         chevron.setColor(cssOf(n > 0 ? surface.paper.hex : surface.ink.hex));
         if (n > 0) {
-          count?.setText(String(n));
+          count?.setText(stacked ? String(n) : direction < 0 ? `‹${n}` : `${n}›`);
+          if (count && !stacked) fitText(count, band - 4, 14);
           if (word) {
             word.setText(tPlural("board.playArea.ready", n));
             // Rotated, the word's width runs down the band: fit it to the room under the chevron.
@@ -1835,7 +1840,7 @@ function drawRowScrollHint(
         }
       }
       shownCounts[side] = n;
-      ready?.drawn(side, n > 0 && count ? (word ? `${count.text} ${word.text}` : count.text) : null);
+      ready?.drawn(side, n > 0 ? (word ? `${n} ${word.text}` : String(n)) : null);
       if (!shown) continue;
       for (let i = 0; i < steps; i++) {
         g.fillStyle(ground, 0.2 + (0.75 * (i + 1)) / steps);
@@ -1843,8 +1848,8 @@ function drawRowScrollHint(
         else g.fillRect(area.x + band - (i + 1) * step, area.y, step, area.height);
       }
       if (n > 0 && count) {
-        const top = count.y - countSize / 2 - 4;
-        const bottom = word ? wordTop + word.width + 4 : middle + 15;
+        const top = stacked ? count.y - countSize / 2 - 4 : middle - 11;
+        const bottom = word ? wordTop + word.width + 4 : stacked ? middle + 15 : middle + 11;
         g.fillStyle(surface.ink.hex, 0.92).fillRoundedRect(x + 3, top, band - 6, bottom - top, 5);
       }
     }
