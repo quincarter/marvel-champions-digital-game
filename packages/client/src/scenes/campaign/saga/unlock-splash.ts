@@ -16,10 +16,6 @@ type PrefStorage = Pick<Storage, "getItem" | "setItem">;
 const offered = new Set<string>();
 
 /**
- * The splash the Saga should play now, in release order, or null: none is news (never seen and won after the record
- * began), or everything is open (nothing was unlocked by a win then). Offered once per page load.
- */
-/**
  * When each box was first won, from the shelf's summaries: its earliest won, unadjusted run that counts for this
  * device, an online copy included where this device held a seat in it (`saves` says which). The first win is what opened the next box, so a box
  * won before the seen record began and again since is not news.
@@ -38,6 +34,10 @@ export function wonAtOf(
   return (campaignId) => first.get(campaignId) ?? 0;
 }
 
+/**
+ * The splash the Saga should play now, in release order, or null: none is news (never seen and won after the record
+ * began), or everything is open (nothing was unlocked by a win then). Offered once per page load.
+ */
 export function unseenSplashFor(
   unlocked: Unlocks,
   wonAt: (campaignId: string) => number,

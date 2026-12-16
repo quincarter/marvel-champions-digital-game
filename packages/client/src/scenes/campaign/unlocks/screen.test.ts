@@ -14,12 +14,21 @@ const h = vi.hoisted(() => ({
   news: true,
   summaries: [] as unknown[],
   listFails: false,
+  savesFail: false,
   remembered: [] as string[],
   inputs: [] as unknown[],
 }));
 
 vi.mock("../../../session.js", () => ({
-  appSession: () => ({ settings: { reducedMotion: h.reduced }, store: { listSaves: async () => [] } }),
+  appSession: () => ({
+    settings: { reducedMotion: h.reduced },
+    store: {
+      listSaves: async () => {
+        if (h.savesFail) throw new Error("no saves");
+        return [];
+      },
+    },
+  }),
   campaignService: () => ({
     storage: {
       list: async () => {
@@ -83,6 +92,7 @@ afterEach(() => {
   h.news = true;
   h.summaries = [];
   h.listFails = false;
+  h.savesFail = false;
 });
 
 const flush = async (): Promise<void> => {
@@ -238,5 +248,12 @@ describe("the unlock splash screen", () => {
     one.press("continue");
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: SCENES.campaignSaga, data: {} });
+  });
+
+  it("a failed read of the saves, with a copy on the shelf, also leaves the splash unseen", async () => {
+    h.savesFail = true;
+    h.summaries = [{ id: "copy-1", campaignId: "next_evol", status: "won", online: { role: "copy" } }];
+    await open();
+    expect(h.remembered).toEqual([]);
   });
 });

@@ -80,10 +80,10 @@ export function startSagaScreen(
   const featuredRow = (): SagaVolumeRow | undefined =>
     state.rows.find((row) => row.volume.number === state.featured) ?? state.rows[0];
 
-  /** The stored online copies each read of the storage found, by the rows it returned. */
-  /** The shelf's last read of the runs: when each box was last won, for the unlock splash's replay (#1524). */
+  /** The shelf's last read of the runs and saves: when each box was first won, for the unlock splash's replay (#1524). */
   let lastSummaries: readonly CampaignSummary[] = [];
   let lastSaves: readonly PlayedInRunSave[] = [];
+  /** The stored online copies each read of the storage found, by the rows it returned. */
   const copiesOfRead = new WeakMap<readonly SagaVolumeRow[], readonly CampaignListRow[]>();
 
   /** Reads the saved runs and the unlocks into the rows (the words and all). */

@@ -110,19 +110,20 @@ export function startUnlocksScreen(
           .catch(() => null),
         refreshUnlocks().catch(() => false),
       ]);
-      // A failed read of the runs knows neither when the box was won nor whether the next one has a run in progress:
-      // the splash still plays, but it is not marked seen and Continue goes to the Saga, never to a second run.
-      const listFailed = listed === null;
       const summaries: readonly CampaignSummary[] = listed ?? [];
       // The saves only matter for an online copy (it counts once this device played in the run), as on the Saga.
       const saves = summaries.some((s) => s.online?.role === "copy")
         ? ((await appSession()
             .store.listSaves()
-            .catch(() => [])) as readonly PlayedInRunSave[])
+            .catch(() => null)) as readonly PlayedInRunSave[] | null)
         : [];
+      // A failed read of the runs knows neither when the box was won nor whether the next one has a run in progress,
+      // and a failed read of the saves leaves a copy's win undated: the splash still plays, but it is not marked seen
+      // and Continue goes to the Saga, never to a second run.
+      const listFailed = listed === null || saves === null;
       // News only the first time, and only for a win since the splash's record began: a reopened old Finale shows what
       // the box opens, but no points or Expert stamp it already paid.
-      const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries, saves)(data.campaignId));
+      const firstShowing = splashIsNews(data.campaignId, wonAtOf(summaries, saves ?? [])(data.campaignId));
       const found = unlockSplashOf({
         finishedCampaignId: data.campaignId,
         unlocks: unlocks(),

@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   opens: false,
   everything: false,
   wonTrors: true,
+  wonExpert: false,
 }));
 
 vi.mock("../../../session.js", () => ({
@@ -32,7 +33,10 @@ vi.mock("../../../view/campaign-finale-model.js", () => ({
 vi.mock("../../../view/unlock-splash-model.js", () => ({ campaignOpensWaves: () => h.opens }));
 vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
-  unlocks: () => ({ everything: h.everything, progress: { wonCampaignIds: h.wonTrors ? ["trors"] : [] } }),
+  unlocks: () => ({
+    everything: h.everything,
+    progress: { wonCampaignIds: h.wonTrors ? ["trors"] : [], wonExpertCampaignIds: h.wonExpert ? ["trors"] : [] },
+  }),
 }));
 vi.mock("../start-route.js", () => ({
   campaignStartTarget: (id: string, expert: boolean) => ({ key: "CampaignBriefing", data: { id, expert } }),
@@ -63,6 +67,7 @@ afterEach(() => {
   h.opens = false;
   h.everything = false;
   h.wonTrors = true;
+  h.wonExpert = false;
 });
 
 const flush = async (): Promise<void> => {
@@ -186,6 +191,14 @@ describe("the Finale screen", () => {
     two.press({ type: "expert" });
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: "CampaignBriefing", data: { id: "trors", expert: true } });
+    // A win that did not count for progress (an adjusted run) unlocked nothing: the big button keeps Expert campaign.
+    h.wonTrors = false;
+    const four = open();
+    await four.loaded();
+    four.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.key).toBe("CampaignBriefing");
+    h.wonTrors = true;
     // With everything open, nothing was unlocked by the win: the big button keeps Expert campaign.
     h.everything = true;
     const three = open();
@@ -255,5 +268,21 @@ describe("the Finale screen", () => {
     expect(redraw).not.toHaveBeenCalled();
     expect(painted().status).toEqual({ kind: "loading" });
     expect(h.played).toEqual([]);
+  });
+
+  it("an Expert run pays the splash's Expert bonus only where progress paid it (#1524)", async () => {
+    h.opens = true;
+    h.alreadyExpert = true;
+    const adjusted = open();
+    await adjusted.loaded();
+    adjusted.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.data).toMatchObject({ expertRun: false, expertAlreadyOpen: true });
+    h.wonExpert = true;
+    const counted = open();
+    await counted.loaded();
+    counted.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.data).toMatchObject({ expertRun: true, expertAlreadyOpen: true });
   });
 });

@@ -84,7 +84,8 @@ export function startFinaleScreen(
     if (splash) {
       const data: CampaignUnlocksData = {
         campaignId: record.campaignId as string,
-        expertRun: view.alreadyExpert,
+        // The Expert bonus only where progress paid it (an adjusted Expert run earns none).
+        expertRun: view.alreadyExpert && unlocks().progress.wonExpertCampaignIds.includes(record.campaignId as string),
         expertAlreadyOpen: view.alreadyExpert,
       };
       void host.navigate(() => requestScreenAsync(scene, SCENES.campaignUnlocks, data));
