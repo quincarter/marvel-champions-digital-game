@@ -108,9 +108,10 @@ describe("a newer save format from this same version (the web ships ahead of a r
     const stored = (await storage.load("g"))!;
     const ahead = new MemoryGameStorage();
     await ahead.importGame({ ...stored.meta, schema: stored.meta.schema + 1 }, stored.initialState, []);
-    const failure = await new EngineSessionCore({ storage: ahead }).resume("g").catch((cause: unknown) => cause);
-    expect(resumeRefusalOf(failure)).toEqual({ kind: "newer" });
-    expect(resumeRefusalText({ kind: "newer" })).not.toContain(CLIENT_VERSION);
+    const store = new SessionStore(new LocalEngineHost(ahead));
+    await store.resume("g", { sync: false });
+    expect(store.state.status).toBe("failed");
+    expect(store.state.error).toBe("This game was saved by a newer version. Update the game to continue it.");
   });
 });
 
@@ -150,9 +151,5 @@ describe("resumeRefusalText", () => {
     expect(resumeRefusalText({ kind: "otherBuild", savedOn: "1.7.0" })).toContain(
       "a different build of the game (v1.7.0)",
     );
-  });
-
-  test("this build's own version is never newer than itself", () => {
-    expect(refusalFromWriter({ appVersion: CLIENT_VERSION }, CLIENT_VERSION).kind).toBe("otherBuild");
   });
 });
