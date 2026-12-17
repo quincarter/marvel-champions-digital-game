@@ -65,7 +65,8 @@ const swapHandWithTop = [
 export const MAGIK_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities({
   "45031.colossus-interrupt": inHand(
     interrupt(
-      on.enemyAttacks({ categories: ["villain", "minion"] }, { againstYou: true }),
+      // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+      on.enemyAttacks({ categories: ["villain", "minion"] }, { againstYourIdentity: true }),
       playFromHandReducingCost(0, you, { filter: query("ally", { self: true }), ownAreaOnly: true }),
       declareDefender(self, { exhaust: false }),
     ),

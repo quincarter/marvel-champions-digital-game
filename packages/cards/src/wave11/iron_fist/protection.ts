@@ -123,7 +123,8 @@ export const IRON_FIST_PROTECTION: AbilityRegistry = defineAbilities({
   "64019.no-time-to-bleed-response": response(after.youPlayedCard(query([])), heal(1, yourIdentity)),
 
   "64020.tonfa-interrupt": heroInterrupt(
-    when.enemyAttacks(query("enemy"), { againstYou: true, atDamage: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.enemyAttacks(query("enemy"), { againstYourIdentity: true, atDamage: true }),
     { cost: exhaustThis },
     chooseOne(
       option("+1 DEF for this attack", modifyStat("def", 1, yourIdentity, "endOfAttack")),

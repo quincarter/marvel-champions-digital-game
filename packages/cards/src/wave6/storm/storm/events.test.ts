@@ -1,5 +1,8 @@
 import { cardId } from "@mc/content";
-import { activeVillain, separateDeckOf, type GameState, type InstanceId } from "@mc/engine";
+import { activeVillain, separateDeckOf, type EngineDeps, type GameState, type InstanceId } from "@mc/engine";
+import { forcedInterrupt, on, retargetAttack, self } from "../../../dsl/index.js";
+import { driveEventsPicking } from "../../../testing/staging.js";
+import { stagedInPlay } from "../../../wave9/falcon/testing.js";
 import { describe, expect, it } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import {
@@ -203,6 +206,40 @@ describe("Storm's hero-kit events (36009-36013)", () => {
       const paid = answer(chose, [chose.pendingChoice!.options[0]!.optionId], DEPS);
       return until === "end" ? settle(paid, firstLegal, undefined, DEPS) : settleUntil(paid, until, firstLegal, DEPS);
     };
+
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    it("is not offered once another 'would' redirect moved the attack onto an ally (Ruling 2, November 17, 2026)", () => {
+      // Test double of a "would attack you -> change the target to this ally" redirect, on a Mockingbird (01083)
+      // relabeled from a deck card and put into play.
+      const double: EngineDeps = {
+        ...DEPS,
+        abilities: {
+          ...DEPS.abilities,
+          "01083.mockingbird-response": forcedInterrupt(
+            on.villainAttacks({ againstYourIdentity: true }),
+            { would: true },
+            retargetAttack(self),
+          ),
+        },
+      };
+      const base = stormWith(THUNDERSTORM);
+      const impostor = playerOf(base, P1).deck[0]!;
+      const relabeled = patchInstance(base, impostor, { cardId: cardId("01083") });
+      const staged = stagedInPlay(moveToHand(relabeled, P1, "36012").state, "01083");
+      const offered: string[] = [];
+      const redirectFirst: Picker = (state) => {
+        const choice = state.pendingChoice!;
+        const ids = choice.options.map((o) => o.optionId as string);
+        offered.push(...ids);
+        if (choice.prompt.kind === "orderTriggers") {
+          return [...ids.filter((i) => i.includes("01083")), ...ids.filter((i) => !i.includes("01083"))];
+        }
+        return firstLegal(state);
+      };
+      const run1 = driveEventsPicking(double, staged.state, redirectFirst, endTurn());
+      expect(run1.events.filter((e) => e.type === "attackRetargeted").length).toBeGreaterThan(0);
+      expect(offered.some((id) => id.includes("36012.flash-freeze-interrupt"))).toBe(false);
+    });
 
     it("is offered when the villain attacks Storm and takes 3 off the damage she suffers from that attack", () => {
       const start = stormWith(THUNDERSTORM);

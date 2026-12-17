@@ -102,7 +102,8 @@ export const FNE_ASPECT_BASIC_PROTECTION: AbilityRegistry = defineAbilities({
   ),
 
   "60054.stand-alone-interrupt": heroInterrupt(
-    on.enemyAttacks(query("enemy"), { againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    on.enemyAttacks(query("enemy"), { againstYourIdentity: true }),
     { while: NO_ALLIES, cost: exhaustThis },
     ready(yourIdentity),
   ),
