@@ -105,7 +105,8 @@ export const HAWKEYE_KIT = defineAbilities({
   // query returns Mockingbird herself (the same "return this card" shape a cost paid with in-play cards already
   // has); `modifyAttack.preventAllDamage` rides the attack's own frame from initiation to its eventual damage step.
   "04004.mockingbird-interrupt": interrupt(
-    when.villainAttacks({ againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.villainAttacks({ againstYourIdentity: true }),
     { cost: [spend(1), returnToHandCost(query("ally", { self: true }))] },
     modifyAttack({ preventAllDamage: true }),
   ),

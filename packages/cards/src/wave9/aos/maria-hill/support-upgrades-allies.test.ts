@@ -9,7 +9,7 @@ import {
 } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { coreScenario } from "../../../core/setup.js";
-import { mergeRegistries } from "../../../dsl/index.js";
+import { forcedInterrupt, mergeRegistries, on, retargetAttack, self } from "../../../dsl/index.js";
 import { validateDefinition } from "../../../dsl/validate.js";
 import {
   P1,
@@ -29,7 +29,7 @@ import {
   use,
   type Picker,
 } from "../../../testing/harness.js";
-import { withDamage, withForm } from "../../../testing/staging.js";
+import { driveEventsPicking, withDamage, withForm } from "../../../testing/staging.js";
 import { WAVE8_ABILITIES } from "../../../wave8/index.js";
 import { WAVE9_CARDS } from "../../cards.js";
 import { wave9StarterDeckSetup } from "../../setup.js";
@@ -583,6 +583,41 @@ describe(`${DECOY_INTERRUPT}: when an enemy attacks you, discard Life Model Deco
     const after = throughAttack(state, { respond: DECOY_INTERRUPT });
     expect(inst(after, villainOf(after)).damage).toBe(inst(state, villainOf(state)).damage);
     expect(id).not.toBeNull();
+  });
+
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  it("is not offered once another 'would' redirect moved the attack onto an ally (Ruling 2, November 17, 2026)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on an ally (Nick Fury, 50002).
+    const double: EngineDeps = {
+      abilities: {
+        ...DEPS.abilities,
+        "50002.nick-fury-response": forcedInterrupt(
+          on.enemyAttacks({ categories: ["enemy"] }, { againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const { state, id } = villainPhase(true);
+    const ally = inPlay(state, FURY);
+    const offered: string[] = [];
+    const redirectFirst: Picker = (s) => {
+      const choice = s.pendingChoice!;
+      const ids = choice.options.map((o) => o.optionId as string);
+      offered.push(...ids);
+      if (choice.prompt.kind === "orderTriggers") {
+        return [
+          ...ids.filter((i) => i.includes("nick-fury-response")),
+          ...ids.filter((i) => !i.includes("nick-fury-response")),
+        ];
+      }
+      return picker({ respond: DECOY_INTERRUPT })(s);
+    };
+    const run1 = driveEventsPicking(double, ally.state, redirectFirst, endTurn(P1));
+    const retargets = run1.events.filter((e) => e.type === "attackRetargeted");
+    expect(retargets.length).toBeGreaterThan(0);
+    expect(offered.some((o) => o.includes("50010"))).toBe(false);
+    expect(inst(run1.state, id!).attachedTo).toBe(identityOf(run1.state));
   });
 });
 
