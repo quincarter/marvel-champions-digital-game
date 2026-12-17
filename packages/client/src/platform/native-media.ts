@@ -144,7 +144,9 @@ let bridge: NativeMediaBridge | null | undefined;
 export function nativeMediaBridge(): NativeMediaBridge | null {
   if (bridge === undefined) {
     const platform = detectPlatform();
-    bridge = platform === "tauri" ? tauriBridge() : platform === "capacitor" ? capacitorBridge() : null;
+    // The Capacitor plugin is Android's only: the iOS app has no MediaPacks plugin yet, so it keeps its bundled media.
+    const android = /android/i.test(globalThis.navigator?.userAgent ?? "");
+    bridge = platform === "tauri" ? tauriBridge() : platform === "capacitor" && android ? capacitorBridge() : null;
   }
   return bridge;
 }
