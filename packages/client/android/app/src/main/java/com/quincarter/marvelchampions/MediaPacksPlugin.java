@@ -1,21 +1,20 @@
 package com.quincarter.marvelchampions;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Context;
 import android.util.Log;
-import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.StatFs;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -59,7 +58,10 @@ import org.json.JSONObject;
  * The files go under the app's files folder, which Android never clears by itself, and the page reads them through
  * Capacitor's own `/_capacitor_file_/` route: the game's own origin, which WebGL needs.
  */
-@CapacitorPlugin(name = "MediaPacks")
+@CapacitorPlugin(
+    name = "MediaPacks",
+    permissions = @Permission(alias = MediaPacksPlugin.NOTIFY, strings = { Manifest.permission.POST_NOTIFICATIONS })
+)
 public class MediaPacksPlugin extends Plugin {
 
     private static final int PARALLEL = 3;
@@ -193,8 +195,30 @@ public class MediaPacksPlugin extends Plugin {
         call.resolve();
     }
 
+    static final String NOTIFY = "notifications";
+
+    /**
+     * Android 13+ shows the download's notification only with the player's leave: asked once a run, before the first
+     * install, which starts whatever the answer. Refused, the download still runs in the foreground service, without a
+     * notification to see.
+     */
     @PluginMethod
     public void install(PluginCall call) {
+        if (!askedToNotify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && getPermissionState(NOTIFY) != PermissionState.GRANTED) {
+            askedToNotify = true;
+            requestPermissionForAlias(NOTIFY, call, "notifyAnswered");
+            return;
+        }
+        startInstall(call);
+    }
+
+    @PermissionCallback
+    private void notifyAnswered(PluginCall call) {
+        if (call != null) startInstall(call);
+    }
+
+    private void startInstall(PluginCall call) {
         if (!running.compareAndSet(false, true)) {
             call.reject("already installing");
             return;
@@ -245,7 +269,6 @@ public class MediaPacksPlugin extends Plugin {
         for (JSONObject pack : queue) wanted.add(pack.optString("sha256").toLowerCase() + ".zip");
         prunePartials(new File(root, ".partial"), wanted, System.currentTimeMillis(), STALE_PARTIAL_MS);
         if (!queue.isEmpty()) {
-            askToNotify();
             try {
                 MediaDownloadService.start(getContext());
             } catch (RuntimeException e) {
@@ -317,28 +340,21 @@ public class MediaPacksPlugin extends Plugin {
         }
     }
 
-    /**
-     * Android 13+ shows the download's notification only with the player's leave. Asked once a run; refused, the
-     * download still runs in the foreground service, without a notification to see.
-     */
-    private void askToNotify() {
-        if (askedToNotify || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
-        askedToNotify = true;
-        Activity activity = getActivity();
-        if (activity == null) return;
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        ActivityCompat.requestPermissions(activity, new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1486);
-    }
-
     @PluginMethod
     public void remove(PluginCall call) {
-        if (running.get()) {
+        // Held for the removal, so no install starts and places files this removal then deletes.
+        if (!running.compareAndSet(false, true)) {
             call.reject("installing");
             return;
         }
+        try {
+            removePack(call);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private void removePack(PluginCall call) {
         String name = call.getString("name", "");
         File root = root();
         try {
@@ -508,33 +524,37 @@ public class MediaPacksPlugin extends Plugin {
 
         if (have < size) {
             HttpURLConnection conn = (HttpURLConnection) new URL(pack.getString("url")).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(20000);
-            conn.setReadTimeout(30000);
-            if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
-            int status = conn.getResponseCode();
-            if (status / 100 != 2) throw new Exception("HTTP " + status);
-            if (have > 0 && status != 206) {
-                digest.reset();
-                have = 0;
-            }
+            // Joined before connecting, so Cancel also ends a connect or a wait for headers.
             OPEN.add(conn);
-            try (InputStream in = conn.getInputStream(); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
-                out.setLength(have);
-                out.seek(have);
-                long last = System.currentTimeMillis();
-                emit(pack, "download", have, null);
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                    digest.update(buf, 0, n);
-                    have += n;
-                    long now = System.currentTimeMillis();
-                    if (now - last > 250) {
-                        last = now;
-                        emit(pack, "download", have, null);
-                        String stop = stopReason();
-                        if (stop != null) throw new Exception(stop);
+            try {
+                if (cancel.get()) throw new Exception(CANCELLED);
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(30000);
+                if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
+                int status = conn.getResponseCode();
+                if (status / 100 != 2) throw new Exception("HTTP " + status);
+                if (have > 0 && status != 206) {
+                    digest.reset();
+                    have = 0;
+                }
+                try (InputStream in = conn.getInputStream(); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
+                    out.setLength(have);
+                    out.seek(have);
+                    long last = System.currentTimeMillis();
+                    emit(pack, "download", have, null);
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        digest.update(buf, 0, n);
+                        have += n;
+                        long now = System.currentTimeMillis();
+                        if (now - last > 250) {
+                            last = now;
+                            emit(pack, "download", have, null);
+                            String stop = stopReason();
+                            if (stop != null) throw new Exception(stop);
+                        }
                     }
                 }
             } finally {

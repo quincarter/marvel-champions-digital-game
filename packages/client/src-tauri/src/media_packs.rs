@@ -309,7 +309,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
                 if CANCEL.load(Ordering::SeqCst) {
                   break;
                 }
-                tokio_sleep(Duration::from_millis(250)).await;
+                tokio::time::sleep(Duration::from_millis(250)).await;
               }
               if CANCEL.load(Ordering::SeqCst) {
                 emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
@@ -373,16 +373,13 @@ pub fn media_packs_cancel() {
   CANCEL.store(true, Ordering::SeqCst);
 }
 
-/// Sleeps without holding a worker thread.
-async fn tokio_sleep(duration: Duration) {
-  let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
-}
-
 /// Removes a pack's files and its record.
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
-  if *running().lock().unwrap() {
+  // Held for the removal, so no install starts and places files this removal then deletes.
+  let running = running().lock().unwrap();
+  if *running {
     return Err("installing".into());
   }
   let root = media_root(&app)?;
@@ -446,7 +443,15 @@ async fn install_one(
     if have > 0 {
       request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
-    let mut response = request.send().await.map_err(|e| e.to_string())?;
+    // Polled in short slices (the same request, not a new one), so Cancel also ends a connect or a wait for headers.
+    let mut sending = std::pin::pin!(request.send());
+    let mut response = loop {
+      match tokio::time::timeout(Duration::from_millis(250), &mut sending).await {
+        Ok(sent) => break sent.map_err(|e| e.to_string())?,
+        Err(_) if CANCEL.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
+        Err(_) => {}
+      }
+    };
     let status = response.status();
     if have > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
       // The server sent the whole file again: start over.
