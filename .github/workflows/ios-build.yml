@@ -19,6 +19,11 @@ on:
         required: false
         default: ""
         type: string
+      media_preview:
+        description: "A pull request's media test preview (#1486): no card pictures or music, downloaded on first launch"
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
 
 # The build runs with a read-only token and keeps no git credentials: it runs the branch's own code (on a pull
@@ -57,7 +62,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art${{ matrix.lang == 'es' && ' card-art-es' || '' }}
+          bundles: ${{ inputs.media_preview && 'art' || format('card-art music art{0}', matrix.lang == 'es' && ' card-art-es' || '') }}
 
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site
@@ -74,6 +79,8 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
             github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          MC_CARD_ART: ${{ inputs.media_preview && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ inputs.media_preview && '1' || '' }}
         run: pnpm ios:build
 
       - uses: actions/upload-artifact@v7

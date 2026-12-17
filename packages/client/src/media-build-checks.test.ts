@@ -7,6 +7,7 @@ import {
   checkMediaChecksums,
   isInstallerBuild,
   musicFolderHasTracks,
+  strictMediaChecksums,
 } from "./media-build-checks.js";
 
 describe("musicFolderHasTracks", () => {
@@ -56,5 +57,14 @@ describe("isInstallerBuild", () => {
   it("is false for a plain build, even without card art", () => {
     expect(isInstallerBuild({ MC_CARD_ART: "none" })).toBe(false);
     expect(isInstallerBuild({ TAURI_ENV_PLATFORM: "" })).toBe(false);
+  });
+});
+
+describe("strictMediaChecksums", () => {
+  it("fails only an installer shipped without its cards, and never a media test preview", () => {
+    expect(strictMediaChecksums(true, { TAURI_ENV_PLATFORM: "linux" })).toBe(true);
+    expect(strictMediaChecksums(false, { TAURI_ENV_PLATFORM: "linux" })).toBe(false);
+    expect(strictMediaChecksums(true, {})).toBe(false);
+    expect(strictMediaChecksums(true, { MC_INSTALLER: "1", MC_MEDIA_PREVIEW: "1" })).toBe(false);
   });
 });

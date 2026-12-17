@@ -8,6 +8,9 @@
 #   iOS      the unsigned .ipa and a Simulator build, as the pre-release `ios-preview-pr-<number>`, linked in a PR
 #            comment (ios-build.yml)
 #
+# With the `Media downloads` label as well (#1486), the Android, Linux and iOS previews ship without card pictures and
+# music, so testers see the first-launch download flow. Add it before the platform label, as the labels are read then.
+#
 # A pull request with none of these labels builds none of them. The labels are read when the run starts, not from the
 # event, so re-running a run after adding a label picks the label up. Adding a label starts a run that builds only that
 # label's platform; adding any other label builds nothing. Opening (or reopening) a pull request that already carries
@@ -53,6 +56,9 @@ jobs:
       android: ${{ steps.pick.outputs.android }}
       ios: ${{ steps.pick.outputs.ios }}
       any: ${{ steps.pick.outputs.any }}
+      # The `Media downloads` label (#1486): the Android, Linux and iOS previews ship without their card pictures and
+      # music, so testers get the first-launch download flow the smaller installers will have.
+      media_preview: ${{ steps.pick.outputs.media_preview }}
     steps:
       - id: pick
         env:
@@ -93,6 +99,12 @@ jobs:
           fi
 
           if [ -n "$want" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qx "Media downloads" <<< "$labels"; then
+            echo "media_preview=true" >> "$GITHUB_OUTPUT"
+            echo "Media downloads: the previews ship without card pictures and music." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "media_preview=false" >> "$GITHUB_OUTPUT"
+          fi
           for platform in $platforms; do
             key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
             if [[ " $want " == *" $platform "* ]]; then
@@ -229,7 +241,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
 
       # The release key only (release-on-merge.yml's Setup Keystore): an APK signed with any other key won't install
       # over the player's app.
@@ -269,6 +281,8 @@ jobs:
           VITE_SYNC_URL: >-
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          MC_CARD_ART: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ needs.plan.outputs.media_preview == 'true' && '1' || '' }}
         run: pnpm android:build
 
       - name: Publish the pre-release
@@ -393,7 +407,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site
         env:
@@ -409,6 +423,8 @@ jobs:
           VITE_SYNC_URL: >-
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          MC_CARD_ART: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ needs.plan.outputs.media_preview == 'true' && '1' || '' }}
         run: pnpm tauri build --bundles appimage
 
       - name: Publish the pre-release
@@ -504,4 +520,6 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/ios-build.yml
+    with:
+      media_preview: ${{ needs.plan.outputs.media_preview == 'true' }}
     secrets: inherit

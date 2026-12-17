@@ -60,6 +60,18 @@ export function isInstallerBuild(env: Readonly<Record<string, string | undefined
 }
 
 /**
+ * Whether a bundle missing its checksum fails this build: an installer that ships without its card pictures, unless it
+ * is a pull request's media test preview (`MC_MEDIA_PREVIEW=1`, the `Media downloads` label), which only testers get and
+ * which may run ahead of an upload.
+ */
+export function strictMediaChecksums(
+  shippedWithoutCards: boolean,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return shippedWithoutCards && isInstallerBuild(env) && env.MC_MEDIA_PREVIEW !== "1";
+}
+
+/**
  * An unbundled installer build (the installers that download their media) must not ship while a bundle is declared but not
  * uploaded: the app would silently drop it. Throws with the names; dev and the e2e build pass `strict: false` and warn.
  */
