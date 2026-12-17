@@ -59,6 +59,19 @@ public class MediaPacksPlugin extends Plugin {
     private static final AtomicBoolean running = new AtomicBoolean(false);
     private static final AtomicBoolean cancel = new AtomicBoolean(false);
     private static volatile boolean wifiOnly = false;
+    /** The plugin of the activity now open: the workers report through it, so a reopened page hears them. */
+    private static volatile MediaPacksPlugin current;
+
+    @Override
+    public void load() {
+        current = this;
+    }
+
+    /** Sends an event to the page now open. */
+    private void send(String event, JSObject data) {
+        MediaPacksPlugin to = current != null ? current : this;
+        to.notifyListeners(event, data);
+    }
 
     private File root() {
         // Under the files folder: Capacitor 9 serves `/_capacitor_file_/` only from there, the cache folder and shared
@@ -187,7 +200,8 @@ public class MediaPacksPlugin extends Plugin {
                             }
                             emit(pack, "retry", 0, error);
                             try {
-                                Thread.sleep(2000L << attempt);
+                                long until = System.currentTimeMillis() + (2000L << attempt);
+                                while (System.currentTimeMillis() < until && stopReason() == null) Thread.sleep(250);
                             } catch (InterruptedException ie) {
                                 Thread.currentThread().interrupt();
                                 emit(pack, "failed", 0, CANCELLED);
@@ -203,7 +217,7 @@ public class MediaPacksPlugin extends Plugin {
                 }
                 if (left.decrementAndGet() == 0) {
                     running.set(false);
-                    notifyListeners("finished", new JSObject());
+                    send("finished", new JSObject());
                 }
             }, "media-pack-" + t);
             worker.setPriority(Thread.MIN_PRIORITY);
@@ -290,7 +304,7 @@ public class MediaPacksPlugin extends Plugin {
         p.put("received", received);
         p.put("total", pack.optLong("size"));
         if (error != null) p.put("error", error);
-        notifyListeners("progress", p);
+        send("progress", p);
     }
 
     private static String hex(byte[] bytes) {

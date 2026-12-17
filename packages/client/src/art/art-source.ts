@@ -462,7 +462,7 @@ function source(refPath: string): ArtSource {
   const local = nativeCardArtUrl(nativeCardArt, cardLanguage(), clean, bundledCardLanguages());
   // A downloaded picture has a key of its own: the texture cache remembers a key as loaded (or missing) for good, so
   // the bundle's copy, or its 404, never stands in for a picture that downloaded later in the session.
-  if (local !== null) return { key: `art:${DOWNLOADED}${clean}`, url: local };
+  if (local !== null) return { key: `art:${downloadedKey(local, clean)}`, url: local };
   return { key: `art:${clean}`, url: `${CARD_ART_ROUTE}${clean}` };
 }
 
@@ -470,9 +470,6 @@ function source(refPath: string): ArtSource {
  * The card pictures the installed app downloaded (`platform/native-media.ts`, #1486): the URL the media folder is
  * served at, and the files each language's packs hold, relative to that language's folder (`bundles/cards/01001a.png`).
  */
-/** Marks a downloaded picture's texture key (`source`, `faceSource`). */
-const DOWNLOADED = "dl:";
-
 export interface NativeCardArt {
   /** Ends in `/`. */
   readonly base: string;
@@ -480,6 +477,15 @@ export interface NativeCardArt {
 }
 
 let nativeCardArt: NativeCardArt | null = null;
+
+/**
+ * The texture key part of a downloaded picture: `dl:<served language>:<path>`. It names the language of the file
+ * served, so a card drawn from its English download until its Spanish one lands gets a new key then.
+ */
+function downloadedKey(url: string, clean: string): string {
+  const served = /\/assets\/card-art-locales\/([a-z]{2})\//.exec(url)?.[1] ?? BASE_CARD_LANGUAGE;
+  return `dl:${served}:${clean}`;
+}
 
 export function setNativeCardArt(art: NativeCardArt | null): void {
   nativeCardArt = art;
@@ -517,7 +523,7 @@ function faceSource(refPath: string): ArtSource {
   const key = `art:${artLanguage}:${clean}`;
   const bundled = bundledCardLanguages();
   const local = nativeCardArtUrl(nativeCardArt, artLanguage, clean, bundled);
-  if (local !== null) return { key: `art:${artLanguage}:${DOWNLOADED}${clean}`, url: local };
+  if (local !== null) return { key: `art:${artLanguage}:${downloadedKey(local, clean)}`, url: local };
   // A language only the downloads carry, with no picture of this card: the build language's.
   if (!bundled.includes(artLanguage))
     return { key: `art:${artLanguage}:${base.key.slice("art:".length)}`, url: base.url };

@@ -203,7 +203,13 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
             Err(error) if error != CANCELLED && attempt < RETRIES && !CANCEL.load(Ordering::SeqCst) => {
               attempt += 1;
               emit(&app, &pack, "retry", 0, Some(error));
-              tokio_sleep(Duration::from_secs(1 << attempt)).await;
+              // In short steps, so a cancel during the pause stops it.
+              for _ in 0..(4u32 << attempt) {
+                if CANCEL.load(Ordering::SeqCst) {
+                  break;
+                }
+                tokio_sleep(Duration::from_millis(250)).await;
+              }
               if CANCEL.load(Ordering::SeqCst) {
                 emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
                 break;
