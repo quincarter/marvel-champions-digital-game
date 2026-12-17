@@ -35,8 +35,8 @@ import org.json.JSONObject;
  * Range request. Each is checked against its SHA-256, unpacked, and only then recorded as installed, so a pack is all
  * there or not listed. The page gets `progress` and `finished` events and never handles the bytes.
  *
- * The files go under the no-backup folder, which Android leaves out of cloud backups and never clears by itself, and
- * the page reads them through Capacitor's own `/_capacitor_file_/` route: the game's own origin, which WebGL needs.
+ * The files go under the app's files folder, which Android never clears by itself, and the page reads them through
+ * Capacitor's own `/_capacitor_file_/` route: the game's own origin, which WebGL needs.
  */
 @CapacitorPlugin(name = "MediaPacks")
 public class MediaPacksPlugin extends Plugin {
@@ -47,7 +47,9 @@ public class MediaPacksPlugin extends Plugin {
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private File root() {
-        File dir = new File(getContext().getNoBackupFilesDir(), "media");
+        // Under the files folder: Capacitor 9 serves `/_capacitor_file_/` only from there, the cache folder and shared
+        // storage. Kept out of backups by the manifest's backup rules (to do: today only the spike says so).
+        File dir = new File(getContext().getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         return dir;
@@ -85,7 +87,7 @@ public class MediaPacksPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("root", root.getAbsolutePath());
         synchronized (LOCK) {
-            ret.put("installed", JSArray.from(toList(readInstalled(root))));
+            ret.put("installed", readInstalled(root));
         }
         ret.put("running", running.get());
         call.resolve(ret);

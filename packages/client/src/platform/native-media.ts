@@ -82,25 +82,30 @@ interface CapacitorMediaPlugin {
 }
 
 function capacitorBridge(): NativeMediaBridge {
-  const plugin = async () => {
-    const { registerPlugin } = await import("@capacitor/core");
-    return registerPlugin<CapacitorMediaPlugin>("MediaPacks");
+  // Wrapped in an object: a Capacitor plugin proxy answers `then`, so awaiting it bare would call a native `then()`.
+  let cached: { plugin: CapacitorMediaPlugin } | undefined;
+  const holder = async () => {
+    if (!cached) {
+      const { registerPlugin } = await import("@capacitor/core");
+      cached = { plugin: registerPlugin<CapacitorMediaPlugin>("MediaPacks") };
+    }
+    return cached;
   };
   return {
-    state: async () => (await plugin()).state(),
-    install: async (packs) => (await plugin()).install({ packs }),
-    remove: async (name) => (await plugin()).remove({ name }),
+    state: async () => (await holder()).plugin.state(),
+    install: async (packs) => (await holder()).plugin.install({ packs }),
+    remove: async (name) => (await holder()).plugin.remove({ name }),
     urlBase: (state) => {
       const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
       const url = cap?.convertFileSrc(`file://${state.root}`) ?? state.root;
       return url.endsWith("/") ? url : `${url}/`;
     },
     onProgress: async (listener) => {
-      const handle = await (await plugin()).addListener("progress", (data) => listener(data as MediaProgress));
+      const handle = await (await holder()).plugin.addListener("progress", (data) => listener(data as MediaProgress));
       return () => void handle.remove();
     },
     onFinished: async (listener) => {
-      const handle = await (await plugin()).addListener("finished", () => listener());
+      const handle = await (await holder()).plugin.addListener("finished", () => listener());
       return () => void handle.remove();
     },
   };

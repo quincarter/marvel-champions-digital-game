@@ -43,6 +43,10 @@ android {
         buildTypes.debug.signingConfig = signingConfigs.shared
     }
     buildTypes {
+        // #1486 spike: the test app installs beside the real game, never over it.
+        debug {
+            applicationIdSuffix ".mediaspike"
+        }
         release {
             // Off on purpose: nearly all of the APK is art and music, and a crash log from a phone stays readable.
             minifyEnabled false
