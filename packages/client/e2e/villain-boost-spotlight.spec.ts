@@ -3,6 +3,7 @@ import { activeScenes, pressAt, settle, waitFor } from "./helpers.js";
 import { villainDebugRect } from "./overlay-helpers.js";
 import { installWave6Helpers, trackErrors, visibleTexts } from "./wave6-helpers-a.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
+import { inspectClosed, inspectShows, spotlightInspectShown } from "./spotlight-inspect-helpers.js";
 import { SHOT, facts } from "./x-men-helpers.js";
 
 /**
@@ -494,5 +495,30 @@ test("issue #1388: a game lost on the boost card's attack waits for its spotligh
     "the game over screen after the spotlight",
     60_000,
   );
+  expect(errors).toEqual([]);
+});
+
+test("issue #1549: the boost card's Inspect button opens its sheet, and Auto waits until the sheet closes", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await open(page, "auto");
+  await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
+  const shocker = (await spotlight(page))!;
+  const button = await spotlightInspectShown(page, "__mcBoostSpotlightDebug");
+  if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-boost-${test.info().project.name}.png` });
+  await press(page, button);
+  await inspectShows(page, "Shocker");
+  // Well past the 2s Auto time, it is still up under the sheet.
+  await page.waitForTimeout(3500);
+  expect((await spotlight(page))?.card, "Auto stopped while inspecting").toBe(shocker.card);
+  await page.keyboard.press("Escape");
+  await inspectClosed(page);
+  await page.waitForTimeout(1000);
+  expect((await spotlight(page))?.card, "still waiting for the player").toBe(shocker.card);
+  expect(await phaseOpen(page)).toBe(true);
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await spotlight(page)) === null ? true : null), "Enter sends it on", 3_000);
   expect(errors).toEqual([]);
 });

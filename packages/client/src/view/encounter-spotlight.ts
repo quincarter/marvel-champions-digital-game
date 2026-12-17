@@ -17,6 +17,8 @@ import { boostSpotlightSeconds, type BoostSpotlightMode, type BoostSpotlightTime
 import {
   autoSpotlightHoldMs,
   spotlightEndAt,
+  SPOTLIGHT_INTRO_MS,
+  spotlightLeaveAt,
   SPOTLIGHT_OUTRO_MS,
   turnBoostSpotlightsOf,
   type BoostSpotlight,
@@ -438,4 +440,26 @@ export function cardSpotlightPress(
   const boost = timing as SpotlightTiming;
   const leaving = boost.releaseMs !== null || elapsedMs >= spotlightEndAt(boost) - SPOTLIGHT_OUTRO_MS;
   return leaving ? "end" : { ...boost, releaseMs: elapsedMs };
+}
+
+/** True once the spotlit card's face is up and still there to read: its Inspect button shows and works then. */
+export function cardSpotlightInspectable(spot: CardSpotlight, timing: CardSpotlightTiming, elapsedMs: number): boolean {
+  if (spot.kind === "encounter" && isEncounterTiming(timing))
+    return elapsedMs >= turnedAt(timing, spot.faceUp) && elapsedMs < encounterLeaveAt(timing, spot.faceUp);
+  const boost = timing as SpotlightTiming;
+  return elapsedMs >= SPOTLIGHT_INTRO_MS && elapsedMs < spotlightLeaveAt(boost);
+}
+
+/**
+ * The spotlight's timing once the player opens Inspect on its card `elapsedMs` in: Auto stops, so the card waits for a
+ * press as "Click to continue" does, and is still there when Inspect closes. A card already sent on, or whose Auto time
+ * has run out, goes on as it was; one already waiting keeps the same timing (the same object).
+ */
+export function cardSpotlightHeld(
+  spot: CardSpotlight,
+  timing: CardSpotlightTiming,
+  elapsedMs: number,
+): CardSpotlightTiming {
+  if (timing.holdMs === null || !cardSpotlightInspectable(spot, timing, elapsedMs)) return timing;
+  return { ...timing, holdMs: null };
 }

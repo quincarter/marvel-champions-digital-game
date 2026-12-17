@@ -11,6 +11,7 @@ import { CARD_BACKS, type ArtSource } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
 import { accent, border, ink, surface, typeRole } from "../tokens.js";
 import {
+  cardSpotlightInspectable,
   ENCOUNTER_ENTER_MS,
   ENCOUNTER_TURN_MS,
   encounterCardRect,
@@ -23,7 +24,13 @@ import {
 } from "../view/encounter-spotlight.js";
 import type { Rect } from "../view/layout.js";
 import { noteHoverCardId } from "./card-hover-preview.js";
-import { drawSpotlightCardSide } from "./spotlight-card.js";
+import type { DrawnSpotlight } from "./boost-spotlight.js";
+import {
+  drawSpotlightCardSide,
+  drawSpotlightInspect,
+  SPOTLIGHT_INSPECT_HEIGHT,
+  SPOTLIGHT_INSPECT_ROOM,
+} from "./spotlight-card.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 
@@ -41,19 +48,18 @@ export interface EncounterSpotlightDraw {
   readonly timing: EncounterTiming;
   /** A press anywhere: turns the card over, sends it on, or ends it at once once it is going. */
   readonly onPress: () => void;
+  /** The Inspect button under the card, once it is face up: opens the card's Inspect sheet. */
+  readonly onInspect: () => void;
 }
 
 const HEAD_HEIGHT = 44;
-const TEXT_HEIGHT = 84;
+const TEXT_HEIGHT = 84 + SPOTLIGHT_INSPECT_ROOM;
 
 /** Where the card comes to rest in `view` (for a scene's debug hook and its tests). */
 export const encounterSpotlightCardRect = (view: Rect): Rect => encounterCardRect(view, HEAD_HEIGHT, TEXT_HEIGHT);
 
 /** Draws the spotlight and plays out the rest of it. Everything is in one container the scene's redraw destroys. */
-export function drawEncounterSpotlight(
-  scene: Phaser.Scene,
-  draw: EncounterSpotlightDraw,
-): Phaser.GameObjects.Container {
+export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotlightDraw): DrawnSpotlight {
   const { spotlight, view, timing } = draw;
   const root = scene.add.container(0, 0).setDepth(1000);
   const wash = scene.add.rectangle(view.x, view.y, view.width, view.height, surface.void.hex, 1).setOrigin(0);
@@ -108,7 +114,9 @@ export function drawEncounterSpotlight(
     scene.add.text(cx, promptY, t(key), promptStyle).setOrigin(0.5, 0).setAlign("center").setWordWrapWidth(wrap);
   const turnPrompt = prompt("villain.encounterSpotlight.turn");
   const onPrompt = prompt(waits ? "villain.boostSpotlight.continue" : "villain.boostSpotlight.skip");
-  const bottom = Math.max(turnPrompt.y + turnPrompt.height, onPrompt.y + onPrompt.height) + 10;
+  // The Inspect button closes the plate, under the line that says what a press does.
+  const inspectTop = Math.max(turnPrompt.y + turnPrompt.height, onPrompt.y + onPrompt.height) + 8;
+  const bottom = inspectTop + SPOTLIGHT_INSPECT_HEIGHT + 10;
   const plateWidth = Math.min(
     view.width - 16,
     Math.max(rect.width, lineText.width, turnPrompt.width, onPrompt.width) + 32,
@@ -123,6 +131,10 @@ export function drawEncounterSpotlight(
   root.add([words, card, head]);
 
   let hoverNoted = false;
+  // Face up and not yet on its way: what the Inspect button shows for and acts on. Never while it is facedown, so the
+  // button cannot show the card before the player has turned it.
+  let inspectable = false;
+  const inspect = drawSpotlightInspect(scene, cx, inspectTop, () => inspectable, draw.onInspect);
   const pose = (elapsed: number): void => {
     if (!root.scene) return;
     const f = encounterFrameAt(elapsed, timing, spotlight.faceUp);
@@ -147,6 +159,8 @@ export function drawEncounterSpotlight(
     lineText.setAlpha(f.textAlpha);
     turnPrompt.setVisible(!f.turned);
     onPrompt.setVisible(f.turned);
+    inspectable = cardSpotlightInspectable(spotlight, timing, elapsed);
+    inspect.container.setVisible(inspectable).setAlpha(f.textAlpha);
     // The hover popover shows the face, so the card registers for it only once it is face up and at rest.
     if (!hoverNoted && draw.cardId && f.turned && f.travel >= 1) {
       hoverNoted = true;
@@ -163,6 +177,8 @@ export function drawEncounterSpotlight(
   const cardHit = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0).setInteractive();
   onTap(cardHit, () => draw.onPress(), `encounter-spotlight:${spotlight.key}`);
   root.add(cardHit);
+  // Over both press targets: a press on it opens Inspect and neither turns the card nor sends it on.
+  root.add(inspect.container);
 
   // Played out to its end, or, while it waits for a press, to the next place it rests (arrived facedown, or face up
   // with its words in); the redraw a press makes plays the rest.
@@ -186,5 +202,5 @@ export function drawEncounterSpotlight(
         else pose(tween.getValue() ?? until);
       },
     });
-  return root;
+  return { root, inspect };
 }

@@ -21,7 +21,14 @@ import {
 } from "../view/boost-spotlight.js";
 import type { Rect } from "../view/layout.js";
 import { noteHoverCard } from "./card-hover-preview.js";
-import { drawSpotlightCardSide } from "./spotlight-card.js";
+import { cardSpotlightInspectable } from "../view/encounter-spotlight.js";
+import {
+  drawSpotlightCardSide,
+  drawSpotlightInspect,
+  SPOTLIGHT_INSPECT_HEIGHT,
+  SPOTLIGHT_INSPECT_ROOM,
+} from "./spotlight-card.js";
+import type { McButton } from "./widgets.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 
@@ -38,12 +45,20 @@ export interface BoostSpotlightDraw {
   readonly timing: SpotlightTiming;
   /** A tap anywhere: sends the card on, or ends it at once once it is going. */
   readonly onContinue: () => void;
+  /** The Inspect button under the card, once its face is up: opens the card's Inspect sheet. */
+  readonly onInspect: () => void;
 }
 
-const TEXT_HEIGHT = 96;
+/** The spotlight as drawn: its container, which the scene's redraw destroys, and the Inspect button in it. */
+export interface DrawnSpotlight {
+  readonly root: Phaser.GameObjects.Container;
+  readonly inspect: McButton;
+}
+
+const TEXT_HEIGHT = 96 + SPOTLIGHT_INSPECT_ROOM;
 
 /** Draws the spotlight and plays out the rest of it. Everything is in one container the scene's redraw destroys. */
-export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw): Phaser.GameObjects.Container {
+export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw): DrawnSpotlight {
   const { spotlight, view } = draw;
   const root = scene.add.container(0, 0).setDepth(1000);
   const wash = scene.add.rectangle(view.x, view.y, view.width, view.height, surface.void.hex, 1).setOrigin(0);
@@ -109,13 +124,12 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   );
   const plateWidth = Math.min(view.width - 16, Math.max(rect.width, ...lines.map((text) => text.width)) + 32);
   const last = lines[lines.length - 1]!;
+  // The Inspect button closes the plate, under the line that says how to move on.
+  const inspectTop = last.y + last.height + 8;
+  const plateHeight = inspectTop + SPOTLIGHT_INSPECT_HEIGHT + 10 - top;
   const plate = scene.add.graphics();
-  plate
-    .fillStyle(surface.ink.hex, 0.92)
-    .fillRect(cx - plateWidth / 2, top, plateWidth, last.y + last.height + 10 - top);
-  plate
-    .lineStyle(border.detail, surface.paper.hex, 0.35)
-    .strokeRect(cx - plateWidth / 2, top, plateWidth, last.y + last.height + 10 - top);
+  plate.fillStyle(surface.ink.hex, 0.92).fillRect(cx - plateWidth / 2, top, plateWidth, plateHeight);
+  plate.lineStyle(border.detail, surface.paper.hex, 0.35).strokeRect(cx - plateWidth / 2, top, plateWidth, plateHeight);
   words.add([plate, ...lines]);
   root.add(words);
 
@@ -125,6 +139,9 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
 
   const target = draw.target;
   const flies = spotlight.adds && target !== null;
+  // The face is up and not yet on its way: what the Inspect button shows for and acts on.
+  let inspectable = false;
+  const inspect = drawSpotlightInspect(scene, cx, inspectTop, () => inspectable, draw.onInspect);
   const pose = (elapsed: number): void => {
     if (!root.scene) return;
     const f: SpotlightFrame = spotlightFrameAt(elapsed, draw.timing, flies);
@@ -137,6 +154,8 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
     back.setVisible(f.side === "back").setScale(Math.max(0.001, f.turnScaleX), 1);
     face.setVisible(f.side === "face").setScale(Math.max(0.001, f.turnScaleX), 1);
     words.setAlpha(f.textAlpha);
+    inspectable = cardSpotlightInspectable(spotlight, draw.timing, elapsed);
+    inspect.container.setVisible(inspectable).setAlpha(f.textAlpha);
     if (f.fly !== null && target) {
       const from: Rect = { x: badgeHome.x, y: badgeHome.y, width: 0, height: 0 };
       const at = flightPointAt(from, target, f.fly);
@@ -174,6 +193,8 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
   // The same tap key as the screen's: a press that starts on the card and lifts just off it is still one tap.
   onTap(cardHit, () => draw.onContinue(), `boost-spotlight:${spotlight.key}`);
   root.add(cardHit);
+  // Over both press targets: a press on it opens Inspect and sends nothing on.
+  root.add(inspect.container);
 
   // Played out to its end, or, while it waits for a click, to the words having come in; it then rests there, and the
   // redraw a click makes plays the rest.
@@ -191,5 +212,5 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
         else pose(tween.getValue() ?? until);
       },
     });
-  return root;
+  return { root, inspect };
 }

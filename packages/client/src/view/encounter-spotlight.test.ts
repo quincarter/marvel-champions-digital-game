@@ -5,6 +5,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import {
   cardSpotlightEndAt,
+  cardSpotlightHeld,
+  cardSpotlightInspectable,
   cardSpotlightPress,
   cardSpotlightTimingFor,
   ENCOUNTER_ENTER_MS,
@@ -19,11 +21,14 @@ import {
   encounterStartRect,
   encounterTimingFor,
   encounterSpotlightKey,
+  encounterTurnAt,
   encounterTypeWordOf,
   spotlightShowedBeat,
+  type EncounterTiming,
   turnCardSpotlightsOf,
   turnEncounterSpotlightsOf,
 } from "./encounter-spotlight.js";
+import { SPOTLIGHT_INTRO_MS, SPOTLIGHT_OUTRO_MS } from "./boost-spotlight.js";
 import { encounterHoldAt } from "./villain-phase-reveal.js";
 import {
   appendWalkthrough,
@@ -291,6 +296,44 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     expect(cardSpotlightPress(boost, timing, 1000)).toEqual({ holdMs: null, releaseMs: 1000 });
     const spot = { kind: "encounter", faceUp: false } as never;
     expect(cardSpotlightPress(spot, cardSpotlightTimingFor(spot, false, 3), 1000)).toMatchObject({ turnMs: 1000 });
+  });
+
+  test("Inspect works only while the face is up and still there, and stops Auto so the card waits", () => {
+    // A boost card: its face is up once the intro has played, and Auto at 3s starts to send it on at 3000 - 650.
+    const boost = { kind: "boost" } as never;
+    const auto = cardSpotlightTimingFor(boost, true, 3);
+    expect(cardSpotlightInspectable(boost, auto, SPOTLIGHT_INTRO_MS - 1)).toBe(false);
+    expect(cardSpotlightInspectable(boost, auto, SPOTLIGHT_INTRO_MS)).toBe(true);
+    expect(cardSpotlightInspectable(boost, auto, 3000 - SPOTLIGHT_OUTRO_MS)).toBe(false);
+    const held = cardSpotlightHeld(boost, auto, 1000);
+    expect(held).toEqual({ holdMs: null, releaseMs: null });
+    expect(cardSpotlightEndAt(boost, held)).toBe(Number.POSITIVE_INFINITY);
+    // A press still sends it on afterwards, as on Click to continue.
+    expect(cardSpotlightPress(boost, held, 9000)).toEqual({ holdMs: null, releaseMs: 9000 });
+    // Too late, or already sent on: it goes on as it was.
+    expect(cardSpotlightHeld(boost, auto, 2500)).toBe(auto);
+    const sent = { holdMs: null, releaseMs: 1200 };
+    expect(cardSpotlightInspectable(boost, sent, 1300)).toBe(false);
+    expect(cardSpotlightHeld(boost, sent, 1300)).toBe(sent);
+    // Already waiting for a press: the same timing, so nothing redraws.
+    const click = cardSpotlightTimingFor(boost, false, 3);
+    expect(cardSpotlightHeld(boost, click, 1000)).toBe(click);
+
+    // An encounter card facedown: never before it has turned over, so Inspect cannot show the card early.
+    const facedown = { kind: "encounter", faceUp: false } as never;
+    const waiting = cardSpotlightTimingFor(facedown, false, 3);
+    expect(cardSpotlightInspectable(facedown, waiting, 60_000)).toBe(false);
+    expect(cardSpotlightHeld(facedown, waiting, 60_000)).toBe(waiting);
+    const turned = cardSpotlightPress(facedown, waiting, 1000) as EncounterTiming;
+    expect(cardSpotlightInspectable(facedown, turned, 1000 + ENCOUNTER_TURN_MS - 1)).toBe(false);
+    expect(cardSpotlightInspectable(facedown, turned, 1000 + ENCOUNTER_TURN_MS)).toBe(true);
+    // Auto on an encounter card: held on its face, it no longer ends on its own.
+    const autoEncounter = cardSpotlightTimingFor(facedown, true, 3) as EncounterTiming;
+    const faceAt = encounterTurnAt(autoEncounter) + ENCOUNTER_TURN_MS;
+    const heldEncounter = cardSpotlightHeld(facedown, autoEncounter, faceAt);
+    expect(heldEncounter).toMatchObject({ turnMs: autoEncounter.turnMs, holdMs: null, releaseMs: null });
+    expect(cardSpotlightEndAt(facedown, heldEncounter)).toBe(Number.POSITIVE_INFINITY);
+    expect(cardSpotlightInspectable(facedown, heldEncounter, 60_000)).toBe(true);
   });
 
   test("it starts on its pile at the pile's size, or just under the screen with no pile", () => {
