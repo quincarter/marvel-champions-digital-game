@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBytes,
+  installerBytes,
   packLabel,
   readableBox,
   partSizes,
@@ -118,5 +119,16 @@ describe("labels", () => {
   it("writes sizes in MB and GB", () => {
     expect(formatBytes(684_000_000)).toBe("684 MB");
     expect(formatBytes(1_230_000_000)).toBe("1.2 GB");
+  });
+
+  it("sizes what a player's own installer carried: their cards (English under Spanish) and music, no other language or fill-in", () => {
+    const packs = [
+      { name: "card-art-en", dir: "assets/card-art/core", size: 100 },
+      { name: "card-art-es", dir: "assets/card-art-locales/es/core", size: 80 },
+      { name: "card-art-es-fill", dir: "assets/card-art", size: 20 },
+      { name: "music-title", dir: "music/title", size: 10 },
+    ];
+    expect(installerBytes(packs, "en")).toBe(110);
+    expect(installerBytes(packs, "es")).toBe(190);
   });
 });

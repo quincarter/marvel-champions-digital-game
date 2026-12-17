@@ -34,6 +34,17 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
   return null;
 }
 
+/**
+ * What an installer used to carry for a player in `lang`, for the "why it downloads" screen's before bar: that language's
+ * cards (with the English set under Spanish) and the music, never another language's cards nor a fill-in it never had.
+ */
+export function installerBytes(
+  packs: readonly Pick<MediaPackRequest, "name" | "dir" | "size">[],
+  lang: CardLanguage,
+): number {
+  return packs.reduce((sum, p) => (partOf(p, lang) && !isEnglishFill(p.name) ? sum + p.size : sum), 0);
+}
+
 /** A language's English fill-in pack: the English scans that language lacks (`card-art-<lang>-fill`). */
 export function isEnglishFill(name: string): boolean {
   return /^card-art-[a-z]{2}-fill$/.test(name);

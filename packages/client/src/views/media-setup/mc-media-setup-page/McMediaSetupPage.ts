@@ -20,7 +20,13 @@ import type {
 import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
-import { partSizes, readableBox, type MediaPart, type PartProgress } from "../../../view/media-download-model.js";
+import {
+  installerBytes,
+  partSizes,
+  readableBox,
+  type MediaPart,
+  type PartProgress,
+} from "../../../view/media-download-model.js";
 import { roomShort } from "../../../view/media-settings-model.js";
 import {
   bytesLabel,
@@ -252,7 +258,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   #whyStep(): TemplateResult {
     const store = this.store;
-    const everything = store ? store.packs.reduce((sum, p) => sum + p.size, 0) : 0;
+    // What the player's own installer used to carry, not every language on offer.
+    const everything = store ? installerBytes(store.packs, this.lang) : 0;
     return html`<mc-media-why
       .stamp=${this.#t("media.why.stamp")}
       .heading=${this.#t("media.why.title")}
