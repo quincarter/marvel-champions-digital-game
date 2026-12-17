@@ -3607,7 +3607,11 @@ export interface EnemyAttackOptions {
   /**
    * "[Enemy] attacks you" where "you" is your identity, not you as a player: the attack's target character is your
    * identity, so an attack moved onto an ally (Amadeus Cho) is no longer against it (FFG ruling November 17, 2026 -
-   * Ruling 2; `EventPattern.youAreIdentity`). Implies `againstYou`.
+   * Ruling 2; `EventPattern.youAreIdentity`). Implies `againstYou`. For every "When [enemy] (would) attack(s) you" that
+   * redirects or replaces the attack (attacks X / schemes instead / discards instead). Tension: RRG v1.8 p. 8
+   * ("regardless of which character they control was attacked") and p. 10 ("resolve against the attacked player")
+   * read "you" as the player, but the ruling and p. 49 ("You, Your": your identity) settle it for "when". "After
+   * [enemy] attacks you" consequence triggers keep the attacked-player reading (`againstYou`; wave 7 Q5 = A).
    */
   readonly againstYourIdentity?: boolean;
   /**

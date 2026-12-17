@@ -180,8 +180,10 @@ export const FNE_VILLAINS_BULLSEYE: AbilityRegistry = defineAbilities({
 
   // "Attach to an ally without Incessant Pursuit attached" is data; with no such ally, the card gains surge.
   "60071.incessant-pursuit-constant": cannotAttach(surge()),
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "60071.incessant-pursuit-forced-interrupt": forcedInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    on.villainAttacks({ againstYourIdentity: true }),
     selectCards("ally", cards(host)),
     retargetAttack(host),
     modifyAttack({ overkill: true }),

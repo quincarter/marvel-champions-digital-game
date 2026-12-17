@@ -176,10 +176,12 @@ export const MORLOCK_SIEGE: AbilityRegistry = defineAbilities({
     excludedFromAllyLimit({ self: true }),
     cannotLeavePlay({ self: true }, { by: "cardAbilities" }),
   ),
-  // Forced Interrupt: When an enemy attacks you, it attacks a Morlock you control instead. Whoever the attack was aimed
-  // at, including another ally you control (Q6 = A, RRG 1.8 p. 10, Q5 = A); you choose among your Morlocks.
+  // Forced Interrupt: When an enemy attacks you, it attacks a Morlock you control instead. "You" is your identity
+  // (Q6 = B, owner 2026-12-17, FFG ruling November 17, 2026 - Ruling 2; it was A, which also moved an attack aimed at
+  // another ally): an attack already moved onto an ally (Amadeus Cho, Helpful Bystander) is not redirected again. You
+  // choose among your Morlocks.
   "40079.morlock-forced-interrupt": forcedInterrupt(
-    on.enemyAttacks({ categories: ["enemy"] }, { againstYou: true }),
+    on.enemyAttacks({ categories: ["enemy"] }, { againstYourIdentity: true }),
     chooseTarget("morlock", YOUR_MORLOCKS),
     retargetAttack(chosen("morlock")),
   ),

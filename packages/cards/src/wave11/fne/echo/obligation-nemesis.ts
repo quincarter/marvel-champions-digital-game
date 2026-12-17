@@ -101,8 +101,10 @@ export const FNE_ECHO_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilities({
     ifThen(valueAtLeast(threatOn(self), 4), moveCards(cards(self), "removedFromGame")),
   ),
 
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "60061.kingpin-forced-interrupt": forcedInterrupt(
-    on.enemyAttacks("self", { againstYou: true }),
+    on.enemyAttacks("self", { againstYourIdentity: true }),
     { would: true },
     ifThen(exists(MAYA_LOPEZ_PLAYER), instead(enemyScheme(self, { against: you }))),
   ),

@@ -108,9 +108,11 @@ const searchForMarauder = (zones: readonly ("deck" | "discard")[], player: typeo
  * gathered, with no ordering between the two (RRG 1.8 "'Would'", p. 48; owner ruling 2026-10-06, docs/phase7-wave7.md
  * §4.1), so that interrupt is never used for an attack this replaces.
  */
+// "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+// character is no longer against it, so a second redirect or replacement does not apply.
 const schemesInstead = () =>
   forcedInterrupt(
-    on.enemyAttacks("host", { againstYou: true }),
+    on.enemyAttacks("host", { againstYourIdentity: true }),
     { would: true },
     ifThen(exists(YOUR_MARAUDER_MINIONS), instead(enemyScheme(host, { against: you }))),
   );
