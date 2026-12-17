@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assetLanguage,
   availableCardLanguages,
+  deviceCardLanguage,
   drawnCardLanguages,
   setCardLanguagesDownloadable,
   setInstalledCardLanguages,
@@ -60,6 +61,12 @@ describe("languages this bundle carries", () => {
     // A native installer carries one language: the browser's never wins over it.
     expect(preferredCardLanguage(["es-ES"], ["en"])).toBe("en");
     expect(preferredCardLanguage([], ["es", "en"])).toBe("es");
+  });
+
+  it("finds the device's language only when the game has cards in it", () => {
+    expect(deviceCardLanguage(["fr-FR", "es-MX"])).toBe("es");
+    expect(deviceCardLanguage(["fr-FR", "de"])).toBeNull();
+    expect(deviceCardLanguage([])).toBeNull();
   });
 
   it("offers a downloadable language in the menus but defaults only to one whose cards are on the device", () => {

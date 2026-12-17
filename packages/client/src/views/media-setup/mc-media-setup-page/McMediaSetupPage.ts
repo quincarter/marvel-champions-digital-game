@@ -4,7 +4,7 @@ import { BaseStyles } from "@mc/ui";
 import {
   CARD_LANGUAGES,
   CARD_LANGUAGE_NAMES,
-  preferredCardLanguage,
+  deviceCardLanguage,
   type CardLanguage,
 } from "../../../art/card-language.js";
 import "../../../components/media-setup/mc-media-frame/mc-media-frame.js";
@@ -231,7 +231,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   }
 
   #languageStep(): TemplateResult {
-    const device = preferredCardLanguage(globalThis.navigator?.languages ?? [], CARD_LANGUAGES);
+    // Only a real match: on a French device no language "matches your device".
+    const device = deviceCardLanguage(globalThis.navigator?.languages ?? []);
     return html`<mc-media-language
       .kicker=${this.#t("media.language.kicker")}
       .heading=${this.#t("media.language.title")}

@@ -78,6 +78,15 @@ export function drawnCardLanguages(): readonly CardLanguage[] {
   return [...bundled, ...CARD_LANGUAGES.filter((lang) => !bundled.includes(lang) && installedLanguages.includes(lang))];
 }
 
+/** The first of the browser's languages the game has cards in, or null when none is (a French or German device). */
+export function deviceCardLanguage(browserLanguages: readonly string[]): CardLanguage | null {
+  for (const tag of browserLanguages) {
+    const lang = tag.toLowerCase().split("-")[0] ?? "";
+    if (isCardLanguage(lang)) return lang;
+  }
+  return null;
+}
+
 /**
  * The language a player who never picked one starts in: the first of the browser's languages (`navigator.languages`,
  * `es-MX` counts as `es`) whose cards are on the device, else the build language.
