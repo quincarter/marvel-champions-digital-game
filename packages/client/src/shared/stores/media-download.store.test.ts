@@ -258,7 +258,31 @@ describe("media download store", () => {
     expect(installs.at(-1)).toEqual(["card-art-core"]);
   });
 
-  it("keeps the cards waiting for Wi-Fi when the music is started meanwhile", async () => {
+  it("keeps the cards waiting for Wi-Fi when the music is started on mobile data meanwhile", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, options, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), metered: true });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.start("en", new Set(["music"]), { wifiOnly: false });
+    expect(installs.at(-1)).toEqual(["music-gameplay"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: false });
+    // The music's run ends: the cards go again, Wi-Fi only, and a Retry keeps that choice.
+    emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "boom" });
+    await store.retry();
+    expect(options.at(-1)).toMatchObject({ wifiOnly: true });
+  });
+
+  it("carries the waiting cards into a Wi-Fi only start", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();
     const state = bridge.state;
@@ -268,7 +292,7 @@ describe("media download store", () => {
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    await store.start("en", new Set(["music"]), { wifiOnly: false });
+    await store.start("en", new Set(["music"]), { wifiOnly: true });
     expect(installs.at(-1)).toEqual(["card-art-core", "music-gameplay"]);
   });
 

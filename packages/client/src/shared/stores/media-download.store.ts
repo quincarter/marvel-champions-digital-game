@@ -83,7 +83,11 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   /** A start asked for while another run was under way that does not carry its packs: it starts when that run ends. */
-  #queued: { lang: CardLanguage; parts: ReadonlySet<MediaPart>; options: { wifiOnly?: boolean } } | null = null;
+  #queued: {
+    lang: CardLanguage;
+    parts: ReadonlySet<MediaPart>;
+    options: { wifiOnly?: boolean; skip?: ReadonlySet<string> };
+  } | null = null;
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
@@ -161,10 +165,19 @@ export class MediaDownloadStore {
       return;
     }
     if (this.#starting) return;
-    // A start while another part waits for Wi-Fi carries the waiting parts with it, not over them.
     if (this.waitingForWifi.get() && this.#lang.get() === lang) {
-      parts = new Set([...this.#parts, ...parts]);
-      options = { ...options, skip: new Set([...(options.skip ?? []), ...this.#dropped]) };
+      const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
+      if (options.wifiOnly === true) {
+        // A Wi-Fi only start carries the waiting parts with it, not over them.
+        parts = new Set([...this.#parts, ...parts]);
+        options = { ...options, skip };
+      } else {
+        // A start that may use mobile data (the music, from Settings) must not carry the waiting parts onto it: they keep
+        // waiting, Wi-Fi only, and go when this run ends.
+        const waiting = new Set([...this.#parts].filter((part) => !parts.has(part)));
+        this.#stopWifiWatch();
+        if (waiting.size > 0) this.#queued = { lang, parts: waiting, options: { wifiOnly: true, skip } };
+      }
     }
     this.#starting = true;
     try {
@@ -172,6 +185,17 @@ export class MediaDownloadStore {
     } finally {
       this.#starting = false;
     }
+    // Nothing to download (all installed): the run that would have released a queued start never happens.
+    this.#runQueued();
+  }
+
+  /** The parts of the run under way (or the last one), and whether it was held to Wi-Fi: a restart keeps both. */
+  get runParts(): ReadonlySet<MediaPart> {
+    return this.#parts;
+  }
+
+  get runWifiOnly(): boolean {
+    return this.#wifiOnly;
   }
 
   async #begin(

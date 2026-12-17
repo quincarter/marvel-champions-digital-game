@@ -24,6 +24,8 @@ const fake = {
   set running(value: boolean) {
     runningSignal.set(value);
   },
+  runParts: new Set<string>(),
+  runWifiOnly: true,
   cancelled: 0,
   waitCancelled: 0,
   slowCancel: false,
@@ -39,6 +41,12 @@ const store = {
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },
   presentNames: { get: () => new Set(fake.installed.map((p) => p.name)) },
   running: { get: () => fake.running },
+  get runParts() {
+    return fake.runParts;
+  },
+  get runWifiOnly() {
+    return fake.runWifiOnly;
+  },
   start: async (...args: unknown[]) => void fake.started.push(args),
   cancel: async () => {
     fake.cancelled += 1;
@@ -162,6 +170,28 @@ describe("when the media flow is due", () => {
     expect(fake.cancelled).toBe(1);
     expect(fake.waitCancelled).toBe(1);
     expect(fake.started[0]).toMatchObject({ 0: "es", 2: { wifiOnly: true } });
+    fake.packs.pop();
+  });
+
+  it("restarts the music a cancelled run carried with that run's own mobile data choice", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+    ];
+    fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    fake.started.length = 0;
+    fake.running = true;
+    fake.runParts = new Set(["music"]);
+    fake.runWifiOnly = false;
+    artLanguage = "es";
+    announceLanguageChange();
+    await vi.waitFor(() => expect(fake.started).toHaveLength(2));
+    expect(fake.started[0]).toEqual(["es", new Set(["music"]), { wifiOnly: false }]);
+    expect(fake.started[1]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true }]);
+    fake.runParts = new Set();
+    fake.runWifiOnly = true;
     fake.packs.pop();
   });
 

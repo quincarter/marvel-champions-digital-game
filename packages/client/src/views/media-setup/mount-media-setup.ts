@@ -22,6 +22,7 @@ import { SCENES } from "../../scenes/keys.js";
 import { goToScreen } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
+import type { MediaPart } from "../../view/media-download-model.js";
 import { catchUpPlan, markSetupFinished, missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
 import { startMediaStrip } from "./mount-media-strip.js";
 
@@ -55,7 +56,10 @@ export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
  * For a player who finished the flow: downloads what is missing or updated (the cards of the current language, the other
  * parts they chose in the flow or still have, minus those they removed in Settings) in the background, Wi-Fi only. Answers whether it started a download.
  */
-export async function catchUpMedia(store = mediaDownload()): Promise<boolean> {
+export async function catchUpMedia(
+  store = mediaDownload(),
+  carried?: { readonly parts: ReadonlySet<MediaPart>; readonly wifiOnly: boolean },
+): Promise<boolean> {
   if (!store.available || mediaBundled() || store.running.get()) return false;
   await store.refresh();
   const record = readMediaSetup();
@@ -76,7 +80,13 @@ export async function catchUpMedia(store = mediaDownload()): Promise<boolean> {
   );
   if (plan.packs.length === 0) return false;
   // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.
-  await store.start(lang, plan.parts, { wifiOnly: resuming ? record.wifiOnly : true });
+  const wifiOnly = resuming ? record.wifiOnly : true;
+  // A cancelled run's other parts (the music from Settings) restart with that run's own network choice.
+  const own = new Set([...(carried?.parts ?? [])].filter((part) => part !== "cards" && plan.parts.has(part)));
+  if (carried && own.size > 0 && own.size < plan.parts.size) {
+    await store.start(lang, own, { wifiOnly: carried.wifiOnly });
+    await store.start(lang, new Set([...plan.parts].filter((part) => !own.has(part))), { wifiOnly });
+  } else await store.start(lang, plan.parts, { wifiOnly: own.size > 0 && carried ? carried.wifiOnly : wifiOnly });
   return true;
 }
 
@@ -176,11 +186,15 @@ function watchLanguage(store: MediaDownloadStore): void {
     dropPendingCatchUp = null;
     void (async () => {
       store.cancelWait();
-      if (store.running.get()) await store.cancel();
+      let carried: { parts: ReadonlySet<MediaPart>; wifiOnly: boolean } | undefined;
+      if (store.running.get()) {
+        carried = { parts: new Set(store.runParts), wifiOnly: store.runWifiOnly };
+        await store.cancel();
+      }
       // The old language's run ends first (the store follows it otherwise, and the new cards would end "interrupted").
       dropPendingCatchUp = whenIdle(store, () => {
         dropPendingCatchUp = null;
-        if (lang === last) void catchUpMedia(store).catch(() => undefined);
+        if (lang === last) void catchUpMedia(store, carried).catch(() => undefined);
       });
     })().catch(() => undefined);
   });

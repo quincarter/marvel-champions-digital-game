@@ -30,11 +30,24 @@ export function musicFolderHasTracks(root: string): boolean {
   );
 }
 
-/** The names of manifest bundles the installed app would offer (not the soundtrack copy) that have no checksum yet. */
+/** The groups the installed app downloads (the media download store's `PART_GROUPS`): card art by language, and music. */
+const DOWNLOADED_GROUP = /^(card-art(-[a-z]{2})?|music)$/;
+
+/**
+ * The names of manifest bundles the installed app would offer (card art and music, not the soundtrack copy or any other
+ * group) that have no checksum yet.
+ */
 export function bundlesWithoutChecksum(
-  bundles: readonly { readonly name: string; readonly dir: string; readonly sha256?: unknown }[],
+  bundles: readonly {
+    readonly name: string;
+    readonly dir: string;
+    readonly group?: string;
+    readonly sha256?: unknown;
+  }[],
 ): string[] {
-  return bundles.filter((b) => b.dir !== "music/soundtrack" && typeof b.sha256 !== "string").map((b) => b.name);
+  return bundles
+    .filter((b) => DOWNLOADED_GROUP.test(b.group ?? "") && b.dir !== "music/soundtrack" && typeof b.sha256 !== "string")
+    .map((b) => b.name);
 }
 
 /**
