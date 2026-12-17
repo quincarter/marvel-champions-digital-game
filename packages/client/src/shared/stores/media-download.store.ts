@@ -31,6 +31,11 @@ import { computed, state } from "./signals.js";
 /** The media groups the parts are drawn from: every card language's pictures, and the music. */
 export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "music"];
 
+/** Android's reason for a pack stopped on mobile data with Wi-Fi only (`MediaPacksPlugin.METERED`). */
+export const METERED = "metered";
+/** How often a download waiting for Wi-Fi asks whether the connection changed. */
+const WIFI_CHECK_MS = 5000;
+
 export class MediaDownloadStore {
   readonly #bridge: NativeMediaBridge | null;
   readonly #packs: readonly MediaPackRequest[];
@@ -42,6 +47,9 @@ export class MediaDownloadStore {
   readonly #error = state<string | null>(null);
   #lastSample: { at: number; bytes: number } | null = null;
   #listening = false;
+  #parts: ReadonlySet<MediaPart> = new Set();
+  #wifiOnly = false;
+  #wifiTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
@@ -97,21 +105,49 @@ export class MediaDownloadStore {
   async start(lang: CardLanguage, parts: ReadonlySet<MediaPart>, options: { wifiOnly?: boolean } = {}): Promise<void> {
     const bridge = this.#bridge;
     if (!bridge) return;
+    // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
+    // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
+    if (this.running.get()) return;
     await this.#listen(bridge);
+    await this.refresh();
     const plan = planFor(this.#packs, lang, parts).filter((p) => !this.installedNames.get().has(p.name));
+    const alreadyRunning = this.#state.get()?.running === true;
     this.#lang.set(lang);
+    this.#parts = parts;
+    this.#wifiOnly = options.wifiOnly === true;
     this.#plan.set(plan);
     this.#progress.set(new Map());
     this.#speed.set(null);
     this.#lastSample = null;
     this.#error.set(null);
-    if (plan.length === 0) return;
+    // Already running (the app reopened while Android's download carried on): follow its progress events.
+    if (plan.length === 0 || alreadyRunning) return;
     try {
       await bridge.install(plan, options);
     } catch (error) {
+      // The install never started: count every pack failed, so the screens show it with a Retry.
+      const failed = new Map<string, PackProgress>(
+        plan.map((p) => [p.name, { phase: "failed", received: 0, total: p.size, error: String(error) }]),
+      );
+      this.#progress.set(failed);
       this.#error.set(String(error));
     }
   }
+
+  /** Downloads again what failed, once nothing is running, with the same Wi-Fi choice as the first start. */
+  async retry(): Promise<void> {
+    if (this.running.get()) return;
+    await this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly });
+  }
+
+  /**
+   * True when the download stopped only because the connection is metered and the player chose to wait for Wi-Fi.
+   * `#watchWifi` starts it again by itself once the connection is not metered.
+   */
+  readonly waitingForWifi = computed(() => {
+    const s = this.summary.get();
+    return s.finished && s.failed.length > 0 && s.failed.every((f) => f.error === METERED);
+  });
 
   async cancel(): Promise<void> {
     await this.#bridge?.cancel();
@@ -129,9 +165,37 @@ export class MediaDownloadStore {
     await this.refresh();
   }
 
+  /** While waiting for Wi-Fi, asks the shell every few seconds whether the connection changed, and resumes when it has. */
+  #watchWifi(): void {
+    if (this.#wifiTimer !== null || !this.waitingForWifi.get()) return;
+    this.#wifiTimer = setInterval(() => {
+      if (!this.waitingForWifi.get()) return this.#stopWifiWatch();
+      void this.refresh().then(() => {
+        if (this.#state.get()?.metered === false && this.waitingForWifi.get()) {
+          this.#stopWifiWatch();
+          void this.retry();
+        }
+      });
+    }, WIFI_CHECK_MS);
+  }
+
+  #stopWifiWatch(): void {
+    if (this.#wifiTimer !== null) clearInterval(this.#wifiTimer);
+    this.#wifiTimer = null;
+  }
+
   async #listen(bridge: NativeMediaBridge): Promise<void> {
     if (this.#listening) return;
     this.#listening = true;
+    try {
+      await this.#subscribe(bridge);
+    } catch (error) {
+      this.#listening = false;
+      throw error;
+    }
+  }
+
+  async #subscribe(bridge: NativeMediaBridge): Promise<void> {
     await bridge.onProgress((p) => {
       const next = new Map(this.#progress.get());
       next.set(p.name, { phase: p.phase, received: p.received, total: p.total, error: p.error ?? null });
@@ -141,7 +205,10 @@ export class MediaDownloadStore {
       if (speed !== this.#speed.get()) this.#speed.set(speed);
       if (!this.#lastSample || now.at - this.#lastSample.at >= 1000) this.#lastSample = now;
     });
-    await bridge.onFinished(() => void this.refresh());
+    await bridge.onFinished(() => {
+      void this.refresh();
+      this.#watchWifi();
+    });
   }
 }
 

@@ -171,9 +171,13 @@ void startNativeAudio(inTauri, navigator.userAgent);
 // Loaded on demand: the web build never needs it, nor the media list it carries.
 // The first launch then offers the downloads (language, what to download, the splash), over the Title (`views/media-setup/`).
 void import("./platform/native-media.js")
-  .then((media) => media.startNativeMedia())
-  .then(() => import("./views/media-setup/mount-media-setup.js"))
-  .then((setup) => setup.mountMediaSetup())
+  .then(async (media) => {
+    // The web has no bridge: it loads nothing more.
+    if (!media.nativeMediaBridge()) return null;
+    await media.startNativeMedia();
+    return import("./views/media-setup/mount-media-setup.js");
+  })
+  .then((setup) => setup?.mountMediaSetup())
   .catch((error: unknown) => console.warn("media setup", error));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.

@@ -181,6 +181,9 @@ describe("mc-media-setup-page", () => {
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "network" });
     await settle(page);
     expect(inside(page, ".failure")).not.toBeNull();
+    // A Retry waits until nothing else is downloading (the shell refuses a second install while one runs).
+    emit({ name: "music-title", phase: "done", received: 696e6, total: 696e6 });
+    await settle(page);
     inside(page, "[data-stop=retry]").click();
     await settle(page);
     expect(installs).toHaveLength(2);

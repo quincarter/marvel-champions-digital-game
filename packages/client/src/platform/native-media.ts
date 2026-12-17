@@ -179,16 +179,18 @@ export function mediaPacksFor(
   groups: readonly string[],
   source: MediaManifest = manifest as unknown as MediaManifest,
 ): MediaPackRequest[] {
-  return source.bundles
-    // A bundle with no checksum yet is declared but not uploaded (a new derived bundle before its first pack).
-    .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack" && typeof b.sha256 === "string")
-    .map((b) => ({
-      name: b.name,
-      url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
-      size: b.size,
-      sha256: b.sha256,
-      dir: b.dir,
-    }));
+  return (
+    source.bundles
+      // A bundle with no checksum yet is declared but not uploaded (a new derived bundle before its first pack).
+      .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack" && typeof b.sha256 === "string")
+      .map((b) => ({
+        name: b.name,
+        url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
+        size: b.size,
+        sha256: b.sha256,
+        dir: b.dir,
+      }))
+  );
 }
 
 /** The installed packs, as the game reads them: card pictures by language, and music by `music/…` path. */

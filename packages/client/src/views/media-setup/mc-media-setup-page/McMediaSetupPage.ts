@@ -163,7 +163,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   }
 
   #retry(): void {
-    void this.store?.start(this.lang, this.picked, { wifiOnly: false });
+    // Same parts and the same Wi-Fi choice; the store does nothing while another pack still downloads.
+    void this.store?.retry();
   }
 
   /** Words in the language chosen now (it can change under the page, before the app's own language does). */
