@@ -124,7 +124,7 @@ import { CHROME_SCENES, SCENES } from "./keys.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { fillCardShape, strokeCardShape } from "../ui/card-frame.js";
+import { fillCardShape, strokeCardShape, paintCardPanel } from "../ui/card-frame.js";
 
 /**
  * The checklist's state matrix (fidelity pass): a green-outlined dark wash for a done step ("done fill"/"done
@@ -849,7 +849,7 @@ export class SetupDealScene extends Phaser.Scene {
         }
         noteHoverCard(this, card.instanceId, slot);
         const cardG = this.add.graphics();
-        paintPanel(cardG, slot, "card", "rest");
+        paintCardPanel(cardG, slot, "rest");
         const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
         if (!drawArt(this, this.#art.request(this, card.art), inner, { fit: "contain" })) {
           this.add
@@ -1023,7 +1023,7 @@ export class SetupDealScene extends Phaser.Scene {
     noteHoverCard(this, card.instanceId, slot);
 
     const g = this.add.graphics();
-    paintPanel(g, slot, "card", picked ? "selected" : "rest");
+    paintCardPanel(g, slot, picked ? "selected" : "rest");
     const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
     const key = this.#art.request(this, card.art);
     const drawn = drawArt(this, key, inner, { fit: "contain" });

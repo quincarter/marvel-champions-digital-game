@@ -303,7 +303,7 @@ export interface Settings {
   readonly coreArt: CoreArtStyle;
   /**
    * Every card drawn with square corners, as the scans come, or rounded like a printed card (`art/card-corners.ts`; a
-   * Discord request, 2026-12-17). Defaults to square, the look the game always had.
+   * Discord request, 2026-12-17). Defaults to rounded (the owner, 2026-12-17); square is how the scans come.
    */
   readonly cardCorners: CardCorners;
   /**
@@ -684,7 +684,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     promoArtOn: true,
     heroArt: "game",
     coreArt: "original",
-    cardCorners: "square",
+    cardCorners: "rounded",
     firstPlayerTokenMotion: "toss",
     displayMode: "windowed",
     resolution: "native",

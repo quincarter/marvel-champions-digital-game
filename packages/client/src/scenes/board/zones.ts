@@ -127,7 +127,7 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
 import { offTurnSeatsHere } from "../../view/seat-gate.js";
-import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
+import { fillCardShape, strokeCardShape, paintCardPanel } from "../../ui/card-frame.js";
 
 export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const g = ctx.scene.add.graphics();
@@ -799,7 +799,7 @@ const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger
 function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  paintPanel(g, rect, "card", targetState(ctx.controller.selection, environment.instanceId));
+  paintCardPanel(g, rect, targetState(ctx.controller.selection, environment.instanceId));
   const dim = dimAlpha(ctx.controller.selection, environment.instanceId);
   ctx.frame.hitRects.set(environment.instanceId, rect);
 
@@ -1252,7 +1252,8 @@ export function drawEncounter(
       ctx.frame.pileRects.set(pileKey(kind), box);
     if (kind === "victoryDisplay") ctx.frame.focusRects.set(focusKey({ kind: "victoryDisplay" }), box);
     const g = scene.add.graphics();
-    paintPanel(g, box, count > 0 ? "card" : "quiet", count > 0 ? "rest" : "unavailable");
+    if (count > 0) paintCardPanel(g, box, "rest");
+    else paintPanel(g, box, "quiet", "unavailable");
 
     const inner: Rect = { x: box.x + 3, y: box.y + 3, width: box.width - 6, height: box.height - 6 };
     const drawn = count > 0 && drawArt(scene, ctx.art.request(scene, art), inner, { fit: "cover" }) !== null;

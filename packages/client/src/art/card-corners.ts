@@ -65,10 +65,10 @@ export function roundCardCorners(context: CornerContext, width: number, height: 
   context.restore();
 }
 
-let current: CardCorners = "square";
+let current: CardCorners = "rounded";
 const listeners = new Set<() => void>();
 
-/** The corners cards are drawn with now: square until the session applies the setting. */
+/** The corners cards are drawn with now: rounded, the default, until the session applies the setting. */
 export function cardCorners(): CardCorners {
   return current;
 }

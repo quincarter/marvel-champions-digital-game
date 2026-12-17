@@ -3,8 +3,8 @@ import { settle, trackPageErrors } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Card corners (Settings ▸ Cards ▸ Card corners, a Discord request): every card square, as the scans come (the default),
- * or rounded like a printed card. The table's scans are cut when they are decoded (`art/card-corners.ts`), so the
+ * Card corners (Settings ▸ Cards ▸ Card corners, a Discord request): every card rounded like a printed card (the default),
+ * or square, as the scans come. The table's scans are cut when they are decoded (`art/card-corners.ts`), so the
  * corners are read off the decoded textures; the HTML pages (Inspect) round theirs with a clip.
  */
 
@@ -42,17 +42,18 @@ const scanAlphas = (page: Page): Promise<ScanAlpha[]> =>
   });
 
 /**
- * What the screen shows at the identity card's top-left corner and at its middle (`snapshotPixel`, in game units), read
- * off the Board scene's drawn identity scan, so the check is of what is drawn, frame and all, not of the texture alone.
+ * What the screen shows around the bottom-most hand card (`snapshotPixel`, in game units): the hand slot's own top-left
+ * corner (its frame sits 3 px outside the scan), the table just above the slot, and the card's middle. Read off what the
+ * Board scene drew, frame and all, not off the texture alone.
  */
-const identityPixels = (page: Page): Promise<{ corner: number[]; middle: number[] } | null> =>
+const handCardPixels = (page: Page): Promise<{ corner: number[]; above: number[]; middle: number[] } | null> =>
   page.evaluate(async () => {
     interface Drawn {
       type: string;
       visible: boolean;
       list?: Drawn[];
       texture?: { key: string };
-      getBounds(): { x: number; y: number; centerX: number; centerY: number };
+      getBounds(): { x: number; y: number; width: number; height: number; centerX: number; centerY: number };
     }
     type Color = { red: number; green: number; blue: number };
     const game = (
@@ -67,20 +68,31 @@ const identityPixels = (page: Page): Promise<{ corner: number[]; middle: number[
     const walk = (list: Drawn[]): void => {
       for (const item of list) {
         if (item.list) walk(item.list);
-        else if (item.type === "Image" && item.visible && /\/01001[ab]\./.test(item.texture?.key ?? ""))
+        else if (item.type === "Image" && item.visible && /^art:.*\/01\d{3}/.test(item.texture?.key ?? ""))
           found.push(item);
       }
     };
     walk(game.scene.getScene("Board")?.children.list ?? []);
-    const card = found[0];
+    // The hand is the bottom row: the scan lowest on the table, portrait like a card.
+    const card = found
+      .filter((item) => item.getBounds().height > item.getBounds().width)
+      .sort((a, b) => b.getBounds().y - a.getBounds().y || a.getBounds().x - b.getBounds().x)[0];
     if (!card) return null;
     const bounds = card.getBounds();
     const at = (x: number, y: number): Promise<number[]> =>
       new Promise((done) =>
-        game.renderer.snapshotPixel(Math.round(x), Math.round(y), (c) => done([c.red, c.green, c.blue])),
+        game.renderer.snapshotPixel(Math.floor(x), Math.floor(y), (c) => done([c.red, c.green, c.blue])),
       );
-    return { corner: await at(bounds.x + 1, bounds.y + 1), middle: await at(bounds.centerX, bounds.centerY) };
+    const slot = { x: bounds.x - 3, y: bounds.y - 3 };
+    return {
+      corner: await at(slot.x, slot.y),
+      above: await at(bounds.centerX, slot.y - 3),
+      middle: await at(bounds.centerX, bounds.centerY),
+    };
   });
+
+/** Whether two colors are the same within a few steps a channel (blending at an edge). */
+const near = (a: number[], b: number[]): boolean => a.every((value, i) => Math.abs(value - b[i]!) <= 12);
 
 const storedCorners = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => {
@@ -88,18 +100,7 @@ const storedCorners = (page: Page): Promise<string | undefined> =>
     return raw ? (JSON.parse(raw) as { cardCorners?: string }).cardCorners : undefined;
   });
 
-test("a new player's cards keep square corners", async ({ page }) => {
-  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await expect.poll(async () => (await scanAlphas(page)).length, { timeout: 30000 }).toBeGreaterThan(0);
-  await settle(page);
-  // The Core Set scans are square to their edges.
-  for (const scan of await scanAlphas(page)) expect(scan, scan.key).toMatchObject({ corner: 255, middle: 255 });
-});
-
-test("saved rounded corners cut every card on the table and the card in Inspect", async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, cardCorners: "rounded" })),
-  );
+test("a new player's cards have rounded corners, on the table and in Inspect", async ({ page }) => {
   await openApp(page, "screen=inspect", { landing: "Board" });
   await expect.poll(async () => (await scanAlphas(page)).length, { timeout: 30000 }).toBeGreaterThan(0);
   await settle(page);
@@ -110,50 +111,65 @@ test("saved rounded corners cut every card on the table and the card in Inspect"
   await expect.poll(() => scan.evaluate((img) => getComputedStyle(img).clipPath)).toMatch(/round [1-9]/);
 });
 
-test("rounded corners show on the table: the identity card's corner is drawn differently, its middle the same", async ({
-  page,
-}) => {
+test("saved square corners keep the scans as they come", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, cardCorners: "square" })),
+  );
   await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await expect.poll(() => identityPixels(page), { timeout: 30000 }).not.toBeNull();
+  await expect.poll(async () => (await scanAlphas(page)).length, { timeout: 30000 }).toBeGreaterThan(0);
   await settle(page);
-  const square = (await identityPixels(page))!;
-  await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...saved, version: 1, cardCorners: "rounded" }));
-  });
-  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await expect.poll(() => identityPixels(page), { timeout: 30000 }).not.toBeNull();
-  await settle(page);
-  const rounded = (await identityPixels(page))!;
-  expect(rounded.middle).toEqual(square.middle);
-  expect(rounded.corner).not.toEqual(square.corner);
+  // The Core Set scans are square to their edges.
+  for (const scan of await scanAlphas(page)) expect(scan, scan.key).toMatchObject({ corner: 255, middle: 255 });
 });
 
-test("picking Rounded in Settings saves it and recuts the table's cards behind", async ({ page }, info) => {
+test("a rounded hand card is rounded frame and all: the table shows past its corner", async ({ page }) => {
+  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
+  await expect.poll(() => handCardPixels(page), { timeout: 30000 }).not.toBeNull();
+  await settle(page);
+  const rounded = (await handCardPixels(page))!;
+  // Past the cut corner is whatever is behind the card, as just above it, not a square frame.
+  expect(near(rounded.corner, rounded.above), JSON.stringify(rounded)).toBe(true);
+
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...saved, version: 1, cardCorners: "square" }));
+  });
+  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
+  await expect.poll(() => handCardPixels(page), { timeout: 30000 }).not.toBeNull();
+  await settle(page);
+  const square = (await handCardPixels(page))!;
+  // Square, the frame fills the corner; the card's middle is the same either way.
+  expect(near(square.corner, square.above), JSON.stringify(square)).toBe(false);
+  expect(square.middle).toEqual(rounded.middle);
+});
+
+test("picking Square in Settings saves it and redraws the table's cards behind with square corners", async ({
+  page,
+}, info) => {
   const errors = trackPageErrors(page);
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect.poll(async () => (await scanAlphas(page)).length, { timeout: 30000 }).toBeGreaterThan(0);
   const before = await scanAlphas(page);
-  expect(before.every((scan) => scan.corner === 255)).toBe(true);
+  expect(before.every((scan) => scan.corner === 0)).toBe(true);
 
   const settings = page.locator('#mc-ui [data-scene="SettingsOverlay"] mc-settings-page');
   await expect(settings).toBeVisible();
   await settings.getByText("Cards", { exact: true }).first().click();
-  const option = settings.locator('[data-stop="row:card-corners:rounded"]');
+  const option = settings.locator('[data-stop="row:card-corners:square"]');
   await option.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await expect(option).toBeVisible();
   const box = (await option.boundingBox())!;
   if (info.project.name === "phone") await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-  await expect.poll(() => storedCorners(page), { timeout: 5000 }).toBe("rounded");
-  // The same cards come back cut, once their scans are decoded again.
+  await expect.poll(() => storedCorners(page), { timeout: 5000 }).toBe("square");
+  // The same cards come back square, once their scans are decoded again.
   const shown = new Set(before.map((scan) => scan.key));
   await expect
     .poll(
       async () => {
         const after = (await scanAlphas(page)).filter((scan) => shown.has(scan.key));
-        return after.length > 0 && after.every((scan) => scan.corner === 0 && scan.middle === 255);
+        return after.length > 0 && after.every((scan) => scan.corner === 255 && scan.middle === 255);
       },
       { timeout: 30000 },
     )

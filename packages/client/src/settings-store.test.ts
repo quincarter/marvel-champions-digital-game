@@ -391,12 +391,12 @@ describe("coreArt (issue #1539)", () => {
 });
 
 describe("cardCorners (Settings > Card corners)", () => {
-  test("defaults to square, the look the game always had, keeps rounded and drops unknown values", () => {
-    expect(defaultSettings().cardCorners).toBe("square");
-    expect(parseSettingsOverrides('{"cardCorners":"rounded"}')).toEqual({ cardCorners: "rounded" });
+  test("defaults to rounded (the owner, 2026-12-17), keeps square and drops unknown values", () => {
+    expect(defaultSettings().cardCorners).toBe("rounded");
+    expect(parseSettingsOverrides('{"cardCorners":"square"}')).toEqual({ cardCorners: "square" });
     expect(parseSettingsOverrides('{"cardCorners":"oval"}')).toEqual({});
-    const saved = serializeSettingsOverrides({ ...defaultSettings(), cardCorners: "rounded" });
-    expect(parseSettingsOverrides(saved).cardCorners).toBe("rounded");
+    const saved = serializeSettingsOverrides({ ...defaultSettings(), cardCorners: "square" });
+    expect(parseSettingsOverrides(saved).cardCorners).toBe("square");
   });
 });
 

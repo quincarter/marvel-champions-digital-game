@@ -25,7 +25,7 @@ import { onTap } from "../ui/tap.js";
 import { textStyle } from "../ui/theme.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { McVirtualList, type VirtualListRow } from "../ui/virtual-list.js";
-import { McButton, fitText, paintPanel } from "../ui/widgets.js";
+import { McButton, fitText } from "../ui/widgets.js";
 import { faceOf } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
@@ -34,7 +34,7 @@ import { pileCellView } from "../view/pile-cell.js";
 import { pileCell, pileTitle, pileViewLayout, type PileViewLayout } from "../view/pile-view-layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
-import { fillCardShape } from "../ui/card-frame.js";
+import { fillCardShape, paintCardPanel } from "../ui/card-frame.js";
 
 export interface PileViewData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -292,7 +292,7 @@ export class PileViewOverlay extends Phaser.Scene {
       const cell = game ? pileCellView(game, id) : null;
       const g = this.add.graphics();
       const frame: Rect = { x: art.x - 2, y: art.y - 2, width: art.width + 4, height: art.height + caption.height };
-      paintPanel(g, frame, "card", "rest");
+      paintCardPanel(g, frame, "rest");
       fillCardShape(g.fillStyle(surface.parchment.hex, 1), art);
       objects.push(g);
       const shown =

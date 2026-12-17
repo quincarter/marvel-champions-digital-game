@@ -38,6 +38,7 @@ import type { ThreatMeterStyle } from "../settings.js";
 import { pointInRect } from "../view/drag-gesture.js";
 import type { Rect } from "../view/layout.js";
 import { PressArm, withinTapSlop } from "../view/press-arm.js";
+import { strokeShape } from "./card-frame.js";
 import { chipReach, STAT_BADGE_STROKE, statBadgeGeometry, type ChipReach } from "./stat-badge-geometry.js";
 import { noteTapFired, registerTap, tapId } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
@@ -610,6 +611,8 @@ export const STAMP_CHIP_TYPE: TypeSpec = typeRole.stamp;
 export class McSelectionRing {
   readonly graphics: Phaser.GameObjects.Graphics;
   #tween: Phaser.Tweens.Tween | null = null;
+  /** Ring a card tile in the card's own shape (rounded under Settings > Card corners > Rounded, `ui/card-frame.ts`). */
+  cardShaped = false;
 
   /**
    * `color` overrides the ring's red for the one ground it would disappear into:
@@ -627,23 +630,19 @@ export class McSelectionRing {
   show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean): void {
     const { offset, width, glowWidth, glowAlpha } = selectionRing;
     const color = { hex: this.color ?? selectionRing.color.hex };
-    const outer: Rect = {
-      x: rect.x - offset,
-      y: rect.y - offset,
-      width: rect.width + offset * 2,
-      height: rect.height + offset * 2,
-    };
+    // The ring sits `offset` outside the rect, its glow 2 px further out.
+    const card = this.cardShaped;
     this.graphics.clear().setVisible(true).setAlpha(1);
     this.graphics.lineStyle(glowWidth, color.hex, glowAlpha);
-    this.graphics.strokeRect(outer.x - 2, outer.y - 2, outer.width + 4, outer.height + 4);
+    strokeShape(this.graphics, rect, card, offset + 2);
     // A focus ring has a white edge under the red, so it still reads against a red button (End turn, Select, the
     // commit buttons) and fills the gap between the two; on cream and ink the red stays the ring.
     if (this.focus) {
       this.graphics.lineStyle(width + selectionRing.focusEdgeExtra, selectionRing.focusEdge, 1);
-      this.graphics.strokeRect(outer.x, outer.y, outer.width, outer.height);
+      strokeShape(this.graphics, rect, card, offset);
     }
     this.graphics.lineStyle(width, color.hex, 1);
-    this.graphics.strokeRect(outer.x, outer.y, outer.width, outer.height);
+    strokeShape(this.graphics, rect, card, offset);
 
     this.#tween?.remove();
     this.#tween = null;
