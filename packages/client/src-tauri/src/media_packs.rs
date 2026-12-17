@@ -226,7 +226,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   for pack in &todo {
     emit(&app, pack, "queued", 0, None);
   }
-  let queue = Arc::new(Mutex::new(todo));
+  let queue = Arc::new(Mutex::new(std::collections::VecDeque::from(todo)));
   let left = Arc::new(Mutex::new(PARALLEL));
   for _ in 0..PARALLEL {
     let (app, root, queue, left) = (app.clone(), root.clone(), queue.clone(), left.clone());
@@ -240,7 +240,8 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
           }
           break;
         }
-        let next = queue.lock().unwrap().pop();
+        // First to last, as Android does: the page orders the packs (the cards before the music, the Core Set first).
+        let next = queue.lock().unwrap().pop_front();
         let Some(pack) = next else { break };
         let mut attempt = 0;
         loop {
@@ -266,7 +267,9 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
               }
             }
             Err(error) => {
-              emit(&app, &pack, "failed", 0, Some(error));
+              // A cancel that lands mid-read surfaces as a network error: report it as the cancel it is.
+              let reason = if CANCEL.load(Ordering::SeqCst) { CANCELLED.to_string() } else { error };
+              emit(&app, &pack, "failed", 0, Some(reason));
               break;
             }
           }
