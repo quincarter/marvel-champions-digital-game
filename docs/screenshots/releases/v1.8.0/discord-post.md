@@ -24,7 +24,7 @@ Each revealed encounter card comes in facedown and turns over at a press. Click 
 
 ## And more
 
-A finished campaign shows what it unlocked and how the run went. Card icons explained, ready cards counted off screen, swipe through your hand on a phone, Showcase pictures of your deck, and mod settings that do more. Take a Stand works after a villain-phase defense again, as FFG confirmed by email, and those email answers have their own book in Extras ▸ Rulebooks. In the Mod Store, bluefireF5ran fixed the card pictures of 20 packs: press Update all. The desktop apps are about 35 MB bigger for the LAN server.
+A finished campaign shows what it unlocked and how the run went. Card icons explained, ready cards counted off screen, swipe through your hand on a phone, Showcase pictures of your deck, and mod settings that do more. Take a Stand works after a villain-phase defense again, as FFG confirmed by email, and those email answers have their own book in Extras ▸ Rulebooks. In the Mod Store, bluefireF5ran fixed the card pictures of 20 packs: press Update all. He also redrew the Core Set in the new style (Settings ▸ Cards ▸ Core Set art), and the game plays FFG's rulings through December 4. The desktop apps are about 35 MB bigger for the LAN server.
 
 ## Links
 
@@ -59,7 +59,7 @@ Cada carta de encuentro revelada llega boca abajo y se voltea con un toque. Puls
 
 ## Y más
 
-Una campaña terminada muestra lo que desbloqueó y cómo fue. Los iconos de las cartas explicados, las cartas preparadas contadas fuera de la pantalla, deslizar por tu mano en el teléfono, imágenes de Escaparate de tu mazo y ajustes de mods que hacen más. Take a Stand vuelve a funcionar tras una defensa en la fase del villano, como confirmó FFG por correo, y esas respuestas tienen su propio libro en Extras ▸ Reglamentos. En la Tienda de mods, bluefireF5ran arregló las imágenes de las cartas de 20 paquetes: pulsa Actualizar todo. Las apps de escritorio pesan unos 35 MB más por el servidor LAN.
+Una campaña terminada muestra lo que desbloqueó y cómo fue. Los iconos de las cartas explicados, las cartas preparadas contadas fuera de la pantalla, deslizar por tu mano en el teléfono, imágenes de Escaparate de tu mazo y ajustes de mods que hacen más. Take a Stand vuelve a funcionar tras una defensa en la fase del villano, como confirmó FFG por correo, y esas respuestas tienen su propio libro en Extras ▸ Reglamentos. En la Tienda de mods, bluefireF5ran arregló las imágenes de las cartas de 20 paquetes: pulsa Actualizar todo. También redibujó la Caja básica con el estilo nuevo (Ajustes ▸ Cartas ▸ Arte de la Caja básica), y el juego aplica las resoluciones de FFG hasta el 4 de diciembre. Las apps de escritorio pesan unos 35 MB más por el servidor LAN.
 
 ## Enlaces
 
