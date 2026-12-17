@@ -73,6 +73,7 @@ public class MediaDownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        lastStartId = startId;
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
             MediaPacksPlugin.cancelAll();
             // A Cancel from a notification left behind: no install to keep, so no service either.
@@ -106,10 +107,13 @@ public class MediaDownloadService extends Service {
         return null;
     }
 
+    /** The latest start, so `finish` never stops a service an install started after it. */
+    private int lastStartId;
+
     private void finish() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-        stopSelf();
-        if (instance == this) instance = null;
+        // Only if no install started the service again since: a Download tapped right after a Cancel keeps its service.
+        if (stopSelfResult(lastStartId) && instance == this) instance = null;
     }
 
     /** Updates the notification, when the player lets the app show one. */

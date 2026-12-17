@@ -3,6 +3,7 @@ package com.quincarter.marvelchampions;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.util.Log;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.os.Build;
@@ -68,7 +69,7 @@ public class MediaPacksPlugin extends Plugin {
     /** The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`). */
     static final String RELEASES = "https://github.com/quincarter/marvel-champions-content/releases/download/";
     /** A SHA-256 in hex. It names the partial file, so nothing else may pass. */
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
+    static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
     /**
      * A partial download no install asked for in this long is a version that went away; a younger one is a pack the
      * player stopped and will ask for again, so it stays to resume. The desktop shell uses the same rule.
@@ -230,7 +231,13 @@ public class MediaPacksPlugin extends Plugin {
         prunePartials(new File(root, ".partial"), wanted, System.currentTimeMillis(), STALE_PARTIAL_MS);
         if (!queue.isEmpty()) {
             askToNotify();
-            MediaDownloadService.start(getContext());
+            try {
+                MediaDownloadService.start(getContext());
+            } catch (RuntimeException e) {
+                // Android 12+ refuses a foreground service started from the background: download without it (it runs
+                // while the app is up) rather than leave the install marked running with no worker.
+                Log.w("MediaPacks", "foreground service refused", e);
+            }
         }
         AtomicInteger left = new AtomicInteger(PARALLEL);
         for (int t = 0; t < PARALLEL; t++) {
@@ -375,7 +382,7 @@ public class MediaPacksPlugin extends Plugin {
     }
 
     /** `rel` under `parent`, refusing anything that climbs out of it. */
-    private static File safeChild(File parent, String rel) throws Exception {
+    static File safeChild(File parent, String rel) throws Exception {
         File child = new File(parent, rel);
         String base = parent.getCanonicalPath() + File.separator;
         if (!child.getCanonicalPath().startsWith(base)) throw new Exception("bad path " + rel);

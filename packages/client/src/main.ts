@@ -190,6 +190,12 @@ await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
   reloadIsSafe(game.scene.getScenes(true).map((scene) => scene.sys.settings.key)),
 );
 
+// What the installed app downloaded is applied before the first screen draws (#1486): a player who chose Spanish sees
+// Spanish words and cards from the start, not English and then a switch. The shell answers in a few milliseconds; a
+// slow one does not hold the boot past `NATIVE_MEDIA_WAIT_MS`, and the media applies when it answers.
+const NATIVE_MEDIA_WAIT_MS = 1000;
+if (nativeMedia) await Promise.race([nativeMedia, new Promise((done) => setTimeout(done, NATIVE_MEDIA_WAIT_MS))]);
+
 // The shell draws the box the canvas goes in (`router/mc-app.ts`): Phaser looks it up by id as it boots.
 await document.querySelector("mc-app")?.updateComplete;
 

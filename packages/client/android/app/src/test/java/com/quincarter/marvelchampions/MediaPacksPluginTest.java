@@ -1,0 +1,46 @@
+package com.quincarter.marvelchampions;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Collections;
+import org.junit.Test;
+
+/** The downloader's guards that run without a device (#1486); the Rust shell tests the same rules. */
+public class MediaPacksPluginTest {
+    private static final long WEEK = 7L * 24 * 60 * 60 * 1000;
+
+    @Test
+    public void refusesPathsThatClimbOutOfTheFolder() throws Exception {
+        File root = Files.createTempDirectory("mc-media").toFile();
+        assertTrue(MediaPacksPlugin.safeChild(root, "bundles/cards/01001a.png").getPath().startsWith(root.getPath()));
+        assertThrows(Exception.class, () -> MediaPacksPlugin.safeChild(root, "../outside.png"));
+        assertThrows(Exception.class, () -> MediaPacksPlugin.safeChild(root, "a/../../outside.png"));
+    }
+
+    @Test
+    public void keepsAStoppedDownloadAndDropsAWeekOldOne() throws Exception {
+        File dir = Files.createTempDirectory("mc-partial").toFile();
+        File wanted = new File(dir, "aa.zip");
+        File stopped = new File(dir, "bb.zip");
+        File stale = new File(dir, "cc.zip");
+        for (File f : new File[] {wanted, stopped, stale}) assertTrue(f.createNewFile());
+        long now = System.currentTimeMillis();
+        assertTrue(stale.setLastModified(now - WEEK - 60_000));
+        assertTrue(wanted.setLastModified(now - WEEK - 60_000));
+        MediaPacksPlugin.prunePartials(dir, Collections.singleton("aa.zip"), now, WEEK);
+        assertTrue(wanted.exists());
+        assertTrue(stopped.exists());
+        assertFalse(stale.exists());
+    }
+
+    @Test
+    public void acceptsOnlyAFullChecksum() {
+        assertTrue(MediaPacksPlugin.SHA256.matcher("a".repeat(64)).matches());
+        assertFalse(MediaPacksPlugin.SHA256.matcher("a".repeat(63)).matches());
+        assertFalse(MediaPacksPlugin.SHA256.matcher("../../x").matches());
+    }
+}

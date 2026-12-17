@@ -160,12 +160,20 @@ describe("a downloaded card picture's URL", () => {
     expect(nativeCardArtUrl(null, "en", "bundles/cards/01002.png", ["en"])).toBeNull();
   });
 
-  it("draws a card the language's packs lack in English, unless the bundle carries the language", () => {
+  it("draws a card the language's packs lack in English", () => {
     expect(nativeCardArtUrl(art, "es", "bundles/cards/01002.png", ["en"])).toBe(
       "http://mcmedia.localhost/assets/card-art/bundles/cards/01002.png",
     );
+    // A Spanish installer that ships no pictures: once Spanish is downloaded, its gaps take the downloaded English.
+    expect(nativeCardArtUrl(art, "es", "bundles/cards/01002.png", ["es"])).toBe(
+      "http://mcmedia.localhost/assets/card-art/bundles/cards/01002.png",
+    );
+  });
+
+  it("keeps a Spanish bundle's own pictures until Spanish is downloaded", () => {
+    const englishOnly = { ...art, files: new Map([["en" as const, new Set(["bundles/cards/01002.png"])]]) };
     // The bundle's Spanish folder is already resolved to English where Spanish has no scan.
-    expect(nativeCardArtUrl(art, "es", "bundles/cards/01002.png", ["es"])).toBeNull();
+    expect(nativeCardArtUrl(englishOnly, "es", "bundles/cards/01002.png", ["es"])).toBeNull();
   });
 });
 
