@@ -70,12 +70,21 @@ export function availableCardLanguages(): readonly CardLanguage[] {
 }
 
 /**
+ * The languages whose cards are on the device now: the bundle's, then the ones downloaded. A language that could be
+ * downloaded but is not yet is on offer in the menus (`availableCardLanguages`), never a default.
+ */
+export function drawnCardLanguages(): readonly CardLanguage[] {
+  const bundled = bundledCardLanguages();
+  return [...bundled, ...CARD_LANGUAGES.filter((lang) => !bundled.includes(lang) && installedLanguages.includes(lang))];
+}
+
+/**
  * The language a player who never picked one starts in: the first of the browser's languages (`navigator.languages`,
- * `es-MX` counts as `es`) that this bundle carries, else the build language.
+ * `es-MX` counts as `es`) whose cards are on the device, else the build language.
  */
 export function preferredCardLanguage(
   browserLanguages: readonly string[],
-  available: readonly CardLanguage[] = availableCardLanguages(),
+  available: readonly CardLanguage[] = drawnCardLanguages(),
 ): CardLanguage {
   for (const tag of browserLanguages) {
     const lang = tag.toLowerCase().split("-")[0] ?? "";

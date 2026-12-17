@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   assetLanguage,
   availableCardLanguages,
+  drawnCardLanguages,
+  setCardLanguagesDownloadable,
   setInstalledCardLanguages,
   cardLanguage,
   isCardLanguage,
@@ -58,5 +60,19 @@ describe("languages this bundle carries", () => {
     // A native installer carries one language: the browser's never wins over it.
     expect(preferredCardLanguage(["es-ES"], ["en"])).toBe("en");
     expect(preferredCardLanguage([], ["es", "en"])).toBe("es");
+  });
+
+  it("offers a downloadable language in the menus but defaults only to one whose cards are on the device", () => {
+    setCardLanguagesDownloadable(true);
+    try {
+      expect(availableCardLanguages()).toContain("es");
+      expect(drawnCardLanguages()).toEqual(["en"]);
+      expect(preferredCardLanguage(["es-ES"])).toBe("en");
+      setInstalledCardLanguages(["es"]);
+      expect(preferredCardLanguage(["es-ES"])).toBe("es");
+    } finally {
+      setCardLanguagesDownloadable(false);
+      setInstalledCardLanguages([]);
+    }
   });
 });

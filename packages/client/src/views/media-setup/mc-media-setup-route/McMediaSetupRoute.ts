@@ -28,10 +28,12 @@ import {
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
-/** Applies a language to the app text and the card pictures, and keeps it as the player's setting. */
+/**
+ * Applies a language to the app text and the card pictures, and keeps it as the player's own setting even when it is the
+ * default now: else a later default (a download that makes the device's language available) would move it.
+ */
 function applyLanguage(lang: CardLanguage): void {
-  const session = appSession();
-  if (session.settings.cardLanguage !== lang) session.settings = { ...session.settings, cardLanguage: lang };
+  appSession().chooseCardLanguage(lang);
 }
 
 /**

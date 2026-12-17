@@ -70,6 +70,18 @@ describe("SettingsStore", () => {
     expect(store.refreshDefaults().cardLanguage).toBe("es");
   });
 
+  test("keeps a pinned pick as the player's own, even when it equals the default now", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("devicePixelRatio", 2);
+    let lang: "en" | "es" = "en";
+    const storage = new MapStorage();
+    const store = new SettingsStore(storage, () => ({ ...defaultSettings(), cardLanguage: lang }));
+    store.set({ ...store.current, cardLanguage: "en" }, ["cardLanguage"]);
+    lang = "es";
+    expect(store.refreshDefaults().cardLanguage).toBe("en");
+    expect(JSON.parse(storage.getItem(SETTINGS_KEY)!)).toMatchObject({ cardLanguage: "en" });
+  });
+
   test("power saving's defaults: reduced motion on and text at 1x", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("devicePixelRatio", 3);
