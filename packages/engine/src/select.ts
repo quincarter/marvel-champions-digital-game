@@ -117,6 +117,7 @@ import { canPaySpend } from "./payable.js";
 import { canUseBasicPower } from "./basic-power-uses.js";
 import { changeFormTarget } from "./form-change-target.js";
 import { uniqueEntryBlocker } from "./unique.js";
+import { alreadyDefeated } from "./resolve/defeat.js";
 import { threatRemovalBlocked } from "./resolve/event.js";
 import { playFromHandCandidates } from "./resolve/effects-frame.js";
 import { BOOST_SOURCE_ZONES, getsBoostCard } from "./resolve/enemy-activation.js";
@@ -1538,6 +1539,9 @@ export type QueryExclusion =
   | "wrongAspect"
   | "exhausted"
   | "ready"
+  /** The query's `defeated` asks for a card that is not a defeated villain, and this one is (or the other way round). */
+  | "defeated"
+  | "notDefeated"
   | "noThreat"
   | "hasThreat"
   /** No counter of the query's `hasCounter` type on it (docs/phase7-wave5.md §3.3). */
@@ -1823,6 +1827,11 @@ export function explainQuery(
   }
   if (query.exhausted !== undefined && instance.exhausted !== query.exhausted)
     return query.exhausted ? "ready" : "exhausted";
+  if (
+    query.defeated !== undefined &&
+    (villainOf(state, id)?.defeated === true || alreadyDefeated(state, id)) !== query.defeated
+  )
+    return query.defeated ? "notDefeated" : "defeated";
   if (query.hasThreat !== undefined && instance.threat > 0 !== query.hasThreat)
     return query.hasThreat ? "noThreat" : "hasThreat";
   if (query.hasCounter !== undefined && countersOfType(state, id, query.hasCounter) <= 0) return "missingCounter";

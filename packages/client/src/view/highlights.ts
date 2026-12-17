@@ -289,6 +289,8 @@ const EXCLUSION_WORDING: Record<ExclusionCode, string> = {
   wrongAspect: "wrong aspect",
   exhausted: "already exhausted",
   ready: "not exhausted",
+  defeated: "already defeated",
+  notDefeated: "not defeated",
   noThreat: "has no threat on it",
   hasThreat: "already has threat on it",
   missingCounter: "has no counter of that kind on it",
