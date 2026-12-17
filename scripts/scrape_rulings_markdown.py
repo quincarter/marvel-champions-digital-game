@@ -453,6 +453,9 @@ def write_outputs(output_dir: Path, page_files: Dict[str, List[OutFile]], fetche
         "",
         f"- [`{NEWER_RULINGS_NAME}`]({NEWER_RULINGS_NAME}): post-RRG 1.7 and 1.8 rulings, December 17, 2025 "
         "through October 9, 2026 (tier 3 where issued after v1.8). Not part of this folder.",
+        "- [`ffg-rulings-by-email.md`](ffg-rulings-by-email.md): FFG answers received by email that Hall of Heroes "
+        "has not transcribed yet, kept by hand (tier 3; one that calls an RRG line outdated wins over that line). "
+        "Not part of this folder.",
         "",
     ]
     for page in PAGES:

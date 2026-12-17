@@ -13,6 +13,7 @@ The card and keyword lists below are matched mechanically against the repo's car
 ## Newer rulings
 
 - [`marvel-champions-rulings-post-rrg-1-7.md`](marvel-champions-rulings-post-rrg-1-7.md): post-RRG 1.7 and 1.8 rulings, December 17, 2025 through October 9, 2026 (tier 3 where issued after v1.8). Not part of this folder.
+- [`ffg-rulings-by-email.md`](ffg-rulings-by-email.md): FFG answers received by email that Hall of Heroes has not transcribed yet, kept by hand (tier 3; one that calls an RRG line outdated wins over that line). Not part of this folder.
 
 ## [Official FFG Rulings (RRG 1.0 - 1.4 main page & errata)](rrg-1-0-to-1-4/index.md)
 
