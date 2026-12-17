@@ -7,7 +7,7 @@ import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
-import { packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
+import { isEnglishFill, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`, so the save-data export carries it with every `mc-*` entry). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
@@ -89,6 +89,26 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
   } catch {
     return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
   }
+}
+
+let shownThisLaunch = false;
+
+/**
+ * Notes that the flow's page opened this launch, however it got there (an offer from Title, or a reload on its own
+ * address): Not now then ends it for the launch, and the offer that waits for Title does not open it again.
+ */
+export function noteMediaSetupShown(): void {
+  shownThisLaunch = true;
+}
+
+/** Whether the flow's page has opened this launch (`noteMediaSetupShown`). */
+export function mediaSetupShownThisLaunch(): boolean {
+  return shownThisLaunch;
+}
+
+/** Forgets `noteMediaSetupShown`, for tests. */
+export function resetMediaSetupShownForTests(): void {
+  shownThisLaunch = false;
 }
 
 /**
@@ -205,7 +225,11 @@ export function missingCardPacks(
   lang: CardLanguage,
   installed: ReadonlySet<string>,
 ): MediaPackRequest[] {
-  return partSizes(packs, lang).cards.packs.filter((pack) => !installed.has(pack.name));
+  const sizes = partSizes(packs, lang);
+  // The whole English set, installed, carries every file of the fill-in.
+  const wholeEnglish =
+    sizes.keepEnglish.packs.length > 0 && sizes.keepEnglish.packs.every((pack) => installed.has(pack.name));
+  return sizes.cards.packs.filter((pack) => !installed.has(pack.name) && !(wholeEnglish && isEnglishFill(pack.name)));
 }
 
 /** The parts a player picks from, in order, for `lang`: "keep English" is only for a non-English player. */

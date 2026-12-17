@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { announceLanguageChange } from "../../language-change.js";
 import { SCENES } from "../../scenes/keys.js";
 import { state } from "../../shared/stores/signals.js";
-import { MEDIA_SETUP_KEY } from "../../view/media-setup-model.js";
+import { MEDIA_SETUP_KEY, noteMediaSetupShown, resetMediaSetupShownForTests } from "../../view/media-setup-model.js";
 
 let artLanguage = "en";
 vi.mock("../../art/art-source.js", () => ({ artLanguageNow: () => artLanguage }));
@@ -83,6 +83,7 @@ beforeEach(() => {
   localStorage.clear();
   goToScreen.mockClear();
   resetMediaSetupForTests();
+  resetMediaSetupShownForTests();
   artLanguage = "en";
   Object.assign(fake, {
     available: true,
@@ -124,6 +125,18 @@ describe("when the media flow is due", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(goToScreen).toHaveBeenCalledWith(scene, SCENES.mediaSetup);
     expect(r.listeners.size).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("does not reopen a flow a reload opened on its own address once Not now brings Title", async () => {
+    vi.useFakeTimers();
+    const r = router(SCENES.mediaSetup);
+    expect(await mountMediaSetup(() => scene, r as never)).toBe(false);
+    // The routed page opened on its address, and Not now leaves for Title.
+    noteMediaSetupShown();
+    r.go(SCENES.title);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(goToScreen).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 

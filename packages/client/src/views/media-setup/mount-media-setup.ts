@@ -23,7 +23,13 @@ import { goToScreen } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
 import type { MediaPart } from "../../view/media-download-model.js";
-import { catchUpPlan, markSetupFinished, missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
+import {
+  catchUpPlan,
+  markSetupFinished,
+  mediaSetupShownThisLaunch,
+  missingCardPacks,
+  readMediaSetup,
+} from "../../view/media-setup-model.js";
 import { startMediaStrip } from "./mount-media-strip.js";
 
 let shown = false;
@@ -117,6 +123,8 @@ async function offerAtTitle(
 ): Promise<boolean> {
   let stop: (() => void) | null = null;
   const tryOffer = async (recheck: boolean): Promise<boolean> => {
+    // Opened already this launch (a reload on its own address): Not now ended it for the launch.
+    if (mediaSetupShownThisLaunch()) shown = true;
     if (shown || offering || router.current.scene !== SCENES.title) return false;
     offering = true;
     try {

@@ -19,7 +19,12 @@ import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services
 import { appSession } from "../../../session.js";
 import { storedSettingsOverrides } from "../../../settings-store.js";
 import { mediaDownload } from "../../../shared/stores/media-download.store.js";
-import { mediaSetupStillDue, openingLanguage, readMediaSetup } from "../../../view/media-setup-model.js";
+import {
+  mediaSetupStillDue,
+  noteMediaSetupShown,
+  openingLanguage,
+  readMediaSetup,
+} from "../../../view/media-setup-model.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -94,6 +99,7 @@ export class McMediaSetupRoute extends McRoutePage {
       this.#leave();
       return;
     }
+    noteMediaSetupShown();
     this.#showWhy = record.updating && !record.whySeen;
     this.#lang = openingLanguage(
       artLanguageNow(),

@@ -115,6 +115,16 @@ describe("media setup numbers", () => {
     expect(missingCardPacks(packs, "en", new Set()).map((p) => p.name)).toEqual(["card-art-core"]);
     expect(missingCardPacks(packs, "en", new Set(["card-art-core"]))).toEqual([]);
   });
+
+  it("needs no English fill-in once the whole English set is installed", () => {
+    const packs = [
+      { name: "card-art-core", dir: "assets/card-art/bundles/core", size: 1, url: "", sha256: "a" },
+      { name: "card-art-es", dir: "assets/card-art-locales/es/bundles/cards", size: 1, url: "", sha256: "b" },
+      { name: "card-art-es-fill", dir: "assets/card-art/bundles/cards", size: 1, url: "", sha256: "c" },
+    ];
+    expect(missingCardPacks(packs, "es", new Set()).map((p) => p.name)).toEqual(["card-art-es", "card-art-es-fill"]);
+    expect(missingCardPacks(packs, "es", new Set(["card-art-core"])).map((p) => p.name)).toEqual(["card-art-es"]);
+  });
 });
 
 describe("a finished setup", () => {

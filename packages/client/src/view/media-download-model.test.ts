@@ -42,6 +42,13 @@ describe("download parts", () => {
       "music-title",
     ]);
   });
+
+  it("leaves out the English fill-in when the whole English set comes too", () => {
+    expect(planFor(PACKS, "es", new Set(["cards", "keepEnglish"])).map((p) => p.name)).toEqual([
+      "card-art-es",
+      "card-art-core",
+    ]);
+  });
 });
 
 describe("download summary", () => {

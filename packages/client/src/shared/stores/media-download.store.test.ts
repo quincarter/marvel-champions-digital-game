@@ -61,7 +61,8 @@ describe("media download store", () => {
     let refuse = true;
     const install = bridge.install;
     bridge.install = async (packs, options) => {
-      if (refuse) throw new Error("installing");
+      // Any refusal but "installing" (which the store waits out and asks again, a second at a time).
+      if (refuse) throw new Error("no room");
       await install(packs, options);
     };
     const store = new MediaDownloadStore(bridge, PACKS);
@@ -319,6 +320,27 @@ describe("media download store", () => {
     emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
     finish();
     await vi.waitFor(() => expect(installs).toEqual([["music-gameplay"], ["card-art-core"]]));
+  });
+
+  it("keeps every start queued behind a run, each with its own mobile data choice", async () => {
+    const PACKS_THREE = [...PACKS_TWO, { name: "music-hero", dir: "music/hero", size: 2, url: "", sha256: "dd" }];
+    const { bridge, installs, options, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_THREE);
+    await store.start("en", new Set(["cards"]));
+    const music = new Set<"music">(["music"]);
+    await store.start("en", music, { wifiOnly: true, skip: new Set(["music-hero"]) });
+    await store.start("en", music, { wifiOnly: false });
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    finish();
+    await vi.waitFor(() => expect(installs).toHaveLength(2));
+    expect(installs[1]).toEqual(["music-gameplay"]);
+    expect(options[1]).toMatchObject({ wifiOnly: true });
+    emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+    finish();
+    await vi.waitFor(() => expect(installs).toHaveLength(3));
+    // The fake shell never lists music-gameplay as installed, so the second start asks for it again.
+    expect(installs[2]).toEqual(["music-gameplay", "music-hero"]);
+    expect(options[2]).toMatchObject({ wifiOnly: false });
   });
 
   it("does not start a queued request after a cancel", async () => {

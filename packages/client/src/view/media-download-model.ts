@@ -34,6 +34,11 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
   return null;
 }
 
+/** A language's English fill-in pack: the English scans that language lacks (`card-art-<lang>-fill`). */
+export function isEnglishFill(name: string): boolean {
+  return /^card-art-[a-z]{2}-fill$/.test(name);
+}
+
 /** Each part's packs and size, for `lang`. Spanish cards fall back to English per card, so they need the English set. */
 export function partSizes(
   packs: readonly MediaPackRequest[],
@@ -61,7 +66,12 @@ export function planFor(
 ): MediaPackRequest[] {
   const order: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
   const sizes = partSizes(packs, lang);
-  return order.filter((part) => picked.has(part)).flatMap((part) => sizes[part].packs);
+  // The whole English set carries every file of the fill-in, so with it the fill-in would only come down twice.
+  const wholeEnglish = picked.has("keepEnglish") && sizes.keepEnglish.packs.length > 0;
+  return order
+    .filter((part) => picked.has(part))
+    .flatMap((part) => sizes[part].packs)
+    .filter((pack) => !(wholeEnglish && isEnglishFill(pack.name)));
 }
 
 export interface PackProgress {

@@ -85,14 +85,17 @@ export class MediaDownloadStore {
   #wifiStop: (() => void) | null = null;
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
-  /** A start asked for while another run was under way that does not carry its packs: it starts when that run ends. */
   readonly #removing = state(false);
   #removal: Promise<void> | null = null;
+  /**
+   * Starts asked for while another run was under way (or setting up) that does not carry their packs: each starts, in
+   * order and with its own options, once the run before it ends.
+   */
   #queued: {
     lang: CardLanguage;
     parts: ReadonlySet<MediaPart>;
     options: { wifiOnly?: boolean; skip?: ReadonlySet<string> };
-  } | null = null;
+  }[] = [];
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
@@ -169,11 +172,13 @@ export class MediaDownloadStore {
       const wanted = planFor(this.#packs, lang, parts).filter(
         (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
       );
-      if (wanted.some((p) => !planned.has(p.name)))
-        this.#queued = { lang, parts, options: options.wifiOnly === undefined ? {} : { wifiOnly: options.wifiOnly } };
+      if (wanted.some((p) => !planned.has(p.name))) this.#queued.push({ lang, parts, options });
       return;
     }
-    if (this.#starting) return;
+    if (this.#starting) {
+      this.#queued.push({ lang, parts, options });
+      return;
+    }
     if (this.waitingForWifi.get() && this.#lang.get() === lang) {
       const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
       if (options.wifiOnly === true) {
@@ -185,7 +190,7 @@ export class MediaDownloadStore {
         // waiting, Wi-Fi only, and go when this run ends.
         const waiting = new Set([...this.#parts].filter((part) => !parts.has(part)));
         this.#stopWifiWatch();
-        if (waiting.size > 0) this.#queued = { lang, parts: waiting, options: { wifiOnly: true, skip } };
+        if (waiting.size > 0) this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip } });
       }
     }
     this.#starting = true;
@@ -285,7 +290,7 @@ export class MediaDownloadStore {
 
   async cancel(): Promise<void> {
     // A cancelled run's end must not start what was waiting behind it.
-    this.#queued = null;
+    this.#queued = [];
     await this.#bridge?.cancel();
   }
 
@@ -372,9 +377,8 @@ export class MediaDownloadStore {
 
   /** The run that held a start back has ended: that start goes now. */
   #runQueued(): void {
-    const queued = this.#queued;
-    if (!queued || this.running.get()) return;
-    this.#queued = null;
+    if (this.#queued.length === 0 || this.running.get() || this.#starting) return;
+    const queued = this.#queued.shift()!;
     void this.start(queued.lang, queued.parts, queued.options);
   }
 
