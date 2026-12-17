@@ -463,8 +463,12 @@ export function executeCharacterBoostFrame(ctx: Ctx, frame: Frame<"characterBoos
   // away (a Ninja card shuffled into the Ninja deck) gets none, "resolving its ability would cause it to be shuffled
   // into the Ninja deck before an Amplify icon would give it a boost icon" (ruling December 4, 2026 - Ruling 4). That
   // ruling outranks owner decision 4 (docs/phase7-elektra-iron-fist.md §5), which counted amplify for such a card; its
-  // own printed icons still count (ruling January 11, 2024 #134, below).
-  const stillABoostCard = locateCard(ctx.state, boost.instanceId)?.kind === "boost";
+  // own printed icons still count (ruling January 11, 2024 #134, below). One its Boost gave another character to hold
+  // (a Ninja card on Black Cat's use, "Otherwise, give this card to Elektra") is no longer this character's boost card
+  // and gets none either; one given back to this same character (hers, on her own use) still is and keeps it: the
+  // owner's call (2026-12-17, #1535), as `enemy-activation.ts` counts an enemy's.
+  const countedAt = locateCard(ctx.state, boost.instanceId);
+  const stillABoostCard = countedAt?.kind === "boost" && countedAt.hostInstanceId === character;
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, frame.playerId) +
     (stillABoostCard ? characterAmplify(ctx) : 0) +

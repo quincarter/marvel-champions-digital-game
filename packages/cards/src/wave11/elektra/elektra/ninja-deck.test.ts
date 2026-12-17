@@ -9,6 +9,7 @@
 import { locateCard, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
+import { intoPlay } from "../../../testing/qa-bench.js";
 import {
   P1,
   P2,
@@ -245,6 +246,34 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     expect(taken).toBe(2);
     // Control: Advance stays Rhino's boost card, so amplify counts: ATK 2 + 1.
     expect(undefended(withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE))).taken).toBe(3);
+  });
+
+  it("Black Cat's villainous boost card, with an amplify icon: given to Elektra, it adds no amplify to Black Cat's thwart (owner call 2026-12-17 on Dec 4, 2026 R4's timing)", () => {
+    // Black Cat (63016), a villainous ally, thwarts; her boost card is Ninja Stars, and as Elektra is not using a basic
+    // power its Boost gives it to her. Only a card still Black Cat's boost card at the count gets the amplify icon.
+    const thwarted = (top: string) => {
+      const base = withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE));
+      const staged = top === NINJA_STARS ? ninjaIntoEncounterDeck(base, NINJA_STARS, 0) : { state: base, id: null };
+      const cat = intoPlay(staged.state, "63016");
+      const before = threat(cat.state);
+      const after = run(cat.state, {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: cat.id,
+        schemeInstanceId: cat.state.mainScheme.instanceId,
+      });
+      return { after, ninja: staged.id, removed: before - threat(after.state) };
+    };
+    const ninja = thwarted(NINJA_STARS);
+    expect(ninja.after.events).toContainEqual(
+      expect.objectContaining({ type: "characterBoostCardFlipped", instanceId: ninja.ninja }),
+    );
+    expect(locateCard(ninja.after.state, ninja.ninja!)).toEqual({
+      kind: "boost",
+      hostInstanceId: elektra(ninja.after.state),
+    });
+    // Control: Advance (0 icons) stays Black Cat's boost card, so amplify adds 1 to it; Ninja Stars (0 icons) gets none.
+    expect(ninja.removed).toBe(thwarted(ADVANCE).removed - 1);
   });
 
   it("not defending: its Boost gives it to Elektra to hold instead", () => {
