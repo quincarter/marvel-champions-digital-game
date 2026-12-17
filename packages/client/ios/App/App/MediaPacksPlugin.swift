@@ -1,5 +1,6 @@
 import Foundation
 import Capacitor
+import UIKit
 import CryptoKit
 import Network
 
@@ -54,6 +55,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     private var cancelRequested = false
     private var wifiOnly = false
     private var workersLeft = 0
+    /// Asks iOS for time to finish while the player is in another app (Android keeps a foreground service instead).
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     /// The downloads' open tasks, cancelled by `cancel`: a stalled read would otherwise wait for its timeout.
     private var tasks: [ObjectIdentifier: URLSessionTask] = [:]
 
@@ -177,6 +180,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         flags.lock()
         workersLeft = MediaPacksPlugin.parallel
         flags.unlock()
+        beginBackgroundTime()
         for index in 0..<MediaPacksPlugin.parallel {
             let thread = Thread { [self] in
                 self.runWorker(root, work)
@@ -235,15 +239,45 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         flags.unlock()
         if last {
-            notifyListeners("finished", data: [:])
+            send("finished", [:])
+            endBackgroundTime()
         }
     }
 
-    /// Mobile data or Low Data Mode. No network at all is not metered: a short drop while the phone changes access
-    /// points is left to the download's own retries, rather than stopping a Wi-Fi-only install.
+    /// Keeps the run going for the time iOS grants an app that leaves the screen. When it runs out, the downloads are
+    /// suspended with the app; each resumes from what arrived when the player is back and the page asks again.
+    private func beginBackgroundTime() {
+        DispatchQueue.main.async {
+            guard self.backgroundTask == .invalid else { return }
+            self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "media-packs") { [weak self] in
+                self?.endBackgroundTime()
+            }
+        }
+    }
+
+    private func endBackgroundTime() {
+        DispatchQueue.main.async {
+            guard self.backgroundTask != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(self.backgroundTask)
+            self.backgroundTask = .invalid
+        }
+    }
+
+    /// Sends an event on the bridge's queue, where the page adds and removes its listeners: Capacitor's listener list has
+    /// no lock of its own, and the downloads report from their own threads.
+    private func send(_ event: String, _ data: [String: Any]) {
+        let queue = (bridge as? CapacitorBridge)?.dispatchQueue ?? DispatchQueue.main
+        queue.async { [weak self] in
+            self?.notifyListeners(event, data: data)
+        }
+    }
+
+    /// Mobile data (or a phone's hotspot): what iOS calls an expensive path. Low Data Mode on Wi-Fi is still Wi-Fi, so it
+    /// does not count. No network at all is not metered: a short drop while the phone changes access points is left to
+    /// the download's own retries, rather than stopping a Wi-Fi-only install.
     private func metered() -> Bool {
         let path = monitor.currentPath
-        return path.status == .satisfied && (path.isExpensive || path.isConstrained)
+        return path.status == .satisfied && path.isExpensive
     }
 
     /// Why downloads should stop now, or nil.
@@ -509,7 +543,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         if let error = error {
             data["error"] = error
         }
-        notifyListeners("progress", data: data)
+        send("progress", data)
     }
 
     private func runWorker(_ root: URL, _ work: WorkQueue) {

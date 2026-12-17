@@ -53,7 +53,7 @@ export interface MediaState {
   readonly running: boolean;
   /** Free space on the media folder's drive, in bytes. */
   readonly freeBytes: number;
-  /** On mobile data (Android), or an expensive or Low Data Mode connection (iOS); the desktop always says no. */
+  /** On mobile data (Android), or an expensive connection such as mobile data or a hotspot (iOS); the desktop always says no. */
   readonly metered: boolean;
 }
 
