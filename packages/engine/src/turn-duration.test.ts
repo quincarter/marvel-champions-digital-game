@@ -5,8 +5,9 @@
  *
  * Sources: RRG 1.8 "Player Phase" (p. 34): "each player (in player order) takes one turn", so a turn is shorter than
  * the phase once there are two players; "Lasting Effects" (p. 26): "A lasting effect expires as soon as the timing
- * point specified by its duration is reached" and "A lasting effect that expires at the end of a specified time period
- * can only be initiated during that time period."
+ * point specified by its duration is reached". Made outside any turn, "this turn" names no turn, so nothing is made
+ * (docs/phase7-wave2.md §13.3; an older FFG ruling on Deft Focus ties "this turn" to the turn it was used in). That no
+ * longer rests on p. 26's "can only be initiated during that time period", which FFG called outdated (issue #970).
  */
 
 import { flat, type CardId } from "@mc/content";
@@ -138,7 +139,7 @@ describe("§13 'until the end of this turn' (LastingUntil endOfTurn)", () => {
     expect(ended).toBeLessThan(began);
   });
 
-  it("is not created at all outside a player's turn (RRG 1.8 'Lasting Effects', p. 26: 'can only be initiated during that time period')", () => {
+  it("is not created at all outside a player's turn: 'this turn' names no turn (§13.3)", () => {
     const { deps, state } = setup();
     const given = giveCards(state, p1, "latecomer");
     const latecomer = given.ids[0] as InstanceId;

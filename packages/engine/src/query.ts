@@ -1604,24 +1604,11 @@ export const titleShowing = currentName;
 
 /**
  * Whether a player's turn is in progress (RRG 1.8 "Player Turn", p. 34) — the only time "until the end of this turn"
- * can be initiated (RRG 1.8 "Lasting Effects", p. 26; docs/phase7-wave2.md §13). False in the villain phase and during
- * the end-of-player-phase steps, which belong to no player's turn.
+ * makes anything: outside a turn "this turn" names no turn (docs/phase7-wave2.md §13.3). False in the villain phase and
+ * during the end-of-player-phase steps, which belong to no player's turn.
  */
 export const turnInProgress = (state: GameState): boolean =>
   state.step.phase === "player" && state.step.kind === "turn";
-
-/**
- * Owner question Q104 (docs/phase7-wave11-hero-packs.md H3.9), answered B by the owner on 2026-10-18 (to be asked of
- * FFG): an "until the end of the player phase" effect made outside a player phase. `"nextPlayerPhase"` (A): it is made
- * and lasts through the next player phase. `"notCreated"` (B, built): RRG 1.8 "Lasting Effects" (p. 26), "can only be initiated during that time period", read
- * strictly, so it is not made at all. The end-of-player-phase steps count as outside under B: the step is already the
- * villain phase's (`finishPlayerPhase`).
- */
-const END_OF_PLAYER_PHASE_OUTSIDE_IT: "nextPlayerPhase" | "notCreated" = "notCreated";
-
-/** Whether an `endOfPlayerPhase` lasting effect can be initiated now (`END_OF_PLAYER_PHASE_OUTSIDE_IT`). */
-export const endOfPlayerPhaseCanStart = (state: GameState): boolean =>
-  (END_OF_PLAYER_PHASE_OUTSIDE_IT as string) === "nextPlayerPhase" || state.step.phase === "player";
 
 /**
  * Whether a "Standard Mode Only" / "Expert Mode Only" card shows its back face in this mode (RRG 1.8 "Double-Sided

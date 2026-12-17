@@ -1751,8 +1751,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.reason.cannotChoose": "una carta en juego dice que no puedes elegirla",
   "refusal.reason.cannotPay": "no puedes pagar su coste",
   "refusal.reason.noTarget": "no tiene un objetivo válido",
-  "refusal.reason.period":
-    "solo dura hasta el final de un turno o fase de jugador, así que solo se puede usar durante uno",
+  "refusal.reason.period": "solo dura hasta el final de este turno, y no hay ningún turno de jugador en curso",
   "prompt.waitingUndo": "Pediste al anfitrión que deshaga. Esperando respuesta.",
   "prompt.waitingChange": "Pediste un cambio al anfitrión. Esperando respuesta.",
   "prompt.acceptedUndo": "El anfitrión aceptó y deshizo la jugada.",

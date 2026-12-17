@@ -35,13 +35,8 @@ export type LastingDuration =
    * Effects", p. 26; "Player Phase", p. 34). Expired by its own `expireLastingEffects(ctx, "endOfPlayerPhase")` in
    * `finishPlayerPhase`, right after the phase's `endOfPhase` effects, and untouched at a villain phase's or round's end.
    * One made by a "when the player phase ends" ability is made after that expiry, so it lasts to the next one's end.
-   *
-   * **Conflict, flagged (owner question Q104, docs/phase7-wave11-hero-packs.md H3.9; the PR's handoff):** RRG 1.8
-   * "Lasting Effects" (p. 26) also says "A lasting effect that expires at the end of a specified time period can only be
-   * initiated during that time period", and Take a Stand is mostly used after a villain-phase defense. Built reading A:
-   * made outside a player phase it lasts through the next player phase. Reading B, the strict one (made outside a player
-   * phase it is not created, so the card gives nothing then), is the one-line switch
-   * `END_OF_PLAYER_PHASE_OUTSIDE_IT` in `query.ts`.
+   * FFG's answer on Take a Stand (Alex, FFG, December 2026, issue #970): played in the villain phase it lasts for the
+   * following player phase; RRG 1.8 p. 26's "can only be initiated during that time period" is outdated.
    */
   | { readonly kind: "endOfPlayerPhase" }
   /** "Until the end of this turn" / "this turn": the active player's turn (docs/phase7-wave2.md §13). */

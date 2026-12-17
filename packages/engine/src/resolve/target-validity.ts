@@ -113,7 +113,7 @@ import {
   statusActive,
 } from "../keywords.js";
 import { permanentStopsLeaving } from "../effects.js";
-import { areaOfPlayer, endOfPlayerPhaseCanStart, getInstance, getPlayer, isScheme, turnInProgress } from "../query.js";
+import { areaOfPlayer, getInstance, getPlayer, isScheme, turnInProgress } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
 import { landingCounterType } from "../counter-types.js";
@@ -1513,30 +1513,27 @@ const LASTING_KINDS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"
   "blankTextBox",
 ]);
 
-/** The period a lasting effect lasts to the end of, when that period is not in progress now; else null. */
-function closedPeriodOf(state: GameState, effect: EffectSpec): "endOfTurn" | "endOfPlayerPhase" | null {
+/**
+ * "Until the end of this turn" when no turn is in progress: "this turn" names no turn, so it makes nothing
+ * (docs/phase7-wave2.md §13.3). "Until the end of the player phase" is never closed: made outside one it lasts through
+ * the next (FFG ruling on Take a Stand, December 2026, issue #970).
+ */
+function closedPeriodOf(state: GameState, effect: EffectSpec): "endOfTurn" | null {
   if (!LASTING_KINDS.has(effect.kind) || !("until" in effect)) return null;
   if (effect.until === "endOfTurn" && !turnInProgress(state)) return "endOfTurn";
-  if (effect.until === "endOfPlayerPhase" && !endOfPlayerPhaseCanStart(state)) return "endOfPlayerPhase";
   return null;
 }
 
 /**
- * Why an optional ability a player initiates cannot be initiated now: every part of its effect is a lasting effect
- * whose period is not in progress (issue #970, Take a Stand used after a villain-phase defense). RRG 1.8 "Lasting
- * Effects" (p. 26): "A lasting effect that expires at the end of a specified time period can only be initiated during
- * that time period", so such an effect is not made (`apply-effect.ts`), and an ability made only of them would change
- * nothing; it is not offered rather than played for nothing. "Until the end of the player phase" outside one follows
- * owner answer Q104 = B (`endOfPlayerPhaseCanStart`). The card is not played either (p. 24, step 2: "can the card be
+ * Why an optional ability a player initiates cannot be initiated now: every part of its effect is an "until the end of
+ * this turn" effect while no turn is in progress (`closedPeriodOf`), which is not made (`apply-effect.ts`), so the
+ * ability would change nothing; it is not offered rather than played for nothing. The card is not played either (p. 24, step 2: "can the card be
  * played, or the ability initiated, at this time?"); older FFG rulings agree that an ability that cannot change the game
  * state cannot be initiated (Flow Like Water; Boggs on War Machine's Gauntlet). A forced ability resolves as far as it
  * can and is not judged.
  * Returns the period, or null when the ability can be initiated.
  */
-export function lastingPeriodClosed(
-  state: GameState,
-  definition: AbilityDefinition | undefined,
-): "endOfTurn" | "endOfPlayerPhase" | null {
+export function lastingPeriodClosed(state: GameState, definition: AbilityDefinition | undefined): "endOfTurn" | null {
   if (!definition) return null;
   const trigger = definition.trigger;
   if ("forced" in trigger && trigger.forced === true) return null;
@@ -1544,7 +1541,7 @@ export function lastingPeriodClosed(
   const leading = costs > 0 ? inlineSentences(definition.effects.slice(0, costs)).length : 0;
   const effects = inlineSentences(definition.effects).slice(leading);
   if (effects.length === 0) return null;
-  let period: "endOfTurn" | "endOfPlayerPhase" | null = null;
+  let period: "endOfTurn" | null = null;
   for (const effect of effects) {
     const closed = closedPeriodOf(state, effect);
     if (closed === null) return null;
@@ -1714,8 +1711,7 @@ export const TARGET_FAULT_MESSAGE: Readonly<Record<TargetFault, string>> = {
   target: "that ability has no valid target",
   moveSource: "there is no scheme this could move threat from: threat cannot be removed from it, or it has none",
   tuckFull: "no more cards can be tucked under that card: it holds its maximum",
-  period:
-    "what it gives lasts to the end of a turn or player phase that is not in progress, so it can only be used then",
+  period: "what it gives lasts to the end of this turn, and no player's turn is in progress",
 };
 
 /**

@@ -308,10 +308,10 @@ describe(`${VALKYRIE_REF}: Interrupt: when another ally would be defeated, disca
 
 describe(`${TAKE_A_STAND_REF}: Hero Response: after your hero defends, each ally you control gets +1 THW and +1 ATK`, () => {
   /**
-   * Owner question Q104 = B (the owner, 2026-10-18): RRG 1.8 "Lasting Effects" (p. 26), "A lasting effect that expires at
-   * the end of a specified time period can only be initiated during that time period", is read strictly. "Until the end
-   * of the player phase" is created only during a player phase; after a villain-phase defense the card would give
-   * nothing, so it is not offered then and stays in hand (issue #970: it was played for nothing).
+   * FFG ruling (Alex, FFG, December 2026, issue #970): "In most cases, Take a Stand will be played during the villain
+   * phase", and the bonus lasts for the following player phase; played in a player phase, to the end of that one. It
+   * calls RRG 1.8 "Lasting Effects" (p. 26)'s "can only be initiated during that time period" outdated, and supersedes
+   * owner answer Q104 = B.
    *
    * Misty Knight in play and Take a Stand and an energy resource in hand.
    */
@@ -322,7 +322,7 @@ describe(`${TAKE_A_STAND_REF}: Hero Response: after your hero defends, each ally
     return { event: id, misty: misty.id, energy: energy.ids[0]!, state: energy.state };
   };
 
-  it("is not offered after a villain-phase defense, and stays in hand (Q104 = B; #970)", () => {
+  it("after a villain-phase defense, it lasts through the following player phase and ends with it (FFG; #970)", () => {
     const { state, event, misty, energy } = setup();
     const hero = identityOf(state, P1) as string;
     const windows: string[][] = [];
@@ -331,10 +331,12 @@ describe(`${TAKE_A_STAND_REF}: Hero Response: after your hero defends, each ally
     const after = villainPhase(state, plan);
     // The hero did defend: the defender choice picked it.
     expect(taken).toContain(hero);
-    expect(windows.flat().some((o) => o.endsWith(TAKE_A_STAND_REF))).toBe(false);
-    expect(playerOf(after, P1).hand).toContain(event);
-    expect(playerOf(after, P1).hand).toContain(energy);
-    expect(profile(after, misty)).toMatchObject({ atk: 1, thw: 1 });
+    expect(windows.flat().some((o) => o.endsWith(TAKE_A_STAND_REF))).toBe(true);
+    expect(playerOf(after, P1).discard).toContain(event);
+    expect(after.step.phase).toBe("player");
+    expect(profile(after, misty)).toMatchObject({ atk: 2, thw: 2 });
+    const next = villainPhase(after, { keep: [energy] });
+    expect(profile(next, misty)).toMatchObject({ atk: 1, thw: 1 });
   });
 
   it("used in the player phase (Taunt makes the villain attack you) it lasts to the end of that phase, no further", () => {

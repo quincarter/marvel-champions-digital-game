@@ -566,7 +566,7 @@ const ENTERING: ReadonlySet<string> = new Set(["cardEntersPlay", "cardPlayed", "
 /** What each `abilityNotOffered` reason means, when nothing more specific can be said. */
 const UNOFFERED_WORDS: Readonly<Record<"noTarget" | "cannotPay" | "period", MessageKey>> = {
   noTarget: "refusal.reason.noTarget",
-  // RRG 1.8 "Lasting Effects" (p. 26), #970: all it gives would last to the end of a turn or player phase not under way.
+  // docs/phase7-wave2.md §13.3: all it gives would last to the end of this turn, with no turn under way.
   period: "refusal.reason.period",
   cannotPay: "refusal.reason.cannotPay",
 };

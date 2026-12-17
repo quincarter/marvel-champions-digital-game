@@ -105,7 +105,6 @@ import {
   nextVillainInActivationOrder,
   nextVillainInRow,
   turnInProgress,
-  endOfPlayerPhaseCanStart,
   villainOf,
   isScheme,
   playerCardOwnerOf,
@@ -4121,9 +4120,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         if (reach.targets.length === 0) return;
         duration = { kind: "whileInPlay" };
       } else {
-        // "Until the end of this turn" outside a turn cannot be initiated (RRG 1.8 "Lasting Effects", p. 26; §13).
+        // "Until the end of this turn" outside a turn names no turn, so it makes nothing (docs/phase7-wave2.md §13.3).
         if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
-        if (effect.until === "endOfPlayerPhase" && !endOfPlayerPhaseCanStart(ctx.state)) return;
         duration = { kind: effect.until };
       }
       const scope: LastingScope = {
@@ -4216,9 +4214,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           if (!paidFor) return;
           duration = { kind: "endOfPaidFor", frameId: paidFor };
         } else {
-          // "Until the end of this turn" outside a turn cannot be initiated (RRG 1.8 "Lasting Effects", p. 26; §13.3).
+          // "Until the end of this turn" outside a turn names no turn, so it makes nothing (docs/phase7-wave2.md §13.3).
           if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
-          if (effect.until === "endOfPlayerPhase" && !endOfPlayerPhaseCanStart(ctx.state)) return;
           duration = { kind: effect.until };
         }
         const rule =
@@ -4256,7 +4253,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const activation = effect.until === "endOfAttack" ? currentActivationFrameId(ctx.state.stack) : null;
       if (ids.length === 0 || (effect.until === "endOfAttack" && !activation)) return;
       if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
-      if (effect.until === "endOfPlayerPhase" && !endOfPlayerPhaseCanStart(ctx.state)) return;
       const duration: LastingDuration = activation
         ? { kind: "endOfEvent", frameId: activation }
         : effect.until === "endOfRound" ||

@@ -1620,11 +1620,15 @@ begins/ends" triggers, which are events and not durations) finds seven cards:
   specified by its duration is reached." Expiry is logged as `lastingEffectEnded { reason: "expired" }`, like every
   other duration.
 
-### 13.3 The one rules call: an "end of this turn" effect outside a turn. Settled by the RRG; followed.
+### 13.3 The one rules call: an "end of this turn" effect outside a turn.
 
-The effect is **not created**. RRG 1.8 "Lasting Effects" (p. 26): "A lasting effect that expires at the end of a
-specified time period can only be initiated during that time period." The villain phase and the end-of-player-phase
-steps (discard, draw, ready) belong to no player's turn (RRG 1.8 "Player Phase", "Player Turn", p. 34).
+The effect is **not created**. The villain phase and the end-of-player-phase steps (discard, draw, ready) belong to no
+player's turn (RRG 1.8 "Player Phase", "Player Turn", p. 34), so "this turn" names no turn; an older FFG ruling on
+Deft Focus ties "this turn" to the turn the card was used in. This first cited RRG 1.8 "Lasting Effects" (p. 26), "A
+lasting effect that expires at the end of a specified time period can only be initiated during that time period", but
+FFG has since called that line outdated (Take a Stand, December 2026, issue #970), so it rests on p. 34 alone. No
+ruling covers a "this turn" effect made in the villain phase, so this is an engine interpretation (rank 5 in CLAUDE.md's
+authority order).
 `turnInProgress(state)` (`query.ts`) is the test: `step` is a player-phase `turn`. So if something makes Ant-Man change
 to Giant form during the villain phase, Giant Strength's response resolves and gives nothing. `endOfAttack` already
 does the same thing with no attack in progress. Pinned by a test that also checks an "end of the phase" effect made
@@ -2509,9 +2513,8 @@ In practice both obligations resolve in the **villain phase**, where no turn is 
 agree; the choice only shows up if a card effect reveals one during a player's turn.
 
 **This duration is created outside a turn, unlike `endOfTurn`.** §13.3 established that an "until the end of this
-turn" effect made outside a turn is _not created at all_ — RRG 1.8 "Lasting Effects" (p. 26): "A lasting effect that
-expires at the end of a specified time period can only be initiated during that time period." That rule does not
-bite here: the time period this one specifies is "from now until the end of your next turn", which **includes now**.
+turn" effect made outside a turn is _not created at all_, since "this turn" names no turn. That does not bite here: the
+time period this one specifies is "from now until the end of your next turn", which **includes now**.
 Both obligations depend on that, since they resolve in the villain phase. Tested.
 
 ### 22.3 `EffectSpec applyRuleUntil`

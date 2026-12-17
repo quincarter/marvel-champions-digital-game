@@ -6203,7 +6203,7 @@ function eventActionFault(
     return {
       code: "no_valid_target",
       message: TARGET_FAULT_MESSAGE.period,
-      note: "what it gives only lasts to the end of a turn or player phase",
+      note: "what it gives only lasts to the end of this turn",
     };
   if (fault !== null)
     return { code: "no_valid_target", message: "this event has no valid target", note: "it has no valid target" };

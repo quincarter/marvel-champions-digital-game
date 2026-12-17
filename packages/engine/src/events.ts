@@ -2004,8 +2004,8 @@ export type GameEvent =
   /**
    * An optional interrupt or response on a player's card in play answered `event` but was not offered: it has no valid
    * target (`noTarget`), its cost cannot be paid (`cannotPay`; RRG 1.8 "Initiating Abilities", p. 24, step 2), or all
-   * it gives would last to the end of a turn or player phase not in progress (`period`; RRG 1.8 "Lasting Effects",
-   * p. 26; `lastingPeriodClosed`, #970). Said
+   * it gives would last to the end of a turn while no turn is in progress (`period`; `lastingPeriodClosed`,
+   * docs/phase7-wave2.md §13.3). Said
    * so the client can tell its player why nothing was asked (#431; `unofferedAbilities`). It changes nothing.
    */
   | {
