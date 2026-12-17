@@ -16,7 +16,7 @@ import { replay, startSession, type GameSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { activeEncounterDeck } from "./query.js";
-import { cardsInPlay } from "./select.js";
+import { cardsInPlay, explainQuery } from "./select.js";
 import type { EffectSpec, TargetQuery } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -216,5 +216,35 @@ describe("a defeated card whose When Defeated is resolving cannot be defeated ag
       if (!replayed.ok) throw new Error(replayed.error.message);
       expect(replayed.state).toEqual(session.state);
     }
+  });
+});
+
+// `TargetQuery.defeated` (issue #1547): "stun the attacked enemy" must not reach a card defeated and in play only until
+// its When Defeated abilities resolve, the same as a defeated villain still in play (`status-room.test.ts`).
+describe("TargetQuery.defeated reads a card awaiting its leave after When Defeated", () => {
+  it("the defeated ally matches defeated: true while its When Defeated chooses; the other ally does not", () => {
+    const martyr = playerCardIntoPlay(start(), MARTYR.id);
+    const buddy = playerCardIntoPlay(martyr.state, BUDDY.id);
+    const given = giveCard(buddy.state, P1, HIT_MARTYR.card.id);
+    const seen: (string | null)[] = [];
+    const ctx = { selfInstanceId: null, controllerId: P1, event: null, bindings: {}, deps };
+    driveSession(
+      startSession(given.state),
+      deps,
+      [{ type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null }],
+      (current) => {
+        const choice = current.pendingChoice;
+        if (choice?.prompt.kind === "chooseTarget" && choice.prompt.slot === "victim") {
+          seen.push(
+            explainQuery(current, martyr.id, { defeated: false }, ctx),
+            explainQuery(current, martyr.id, { defeated: true }, ctx),
+            explainQuery(current, buddy.id, { defeated: false }, ctx),
+          );
+        }
+        return defaultPick(current);
+      },
+    );
+    // Martyr is still in play (it can take damage and status cards), but it is defeated.
+    expect(seen).toEqual(["defeated", null, null]);
   });
 });
