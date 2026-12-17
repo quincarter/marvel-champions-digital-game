@@ -8,13 +8,11 @@ import {
   legalActions,
   type Command,
   type GameState,
-  type AbilityRegistry,
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { coreScenario } from "../../core/setup.js";
-import { forcedInterrupt, on, query, retargetAttack, self } from "../../dsl/index.js";
 import { validateDefinition } from "../../dsl/validate.js";
 import { buildCrossHeroDeck } from "../../testing/cross-hero.js";
 import {
@@ -264,18 +262,13 @@ describe("64013 Helpful Bystander with Amadeus Cho (FFG ruling November 17, 2026
       return [...ids.filter((i) => i.includes(code)), ...ids.filter((i) => !i.includes(code))];
     };
 
-  it.each([
-    ["Amadeus Cho", CHO, "cho"],
-    ["Helpful Bystander", BYSTANDER, "bystander"],
-  ] as const)("%s takes the attack first: the other cannot take it from him afterwards", (_name, code, who) => {
+  it('Amadeus Cho takes the attack first (his printed "would attack you" resolves before Bystander\'s "when"): Bystander cannot take it from him', () => {
     const t = setup();
-    const after = drive(t.state, first(code), play(P1, t.id, []));
-    const taker = who === "cho" ? t.cho : t.bystander;
-    const other = who === "cho" ? t.bystander : t.cho;
-    // Sandman (ATK 2) hits the first taker; the other ally is untouched, still in play and not defeated.
-    expect(damageOf(after, other)).toBe(0);
-    expect(playerOf(after, P1).playArea).toContain(other);
-    expect(playerOf(after, P1).playArea.includes(taker) ? damageOf(after, taker) : 1).toBeGreaterThan(0);
+    // Cho is a would-interrupt, so there is no order to choose: he always goes first.
+    const after = drive(t.state, first(CHO), play(P1, t.id, []));
+    expect(damageOf(after, t.bystander)).toBe(0);
+    expect(playerOf(after, P1).playArea).toContain(t.bystander);
+    expect(playerOf(after, P1).playArea.includes(t.cho) ? damageOf(after, t.cho) : 1).toBeGreaterThan(0);
   });
 });
 
@@ -321,27 +314,11 @@ describe("sequential redirects read your identity (FFG ruling November 17, 2026 
     expect(tookTheAttack(after, t.ids[MORLOCK]!)).toBe(true);
   });
 
-  it("an earlier would-redirect moved the attack onto an ally: Invisibility Gear does not make the enemy scheme instead", () => {
-    // Gear is a "would attack you" replacement, which resolves before any plain "when" redirect, so the redirect here is
-    // Helpful Bystander's text restated as a "would" interrupt (a test double): once it has moved the attack, "you" is
-    // no longer the target and the scheme replacement is not heard.
-    const double: AbilityRegistry = {
-      "64013.helpful-bystander-forced-interrupt": forcedInterrupt(
-        on.enemyAttacks(query("enemy"), { againstYourIdentity: true }),
-        { would: true },
-        retargetAttack(self),
-      ),
-    };
-    const deps = { ...DEPS, abilities: { ...DEPS.abilities, ...double } };
-    const t = tableWith(BYSTANDER, INVISIBILITY_GEAR);
+  it("Amadeus Cho (would, forced) goes first and moves the attack: Invisibility Gear does not make the enemy scheme instead", () => {
+    const t = tableWith("59008", INVISIBILITY_GEAR);
     const threat = inst(t.state, t.state.mainScheme.instanceId).threat;
-    const after = settle(
-      runWith(deps, t.state, play(P1, t.id, [])),
-      taking(MINION, "51019.invisibility-gear-interrupt"),
-      undefined,
-      deps,
-    );
-    expect(tookTheAttack(after, t.ids[BYSTANDER]!)).toBe(true);
+    const after = drive(t.state, taking(MINION, "51019.invisibility-gear-interrupt"), play(P1, t.id, []));
+    expect(tookTheAttack(after, t.ids["59008"]!)).toBe(true);
     expect(playerOf(after, P1).playArea).toContain(t.ids[INVISIBILITY_GEAR]!);
     expect(inst(after, after.mainScheme.instanceId).threat).toBe(threat);
   });

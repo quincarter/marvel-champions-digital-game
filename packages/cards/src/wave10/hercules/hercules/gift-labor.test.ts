@@ -18,7 +18,7 @@ import {
   type InstanceId,
 } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
-import { forcedResponse, on, perHero, placeThreat, self } from "../../../dsl/index.js";
+import { forcedInterrupt, forcedResponse, on, perHero, placeThreat, retargetAttack, self } from "../../../dsl/index.js";
 import { validateDefinition } from "../../../dsl/validate.js";
 import {
   AMADEUS_CHO,
@@ -721,6 +721,30 @@ describe("59004 Protect Humanity", () => {
     const start = inPlayWithCho();
     const cho = theCard(start, AMADEUS_CHO);
     const { state } = run(start, endTurn(P1), defend(cho));
+    expect(counters(state)).toBe(3);
+  });
+
+  it("an attack another would-redirect already moved onto Cho is not Hercules's: Protect Humanity does not fire (FFG ruling November 17, 2026 - Ruling 2)", () => {
+    // Cho's printed redirect names minions, so this restates it for the villain as a test double that goes first.
+    const double = depsWith({
+      "59008.amadeus-cho-forced-interrupt": forcedInterrupt(
+        on.villainAttacks({ againstYourIdentity: true }),
+        { would: true },
+        retargetAttack(self),
+      ),
+    });
+    const cho0 = inPlayWithCho();
+    const cho = theCard(cho0, AMADEUS_CHO);
+    const choFirst: Picker = (state) => {
+      const choice = state.pendingChoice;
+      if (choice?.prompt.kind === "orderTriggers") {
+        const ids = choice.options.map((o) => o.optionId as string);
+        return [...ids.filter((i) => i.includes("59008")), ...ids.filter((i) => !i.includes("59008"))];
+      }
+      return defend("none")(state);
+    };
+    const { state, events } = run(cho0, endTurn(P1), choFirst, double);
+    expect(ofType(events, "attackRetargeted").map((e) => e.targetInstanceId)).toEqual([cho]);
     expect(counters(state)).toBe(3);
   });
 

@@ -184,6 +184,7 @@ export const FNE_VILLAINS_BULLSEYE: AbilityRegistry = defineAbilities({
   // character is no longer against it, so a second redirect or replacement does not apply.
   "60071.incessant-pursuit-forced-interrupt": forcedInterrupt(
     on.villainAttacks({ againstYourIdentity: true }),
+    { would: true }, // printed "When the villain would attack you" (RRG 1.8 p. 48)
     selectCards("ally", cards(host)),
     retargetAttack(host),
     modifyAttack({ overkill: true }),

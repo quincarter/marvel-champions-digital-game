@@ -132,7 +132,10 @@ export const HERCULES_GIFT_LABOR: AbilityRegistry = defineAbilities({
     ifThen(not(exists({ name: "Amadeus Cho" })), discard(self)),
   ),
   "59004.protect-humanity-forced-interrupt": forcedInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    // "Would attack Hercules" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto
+    // an ally by another redirect is not attacking Hercules.
+    on.villainAttacks({ againstYourIdentity: true }),
+    { would: true },
     ifThen(exists(YOUR_ALLIES), [
       chooseTarget("ally", YOUR_ALLIES),
       retargetAttack(chosen("ally")),

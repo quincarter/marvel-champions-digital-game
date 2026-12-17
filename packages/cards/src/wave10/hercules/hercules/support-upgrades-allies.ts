@@ -85,6 +85,7 @@ export const HERCULES_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities
   // Helpful Bystander cannot take it from him, and vice versa.
   "59008.amadeus-cho-forced-interrupt": forcedInterrupt(
     on.enemyAttacks(query("minion"), { againstYourIdentity: true }),
+    { would: true }, // printed "When a minion would attack you": resolves before the plain "when" redirects (RRG 1.8 p. 48)
     retargetAttack(self),
   ),
   "59008.amadeus-cho-action": action({ cost: exhaustThis }, draw(1)),

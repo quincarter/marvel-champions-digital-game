@@ -569,7 +569,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // of Plans, community pack `alicia-masters-est`; #1179): `retargetAttack` onto any character, an enemy included,
   // chosen with `TargetQuery.canTakeEnemyAttackInProgress`.
   "engine-only.retarget-enemy-attack": heroInterrupt(
-    on.enemyAttacks({ categories: ["enemy"] }, { againstYou: true }),
+    // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved is not redirected again.
+    on.enemyAttacks({ categories: ["enemy"] }, { againstYourIdentity: true }),
     chooseTarget("newTarget", ANOTHER_CHARACTER_FOR_ENEMY_ATTACK),
     retargetAttack(chosen("newTarget")),
   ),
