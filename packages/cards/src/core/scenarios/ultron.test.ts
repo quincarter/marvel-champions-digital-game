@@ -1,8 +1,9 @@
 import { activeEncounterDeck, activeVillain, applyCommand } from "@mc/engine";
-import { characterProfile, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import { characterProfile, type EngineDeps, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
+  applyOk,
   endTurn,
   firstLegal,
   identityOf,
@@ -115,6 +116,67 @@ describe("Assault on NORAD (main scheme 2B)", () => {
     const { after, prompts } = playRound(stackEncounterDeck(stage1, "01186", "01149"), "0");
     expect(after.mainScheme.stageIndex).toBe(1);
     expect(prompts).toBe(0);
+  });
+});
+
+// FFG ruling December 4, 2026 - Ruling 3: "Damage dealt via overkill is still dealt simultaneously; if a Drone minion is
+// defeated by an attack with overkill, Ultron III would not take any excess damage." Ultron (III) can't take damage while
+// a Drone is in play, and the last Drone is still in play as the excess is dealt.
+describe("Ultron (III) and overkill (FFG ruling December 4, 2026 - Ruling 3)", () => {
+  /**
+   * Test surgery: Ultron's constant also gives heroes' attacks overkill and 3 more damage against minions, so Iron
+   * Man's basic attack defeats the Drone with excess to spare. `protect: false` drops Ultron's "can't take damage", for
+   * the control.
+   */
+  const withOverkill = (protect: boolean): EngineDeps => {
+    const id = "01136.ultron-constant";
+    const ultron = CORE_DEPS.abilities[id]!;
+    if (ultron.trigger.kind !== "constant") throw new Error("Ultron's ability is not a constant");
+    const rules = (ultron.trigger.rules ?? []).filter((rule) => protect || rule.kind !== "cannotTakeDamage");
+    return {
+      ...CORE_DEPS,
+      abilities: {
+        ...CORE_DEPS.abilities,
+        [id]: {
+          ...ultron,
+          trigger: {
+            ...ultron.trigger,
+            rules: [
+              ...rules,
+              { kind: "attackKeywords", keywords: ["overkill"], attacker: { categories: ["hero"] } },
+              { kind: "attacksDealExtraDamage", amount: 3, target: { categories: ["minion"] } },
+            ],
+          },
+        },
+      },
+    };
+  };
+  /** Stage III, Iron Man in hero form, his one Drone 1 damage from defeat; then his basic attack on it. */
+  const overkillTheLastDrone = (deps: EngineDeps) => {
+    const start = vsUltron();
+    const stageThree: GameState = {
+      ...start,
+      villains: start.villains.map((v) => ({ ...v, stageIndex: 2, lastStageIndex: 2 })),
+    };
+    const hero = settle(applyOk(stageThree, toHero(), deps).state, undefined, undefined, deps);
+    const [drone, ...others] = dronesOf(hero) as [InstanceId, ...InstanceId[]];
+    expect(others).toEqual([]);
+    const ready = patchInstance(hero, drone, { damage: 1 });
+    const villain = activeVillain(ready).instanceId;
+    const after = settle(applyOk(ready, attack(ready, drone), deps).state, undefined, undefined, deps);
+    return { ready, after, drone, villain };
+  };
+
+  it("the attack defeats the last Drone, and Ultron III takes none of the excess", () => {
+    const { ready, after, drone, villain } = overkillTheLastDrone(withOverkill(true));
+    expect(playerOf(after, P1).playArea).not.toContain(drone);
+    expect(inst(after, villain).damage).toBe(inst(ready, villain).damage);
+  });
+
+  it("control: without his protection, the same attack's excess reaches him", () => {
+    const { ready, after, drone, villain } = overkillTheLastDrone(withOverkill(false));
+    expect(playerOf(after, P1).playArea).not.toContain(drone);
+    expect(inst(after, villain).damage).toBeGreaterThan(inst(ready, villain).damage);
   });
 });
 
