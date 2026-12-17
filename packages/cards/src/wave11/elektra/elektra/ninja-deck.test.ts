@@ -31,6 +31,7 @@ import {
   ninjaDealtTo,
   ninjaDeck,
   ninjaIntoEncounterDeck,
+  withAmplifyIcon,
 } from "./elektra.testing.js";
 import { ELEKTRA_ELEKTRA_NINJA_DECK, ELEKTRA_ELEKTRA_NINJA_DECK_SKIPPED } from "./ninja-deck.js";
 
@@ -195,6 +196,31 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     expect(heldBy(after.state, elektra(after.state))).not.toContain(staged.id);
     // The tough prevents the attack's damage (ATK 2 against DEF 1: 1 damage otherwise).
     expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
+  });
+
+  it("with an amplify icon in play, Ninja Stars shuffled away gets no amplify icon (ruling December 4, 2026 - Ruling 4)", () => {
+    const defend = (s: GameState) =>
+      driveEventsPicking(
+        ELEKTRA_DEPS,
+        s,
+        (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? [elektra(st)] : firstLegal(st)),
+        endTurn(),
+      );
+    const staged = ninjaIntoEncounterDeck(
+      withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE)),
+      NINJA_STARS,
+      0,
+    );
+    const before = staged.state.instances[elektra(staged.state)]!.damage;
+    const after = defend(staged.state);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(ninjaDeck(after.state)).toContain(staged.id);
+    // ATK 2 + Ninja Stars (0 printed, no amplify: shuffled away first) against DEF 1 + Advance (0 + 1 amplify): none.
+    expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
+    // Control: Advance as the villain's card stays a boost card, so amplify counts: ATK 2 + 1 against DEF 2, 1 damage.
+    const plain = withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE));
+    const control = defend(plain);
+    expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
   it("not defending: its Boost gives it to Elektra to hold instead", () => {

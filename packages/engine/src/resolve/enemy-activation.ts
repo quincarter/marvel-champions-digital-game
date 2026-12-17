@@ -782,9 +782,14 @@ function stepFaceupBoostCard(
   // ATK" after its Boost attached it to a minion (ruling January 11, 2024 #134). A card given to a character to hold
   // that way (a Ninja card's "Otherwise, give this card to Elektra", `resolvingBoostCard`) counts too, and again on the
   // later use that turns it faceup: owner decision 4 (docs/phase7-elektra-iron-fist.md §5), on the same ruling.
+  // Amplify, though, gives icons only to a card still a boost card at the count: one its own Boost ability moved out of
+  // the boost zone (a Ninja card shuffled into the Ninja deck) gets none, "resolving its ability would cause it to be
+  // shuffled into the Ninja deck before an Amplify icon would give it a boost icon" (ruling December 4, 2026 - Ruling
+  // 4, which outranks owner decision 4 there; `villainous.ts` counts a character's boost card the same way).
+  const stillABoostCard = locateCard(ctx.state, boost.instanceId)?.kind === "boost";
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, playerId) +
-    amplifyIconsInPlay(ctx.state, ctx.deps) +
+    (stillABoostCard ? amplifyIconsInPlay(ctx.state, ctx.deps) : 0) +
     boostIconsEachOf(ctx, frame) +
     (boost.countAdjust ?? 0);
   // Icons a "Boost" ability gave the card (step 3b) come after a step 3a cancel and still count (ruling May 10, 2024
