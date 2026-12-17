@@ -48,6 +48,10 @@ on:
         description: "Days to keep the installer artifacts (0 is the repository default)"
         type: number
         default: 0
+      media-preview:
+        description: "Build without card pictures and music, for a pull request's Media downloads preview (#1486)"
+        type: boolean
+        default: false
 
 # Builds only: nothing here publishes a release, so the token stays read-only (a pull request's build runs its own code).
 # It reads the pull request, to drop a build an older push made.
@@ -165,7 +169,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art${{ inputs.lang == 'es' && ' card-art-es' || '' }}
+          bundles: ${{ inputs.media-preview && 'art' || format('card-art music art{0}', inputs.lang == 'es' && ' card-art-es' || '') }}
 
       # Signs and notarizes the macOS bundle once the Apple secrets exist (see
       # README, "macOS signing"). Only the secrets that are set are exported:
@@ -240,6 +244,9 @@ jobs:
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
           # A PR checkout is GitHub's merge commit; stamp the Title footer with the branch head instead (vite.config.ts).
           COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          # A Media downloads preview (#1486): no card pictures or music inside, so the first launch downloads them.
+          MC_CARD_ART: ${{ inputs.media-preview && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ inputs.media-preview && '1' || '' }}
         with:
           projectPath: packages/client
           # A pull request's Windows build bundles only the NSIS -setup.exe: testers need one installer, and the .msi

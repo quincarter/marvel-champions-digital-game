@@ -1,4 +1,4 @@
-# Deletes a pull request's Android, Linux and iOS preview pre-releases and their tags (pr-platform-builds.yml's
+# Deletes a pull request's Android, Linux, macOS and iOS preview pre-releases and their tags (pr-platform-builds.yml's
 # android and linux jobs, ios-build.yml's preview job) once the pull request closes, merged or not, so
 # the Releases page only lists real releases and the previews still open.
 #
@@ -33,6 +33,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: linux-preview-pr-${{ github.event.pull_request.number }}
         run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || echo "No preview for $TAG."
+      # The macOS .dmg preview (pr-platform-builds.yml's macos-preview job).
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: macos-preview-pr-${{ github.event.pull_request.number }}
+        run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || echo "No preview for $TAG."
       # The iOS .ipa preview (ios-build.yml's preview job).
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -49,7 +54,7 @@ jobs:
       - run: |
           # Releases first (deleting one takes its tag), then any preview tag left without a release.
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' \
-            | grep -E '^(android|linux|ios)-preview-pr-[0-9]+$' | sort -u > releases.txt || true
+            | grep -E '^(android|linux|ios|macos)-preview-pr-[0-9]+$' | sort -u > releases.txt || true
           while read -r tag; do
             state=$(gh pr view "${tag##*-pr-}" --repo "$GITHUB_REPOSITORY" --json state --jq .state) || continue
             if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
@@ -58,7 +63,7 @@ jobs:
             fi
           done < releases.txt
           gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/" --paginate --jq '.[].ref' \
-            | sed 's#^refs/tags/##' | grep -E '^(android|linux|ios)-preview-pr-[0-9]+$' | sort -u > tags.txt || true
+            | sed 's#^refs/tags/##' | grep -E '^(android|linux|ios|macos)-preview-pr-[0-9]+$' | sort -u > tags.txt || true
           while read -r tag; do
             state=$(gh pr view "${tag##*-pr-}" --repo "$GITHUB_REPOSITORY" --json state --jq .state) || continue
             if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
