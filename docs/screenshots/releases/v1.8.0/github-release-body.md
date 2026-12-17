@@ -1,6 +1,6 @@
 ## Earth's Mightiest Home Network
 
-The desktop app can host a room on your own network, with no internet and no password, and the desktop and Android apps find it by themselves (#956). Accounts now work in the Android, iOS, Windows, macOS and Linux apps, not only the browser (#1482). On self-hosted room servers, the admin panel can now remove and block players, choose who can join, test the network, show the server's own logo and set rules for new rooms (#1454), and a host can run a ready check (#1490). Every revealed encounter card gets a spotlight (#1531), and a finished campaign shows what it unlocked and how the run went (#1524, #1525). Take a Stand works after a villain-phase defense again, as FFG confirmed, and the Rulebooks have a new book of FFG's email answers (#970). Thanks to @bluefireF5ran (#1443), @FirePenguin17 (#970), @GarethMagi (#1511, #1521, #1523), @zackburnley (#1487, #1493), and kitkat (#1518, #1519) and TwitchyFrost (#1498) on Discord.
+The desktop app can host a room on your own network, with no internet and no password, and the desktop and Android apps find it by themselves (#956). Accounts now work in the Android, iOS, Windows, macOS and Linux apps, not only the browser (#1482). On self-hosted room servers, the admin panel can now remove and block players, choose who can join, test the network, show the server's own logo and set rules for new rooms (#1454), and a host can run a ready check (#1490). Every revealed encounter card gets a spotlight (#1531), and a finished campaign shows what it unlocked and how the run went (#1524, #1525). Take a Stand works after a villain-phase defense again, as FFG confirmed, and the Rulebooks have a new book of FFG's email answers (#970). In the Mod Store, @bluefireF5ran fixed the card pictures of 20 packs. Thanks to @bluefireF5ran (#1443), @FirePenguin17 (#970), @GarethMagi (#1511, #1521, #1523), @zackburnley (#1487, #1493), and kitkat (#1518, #1519) and TwitchyFrost (#1498) on Discord.
 
 **On the desktop:** the Windows, macOS and Linux apps are about 35 MB bigger, because they carry the small room server that hosts LAN games. The first time you host one, let the game through your firewall.
 
@@ -28,10 +28,10 @@ The desktop app can host a room on your own network, with no internet and no pas
 
 ![You asked, we fixed: Take a Stand, FFG's email rulings, the enlarged card over the top bar, and Killer Instinct with the log open](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-10-you-asked-we-fixed.jpg)
 
-![Also in v1.8.0: the Linux AppImage is the game, and a table setup fix](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-11-also-in-v1-8-0.jpg)
+![Also in v1.8.0: the Linux AppImage is the game, a table setup fix and new card pictures for 20 Mod Store packs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-11-also-in-v1-8-0.jpg)
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @zackburnley, kitkat, @FirePenguin17 and TwitchyFrost](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-12-thank-you.jpg)
 
-![Code shipped since v1.7.0: 34 pull requests, 1,122 files, 59,830 lines added and 2,469 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-13-code-shipped.jpg)
+![Code shipped since v1.7.0: 34 pull requests, 1,122 files, 59,836 lines added and 2,469 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/28288b6991c5c7271202e7505e57922e6189e912/docs/screenshots/releases/v1.8.0/v1-8-0-release-13-code-shipped.jpg)
 
 ---
