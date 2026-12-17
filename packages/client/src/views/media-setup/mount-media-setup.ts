@@ -84,8 +84,9 @@ export async function catchUpMedia(
   // A cancelled run's other parts (the music from Settings) restart with that run's own network choice.
   const own = new Set([...(carried?.parts ?? [])].filter((part) => part !== "cards" && plan.parts.has(part)));
   if (carried && own.size > 0 && own.size < plan.parts.size) {
-    await store.start(lang, own, { wifiOnly: carried.wifiOnly });
+    // The cards go first (the game needs them); the carried music queues behind them with its own network choice.
     await store.start(lang, new Set([...plan.parts].filter((part) => !own.has(part))), { wifiOnly });
+    await store.start(lang, own, { wifiOnly: carried.wifiOnly });
   } else await store.start(lang, plan.parts, { wifiOnly: own.size > 0 && carried ? carried.wifiOnly : wifiOnly });
   return true;
 }

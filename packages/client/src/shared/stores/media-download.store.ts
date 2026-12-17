@@ -39,6 +39,9 @@ export { CANCELLED, INTERRUPTED, METERED };
 const WIFI_CHECK_MS = 5000;
 /** The longest pause between two asks while waiting (the browser's `online` and `change` events check at once). */
 const WIFI_CHECK_MAX_MS = 30000;
+/** The shell refused an install as "already installing": how long to wait before asking again, and how many times. */
+const INSTALL_RETRY_MS = 1000;
+const INSTALL_RETRIES = 10;
 
 /** What a state read changes for the screens (a poll that finds the same thing must not re-notify them). */
 function stateKey(s: MediaState | null): string {
@@ -83,6 +86,8 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   /** A start asked for while another run was under way that does not carry its packs: it starts when that run ends. */
+  readonly #removing = state(false);
+  #removal: Promise<void> | null = null;
   #queued: {
     lang: CardLanguage;
     parts: ReadonlySet<MediaPart>;
@@ -117,6 +122,8 @@ export class MediaDownloadStore {
   );
   readonly secondsLeft = computed(() => secondsLeft(this.summary.get(), this.#speed.get()));
   /** A download is under way (started here and not finished). */
+  /** Packs are being removed: the shells report `running` for it too, but it is no download, so Settings holds its buttons. */
+  readonly removing = computed(() => this.#removing.get());
   readonly running = computed(() => this.#plan.get().length > 0 && !this.summary.get().finished);
 
   /** Names of the packs installed at the manifest's version. */
@@ -151,6 +158,8 @@ export class MediaDownloadStore {
   ): Promise<void> {
     const bridge = this.#bridge;
     if (!bridge) return;
+    // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
+    while (this.#removal) await this.#removal;
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
     if (this.running.get()) {
@@ -214,7 +223,7 @@ export class MediaDownloadStore {
     );
     // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
     if (!options.skip) this.#dropped.clear();
-    const alreadyRunning = this.#state.get()?.running === true;
+    const alreadyRunning = this.#state.get()?.running === true && !this.#removing.get();
     this.#lang.set(lang);
     this.#parts = parts;
     this.#wifiOnly = options.wifiOnly === true;
@@ -226,7 +235,7 @@ export class MediaDownloadStore {
     // shell's run does not carry never reports; `#settle` ends it when the shell's run does.
     if (plan.length === 0 || alreadyRunning) return;
     try {
-      await bridge.install(plan, options);
+      await this.#install(bridge, plan, options);
     } catch (error) {
       // The install never started: count every pack failed, so the screens show it with a Retry.
       const failed = new Map<string, PackProgress>(
@@ -234,6 +243,22 @@ export class MediaDownloadStore {
       );
       this.#progress.set(failed);
       this.#error.set(String(error));
+    }
+  }
+
+  /** The shell may still be finishing a removal or a run: "already installing" waits and asks again, a few times. */
+  async #install(
+    bridge: NativeMediaBridge,
+    plan: readonly MediaPackRequest[],
+    options: { wifiOnly?: boolean; skip?: ReadonlySet<string> },
+  ): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await bridge.install(plan, options);
+      } catch (error) {
+        if (attempt >= INSTALL_RETRIES || !/installing/i.test(String(error))) throw error;
+        await new Promise((resolve) => setTimeout(resolve, INSTALL_RETRY_MS));
+      }
     }
   }
 
@@ -280,13 +305,25 @@ export class MediaDownloadStore {
     if (!this.#bridge) return;
     // A removed pack is not resumed when Wi-Fi returns.
     if (this.waitingForWifi.get()) for (const name of names) this.#dropped.add(name);
+    const bridge = this.#bridge;
+    while (this.#removal) await this.#removal;
+    const done = (async () => {
+      this.#removing.set(true);
+      try {
+        for (const name of names) await bridge.remove(name);
+      } catch (error) {
+        this.#error.set(String(error));
+      }
+      await refreshNativeMedia();
+      await this.refresh();
+    })();
+    this.#removal = done;
     try {
-      for (const name of names) await this.#bridge.remove(name);
-    } catch (error) {
-      this.#error.set(String(error));
+      await done;
+    } finally {
+      this.#removal = null;
+      this.#removing.set(false);
     }
-    await refreshNativeMedia();
-    await this.refresh();
   }
 
   /**

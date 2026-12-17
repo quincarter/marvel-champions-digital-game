@@ -31,6 +31,7 @@ function fakeStore(over: {
     mediaState: { get: () => ({ freeBytes: 50e9, metered: over.metered === true, installed: [] }) },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
+    removing: { get: () => false },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
     speed: { get: () => null },

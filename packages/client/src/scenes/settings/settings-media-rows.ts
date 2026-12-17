@@ -44,6 +44,8 @@ export function mediaRow(
   const state = store.mediaState.get();
   const free = state?.freeBytes ?? 0;
   const running = store.running.get();
+  // A removal holds the shell like a download does: no Download or Remove meanwhile.
+  const busy = running || store.removing.get();
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer) and its music.
@@ -57,8 +59,8 @@ export function mediaRow(
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     // The installer already carries its own languages' cards and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
-    const download = bundled ? null : downloadAction(part, state === null ? null : free, running);
-    const remove = removeAction(part, running);
+    const download = bundled ? null : downloadAction(part, state === null ? null : free, busy);
+    const remove = removeAction(part, busy);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
       const wanted = part.part;
@@ -100,7 +102,7 @@ export function mediaRow(
   const minutes = secs === null ? null : minutesLeft(secs);
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
-  const canDownload = !running && inputs.some((p) => p.download && !p.download.disabled);
+  const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
   const notice = failed
     ? noticeAfterStop(summary.failed.map((f) => f.error))
     : metered && canDownload

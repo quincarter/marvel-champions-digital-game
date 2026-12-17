@@ -36,7 +36,7 @@ export function watchMedia(redraw: () => void): () => void {
       }, MEDIA_REDRAW_MS);
     };
     const stop = watch(
-      () => [store.mediaState.get(), store.summary.get(), store.speed.get(), store.running.get()],
+      () => [store.mediaState.get(), store.summary.get(), store.speed.get(), store.running.get(), store.removing.get()],
       later,
     );
     // What is installed and the free space, read as Settings opens.

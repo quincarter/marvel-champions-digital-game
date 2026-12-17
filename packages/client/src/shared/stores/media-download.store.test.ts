@@ -331,4 +331,46 @@ describe("media download store", () => {
     await tick();
     expect(installs).toHaveLength(1);
   });
+
+  it("waits out a removal before it starts, never following it as a download", async () => {
+    const { bridge, installs } = fakeBridge();
+    let releaseRemove: () => void = () => {};
+    let removing = false;
+    bridge.remove = () => ((removing = true), new Promise<void>((resolve) => (releaseRemove = resolve)));
+    const baseState = bridge.state;
+    bridge.state = async () => ({ ...(await baseState()), running: removing });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    const removal = store.remove(["music-title"]);
+    await tick();
+    expect(store.removing.get()).toBe(true);
+    const started = store.start("en", new Set(["cards"]));
+    await tick();
+    expect(installs).toHaveLength(0);
+    removing = false;
+    releaseRemove();
+    await removal;
+    await started;
+    expect(store.removing.get()).toBe(false);
+    expect(installs).toEqual([["card-art-core"]]);
+  });
+
+  it("asks again after the shell refuses an install as already installing", async () => {
+    vi.useFakeTimers();
+    try {
+      const { bridge } = fakeBridge();
+      let calls = 0;
+      bridge.install = async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("already installing");
+      };
+      const store = new MediaDownloadStore(bridge, PACKS);
+      const started = store.start("en", new Set(["cards"]));
+      await vi.advanceTimersByTimeAsync(3000);
+      await started;
+      expect(calls).toBe(3);
+      expect(store.summary.get().failed).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

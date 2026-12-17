@@ -29,6 +29,8 @@ const fake = {
   cancelled: 0,
   waitCancelled: 0,
   slowCancel: false,
+  queueLikeReal: false,
+  queued: [] as unknown[],
   state: { installed: [] } as object | null,
 };
 const store = {
@@ -47,7 +49,12 @@ const store = {
   get runWifiOnly() {
     return fake.runWifiOnly;
   },
-  start: async (...args: unknown[]) => void fake.started.push(args),
+  // Like the real store: a start asked for while a run is under way queues behind it; a start that runs makes it run.
+  start: async (...args: unknown[]) => {
+    if (fake.queueLikeReal && fake.running) return void fake.queued.push(args);
+    fake.started.push(args);
+    if (fake.queueLikeReal) fake.running = true;
+  },
   cancel: async () => {
     fake.cancelled += 1;
     if (!fake.slowCancel) fake.running = false;
@@ -186,10 +193,15 @@ describe("when the media flow is due", () => {
     fake.runParts = new Set(["music"]);
     fake.runWifiOnly = false;
     artLanguage = "es";
+    fake.queueLikeReal = true;
+    fake.queued = [];
     announceLanguageChange();
-    await vi.waitFor(() => expect(fake.started).toHaveLength(2));
-    expect(fake.started[0]).toEqual(["es", new Set(["music"]), { wifiOnly: false }]);
-    expect(fake.started[1]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true }]);
+    await vi.waitFor(() => expect(fake.started).toHaveLength(1));
+    // The new language's cards run first; the carried music waits behind them (a Cancel on it cannot drop the cards).
+    expect(fake.started[0]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true }]);
+    expect(fake.queued).toEqual([["es", new Set(["music"]), { wifiOnly: false }]]);
+    fake.queueLikeReal = false;
+    fake.running = false;
     fake.runParts = new Set();
     fake.runWifiOnly = true;
     fake.packs.pop();
