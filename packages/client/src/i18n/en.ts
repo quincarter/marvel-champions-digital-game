@@ -5261,6 +5261,7 @@ export const en = {
   "media.current.music": "Music",
   "media.current.other": "{name}",
   "media.splash.mobileNow": "Download on mobile data now",
+  "media.settings.otherSub": "Not your card language: remove it to free the space.",
   "media.strip.label": "Download progress",
   "media.strip.cards": "Downloading cards",
   "media.strip.music": "Downloading music",

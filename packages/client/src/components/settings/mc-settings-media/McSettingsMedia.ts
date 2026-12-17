@@ -88,7 +88,7 @@ export class McSettingsMedia extends LitElement {
     if (!input) return nothing;
     const progress = input.progress;
     return html`<div class="head">
-        <span class="heading">${input.title}</span>
+        ${input.title ? html`<span class="heading">${input.title}</span>` : nothing}
         <span class="detail">${input.detail}</span>
       </div>
       ${input.notice ? html`<div class="notice" role="status">${input.notice}</div>` : nothing}

@@ -191,18 +191,16 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual(["play"]);
   });
 
-  it("is a named modal: the rest of the page is inert while it is up", async () => {
-    const other = document.createElement("div");
-    document.body.append(other);
+  it("tells its route each step it draws, so the controls become focus stops", async () => {
     const { page } = setup();
+    const steps: string[] = [];
+    page.addEventListener("mc-media-step", (event) => steps.push((event as CustomEvent<{ step: string }>).detail.step));
     document.body.append(page);
     await settle(page);
-    expect(page.getAttribute("role")).toBe("dialog");
-    expect(page.getAttribute("aria-modal")).toBe("true");
-    expect(page.getAttribute("aria-label")).toBeTruthy();
-    expect(other.hasAttribute("inert")).toBe(true);
-    page.remove();
-    expect(other.hasAttribute("inert")).toBe(false);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(steps[0]).toBe("language");
+    expect(steps.at(-1)).toBe("parts");
   });
 
   it("blocks a download when the free space is 0 or under twice its size", async () => {

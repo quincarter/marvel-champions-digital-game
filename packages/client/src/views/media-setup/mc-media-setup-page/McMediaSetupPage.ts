@@ -7,7 +7,6 @@ import {
   preferredCardLanguage,
   type CardLanguage,
 } from "../../../art/card-language.js";
-import { ModalController } from "../../../dom/modal-controller.js";
 import "../../../components/media-setup/mc-media-frame/mc-media-frame.js";
 import "../../../components/media-setup/mc-media-language/mc-media-language.js";
 import "../../../components/media-setup/mc-media-parts/mc-media-parts.js";
@@ -33,6 +32,7 @@ import {
   percentLabel,
   speedLabel,
 } from "../../../view/media-setup-model.js";
+import { MEDIA_STEP_EVENT, type MediaStepDetail } from "../../../components/media-setup/media-setup.types.js";
 import { McMediaSetupPageStyles } from "./mc-media-setup-page.styles.js";
 
 export type MediaSetupStep = "language" | "why" | "parts" | "splash";
@@ -45,7 +45,7 @@ export const UPDATE_AFTER_BYTES = 40e6;
 
 /**
  * # Media setup (page)
- * The installed app's first launch (#1486), drawn over the Title: Language, then Why it downloads (once, to a player
+ * The installed app's first launch (#1486), the page of the routed `mc-media-setup-route`: Language, then Why it downloads (once, to a player
  * updating from an older version), then What to download, then the Splash while the cards come in. It composes the
  * four step elements and holds the step and the parts picked; the download itself is the media store's
  * (`shared/stores/media-download.store.ts`), so it goes on after the page is gone.
@@ -76,19 +76,6 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   setLanguage: (lang: CardLanguage) => void = () => {};
   onExit: (exit: MediaSetupExit) => void = () => {};
   #exited = false;
-  /**
-   * The flow is a modal over the Title: dialog semantics and a name, everything else on the page inert (no focus, no press,
-   * hidden from assistive technology), focus in and back. Escape does nothing: the flow ends by its own buttons.
-   */
-  readonly #modal = new ModalController(this, {
-    open: () => true,
-    dialog: () => this,
-    label: () => this.#t("media.splash.title"),
-    background: () =>
-      [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el !== this),
-    dismiss: () => {},
-    focusIn: () => this.#firstControl(),
-  });
 
   constructor() {
     super();
@@ -101,19 +88,12 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // The table underneath answers keys and pads; while this is up they are the flow's.
-    this.addEventListener("keydown", this.#keep);
-    this.addEventListener("keyup", this.#keep);
     void this.store?.refresh();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.removeEventListener("keydown", this.#keep);
-    this.removeEventListener("keyup", this.#keep);
   }
-
-  readonly #keep = (event: Event): void => event.stopPropagation();
 
   protected override updated(): void {
     const store = this.store;
@@ -122,8 +102,14 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       this.#exit("done");
     }
     this.#focusFirst();
-    // The step's controls draw inside nested elements: look again for the focus entry.
-    this.#modal.sync();
+    // The route reads the step's controls again as the focus route's stops.
+    this.dispatchEvent(
+      new CustomEvent<MediaStepDetail>(MEDIA_STEP_EVENT, {
+        detail: { step: this.step },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   #shownStep: MediaSetupStep | null = null;

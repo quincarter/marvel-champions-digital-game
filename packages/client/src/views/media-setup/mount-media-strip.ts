@@ -21,7 +21,6 @@ import { stripBox, stripKind } from "../../view/media-settings-model.js";
 const RESERVE = "--mc-media-strip-reserve";
 
 let started = false;
-let refresh: () => void = () => {};
 
 /**
  * Whether a routed Lit page is the screen: the canvas is hidden and nothing of the table is on show. Not while an overlay is
@@ -77,7 +76,9 @@ export function startMediaStrip(store = mediaDownload()): void {
   };
   const update = (): void => {
     const app = document.querySelector("mc-app");
-    const setupUp = document.querySelector("mc-media-setup-page") !== null;
+    // Not over the first-launch flow, which shows the same download in full.
+    const setupUp =
+      app?.getAttribute("data-route") === "media-setup" || document.querySelector("mc-media-setup-route") !== null;
     const show = store.running.get() && litPageUp(app) && !setupUp;
     strip.hidden = !show;
     if (show) {
@@ -90,7 +91,6 @@ export function startMediaStrip(store = mediaDownload()): void {
     }
     measure();
   };
-  refresh = update;
   watch(() => [store.running.get(), store.summary.get(), store.secondsLeft.get()], update);
   const app = document.querySelector("mc-app");
   if (app) {
@@ -100,13 +100,6 @@ export function startMediaStrip(store = mediaDownload()): void {
       subtree: true,
     });
   }
-  // The setup page coming or going.
-  new MutationObserver(update).observe(document.body, { childList: true });
   window.addEventListener("resize", measure);
   update();
-}
-
-/** Re-reads what the strip shows now (the first-launch flow just closed). */
-export function refreshMediaStrip(): void {
-  refresh();
 }

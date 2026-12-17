@@ -168,17 +168,11 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 // falls back to if the shell cannot reach the audio server.
 void startNativeAudio(inTauri, navigator.userAgent);
 // Downloaded music and card pictures, when the installed app has them (#1486).
-// Loaded on demand: the web build never needs it, nor the media list it carries.
-// The first launch then offers the downloads (language, what to download, the splash), over the Title (`views/media-setup/`).
-void import("./platform/native-media.js")
-  .then(async (media) => {
-    // The web has no bridge: it loads nothing more.
-    if (!media.nativeMediaBridge()) return null;
-    await media.startNativeMedia();
-    return import("./views/media-setup/mount-media-setup.js");
-  })
-  .then((setup) => setup?.mountMediaSetup())
-  .catch((error: unknown) => console.warn("media setup", error));
+// Loaded on demand: the web build never needs it, nor the media list it carries. Once the first screen is up, a player whose
+// cards are not downloaded yet is sent to the first-launch flow (`views/media-setup/`, a routed page), then back to Title.
+const nativeMedia = import("./platform/native-media.js")
+  .then((media) => media.startNativeMedia())
+  .catch((error: unknown) => console.warn("native media", error));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
@@ -292,6 +286,10 @@ setStartupPacksLoad(import("./packs/active-packs.js").then((m) => m.refreshActiv
 /** After Title's first frame, how long the stats backfill waits, so the first screens load first. */
 const BACKFILL_DELAY_MS = 8000;
 const startAppWork = (): void => {
+  void nativeMedia
+    .then(() => import("./views/media-setup/mount-media-setup.js"))
+    .then((setup) => setup.mountMediaSetup(game.scene.getScene(appRouter().current.scene)))
+    .catch((error: unknown) => console.warn("media setup", error));
   startIdlePreload(sceneLoader);
   // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
   // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).

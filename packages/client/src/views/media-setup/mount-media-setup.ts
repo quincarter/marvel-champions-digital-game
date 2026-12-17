@@ -1,23 +1,19 @@
 /**
- * Puts the installed app's first-launch media flow over the Title when it is due (#1486): the app can download media
- * (`mediaDownload().available`) and the cards of the player's language are not installed yet. A dynamic import from
- * `main.ts`, so the web build never loads it. "Not now" ends it for this launch only; it offers itself again next time.
+ * Sends the installed app's player to the first-launch media flow when it is due (#1486): the app can download media
+ * (`mediaDownload().available`) and the cards of the player's language are not installed yet. The flow is a routed page
+ * (`scenes/media-setup.ts`, route `media-setup`) the screen that is up leaves for, and it leaves for Title when it ends.
+ * "Not now" ends it for this launch only; it offers itself again next launch. Dynamic import from `main.ts`, so the web
+ * build never loads it.
  */
+import type Phaser from "phaser";
 import { artLanguageNow } from "../../art/art-source.js";
-import type { CardLanguage } from "../../art/card-language.js";
-import { appSession } from "../../session.js";
+import { SCENES } from "../../scenes/keys.js";
+import { goToScreen } from "../../ui/transitions.js";
 import { mediaDownload } from "../../shared/stores/media-download.store.js";
-import { missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
-import "./mc-media-setup-page/mc-media-setup-page.js";
-import { refreshMediaStrip, startMediaStrip } from "./mount-media-strip.js";
+import { missingCardPacks } from "../../view/media-setup-model.js";
+import { startMediaStrip } from "./mount-media-strip.js";
 
 let shown = false;
-
-/** Applies a language to the app text and the card pictures, and keeps it as the player's setting. */
-function applyLanguage(lang: CardLanguage): void {
-  const session = appSession();
-  if (session.settings.cardLanguage !== lang) session.settings = { ...session.settings, cardLanguage: lang };
-}
 
 /** Whether the flow is due: a download bridge, and cards missing for the current language. */
 export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
@@ -27,24 +23,14 @@ export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
   return missingCardPacks(store.packs, artLanguageNow(), store.installedNames.get()).length > 0;
 }
 
-/** Shows the flow if it is due. Answers whether it did. */
-export async function mountMediaSetup(): Promise<boolean> {
+/** Starts the strip, and sends the player to the flow from `from` (the screen up) if it is due. Answers whether it did. */
+export async function mountMediaSetup(from: Phaser.Scene | null | undefined): Promise<boolean> {
   if (shown) return false;
   const store = mediaDownload();
-  // The strip that shows a background download over the pages, once the flow is out of the way.
+  // The strip that shows a background download over the pages, whichever way the flow ends.
   startMediaStrip(store);
-  if (!(await mediaSetupDue(store))) return false;
+  if (!from || !(await mediaSetupDue(store))) return false;
   shown = true;
-  const record = readMediaSetup();
-  const page = document.createElement("mc-media-setup-page");
-  page.store = store;
-  page.lang = artLanguageNow();
-  page.showWhy = record.updating && !record.whySeen;
-  page.setLanguage = applyLanguage;
-  page.onExit = () => {
-    page.remove();
-    refreshMediaStrip();
-  };
-  document.body.append(page);
+  goToScreen(from, SCENES.mediaSetup);
   return true;
 }

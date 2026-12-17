@@ -5363,6 +5363,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.current.music": "Música",
   "media.current.other": "{name}",
   "media.splash.mobileNow": "Descargar ahora con datos móviles",
+  "media.settings.otherSub": "No es el idioma de tus cartas: quítalas para liberar el espacio.",
   "media.strip.label": "Progreso de la descarga",
   "media.strip.cards": "Descargando cartas",
   "media.strip.music": "Descargando música",

@@ -1,0 +1,163 @@
+import { html, type PropertyDeclarations, type TemplateResult } from "lit";
+import "../mc-media-setup-page/mc-media-setup-page.js";
+import { artLanguageNow } from "../../../art/art-source.js";
+import type { CardLanguage } from "../../../art/card-language.js";
+import { focusStopsOf } from "../../../dom/element-stops.js";
+import { settleElements } from "../../../dom/element-settle.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import { appRouter } from "../../../router/app-router.js";
+import { followStopFocus } from "../../../router/visit-stop-focus.js";
+import { SCENES } from "../../../scenes/keys.js";
+import { mediaSetupVisits } from "../../../scenes/media-setup.js";
+import type { SceneVisit } from "../../../scenes/scene-visit.js";
+import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { viewportBox } from "../../../services/focus/focus-hooks.js";
+import { FocusStopsController } from "../../../services/focus/focus-stops.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
+import { appSession } from "../../../session.js";
+import { mediaDownload } from "../../../shared/stores/media-download.store.js";
+import { readMediaSetup } from "../../../view/media-setup-model.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
+import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
+
+/** Applies a language to the app text and the card pictures, and keeps it as the player's setting. */
+function applyLanguage(lang: CardLanguage): void {
+  const session = appSession();
+  if (session.settings.cardLanguage !== lang) session.settings = { ...session.settings, cardLanguage: lang };
+}
+
+/**
+ * # Media setup (route)
+ * The installed app's first-launch flow as a routed page (#1486): it draws `mc-media-setup-page` and leaves for Title when
+ * the flow ends (the cards are in, Play now, or Not now). The page's controls are the page focus service's stops, so a
+ * controller or the keyboard drives every step; the web has no media bridge and leaves for Title at once.
+ *
+ * @element mc-media-setup-route
+ */
+export class McMediaSetupRoute extends McRoutePage {
+  static override properties: PropertyDeclarations = { ready: { state: true } };
+
+  declare ready: boolean;
+
+  readonly #focus = new FocusStopsController(this, () => null);
+  #host: ScreenHost | null = null;
+  #page: McMediaSetupPage | null = null;
+  #showWhy = false;
+  #lang: CardLanguage = "en";
+  #step: string | null = null;
+  #wiring = 0;
+
+  constructor() {
+    super();
+    this.ready = false;
+  }
+
+  protected override createRenderRoot(): HTMLElement {
+    return this;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.dataset.scene = SCENES.mediaSetup;
+    this.style.position = "absolute";
+    this.style.inset = "0";
+    this.style.display = "block";
+    this.ready = false;
+    this.#step = null;
+    const visit = this.visit;
+    visit.then(mediaSetupVisits.when(visit.signal), (screen) => this.#start(screen, visit));
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#wiring++;
+    this.#focus.clear();
+    this.#host = null;
+    this.#page = null;
+  }
+
+  #start(screen: SceneVisit<object>, visit: RouteVisit): void {
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
+    const host = visitScreenHost(hostOfScene(screen.scene), visit);
+    this.#host = host;
+    // No bridge (a cold load of this address on the web): nothing to set up.
+    if (!mediaDownload().available) {
+      this.#leave();
+      return;
+    }
+    const record = readMediaSetup();
+    this.#showWhy = record.updating && !record.whySeen;
+    this.#lang = artLanguageNow();
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.#readStops());
+    visit.listen(this, "mc-media-step", (event) => {
+      const step = (event as CustomEvent<{ step: string }>).detail.step;
+      const changed = step !== this.#step;
+      this.#step = step;
+      this.#readStops(changed);
+    });
+    followStopFocus(visit, this, (key) => void this.#focus.focus(key));
+    this.ready = true;
+  }
+
+  #leave(): void {
+    // The flow's end, or a bare address with no bridge: Title.
+    this.#host?.leave(SCENES.title, {});
+  }
+
+  /** The page's controls as the focus route's stops, in the order they draw; a new step puts the ring on its first one. */
+  #readStops(firstOfStep = false): void {
+    const page = this.#page;
+    const host = this.#host;
+    if (!page || !host) return;
+    const turn = ++this.#wiring;
+    const visit = this.visit;
+    void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
+      if (!settled || turn !== this.#wiring || !visit.alive) return;
+      if (pageHeld(this)) return;
+      const stops: FocusStop[] = [];
+      for (const [key, stop] of focusStopsOf(page, viewportBox)) {
+        const element = stop.element;
+        if (!element) continue;
+        stops.push({
+          id: key,
+          element,
+          activate: () => stop.activate(),
+          view: () => (typeof stop.view === "function" ? stop.view() : stop.view) ?? viewportBox(element),
+        });
+      }
+      const order = stops.map((stop) => stop.id);
+      const handlers: FocusHandlers = {
+        order,
+        // The flow ends by its own buttons: B leaves nothing.
+        onCancel: () => {},
+        blocked: () =>
+          pageInputOwnedElsewhere({
+            runningKeys: host.runningKeys(),
+            screenKey: appRouter().current.scene,
+            listHeld: false,
+          }),
+        padHeld: () => padHeldByTopRowPopup(host.runningKeys()),
+      };
+      this.#focus.set(stops, handlers);
+      const first = order[0];
+      if (firstOfStep && first !== undefined) void this.#focus.focus(first);
+    });
+  }
+
+  protected override render(): TemplateResult {
+    if (!this.ready) return html``;
+    return html`<mc-media-setup-page
+      .store=${mediaDownload()}
+      .lang=${this.#lang}
+      .showWhy=${this.#showWhy}
+      .setLanguage=${applyLanguage}
+      .onExit=${() => this.#leave()}
+    ></mc-media-setup-page>`;
+  }
+
+  protected override updated(): void {
+    this.#page = this.querySelector<McMediaSetupPage>("mc-media-setup-page");
+  }
+}

@@ -1,11 +1,10 @@
 import { css } from "lit";
 
-/** The flow covers the whole window over the Title, above Phaser's canvas and the page outlet. */
+/** The flow fills its routed page (`mc-media-setup-route`). */
 export const McMediaSetupPageStyles = css`
   :host {
-    position: fixed;
+    position: absolute;
     inset: 0;
-    z-index: 1000;
     display: block;
     background: var(--mc-fill-paper);
   }

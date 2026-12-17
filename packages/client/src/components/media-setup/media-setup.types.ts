@@ -34,6 +34,11 @@ export const MEDIA_START_EVENT = "mc-media-start";
 export const MEDIA_LATER_EVENT = "mc-media-later";
 export const MEDIA_PLAY_EVENT = "mc-media-play";
 export const MEDIA_RETRY_EVENT = "mc-media-retry";
+/** The page drew a step (or redrew it): the routed page reads its controls again as focus stops. */
+export const MEDIA_STEP_EVENT = "mc-media-step";
+export interface MediaStepDetail {
+  readonly step: string;
+}
 export const MEDIA_MOBILE_EVENT = "mc-media-mobile";
 
 export interface MediaStartDetail {

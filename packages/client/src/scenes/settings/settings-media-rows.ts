@@ -18,12 +18,14 @@ import type { MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
 
-const NAME: Record<MediaPart, (lang: string) => MessageKey> = {
+const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+  otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   keepEnglish: () => "media.parts.cards.en.name",
   music: () => "media.parts.music.name",
 };
-const SUB: Record<MediaPart, (lang: string) => MessageKey> = {
+const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+  otherCards: () => "media.settings.otherSub",
   cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
   keepEnglish: () => "media.parts.keepEnglish.sub",
   music: () => "media.parts.music.sub",
@@ -45,16 +47,20 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     const download = downloadAction(part, state === null ? null : free, running);
     const remove = removeAction(part, running);
-    if (download) press[`media:${part.part}:download`] = () => void store.start(lang, new Set([part.part]));
+    const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
+    if (download && part.part !== "otherCards") {
+      const wanted = part.part;
+      press[`media:${id}:download`] = () => void store.start(lang, new Set([wanted]));
+    }
     if (remove) {
-      press[`media:${part.part}:remove`] = () => {
+      press[`media:${id}:remove`] = () => {
         void store.remove(part.installedPacks).then(() => host.redraw());
       };
     }
     return {
-      id: part.part,
-      name: t(NAME[part.part](lang)),
-      sub: t(SUB[part.part](lang)),
+      id,
+      name: t(NAME[part.part](part.language ?? lang)),
+      sub: t(SUB[part.part](part.language ?? lang)),
       status: statusOf(part, lang),
       state: part.state,
       downloading: part.downloading,
@@ -77,7 +83,8 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
       ? t("media.settings.cardsMissing")
       : "";
   const media: SettingsMediaInput = {
-    title: t("media.settings.title"),
+    // The section's own heading already says it (the search still finds the row by `title`).
+    title: "",
     detail: t("media.settings.detail"),
     parts: inputs,
     progress: running
@@ -99,7 +106,7 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
     notice,
   };
   items.set("media", {
-    title: media.title,
+    title: t("media.settings.title"),
     detail: media.detail,
     row: { kind: "media", media },
     press,
@@ -119,7 +126,7 @@ function downloadAction(part: MediaSettingsPart, free: number | null, running: b
   const noRoom = free !== null && roomShort(part.missingBytes, free);
   return {
     label: t("media.parts.download", { size: bytesLabel(part.missingBytes, artLanguageNow()) }),
-    disabled: running || noRoom,
+    disabled: running || part.downloading || noRoom,
     reason: noRoom ? t("media.settings.noRoom") : "",
   };
 }

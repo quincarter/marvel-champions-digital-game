@@ -40,6 +40,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.campaignUnlocks]: () => import("./campaign/unlocks.js").then((m) => m.CampaignUnlocksScene),
   [SCENES.campaignDeckEdit]: () => import("./campaign/deck-edit.js").then((m) => m.CampaignDeckEditScene),
   [SCENES.campaignFrozenDeck]: () => import("./campaign/frozen-deck.js").then((m) => m.CampaignFrozenDeckScene),
+  [SCENES.mediaSetup]: () => import("./media-setup.js").then((m) => m.MediaSetupScene),
   [SCENES.extras]: () => import("./extras.js").then((m) => m.ExtrasScene),
   [SCENES.credits]: () => import("./credits.js").then((m) => m.CreditsScene),
   [SCENES.modStore]: () => import("./mod-store.js").then((m) => m.ModStoreScene),

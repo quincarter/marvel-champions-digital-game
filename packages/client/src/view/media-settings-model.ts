@@ -3,12 +3,14 @@
  * player can have (the cards of the card language, the English cards beside another language, the music) whether it is
  * installed, what it weighs, whether it can be removed now, and the words of the strip. Nothing here touches the page.
  */
-import type { CardLanguage } from "../art/card-language.js";
+import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
 
 export interface MediaSettingsPart {
-  readonly part: MediaPart;
+  readonly part: MediaPart | "otherCards";
+  /** For `otherCards`: the card language whose pictures these are (installed, but not the language in use). */
+  readonly language?: CardLanguage;
   /** Every pack of the part. */
   readonly packs: readonly string[];
   /** The packs of it that are installed now. */
@@ -49,6 +51,27 @@ export function mediaSettingsParts(
       state: installedPacks.length === group.length ? "installed" : installedPacks.length === 0 ? "missing" : "partial",
       downloading: group.some((p) => downloading.has(p.name)),
       inUse: part === "cards",
+    });
+  }
+  // The cards of another language that are installed and not already listed (English beside Spanish is the "keep English"
+  // part): a row to remove them, since the language in use no longer needs them.
+  const listed = new Set(out.flatMap((p) => p.packs));
+  for (const other of CARD_LANGUAGES) {
+    if (other === lang) continue;
+    const packsOf = partSizes(packs, other).cards.packs.filter((p) => !listed.has(p.name));
+    const installedPacks = packsOf.filter((p) => installed.has(p.name)).map((p) => p.name);
+    if (installedPacks.length === 0) continue;
+    for (const name of installedPacks) listed.add(name);
+    out.push({
+      part: "otherCards",
+      language: other,
+      packs: installedPacks,
+      installedPacks,
+      bytes: packsOf.filter((p) => installed.has(p.name)).reduce((sum, p) => sum + p.size, 0),
+      missingBytes: 0,
+      state: "installed",
+      downloading: packsOf.some((p) => downloading.has(p.name)),
+      inUse: false,
     });
   }
   return out;

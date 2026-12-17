@@ -33,6 +33,20 @@ describe("mediaSettingsParts", () => {
     expect(parts[1]).toMatchObject({ inUse: false, downloading: false, packs: ["card-art-core"] });
   });
 
+  it("lists another language's installed cards as a row to remove, never the language in use", () => {
+    const parts = mediaSettingsParts(PACKS, "en", new Set(["card-art-core", "card-art-es"]));
+    expect(parts.map((p) => p.part)).toEqual(["cards", "music", "otherCards"]);
+    expect(parts[2]).toMatchObject({ language: "es", installedPacks: ["card-art-es"], inUse: false });
+    // Beside Spanish, the English cards are the "keep English" part already, so no second row for them.
+    expect(mediaSettingsParts(PACKS, "es", new Set(["card-art-core", "card-art-es"])).map((p) => p.part)).toEqual([
+      "cards",
+      "keepEnglish",
+      "music",
+    ]);
+    // Nothing installed for another language: no row.
+    expect(mediaSettingsParts(PACKS, "en", new Set(["card-art-core"])).map((p) => p.part)).toEqual(["cards", "music"]);
+  });
+
   it("calls a part with some packs installed partial", () => {
     const two = [...PACKS, pack("card-art-more", "assets/card-art/more")];
     const parts = mediaSettingsParts(two, "en", new Set(["card-art-core"]));
