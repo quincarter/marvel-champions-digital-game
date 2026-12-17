@@ -42,6 +42,7 @@ import {
   guideRowDetailOf,
   guideRowInfoOf,
   heroArtRowInfoOf,
+  coreArtRowInfoOf,
   inspectCardRowInfoOf,
   longPressCardRowInfoOf,
   musicVolumeRowInfoOf,
@@ -59,6 +60,7 @@ import {
   nextSettingsAfterEffectsVolume,
   nextSettingsAfterFadeColor,
   nextSettingsAfterHeroArt,
+  nextSettingsAfterCoreArt,
   nextSettingsAfterInspectCard,
   nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
@@ -186,6 +188,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-language", cardLanguageRowInfoOf(settings), nextSettingsAfterCardLanguage);
   choice("fade-color", fadeColorRowInfoOf(settings), nextSettingsAfterFadeColor);
   choice("hero-art", heroArtRowInfoOf(settings, env.promoShown), nextSettingsAfterHeroArt);
+  choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
   choice("custom-placement", customPlacementRowInfoOf(settings), nextSettingsAfterCustomPlacement);
   choice("music-volume", musicVolumeRowInfoOf(settings, env.mixer), nextSettingsAfterMusicVolume);
   choice("effects-volume", effectsVolumeRowInfoOf(settings), nextSettingsAfterEffectsVolume);

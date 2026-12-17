@@ -9,6 +9,7 @@
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
 import type { TableRules } from "@mc/engine";
 import { preferredCardLanguage, type CardLanguage } from "./art/card-language.js";
+import type { CoreArtStyle } from "./art/core-v2-scans.js";
 import type { KeyboardHand } from "./view/input-shortcuts.js";
 import type { GlyphSource } from "./view/input-mode.js";
 import type { PadFamilySetting } from "./view/pad-family.js";
@@ -294,6 +295,11 @@ export interface Settings {
   readonly promoArtOn: boolean;
   /** Which picture the hero tiles on Take Your Seats show (`view/hero-art-choice.ts`). Defaults to the game art. */
   readonly heroArt: HeroArt;
+  /**
+   * Which scans the Core Set's cards show (issue #1539, `art/core-v2-scans.ts`): the original printing, or
+   * bluefireF5ran's V2-style scans in the new Core Set's frame. Defaults to the original.
+   */
+  readonly coreArt: CoreArtStyle;
   /**
    * How the first player token travels to a new first player, on the Set the table screen and around the table
    * (`view/first-player-token-motion.ts`). Defaults to a toss (the owner, 2026-10-16). Reduced motion places it instead.
@@ -671,6 +677,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     promoArt: [],
     promoArtOn: true,
     heroArt: "game",
+    coreArt: "original",
     firstPlayerTokenMotion: "toss",
     displayMode: "windowed",
     resolution: "native",
