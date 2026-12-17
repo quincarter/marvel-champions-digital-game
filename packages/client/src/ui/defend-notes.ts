@@ -96,6 +96,8 @@ export function drawDefendReminders(
     t("combat.windows").toUpperCase(),
     textStyle({ ...typeRole.label, size: size - 1 }, surface.ink.hex, ink.label),
   );
+  // A narrow card (a hero's own card while it defends) wraps the heading rather than letting it run past its edge.
+  heading.setWordWrapWidth(width);
   made.push(heading);
   let at = y + heading.height + 2;
   const lineHeight = size + 4;
