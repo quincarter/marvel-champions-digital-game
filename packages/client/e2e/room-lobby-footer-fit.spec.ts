@@ -161,6 +161,8 @@ for (const locale of ["en-US", "es-ES"] as const) {
         const [ready, start] = fit.buttons;
         expect(ready!.font, size.name).toBe(start!.font);
         expect(ready!.size, size.name).toBe(start!.size);
+        // At the display size itself: neither label was shrunk to fit its button.
+        expect(start!.size, size.name).toBe("22px");
       }
     } finally {
       await context.close();

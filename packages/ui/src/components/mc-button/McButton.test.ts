@@ -243,6 +243,50 @@ describe("mc-button tap height", () => {
     element.remove();
   });
 
+  describe("fits a label to the room its padding leaves", () => {
+    // The label is 10px wide per px of font, 20px in the stylesheet; the padding is what the button's style says.
+    async function fitted(clientWidth: number, padding: number): Promise<HTMLElement> {
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (element) =>
+          ({
+            fontSize: (element as HTMLElement).style.fontSize || "20px",
+            paddingLeft: `${padding}px`,
+            paddingRight: `${padding}px`,
+            getPropertyValue: () => "8",
+          }) as unknown as CSSStyleDeclaration,
+      );
+      const { element } = await button();
+      element.label = "Open the Briefing";
+      await element.updateComplete;
+      const label = element.shadowRoot!.querySelector<HTMLElement>(".label")!;
+      Object.defineProperty(element, "clientWidth", { value: clientWidth, configurable: true });
+      Object.defineProperty(label, "scrollWidth", {
+        get: () => parseFloat(label.style.fontSize || "20") * 10,
+        configurable: true,
+      });
+      element.label = "Open the briefing";
+      await element.updateComplete;
+      return label;
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.body.replaceChildren();
+    });
+
+    it("keeps the size of a label that fits inside the default padding", async () => {
+      expect((await fitted(220, 6)).style.fontSize).toBe("");
+    });
+
+    it("shrinks it when a wider --mc-button-pad-inline leaves less room", async () => {
+      expect((await fitted(220, 16)).style.fontSize).toBe("18.5px");
+    });
+
+    it("keeps the full size in a button exactly as wide as its label and padding (#1544)", async () => {
+      expect((await fitted(232, 16)).style.fontSize).toBe("");
+    });
+  });
+
   it("is a toggle in the game, and a plain button on an ordinary page unless it is selected", async () => {
     const { element } = await button();
     const pressed = async () => {
