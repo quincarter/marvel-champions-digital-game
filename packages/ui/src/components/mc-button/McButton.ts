@@ -28,6 +28,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
  * @attr tabbable - Reached by Tab, with its own focus ring: for a page with no focus route (the room server's panel).
  *   Unless `selected`, it is then read as a plain button, not a toggle.
+ * @cssprop --mc-button-pad-inline - The room each side of the label (6px).
  * @fires mc-press - A tap on an enabled button.
  */
 export class McButton extends LitElement {

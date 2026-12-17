@@ -127,6 +127,7 @@ export default defineConfig({
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",
+        "room-lobby-footer-fit.spec.ts",
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",

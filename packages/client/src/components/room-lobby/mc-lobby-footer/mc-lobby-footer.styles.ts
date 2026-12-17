@@ -31,13 +31,18 @@ export const McLobbyFooterStyles = css`
   .words[data-bold] {
     font-weight: 800;
   }
+  /* Each button is as wide as its whole label, and the row shares out what is left; two that do not fit side by side
+     wrap, one above the other, rather than run off the bar (#1544: Ready check beside Open the Briefing). */
   .buttons {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .buttons mc-lobby-button {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     --mc-lobby-button-height: 52px;
+    --mc-button-pad-inline: 16px;
   }
   @container (min-width: 600px) {
     .foot {
@@ -48,8 +53,11 @@ export const McLobbyFooterStyles = css`
     .words {
       font-size: 13px;
     }
+    /* At least the width Start always had; wider for longer labels, up to most of the bar. */
     .buttons {
-      width: 240px;
+      flex: 0 1 auto;
+      min-width: 240px;
+      max-width: 70%;
     }
   }
   @media (max-height: 480px) {
