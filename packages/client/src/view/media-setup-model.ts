@@ -9,7 +9,7 @@ import type { MediaPackRequest } from "../platform/native-media.js";
 import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
 import { coveredFills, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
-/** The one record this flow keeps (`localStorage`, so the save-data export carries it with every `mc-*` entry). */
+/** The one record this flow keeps (`localStorage`; a device-only key, so a save-data export or sync leaves it behind). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
 
 export interface MediaSetupRecord {
