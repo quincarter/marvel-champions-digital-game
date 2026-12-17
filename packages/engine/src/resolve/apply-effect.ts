@@ -104,7 +104,6 @@ import {
   mustPlayer,
   nextVillainInActivationOrder,
   nextVillainInRow,
-  turnInProgress,
   villainOf,
   isScheme,
   playerCardOwnerOf,
@@ -2472,7 +2471,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const damage = effect.damage ? value(effect.damage) : 0;
       const threatRemoved = effect.threatRemoved ? value(effect.threatRemoved) : 0;
       if (damage === 0 && threatRemoved === 0) return;
-      if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
       addLastingEffect(
         ctx,
         {
@@ -4120,8 +4118,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         if (reach.targets.length === 0) return;
         duration = { kind: "whileInPlay" };
       } else {
-        // "Until the end of this turn" outside a turn names no turn, so it makes nothing (docs/phase7-wave2.md §13.3).
-        if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
         duration = { kind: effect.until };
       }
       const scope: LastingScope = {
@@ -4214,8 +4210,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           if (!paidFor) return;
           duration = { kind: "endOfPaidFor", frameId: paidFor };
         } else {
-          // "Until the end of this turn" outside a turn names no turn, so it makes nothing (docs/phase7-wave2.md §13.3).
-          if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
           duration = { kind: effect.until };
         }
         const rule =
@@ -4228,7 +4222,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     }
     case "eachTimeUntil": {
       // docs/phase7-wave3.md §3.17: resolved by `eachTimeEffectsFor` at each matching event's response step.
-      if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
       addLastingEffect(
         ctx,
         {
@@ -4252,7 +4245,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const ids = targets(effect.target);
       const activation = effect.until === "endOfAttack" ? currentActivationFrameId(ctx.state.stack) : null;
       if (ids.length === 0 || (effect.until === "endOfAttack" && !activation)) return;
-      if (effect.until === "endOfTurn" && !turnInProgress(ctx.state)) return;
       const duration: LastingDuration = activation
         ? { kind: "endOfEvent", frameId: activation }
         : effect.until === "endOfRound" ||
@@ -5145,7 +5137,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const amount = effect.toZero ? 0 : value(effect.amount);
       // Signed: a positive amount reduces, a negative one increases ("costs N additional resources"). 0 does nothing.
       if (amount === 0 && !effect.toZero) return;
-      if (effect.duration === "turn" && !turnInProgress(ctx.state)) return;
       const toZero = effect.toZero ? { toZero: true as const } : {};
       if (effect.cards) {
         // One reduction for each card named, bound to that card (H3.11). "The next card that player plays" is a

@@ -108,7 +108,7 @@ export type LastingDuration =
   /**
    * **"Until your next turn ends"** (Care for Cassie `ant` 12025, Need for Speed `qsv` 14024; docs/phase7-wave2.md
    * §22): it ends when `playerId` finishes the first turn they *begin* after the effect was created. Distinct from
-   * `endOfTurn`, which is the turn already in progress and cannot be created outside one (§13.3).
+   * `endOfTurn`, which ends with the turn in progress, or, made outside one, the next player's turn (§13.3).
    *
    * `skipRound` is the round whose turn of theirs does not count, set only when the effect is created during that
    * player's own turn — a turn already under way is not their "next" one. A player takes exactly one turn per round

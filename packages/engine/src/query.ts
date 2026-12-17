@@ -1603,9 +1603,8 @@ export const isTerminal = (state: GameState): boolean => state.outcome !== null;
 export const titleShowing = currentName;
 
 /**
- * Whether a player's turn is in progress (RRG 1.8 "Player Turn", p. 34) — the only time "until the end of this turn"
- * makes anything: outside a turn "this turn" names no turn (docs/phase7-wave2.md §13.3). False in the villain phase and
- * during the end-of-player-phase steps, which belong to no player's turn.
+ * Whether a player's turn is in progress (RRG 1.8 "Player Turn", p. 34): when "this turn" records (attacks, plays) are
+ * kept. False in the villain phase and during the end-of-player-phase steps, which belong to no player's turn.
  */
 export const turnInProgress = (state: GameState): boolean =>
   state.step.phase === "player" && state.step.kind === "turn";

@@ -1622,17 +1622,14 @@ begins/ends" triggers, which are events and not durations) finds seven cards:
 
 ### 13.3 The one rules call: an "end of this turn" effect outside a turn.
 
-The effect is **not created**. The villain phase and the end-of-player-phase steps (discard, draw, ready) belong to no
-player's turn (RRG 1.8 "Player Phase", "Player Turn", p. 34), so "this turn" names no turn; an older FFG ruling on
-Deft Focus ties "this turn" to the turn the card was used in. This first cited RRG 1.8 "Lasting Effects" (p. 26), "A
-lasting effect that expires at the end of a specified time period can only be initiated during that time period", but
-FFG has since called that line outdated (Take a Stand, December 2026, issue #970), so it rests on p. 34 alone. No
-ruling covers a "this turn" effect made in the villain phase, so this is an engine interpretation (rank 5 in CLAUDE.md's
-authority order).
-`turnInProgress(state)` (`query.ts`) is the test: `step` is a player-phase `turn`. So if something makes Ant-Man change
-to Giant form during the villain phase, Giant Strength's response resolves and gives nothing. `endOfAttack` already
-does the same thing with no attack in progress. Pinned by a test that also checks an "end of the phase" effect made
-at the same moment _is_ created.
+**Owner answer (2026-12-17, issue #970): A.** Made outside a turn, the effect lasts through the next player's turn
+and ends as that turn ends, whoever's it is. The villain phase and the end-of-player-phase steps (discard, draw, ready)
+belong to no player's turn (RRG 1.8 "Player Phase", "Player Turn", p. 34). Until December 2026 the effect was not
+created at all, citing RRG 1.8 "Lasting Effects" (p. 26), "A lasting effect that expires at the end of a specified time
+period can only be initiated during that time period". FFG has since called that line outdated and said Take a Stand,
+played in the villain phase, lasts through the following player phase; no ruling covers "this turn", so the owner chose
+the matching reading. So if something makes Ant-Man change to Giant form during the villain phase, Giant Strength's
++1 ATK lasts through the next player's turn. Pinned by `turn-duration.test.ts`. In a game of two teams, an effect a team makes in the round's last villain phase lasts into the other team's first turn and ends with it, before the maker's team acts again; that follows the owner's "whoever's turn" reading.
 
 ### 13.4 Open: "if you have played a [trait] event this turn" (Gamora)
 
@@ -1678,7 +1675,7 @@ A review of §11.3 against the RRG, as item 3 of this batch. The mechanism was r
 2. **Only attacks made during a player's turn are recorded, and the record is also cleared when a turn ends.**
    Before, the villain phase's attacks piled onto the last player's record, and the end-of-phase steps read that
    player's attacks as "this turn". Outside a turn there is no "this turn" (RRG 1.8 "Player Phase" / "Player Turn",
-   p. 34), which is the same reading as §13.3's `endOfTurn`. `recordAttackThisTurn` checks `turnInProgress`, and
+   p. 34). `recordAttackThisTurn` checks `turnInProgress`, and
    `finishTurn` clears the record next to the `endOfTurn` expiry. Pinned by a test that stops between the villain's
    attack and a minion's.
 3. **The write moved out of `applyRetaliate`.** It is now its own call in the `characterAttacked` case of
@@ -2512,9 +2509,9 @@ three reasons:
 In practice both obligations resolve in the **villain phase**, where no turn is in progress and the two readings
 agree; the choice only shows up if a card effect reveals one during a player's turn.
 
-**This duration is created outside a turn, unlike `endOfTurn`.** §13.3 established that an "until the end of this
-turn" effect made outside a turn is _not created at all_, since "this turn" names no turn. That does not bite here: the
-time period this one specifies is "from now until the end of your next turn", which **includes now**.
+**This duration is created outside a turn, as `endOfTurn` now is too (§13.3).** The time period this one specifies is
+"from now until the end of your next turn", which **includes now**, and it ends with that player's own next turn,
+not whoever's turn comes next.
 Both obligations depend on that, since they resolve in the villain phase. Tested.
 
 ### 22.3 `EffectSpec applyRuleUntil`
@@ -2526,8 +2523,8 @@ Both obligations depend on that, since they resolve in the villain phase. Tested
 { kind: "applyRuleUntil", rule: { kind: "cannotReady", target: { categories: ["identity"], controller: "you" } }, until: "endOfNextTurn" }
 ```
 
-`until` is `"endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn"`. `"endOfTurn"` keeps §13.3's rule (not
-created outside a turn). `player` names whose turn `"endOfNextTurn"` waits for; absent, the player the rule itself
+`until` is `"endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn"`. `"endOfTurn"` follows §13.3 (made outside a turn,
+it lasts through the next player's turn). `player` names whose turn `"endOfNextTurn"` waits for; absent, the player the rule itself
 binds, then the ability's controller.
 
 **`"endOfAttack"` is deliberately absent.** No card in the pool prints a restriction scoped to one attack, and one

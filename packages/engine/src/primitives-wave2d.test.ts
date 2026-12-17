@@ -869,8 +869,8 @@ describe("§22 `applyRuleUntil`: a `RuleSpec` that outlives its card", () => {
     // Nothing yet: the restriction is still a delayed effect waiting for the end of the round.
     expect(canChangeForm(armed, deps)).toBe(true);
 
-    // The round ends in the villain phase, where no player's turn is in progress. Unlike "until the end of this
-    // turn" (§13.3), this duration *is* created there — its time period has not started yet.
+    // The round ends in the villain phase, where no player's turn is in progress. This duration is created there:
+    // its time period has not started yet.
     const round2 = settle(runWith(deps, armed, endTurn), undefined, deps);
     expect(round2.round).toBe(2);
     expect(canChangeForm(round2, deps)).toBe(false);

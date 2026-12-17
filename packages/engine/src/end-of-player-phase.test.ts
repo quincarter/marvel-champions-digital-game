@@ -16,7 +16,6 @@ import type { AbilityDefinition } from "./abilities.js";
 import type { Command } from "./commands.js";
 import { replay, startSession } from "./engine.js";
 import { characterStat, mustPlayer } from "./query.js";
-import { lastingPeriodClosed } from "./resolve/target-validity.js";
 import type { EffectSpec, LastingUntil, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -171,44 +170,11 @@ describe("H3.9 'until the end of the player phase'", () => {
 });
 
 /**
- * #970: an optional ability a player initiates whose whole effect lasts "until the end of the player phase" is offered
- * outside a player phase too, since it lasts through the next one (FFG, December 2026). Only "until the end of the turn"
- * outside a turn still makes nothing, so an ability made only of that is not initiated; one with another part, and a
- * forced ability, are.
- */
-describe("#970 an ability made only of lasting effects whose period is not in progress", () => {
-  const response = (effects: readonly EffectSpec[], forced = false): AbilityDefinition => ({
-    trigger: { kind: "response", forced, on: { on: "phaseBeginning", eventIs: { phase: "villain" } } },
-    effects,
-  });
-  const villainStep = (state: GameState): GameState => ({
-    ...state,
-    step: { ...state.step, phase: "villain" } as never,
-  });
-
-  it("'until the end of the player phase' is open in both phases; 'until the end of the turn' only in a turn", () => {
-    const game = start();
-    const onlyPlayerPhase = response([plusOne("atk", "endOfPlayerPhase"), plusOne("thw", "endOfPlayerPhase")]);
-    expect(lastingPeriodClosed(game, onlyPlayerPhase)).toBeNull();
-    expect(lastingPeriodClosed(villainStep(game), onlyPlayerPhase)).toBeNull();
-    expect(lastingPeriodClosed(game, response([plusOne("atk", "endOfTurn")]))).toBeNull();
-    expect(lastingPeriodClosed(villainStep(game), response([plusOne("atk", "endOfTurn")]))).toBe("endOfTurn");
-  });
-
-  it("stays open with a part of its own, or when forced", () => {
-    const villain = villainStep(start());
-    const mixed = response([plusOne("atk", "endOfTurn"), plusOne("thw", "endOfPhase")]);
-    expect(lastingPeriodClosed(villain, mixed)).toBeNull();
-    expect(lastingPeriodClosed(villain, response([plusOne("atk", "endOfTurn")], true))).toBeNull();
-  });
-});
-
-/**
- * #970: a hand event made only of an "until the end of the player phase" bonus is offered and played in the villain
- * phase (FFG, December 2026: Take a Stand "will be played during the villain phase"), and what answers an event being
- * played answers it. One made only of "until the end of the turn" is not, nor is anything answering it: RRG 1.8
- * "Initiating Abilities" (p. 24) step 2, "can the card be played, or the ability initiated, at this time?"; older FFG
- * rulings agree that an ability that cannot change the game state cannot be initiated (Flow Like Water).
+ * #970: a hand event made only of an "until the end of the player phase" bonus, or only of an "until the end of this
+ * turn" one, is offered and played in the villain phase, and what answers an event being played answers it: FFG
+ * (December 2026) calls RRG 1.8 p. 26's "can only be initiated during that time period" outdated, and Take a Stand
+ * "will be played during the villain phase". The turn-long one lasts through the next player's turn (owner answer,
+ * 2026-12-17; docs/phase7-wave2.md §13.3).
  */
 describe("#970 a hand event made only of a lasting effect, in the villain phase", () => {
   const atVillainPhase = (effects: readonly EffectSpec[]) =>
@@ -259,10 +225,10 @@ describe("#970 a hand event made only of a lasting effect, in the villain phase"
     expect(JSON.stringify(events)).toContain("watch.response");
   });
 
-  it("'until the end of the turn': not offered, stays unplayed, and no 'after you play' response fires", () => {
+  it("'until the end of the turn': offered, played, and the watcher answers it", () => {
     const { offered, events } = run(BRACE_CARD);
-    expect(offered.some((o) => o.includes("brace.response"))).toBe(false);
-    expect(events.some((e) => e.type === "cardPlayed")).toBe(false);
-    expect(JSON.stringify(events)).not.toContain("watch.response");
+    expect(offered.some((o) => o.includes("brace.response"))).toBe(true);
+    expect(events.some((e) => e.type === "cardPlayed")).toBe(true);
+    expect(JSON.stringify(events)).toContain("watch.response");
   });
 });

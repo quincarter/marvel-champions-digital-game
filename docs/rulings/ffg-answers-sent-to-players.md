@@ -34,4 +34,4 @@ In most cases, Take a Stand will be played during the villain phase, and it will
 
 ### December 2026 - Take a Stand: how this game plays it
 
-RRG 1.8 "Lasting Effects" (p. 26), "A lasting effect that expires at the end of a specified time period can only be initiated during that time period", is no longer applied. An "until the end of the player phase" effect made outside a player phase lasts through the next one. "Until the end of this turn" made outside any turn still gives nothing, because no turn is in progress for it to last through (RRG 1.8 "Player Turn", p. 34).
+RRG 1.8 "Lasting Effects" (p. 26), "A lasting effect that expires at the end of a specified time period can only be initiated during that time period", is no longer applied. An "until the end of the player phase" effect made outside a player phase lasts through the next one. FFG's answer does not cover "until the end of this turn", but the game reads it the same way: made outside any turn (in the villain phase, for example Ant-Man's Giant Strength), it lasts through the next player's turn.

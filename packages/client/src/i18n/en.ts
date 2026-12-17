@@ -1723,7 +1723,6 @@ export const en = {
   "refusal.reason.cannotChoose": "a card in play says you cannot choose it",
   "refusal.reason.cannotPay": "you cannot pay its cost",
   "refusal.reason.noTarget": "it has no valid target",
-  "refusal.reason.period": "it only lasts to the end of this turn, and no player's turn is under way",
   "prompt.waitingUndo": "You asked the host to undo. Waiting for the answer.",
   "prompt.waitingChange": "You asked the host for a change. Waiting for the answer.",
   "prompt.acceptedUndo": "The host agreed and undid the move.",
