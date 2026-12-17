@@ -41,6 +41,47 @@ const scanAlphas = (page: Page): Promise<ScanAlpha[]> =>
       });
   });
 
+/**
+ * What the screen shows at the identity card's top-left corner and at its middle (`snapshotPixel`, in game units), read
+ * off the Board scene's drawn identity scan, so the check is of what is drawn, frame and all, not of the texture alone.
+ */
+const identityPixels = (page: Page): Promise<{ corner: number[]; middle: number[] } | null> =>
+  page.evaluate(async () => {
+    interface Drawn {
+      type: string;
+      visible: boolean;
+      list?: Drawn[];
+      texture?: { key: string };
+      getBounds(): { x: number; y: number; centerX: number; centerY: number };
+    }
+    type Color = { red: number; green: number; blue: number };
+    const game = (
+      window as unknown as {
+        __mcGame: {
+          scene: { getScene(key: string): { children: { list: Drawn[] } } | null };
+          renderer: { snapshotPixel(x: number, y: number, done: (color: Color) => void): void };
+        };
+      }
+    ).__mcGame;
+    const found: Drawn[] = [];
+    const walk = (list: Drawn[]): void => {
+      for (const item of list) {
+        if (item.list) walk(item.list);
+        else if (item.type === "Image" && item.visible && /\/01001[ab]\./.test(item.texture?.key ?? ""))
+          found.push(item);
+      }
+    };
+    walk(game.scene.getScene("Board")?.children.list ?? []);
+    const card = found[0];
+    if (!card) return null;
+    const bounds = card.getBounds();
+    const at = (x: number, y: number): Promise<number[]> =>
+      new Promise((done) =>
+        game.renderer.snapshotPixel(Math.round(x), Math.round(y), (c) => done([c.red, c.green, c.blue])),
+      );
+    return { corner: await at(bounds.x + 1, bounds.y + 1), middle: await at(bounds.centerX, bounds.centerY) };
+  });
+
 const storedCorners = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => {
     const raw = localStorage.getItem("mc-settings");
@@ -67,6 +108,25 @@ test("saved rounded corners cut every card on the table and the card in Inspect"
   const scan = page.locator("#mc-ui mc-picture-tile[corners] img.cut").first();
   await expect(scan).toBeVisible({ timeout: 30000 });
   await expect.poll(() => scan.evaluate((img) => getComputedStyle(img).clipPath)).toMatch(/round [1-9]/);
+});
+
+test("rounded corners show on the table: the identity card's corner is drawn differently, its middle the same", async ({
+  page,
+}) => {
+  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
+  await expect.poll(() => identityPixels(page), { timeout: 30000 }).not.toBeNull();
+  await settle(page);
+  const square = (await identityPixels(page))!;
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...saved, version: 1, cardCorners: "rounded" }));
+  });
+  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
+  await expect.poll(() => identityPixels(page), { timeout: 30000 }).not.toBeNull();
+  await settle(page);
+  const rounded = (await identityPixels(page))!;
+  expect(rounded.middle).toEqual(square.middle);
+  expect(rounded.corner).not.toEqual(square.corner);
 });
 
 test("picking Rounded in Settings saves it and recuts the table's cards behind", async ({ page }, info) => {

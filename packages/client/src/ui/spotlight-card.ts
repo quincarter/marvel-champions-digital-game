@@ -9,6 +9,7 @@ import { cardArt, drawArt } from "../art/card-art.js";
 import { border, ink, signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { textStyle } from "./theme.js";
+import { fillCardShape } from "./card-frame.js";
 
 export function drawSpotlightCardSide(
   scene: Phaser.Scene,
@@ -17,7 +18,7 @@ export function drawSpotlightCardSide(
   name: string,
 ): Phaser.GameObjects.Container {
   const ground = scene.add.graphics();
-  ground.fillStyle(signal.spent.hex, 1).fillRect(local.x, local.y, local.width, local.height);
+  fillCardShape(ground.fillStyle(signal.spent.hex, 1), local);
   const objects: Phaser.GameObjects.GameObject[] = [ground];
   const image = art ? drawArt(scene, cardArt(scene).request(scene, art), local) : null;
   if (image) objects.push(image);

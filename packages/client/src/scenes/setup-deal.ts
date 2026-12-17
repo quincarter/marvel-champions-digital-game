@@ -124,6 +124,7 @@ import { CHROME_SCENES, SCENES } from "./keys.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
+import { fillCardShape, strokeCardShape } from "../ui/card-frame.js";
 
 /**
  * The checklist's state matrix (fidelity pass): a green-outlined dark wash for a done step ("done fill"/"done
@@ -914,10 +915,10 @@ export class SetupDealScene extends Phaser.Scene {
     const key = this.#art.request(this, CARD_BACKS.player);
     for (const slot of cardRow(rect, count, { maxHeight: rect.height })) {
       const g = this.add.graphics();
-      g.fillStyle(surface.ink.hex, 1).fillRect(slot.x - 1, slot.y - 1, slot.width + 2, slot.height + 2);
-      g.fillStyle(surface.parchment.hex, 1).fillRect(slot.x, slot.y, slot.width, slot.height);
+      fillCardShape(g.fillStyle(surface.ink.hex, 1), slot, 1);
+      fillCardShape(g.fillStyle(surface.parchment.hex, 1), slot);
       drawArt(this, key, slot, { fit: "cover" });
-      g.lineStyle(1, surface.paper.hex, 0.9).strokeRect(slot.x - 0.5, slot.y - 0.5, slot.width + 1, slot.height + 1);
+      strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), slot, 0.5);
     }
   }
 
@@ -1170,7 +1171,7 @@ export class SetupDealScene extends Phaser.Scene {
       const key = this.#art.request(this, card.art);
       if (!drawArt(this, key, artRect, { fit: "contain" })) {
         const ground = this.add.graphics();
-        ground.fillStyle(surface.parchment.hex, 1).fillRect(artRect.x, artRect.y, artRect.width, artRect.height);
+        fillCardShape(ground.fillStyle(surface.parchment.hex, 1), artRect);
       }
       y = artRect.y + artRect.height + 6;
     }

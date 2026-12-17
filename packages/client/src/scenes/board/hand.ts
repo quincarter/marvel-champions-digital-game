@@ -58,6 +58,7 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { addTapTarget } from "./tap-target.js";
 
 import type { HandScroll } from "../../view/hand-scroll.js";
+import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 export { HandScroll } from "../../view/hand-scroll.js";
 
 /** The hand's caption row height. */
@@ -291,10 +292,10 @@ function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, t
   const key = ctx.art.request(scene, CARD_BACKS.player);
   for (const slot of row.slots) {
     const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 1).fillRect(slot.x - 1, slot.y - 1, slot.width + 2, slot.height + 2);
-    g.fillStyle(surface.parchment.hex, 1).fillRect(slot.x, slot.y, slot.width, slot.height);
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), slot, 1);
+    fillCardShape(g.fillStyle(surface.parchment.hex, 1), slot);
     drawArt(scene, key, slot, { fit: "cover" });
-    g.lineStyle(1, surface.paper.hex, 0.9).strokeRect(slot.x - 0.5, slot.y - 0.5, slot.width + 1, slot.height + 1);
+    strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), slot, 0.5);
   }
   drawMyPiles(ctx, row, model);
 }

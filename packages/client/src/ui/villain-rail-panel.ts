@@ -46,6 +46,7 @@ import { textStyle } from "./theme.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import type { GlyphGround } from "./input-glyph.js";
 import { McButton, fitText, fitWrapped, label } from "./widgets.js";
+import { fillCardShape } from "./card-frame.js";
 
 /** What the body shows: the encounter card being revealed (D2), or the activation / narration happening now (D1). */
 export type RailBody =
@@ -479,7 +480,7 @@ function drawCard(
   if (rect.width <= 0 || rect.height <= 0) return;
   noteHoverCard(scene, instanceId, rect);
   const g = scene.add.graphics();
-  g.fillStyle(signal.spent.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  fillCardShape(g.fillStyle(signal.spent.hex, 1), rect);
   const art = cardArt(scene).request(scene, source);
   if (!drawArt(scene, art, rect)) {
     const name = scene.add
@@ -696,7 +697,7 @@ function drawFacedownText(
     for (let i = shown - 1; i >= 0; i--) {
       const rect: Rect = { x: x + i * backWidth * 0.6, y: rowY, width: backWidth, height: backHeight };
       if (!drawArt(scene, backKey, rect, { fit: "cover" })) {
-        scene.add.graphics().fillStyle(signal.spent.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+        fillCardShape(scene.add.graphics().fillStyle(signal.spent.hex, 1), rect);
       }
       scene.add
         .graphics()

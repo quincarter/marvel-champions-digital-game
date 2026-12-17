@@ -67,6 +67,7 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
+import { fillCardShape } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -1617,7 +1618,7 @@ function drawArtSlot(
 ): void {
   const { scene } = ctx;
   const frame = scene.add.graphics();
-  frame.fillStyle(surface.parchment.hex, dim).fillRect(slot.x, slot.y, slot.width, slot.height);
+  fillCardShape(frame.fillStyle(surface.parchment.hex, dim), slot);
 
   const key = ctx.art.request(scene, source);
   if (!drawArt(scene, key, slot, { fit, alpha: dim }) && slot.height >= 26) {

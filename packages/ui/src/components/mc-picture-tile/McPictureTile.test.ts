@@ -47,6 +47,29 @@ describe("mc-picture-tile", () => {
     expect(tile.hasAttribute("corners")).toBe(true);
   });
 
+  it("treats a tile that stands for a card as a scan, and rounds its frame with the picture", async () => {
+    const tile = document.createElement("mc-picture-tile");
+    tile.src = "/card.png";
+    tile.fit = "contain";
+    tile.cardId = "01001a";
+    document.body.append(tile);
+    await tile.updateComplete;
+    const img = tile.shadowRoot!.querySelector("img")!;
+    Object.defineProperty(img, "naturalWidth", { value: 600 });
+    Object.defineProperty(img, "naturalHeight", { value: 840 });
+    img.dispatchEvent(new Event("load"));
+    await tile.updateComplete;
+    expect(img.classList.contains("cut")).toBe(true);
+    const frame = tile.shadowRoot!.querySelector(".tile")!.getAttribute("style");
+    expect(frame).toContain(
+      "border-radius:calc(var(--mc-card-corner, 0) * 100%) / calc(var(--mc-card-corner, 0) * 100% * ",
+    );
+    // No frame drawn, no rounded box: only the picture is cut.
+    tile.frame = 0;
+    await tile.updateComplete;
+    expect(tile.shadowRoot!.querySelector(".tile")!.getAttribute("style")).toBe("outline:none");
+  });
+
   it("leaves a cropped picture and a picture that is not a card scan uncut", async () => {
     const cover = document.createElement("mc-picture-tile");
     cover.src = "/face.png";

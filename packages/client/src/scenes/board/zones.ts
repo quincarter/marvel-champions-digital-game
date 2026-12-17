@@ -127,6 +127,7 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
 import { offTurnSeatsHere } from "../../view/seat-gate.js";
+import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const g = ctx.scene.add.graphics();
@@ -626,9 +627,9 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
   const tile = villainTileLayout(rect);
   if (tile.art) {
     const frame = scene.add.graphics();
-    frame.fillStyle(surface.parchment.hex, dim).fillRect(tile.art.x, tile.art.y, tile.art.width, tile.art.height);
+    fillCardShape(frame.fillStyle(surface.parchment.hex, dim), tile.art);
     drawArt(scene, ctx.art.request(scene, panel.art), tile.art, { fit: "cover", alpha: dim });
-    frame.lineStyle(1, surface.ink.hex, dim).strokeRect(tile.art.x, tile.art.y, tile.art.width, tile.art.height);
+    strokeCardShape(frame.lineStyle(1, surface.ink.hex, dim), tile.art);
   }
 
   const textLeft = tile.text.x;
@@ -1030,8 +1031,8 @@ function drawTuckedFan(ctx: BoardDrawContext, room: Rect, environment: Environme
   environment.tucked.forEach((card, index) => {
     const rect = fan.cards[index]!;
     const back = scene.add.graphics();
-    back.fillStyle(surface.ink.hex, dim).fillRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
-    back.fillStyle(surface.paper.hex, dim).fillRect(rect.x, rect.y, rect.width, rect.height);
+    fillCardShape(back.fillStyle(surface.ink.hex, dim), rect, 1);
+    fillCardShape(back.fillStyle(surface.paper.hex, dim), rect);
     const art = card.faceup ? card.art : null;
     const drawn = drawArt(scene, ctx.art.request(scene, art), rect, { fit: "cover", alpha: dim }) !== null;
     if (!drawn) {
@@ -1888,8 +1889,8 @@ function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): 
     // Folded, the cards behind are dimmed edges; they brighten as they fan out.
     const dim = front ? 1 : ink.secondary + (1 - ink.secondary) * fan.t;
     const frame = scene.add.graphics();
-    frame.fillStyle(surface.ink.hex, 1).fillRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
-    frame.fillStyle(surface.paper.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    fillCardShape(frame.fillStyle(surface.ink.hex, 1), rect, 1);
+    fillCardShape(frame.fillStyle(surface.paper.hex, 1), rect);
     const drawn = drawArt(scene, ctx.art.request(scene, card.art), rect, { fit: "cover", alpha: dim }) !== null;
     if (!drawn && (front || fan.open)) {
       const name = scene.add

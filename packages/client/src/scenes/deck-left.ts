@@ -42,6 +42,7 @@ import { pileCell, pileTitle } from "../view/pile-view-layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import type { InspectData } from "./inspect.js";
 import { SCENES } from "./keys.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 export interface DeckLeftData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -370,7 +371,7 @@ export class DeckLeftOverlay extends Phaser.Scene {
       const g = this.add.graphics();
       const frame: Rect = { x: art.x - 2, y: art.y - 2, width: art.width + 4, height: art.height + caption.height };
       paintPanel(g, frame, "card", "rest");
-      g.fillStyle(surface.parchment.hex, 1).fillRect(art.x, art.y, art.width, art.height);
+      fillCardShape(g.fillStyle(surface.parchment.hex, 1), art);
       objects.push(g);
       const shown = drawArt(this, cardArt(this).request(this, row.art), art);
       if (shown) objects.push(shown);

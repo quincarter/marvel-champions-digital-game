@@ -34,6 +34,7 @@ import { pileCellView } from "../view/pile-cell.js";
 import { pileCell, pileTitle, pileViewLayout, type PileViewLayout } from "../view/pile-view-layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 export interface PileViewData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -292,7 +293,7 @@ export class PileViewOverlay extends Phaser.Scene {
       const g = this.add.graphics();
       const frame: Rect = { x: art.x - 2, y: art.y - 2, width: art.width + 4, height: art.height + caption.height };
       paintPanel(g, frame, "card", "rest");
-      g.fillStyle(surface.parchment.hex, 1).fillRect(art.x, art.y, art.width, art.height);
+      fillCardShape(g.fillStyle(surface.parchment.hex, 1), art);
       objects.push(g);
       const shown =
         record && game && cell?.revealed
