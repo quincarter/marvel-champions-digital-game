@@ -461,11 +461,16 @@ async fn install_one(
     file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
     let mut last = Instant::now();
     emit(app, pack, "download", have, None);
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+    loop {
+      // Waits for the next chunk in short slices, so Cancel stops a stalled download straight away; the client's read
+      // timeout still counts the whole stall (reqwest keeps it on the body, and a dropped `chunk()` loses no data).
+      let next = tokio::time::timeout(Duration::from_millis(250), response.chunk()).await;
       if CANCEL.load(Ordering::SeqCst) {
         file.flush().map_err(|e| e.to_string())?;
         return Err(CANCELLED.into());
       }
+      let Ok(next) = next else { continue };
+      let Some(chunk) = next.map_err(|e| e.to_string())? else { break };
       file.write_all(&chunk).map_err(|e| e.to_string())?;
       hasher.update(&chunk);
       have += chunk.len() as u64;
@@ -495,11 +500,7 @@ async fn install_one(
     let mut map = read_installed(root);
     // A new version of a pack: the files the old one had and the new one dropped go, unless another pack holds them
     // or is unpacking them now (this pack's own new files are among its claims).
-    if let Some(old) = map.remove(&pack.name) {
-      let mut keep = files_of(root, &map);
-      keep.extend(claimed.keys().cloned());
-      remove_files(root, &old.dir, old.files.iter(), &keep);
-    }
+    let old = map.remove(&pack.name);
     map.insert(
       pack.name.clone(),
       InstalledPack {
@@ -511,6 +512,12 @@ async fn install_one(
       },
     );
     write_installed(root, &map)?;
+    // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
+    if let Some(old) = old {
+      let mut keep = files_of(root, &map);
+      keep.extend(claimed.keys().cloned());
+      remove_files(root, &old.dir, old.files.iter(), &keep);
+    }
     // Recorded: installed.json holds these files now.
     claim.release(&mut claimed);
   }

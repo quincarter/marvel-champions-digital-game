@@ -100,7 +100,12 @@ public class MediaPacksPlugin extends Plugin {
     /** Stops every download, keeping what arrived: the page's Cancel, or the notification's. */
     static void cancelAll() {
         cancel.set(true);
+        // A stalled read only returns at its timeout: closing the connections ends it now.
+        for (HttpURLConnection conn : OPEN) conn.disconnect();
     }
+
+    /** The downloads' open connections, closed by {@link #cancelAll()}. */
+    private static final Set<HttpURLConnection> OPEN = ConcurrentHashMap.newKeySet();
 
     static boolean isRunning() {
         return running.get();
@@ -513,6 +518,7 @@ public class MediaPacksPlugin extends Plugin {
                 digest.reset();
                 have = 0;
             }
+            OPEN.add(conn);
             try (InputStream in = conn.getInputStream(); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
                 out.setLength(have);
                 out.seek(have);
@@ -532,6 +538,7 @@ public class MediaPacksPlugin extends Plugin {
                     }
                 }
             } finally {
+                OPEN.remove(conn);
                 conn.disconnect();
             }
         }
