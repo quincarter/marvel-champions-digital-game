@@ -1,3 +1,0 @@
-kind: Added
-body: "A self-hosted room server can ask players for a recovery code or an account, in the admin panel under Who can join. Blocking a player then also covers the code or account they came in with."
-time: 2026-12-13T18:00:00.0000000-05:00
