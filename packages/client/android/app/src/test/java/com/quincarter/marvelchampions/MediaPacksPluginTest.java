@@ -105,6 +105,8 @@ public class MediaPacksPluginTest {
         assertTrue(MediaPacksPlugin.isFinal("checksum mismatch (ab)"));
         assertTrue(MediaPacksPlugin.isFinal("size mismatch (3 bytes, expected 4)"));
         assertFalse(MediaPacksPlugin.isFinal("HTTP 503"));
+        assertFalse(MediaPacksPlugin.isFinal(MediaPacksPlugin.retryableIf(true, "checksum mismatch (ab)")));
+        assertTrue(MediaPacksPlugin.isFinal(MediaPacksPlugin.retryableIf(false, "checksum mismatch (ab)")));
     }
 
     @Test
