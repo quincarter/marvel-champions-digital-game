@@ -23,6 +23,7 @@ const SIZES = {
   phone: [
     { name: "se", width: 375, height: 667 },
     { name: "pixel", width: 412, height: 924 },
+    { name: "small-phone", width: 320, height: 640 },
   ],
 } as const;
 

@@ -31,11 +31,11 @@ export const McLobbyFooterStyles = css`
   .words[data-bold] {
     font-weight: 800;
   }
-  /* Each button is as wide as its whole label, and the row shares out what is left; two that do not fit side by side
-     wrap, one above the other, rather than run off the bar (#1544: Ready check beside Open the Briefing). */
+  /* Narrow, the buttons stack, each the bar's full width, so no label runs off the bar (#1544: Ready check beside Open
+     the Briefing) and nothing moves when Ready check turns to Ask again. */
   .buttons {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 8px;
   }
   .buttons mc-lobby-button {
@@ -53,8 +53,12 @@ export const McLobbyFooterStyles = css`
     .words {
       font-size: 13px;
     }
-    /* At least the width Start always had; wider for longer labels, up to most of the bar. */
+    /* Wide, side by side at the bar's right end: each button as wide as its whole label, the pair at least the width
+       Start always had and up to most of the bar, wrapping only past that. Start keeps the right edge. */
     .buttons {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       flex: 0 1 auto;
       min-width: 240px;
       max-width: 70%;

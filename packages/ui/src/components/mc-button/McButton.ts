@@ -164,9 +164,17 @@ export class McButton extends LitElement {
     this.renderRoot.querySelector<HTMLButtonElement>("button")?.focus(options);
   }
 
+  /** The inner button's padding, left and right, as the stylesheet sets it. */
+  #padding(): number {
+    const button = this.renderRoot.querySelector<HTMLElement>("button");
+    if (!button) return 12;
+    const style = getComputedStyle(button);
+    return (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  }
+
   /**
-   * No label runs past its own button: it shrinks (down to the caption floor) to fit with 16px to spare, as the
-   * client's Phaser `McButton` fits it. What still doesn't fit is cut with an ellipsis by the stylesheet.
+   * No label runs past its own button: it shrinks (down to the caption floor) to fit inside its padding, 4px to spare,
+   * as the client's Phaser `McButton` fits it. What still doesn't fit is cut with an ellipsis by the stylesheet.
    */
   #fit(): void {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
@@ -179,9 +187,9 @@ export class McButton extends LitElement {
     const floor =
       this.kind === "primary" && this.display ? 14 : parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
     // The room the label really has: a row's text box (the stylesheet has already taken its padding, a glyph's inset and the
-    // chevron out of it), else the button less its padding. No width formula is repeated here.
+    // chevron out of it), else the button less its own padding (`--mc-button-pad-inline` may widen it) and 4px to spare.
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
-    const room = text ? text.clientWidth : this.clientWidth - 16;
+    const room = text ? text.clientWidth : this.clientWidth - this.#padding() - 4;
     let size = parseFloat(style.fontSize);
     if (this.wrap && this.grow) return;
     if (this.wrap) {
