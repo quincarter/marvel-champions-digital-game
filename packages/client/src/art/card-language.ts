@@ -36,10 +36,26 @@ export function cardLanguage(): CardLanguage {
  * Every language whose scans this bundle carries, its build language first: just that one in a native installer, all
  * of `CARD_LANGUAGES` on the web.
  */
-export function availableCardLanguages(): readonly CardLanguage[] {
+export function bundledCardLanguages(): readonly CardLanguage[] {
   const carried = typeof __CARD_LANGS__ === "string" ? __CARD_LANGS__.split(",").filter(isCardLanguage) : [];
   const build = cardLanguage();
   return [build, ...carried.filter((lang) => lang !== build)];
+}
+
+/** The languages whose card pictures the installed app downloaded (`platform/native-media.ts`, #1486). */
+let installedLanguages: readonly CardLanguage[] = [];
+
+export function setInstalledCardLanguages(languages: readonly CardLanguage[]): void {
+  installedLanguages = languages;
+}
+
+/**
+ * Every language cards can be drawn in: the bundle's (`bundledCardLanguages`), then any the installed app downloaded,
+ * in `CARD_LANGUAGES` order.
+ */
+export function availableCardLanguages(): readonly CardLanguage[] {
+  const bundled = bundledCardLanguages();
+  return [...bundled, ...CARD_LANGUAGES.filter((lang) => !bundled.includes(lang) && installedLanguages.includes(lang))];
 }
 
 /**

@@ -1,10 +1,12 @@
-//! Media packs in native storage (issue #1486 spike): the game's music and pictures downloaded after install instead
-//! of carried in the installer.
+//! Media packs in native storage (#1486): the game's music and pictures downloaded after install instead of carried in
+//! the installer.
 //!
 //! The page hands over a list of packs (the media bundles `assets/manifest.json` names: a GitHub release asset, its
 //! size, its SHA-256 and the folder it unpacks into). Rust downloads up to three at once on background tasks, resumes a
 //! cut-off download with a Range request, checks the checksum, unpacks the zip on a blocking thread and only then
-//! records the pack as installed, so a pack is either all there or not listed. The page only gets progress events.
+//! records the pack as installed, so a pack is either all there or not listed. A failed pack is tried again after a
+//! pause (`RETRIES`), each try resuming where the last stopped; `media_packs_cancel` stops every download, keeping what
+//! arrived for the next install. The page only gets progress events.
 //!
 //! The files live under the app's local data folder (`%LOCALAPPDATA%\<identifier>\media` on Windows: local, never the
 //! roaming profile) and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
@@ -17,6 +19,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -26,6 +29,11 @@ use tauri_plugin_http::reqwest;
 const PARALLEL: usize = 3;
 const PROGRESS_EVENT: &str = "media-packs-progress";
 const INSTALLED_FILE: &str = "installed.json";
+/// Tries after the first, each after a longer pause (2 s, 4 s, 8 s). A try resumes where the last stopped.
+const RETRIES: u32 = 3;
+/// A download that sends nothing for this long counts as failed (and is tried again).
+const STALL: Duration = Duration::from_secs(30);
+const CANCELLED: &str = "cancelled";
 
 /// One pack to install, as the page sends it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -55,13 +63,17 @@ pub struct MediaState {
   pub root: String,
   pub installed: Vec<InstalledPack>,
   pub running: bool,
+  /// Free space on the media folder's drive, in bytes.
+  pub free_bytes: u64,
+  /// Whether the connection is metered (mobile data). Desktop never says so.
+  pub metered: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress {
   name: String,
-  /// queued, download, verify, unpack, done, failed
+  /// queued, download, retry, verify, unpack, done, failed
   phase: &'static str,
   received: u64,
   total: u64,
@@ -70,6 +82,7 @@ struct Progress {
 
 static INSTALLED_LOCK: Mutex<()> = Mutex::new(());
 static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
+static CANCEL: AtomicBool = AtomicBool::new(false);
 
 fn running() -> &'static Mutex<bool> {
   RUNNING.get_or_init(|| Mutex::new(false))
@@ -123,6 +136,8 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
     root: root.to_string_lossy().into_owned(),
     installed: read_installed(&root).into_values().collect(),
     running: *running().lock().unwrap(),
+    free_bytes: fs4::available_space(&root).unwrap_or(0),
+    metered: false,
   })
 }
 
@@ -138,6 +153,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
     }
     *run = true;
   }
+  CANCEL.store(false, Ordering::SeqCst);
   let installed = {
     let _guard = INSTALLED_LOCK.lock().unwrap();
     read_installed(&root)
@@ -154,16 +170,35 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   for _ in 0..PARALLEL {
     let (app, root, queue, left) = (app.clone(), root.clone(), queue.clone(), left.clone());
     tauri::async_runtime::spawn(async move {
-      let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).build();
+      let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).read_timeout(STALL).build();
       loop {
+        if CANCEL.load(Ordering::SeqCst) {
+          // Whatever is still queued fails as cancelled, so the page sees every pack end.
+          for pack in queue.lock().unwrap().drain(..) {
+            emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
+          }
+          break;
+        }
         let next = queue.lock().unwrap().pop();
         let Some(pack) = next else { break };
-        let result = match &client {
-          Ok(client) => install_one(&app, client, &root, &pack).await,
-          Err(e) => Err(e.to_string()),
-        };
-        if let Err(error) = result {
-          emit(&app, &pack, "failed", 0, Some(error));
+        let mut attempt = 0;
+        loop {
+          let result = match &client {
+            Ok(client) => install_one(&app, client, &root, &pack).await,
+            Err(e) => Err(e.to_string()),
+          };
+          match result {
+            Ok(()) => break,
+            Err(error) if error != CANCELLED && attempt < RETRIES && !CANCEL.load(Ordering::SeqCst) => {
+              attempt += 1;
+              emit(&app, &pack, "retry", 0, Some(error));
+              tokio_sleep(Duration::from_secs(1 << attempt)).await;
+            }
+            Err(error) => {
+              emit(&app, &pack, "failed", 0, Some(error));
+              break;
+            }
+          }
         }
       }
       let mut n = left.lock().unwrap();
@@ -175,6 +210,17 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
     });
   }
   Ok(())
+}
+
+/// Stops every download; what arrived stays for the next install to resume.
+#[tauri::command]
+pub fn media_packs_cancel() {
+  CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Sleeps without holding a worker thread.
+async fn tokio_sleep(duration: Duration) {
+  let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
 }
 
 /// Removes a pack's files and its record.
@@ -259,6 +305,10 @@ async fn install_one(
     let mut last = Instant::now();
     emit(app, pack, "download", have, None);
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+      if CANCEL.load(Ordering::SeqCst) {
+        file.flush().map_err(|e| e.to_string())?;
+        return Err(CANCELLED.into());
+      }
       file.write_all(&chunk).map_err(|e| e.to_string())?;
       hasher.update(&chunk);
       have += chunk.len() as u64;
@@ -287,6 +337,17 @@ async fn install_one(
   {
     let _guard = INSTALLED_LOCK.lock().unwrap();
     let mut map = read_installed(root);
+    // A new version of a pack: the files the old one had and the new one dropped go.
+    if let Some(old) = map.get(&pack.name) {
+      if let Some(old_dir) = safe_relative(&old.dir) {
+        let kept: std::collections::BTreeSet<&String> = if old.dir == pack.dir { files.iter().collect() } else { Default::default() };
+        for file in old.files.iter().filter(|f| !kept.contains(f)) {
+          if let Some(rel) = safe_relative(file) {
+            let _ = fs::remove_file(root.join(&old_dir).join(rel));
+          }
+        }
+      }
+    }
     map.insert(
       pack.name.clone(),
       InstalledPack {
@@ -344,14 +405,23 @@ fn mime_of(path: &Path) -> &'static str {
   }
 }
 
+fn hex_digit(b: u8) -> Option<u8> {
+  match b {
+    b'0'..=b'9' => Some(b - b'0'),
+    b'a'..=b'f' => Some(b - b'a' + 10),
+    b'A'..=b'F' => Some(b - b'A' + 10),
+    _ => None,
+  }
+}
+
 fn percent_decode(s: &str) -> String {
   let bytes = s.as_bytes();
   let mut out = Vec::with_capacity(bytes.len());
   let mut i = 0;
   while i < bytes.len() {
     if bytes[i] == b'%' && i + 2 < bytes.len() {
-      if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-        out.push(v);
+      if let (Some(hi), Some(lo)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2])) {
+        out.push(hi << 4 | lo);
         i += 3;
         continue;
       }
@@ -400,5 +470,9 @@ mod tests {
   fn decodes_percent_escapes() {
     assert_eq!(percent_decode("music/a%20b.mp3"), "music/a b.mp3");
     assert_eq!(percent_decode("x%"), "x%");
+    assert_eq!(percent_decode("x%2"), "x%2");
+    assert_eq!(percent_decode("%C3%A9%zz"), "é%zz");
+    // A multi-byte character after a % never splits it.
+    assert_eq!(percent_decode("%é"), "%é");
   }
 }

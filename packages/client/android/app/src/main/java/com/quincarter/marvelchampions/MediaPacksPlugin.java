@@ -1,5 +1,8 @@
 package com.quincarter.marvelchampions;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.os.StatFs;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -16,9 +19,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Enumeration;
-import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,12 +31,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Media packs in native storage (issue #1486 spike): the Android side of `src/platform/native-media.ts`, the twin of the
+ * Media packs in native storage (#1486): the Android side of `src/platform/native-media.ts`, the twin of the
  * desktop's `src-tauri/src/media_packs.rs`.
  *
  * Up to three packs download at once on background threads, straight to disk, resuming a cut-off download with a
  * Range request. Each is checked against its SHA-256, unpacked, and only then recorded as installed, so a pack is all
- * there or not listed. The page gets `progress` and `finished` events and never handles the bytes.
+ * there or not listed. A failed pack is tried again after a pause ({@link #RETRIES}), each try resuming where the last
+ * stopped. `cancel` stops every download and keeps what arrived; `install({ wifiOnly: true })` stops by itself when the
+ * connection turns metered (mobile data), failing the rest with {@link #METERED}. The page gets `progress` and
+ * `finished` events and never handles the bytes.
  *
  * The files go under the app's files folder, which Android never clears by itself, and the page reads them through
  * Capacitor's own `/_capacitor_file_/` route: the game's own origin, which WebGL needs.
@@ -44,11 +50,18 @@ public class MediaPacksPlugin extends Plugin {
     private static final int PARALLEL = 3;
     private static final String INSTALLED = "installed.json";
     private static final Object LOCK = new Object();
+    /** Tries after the first, after 2, 4 and 8 seconds. */
+    private static final int RETRIES = 3;
+    static final String CANCELLED = "cancelled";
+    static final String METERED = "metered";
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean cancel = new AtomicBoolean(false);
+    private volatile boolean wifiOnly = false;
 
     private File root() {
         // Under the files folder: Capacitor 9 serves `/_capacitor_file_/` only from there, the cache folder and shared
-        // storage. Kept out of backups by the manifest's backup rules (to do: today only the spike says so).
+        // storage. Kept out of backups by res/xml/backup_rules.xml and data_extraction_rules.xml: Auto Backup skips an
+        // app whose data passes 25 MB, saves and all.
         File dir = new File(getContext().getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -90,13 +103,27 @@ public class MediaPacksPlugin extends Plugin {
             ret.put("installed", readInstalled(root));
         }
         ret.put("running", running.get());
+        ret.put("freeBytes", new StatFs(root.getAbsolutePath()).getAvailableBytes());
+        ret.put("metered", metered());
         call.resolve(ret);
     }
 
-    private static List<Object> toList(JSONArray a) {
-        List<Object> out = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) out.add(a.opt(i));
-        return out;
+    private boolean metered() {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        return cm != null && cm.isActiveNetworkMetered();
+    }
+
+    /** Why downloads should stop now, or null. */
+    private String stopReason() {
+        if (cancel.get()) return CANCELLED;
+        if (wifiOnly && metered()) return METERED;
+        return null;
+    }
+
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        cancel.set(true);
+        call.resolve();
     }
 
     @PluginMethod
@@ -105,6 +132,8 @@ public class MediaPacksPlugin extends Plugin {
             call.reject("already installing");
             return;
         }
+        cancel.set(false);
+        wifiOnly = Boolean.TRUE.equals(call.getBoolean("wifiOnly", false));
         File root = root();
         JSONArray installed;
         synchronized (LOCK) {
@@ -130,10 +159,31 @@ public class MediaPacksPlugin extends Plugin {
             Thread worker = new Thread(() -> {
                 JSONObject pack;
                 while ((pack = queue.poll()) != null) {
-                    try {
-                        installOne(root, pack);
-                    } catch (Exception e) {
-                        emit(pack, "failed", 0, String.valueOf(e.getMessage()));
+                    String stop = stopReason();
+                    if (stop != null) {
+                        emit(pack, "failed", 0, stop);
+                        continue;
+                    }
+                    for (int attempt = 0; ; attempt++) {
+                        try {
+                            installOne(root, pack);
+                            break;
+                        } catch (Exception e) {
+                            String error = String.valueOf(e.getMessage());
+                            boolean stopped = CANCELLED.equals(error) || METERED.equals(error) || stopReason() != null;
+                            if (stopped || attempt >= RETRIES) {
+                                emit(pack, "failed", 0, stopped && stopReason() != null ? stopReason() : error);
+                                break;
+                            }
+                            emit(pack, "retry", 0, error);
+                            try {
+                                Thread.sleep(2000L << attempt);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                emit(pack, "failed", 0, CANCELLED);
+                                break;
+                            }
+                        }
                     }
                 }
                 if (left.decrementAndGet() == 0) {
@@ -264,6 +314,8 @@ public class MediaPacksPlugin extends Plugin {
                     if (now - last > 250) {
                         last = now;
                         emit(pack, "download", have, null);
+                        String stop = stopReason();
+                        if (stop != null) throw new Exception(stop);
                     }
                 }
             } finally {
@@ -302,9 +354,23 @@ public class MediaPacksPlugin extends Plugin {
         synchronized (LOCK) {
             JSONArray list = readInstalled(root);
             JSONArray kept = new JSONArray();
+            Set<String> fresh = new HashSet<>();
+            for (int i = 0; i < files.length(); i++) fresh.add(files.getString(i));
             for (int i = 0; i < list.length(); i++) {
                 JSONObject p = list.getJSONObject(i);
-                if (!pack.getString("name").equals(p.optString("name"))) kept.put(p);
+                if (!pack.getString("name").equals(p.optString("name"))) {
+                    kept.put(p);
+                    continue;
+                }
+                // A new version of the pack: the files the old one had and this one dropped go.
+                boolean sameDir = p.optString("dir").equals(pack.getString("dir"));
+                File oldDir = safeChild(root, p.getString("dir"));
+                JSONArray oldFiles = p.optJSONArray("files");
+                for (int j = 0; oldFiles != null && j < oldFiles.length(); j++) {
+                    String f = oldFiles.getString(j);
+                    //noinspection ResultOfMethodCallIgnored
+                    if (!sameDir || !fresh.contains(f)) safeChild(oldDir, f).delete();
+                }
             }
             JSONObject record = new JSONObject();
             record.put("name", pack.getString("name"));

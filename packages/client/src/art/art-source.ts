@@ -25,7 +25,13 @@
  */
 
 import type { AnyCard, ArtRef, ImageRef } from "@mc/content";
-import { availableCardLanguages, cardLanguage, type CardLanguage } from "./card-language.js";
+import {
+  BASE_CARD_LANGUAGE,
+  availableCardLanguages,
+  bundledCardLanguages,
+  cardLanguage,
+  type CardLanguage,
+} from "./card-language.js";
 import { announceArtChange, announceLanguageChange } from "../language-change.js";
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
@@ -95,10 +101,19 @@ let artLanguage: CardLanguage = cardLanguage();
  * this bundle doesn't carry (a setting synced from the web to a native install) draws the build language instead.
  */
 export function setArtLanguage(requested: CardLanguage): void {
+  requestedArtLanguage = requested;
   const lang = availableCardLanguages().includes(requested) ? requested : cardLanguage();
   if (lang === artLanguage) return;
   artLanguage = lang;
   announceLanguageChange();
+}
+
+/** The language last asked for, which `refreshArtLanguage` tries again once more languages are installed. */
+let requestedArtLanguage: CardLanguage = artLanguage;
+
+/** Applies the asked-for language again: the installed app just downloaded (or removed) a language's pictures. */
+export function refreshArtLanguage(): void {
+  setArtLanguage(requestedArtLanguage);
 }
 
 export function artLanguageNow(): CardLanguage {
@@ -444,14 +459,45 @@ export function defaultFaceFor(card: AnyCard | undefined): CardFace {
  */
 function source(refPath: string): ArtSource {
   const clean = refPath.replace(/^\/+/, "");
-  return { key: `art:${clean}`, url: `${mediaArtBase ?? CARD_ART_ROUTE}${clean}` };
+  const local = nativeCardArtUrl(nativeCardArt, cardLanguage(), clean, bundledCardLanguages());
+  return { key: `art:${clean}`, url: local ?? `${CARD_ART_ROUTE}${clean}` };
 }
 
-/** Where installed card pictures are served, when the app downloaded them (`platform/native-media.ts`, #1486). */
-let mediaArtBase: string | null = null;
+/**
+ * The card pictures the installed app downloaded (`platform/native-media.ts`, #1486): the URL the media folder is
+ * served at, and the files each language's packs hold, relative to that language's folder (`bundles/cards/01001a.png`).
+ */
+export interface NativeCardArt {
+  /** Ends in `/`. */
+  readonly base: string;
+  readonly files: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
+}
 
-export function setMediaArtBase(base: string | null): void {
-  mediaArtBase = base;
+let nativeCardArt: NativeCardArt | null = null;
+
+export function setNativeCardArt(art: NativeCardArt | null): void {
+  nativeCardArt = art;
+}
+
+/**
+ * Where a downloaded picture of `clean` in `lang` is served, or null to use the bundle's. A language's packs hold only
+ * its own scans, so a card they lack takes its English one, as the web build's folders do, unless the bundle carries
+ * the language (its folder is already resolved). A file not downloaded yet is null too: the bundle's copy, if any.
+ */
+export function nativeCardArtUrl(
+  art: NativeCardArt | null,
+  lang: CardLanguage,
+  clean: string,
+  bundled: readonly CardLanguage[],
+): string | null {
+  if (!art) return null;
+  const at = (l: CardLanguage): string | null => {
+    if (!art.files.get(l)?.has(clean)) return null;
+    const folder = l === BASE_CARD_LANGUAGE ? "assets/card-art/" : `assets/card-art-locales/${l}/`;
+    return `${art.base}${folder}${clean.split("/").map(encodeURIComponent).join("/")}`;
+  };
+  if (lang === BASE_CARD_LANGUAGE) return at(lang);
+  return at(lang) ?? (bundled.includes(lang) ? null : at(BASE_CARD_LANGUAGE));
 }
 
 /**
@@ -461,10 +507,14 @@ export function setMediaArtBase(base: string | null): void {
 function faceSource(refPath: string): ArtSource {
   const base = source(refPath);
   if (artLanguage === cardLanguage()) return base;
-  return {
-    key: `art:${artLanguage}:${base.key.slice("art:".length)}`,
-    url: base.url.replace(CARD_ART_ROUTE, cardArtRouteFor(artLanguage)),
-  };
+  const clean = base.key.slice("art:".length);
+  const key = `art:${artLanguage}:${clean}`;
+  const bundled = bundledCardLanguages();
+  const local = nativeCardArtUrl(nativeCardArt, artLanguage, clean, bundled);
+  if (local !== null) return { key, url: local };
+  // A language only the downloads carry, with no picture of this card: the build language's.
+  if (!bundled.includes(artLanguage)) return { key, url: base.url };
+  return { key, url: `${cardArtRouteFor(artLanguage)}${clean}` };
 }
 
 /**
