@@ -39,7 +39,12 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
           },
     stats: model.stats.length > 0 ? statLineOf(model.stats) : null,
     rulesText: model.rulesText,
-    printed: model.printedText ? { label: t("inspect.printedText"), text: model.printedText } : null,
+    printed: model.printedText
+      ? {
+          label: t(model.printedKind === "original" ? "inspect.originalText" : "inspect.printedText"),
+          text: model.printedText,
+        }
+      : null,
     flavor: model.flavor,
     pips:
       model.resourceIcons.length > 0

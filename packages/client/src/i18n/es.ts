@@ -4783,6 +4783,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.facedown": "boca abajo",
   "inspect.noScan": "sin imagen",
   "inspect.printedText": "texto impreso (sustituido por errata)",
+  "inspect.originalText": "texto original de la Caja básica (el juego usa este)",
   "inspect.pips": "genera {list} al gastarla",
   "inspect.hint.stepper": "◂ carta anterior · siguiente ▸ · ",
   "inspect.hint.stepperSwipe": "desliza para la carta anterior o la siguiente · ",
