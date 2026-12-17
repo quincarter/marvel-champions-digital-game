@@ -128,7 +128,10 @@
  *   must be selected in order for an ability to initiate", so a run of `chooseTarget` instructions at the start of
  *   the ability is read as part of initiating it, and the attack begins before the first instruction that is not one.
  *   That keeps "when [a character] attacks [this enemy / a confused enemy]" hearing the enemy the player chose.
- *   (Alternative: before the choice too, when no such interrupt could hear the attack.)
+ *   (Alternative: before the choice too, when no such interrupt could hear the attack.) A chosen card that leaves play
+ *   in that window is chosen again once it closes (FFG ruling November 17, 2026 - Ruling 1: the target is determined
+ *   as the ability initiates, so Gamma Blast whose minion Caught in the Crossfire defeated attacks the villain;
+ *   `rechooseDepartedOpeningTargets`).
  * - **The attack's target as it begins** (`attack.targetInstanceId`, what its interrupt window reads) is the first
  *   enemy the identity may attack that the ability's first damage instruction able to name one names, read ahead as
  *   the attack begins: the chosen enemy, "the villain", the first of "each enemy"; failing that, the first enemy an
@@ -1103,6 +1106,51 @@ export function beginLabelAttack(
     target,
     labelOnly ? undefined : { overkill: instruction?.overkill === true, keywords: instruction?.keywords ?? [] },
   );
+  return true;
+}
+
+/**
+ * An opening target choice made again when its card left play in the attack's "when … attacks" window. FFG ruling
+ * November 17, 2026 - Ruling 1 (Gamma Blast and Caught in the Crossfire): an attack event's target is not locked when
+ * it is played; it is determined as the ability initiates, after what players do before that (RRG 1.8 "Initiating
+ * Abilities", p. 24, steps 5 and 6). An enemy defeated in that window "would not be a valid target", and the attack
+ * "has to" target another enemy (the villain, when no other is in play), which retaliates. This supersedes the engine's
+ * earlier reading, which left the ability's damage unaimed (`attackTargetSkipped`) once its chosen enemy was gone.
+ *
+ * The engine still asks an opening choice before the attack begins, so "when you attack [this enemy]" interrupts hear
+ * the enemy chosen (file header, "Target choices that open the ability are made first"). So, called before each
+ * instruction of an effects frame resolves: on the root frame of an "(attack)" ability whose attack has begun
+ * (`labelAttackMade`), at its first instruction after the run of opening `chooseTarget`s, when a card one of them chose
+ * is no longer in play, the cursor goes back to the first such choice and the choices from there on are asked again
+ * among the valid targets now (`requestTargetChoice`; none left binds nothing, and the attack is on nobody). The
+ * waiting attack drops the departed card as the target it began with, so the enemy chosen now becomes its target
+ * (`noteAttackedByAbility`, `resumeBegunAttack`). No second "when … attacks" window opens (file header, "No later window
+ * opens for that enemy"). Returns true when it rewound the frame. Engine reading: a cancelled attack is not asked again
+ * (it deals nothing either way), and a choice whose card is still in play is asked again only when it follows one
+ * whose card left (later choices may depend on it).
+ */
+export function rechooseDepartedOpeningTargets(ctx: Ctx, frame: Frame<"effects">, effect: EffectSpec): boolean {
+  if (effect.kind === "chooseTarget" || frame.answer !== null || frame.labelAttackMade !== true) return false;
+  if (frame.attackCancelled === true) return false;
+  if (abilityRootFrameId(ctx.state, frame) !== frame.frameId) return false;
+  const began = frame.effectBeganAt ?? 0;
+  const opening = frame.effects.slice(began, frame.cursor);
+  if (opening.length === 0 || !opening.every((earlier) => earlier.kind === "chooseTarget")) return false;
+  const inPlay = cardsInPlay(ctx.state);
+  const departed = (spec: EffectSpec): readonly InstanceId[] =>
+    spec.kind === "chooseTarget" ? (frame.bindings[spec.slot] ?? []).filter((id) => !inPlay.includes(id)) : [];
+  const first = opening.findIndex((spec) => departed(spec).length > 0);
+  if (first < 0) return false;
+  const gone = new Set(opening.flatMap(departed));
+  updateFrame(ctx, frame.frameId, (other) => (other.kind === "effects" ? { ...other, cursor: began + first } : other));
+  const waiting = waitingAbilityAttack(ctx.state, ctx.deps, frame);
+  if (waiting !== undefined && waiting.event.targetInstanceId !== null && gone.has(waiting.event.targetInstanceId)) {
+    updateFrame(ctx, waiting.frameId, (other) =>
+      other.kind === "event" && other.event.kind === "attack"
+        ? { ...other, event: { ...other.event, targetInstanceId: null } }
+        : other,
+    );
+  }
   return true;
 }
 

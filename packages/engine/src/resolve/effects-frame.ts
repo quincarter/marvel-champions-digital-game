@@ -261,6 +261,7 @@ import {
   mayAttackWith,
   noteAttackedByAbility,
   beginLabelAttack,
+  rechooseDepartedOpeningTargets,
   skipForCancelledAttack,
   skipUnattackable,
   withMovedAttackTarget,
@@ -447,6 +448,9 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (statusAheadOfDamage(ctx, frame, effect, context)) return;
   // Every "(attack)" ability is an attack by its identity, begun as the ability begins resolving, before its first
   // instruction, whether or not it then deals damage (RRG 1.8 "Labeled Ability", p. 26; owner decision, 2026-10-15).
+  // An opening choice whose card left play in the attack's "when … attacks" window is made again (FFG ruling
+  // November 17, 2026 - Ruling 1), before the attack's next instruction reads it.
+  if (rechooseDepartedOpeningTargets(ctx, frame, effect)) return;
   if (beginLabelAttack(ctx, frame, effect, context)) return;
   if (effect.kind === "chooseCards") return executeChooseCards(ctx, frame, effect, context);
   // Owner decision 7 (docs/phase7-elektra-iron-fist.md §5): which facedown boost card Moon Knight 63039 discards.
