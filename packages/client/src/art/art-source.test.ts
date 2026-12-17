@@ -14,7 +14,17 @@ import {
   type MainSchemeCard,
   type VillainCard,
 } from "@mc/content";
-import { artFor, defaultFaceFor, CARD_BACKS } from "./art-source.js";
+import {
+  artFor,
+  artKeyPath,
+  defaultFaceFor,
+  CARD_BACKS,
+  isHiddenArt,
+  promoArtOf,
+  setNativeCardArt,
+  setShownPromos,
+  standInArt,
+} from "./art-source.js";
 
 const byId = (id: string): AnyCard => {
   const card = CORE_CARDS.find((candidate) => (candidate.id as string) === id);
@@ -186,5 +196,53 @@ describe("defaultFaceFor", () => {
 
   it("falls back to front for an undefined card, same as artFor's own null-safety", () => {
     expect(defaultFaceFor(undefined)).toEqual({ kind: "front" });
+  });
+});
+
+describe("pictures that download after the game starts (#1486)", () => {
+  const BASE = "http://mcmedia.localhost/";
+  const downloads = (...files: string[]) => ({ base: BASE, files: new Map([["en" as const, new Set(files)]]) });
+
+  it("draws the card backs from the download once it lands, and still knows them as backs", () => {
+    const bundled = CARD_BACKS.encounter;
+    expect(CARD_BACKS.encounter).toBe(bundled);
+    setNativeCardArt(downloads("bundles/cards/marvel-encounter-back.webp", "stand-ins/ultron-drone-atk-2.webp"));
+    try {
+      const downloaded = CARD_BACKS.encounter;
+      expect(downloaded.url).toBe(`${BASE}assets/card-art/bundles/cards/marvel-encounter-back.webp`);
+      expect(downloaded.key).not.toBe(bundled.key);
+      // The same object until the downloads change, as the table compares them.
+      expect(CARD_BACKS.encounter).toBe(downloaded);
+      expect(artFor(undefined, { kind: "back", back: "encounter" })).toBe(downloaded);
+      // A back not downloaded yet keeps the bundle's.
+      expect(CARD_BACKS.player.url.startsWith("/card-art/")).toBe(true);
+      expect(isHiddenArt(downloaded)).toBe(true);
+      expect(isHiddenArt(bundled)).toBe(true);
+      expect(isHiddenArt(standInArt({ kind: "ultronDrone", atk: 2 }))).toBe(true);
+      expect(isHiddenArt(artFor(byId("01001a"), { kind: "hero" }))).toBe(false);
+    } finally {
+      setNativeCardArt(null);
+    }
+    expect(CARD_BACKS.encounter.url).toBe(bundled.url);
+  });
+
+  it("draws a shown promo from the download, whenever it was chosen", () => {
+    const promo = promoArtOf("01001a", 1);
+    setShownPromos(new Map([["01001a", promo]]));
+    try {
+      expect(artFor(byId("01001a"), { kind: "hero" })).toEqual(promo);
+      setNativeCardArt(downloads("promos/01001a-1.webp"));
+      expect(artFor(byId("01001a"), { kind: "hero" })?.url).toBe(`${BASE}assets/card-art/promos/01001a-1.webp`);
+    } finally {
+      setNativeCardArt(null);
+      setShownPromos(new Map());
+    }
+  });
+
+  it("reads the path out of every kind of texture key", () => {
+    expect(artKeyPath("art:bundles/cards/a.png")).toBe("bundles/cards/a.png");
+    expect(artKeyPath("art:dl:en:bundles/cards/a.png")).toBe("bundles/cards/a.png");
+    expect(artKeyPath("art:es:bundles/cards/a.png")).toBe("bundles/cards/a.png");
+    expect(artKeyPath("art:es:dl:en:bundles/cards/a.png")).toBe("bundles/cards/a.png");
   });
 });

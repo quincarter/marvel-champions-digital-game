@@ -96,6 +96,47 @@ struct Progress {
 }
 
 static INSTALLED_LOCK: Mutex<()> = Mutex::new(());
+/// The files packs still unpacking will write (absolute paths, counted: two packs may write one file). A pack joins
+/// installed.json only once unpacked, so a pack update removing its old version's files keeps these too: a card a
+/// manifest update moved to another pack that is unpacking alongside must not be deleted after that pack wrote it.
+/// Lock order: `INSTALLED_LOCK`, then `CLAIMED`.
+static CLAIMED: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
+
+/// One unpacking pack's hold on the files it writes: taken before the first is written, given back once the pack is
+/// recorded in installed.json (`release`, under `INSTALLED_LOCK`), or when the install fails (on drop).
+struct Claim {
+  paths: Vec<PathBuf>,
+}
+
+impl Claim {
+  fn take(paths: Vec<PathBuf>) -> Claim {
+    let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+    for path in &paths {
+      *claimed.entry(path.clone()).or_insert(0) += 1;
+    }
+    Claim { paths }
+  }
+
+  fn release(&mut self, claimed: &mut BTreeMap<PathBuf, usize>) {
+    for path in self.paths.drain(..) {
+      if let Some(n) = claimed.get_mut(&path) {
+        *n -= 1;
+        if *n == 0 {
+          claimed.remove(&path);
+        }
+      }
+    }
+  }
+}
+
+impl Drop for Claim {
+  fn drop(&mut self) {
+    if !self.paths.is_empty() {
+      let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+      self.release(&mut claimed);
+    }
+  }
+}
 static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
@@ -442,19 +483,21 @@ async fn install_one(
   emit(app, pack, "unpack", have, None);
   let target = root.join(&dir);
   let part_for_unpack = part.clone();
-  let files = tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &target))
+  let tag = pack.name.clone();
+  let (files, mut claim) = tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &target, &tag))
     .await
     .map_err(|e| e.to_string())??;
 
   {
     let _guard = INSTALLED_LOCK.lock().unwrap();
+    // Held through the removal, so no pack claims and writes a file between the check and the delete.
+    let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_installed(root);
-    // A new version of a pack: the files the old one had and the new one dropped go, unless another pack holds them.
+    // A new version of a pack: the files the old one had and the new one dropped go, unless another pack holds them
+    // or is unpacking them now (this pack's own new files are among its claims).
     if let Some(old) = map.remove(&pack.name) {
       let mut keep = files_of(root, &map);
-      if let Some(dir) = safe_relative(&pack.dir) {
-        keep.extend(files.iter().filter_map(|f| safe_relative(f)).map(|rel| root.join(&dir).join(rel)));
-      }
+      keep.extend(claimed.keys().cloned());
       remove_files(root, &old.dir, old.files.iter(), &keep);
     }
     map.insert(
@@ -468,16 +511,41 @@ async fn install_one(
       },
     );
     write_installed(root, &map)?;
+    // Recorded: installed.json holds these files now.
+    claim.release(&mut claimed);
   }
   let _ = fs::remove_file(&part);
   emit(app, pack, "done", have, None);
   Ok(())
 }
 
-/// Unpacks every file of the zip under `target`, each through a `.tmp` beside it renamed into place.
-fn unpack(zip_path: &Path, target: &Path) -> Result<Vec<String>, String> {
+/// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up to
+/// three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
+fn temp_path(out: &Path, pack: &str) -> PathBuf {
+  let tag: String =
+    pack.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+  let mut name = out.file_name().unwrap_or_default().to_os_string();
+  name.push(format!(".{tag}.mcpart"));
+  out.with_file_name(name)
+}
+
+/// Unpacks every file of the zip under `target`, each through a temporary file beside it (`temp_path`) renamed into
+/// place. Every file is claimed (`Claim`) before the first is written; the caller gives the claim back once the pack is
+/// recorded.
+fn unpack(zip_path: &Path, target: &Path, pack: &str) -> Result<(Vec<String>, Claim), String> {
   let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
   let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+  let mut paths = Vec::with_capacity(archive.len());
+  for i in 0..archive.len() {
+    let entry = archive.by_index(i).map_err(|e| e.to_string())?;
+    if entry.is_dir() {
+      continue;
+    }
+    let name = entry.name().to_owned();
+    let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
+    paths.push(target.join(rel));
+  }
+  let claim = Claim::take(paths);
   let mut files = Vec::with_capacity(archive.len());
   for i in 0..archive.len() {
     let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -490,7 +558,7 @@ fn unpack(zip_path: &Path, target: &Path) -> Result<Vec<String>, String> {
     if let Some(parent) = out.parent() {
       fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let tmp = out.with_extension("mcpart");
+    let tmp = temp_path(&out, pack);
     {
       let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
       std::io::copy(&mut entry, &mut w).map_err(|e| e.to_string())?;
@@ -500,7 +568,7 @@ fn unpack(zip_path: &Path, target: &Path) -> Result<Vec<String>, String> {
     fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     files.push(name);
   }
-  Ok(files)
+  Ok((files, claim))
 }
 
 fn mime_of(path: &Path) -> &'static str {
@@ -662,7 +730,7 @@ mod tests {
     let zip_path = dir.join("bad.zip");
     write_zip(&zip_path, &[("ok.txt", b"fine"), ("../escape.txt", b"bad")]);
     let target = dir.join("out");
-    let error = unpack(&zip_path, &target).unwrap_err();
+    let error = unpack(&zip_path, &target, "bad").err().unwrap();
     assert!(error.contains("bad entry"), "{error}");
     assert!(!dir.join("escape.txt").exists());
     let _ = fs::remove_dir_all(&dir);
@@ -674,10 +742,50 @@ mod tests {
     let zip_path = dir.join("good.zip");
     write_zip(&zip_path, &[("a.mp3", b"one"), ("sub/b.mp3", b"two")]);
     let target = dir.join("out");
-    let files = unpack(&zip_path, &target).unwrap();
+    let (files, claim) = unpack(&zip_path, &target, "music-core").unwrap();
     assert_eq!(files, vec!["a.mp3".to_string(), "sub/b.mp3".to_string()]);
     assert_eq!(fs::read(target.join("sub/b.mp3")).unwrap(), b"two");
+    // Claimed until the pack is recorded (or dropped on a failure).
+    assert!(CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
+    drop(claim);
+    assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn temp_names_differ_per_pack_and_keep_the_whole_name() {
+    let out = Path::new("cards").join("x.png");
+    assert_eq!(temp_path(&out, "card-art-core"), Path::new("cards").join("x.png.card-art-core.mcpart"));
+    assert_ne!(temp_path(&out, "card-art-core"), temp_path(&out, "card-art-es"));
+    assert_ne!(temp_path(&out, "a"), temp_path(&Path::new("cards").join("x.webp"), "a"));
+    // A pack name is never a path.
+    assert_eq!(temp_path(&out, "../a/b"), Path::new("cards").join("x.png.___a_b.mcpart"));
+  }
+
+  #[test]
+  fn an_update_keeps_files_a_pack_still_unpacking_claims() {
+    // card-art-core's update drops moved.png, which card-art-wave1 (not recorded yet) is unpacking into the same folder.
+    let root = temp_dir("claimed");
+    let dir = root.join("assets/card-art");
+    fs::create_dir_all(&dir).unwrap();
+    for f in ["moved.png", "gone.png"] {
+      fs::write(dir.join(f), b"x").unwrap();
+    }
+    let claim = Claim::take(vec![dir.join("moved.png")]);
+    let old_files = vec!["moved.png".to_string(), "gone.png".to_string()];
+    let keep: std::collections::BTreeSet<PathBuf> = CLAIMED.lock().unwrap().keys().cloned().collect();
+    remove_files(&root, "assets/card-art", old_files.iter(), &keep);
+    assert!(dir.join("moved.png").exists());
+    assert!(!dir.join("gone.png").exists());
+    // Two claims on one file: it stays claimed until both are given back.
+    let second = Claim::take(vec![dir.join("moved.png")]);
+    drop(claim);
+    assert!(CLAIMED.lock().unwrap().contains_key(&dir.join("moved.png")));
+    let mut second = second;
+    second.release(&mut CLAIMED.lock().unwrap());
+    assert!(!CLAIMED.lock().unwrap().contains_key(&dir.join("moved.png")));
+    drop(second);
+    let _ = fs::remove_dir_all(&root);
   }
 
   #[test]
