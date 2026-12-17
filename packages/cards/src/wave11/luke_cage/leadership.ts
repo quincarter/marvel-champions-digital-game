@@ -60,11 +60,11 @@ const ON_ONE_HP = query("character", { controller: "you", ...remainingHpCompare(
  * resolves before simultaneous ally defeats). Heals the damage beyond (hit points - 1) (`hitPointsOf`, the current maximum, unclamped), so the ally is left
  * with 1 hit point remaining.
  *
- * **62015 Take a Stand**: "until the end of the player phase" is `endOfPlayerPhase`. Owner question Q104 = B (the owner,
- * 2026-10-18), RRG 1.8 "Lasting Effects" (p. 26): such an effect "can only be initiated during that time period", so
- * after a villain-phase defense it would give nothing and is not offered (RRG 1.8 "Initiating Abilities", p. 24, step 2;
- * `lastingPeriodClosed`, issue #970); used in a player phase it lasts to that phase's end. A live
- * query, so allies that arrive later in that phase get the bonus too.
+ * **62015 Take a Stand**: "until the end of the player phase" is `endOfPlayerPhase`. FFG ruling (Alex, FFG, December 2026,
+ * issue #970; it supersedes owner answer Q104 = B and calls RRG 1.8 "Lasting Effects" (p. 26)'s "can only be initiated
+ * during that time period" outdated): played after a villain-phase defense, the bonus lasts through the following
+ * player phase; played in a player phase, to that phase's end. A live query, so allies that arrive later in that phase
+ * get the bonus too.
  */
 export const LUKE_CAGE_LEADERSHIP: AbilityRegistry = defineAbilities({
   "62016.innovation-response": WAVE10_ABILITIES["21058.innovation-response"]!,

@@ -12,9 +12,8 @@ import type {
  *
  * `endOfTurn` (docs/phase7-wave2.md §13): the active player's turn, which is shorter than the player phase once several
  * players take turns inside it (RRG 1.8 "Player Phase", p. 34: "each player (in player order) takes one turn"). It
- * expires the moment that turn ends. Created while no turn is in progress it is not created at all — RRG 1.8 "Lasting
- * Effects" (p. 26): "A lasting effect that expires at the end of a specified time period can only be initiated during
- * that time period."
+ * expires the moment that turn ends. Made while no turn is in progress (the villain phase, the end-of-player-phase
+ * steps) it lasts through the next player's turn (owner answer, 2026-12-17, docs/phase7-wave2.md §13.3; issue #970).
  *
  * `nextVillainPhaseBegins` (docs/phase7-wave8.md §3.13): "until the next villain phase begins". A round is the player
  * phase and then the villain phase (RRG 1.8 "Round Sequence"), so this is not the end of a round: made during a villain
@@ -26,13 +25,9 @@ import type {
  * 62015, after a defense, mostly in the villain phase). RRG 1.8 "Lasting Effects" (p. 26): it expires "as soon as the
  * timing point specified by its duration is reached"; "Player Phase" (p. 34) names the end of that phase. So it ends
  * with the player phase in progress, or, made during the villain phase, with the next player phase, which comes first.
- * Never ends with a villain phase (`LastingDuration endOfPlayerPhase`).
- * **Conflict, flagged (owner question Q104, docs/phase7-wave11-hero-packs.md H3.9; the PR's handoff):** RRG 1.8
- * "Lasting Effects" (p. 26) also says "A lasting effect that expires at the end of a specified time period can only be
- * initiated during that time period", and Take a Stand is mostly used after a villain-phase defense. Built reading A:
- * made outside a player phase it lasts through the next player phase. Reading B, the strict one (made outside a player
- * phase it is not created, so the card gives nothing then), is the one-line switch
- * `END_OF_PLAYER_PHASE_OUTSIDE_IT` in `query.ts`.
+ * Never ends with a villain phase (`LastingDuration endOfPlayerPhase`). FFG's answer on Take a Stand (Alex, FFG,
+ * December 2026, issue #970) settles the villain-phase case this way and calls RRG 1.8 "Lasting Effects" (p. 26)'s "can
+ * only be initiated during that time period" outdated; it supersedes owner answer Q104 = B.
  */
 export type LastingUntil =
   | "endOfPhase"
@@ -3266,8 +3261,7 @@ export type EffectSpec =
    *
    * `until`:
    * - `"endOfPhase"` / `"endOfRound"` — the ordinary boundaries;
-   * - `"endOfTurn"` — the turn in progress; like every other "this turn" effect it is **not created** outside one
-   *   (RRG 1.8 "Lasting Effects", p. 26, and §13.3);
+   * - `"endOfTurn"` — the turn in progress, or made outside one, the next player's turn (§13.3);
    * - `"endOfNextTurn"` — "until your next turn ends": the first turn `player` *begins* from now on. Created
    *   whenever the effect resolves, including in the villain phase, which is where both obligations resolve.
    *
@@ -3328,7 +3322,7 @@ export type EffectSpec =
    * "Until the end of the turn, heal 2 damage from Rocket Raccoon each time you deal any amount of damage to an enemy."
    * (Schadenfreude): a lasting `eachTime` effect — every event matching `on` until then resolves `effects`, after the
    * event and before its responses (docs/phase7-wave3.md §3.17). Like `applyRuleUntil`, "until the end of the turn"
-   * outside a turn is not created (RRG 1.8 "Lasting Effects", p. 26).
+   * made outside a turn lasts through the next player's turn (docs/phase7-wave2.md §13.3).
    */
   | {
       readonly kind: "eachTimeUntil";
@@ -5339,7 +5333,7 @@ export type EffectSpec =
    * `cardEffectBonusFor`). RRG 1.8 "Event" (p. 19) and "'For Each'" (p. 20): each instance of damage such a card deals
    * is increased; "Attack (Player Ability Type)" (p. 10) and owner ruling Q53: not an instance that is itself
    * additional damage (`dealDamage.additional`), and not damage the card's own player takes (`taken`). "Until the end
-   * of the turn" outside a turn creates nothing (RRG 1.8 "Lasting Effects", p. 26), as for `applyRuleUntil`.
+   * of the turn" made outside a turn lasts through the next player's turn (docs/phase7-wave2.md §13.3).
    */
   | {
       readonly kind: "modifyCardEffectsUntil";

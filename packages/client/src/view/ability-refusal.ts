@@ -564,10 +564,8 @@ export function idleTriggerNotes(state: GameState, instanceId: InstanceId, deps:
 const ENTERING: ReadonlySet<string> = new Set(["cardEntersPlay", "cardPlayed", "cardBeingPlayed"]);
 
 /** What each `abilityNotOffered` reason means, when nothing more specific can be said. */
-const UNOFFERED_WORDS: Readonly<Record<"noTarget" | "cannotPay" | "period", MessageKey>> = {
+const UNOFFERED_WORDS: Readonly<Record<"noTarget" | "cannotPay", MessageKey>> = {
   noTarget: "refusal.reason.noTarget",
-  // RRG 1.8 "Lasting Effects" (p. 26), #970: all it gives would last to the end of a turn or player phase not under way.
-  period: "refusal.reason.period",
   cannotPay: "refusal.reason.cannotPay",
 };
 
@@ -581,7 +579,7 @@ export function unofferedReason(
   instanceId: InstanceId,
   controllerId: PlayerId,
   abilityId: AbilityId,
-  reason: "noTarget" | "cannotPay" | "period",
+  reason: "noTarget" | "cannotPay",
   deps: EngineDeps,
 ): string {
   const specific =
