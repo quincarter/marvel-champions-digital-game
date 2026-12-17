@@ -117,6 +117,7 @@ import { canPaySpend } from "./payable.js";
 import { canUseBasicPower } from "./basic-power-uses.js";
 import { changeFormTarget } from "./form-change-target.js";
 import { uniqueEntryBlocker } from "./unique.js";
+import { alreadyDefeated } from "./resolve/defeat.js";
 import { threatRemovalBlocked } from "./resolve/event.js";
 import { playFromHandCandidates } from "./resolve/effects-frame.js";
 import { BOOST_SOURCE_ZONES, getsBoostCard } from "./resolve/enemy-activation.js";
@@ -1826,7 +1827,10 @@ export function explainQuery(
   }
   if (query.exhausted !== undefined && instance.exhausted !== query.exhausted)
     return query.exhausted ? "ready" : "exhausted";
-  if (query.defeated !== undefined && (villainOf(state, id)?.defeated === true) !== query.defeated)
+  if (
+    query.defeated !== undefined &&
+    (villainOf(state, id)?.defeated === true || alreadyDefeated(state, id)) !== query.defeated
+  )
     return query.defeated ? "notDefeated" : "defeated";
   if (query.hasThreat !== undefined && instance.threat > 0 !== query.hasThreat)
     return query.hasThreat ? "noThreat" : "hasThreat";
