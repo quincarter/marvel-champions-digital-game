@@ -80,7 +80,7 @@ import {
   revealCannotBeCanceled,
   triggeredAbilityForbidden,
 } from "../rules.js";
-import { abilityLacksValidTarget, lacksOnlyExhaustedCard, lastingPeriodClosed } from "./target-validity.js";
+import { abilityLacksValidTarget, lacksOnlyExhaustedCard } from "./target-validity.js";
 import { lostWithDiscardedCard } from "./discarded-card.js";
 import { playedCardDoing } from "./from-play-of.js";
 import { interruptBarredByUnpreventable } from "./unpreventable.js";
@@ -1334,7 +1334,7 @@ function offeredTo(
 }
 
 /** Why an optional ability that answered an event was not offered (`unofferedAbilities`). */
-export type UnofferedReason = "noTarget" | "cannotPay" | "period";
+export type UnofferedReason = "noTarget" | "cannotPay";
 
 /** An optional interrupt or response that answered an event but could not be initiated (`unofferedAbilities`). */
 export interface UnofferedAbility {
@@ -1395,14 +1395,11 @@ export function unofferedAbilities(
       if (!matchesPattern(state, trigger.on, event, timing, id, deps)) continue;
       if (cancelHasNoTarget(state, deps, definition, event)) continue;
       if (lostWithDiscardedCard(state, deps, { instanceId: id, abilityId: ref.id, controllerId }, event)) continue;
-      const reason: UnofferedReason | null =
-        lastingPeriodClosed(state, definition) !== null
-          ? "period"
-          : abilityLacksValidTarget(state, deps, definition, id, controllerId, event)
-            ? "noTarget"
-            : !costPayable(state, deps, id, controllerId, definition, false, event)
-              ? "cannotPay"
-              : null;
+      const reason: UnofferedReason | null = abilityLacksValidTarget(state, deps, definition, id, controllerId, event)
+        ? "noTarget"
+        : !costPayable(state, deps, id, controllerId, definition, false, event)
+          ? "cannotPay"
+          : null;
       if (reason === null) continue;
       // "Ready [this card]" on a card that is already ready: the table shows why.
       if (reason === "noTarget" && lacksOnlyExhaustedCard(state, deps, definition, id, controllerId, event)) continue;

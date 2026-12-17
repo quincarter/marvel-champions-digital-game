@@ -1483,7 +1483,7 @@ export interface GameState {
    *
    * - **Written** by every attack, player-made or enemy-made, at the `characterAttacked` event (the one place both
    *   paths go through) — but only while a player's turn is in progress, since outside one there is no "this turn"
-   *   (RRG 1.8 "Player Phase" / "Player Turn", p. 34; the same reading as `LastingUntil "endOfTurn"`, §13.3).
+   *   (RRG 1.8 "Player Phase" / "Player Turn", p. 34).
    * - **Cleared** when each turn begins and when it ends, so the villain phase and the end-of-phase steps see an empty
    *   record rather than the last player's.
    * - **The title is the attacker's at attack time**, read from an identity's faceup side (`titleShowing`): "that

@@ -4,11 +4,11 @@
  * end of the player phase"), which mostly resolves in the villain phase. Synthetic cards only.
  *
  * Sources: RRG 1.8 "Lasting Effects" (p. 26): a lasting effect "expires as soon as the timing point specified by its
- * duration is reached", and "can only be initiated during that time period"; "Player Phase" (p. 34) names the end of
- * the player phase. Made in the player phase it ends with that phase. Made outside a player phase (the villain phase,
- * or a "when the player phase ends" ability, whose step is already the villain phase's) it is not made at all: owner
- * answer Q104 = B, 2026-10-18 (docs/phase7-wave11-hero-packs.md H3.9; `END_OF_PLAYER_PHASE_OUTSIDE_IT`). "Until the end
- * of the phase" is the control: made in the villain phase, it is made and ends with the villain phase.
+ * duration is reached"; "Player Phase" (p. 34) names the end of the player phase. Made in the player phase it ends with
+ * that phase. Made outside one (the villain phase, or a "when the player phase ends" ability, whose step is already the
+ * villain phase's) it lasts through the next player phase: FFG's answer on Take a Stand (Alex, FFG, December 2026,
+ * issue #970), which calls p. 26's "can only be initiated during that time period" outdated. "Until the end of the
+ * phase" is the control: made in the villain phase, it ends with the villain phase.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,7 +16,6 @@ import type { AbilityDefinition } from "./abilities.js";
 import type { Command } from "./commands.js";
 import { replay, startSession } from "./engine.js";
 import { characterStat, mustPlayer } from "./query.js";
-import { lastingPeriodClosed } from "./resolve/target-validity.js";
 import type { EffectSpec, LastingUntil, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -77,9 +76,30 @@ const DUSK_ABILITY = stubAbility(
 );
 const DUSK = stubSupport({ id: "dusk", cost: 0, abilities: [DUSK_ABILITY.ref] });
 
-const deps = depsOf(RALLY_ABILITY, DAWN_ABILITY, WARD_ABILITY, DUSK_ABILITY);
+/** A rule and a blanked text box "until the end of the player phase", made as the villain phase begins. */
+const VIGIL_ABILITY = stubAbility(
+  "vigil.interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "phaseBeginning", eventIs: { phase: "villain" } } },
+    effects: [
+      {
+        kind: "applyRuleUntil",
+        rule: { kind: "cannotTakeDamage", target: { categories: ["villain"] } },
+        until: "endOfPlayerPhase",
+      },
+      { kind: "blankTextBox", target: yourHero, until: "endOfPlayerPhase" },
+    ],
+  }),
+);
+const VIGIL = stubSupport({ id: "vigil", cost: 0, abilities: [VIGIL_ABILITY.ref] });
+
+const deps = depsOf(RALLY_ABILITY, DAWN_ABILITY, WARD_ABILITY, DUSK_ABILITY, VIGIL_ABILITY);
 const start = (): GameState =>
-  gameAtFirstTurn({ cards: [RALLY, DAWN, WARD, DUSK], deps, deck: [RALLY.id, DAWN.id, WARD.id, DUSK.id] });
+  gameAtFirstTurn({
+    cards: [RALLY, DAWN, WARD, DUSK, VIGIL],
+    deps,
+    deck: [RALLY.id, DAWN.id, WARD.id, DUSK.id, VIGIL.id],
+  });
 /** The bonus on the identity's stat (the identity starts in alter-ego form, which reads its printed stats as 0). */
 const BASE = { atk: 0, thw: 0 };
 const heroStat = (state: GameState, stat: "atk" | "thw") =>
@@ -111,14 +131,18 @@ describe("H3.9 'until the end of the player phase'", () => {
     expect(ended).toBeLessThan(villain);
   });
 
-  it("made in the villain phase, it is not made (Q104 = B); 'until the end of the phase' (control) is", () => {
+  it("made in the villain phase, it lasts through the next player phase (FFG, #970); 'until the end of the phase' ends with the villain phase", () => {
     const game = playerCardIntoPlay(start(), DAWN.id).state;
     expect(heroStat(game, "atk")).toBe(0);
     const { state: next, events } = endRound(game);
-    // Only the phase-long THW bonus was made, and it ended with the villain phase.
+    // Only the phase-long THW bonus ended, with the villain phase; the ATK bonus is still on in the next player phase.
     expect(events.filter((e) => e.type === "lastingEffectEnded")).toHaveLength(1);
-    expect([heroStat(next, "atk"), heroStat(next, "thw")]).toEqual([0, 0]);
-    expect(next.lastingEffects).toEqual([]);
+    expect([heroStat(next, "atk"), heroStat(next, "thw")]).toEqual([1, 0]);
+    expect(next.lastingEffects.map((e) => e.duration.kind)).toEqual(["endOfPlayerPhase"]);
+    // It ends as that player phase ends. The interrupt makes a new one as the next villain phase begins.
+    const after = endRound(next);
+    expect(after.events.filter((e) => e.type === "lastingEffectEnded")).toHaveLength(2);
+    expect(after.state.lastingEffects).toHaveLength(1);
   });
 
   it("a rule with this duration ends with the player phase too", () => {
@@ -128,60 +152,38 @@ describe("H3.9 'until the end of the player phase'", () => {
     expect(endRound(game).state.lastingEffects).toEqual([]);
   });
 
-  it("made by a 'when the player phase ends' ability, it is not made: that step is outside the player phase", () => {
+  it("a rule and a blanked text box made in the villain phase last through the next player phase too", () => {
+    const game = playerCardIntoPlay(start(), VIGIL.id).state;
+    const next = endRound(game).state;
+    expect(next.lastingEffects.map((e) => [e.kind, e.duration.kind])).toEqual([
+      ["ruleGrant", "endOfPlayerPhase"],
+      ["blankTextBox", "endOfPlayerPhase"],
+    ]);
+  });
+
+  it("made by a 'when the player phase ends' ability, it lasts through the next player phase: that step is outside the phase", () => {
     const game = playerCardIntoPlay(start(), DUSK.id).state;
     const next = endRound(game).state;
-    expect(heroStat(next, "atk")).toBe(0);
-    expect(next.lastingEffects).toEqual([]);
+    expect(heroStat(next, "atk")).toBe(1);
+    expect(next.lastingEffects.map((e) => e.duration.kind)).toEqual(["endOfPlayerPhase"]);
   });
 });
 
 /**
- * #970: an optional ability a player initiates whose whole effect is such a lasting effect, outside a player phase, would
- * make nothing, so it is not initiated at all (RRG 1.8 "Lasting Effects", p. 26: "can only be initiated during that time
- * period"; Q104 = B). An ability with another part, and a forced ability, are still initiated.
+ * #970: a hand event made only of an "until the end of the player phase" bonus, or only of an "until the end of this
+ * turn" one, is offered and played in the villain phase, and what answers an event being played answers it: FFG
+ * (December 2026) calls RRG 1.8 p. 26's "can only be initiated during that time period" outdated, and Take a Stand
+ * "will be played during the villain phase". The turn-long one lasts through the next player's turn (owner answer,
+ * 2026-12-17; docs/phase7-wave2.md §13.3).
  */
-describe("#970 an ability made only of lasting effects whose period is not in progress", () => {
-  const response = (effects: readonly EffectSpec[], forced = false): AbilityDefinition => ({
-    trigger: { kind: "response", forced, on: { on: "phaseBeginning", eventIs: { phase: "villain" } } },
-    effects,
-  });
-  const villainStep = (state: GameState): GameState => ({
-    ...state,
-    step: { ...state.step, phase: "villain" } as never,
-  });
-
-  it("is closed outside the player phase and open in it", () => {
-    const game = start();
-    const onlyPlayerPhase = response([plusOne("atk", "endOfPlayerPhase"), plusOne("thw", "endOfPlayerPhase")]);
-    expect(lastingPeriodClosed(game, onlyPlayerPhase)).toBeNull();
-    expect(lastingPeriodClosed(villainStep(game), onlyPlayerPhase)).toBe("endOfPlayerPhase");
-    expect(lastingPeriodClosed(villainStep(game), response([plusOne("atk", "endOfTurn")]))).toBe("endOfTurn");
-  });
-
-  it("stays open with a part of its own, or when forced", () => {
-    const villain = villainStep(start());
-    const mixed = response([plusOne("atk", "endOfPlayerPhase"), plusOne("thw", "endOfPhase")]);
-    expect(lastingPeriodClosed(villain, mixed)).toBeNull();
-    expect(lastingPeriodClosed(villain, response([plusOne("atk", "endOfPlayerPhase")], true))).toBeNull();
-  });
-});
-
-/**
- * #970 review: the event itself is not played, so nothing that answers an event being played fires either. RRG 1.8
- * "Initiating Abilities" (p. 24) step 2, "can the card be played, or the ability initiated, at this time?", read with
- * "Lasting Effects" (p. 26) under Q104 = B; older FFG rulings agree that an ability that cannot change the game state
- * cannot be initiated (Flow Like Water). A control event whose bonus lasts "until the end of the phase" is played from
- * hand at the same moment, and the watcher answers it.
- */
-describe("#970 a hand event made only of a closed lasting effect is not played", () => {
+describe("#970 a hand event made only of a lasting effect, in the villain phase", () => {
   const atVillainPhase = (effects: readonly EffectSpec[]) =>
     def({
       trigger: { kind: "response", forced: false, on: { on: "phaseBeginning", eventIs: { phase: "villain" } } },
       effects,
     });
   const STAND = stubAbility("stand.response", atVillainPhase([plusOne("atk", "endOfPlayerPhase")]));
-  const BRACE = stubAbility("brace.response", atVillainPhase([plusOne("atk", "endOfPhase")]));
+  const BRACE = stubAbility("brace.response", atVillainPhase([plusOne("atk", "endOfTurn")]));
   const WATCH = stubAbility(
     "watch.response",
     def({
@@ -216,14 +218,14 @@ describe("#970 a hand event made only of a closed lasting effect is not played",
     return { id: given.id, offered, events };
   }
 
-  it("is not offered, stays unplayed, and no 'after you play' response fires", () => {
+  it("'until the end of the player phase': offered, played, and the watcher answers it", () => {
     const { offered, events } = run(STAND_CARD);
-    expect(offered.some((o) => o.includes("stand.response"))).toBe(false);
-    expect(events.some((e) => e.type === "cardPlayed")).toBe(false);
-    expect(JSON.stringify(events)).not.toContain("watch.response");
+    expect(offered.some((o) => o.includes("stand.response"))).toBe(true);
+    expect(events.some((e) => e.type === "cardPlayed")).toBe(true);
+    expect(JSON.stringify(events)).toContain("watch.response");
   });
 
-  it("control: an event whose bonus lasts to the end of the phase is played, and the watcher answers it", () => {
+  it("'until the end of the turn': offered, played, and the watcher answers it", () => {
     const { offered, events } = run(BRACE_CARD);
     expect(offered.some((o) => o.includes("brace.response"))).toBe(true);
     expect(events.some((e) => e.type === "cardPlayed")).toBe(true);

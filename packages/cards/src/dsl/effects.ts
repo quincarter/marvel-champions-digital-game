@@ -1311,8 +1311,8 @@ export const revealAfterActivation = (): EffectSpec =>
  * enemy." (Schadenfreude, `gmw` 16032; docs/phase7-wave3.md §3.17, §3.30): a lasting "each time …" effect. Every
  * event matching `on` until `until` resolves `effects` — mandatory, before that event's responses (RRG 1.8 "Delayed
  * Effect", p. 15), matched with this card as "self" and its controller as "you". `on` is any `EventPattern`
- * (`on.youDealDamage(ENEMY)` for Schadenfreude). Not created outside the period it names (RRG 1.8 "Lasting
- * Effects", p. 26).
+ * (`on.youDealDamage(ENEMY)` for Schadenfreude). "Until the end of the turn" made outside a turn lasts
+ * through the next player's turn (docs/phase7-wave2.md §13.3).
  */
 export const eachTimeUntil = (
   until: "endOfPhase" | "endOfRound" | "endOfTurn",

@@ -35,15 +35,14 @@ export type LastingDuration =
    * Effects", p. 26; "Player Phase", p. 34). Expired by its own `expireLastingEffects(ctx, "endOfPlayerPhase")` in
    * `finishPlayerPhase`, right after the phase's `endOfPhase` effects, and untouched at a villain phase's or round's end.
    * One made by a "when the player phase ends" ability is made after that expiry, so it lasts to the next one's end.
+   * FFG's answer on Take a Stand (Alex, FFG, December 2026, issue #970): played in the villain phase it lasts for the
+   * following player phase; RRG 1.8 p. 26's "can only be initiated during that time period" is outdated.
    *
-   * **Conflict, flagged (owner question Q104, docs/phase7-wave11-hero-packs.md H3.9; the PR's handoff):** RRG 1.8
-   * "Lasting Effects" (p. 26) also says "A lasting effect that expires at the end of a specified time period can only be
-   * initiated during that time period", and Take a Stand is mostly used after a villain-phase defense. Built reading A:
-   * made outside a player phase it lasts through the next player phase. Reading B, the strict one (made outside a player
-   * phase it is not created, so the card gives nothing then), is the one-line switch
-   * `END_OF_PLAYER_PHASE_OUTSIDE_IT` in `query.ts`.
+   * `teamId`, in a game whose phases a team plays: the team that made it, whose own player phase alone ends it, as
+   * for `nextVillainPhaseBegins` (MC56 pp. 16, 20 + N8). Made in team two's villain phase, it lasts through team two's
+   * next player phase, not team one's, which comes first. Absent in every game without teams.
    */
-  | { readonly kind: "endOfPlayerPhase" }
+  | { readonly kind: "endOfPlayerPhase"; readonly teamId?: TeamId }
   /** "Until the end of this turn" / "this turn": the active player's turn (docs/phase7-wave2.md §13). */
   | { readonly kind: "endOfTurn" }
   /** "Until the end of this attack/activation": ends when that event frame finishes. */
@@ -113,7 +112,7 @@ export type LastingDuration =
   /**
    * **"Until your next turn ends"** (Care for Cassie `ant` 12025, Need for Speed `qsv` 14024; docs/phase7-wave2.md
    * §22): it ends when `playerId` finishes the first turn they *begin* after the effect was created. Distinct from
-   * `endOfTurn`, which is the turn already in progress and cannot be created outside one (§13.3).
+   * `endOfTurn`, which ends with the turn in progress, or, made outside one, the next player's turn (§13.3).
    *
    * `skipRound` is the round whose turn of theirs does not count, set only when the effect is created during that
    * player's own turn — a turn already under way is not their "next" one. A player takes exactly one turn per round
