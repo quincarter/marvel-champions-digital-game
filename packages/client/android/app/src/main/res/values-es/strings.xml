@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- The media download's notification (MediaDownloadService, #1486). -->
+    <string name="media_download_channel">Descargas</string>
+    <string name="media_download_cards">Descargando imágenes de cartas</string>
+    <string name="media_download_music">Descargando música</string>
+    <string name="media_download_cancel">Cancelar</string>
+</resources>

@@ -34,6 +34,9 @@ const RETRIES: u32 = 3;
 /// A download that sends nothing for this long counts as failed (and is tried again).
 const STALL: Duration = Duration::from_secs(30);
 const CANCELLED: &str = "cancelled";
+/// A partial download no install asked for in this long is a version that went away; a younger one is a pack the
+/// player stopped and will ask for again, so it stays to resume. The Android shell uses the same rule.
+const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
 const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
@@ -117,6 +120,45 @@ fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result
   fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
 }
 
+/// Whether `sha` is a SHA-256 in hex: exactly 64 hex digits. It names the partial file, so nothing else may pass.
+fn valid_sha256(sha: &str) -> bool {
+  sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Deletes the partial downloads in `dir` that no pack in `wanted` names and that nothing touched for `max_age`. A
+/// download the player stopped stays, even while another pack installs, so asking for it again resumes it.
+fn prune_partials(dir: &Path, wanted: &std::collections::BTreeSet<String>, max_age: Duration) {
+  let Ok(entries) = fs::read_dir(dir) else {
+    return;
+  };
+  let now = std::time::SystemTime::now();
+  for entry in entries.flatten() {
+    if wanted.contains(&entry.file_name().to_string_lossy().into_owned()) {
+      continue;
+    }
+    let old = entry
+      .metadata()
+      .and_then(|m| m.modified())
+      .ok()
+      .and_then(|modified| now.duration_since(modified).ok())
+      .is_some_and(|age| age > max_age);
+    if old {
+      let _ = fs::remove_file(entry.path());
+    }
+  }
+}
+
+/// Compares a finished download's digest with the one the page gave; on a mismatch the partial goes, so the next try
+/// starts over rather than resuming bad bytes.
+fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String> {
+  if digest == expected.to_ascii_lowercase() {
+    Ok(())
+  } else {
+    let _ = fs::remove_file(part);
+    Err(format!("checksum mismatch ({digest})"))
+  }
+}
+
 /// A relative path with no `..`, root or drive in it, or None.
 fn safe_relative(path: &str) -> Option<PathBuf> {
   let p = Path::new(path);
@@ -160,6 +202,9 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   if let Some(bad) = packs.iter().find(|p| !p.url.starts_with(RELEASES)) {
     return Err(format!("not a media release: {}", bad.url));
   }
+  if let Some(bad) = packs.iter().find(|p| !valid_sha256(&p.sha256)) {
+    return Err(format!("bad checksum for {}: {}", bad.name, bad.sha256));
+  }
   {
     let mut run = running().lock().unwrap();
     if *run {
@@ -174,15 +219,10 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   };
   let todo: Vec<PackRequest> =
     packs.into_iter().filter(|p| installed.get(&p.name).map(|i| i.sha256 != p.sha256).unwrap_or(true)).collect();
-  // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever.
+  // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the player
+  // stopped and left out of this install is kept, to resume.
   let wanted: std::collections::BTreeSet<String> = todo.iter().map(|p| format!("{}.zip", p.sha256)).collect();
-  if let Ok(entries) = fs::read_dir(root.join(".partial")) {
-    for entry in entries.flatten() {
-      if !wanted.contains(&entry.file_name().to_string_lossy().into_owned()) {
-        let _ = fs::remove_file(entry.path());
-      }
-    }
-  }
+  prune_partials(&root.join(".partial"), &wanted, STALE_PARTIAL);
   for pack in &todo {
     emit(&app, pack, "queued", 0, None);
   }
@@ -385,11 +425,7 @@ async fn install_one(
   }
 
   emit(app, pack, "verify", have, None);
-  let digest = hex(&hasher.finalize());
-  if digest != pack.sha256.to_ascii_lowercase() {
-    let _ = fs::remove_file(&part);
-    return Err(format!("checksum mismatch ({digest})"));
-  }
+  check_digest(&part, &hex(&hasher.finalize()), &pack.sha256)?;
 
   emit(app, pack, "unpack", have, None);
   let target = root.join(&dir);
@@ -446,6 +482,8 @@ fn unpack(zip_path: &Path, target: &Path) -> Result<Vec<String>, String> {
     {
       let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
       std::io::copy(&mut entry, &mut w).map_err(|e| e.to_string())?;
+      // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
+      w.sync_all().map_err(|e| e.to_string())?;
     }
     fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     files.push(name);
@@ -554,6 +592,96 @@ mod tests {
     assert!(!dir.join("a.png").exists());
     assert!(dir.join("shared.png").exists());
     let _ = fs::remove_dir_all(&root);
+  }
+
+  fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mc-media-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+  }
+
+  /// A stored (uncompressed) zip of `entries` at `path`.
+  fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+    let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, bytes) in entries {
+      zip.start_file(*name, options).unwrap();
+      zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap();
+  }
+
+  #[test]
+  fn checksums_must_be_64_hex_digits() {
+    assert!(valid_sha256(&"a".repeat(64)));
+    assert!(valid_sha256(&"0123456789ABCDEF".repeat(4)));
+    assert!(!valid_sha256(&"a".repeat(63)));
+    assert!(!valid_sha256(&"a".repeat(65)));
+    assert!(!valid_sha256(""));
+    assert!(!valid_sha256(&format!("../{}", "a".repeat(61))));
+    assert!(!valid_sha256(&"g".repeat(64)));
+  }
+
+  #[test]
+  fn keeps_recent_and_wanted_partials() {
+    let dir = temp_dir("partials");
+    let wanted_name = format!("{}.zip", "a".repeat(64));
+    let stopped_name = format!("{}.zip", "b".repeat(64));
+    let stale_name = format!("{}.zip", "c".repeat(64));
+    for name in [&wanted_name, &stopped_name, &stale_name] {
+      fs::write(dir.join(name), b"part").unwrap();
+    }
+    // Untouched for eight days: a version the manifest dropped.
+    let eight_days_ago = std::time::SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60);
+    fs::OpenOptions::new().write(true).open(dir.join(&stale_name)).unwrap().set_modified(eight_days_ago).unwrap();
+    let wanted: std::collections::BTreeSet<String> = [wanted_name.clone()].into_iter().collect();
+    prune_partials(&dir, &wanted, STALE_PARTIAL);
+    assert!(dir.join(&wanted_name).exists());
+    // Stopped a moment ago and left out of this install (music only): kept to resume later.
+    assert!(dir.join(&stopped_name).exists());
+    assert!(!dir.join(&stale_name).exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn unpack_refuses_an_entry_that_climbs_out() {
+    let dir = temp_dir("climb");
+    let zip_path = dir.join("bad.zip");
+    write_zip(&zip_path, &[("ok.txt", b"fine"), ("../escape.txt", b"bad")]);
+    let target = dir.join("out");
+    let error = unpack(&zip_path, &target).unwrap_err();
+    assert!(error.contains("bad entry"), "{error}");
+    assert!(!dir.join("escape.txt").exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn unpack_places_every_file() {
+    let dir = temp_dir("unpack");
+    let zip_path = dir.join("good.zip");
+    write_zip(&zip_path, &[("a.mp3", b"one"), ("sub/b.mp3", b"two")]);
+    let target = dir.join("out");
+    let files = unpack(&zip_path, &target).unwrap();
+    assert_eq!(files, vec!["a.mp3".to_string(), "sub/b.mp3".to_string()]);
+    assert_eq!(fs::read(target.join("sub/b.mp3")).unwrap(), b"two");
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_checksum_mismatch_removes_the_partial() {
+    let dir = temp_dir("mismatch");
+    let part = dir.join("p.zip");
+    fs::write(&part, b"not the pack").unwrap();
+    let digest = hex(&Sha256::digest(b"not the pack"));
+    let error = check_digest(&part, &digest, &"0".repeat(64)).unwrap_err();
+    assert!(error.starts_with("checksum mismatch"), "{error}");
+    assert!(!part.exists());
+    // A match keeps it, whatever case the page wrote the checksum in.
+    fs::write(&part, b"not the pack").unwrap();
+    assert!(check_digest(&part, &digest, &digest.to_ascii_uppercase()).is_ok());
+    assert!(part.exists());
+    let _ = fs::remove_dir_all(&dir);
   }
 
   #[test]
