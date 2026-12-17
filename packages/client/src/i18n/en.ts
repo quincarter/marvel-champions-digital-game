@@ -4693,7 +4693,7 @@ export const en = {
   "inspect.facedown": "facedown",
   "inspect.noScan": "no scan",
   "inspect.printedText": "printed text (superseded by errata)",
-  "inspect.originalText": "original Core Set text (the game plays this)",
+  "inspect.originalText": "Core Set text the game plays",
   "inspect.pips": "generates {list} when spent",
   "inspect.hint.stepper": "◂ previous card · next ▸ · ",
   "inspect.hint.stepperSwipe": "swipe for the previous or next card · ",

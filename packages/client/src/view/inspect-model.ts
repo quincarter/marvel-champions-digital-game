@@ -237,10 +237,11 @@ export interface InspectModel {
    */
   readonly printedText: string | null;
   /**
-   * What `printedText` is: errata's superseded wording (the default), or, beside a Core Set V2-style scan that rewords
-   * the card (issue #1539), the original printing's text, which is the one the game plays.
+   * The wording printed on a Core Set V2-style scan on screen, where it differs from the text the game plays (issue
+   * #1539), ready to show. Only the Inspect card face shows it, with `rulesText` under it as the text the game plays;
+   * every other panel keeps showing `rulesText`, which is what the engine follows.
    */
-  readonly printedKind?: "original";
+  readonly scanText?: string;
   readonly flavor: string | null;
   readonly resourceIcons: readonly ResourceIconType[];
   readonly stats: readonly StatTile[];
@@ -821,23 +822,24 @@ function heroFaceOf(card: Extract<AnyCard, { readonly type: "hero_identity" }>, 
 }
 
 /**
- * A face's rules text and the text shown under it: the picture's own text when the picture on screen is an edited scan
- * (a Balanced scan, issue #609; a Core Set V2-style scan with new wording, issue #1539), else the card's current text
- * with `errata` (its superseded printed wording) under it. Beside a V2 scan, the original printing shows under it.
+ * A face's rules text and the text shown under it: a Balanced scan's own text (issue #609), else the card's current
+ * text with `errata` (its superseded printed wording) under it, plus a Core Set V2-style scan's own wording (issue
+ * #1539) for the Inspect card face.
  */
 function editedText(
   card: AnyCard,
   face: CardFace,
   errata: string | null,
-): Pick<InspectModel, "rulesText" | "printedText" | "printedKind"> {
+): Pick<InspectModel, "rulesText" | "printedText" | "scanText"> {
   const art = artFor(card, face);
   const balanced = balancedTextOf(art);
   if (balanced !== null) return { rulesText: cardTextDisplay(balanced), printedText: null };
-  const current = textOf(card, face).current;
   const v2 = coreV2TextOf(art);
-  if (v2 !== null)
-    return { rulesText: cardTextDisplay(v2), printedText: cardTextDisplay(current), printedKind: "original" };
-  return { rulesText: cardTextDisplay(current), printedText: errata };
+  return {
+    rulesText: cardTextDisplay(textOf(card, face).current),
+    printedText: errata,
+    ...(v2 === null ? {} : { scanText: cardTextDisplay(v2) }),
+  };
 }
 
 /** Every card kind's text, since the schema keeps it in a different place per kind. */
@@ -1042,8 +1044,11 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
  * name (a qualifier such as "(Peter Parker)" stays). A Balanced scan keeps its own written text, and so does a face
  * with errata (below). Display only: the notes above were worked out from the English data.
  */
-function localizedSheet(sheet: InspectModel, card: AnyCard, face: CardFace): InspectModel {
+function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
+  // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
+  const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
+  const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
   // The face's scan names its MarvelCDB code, mostly: Vision's Intangible scans as 26002a where MarvelCDB says 26002,
   // so the code without its letter is tried too, then the card's own id.
   const stem = printedFaceCodeOf(card, face);
@@ -1067,20 +1072,6 @@ function localizedSheet(sheet: InspectModel, card: AnyCard, face: CardFace): Ins
   // translates the printing, not the correction), and so does a Balanced scan.
   const errata = printing.printed !== "" && printing.printed !== printing.current;
   const text = matched?.t !== undefined && !errata && balancedTextOf(artFor(card, face)) === null ? matched.t : null;
-  // A Core Set V2-style scan with new wording (issue #1539): its Spanish wording, and the Spanish original under it.
-  const v2 = coreV2TextOf(artFor(card, face), lang);
-  if (sheet.printedKind === "original" && v2 !== null) {
-    return {
-      ...sheet,
-      name:
-        named.n !== undefined && sheet.name.startsWith(english)
-          ? named.n + sheet.name.slice(english.length)
-          : sheet.name,
-      rulesText: lang === "es" ? cardTextDisplayEs(v2) : cardTextDisplay(v2),
-      ...(text === null ? {} : { printedText: lang === "es" ? cardTextDisplayEs(text) : text }),
-      ...(matched?.f === undefined ? {} : { flavor: matched.f }),
-    };
-  }
   return {
     ...sheet,
     name:
