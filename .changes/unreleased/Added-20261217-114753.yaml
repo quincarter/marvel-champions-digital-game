@@ -1,0 +1,3 @@
+kind: Added
+body: 'The boost card and encounter card spotlight has an Inspect button once the card is face up: it opens the card''s Inspect sheet (Y or the Inspect key too), and on Auto the card waits until the sheet closes (#1549, requested by Andr.maks on Discord).'
+time: 2026-12-17T11:47:53.7140862-05:00

@@ -4,6 +4,14 @@ import { continueRect, villainDebugRect } from "./overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "./pad-e2e-helpers.js";
 import { answerChoiceSheet, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, type Rect } from "./wave6-helpers-b.js";
+import { swipeOver } from "./global-stats-helpers.js";
+import {
+  inspectClosed,
+  inspectOpen,
+  inspectShows,
+  spotlightInspectRect,
+  spotlightInspectShown,
+} from "./spotlight-inspect-helpers.js";
 import { SHOT } from "./x-men-helpers.js";
 
 /**
@@ -374,6 +382,172 @@ test("a card revealed on a player's turn comes off the encounter deck over the t
   if (SHOT) await page.screenshot({ path: `${SHOT}/encounter-spotlight-turn-${info.project.name}.png` });
   await press(page, phone, await middle(page));
   await faceShown(page);
+  await press(page, phone, await middle(page));
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("TurnBoostSpotlightOverlay") ? null : true),
+    "the overlay closes",
+    5000,
+  );
+  expect(errors).toEqual([]);
+});
+
+const ENCOUNTER = "__mcEncounterSpotlightDebug" as const;
+
+test("issue #1549: once the card is face up, Inspect opens its sheet, and Auto waits until the sheet closes", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await startAndEndTurn(page, { encounterSpotlight: "auto", encounterSpotlightTime: "5s" });
+  const first = (await untilSpotlight(page, phone, new Set()))!;
+  // Facedown, there is no Inspect: it would show the card before it is turned.
+  expect(await turned(page)).toBe(false);
+  expect(await spotlightInspectRect(page, ENCOUNTER), "no Inspect while facedown").toBeNull();
+  await faceShown(page);
+  const button = await spotlightInspectShown(page, ENCOUNTER);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-button-${info.project.name}.png` });
+  // A real tap on a phone, a click elsewhere: the sheet for this card opens over the spotlight.
+  await press(page, phone, button);
+  await inspectShows(page, first.name);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-sheet-${info.project.name}.png` });
+  // Well past the 5s Auto time, the card is still in the spotlight under the sheet.
+  await page.waitForTimeout(6000);
+  expect((await spotlight(page))?.key, "Auto stopped while inspecting").toBe(first.key);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  // Escape closed the sheet, not the spotlight: the card waits for the player now.
+  await page.waitForTimeout(1500);
+  expect((await spotlight(page))?.key, "still waiting on the press").toBe(first.key);
+  await press(page, phone, await middle(page));
+  await gone(page, first.key);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1549: the Inspect key and a pad's Y open the spotlit card's sheet", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await startAndEndTurn(page, {}, true);
+  const first = (await untilSpotlight(page, phone, new Set()))!;
+  // Facedown, the key does nothing yet.
+  await settle(page);
+  await page.keyboard.press("e");
+  await settle(page);
+  expect(await inspectOpen(page), "no Inspect while facedown").toBe(false);
+  await pressKey(page, "Enter");
+  await faceShown(page);
+  await spotlightInspectShown(page, ENCOUNTER);
+  await pressKey(page, "e");
+  await inspectShows(page, first.name);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  expect((await spotlight(page))?.key).toBe(first.key);
+  await padWake(page);
+  await padTap(page, PAD.y);
+  await inspectShows(page, first.name);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  expect((await spotlight(page))?.key, "the sheet closing left the spotlight up").toBe(first.key);
+  await pressKey(page, "Enter");
+  await gone(page, first.key);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1549: on a phone, a swipe that lifts over Inspect, or starts on it, opens nothing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a touch swipe");
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await startAndEndTurn(page, {});
+  const first = (await untilSpotlight(page, true, new Set()))!;
+  await press(page, true, await middle(page));
+  await faceShown(page);
+  const button = await spotlightInspectShown(page, ENCOUNTER);
+  const top: Rect = { x: button.x, y: 8, width: button.width, height: 4 };
+  await swipeOver(page, top, button);
+  await settle(page);
+  expect(await inspectOpen(page), "a swipe that lifts over Inspect opens nothing").toBe(false);
+  await swipeOver(page, button, top);
+  await settle(page);
+  expect(await inspectOpen(page), "a swipe that starts on Inspect opens nothing").toBe(false);
+  expect((await spotlight(page))?.key, "and neither sends the card on").toBe(first.key);
+  // A real tap on it does open it.
+  await press(page, true, button);
+  await inspectShows(page, first.name);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1549: a card spotlit on a player's turn has Inspect too", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await startAndEndTurn(page, {}, true, false);
+  const card = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { encounterDecks: Record<string, { deck: string[] }> } } } };
+    };
+    const decks = Object.values(appSession().store.state.game.encounterDecks ?? {});
+    return decks[0]?.deck[0] ?? null;
+  });
+  expect(card, "a card on the encounter deck").not.toBeNull();
+  await page.evaluate((id) => {
+    const scenes = (window as unknown as { __mcGame: { scene: { start: (k: string, d: unknown) => void } } }).__mcGame
+      .scene;
+    scenes.start("TurnBoostSpotlightOverlay", {
+      spots: [
+        {
+          kind: "encounter",
+          key: "encounter:turn:e2e",
+          card: id,
+          heading: "Encounter card",
+          tag: "Encounter card",
+          line: "You revealed a card.",
+          faceUp: false,
+          from: "deck",
+          seat: "p1",
+        },
+      ],
+    });
+  }, card);
+  const up = await waitFor(() => spotlight(page), "the turn spotlight is up", 5000);
+  expect(await spotlightInspectRect(page, ENCOUNTER), "no Inspect while facedown").toBeNull();
+  await press(page, phone, await middle(page));
+  await faceShown(page);
+  const button = await spotlightInspectShown(page, ENCOUNTER);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-turn-${info.project.name}.png` });
+  // The card is still facedown in the game the table draws, so the spotlight's own name for it is "a facedown card":
+  // the sheet shows the printed card.
+  const printed = await page.evaluate(async (id) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { instances: Record<string, { cardId: string }> } } } };
+    };
+    const { currentCardsById } = (await import("/src/content/pool.ts")) as unknown as {
+      currentCardsById: () => ReadonlyMap<string, { name: string }>;
+    };
+    const cardId = appSession().store.state.game.instances[id as string]!.cardId;
+    return currentCardsById().get(cardId)!.name;
+  }, card);
+  await press(page, phone, button);
+  await inspectShows(page, printed);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  // Past the card's 400 ms outro: Escape closed the sheet and did not send the card on.
+  await page.waitForTimeout(1000);
+  expect((await spotlight(page))?.key, "the spotlight is still up").toBe(up.key);
+  // This overlay's own Inspect key and pad Y open it too.
+  await pressKey(page, "e");
+  await inspectShows(page, printed);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  await padWake(page);
+  await padTap(page, PAD.y);
+  await inspectShows(page, printed);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  await page.waitForTimeout(1000);
+  expect((await spotlight(page))?.key, "still up after the key and Y").toBe(up.key);
   await press(page, phone, await middle(page));
   await waitFor(
     async () => ((await activeScenes(page)).includes("TurnBoostSpotlightOverlay") ? null : true),
