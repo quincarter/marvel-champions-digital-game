@@ -605,11 +605,21 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
 
+        // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
+        // power cut mid-write), which a fresh download mends, not a bad release file.
+        var fromPartial = have > 0
         if have < pack.size {
             do {
                 let result = try download(pack, to: part, have: have, hasher: hasher)
                 hasher = result.hasher
                 have = result.have
+                if result.restarted {
+                    fromPartial = false
+                }
+                // Ended cleanly but short: kept, and the next try resumes it.
+                if have < pack.size {
+                    throw MediaError("incomplete (\(have) of \(pack.size) bytes)")
+                }
             } catch {
                 if MediaPacksPlugin.message(error).hasPrefix(MediaPacksPlugin.sizeMismatch) {
                     try? fm.removeItem(at: part)
@@ -622,7 +632,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let got = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         if got != sha {
             try? fm.removeItem(at: part)
-            throw MediaError("\(MediaPacksPlugin.checksumMismatch) (\(got))")
+            let mismatch = "\(MediaPacksPlugin.checksumMismatch) (\(got))"
+            // Only a mismatch over one whole fresh download is final; over a resumed partial, the next try starts over.
+            throw MediaError(fromPartial ? "damaged partial download, starting over (\(mismatch))" : mismatch)
         }
 
         emit(pack, "unpack", have, nil)
@@ -641,7 +653,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Downloads the rest of `pack` into `part` from byte `have` (all of it if the server ignores the Range).
-    private func download(_ pack: Pack, to part: URL, have: Int, hasher: SHA256) throws -> (have: Int, hasher: SHA256) {
+    private func download(_ pack: Pack, to part: URL, have: Int, hasher: SHA256) throws -> (have: Int, hasher: SHA256, restarted: Bool) {
         guard let url = URL(string: pack.url) else { throw MediaError("bad url \(pack.url)") }
         if !FileManager.default.fileExists(atPath: part.path) {
             guard FileManager.default.createFile(atPath: part.path, contents: nil) else {
@@ -693,7 +705,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             throw MediaError(error)
         }
         try out.synchronize()
-        return (receiver.have, receiver.hasher)
+        return (receiver.have, receiver.hasher, receiver.restarted)
     }
 
     /// Unpacks every file of the zip under `target`, each through a temporary file beside it renamed into place. Every
@@ -794,6 +806,8 @@ final class Download: NSObject, URLSessionDataDelegate {
     var have: Int
     /// The pack's size: a response that can't add up to it, or runs past it, fails at once.
     let size: Int
+    /// The server sent the whole file rather than the rest: the partial was dropped.
+    var restarted = false
     var error: String?
     let done = DispatchSemaphore(value: 0)
     /// Reports progress; answers why to stop, or nil.
@@ -831,6 +845,7 @@ final class Download: NSObject, URLSessionDataDelegate {
             }
             hasher = SHA256()
             have = 0
+            restarted = true
         }
         let length = response.expectedContentLength
         if length >= 0 && have + Int(length) != size {
