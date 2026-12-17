@@ -1,7 +1,6 @@
 import {
   action,
   addAccelerationToken,
-  allOf,
   after,
   alterEgoAction,
   andThen,
@@ -21,7 +20,6 @@ import {
   drawUpTo,
   each,
   enemyAttack,
-  eventDealt,
   eventTarget,
   exhaustThis,
   exists,
@@ -104,11 +102,14 @@ export const SHE_HULK_KIT = defineAbilities({
   // Forced Response: After She-Hulk attacks, discard Superhuman Strength → stun the attacked enemy. The cost needs a
   // valid target for the effect (RRG 1.8 "Cost" p. 14, FAQ #28 p. 57; FFG rulings May 25/30, 2023): an enemy that is
   // gone (defeated), already stunned or stalwart can't take the status, so the ability doesn't resolve and the upgrade stays.
+  // "Gone" is read as out of play, not as "the attack defeated something": a villain stage the attack defeats is followed
+  // by a same-title stage that "is considered the same character as the defeated stage for purposes of card abilities"
+  // (RRG 1.8 "Villain Defeat", p. 47), so Rhino II is still the attacked enemy and is stunned (issue #1547).
   "01028.superhuman-strength-forced-response": forcedResponse(
     after.attacks(YOUR_HERO),
     {
       cost: discardThis,
-      while: allOf(not(eventDealt("defeated")), refMatches(eventTarget, query("enemy", canTakeStatus("stunned")))),
+      while: refMatches(eventTarget, query("enemy", canTakeStatus("stunned"))),
     },
     stun(eventTarget),
   ),

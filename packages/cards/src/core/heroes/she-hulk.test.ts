@@ -1,6 +1,8 @@
 import { cardId } from "@mc/content";
 import {
+  activeEncounterDeck,
   activeVillain,
+  cardsInPlay,
   characterProfile,
   remainingHitPoints,
   type GameEvent,
@@ -23,6 +25,7 @@ import {
   playerOf,
   run,
   settle,
+  stackEncounterDeck,
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
@@ -58,14 +61,44 @@ describe("Superhuman Strength (01028) against an enemy that cannot be stunned (F
 // FFG rulings May 25, 2023 - Ruling 13 and May 30, 2023 - Ruling 14 (third bullet): an attacked enemy that leaves play
 // leaves the Forced Response with no valid target.
 describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG ruling May 25, 2023 - Ruling 13; May 30, 2023 - Ruling 14 third bullet)", () => {
-  it("She-Hulk's attack defeats the enemy: the Forced Response has no valid target, does not initiate, and the upgrade is not discarded", () => {
+  it("She-Hulk's attack defeats a minion: the Forced Response has no valid target, does not initiate, and the upgrade is not discarded", () => {
+    // Hydra Mercenary (01101, 3 hit points) engages She-Hulk in the villain phase.
+    const round2 = settle(run(stackEncounterDeck(vsRhino(), "01186", "01101"), endTurn()));
+    const mercenary = playerOf(round2, P1).playArea.find((id) => inst(round2, id).cardId === "01101")!;
+    expect(mercenary).toBeDefined();
+    const given = moveToHand(round2, P1, "01028");
+    const [strength] = given.ids as [InstanceId];
+    const hero = settle(run(given.state, toHero()));
+    const strong = run(hero, play(P1, strength, payWith(hero, P1, 2, given.ids)));
+    const after = settle(
+      run(strong, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identityOf(strong),
+        targetInstanceId: mercenary,
+      }),
+    );
+    expect(activeEncounterDeck(after).discard).toContain(mercenary);
+    expect(playerOf(after, P1).discard).not.toContain(strength);
+    expect(cardsInPlay(after)).toContain(strength);
+  });
+});
+
+// Issue #1547. RRG 1.8 "Villain Defeat" (p. 47): a next stage with the same title "is considered the same character as
+// the defeated stage for purposes of card abilities", and status cards carry over to it. So a stage She-Hulk's attack
+// defeats is still "the attacked enemy" once Rhino II is revealed: it has not left play, and the Forced Response stuns
+// Rhino II. The May 2023 rulings above (an enemy that left play) do not cover it.
+describe("Superhuman Strength (01028) when the attack defeats a villain stage (RRG 1.8 'Villain Defeat', p. 47; issue #1547)", () => {
+  it("Rhino I falls to She-Hulk's attack: Superhuman Strength is discarded and Rhino II is stunned", () => {
     const given = moveToHand(vsRhino(), P1, "01028");
     const [strength] = given.ids as [InstanceId];
     const hero = settle(run(given.state, toHero()));
     const villainId = activeVillain(hero).instanceId;
-    // Leave the villain 1 hit point so She-Hulk's 5 ATK defeats it (a minion would do too; the villain keeps the staging short).
+    expect(activeVillain(hero).stageIndex).toBeLessThan(activeVillain(hero).lastStageIndex);
+    // Leave the villain 1 hit point so She-Hulk's 5 ATK defeats this stage.
     const hp = remainingHitPoints(hero, villainId)!;
     const nearDead = patchInstance(hero, villainId, { damage: inst(hero, villainId).damage + hp - 1 });
+    const stageBefore = activeVillain(nearDead).stageIndex;
     const strong = run(nearDead, play(P1, strength, payWith(nearDead, P1, 2, given.ids)));
     const after = settle(
       run(strong, {
@@ -75,10 +108,32 @@ describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG r
         targetInstanceId: villainId,
       }),
     );
-    // Staging sanity: the enemy took the damage (the villain advanced to its next stage or the game ended).
-    expect(
-      inst(after, villainId).damage === 0 || after.outcome !== undefined || after.activeVillainId !== villainId,
-    ).toBe(true);
+    expect(after.outcome).toBeFalsy();
+    expect(activeVillain(after).instanceId).toBe(villainId);
+    expect(activeVillain(after).stageIndex).toBe(stageBefore + 1);
+    expect(playerOf(after, P1).discard).toContain(strength);
+    expect(inst(after, villainId).statuses.stunned).toBe(1);
+  });
+
+  it("control: the villain's last stage falls, the players win, and Superhuman Strength stays", () => {
+    const given = moveToHand(vsRhino(), P1, "01028");
+    const [strength] = given.ids as [InstanceId];
+    const hero = settle(run(given.state, toHero()));
+    const villainId = activeVillain(hero).instanceId;
+    const lastStage: GameState = {
+      ...hero,
+      villains: hero.villains.map((v) => (v.instanceId === villainId ? { ...v, lastStageIndex: v.stageIndex } : v)),
+    };
+    const hp = remainingHitPoints(lastStage, villainId)!;
+    const nearDead = patchInstance(lastStage, villainId, { damage: inst(lastStage, villainId).damage + hp - 1 });
+    const strong = run(nearDead, play(P1, strength, payWith(nearDead, P1, 2, given.ids)));
+    const after = run(strong, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(strong),
+      targetInstanceId: villainId,
+    });
+    expect(after.outcome?.result).toBe("win");
     expect(playerOf(after, P1).discard).not.toContain(strength);
   });
 });
