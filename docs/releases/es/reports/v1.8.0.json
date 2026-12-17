@@ -115,7 +115,7 @@
   "Pick the house rule as a printing": "Elige la regla de la casa como impresión",
   "A house rule, hero by hero": "Una regla de la casa, héroe a héroe",
   "You asked, we fixed": "Lo pediste, lo arreglamos",
-  "Issues #1487, #1493, #1511, #1514, #1516, #1523": "Issues #1487, #1493, #1511, #1514, #1516, #1523",
+  "Issues #970, #1487, #1493, #1511, #1514, #1516, #1523": "Issues #970, #1487, #1493, #1511, #1514, #1516, #1523",
   "An enlarged card now covers the top bar, not the other way round": "Una carta ampliada ahora tapa la barra superior, y no al revés",
   "The log opens beside a decision, and Killer Instinct shows the boost card": "El registro se abre junto a una decisión, y Killer Instinct muestra la carta de aumento",
   "#1487 · reported by @zackburnley": "#1487 · lo reportó @zackburnley",
@@ -192,5 +192,13 @@
   "A villain phase on the table: each encounter card comes in facedown, turns over at a press, and the next one follows": "Una fase del villano en la mesa: cada carta de encuentro llega boca abajo, se gira al pulsar y la siguiente toma su lugar",
   "Watch it: one encounter card at a time, a press each": "Míralo: una carta de encuentro cada vez, una pulsación cada una",
   "A campaign's comic page and its Not over summary, then Unlocked! Age of Apocalypse opens its box, deals out its heroes and scenarios, and goes on to Sign the roster": "La página de cómic de una campaña y su resumen Not over, luego ¡Desbloqueado! Age of Apocalypse abre su caja, reparte sus héroes y escenarios y pasa a Firmar la plantilla",
-  "Watch it: from the comic to the next box opening": "Míralo: del cómic a la apertura de la siguiente caja"
+  "Watch it: from the comic to the next box opening": "Míralo: del cómic a la apertura de la siguiente caja",
+  "#970 · reported by @FirePenguin17": "#970 · lo reportó @FirePenguin17",
+  "Take a Stand, as FFG meant it": "Take a Stand, como lo pensó FFG",
+  "Take a Stand can be played <b>after your hero defends in the villain phase</b> again, and its +1 THW and +1 ATK last through the next player phase. @FirePenguin17 asked FFG, and they answered.": "Take a Stand se puede volver a jugar <b>después de que tu héroe defienda en la fase del villano</b>, y su +1 THW y +1 ATK duran toda la siguiente fase de jugador. @FirePenguin17 le preguntó a FFG, y respondieron.",
+  "Extras ▸ Rulebooks": "Extras ▸ Reglamentos",
+  "Straight from FFG": "Directo de FFG",
+  "A new book, <b>FFG Rulings by Email</b>, holds FFG's answers to rules questions sent by email, before Hall of Heroes transcribes them. It starts with Take a Stand and Public Support.": "Un libro nuevo, <b>FFG Rulings by Email</b>, reúne las respuestas de FFG a preguntas de reglas enviadas por correo, antes de que Hall of Heroes las transcriba. Empieza con Take a Stand y Public Support.",
+  "@FirePenguin17": "@FirePenguin17",
+  "Asked FFG how Take a Stand should play, and brought back their answer, <b>#970</b>.": "Le preguntó a FFG cómo se juega Take a Stand y nos trajo su respuesta, <b>#970</b>."
 }
