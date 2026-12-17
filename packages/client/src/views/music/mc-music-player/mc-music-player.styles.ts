@@ -105,6 +105,41 @@ export const McMusicPlayerStyles = css`
   :host([phone]) mc-track-list {
     flex: 1 1 0;
   }
+  .download {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 2px solid var(--mc-line-ink);
+    background: color-mix(in srgb, var(--mc-fill-void) 6%, transparent);
+  }
+  .download-text {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .download-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .download-actions mc-popup-button {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .download-bar {
+    height: 8px;
+    border: 2px solid var(--mc-line-ink);
+    background: var(--mc-fill-paper);
+  }
+  .download-bar > div {
+    height: 100%;
+    background: var(--mc-line-ink);
+  }
+  .download-line {
+    font-size: 11px;
+    opacity: 0.7;
+  }
   .foot {
     flex: 0 0 36px;
     display: flex;

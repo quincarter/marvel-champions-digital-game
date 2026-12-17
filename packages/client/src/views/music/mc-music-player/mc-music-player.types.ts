@@ -1,6 +1,7 @@
 import type { ControlGlyphs, VolumeSliderProps } from "@mc/ui";
 import type { McNowPlayingProps } from "../../../components/music/mc-now-playing/mc-now-playing.types.js";
 import type { McPlayerControlsProps } from "../../../components/music/mc-player-controls/mc-player-controls.types.js";
+import type { MusicDownloadOffer } from "../../../view/music-download-offer.js";
 import type { McTrackListProps } from "../../../components/music/mc-track-list/mc-track-list.types.js";
 
 /** A rect in the panel layer's coordinates. */
@@ -33,6 +34,8 @@ export interface MusicPlayerModel {
   readonly list: McTrackListProps;
   /** "219 more to earn: ..." or "Every song earned.". */
   readonly foot: string;
+  /** Download the music, for an installed app without it (`view/music-download-offer.ts`); null when there is none. */
+  readonly download?: MusicDownloadOffer | null;
   /** The key or pad glyphs hung on the controls (`close`, `shuffle`, `next`, `pause`), by key. */
   readonly glyphs: ControlGlyphs;
 }

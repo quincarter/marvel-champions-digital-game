@@ -5267,6 +5267,8 @@ export const en = {
   "media.strip.label": "Download progress",
   "media.strip.cards": "Downloading cards",
   "media.strip.music": "Downloading music",
+  "music.download.text": "The music isn't downloaded yet.",
+  "music.download.downloading": "Downloading the music · {percent}",
   "media.strip.other": "Downloading",
   "settings.section.media": "Downloaded media",
   "media.settings.detail":
