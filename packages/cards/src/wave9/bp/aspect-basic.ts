@@ -32,6 +32,7 @@ import {
   eventSource,
   exists,
   min,
+  not,
   eventTarget,
   exhaustThis,
   forcedInterrupt,
@@ -70,6 +71,7 @@ import {
   tuckedCount,
   tuckedUnder,
   valueAtLeast,
+  valueAtMost,
   varOf,
   threatOn,
   TRAIT,
@@ -217,7 +219,11 @@ export const BP_ASPECT_BASIC: AbilityRegistry = defineAbilities({
       placeThreat(min(eventAmount, threatOn(self)), chosen("minion"), { ofRemovedThreat: true }),
       ifThen(valueAtLeast(threatOn(chosen("minion")), remainingHpOf(chosen("minion"))), [
         selectCards("redemption", encounterSetAside(query("upgrade", { name: "Redemption" }), { random: 1 })),
-        addToVictoryDisplay(cards(self)),
+        // FFG ruling Dec 4, 2026 (Ruling 2): when this removal takes the LAST threat, the scheme is still defeated
+        // (so "side scheme defeated" abilities like Skilled Investigator trigger) and its Victory 0 then puts it in the
+        // victory display; the removal resolves after this interrupt, so it is left in play for it. If threat remains
+        // it goes to the victory display now, not defeated.
+        ifThen(not(valueAtMost(threatOn(self), eventAmount)), [addToVictoryDisplay(cards(self))]),
         // Put into play under the chooser's control (a linked card has no owner until a player takes control of it,
         // RRG 1.8 "Linked", p. 27, so this writes the owner), then attached to the minion it takes.
         putIntoPlay(chosen("redemption"), playerOrElse(eventPlayer, you)),
