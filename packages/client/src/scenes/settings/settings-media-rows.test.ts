@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
+import type { DownloadSummary } from "../../view/media-download-model.js";
+import type { SettingsItem } from "./settings-items.js";
+import { mediaRow } from "./settings-media-rows.js";
+
+const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
+const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
+const IDLE: DownloadSummary = {
+  totalBytes: 0,
+  doneBytes: 0,
+  fraction: 1,
+  current: null,
+  failed: [],
+  blockingDone: true,
+  finished: true,
+};
+
+function fakeStore(over: {
+  summary?: Partial<DownloadSummary>;
+  running?: boolean;
+  metered?: boolean;
+  installed?: string[];
+}) {
+  const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
+  const installed = new Set(over.installed ?? []);
+  const store = {
+    available: true,
+    packs: PACKS,
+    mediaState: { get: () => ({ freeBytes: 50e9, metered: over.metered === true, installed: [] }) },
+    summary: { get: () => ({ ...IDLE, ...over.summary }) },
+    running: { get: () => over.running === true },
+    plan: { get: () => [] },
+    installedNames: { get: () => installed },
+    speed: { get: () => null },
+    secondsLeft: { get: () => null },
+    start: async (...args: unknown[]) => void calls.start.push(args),
+    cancel: async () => void (calls.cancel += 1),
+    remove: async () => {},
+  };
+  return { store: store as never, calls };
+}
+
+function rowOf(over: Parameters<typeof fakeStore>[0]) {
+  const { store, calls } = fakeStore(over);
+  const items = new Map<string, SettingsItem>();
+  mediaRow({ redraw: vi.fn() } as never, items as never, store);
+  const item = items.get("media")!;
+  if (item.row.kind !== "media") throw new Error("not a media row");
+  return { item, media: item.row.media, calls };
+}
+
+describe("the Settings media row", () => {
+  it("is not there without a store (the web)", () => {
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn() } as never, items as never, null);
+    expect(items.size).toBe(0);
+  });
+
+  it("offers Download per missing part, and presses start that part", () => {
+    const { item, media, calls } = rowOf({});
+    expect(media.parts.map((p) => p.id)).toContain("music");
+    expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
+    expect(media.parts.find((p) => p.id === "music")?.waitWifi).toBeNull();
+    item.press!["media:music:download"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"])]);
+    expect(item.press!["media:music:wifi"]).toBeUndefined();
+  });
+
+  it("asks on mobile data: a Wait for Wi-Fi choice beside Download that starts Wi-Fi only", () => {
+    const { item, media, calls } = rowOf({ metered: true });
+    expect(media.notice).toContain("mobile data");
+    expect(media.parts.find((p) => p.id === "music")?.waitWifi?.disabled).toBe(false);
+    item.press!["media:music:wifi"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+  });
+
+  it("shows the bar and Cancel while it runs, and Cancel presses the store", () => {
+    const { item, media, calls } = rowOf({
+      running: true,
+      summary: { finished: false, totalBytes: 10, doneBytes: 5, fraction: 0.5 },
+    });
+    expect(media.progress?.fraction).toBe(0.5);
+    expect(media.parts.every((p) => p.download?.disabled !== false)).toBe(true);
+    item.press!["media:cancel"]!();
+    expect(calls.cancel).toBe(1);
+  });
+
+  it("words a cancel as stopped, a metered stop as waiting, and anything else as a failure", () => {
+    const stop = (error: string) => rowOf({ summary: { failed: [{ name: "card-art-core", error }] } }).media.notice;
+    expect(stop("cancelled")).toContain("stopped");
+    expect(stop("metered")).toContain("Wi-Fi");
+    expect(stop("network")).toContain("Check your connection");
+  });
+});

@@ -14,8 +14,10 @@ export const McMediaFrameStyles = css`
     flex: none;
     display: flex;
     align-items: center;
-    height: 44px;
-    padding: 0 16px;
+    box-sizing: border-box;
+    min-height: 44px;
+    /* Below the dark mode tab while the title would run under it (McMediaFrame). */
+    padding: var(--mc-media-drop, 0px) 16px 0;
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
     font-family: var(--mc-font-display);

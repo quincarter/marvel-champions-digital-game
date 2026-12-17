@@ -16,7 +16,7 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  *
  * @element mc-settings-media
  * @prop input - `SettingsMediaInput`.
- * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:remove` and `media:cancel`.
+ * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`, `media:<part>:remove` and `media:cancel`.
  */
 export class McSettingsMedia extends LitElement {
   static override styles = [McSettingsMediaStyles];
@@ -65,6 +65,17 @@ export class McSettingsMedia extends LitElement {
                 .label=${part.download.label}
                 ?disabled=${part.download.disabled}
                 @mc-press=${this.#press(`media:${part.id}:download`)}
+              ></mc-hint-button>`
+            : nothing
+        }
+        ${
+          part.waitWifi
+            ? html`<mc-hint-button
+                kind="secondary"
+                data-stop=${`row:media:${part.id}:wifi`}
+                .label=${part.waitWifi.label}
+                ?disabled=${part.waitWifi.disabled}
+                @mc-press=${this.#press(`media:${part.id}:wifi`)}
               ></mc-hint-button>`
             : nothing
         }

@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaDownloadStore } from "./media-download.store.js";
 import type { MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
 
 function fakeBridge() {
   let progress: (p: MediaProgress) => void = () => {};
   const installs: string[][] = [];
+  const options: unknown[] = [];
+  let finished: () => void = () => {};
   const bridge: NativeMediaBridge = {
     state: async () => ({
       root: "/m",
@@ -13,20 +15,25 @@ function fakeBridge() {
       freeBytes: 1e9,
       metered: false,
     }),
-    install: async (packs) => void installs.push(packs.map((p) => p.name)),
+    install: async (packs, o) => void (installs.push(packs.map((p) => p.name)), options.push(o)),
     cancel: async () => {},
     remove: async () => {},
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
-    onFinished: async () => () => {},
+    onFinished: async (l) => ((finished = l), () => {}),
   };
-  return { bridge, installs, emit: (p: MediaProgress) => progress(p) };
+  return { bridge, installs, options, emit: (p: MediaProgress) => progress(p), finish: () => finished() };
 }
 
 const PACKS = [
   { name: "card-art-core", dir: "assets/card-art/bundles/cards", size: 30, url: "", sha256: "BB" },
   { name: "music-title", dir: "music/title", size: 4, url: "", sha256: "aa" },
 ];
+
+const PACKS_TWO = [...PACKS, { name: "music-gameplay", dir: "music/gameplay", size: 8, url: "", sha256: "cc" }];
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(() => vi.useRealTimers());
 
 describe("media download store", () => {
   it("skips packs already installed at their version", async () => {
@@ -83,6 +90,88 @@ describe("media download store", () => {
     await store.start("en", new Set(["cards"]), { wifiOnly: true });
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
     expect(store.waitingForWifi.get()).toBe(true);
+  });
+
+  it("settles a planned pack the shell's run never reported, so it ends and can be retried", async () => {
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let shellRuns = true;
+    bridge.state = async () => ({ ...(await state()), running: shellRuns });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    // The shell's run carries the cards only; the player now asks for the cards and the gameplay music.
+    await store.start("en", new Set(["cards", "music"]));
+    expect(store.running.get()).toBe(true);
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    expect(store.running.get()).toBe(true);
+    shellRuns = false;
+    finish();
+    await tick();
+    expect(store.running.get()).toBe(false);
+    expect(store.summary.get().failed.map((f) => f.name)).toEqual(["music-gameplay"]);
+    await store.retry();
+    // Nothing runs now, so Retry installs what is still not installed (the fake state never gained the cards).
+    expect(installs[0]).toContain("music-gameplay");
+  });
+
+  it("settles an unreported pack that is installed by now as done", async () => {
+    const { bridge, finish } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), running: true });
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["music"]));
+    // music-title is installed at its version, so it was never planned: nothing to wait for.
+    expect(store.plan.get()).toEqual([]);
+    await store.start("en", new Set(["cards"]));
+    bridge.state = async () => ({
+      ...(await state()),
+      running: false,
+      installed: [{ name: "card-art-core", sha256: "bb", dir: "d", bytes: 30, files: [] }],
+    });
+    finish();
+    await tick();
+    expect(store.summary.get().failed).toEqual([]);
+    expect(store.running.get()).toBe(false);
+  });
+
+  it("keeps a done event that lands while the state is being read", async () => {
+    const { bridge, emit } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => {
+      const read = await state();
+      emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+      return { ...read, running: true };
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]));
+    expect(store.summary.get().blockingDone).toBe(true);
+  });
+
+  it("reads a cancel as stopped, not failed for the connection", async () => {
+    const { bridge, emit } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]));
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "cancelled" });
+    expect(store.cancelled.get()).toBe(true);
+    expect(store.waitingForWifi.get()).toBe(false);
+  });
+
+  it("starts again by itself, Wi-Fi only, once a metered stop meets a connection that is not metered", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, options, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(installs).toHaveLength(1);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(installs).toEqual([["card-art-core"], ["card-art-core"]]);
+    expect(options.at(-1)).toEqual({ wifiOnly: true });
   });
 
   it("is unavailable on the web", () => {

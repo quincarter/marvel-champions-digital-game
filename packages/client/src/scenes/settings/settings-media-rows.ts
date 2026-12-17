@@ -11,10 +11,11 @@ import type {
   SettingsMediaPartInput,
 } from "../../components/settings/settings.types.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
-import { mediaDownload } from "../../shared/stores/media-download.store.js";
+import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import { bytesLabel, minutesLeft, percentLabel, speedLabel } from "../../view/media-setup-model.js";
 import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
-import type { MediaPart } from "../../view/media-download-model.js";
+import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
 
@@ -31,10 +32,13 @@ const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   music: () => "media.parts.music.sub",
 };
 
-/** Adds the media row to `items` where the app can download media; nothing on the web. */
-export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, SettingsItem>): void {
-  const store = mediaDownload();
-  if (!store.available) return;
+/** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
+export function mediaRow(
+  host: SettingsHost,
+  items: Map<SettingsItemId, SettingsItem>,
+  store: MediaDownloadStore | null = mediaStoreNow(),
+): void {
+  if (!store?.available) return;
   const lang = artLanguageNow();
   const state = store.mediaState.get();
   const free = state?.freeBytes ?? 0;
@@ -43,6 +47,8 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned);
 
+  // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
+  const metered = state?.metered === true;
   const press: Record<string, () => void> = {};
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     const download = downloadAction(part, state === null ? null : free, running);
@@ -51,6 +57,7 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
     if (download && part.part !== "otherCards") {
       const wanted = part.part;
       press[`media:${id}:download`] = () => void store.start(lang, new Set([wanted]));
+      if (metered) press[`media:${id}:wifi`] = () => void store.start(lang, new Set([wanted]), { wifiOnly: true });
     }
     if (remove) {
       press[`media:${id}:remove`] = () => {
@@ -65,6 +72,8 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
       state: part.state,
       downloading: part.downloading,
       download,
+      waitWifi:
+        download && metered && part.part !== "otherCards" ? { ...download, label: t("media.parts.waitWifi") } : null,
       remove,
     };
   });
@@ -75,13 +84,14 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
   const minutes = secs === null ? null : minutesLeft(secs);
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed");
+  const canDownload = !running && inputs.some((p) => p.download && !p.download.disabled);
   const notice = failed
-    ? summary.failed.every((f) => f.error === "metered")
-      ? t("media.splash.waitingWifi")
-      : t("media.splash.failed")
-    : cardsMissing && !running
-      ? t("media.settings.cardsMissing")
-      : "";
+    ? noticeAfterStop(summary.failed.map((f) => f.error))
+    : metered && canDownload
+      ? t("media.parts.metered")
+      : cardsMissing && !running
+        ? t("media.settings.cardsMissing")
+        : "";
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
@@ -111,6 +121,13 @@ export function mediaRow(host: SettingsHost, items: Map<SettingsItemId, Settings
     row: { kind: "media", media },
     press,
   });
+}
+
+/** What a stopped download says: a cancel is "stopped", a metered stop "waiting for Wi-Fi", the rest a failure. */
+function noticeAfterStop(errors: readonly string[]): string {
+  const real = errors.filter((error) => error !== CANCELLED);
+  if (real.length === 0) return t("media.settings.cancelled");
+  return real.every((error) => error === METERED) ? t("media.splash.waitingWifi") : t("media.splash.failed");
 }
 
 function statusOf(part: MediaSettingsPart, lang: Parameters<typeof bytesLabel>[1]): string {

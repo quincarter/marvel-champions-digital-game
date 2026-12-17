@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatBytes,
   packLabel,
+  readableBox,
   partSizes,
   partOf,
   planFor,
@@ -98,6 +99,11 @@ describe("labels", () => {
   it("names a card pack's box and a music pack's kind", () => {
     expect(packLabel("card-art-gmw")).toEqual({ kind: "cards", box: "gmw" });
     expect(packLabel("card-art-es")).toEqual({ kind: "cards", box: null });
+    expect(packLabel("card-art-es-fill")).toEqual({ kind: "cards", box: null });
+    expect(packLabel("card-art-promos")).toEqual({ kind: "cards", box: "promos" });
+    expect(packLabel("card-art-promo")).toEqual({ kind: "cards", box: "promos" });
+    expect(packLabel("card-art-civil-war")).toEqual({ kind: "cards", box: "cw" });
+    expect(readableBox("some-box")).toBe("Some box");
     expect(packLabel("music-scenarios")).toEqual({ kind: "music", box: null });
   });
 

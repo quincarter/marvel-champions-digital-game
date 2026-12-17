@@ -16,6 +16,9 @@ import {
   type NativeMediaBridge,
 } from "../../platform/native-media.js";
 import {
+  CANCELLED,
+  INTERRUPTED,
+  METERED,
   partProgress,
   planFor,
   secondsLeft,
@@ -31,8 +34,7 @@ import { computed, state } from "./signals.js";
 /** The media groups the parts are drawn from: every card language's pictures, and the music. */
 export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "music"];
 
-/** Android's reason for a pack stopped on mobile data with Wi-Fi only (`MediaPacksPlugin.METERED`). */
-export const METERED = "metered";
+export { CANCELLED, INTERRUPTED, METERED };
 /** How often a download waiting for Wi-Fi asks whether the connection changed. */
 const WIFI_CHECK_MS = 5000;
 
@@ -88,6 +90,9 @@ export class MediaDownloadStore {
     return new Set(installed.filter((p) => wanted.get(p.name) === p.sha256.toLowerCase()).map((p) => p.name));
   });
 
+  /** Names of the packs installed at any version (an older one counts: the game still uses its files). */
+  readonly presentNames = computed(() => new Set((this.#state.get()?.installed ?? []).map((p) => p.name)));
+
   /** Reads what is installed, the free space and the connection. */
   async refresh(): Promise<void> {
     if (!this.#bridge) return;
@@ -108,6 +113,9 @@ export class MediaDownloadStore {
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
     if (this.running.get()) return;
+    // Cleared before anything is read, so a progress event that arrives while the state is read is kept, not wiped.
+    this.#plan.set([]);
+    this.#progress.set(new Map());
     await this.#listen(bridge);
     await this.refresh();
     const plan = planFor(this.#packs, lang, parts).filter((p) => !this.installedNames.get().has(p.name));
@@ -116,11 +124,11 @@ export class MediaDownloadStore {
     this.#parts = parts;
     this.#wifiOnly = options.wifiOnly === true;
     this.#plan.set(plan);
-    this.#progress.set(new Map());
     this.#speed.set(null);
     this.#lastSample = null;
     this.#error.set(null);
-    // Already running (the app reopened while Android's download carried on): follow its progress events.
+    // Already running (the app reopened while Android's download carried on): follow its progress events. A pack the
+    // shell's run does not carry never reports; `#settle` ends it when the shell's run does.
     if (plan.length === 0 || alreadyRunning) return;
     try {
       await bridge.install(plan, options);
@@ -147,6 +155,12 @@ export class MediaDownloadStore {
   readonly waitingForWifi = computed(() => {
     const s = this.summary.get();
     return s.finished && s.failed.length > 0 && s.failed.every((f) => f.error === METERED);
+  });
+
+  /** The download stopped because the player cancelled it: nothing failed, so no "check your connection". */
+  readonly cancelled = computed(() => {
+    const s = this.summary.get();
+    return s.finished && s.failed.length > 0 && s.failed.every((f) => f.error === CANCELLED);
   });
 
   async cancel(): Promise<void> {
@@ -206,9 +220,35 @@ export class MediaDownloadStore {
       if (!this.#lastSample || now.at - this.#lastSample.at >= 1000) this.#lastSample = now;
     });
     await bridge.onFinished(() => {
-      void this.refresh();
-      this.#watchWifi();
+      void this.refresh().then(() => {
+        this.#settle();
+        this.#watchWifi();
+      });
     });
+  }
+
+  /**
+   * The shell's run ended: every planned pack that never reported an end (the store followed a run that did not carry
+   * it) is settled from what is installed now, done if it is there and failed (so Retry works) if it is not.
+   */
+  #settle(): void {
+    const plan = this.#plan.get();
+    if (plan.length === 0) return;
+    const progress = this.#progress.get();
+    const installed = this.installedNames.get();
+    let next: Map<string, PackProgress> | null = null;
+    for (const pack of plan) {
+      const phase = progress.get(pack.name)?.phase;
+      if (phase === "done" || phase === "failed") continue;
+      next ??= new Map(progress);
+      next.set(
+        pack.name,
+        installed.has(pack.name)
+          ? { phase: "done", received: pack.size, total: pack.size, error: null }
+          : { phase: "failed", received: 0, total: pack.size, error: INTERRUPTED },
+      );
+    }
+    if (next) this.#progress.set(next);
   }
 }
 

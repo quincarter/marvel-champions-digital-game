@@ -16,6 +16,7 @@ import { t } from "../../i18n/translate.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
 import { minutesLeft, percentLabel } from "../../view/media-setup-model.js";
+import { readableBox } from "../../view/media-download-model.js";
 import { stripBox, stripKind } from "../../view/media-settings-model.js";
 
 const RESERVE = "--mc-media-strip-reserve";
@@ -46,7 +47,7 @@ export function stripWords(store: MediaDownloadStore): {
   const box = stripBox(summary.current);
   const boxKey = box === null ? null : `unlock.name.${box}`;
   const boxName =
-    box === null ? null : boxKey !== null && boxKey in en ? t(boxKey as keyof typeof en) : box.toUpperCase();
+    box === null ? null : boxKey !== null && boxKey in en ? t(boxKey as keyof typeof en) : readableBox(box);
   const secs = store.secondsLeft.get();
   const minutes = secs === null ? null : minutesLeft(secs);
   const left =

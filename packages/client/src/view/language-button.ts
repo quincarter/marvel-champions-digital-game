@@ -37,11 +37,12 @@ export function languageSlotBeside(music: Rect, gap = 8): Rect {
 export type LanguagePopupMode = "menu" | "info";
 
 /**
- * What a tap on the button opens: the list when this bundle carries more than one language on the web, else the
- * "Other languages" note. `forceInfo` is the dev-only `?nativelang` link, to look at the native note in a browser.
+ * What a tap on the button opens: the list when more than one language is on offer (the web, which carries them all, and
+ * the installed app that can download them), else the "Other languages" note (an install with one language and no
+ * downloader, iOS today). `forceInfo` is the dev-only `?nativelang` link, to look at the native note in a browser.
  */
-export function languagePopupMode(carried: number, native: boolean, forceInfo = false): LanguagePopupMode {
-  return !forceInfo && !native && carried > 1 ? "menu" : "info";
+export function languagePopupMode(carried: number, forceInfo = false): LanguagePopupMode {
+  return !forceInfo && carried > 1 ? "menu" : "info";
 }
 
 export interface LanguageMenuLayout {

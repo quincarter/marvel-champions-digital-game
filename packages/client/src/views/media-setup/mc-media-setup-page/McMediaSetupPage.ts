@@ -20,12 +20,13 @@ import type {
 import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
-import { partSizes, type MediaPart, type PartProgress } from "../../../view/media-download-model.js";
+import { partSizes, readableBox, type MediaPart, type PartProgress } from "../../../view/media-download-model.js";
 import { roomShort } from "../../../view/media-settings-model.js";
 import {
   bytesLabel,
   currentLabelOf,
   defaultParts,
+  markSetupFinished,
   markWhySeen,
   minutesLeft,
   offeredParts,
@@ -129,6 +130,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #exit(exit: MediaSetupExit): void {
     if (this.#exited) return;
     this.#exited = true;
+    // Done or Play now: the player has been through it, so a later update's cards download without it.
+    if (exit !== "later") markSetupFinished(this.picked);
     this.onExit(exit);
   }
 
@@ -287,7 +290,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (label.kind === "other") return this.#t("media.current.other", { name });
     if (label.box === null) return this.#t("media.current.cardsPlain");
     const key = `unlock.name.${label.box}`;
-    const box = key in en ? t(key as MessageKey, undefined, this.lang) : label.box.toUpperCase();
+    const box = key in en ? t(key as MessageKey, undefined, this.lang) : readableBox(label.box);
     return this.#t("media.current.cards", { box });
   }
 

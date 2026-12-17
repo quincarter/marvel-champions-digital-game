@@ -62,6 +62,7 @@ import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
 import { onFirstScreen } from "./first-screen.js";
+import { loadMediaStore } from "./shared/stores/media-store-loader.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
@@ -177,7 +178,10 @@ const nativeMedia =
     : import("./platform/native-media.js")
         .then(async (media) => {
           await media.startNativeMedia();
-          return media.nativeMediaBridge() !== null;
+          if (media.nativeMediaBridge() === null) return false;
+          // Settings reads the store through the loader, so the web build never carries it.
+          await loadMediaStore();
+          return true;
         })
         .catch((error: unknown) => (console.warn("native media", error), false));
 
@@ -296,7 +300,7 @@ const startAppWork = (): void => {
   // Only where the app can download (not the web, nor iOS until it has its own downloader).
   void nativeMedia
     ?.then((available) => (available ? import("./views/media-setup/mount-media-setup.js") : null))
-    .then((setup) => setup?.mountMediaSetup(game.scene.getScene(appRouter().current.scene)))
+    .then((setup) => setup?.mountMediaSetup(() => game.scene.getScene(appRouter().current.scene)))
     .catch((error: unknown) => console.warn("media setup", error));
   startIdlePreload(sceneLoader);
   // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker

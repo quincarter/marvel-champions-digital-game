@@ -72,6 +72,8 @@ export interface SettingsMediaPartInput {
   readonly state: "installed" | "partial" | "missing";
   readonly downloading: boolean;
   readonly download: SettingsMediaAction | null;
+  /** On mobile data: Download is the "now" choice and this the "wait for Wi-Fi" one; null otherwise. */
+  readonly waitWifi?: SettingsMediaAction | null;
   readonly remove: SettingsMediaAction | null;
 }
 

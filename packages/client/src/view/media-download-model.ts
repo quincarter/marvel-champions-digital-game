@@ -6,6 +6,13 @@
 import type { CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest, MediaProgress } from "../platform/native-media.js";
 
+/** Android's reason for a pack stopped on mobile data with Wi-Fi only (`MediaPacksPlugin.METERED`). */
+export const METERED = "metered";
+/** The reason the shell gives a pack stopped by `cancel()`: a stop the player asked for, not a failure. */
+export const CANCELLED = "cancelled";
+/** The reason given a planned pack that the shell's run ended without ever reporting. */
+export const INTERRUPTED = "interrupted";
+
 /** The parts a player picks on the What to download screen, in the order they download. */
 export type MediaPart = "cards" | "keepEnglish" | "music";
 
@@ -178,12 +185,27 @@ export function secondsLeft(
   return Math.max(0, Math.ceil((summary.totalBytes - summary.doneBytes) / speed));
 }
 
-/** What a pack is, for "Downloading now": its part and, for card pictures, the box (`unlock.name.<box>`). */
+/** Box packs whose name is not its `unlock.name.<box>` key. */
+const BOX_ALIASES: Readonly<Record<string, string>> = { "civil-war": "cw", promo: "promos", promos: "promos" };
+
+/**
+ * What a pack is, for "Downloading now": its part and, for card pictures, the box (`unlock.name.<box>`). A language's
+ * pack (`card-art-es`) and its English fill-in (`card-art-es-fill`) are the language's cards, with no box.
+ */
 export function packLabel(name: string): { readonly kind: "cards" | "music" | "other"; readonly box: string | null } {
   if (name.startsWith("music-")) return { kind: "music", box: null };
   const box = /^card-art-(.+)$/.exec(name)?.[1] ?? null;
-  if (box !== null) return { kind: "cards", box: /^[a-z]{2}$/.test(box) ? null : box };
+  if (box !== null) {
+    if (/^[a-z]{2}(-fill)?$/.test(box)) return { kind: "cards", box: null };
+    return { kind: "cards", box: BOX_ALIASES[box] ?? box };
+  }
   return { kind: "other", box: null };
+}
+
+/** A box id as a player can read it when no string names it: `some-box` reads "Some box". */
+export function readableBox(box: string): string {
+  const words = box.replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Bytes as a player reads them: `684 MB`, `1.2 GB`. Decimal units, as phones and Windows' download dialogs show. */

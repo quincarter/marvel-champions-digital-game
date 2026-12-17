@@ -68,6 +68,21 @@ describe("mc-settings-media", () => {
     expect(heard).toEqual([{ type: "press", key: "media:music:download" }]);
   });
 
+  it("draws a Wait for Wi-Fi button beside Download on mobile data, and presses it", async () => {
+    const wait = { label: "Wait for Wi-Fi", disabled: false, reason: "" };
+    const el = await mount({
+      ...INPUT,
+      parts: INPUT.parts.map((part) => (part.id === "music" ? { ...part, waitWifi: wait } : part)),
+    });
+    const heard: SettingsEventDetail[] = [];
+    el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
+    el.shadowRoot!.querySelector("[data-stop='row:media:music:wifi']")!.dispatchEvent(
+      new CustomEvent("mc-press", { bubbles: true }),
+    );
+    expect(heard).toEqual([{ type: "press", key: "media:music:wifi" }]);
+    expect(el.shadowRoot!.querySelector("[data-stop='row:media:cards:wifi']")).toBeNull();
+  });
+
   it("draws a running download with its bar and Cancel", async () => {
     const el = await mount({
       ...INPUT,

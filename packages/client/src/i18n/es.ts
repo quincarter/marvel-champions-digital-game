@@ -3957,6 +3957,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.name.aos": "Agentes de S.H.I.E.L.D.",
   "unlock.name.cw": "Civil War",
   "unlock.name.fne": "No temeré ningún mal",
+  "unlock.name.promos": "Promociones",
   "unlock.name.shadowland": "Shadowland",
   "deckTitle.coreStarter": "{hero} — mazo inicial de la {box}",
   "deckTitle.coreTutorial": "{hero} — tutorial de la {box}",
@@ -5380,6 +5381,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.cancel": "Cancelar",
   "media.settings.inUse": "Son las imágenes del idioma de tus cartas, así que se quedan mientras lo uses.",
   "media.settings.noRoom": "No hay espacio libre suficiente para esto.",
+  "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
 };

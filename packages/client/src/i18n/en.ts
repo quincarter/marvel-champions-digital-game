@@ -3880,6 +3880,7 @@ export const en = {
   "unlock.name.aos": "Agents of S.H.I.E.L.D.",
   "unlock.name.cw": "Civil War",
   "unlock.name.fne": "Fear No Evil",
+  "unlock.name.promos": "Promos",
   "unlock.name.shadowland": "Shadowland",
   "deckTitle.coreStarter": "{hero} — {box} starter deck",
   "deckTitle.coreTutorial": "{hero} — {box} tutorial deck",
@@ -5278,6 +5279,7 @@ export const en = {
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",
+  "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
 } as const;

@@ -5,7 +5,7 @@
  */
 import type { CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
-import { packLabel, partSizes, type MediaPart } from "./media-download-model.js";
+import { packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`, so the save-data export carries it with every `mc-*` entry). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
@@ -15,7 +15,13 @@ export interface MediaSetupRecord {
   readonly updating: boolean;
   /** The "why" note was shown; it shows once. */
   readonly whySeen: boolean;
+  /** The player finished the flow once (the cards came in, or Play now): later missing packs download without it. */
+  readonly finished: boolean;
+  /** The parts they chose then, for the packs an update adds or repacks. */
+  readonly parts: readonly MediaPart[];
 }
+
+const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "length" | "key">;
 
@@ -47,18 +53,23 @@ export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean 
  * language pick writes settings), and keeps the answer, so a relaunch after "Not now" asks the same.
  */
 export function readMediaSetup(storage: Storage | null = browserStorage()): MediaSetupRecord {
-  if (!storage) return { updating: false, whySeen: true };
+  if (!storage) return { updating: false, whySeen: true, finished: false, parts: [] };
   try {
     const raw = storage.getItem(MEDIA_SETUP_KEY);
     if (raw !== null) {
       const parsed = JSON.parse(raw) as Partial<MediaSetupRecord>;
-      return { updating: parsed.updating === true, whySeen: parsed.whySeen === true };
+      return {
+        updating: parsed.updating === true,
+        whySeen: parsed.whySeen === true,
+        finished: parsed.finished === true,
+        parts: Array.isArray(parsed.parts) ? parsed.parts.filter((p) => PARTS.includes(p)) : [],
+      };
     }
-    const first: MediaSetupRecord = { updating: hasOlderData(storage), whySeen: false };
+    const first: MediaSetupRecord = { updating: hasOlderData(storage), whySeen: false, finished: false, parts: [] };
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(first));
     return first;
   } catch {
-    return { updating: false, whySeen: true };
+    return { updating: false, whySeen: true, finished: false, parts: [] };
   }
 }
 
@@ -70,6 +81,37 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
   } catch {
     // A full or blocked store: the note may show once more.
   }
+}
+
+/** Records that the flow was finished with these parts chosen (the cards came in, or the player chose Play now). */
+export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, finished: true, parts: [...parts] }));
+  } catch {
+    // A full or blocked store: the full flow may show once more.
+  }
+}
+
+/**
+ * What a player who finished the flow gets without it: the packs of `lang`'s cards that are not installed at the manifest's
+ * version (a new box, a repacked bundle, a language switched to), and those of any other part they chose that they still
+ * have some of (a part they removed in Settings stays removed).
+ */
+export function catchUpPlan(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  record: Pick<MediaSetupRecord, "parts">,
+  installed: ReadonlySet<string>,
+  installedAny: ReadonlySet<string>,
+): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
+  const wanted = new Set<MediaPart>(["cards"]);
+  for (const part of record.parts) {
+    if (part === "cards") continue;
+    if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
+  }
+  return { parts: wanted, packs: planFor(packs, lang, wanted).filter((pack) => !installed.has(pack.name)) };
 }
 
 /** The cards a player in `lang` cannot play without, that are not installed yet: the flow shows while any is missing. */
