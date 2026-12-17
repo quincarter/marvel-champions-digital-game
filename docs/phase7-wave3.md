@@ -461,7 +461,7 @@ Starshark (Menagerie Medley): "[star] Starshark's attacks deal indirect damage."
 
 Schadenfreude (Rocket Raccoon): "Hero Action: Until the end of the turn, heal 2 damage from Rocket Raccoon each time you deal any amount of damage to an enemy." It is mandatory for its duration, so it is a delayed effect that repeats, not a response: RRG 1.8 "Delayed Effect" (p. 15), delayed effects "resolve automatically and immediately after their specified timing point … and before responses", and are "not treated as a new triggered ability".
 
-- **`EffectSpec eachTimeUntil { until, on, effects }`** creates a **`LastingEffectBody eachTime`** for `until` (`"endOfTurn"` is not created outside a turn, as `applyRuleUntil`).
+- **`EffectSpec eachTimeUntil { until, on, effects }`** creates a **`LastingEffectBody eachTime`** for `until` (`"endOfTurn"` made outside a turn lasts through the next player's turn, as `applyRuleUntil`; docs/phase7-wave2.md §13.3).
 - **At each matching event's response step** its effects resolve, pushed above the response window so they come first (`eachTimeEffectsFor`, `resolve/triggers.ts`). The pattern is matched with the lasting effect's card as "self" and its controller as "you", which is what an event card in its discard pile needs.
 - **`heard` counts it**, so an event pushed only when something listens (§3.1, §3.2) is pushed for it too.
 - It ends with its duration, like every lasting effect.

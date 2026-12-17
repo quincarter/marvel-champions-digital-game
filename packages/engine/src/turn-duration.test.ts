@@ -5,8 +5,9 @@
  *
  * Sources: RRG 1.8 "Player Phase" (p. 34): "each player (in player order) takes one turn", so a turn is shorter than
  * the phase once there are two players; "Lasting Effects" (p. 26): "A lasting effect expires as soon as the timing
- * point specified by its duration is reached" and "A lasting effect that expires at the end of a specified time period
- * can only be initiated during that time period."
+ * point specified by its duration is reached". Made outside any turn it lasts through the next player's turn (owner
+ * answer, 2026-12-17, docs/phase7-wave2.md §13.3), by analogy with FFG's answer on Take a Stand, which calls p. 26's
+ * "can only be initiated during that time period" outdated (issue #970).
  */
 
 import { flat, type CardId } from "@mc/content";
@@ -58,6 +59,31 @@ const lateBoost = (until: LastingUntil) =>
     }),
   );
 const LATE_TURN = lateBoost("endOfTurn");
+/**
+ * "Forced Response: After the player phase ends, the next card you play this turn costs 1 less, and the villain
+ * cannot take damage until the end of the turn" — `reduceNextCardCost` duration "turn" and `applyRuleUntil` made
+ * outside a turn.
+ */
+const LATE_FOCUS_ABILITY = stubAbility(
+  "late-focus",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "playerPhaseEnded" } },
+    effects: [
+      {
+        kind: "reduceNextCardCost",
+        player: { kind: "controller" },
+        amount: { kind: "const", value: 1 },
+        duration: "turn",
+      },
+      {
+        kind: "applyRuleUntil",
+        rule: { kind: "cannotTakeDamage", target: { categories: ["villain"] } },
+        until: "endOfTurn",
+      },
+    ],
+  }),
+);
+const LATE_FOCUS = stubSupport({ id: "late-focus", cost: 0, abilities: [LATE_FOCUS_ABILITY.ref] });
 const LATE_PHASE = lateBoost("endOfPhase");
 const LATECOMER = stubSupport({ id: "latecomer", cost: 0, abilities: [LATE_TURN.ref, LATE_PHASE.ref] });
 
@@ -79,13 +105,19 @@ const FOCUS_ABILITY = stubAbility(
 const FOCUS = stubSupport({ id: "focus", cost: 0, abilities: [FOCUS_ABILITY.ref] });
 
 function setup(): { deps: EngineDeps; state: GameState } {
-  const deps = depsOf(TURN_BOOST, PHASE_BOOST, LATE_TURN, LATE_PHASE, FOCUS_ABILITY);
+  const deps = depsOf(TURN_BOOST, PHASE_BOOST, LATE_TURN, LATE_PHASE, FOCUS_ABILITY, LATE_FOCUS_ABILITY);
   const state = newGame({
     players: 2,
     villain: stubVillain({ id: "villain", stages: [{ hp: flat(30), atk: 0, sch: 0 }] }),
     mainScheme: SCHEME,
-    extraCards: [BLANK, TRAINER, LATECOMER, FOCUS],
-    deck: [...copies(TRAINER.id), ...copies(LATECOMER.id), ...copies(FOCUS.id), ...copies(RESOURCE.id, 20)],
+    extraCards: [BLANK, TRAINER, LATECOMER, FOCUS, LATE_FOCUS],
+    deck: [
+      ...copies(TRAINER.id),
+      ...copies(LATECOMER.id),
+      ...copies(FOCUS.id),
+      ...copies(LATE_FOCUS.id),
+      ...copies(RESOURCE.id, 20),
+    ],
     encounterDeck: copies(BLANK.id, 30),
     deps,
   });
@@ -138,14 +170,41 @@ describe("§13 'until the end of this turn' (LastingUntil endOfTurn)", () => {
     expect(ended).toBeLessThan(began);
   });
 
-  it("is not created at all outside a player's turn (RRG 1.8 'Lasting Effects', p. 26: 'can only be initiated during that time period')", () => {
+  it("made outside a player's turn, it lasts through the next player's turn and ends with it (§13.3; #970)", () => {
     const { deps, state } = setup();
     const given = giveCards(state, p1, "latecomer");
     const latecomer = given.ids[0] as InstanceId;
     const inPlay = runCommands(given.state, deps, playFree(p1, latecomer)).state;
+    const base = atkOf(deps, inPlay, p1);
     // Both players end their turns; the player phase ends and the forced response fires in no one's turn.
-    const { events } = runCommands(inPlay, deps, { type: "endTurn", playerId: p1 }, { type: "endTurn", playerId: p2 });
-    expect(added(events)).toEqual(["endOfPhase"]);
+    const { state: next, events } = runCommands(
+      inPlay,
+      deps,
+      { type: "endTurn", playerId: p1 },
+      { type: "endTurn", playerId: p2 },
+    );
+    expect([...added(events)].sort()).toEqual(["endOfPhase", "endOfTurn"]);
+    // The next round's first turn: the turn-long bonus is still on, the phase-long one ended with the villain phase.
+    // The first player has passed on, so that turn is p2's: "the next player's turn" is whoever's comes next.
+    expect(next.step).toMatchObject({ phase: "player", kind: "turn", activePlayerId: p2 });
+    expect(next.lastingEffects.map((e) => e.duration.kind)).toEqual(["endOfTurn"]);
+    expect(atkOf(deps, next, p1)).toBe(base + 1);
+    const after = runCommands(next, deps, { type: "endTurn", playerId: p2 }).state;
+    expect(after.lastingEffects).toEqual([]);
+    expect(atkOf(deps, after, p1)).toBe(base);
+  });
+
+  it("a cost reduction and a rule made outside a player's turn last through the next player's turn too (§13.3)", () => {
+    const { deps, state } = setup();
+    const given = giveCards(state, p1, "late-focus");
+    const inPlay = runCommands(given.state, deps, playFree(p1, given.ids[0] as InstanceId)).state;
+    const next = runCommands(inPlay, deps, { type: "endTurn", playerId: p1 }, { type: "endTurn", playerId: p2 }).state;
+    expect(next.step).toMatchObject({ phase: "player", kind: "turn", activePlayerId: p2 });
+    expect(next.lastingEffects).toMatchObject([
+      { kind: "costReduction", playerId: p1, amount: 1, duration: { kind: "endOfTurn" } },
+      { kind: "ruleGrant", duration: { kind: "endOfTurn" } },
+    ]);
+    expect(runCommands(next, deps, { type: "endTurn", playerId: p2 }).state.lastingEffects).toEqual([]);
   });
 
   it("'the next card you play this turn' (reduceNextCardCost duration 'turn') expires unused at the turn's end", () => {

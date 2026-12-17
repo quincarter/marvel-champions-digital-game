@@ -203,10 +203,12 @@ next player phase; damage again from the next phase played.
 **Status: extend.** `LastingUntil` has `endOfPhase` (the current phase) and no player-phase duration. Take a Stand 62015
 lasts "until the end of the player phase" after a defense, mostly in the villain phase. RRG "Lasting Effects" (p. 26):
 it expires "as soon as the timing point specified by its duration is reached"; "Player Phase" (p. 34) names "until the
-end of the [player] phase" as that point. Build `endOfPlayerPhase`. Made outside a player phase it is not made at all
-(Q104 = B: "can only be initiated during that time period", p. 26), so an ability made only of such effects is not
-offered there (p. 24, step 2; `lastingPeriodClosed`, issue #970). **Test:** defended in the villain phase, Take a Stand
-is not offered and stays in hand; defended in the player phase, the bonus lasts to that phase's end.
+end of the [player] phase" as that point. Build `endOfPlayerPhase`. Made outside a player phase it lasts through the
+next player phase: FFG's answer on Take a Stand (Alex, FFG, December 2026, issue #970) calls p. 26's "can only be
+initiated during that time period" outdated and says the card is mostly played in the villain phase, for the following
+player phase. That supersedes Q104 = B (2026-10-18, which shipped in PR #971). **Test:** defended in the villain
+phase, Take a Stand is played and the bonus lasts through the next player phase; defended in the player phase, it
+lasts to that phase's end.
 
 ### H3.10 A stat equal to the highest among the other characters in play
 
@@ -348,13 +350,13 @@ Suggestion's forced action comes once a round.
 Numbered from 101. Until answered, **A is what gets built**; the main session records answers in the main spec's §4.1
 table and the PR.
 
-| Q    | Question                                                                                                      | A (default)                                                        | B                                                  | Decision                  |
-| ---- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ------------------------- |
-| Q101 | Run Them to Ground: what does skipping the villain phase leave?                                               | Villain-phase steps 1–5 skipped; the round still ends; token stays | As A, but the first player token passes            | **A** (owner, 2026-10-18) |
-| Q102 | Calling in Favors: is an ally played from the deck "from hand"?                                               | Yes: Squirrel Girl's response answers                              | No                                                 | **A** (owner, 2026-10-18) |
-| Q103 | Unpreventable damage and effects that redirect it                                                             | Only reductions, preventions and tough are barred; redirects work  | No "would take damage" effect may change it at all | **A** (owner, 2026-10-18) |
-| Q104 | Take a Stand (62015) used in the villain phase vs RRG p. 26 ("can only be initiated during that time period") | The bonus lasts through the next player phase                      | Strict: nothing outside a player phase             | **B** (owner, 2026-10-18) |
-| Q105 | Alias Investigations (61002): remove evidence when the villain cannot be defeated (Proxima/Corvus lock)?      | Not offered while the lock holds                                   | Offered; counters spent, nothing happens           | **A** (owner, 2026-11-10) |
+| Q    | Question                                                                                                      | A (default)                                                        | B                                                  | Decision                                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Q101 | Run Them to Ground: what does skipping the villain phase leave?                                               | Villain-phase steps 1–5 skipped; the round still ends; token stays | As A, but the first player token passes            | **A** (owner, 2026-10-18)                                                                                   |
+| Q102 | Calling in Favors: is an ally played from the deck "from hand"?                                               | Yes: Squirrel Girl's response answers                              | No                                                 | **A** (owner, 2026-10-18)                                                                                   |
+| Q103 | Unpreventable damage and effects that redirect it                                                             | Only reductions, preventions and tough are barred; redirects work  | No "would take damage" effect may change it at all | **A** (owner, 2026-10-18)                                                                                   |
+| Q104 | Take a Stand (62015) used in the villain phase vs RRG p. 26 ("can only be initiated during that time period") | The bonus lasts through the next player phase                      | Strict: nothing outside a player phase             | **A** (owner, 2026-12-17: follow FFG's December 2026 answer over RRG p. 26, #970; was B, owner, 2026-10-18) |
+| Q105 | Alias Investigations (61002): remove evidence when the villain cannot be defeated (Proxima/Corvus lock)?      | Not offered while the lock holds                                   | Offered; counters spent, nothing happens           | **A** (owner, 2026-11-10)                                                                                   |
 
 **Q101** (61020, H3.7). RRG p. 47: step 5 "Pass First Player Token", step 6 "End of Villain Phase and Round"; the Round
 Overview (p. 4) lists "Pass the first player token" (9) and "End the round" (10). No ruling. A: no threat, activations,
