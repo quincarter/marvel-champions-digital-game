@@ -54,9 +54,11 @@ public class MediaPacksPlugin extends Plugin {
     private static final int RETRIES = 3;
     static final String CANCELLED = "cancelled";
     static final String METERED = "metered";
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private final AtomicBoolean cancel = new AtomicBoolean(false);
-    private volatile boolean wifiOnly = false;
+    // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
+    // process must see the install still running.
+    private static final AtomicBoolean running = new AtomicBoolean(false);
+    private static final AtomicBoolean cancel = new AtomicBoolean(false);
+    private static volatile boolean wifiOnly = false;
 
     private File root() {
         // Under the files folder: Capacitor 9 serves `/_capacitor_file_/` only from there, the cache folder and shared
@@ -154,6 +156,14 @@ public class MediaPacksPlugin extends Plugin {
             call.reject(e.getMessage());
             return;
         }
+        // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever.
+        Set<String> wanted = new HashSet<>();
+        for (JSONObject pack : queue) wanted.add(pack.optString("sha256") + ".zip");
+        File[] partials = new File(root, ".partial").listFiles();
+        for (int i = 0; partials != null && i < partials.length; i++) {
+            //noinspection ResultOfMethodCallIgnored
+            if (!wanted.contains(partials[i].getName())) partials[i].delete();
+        }
         AtomicInteger left = new AtomicInteger(PARALLEL);
         for (int t = 0; t < PARALLEL; t++) {
             Thread worker = new Thread(() -> {
@@ -183,6 +193,11 @@ public class MediaPacksPlugin extends Plugin {
                                 emit(pack, "failed", 0, CANCELLED);
                                 break;
                             }
+                            String after = stopReason();
+                            if (after != null) {
+                                emit(pack, "failed", 0, after);
+                                break;
+                            }
                         }
                     }
                 }
@@ -199,30 +214,53 @@ public class MediaPacksPlugin extends Plugin {
 
     @PluginMethod
     public void remove(PluginCall call) {
+        if (running.get()) {
+            call.reject("installing");
+            return;
+        }
         String name = call.getString("name", "");
         File root = root();
         try {
             synchronized (LOCK) {
                 JSONArray list = readInstalled(root);
                 JSONArray kept = new JSONArray();
+                JSONObject gone = null;
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject p = list.getJSONObject(i);
-                    if (!name.equals(p.optString("name"))) {
-                        kept.put(p);
-                        continue;
-                    }
-                    File dir = safeChild(root, p.getString("dir"));
-                    JSONArray files = p.getJSONArray("files");
-                    for (int j = 0; j < files.length(); j++) {
-                        //noinspection ResultOfMethodCallIgnored
-                        safeChild(dir, files.getString(j)).delete();
-                    }
+                    if (name.equals(p.optString("name"))) gone = p;
+                    else kept.put(p);
                 }
                 writeInstalled(root, kept);
+                if (gone != null) removeFiles(root, gone, filesOf(root, kept));
             }
             call.resolve();
         } catch (Exception e) {
             call.reject(e.getMessage());
+        }
+    }
+
+    /** Every file the packs in `list` hold, as canonical paths: several packs unpack into one folder. */
+    private static Set<String> filesOf(File root, JSONArray list) throws Exception {
+        Set<String> out = new HashSet<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.getJSONObject(i);
+            File dir = safeChild(root, p.getString("dir"));
+            JSONArray files = p.optJSONArray("files");
+            for (int j = 0; files != null && j < files.length(); j++) {
+                out.add(safeChild(dir, files.getString(j)).getCanonicalPath());
+            }
+        }
+        return out;
+    }
+
+    /** Deletes `pack`'s files, except any in `keep`. */
+    private static void removeFiles(File root, JSONObject pack, Set<String> keep) throws Exception {
+        File dir = safeChild(root, pack.getString("dir"));
+        JSONArray files = pack.optJSONArray("files");
+        for (int j = 0; files != null && j < files.length(); j++) {
+            File f = safeChild(dir, files.getString(j));
+            //noinspection ResultOfMethodCallIgnored
+            if (!keep.contains(f.getCanonicalPath())) f.delete();
         }
     }
 
@@ -354,23 +392,11 @@ public class MediaPacksPlugin extends Plugin {
         synchronized (LOCK) {
             JSONArray list = readInstalled(root);
             JSONArray kept = new JSONArray();
-            Set<String> fresh = new HashSet<>();
-            for (int i = 0; i < files.length(); i++) fresh.add(files.getString(i));
+            JSONObject old = null;
             for (int i = 0; i < list.length(); i++) {
                 JSONObject p = list.getJSONObject(i);
-                if (!pack.getString("name").equals(p.optString("name"))) {
-                    kept.put(p);
-                    continue;
-                }
-                // A new version of the pack: the files the old one had and this one dropped go.
-                boolean sameDir = p.optString("dir").equals(pack.getString("dir"));
-                File oldDir = safeChild(root, p.getString("dir"));
-                JSONArray oldFiles = p.optJSONArray("files");
-                for (int j = 0; oldFiles != null && j < oldFiles.length(); j++) {
-                    String f = oldFiles.getString(j);
-                    //noinspection ResultOfMethodCallIgnored
-                    if (!sameDir || !fresh.contains(f)) safeChild(oldDir, f).delete();
-                }
+                if (pack.getString("name").equals(p.optString("name"))) old = p;
+                else kept.put(p);
             }
             JSONObject record = new JSONObject();
             record.put("name", pack.getString("name"));
@@ -380,6 +406,8 @@ public class MediaPacksPlugin extends Plugin {
             record.put("files", files);
             kept.put(record);
             writeInstalled(root, kept);
+            // A new version of the pack: the files the old one had and this one dropped go, unless a pack holds them.
+            if (old != null) removeFiles(root, old, filesOf(root, kept));
         }
         //noinspection ResultOfMethodCallIgnored
         part.delete();

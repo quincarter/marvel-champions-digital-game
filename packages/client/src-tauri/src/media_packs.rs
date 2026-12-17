@@ -106,7 +106,11 @@ fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
 fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
   let list: Vec<&InstalledPack> = map.values().collect();
   let tmp = root.join(format!("{INSTALLED_FILE}.tmp"));
-  fs::write(&tmp, serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+  {
+    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    f.write_all(&serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+  }
   fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
 }
 
@@ -158,10 +162,17 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
     let _guard = INSTALLED_LOCK.lock().unwrap();
     read_installed(&root)
   };
-  let todo: Vec<PackRequest> = packs
-    .into_iter()
-    .filter(|p| installed.get(&p.name).map(|i| i.sha256 != p.sha256).unwrap_or(true))
-    .collect();
+  let todo: Vec<PackRequest> =
+    packs.into_iter().filter(|p| installed.get(&p.name).map(|i| i.sha256 != p.sha256).unwrap_or(true)).collect();
+  // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever.
+  let wanted: std::collections::BTreeSet<String> = todo.iter().map(|p| format!("{}.zip", p.sha256)).collect();
+  if let Ok(entries) = fs::read_dir(root.join(".partial")) {
+    for entry in entries.flatten() {
+      if !wanted.contains(&entry.file_name().to_string_lossy().into_owned()) {
+        let _ = fs::remove_file(entry.path());
+      }
+    }
+  }
   for pack in &todo {
     emit(&app, pack, "queued", 0, None);
   }
@@ -193,6 +204,10 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
               attempt += 1;
               emit(&app, &pack, "retry", 0, Some(error));
               tokio_sleep(Duration::from_secs(1 << attempt)).await;
+              if CANCEL.load(Ordering::SeqCst) {
+                emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
+                break;
+              }
             }
             Err(error) => {
               emit(&app, &pack, "failed", 0, Some(error));
@@ -212,6 +227,37 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   Ok(())
 }
 
+/// Every file the packs in `map` hold, as paths under the media root.
+fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
+  let mut out = std::collections::BTreeSet::new();
+  for pack in map.values() {
+    if let Some(dir) = safe_relative(&pack.dir) {
+      out.extend(pack.files.iter().filter_map(|f| safe_relative(f)).map(|rel| root.join(&dir).join(rel)));
+    }
+  }
+  out
+}
+
+/// Deletes `files` under `dir`, except any another pack still holds: several packs unpack into one folder.
+fn remove_files<'a>(
+  root: &Path,
+  dir: &str,
+  files: impl Iterator<Item = &'a String>,
+  keep: &std::collections::BTreeSet<PathBuf>,
+) {
+  let Some(dir) = safe_relative(dir) else {
+    return;
+  };
+  for file in files {
+    if let Some(rel) = safe_relative(file) {
+      let path = root.join(&dir).join(rel);
+      if !keep.contains(&path) {
+        let _ = fs::remove_file(path);
+      }
+    }
+  }
+}
+
 /// Stops every download; what arrived stays for the next install to resume.
 #[tauri::command]
 pub fn media_packs_cancel() {
@@ -226,27 +272,22 @@ async fn tokio_sleep(duration: Duration) {
 /// Removes a pack's files and its record.
 #[tauri::command]
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
+  if *running().lock().unwrap() {
+    return Err("installing".into());
+  }
   let root = media_root(&app)?;
   let _guard = INSTALLED_LOCK.lock().unwrap();
   let mut map = read_installed(&root);
   if let Some(pack) = map.remove(&name) {
     write_installed(&root, &map)?;
-    if let Some(dir) = safe_relative(&pack.dir) {
-      for file in &pack.files {
-        if let Some(rel) = safe_relative(file) {
-          let _ = fs::remove_file(root.join(&dir).join(rel));
-        }
-      }
-    }
+    let shared = files_of(&root, &map);
+    remove_files(&root, &pack.dir, pack.files.iter(), &shared);
   }
   Ok(())
 }
 
 fn emit(app: &tauri::AppHandle, pack: &PackRequest, phase: &'static str, received: u64, error: Option<String>) {
-  let _ = app.emit(
-    PROGRESS_EVENT,
-    Progress { name: pack.name.clone(), phase, received, total: pack.size, error },
-  );
+  let _ = app.emit(PROGRESS_EVENT, Progress { name: pack.name.clone(), phase, received, total: pack.size, error });
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -265,19 +306,25 @@ async fn install_one(
   let part = partial_dir.join(format!("{}.zip", pack.sha256));
 
   // Whatever an earlier run left: hash it first, then ask only for the rest.
-  let mut hasher = Sha256::new();
-  let mut have: u64 = 0;
-  if let Ok(mut f) = fs::File::open(&part) {
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-      let n = f.read(&mut buf).map_err(|e| e.to_string())?;
-      if n == 0 {
-        break;
+  let part_for_hash = part.clone();
+  let (mut hasher, mut have) = tauri::async_runtime::spawn_blocking(move || -> Result<(Sha256, u64), String> {
+    let mut hasher = Sha256::new();
+    let mut have: u64 = 0;
+    if let Ok(mut f) = fs::File::open(&part_for_hash) {
+      let mut buf = vec![0u8; 1 << 20];
+      loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+          break;
+        }
+        hasher.update(&buf[..n]);
+        have += n as u64;
       }
-      hasher.update(&buf[..n]);
-      have += n as u64;
     }
-  }
+    Ok((hasher, have))
+  })
+  .await
+  .map_err(|e| e.to_string())??;
   if have > pack.size {
     let _ = fs::remove_file(&part);
     hasher = Sha256::new();
@@ -337,16 +384,13 @@ async fn install_one(
   {
     let _guard = INSTALLED_LOCK.lock().unwrap();
     let mut map = read_installed(root);
-    // A new version of a pack: the files the old one had and the new one dropped go.
-    if let Some(old) = map.get(&pack.name) {
-      if let Some(old_dir) = safe_relative(&old.dir) {
-        let kept: std::collections::BTreeSet<&String> = if old.dir == pack.dir { files.iter().collect() } else { Default::default() };
-        for file in old.files.iter().filter(|f| !kept.contains(f)) {
-          if let Some(rel) = safe_relative(file) {
-            let _ = fs::remove_file(root.join(&old_dir).join(rel));
-          }
-        }
+    // A new version of a pack: the files the old one had and the new one dropped go, unless another pack holds them.
+    if let Some(old) = map.remove(&pack.name) {
+      let mut keep = files_of(root, &map);
+      if let Some(dir) = safe_relative(&pack.dir) {
+        keep.extend(files.iter().filter_map(|f| safe_relative(f)).map(|rel| root.join(&dir).join(rel)));
       }
+      remove_files(root, &old.dir, old.files.iter(), &keep);
     }
     map.insert(
       pack.name.clone(),
@@ -436,6 +480,10 @@ fn percent_decode(s: &str) -> String {
 pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
   let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
   let path = percent_decode(request.uri().path().trim_start_matches('/'));
+  // The bookkeeping (installed.json, .partial/) is not media.
+  if path == INSTALLED_FILE || path.split('/').any(|part| part.starts_with('.')) {
+    return builder.status(404).body(Vec::new()).unwrap();
+  }
   let found = media_root(app)
     .ok()
     .zip(safe_relative(&path))

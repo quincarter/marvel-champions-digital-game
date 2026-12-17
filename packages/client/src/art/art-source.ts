@@ -460,13 +460,19 @@ export function defaultFaceFor(card: AnyCard | undefined): CardFace {
 function source(refPath: string): ArtSource {
   const clean = refPath.replace(/^\/+/, "");
   const local = nativeCardArtUrl(nativeCardArt, cardLanguage(), clean, bundledCardLanguages());
-  return { key: `art:${clean}`, url: local ?? `${CARD_ART_ROUTE}${clean}` };
+  // A downloaded picture has a key of its own: the texture cache remembers a key as loaded (or missing) for good, so
+  // the bundle's copy, or its 404, never stands in for a picture that downloaded later in the session.
+  if (local !== null) return { key: `art:${DOWNLOADED}${clean}`, url: local };
+  return { key: `art:${clean}`, url: `${CARD_ART_ROUTE}${clean}` };
 }
 
 /**
  * The card pictures the installed app downloaded (`platform/native-media.ts`, #1486): the URL the media folder is
  * served at, and the files each language's packs hold, relative to that language's folder (`bundles/cards/01001a.png`).
  */
+/** Marks a downloaded picture's texture key (`source`, `faceSource`). */
+const DOWNLOADED = "dl:";
+
 export interface NativeCardArt {
   /** Ends in `/`. */
   readonly base: string;
@@ -507,13 +513,14 @@ export function nativeCardArtUrl(
 function faceSource(refPath: string): ArtSource {
   const base = source(refPath);
   if (artLanguage === cardLanguage()) return base;
-  const clean = base.key.slice("art:".length);
+  const clean = refPath.replace(/^\/+/, "");
   const key = `art:${artLanguage}:${clean}`;
   const bundled = bundledCardLanguages();
   const local = nativeCardArtUrl(nativeCardArt, artLanguage, clean, bundled);
-  if (local !== null) return { key, url: local };
+  if (local !== null) return { key: `art:${artLanguage}:${DOWNLOADED}${clean}`, url: local };
   // A language only the downloads carry, with no picture of this card: the build language's.
-  if (!bundled.includes(artLanguage)) return { key, url: base.url };
+  if (!bundled.includes(artLanguage))
+    return { key: `art:${artLanguage}:${base.key.slice("art:".length)}`, url: base.url };
   return { key, url: `${cardArtRouteFor(artLanguage)}${clean}` };
 }
 

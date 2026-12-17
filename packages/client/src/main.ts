@@ -58,7 +58,6 @@ import { installVisibleArea } from "./platform/visible-area.js";
 import { installGamepadLive } from "./platform/gamepad-live.js";
 import { linuxAudioContext } from "./platform/linux-audio.js";
 import { startNativeAudio } from "./audio/native-audio.js";
-import { startNativeMedia } from "./platform/native-media.js";
 import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
@@ -169,7 +168,8 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 // falls back to if the shell cannot reach the audio server.
 void startNativeAudio(inTauri, navigator.userAgent);
 // Downloaded music and card pictures, when the installed app has them (#1486).
-void startNativeMedia();
+// Loaded on demand: the web build never needs it, nor the media list it carries.
+void import("./platform/native-media.js").then((media) => media.startNativeMedia());
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>

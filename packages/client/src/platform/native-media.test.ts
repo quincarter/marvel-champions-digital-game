@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
-import { nativeCardArtUrl } from "../art/art-source.js";
+import { artFor, nativeCardArtUrl, setNativeCardArt } from "../art/art-source.js";
+import { CARDS_BY_ID } from "../content/pool.js";
 import { mergeMusicFiles } from "../audio/music-catalog.js";
 
 const MANIFEST: MediaManifest = {
@@ -161,5 +162,23 @@ describe("downloaded music over the bundle's", () => {
       "music/title/a.mp3": "http://mcmedia.localhost/music/title/a.mp3",
       "music/title/b.mp3": "/assets/b-123.mp3",
     });
+  });
+});
+
+describe("a downloaded card picture's texture key", () => {
+  it("differs from the bundle's, so a picture that downloads later is loaded rather than the cached one", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    const bundled = artFor(card, { kind: "hero" })!;
+    setNativeCardArt({
+      base: "http://mcmedia.localhost/",
+      files: new Map([["en", new Set(["bundles/cards/01001a.png"])]]),
+    });
+    try {
+      const downloaded = artFor(card, { kind: "hero" })!;
+      expect(downloaded.url).toBe("http://mcmedia.localhost/assets/card-art/bundles/cards/01001a.png");
+      expect(downloaded.key).not.toBe(bundled.key);
+    } finally {
+      setNativeCardArt(null);
+    }
   });
 });
