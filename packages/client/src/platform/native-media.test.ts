@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { applyMediaState, cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  applyMediaState,
+  cardArtGroup,
+  enableLanguageDownloads,
+  installedMedia,
+  mediaPacksFor,
+  type MediaManifest,
+} from "./native-media.js";
 import {
   artFor,
   artLanguageNow,
@@ -9,7 +16,11 @@ import {
   setNativeCardArt,
   useTextLanguage,
 } from "../art/art-source.js";
-import { setInstalledCardLanguages } from "../art/card-language.js";
+import {
+  availableCardLanguages,
+  setCardLanguagesDownloadable,
+  setInstalledCardLanguages,
+} from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { mergeMusicFiles } from "../audio/music-catalog.js";
 
@@ -285,5 +296,23 @@ describe("the search worker's language", () => {
     } finally {
       setArtLanguage("en");
     }
+  });
+});
+
+describe("language downloads", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setCardLanguagesDownloadable(false);
+  });
+
+  it("offers the other languages in an app that downloads its media", () => {
+    enableLanguageDownloads();
+    expect(availableCardLanguages()).toEqual(["en", "es"]);
+  });
+
+  it("offers none while the installer ships its media", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    enableLanguageDownloads();
+    expect(availableCardLanguages()).toEqual(["en"]);
   });
 });

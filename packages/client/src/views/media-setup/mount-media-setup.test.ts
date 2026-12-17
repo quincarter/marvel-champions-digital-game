@@ -111,7 +111,7 @@ describe("when the media flow is due", () => {
     expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
     expect(goToScreen).not.toHaveBeenCalled();
     expect(fake.started).toHaveLength(1);
-    expect(fake.started[0]).toEqual(["en", new Set(["cards"]), { wifiOnly: true }]);
+    expect(fake.started[0]).toEqual(["en", new Set(["cards", "music"]), { wifiOnly: true }]);
   });
 
   it("offers nothing and catches nothing up in a build that ships its media", async () => {
@@ -171,5 +171,28 @@ describe("when the media flow is due", () => {
     resetMediaSetupForTests();
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, playNow: false });
+  });
+
+  it("keeps the music a finished player chose in the flow, but not what they removed in Settings", async () => {
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(fake.started[0]).toEqual(["en", new Set(["cards", "music"]), { wifiOnly: true }]);
+    fake.started = [];
+    resetMediaSetupForTests();
+    localStorage.setItem(
+      MEDIA_SETUP_KEY,
+      JSON.stringify({ finished: true, parts: ["cards", "music"], removed: ["music"] }),
+    );
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(fake.started).toHaveLength(0);
+  });
+
+  it("marks a Not now player finished, with their parts, once Settings brought their cards in", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: false, parts: ["music"] }));
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, parts: ["music"] });
+    expect(goToScreen).not.toHaveBeenCalled();
   });
 });

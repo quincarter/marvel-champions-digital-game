@@ -14,7 +14,7 @@ import { partBundled } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
-import { bytesLabel, minutesLeft, percentLabel, speedLabel } from "../../view/media-setup-model.js";
+import { bytesLabel, markPartChoice, minutesLeft, percentLabel, speedLabel } from "../../view/media-setup-model.js";
 import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
@@ -59,11 +59,21 @@ export function mediaRow(
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
       const wanted = part.part;
-      press[`media:${id}:download`] = () => void store.start(lang, new Set([wanted]));
-      if (metered) press[`media:${id}:wifi`] = () => void store.start(lang, new Set([wanted]), { wifiOnly: true });
+      // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
+      press[`media:${id}:download`] = () => {
+        markPartChoice(wanted, true);
+        void store.start(lang, new Set([wanted]), { wifiOnly: store.mediaState.get()?.metered !== true });
+      };
+      if (metered) {
+        press[`media:${id}:wifi`] = () => {
+          markPartChoice(wanted, true);
+          void store.start(lang, new Set([wanted]), { wifiOnly: true });
+        };
+      }
     }
     if (remove) {
       press[`media:${id}:remove`] = () => {
+        if (part.part !== "otherCards") markPartChoice(part.part, false);
         void store.remove(part.installedPacks).then(() => host.redraw());
       };
     }

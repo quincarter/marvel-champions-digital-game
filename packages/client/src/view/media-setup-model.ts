@@ -3,7 +3,7 @@
  * note, and the numbers the screens word (sizes, speed, time left, the pack downloading now). The Lit screens
  * (`components/media-setup/`, `views/media-setup/`) draw it; nothing here touches the page.
  */
-import type { CardLanguage } from "../art/card-language.js";
+import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
@@ -26,6 +26,8 @@ export interface MediaSetupRecord {
    */
   readonly playNow: boolean;
   readonly wifiOnly: boolean;
+  /** Parts the player removed in Settings since: the catch-up leaves them alone even where some pack is still there. */
+  readonly removed: readonly MediaPart[];
 }
 
 const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
@@ -60,7 +62,8 @@ export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean 
  * language pick writes settings), and keeps the answer, so a relaunch after "Not now" asks the same.
  */
 export function readMediaSetup(storage: Storage | null = browserStorage()): MediaSetupRecord {
-  if (!storage) return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false };
+  if (!storage)
+    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
   try {
     const raw = storage.getItem(MEDIA_SETUP_KEY);
     if (raw !== null) {
@@ -72,6 +75,7 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
         parts: Array.isArray(parsed.parts) ? parsed.parts.filter((p) => PARTS.includes(p)) : [],
         playNow: parsed.playNow === true,
         wifiOnly: parsed.wifiOnly === true,
+        removed: Array.isArray(parsed.removed) ? parsed.removed.filter((p) => PARTS.includes(p)) : [],
       };
     }
     const first: MediaSetupRecord = {
@@ -81,11 +85,12 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
       parts: [],
       playNow: false,
       wifiOnly: false,
+      removed: [],
     };
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(first));
     return first;
   } catch {
-    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false };
+    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
   }
 }
 
@@ -104,9 +109,35 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
   if (!storage) return;
   try {
     const now = readMediaSetup(storage);
-    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, finished: true, playNow: false, parts: [...parts] }));
+    storage.setItem(
+      MEDIA_SETUP_KEY,
+      JSON.stringify({
+        ...now,
+        finished: true,
+        playNow: false,
+        parts: [...parts],
+        removed: now.removed.filter((p) => !parts.has(p)),
+      }),
+    );
   } catch {
     // A full or blocked store: the full flow may show once more.
+  }
+}
+
+/**
+ * Keeps the record's parts in step with Settings: a part the player downloads there is wanted from now on, and one they
+ * remove is left removed (the catch-up would otherwise bring it back from `parts`).
+ */
+export function markPartChoice(part: MediaPart, wanted: boolean, storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    const others = (list: readonly MediaPart[]) => list.filter((p) => p !== part);
+    const parts = wanted ? [...others(now.parts), part] : others(now.parts);
+    const removed = wanted ? others(now.removed) : [...others(now.removed), part];
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, parts, removed }));
+  } catch {
+    // A full or blocked store: the catch-up may fetch the part again.
   }
 }
 
@@ -122,7 +153,16 @@ export function markPlayNow(
   if (!storage) return;
   try {
     const now = readMediaSetup(storage);
-    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, playNow: true, wifiOnly, parts: [...parts] }));
+    storage.setItem(
+      MEDIA_SETUP_KEY,
+      JSON.stringify({
+        ...now,
+        playNow: true,
+        wifiOnly,
+        parts: [...parts],
+        removed: now.removed.filter((p) => !parts.has(p)),
+      }),
+    );
   } catch {
     // A full or blocked store: the full flow may show once more.
   }
@@ -132,7 +172,8 @@ export function markPlayNow(
  * What a player who finished the flow gets without it: the packs of `lang`'s cards that are not installed at the manifest's
  * version (a new box, a repacked bundle, a language switched to), and those of any other part they still have some
  * of (a part they removed in Settings stays removed, one they added in Settings is kept current). `chosen` adds parts
- * asked for but not installed yet (a Play now whose download is still on its way).
+ * asked for but not installed yet (what the player chose in the flow or downloaded in Settings), and `removed` takes
+ * parts away again (the cards never go).
  */
 export function catchUpPlan(
   packs: readonly MediaPackRequest[],
@@ -140,11 +181,13 @@ export function catchUpPlan(
   installed: ReadonlySet<string>,
   installedAny: ReadonlySet<string>,
   chosen: readonly MediaPart[] = [],
+  removed: readonly MediaPart[] = [],
 ): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
   const wanted = new Set<MediaPart>(["cards", ...chosen]);
   for (const part of PARTS) {
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }
+  for (const part of removed) if (part !== "cards") wanted.delete(part);
   return { parts: wanted, packs: planFor(packs, lang, wanted).filter((pack) => !installed.has(pack.name)) };
 }
 
@@ -160,6 +203,19 @@ export function missingCardPacks(
 /** The parts a player picks from, in order, for `lang`: "keep English" is only for a non-English player. */
 export function offeredParts(lang: CardLanguage): readonly MediaPart[] {
   return lang === "en" ? ["cards", "music"] : ["cards", "keepEnglish", "music"];
+}
+
+/**
+ * The language the flow opens on: the device's (the first of `navigator.languages` the app has cards for) when it is one
+ * the flow offers, else `current`.
+ */
+export function openingLanguage(current: CardLanguage, deviceLanguages: readonly string[]): CardLanguage {
+  for (const tag of deviceLanguages) {
+    const lang = tag.toLowerCase().split("-")[0] ?? "";
+    const found = CARD_LANGUAGES.find((l) => l === lang);
+    if (found) return found;
+  }
+  return current;
 }
 
 /** What is on when the parts screen opens: the cards and the music; English alongside Spanish is opt-in. */

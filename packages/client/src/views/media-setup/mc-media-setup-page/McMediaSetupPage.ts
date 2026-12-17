@@ -78,6 +78,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   setLanguage: (lang: CardLanguage) => void = () => {};
   onExit: (exit: MediaSetupExit) => void = () => {};
   #exited = false;
+  /** The language the app was last set to from this page (a pick, or Next on the language it opened on). */
+  #applied: CardLanguage | null = null;
   /** The Wi-Fi choice the download was started with, kept for a Play now so the resumed download honors it. */
   #wifiOnly = true;
 
@@ -145,10 +147,17 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!lang) return;
     this.lang = lang;
     this.picked = defaultParts(lang);
+    this.#applied = lang;
     this.setLanguage(lang);
   }
 
   #afterLanguage(): void {
+    // The step opened on the device's language and the player went on without picking: that is their choice.
+    if (this.#applied !== this.lang) {
+      this.#applied = this.lang;
+      this.picked = defaultParts(this.lang);
+      this.setLanguage(this.lang);
+    }
     this.step = this.showWhy ? "why" : "parts";
   }
 

@@ -1,8 +1,8 @@
 /**
  * Whether this build ships its card pictures and music inside the installer (`__MEDIA_BUNDLED__`, set in
  * `vite.config.ts` from the build's own `MC_CARD_ART`). When it does, the installed app has nothing to download for
- * them: the first-launch media flow and the catch-up stay off, and Settings offers Download only for the languages the
- * bundle does not carry. Under Vitest, which does not run Vite's `define`, nothing is bundled.
+ * them: the first-launch media flow and the catch-up stay off, and the language menu and Settings offer no other language to
+ * download until the installers ship without their media. Under Vitest, which does not run Vite's `define`, nothing is bundled.
  */
 import { bundledCardLanguages, type CardLanguage } from "../art/card-language.js";
 

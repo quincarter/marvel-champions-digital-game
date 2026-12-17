@@ -15,6 +15,7 @@
  * web build never calls any of this.
  */
 import manifest from "../../../../assets/manifest.json";
+import { mediaBundled } from "./media-bundled.js";
 import { detectPlatform } from "./platform.js";
 import { refreshArtLanguage, setNativeCardArt } from "../art/art-source.js";
 import {
@@ -254,6 +255,14 @@ export async function refreshNativeMedia(): Promise<void> {
   applyMediaState(state, media.urlBase(state));
 }
 
+/**
+ * Lets the language menu and Settings offer a card language the app can download. An installer that ships its media
+ * has no downloads to offer, so they turn on only once the installers ship without it.
+ */
+export function enableLanguageDownloads(): void {
+  if (!mediaBundled()) setCardLanguagesDownloadable(true);
+}
+
 /** How long a burst of finished packs waits before the game takes them in: one redraw, not one per pack. */
 const APPLY_DELAY_MS = 1500;
 
@@ -265,7 +274,7 @@ const APPLY_DELAY_MS = 1500;
 export async function startNativeMedia(): Promise<void> {
   const media = nativeMediaBridge();
   if (!media) return;
-  setCardLanguagesDownloadable(true);
+  enableLanguageDownloads();
   const apply = refreshNativeMedia;
   try {
     await apply();

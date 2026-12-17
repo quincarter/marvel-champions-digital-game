@@ -62,6 +62,16 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, "h1").textContent).toBe("Elige tu idioma");
   });
 
+  it("takes the language it opened on (the device's) as the choice when the player goes on", async () => {
+    const { page, languages } = setup();
+    page.lang = "es";
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(languages).toEqual(["es"]);
+  });
+
   it("goes straight to the parts for a new player, and to the why note for an updater", async () => {
     const fresh = setup();
     document.body.append(fresh.page);
@@ -113,7 +123,7 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, ".amount").textContent).toBe("1,7 GB");
   });
 
-  it("starts the download on any connection and moves to the splash", async () => {
+  it("starts the download Wi-Fi only on Wi-Fi and moves to the splash", async () => {
     const { page, installs } = setup();
     document.body.append(page);
     await settle(page);
@@ -122,7 +132,7 @@ describe("mc-media-setup-page", () => {
     inside(page, "[data-stop=download]").click();
     await settle(page);
     expect(step(page).localName).toBe("mc-media-splash");
-    expect(installs).toEqual([{ names: ["card-art-core", "music-title"], wifiOnly: false }]);
+    expect(installs).toEqual([{ names: ["card-art-core", "music-title"], wifiOnly: true }]);
   });
 
   it("asks on mobile data, and Wait for Wi-Fi starts a Wi-Fi-only download", async () => {

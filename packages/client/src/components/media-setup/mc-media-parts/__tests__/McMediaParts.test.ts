@@ -32,7 +32,7 @@ describe("mc-media-parts", () => {
     expect(toggles).toEqual(["music"]);
   });
 
-  it("starts on any connection, with Not now", async () => {
+  it("starts Wi-Fi only on Wi-Fi, with Not now", async () => {
     const el = await render();
     const starts: boolean[] = [];
     let later = 0;
@@ -44,7 +44,7 @@ describe("mc-media-parts", () => {
     expect(root.querySelector("[data-stop=wifi]")).toBeNull();
     root.querySelector<HTMLElement>("[data-stop=download]")!.click();
     root.querySelector<HTMLElement>("[data-stop=later]")!.click();
-    expect(starts).toEqual([false]);
+    expect(starts).toEqual([true]);
     expect(later).toBe(1);
   });
 
@@ -58,6 +58,16 @@ describe("mc-media-parts", () => {
     expect(root.querySelector(".notice")!.textContent).toContain("mobile data");
     root.querySelector<HTMLElement>("[data-stop=wifi]")!.click();
     expect(starts).toEqual([true]);
+  });
+
+  it("sends Download on mobile data as the player's choice to use it", async () => {
+    const el = await render({ metered: true, meteredNotice: "You're on mobile data." });
+    const starts: boolean[] = [];
+    el.addEventListener("mc-media-start", (e) =>
+      starts.push((e as CustomEvent<{ wifiOnly: boolean }>).detail.wifiOnly),
+    );
+    el.shadowRoot!.querySelector<HTMLElement>("[data-stop=download]")!.click();
+    expect(starts).toEqual([false]);
   });
 
   it("turns Download off when the total does not fit", async () => {

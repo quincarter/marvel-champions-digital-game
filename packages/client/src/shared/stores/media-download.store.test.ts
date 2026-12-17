@@ -209,4 +209,11 @@ describe("media download store", () => {
   it("is unavailable on the web", () => {
     expect(new MediaDownloadStore(null).available).toBe(false);
   });
+
+  it("ignores a second start while the first is still setting up", async () => {
+    const { bridge, installs } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await Promise.all([store.start("en", new Set(["cards"])), store.start("en", new Set(["cards"]))]);
+    expect(installs).toHaveLength(1);
+  });
 });

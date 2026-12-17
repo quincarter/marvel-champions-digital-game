@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
+import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
 import { mediaRow } from "./settings-media-rows.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
@@ -50,7 +51,10 @@ function rowOf(over: Parameters<typeof fakeStore>[0]) {
   return { item, media: item.row.media, calls };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("the Settings media row", () => {
   it("offers no Download for what the installer carries, in a build that bundles its media", () => {
@@ -74,8 +78,22 @@ describe("the Settings media row", () => {
     expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
     expect(media.parts.find((p) => p.id === "music")?.waitWifi).toBeNull();
     item.press!["media:music:download"]!();
-    expect(calls.start[0]).toEqual(["en", new Set(["music"])]);
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
     expect(item.press!["media:music:wifi"]).toBeUndefined();
+  });
+
+  it("sends Download on mobile data as the player's choice to use it", () => {
+    const { item, calls } = rowOf({ metered: true });
+    item.press!["media:music:download"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false }]);
+  });
+
+  it("records a part downloaded or removed in Settings in the setup record", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], removed: ["music"] }));
+    rowOf({}).item.press!["media:music:download"]!();
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
   });
 
   it("asks on mobile data: a Wait for Wi-Fi choice beside Download that starts Wi-Fi only", () => {

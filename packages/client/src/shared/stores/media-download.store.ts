@@ -49,6 +49,8 @@ export class MediaDownloadStore {
   readonly #error = state<string | null>(null);
   #lastSample: { at: number; bytes: number } | null = null;
   #listening = false;
+  /** A start is reading the state and planning (before the plan is set, `running` cannot see it): a second one waits out. */
+  #starting = false;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setInterval> | null = null;
@@ -118,7 +120,21 @@ export class MediaDownloadStore {
     if (!bridge) return;
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
-    if (this.running.get()) return;
+    if (this.running.get() || this.#starting) return;
+    this.#starting = true;
+    try {
+      await this.#begin(bridge, lang, parts, options);
+    } finally {
+      this.#starting = false;
+    }
+  }
+
+  async #begin(
+    bridge: NativeMediaBridge,
+    lang: CardLanguage,
+    parts: ReadonlySet<MediaPart>,
+    options: { wifiOnly?: boolean; skip?: ReadonlySet<string> },
+  ): Promise<void> {
     // Cleared before anything is read, so a progress event that arrives while the state is read is kept, not wiped.
     this.#plan.set([]);
     this.#progress.set(new Map());

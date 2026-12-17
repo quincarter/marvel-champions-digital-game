@@ -18,7 +18,7 @@ import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
 import { mediaDownload } from "../../../shared/stores/media-download.store.js";
-import { readMediaSetup } from "../../../view/media-setup-model.js";
+import { openingLanguage, readMediaSetup } from "../../../view/media-setup-model.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -89,7 +89,7 @@ export class McMediaSetupRoute extends McRoutePage {
     }
     const record = readMediaSetup();
     this.#showWhy = record.updating && !record.whySeen;
-    this.#lang = artLanguageNow();
+    this.#lang = openingLanguage(artLanguageNow(), globalThis.navigator?.languages ?? []);
     visit.listen(window, PAGE_LIVE_EVENT, () => this.#readStops());
     visit.listen(this, "mc-media-step", (event) => {
       const step = (event as CustomEvent<{ step: string }>).detail.step;

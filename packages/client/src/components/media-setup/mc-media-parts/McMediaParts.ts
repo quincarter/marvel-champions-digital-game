@@ -20,7 +20,8 @@ import { McMediaPartsStyles } from "./mc-media-parts.styles.js";
  * @prop rows - `MediaPartRow[]`.
  * @prop addShare - The download's share of the free space now, 0 to 1 (the blue part of the bar).
  * @fires mc-media-toggle - `detail`: a switch row's id.
- * @fires mc-media-start - `detail`: `{ wifiOnly }`.
+ * @fires mc-media-start - `detail`: `{ wifiOnly }`: Download sends `false` only on mobile data (the player chose it); on
+ * Wi-Fi it sends `true`, so the choice stands as Wi-Fi only if the download resumes on mobile data later.
  * @fires mc-media-later - Not now.
  */
 export class McMediaParts extends LitElement {
@@ -135,7 +136,7 @@ export class McMediaParts extends LitElement {
         }
       </div>
       <div slot="foot" class="actions">
-        <button class="cta" data-stop="download" ?disabled=${this.blocked} @click=${() => this.#start(false)}>
+        <button class="cta" data-stop="download" ?disabled=${this.blocked} @click=${() => this.#start(!this.metered)}>
           ${this.download} ▸
         </button>
         ${

@@ -3,7 +3,7 @@
  * after, and while it runs the bytes done, the speed, the time left and what is downloading now. Plain data in, plain
  * data out: `shared/stores/media-download.store.ts` feeds it the shell's progress events, and the Lit screens draw it.
  */
-import type { CardLanguage } from "../art/card-language.js";
+import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest, MediaProgress } from "../platform/native-media.js";
 
 /** Android's reason for a pack stopped on mobile data with Wi-Fi only (`MediaPacksPlugin.METERED`). */
@@ -196,7 +196,7 @@ export function packLabel(name: string): { readonly kind: "cards" | "music" | "o
   if (name.startsWith("music-")) return { kind: "music", box: null };
   const box = /^card-art-(.+)$/.exec(name)?.[1] ?? null;
   if (box !== null) {
-    if (/^[a-z]{2}(-fill)?$/.test(box)) return { kind: "cards", box: null };
+    if ((CARD_LANGUAGES as readonly string[]).includes(box.replace(/-fill$/, ""))) return { kind: "cards", box: null };
     return { kind: "cards", box: BOX_ALIASES[box] ?? box };
   }
   return { kind: "other", box: null };

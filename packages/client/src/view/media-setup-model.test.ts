@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  markPartChoice,
+  openingLanguage,
   bytesLabel,
   catchUpPlan,
   defaultParts,
@@ -38,6 +40,7 @@ describe("media setup record", () => {
       parts: [],
       playNow: false,
       wifiOnly: false,
+      removed: [],
     });
     // The language pick writes settings; a relaunch must not turn the player into an updater.
     s.setItem("mc-settings", "{}");
@@ -48,6 +51,7 @@ describe("media setup record", () => {
       parts: [],
       playNow: false,
       wifiOnly: false,
+      removed: [],
     });
   });
 
@@ -61,6 +65,7 @@ describe("media setup record", () => {
       parts: [],
       playNow: false,
       wifiOnly: false,
+      removed: [],
     });
     markWhySeen(s);
     expect(JSON.parse(s.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({
@@ -124,6 +129,7 @@ describe("a finished setup", () => {
       parts: ["cards", "music"],
       playNow: false,
       wifiOnly: false,
+      removed: [],
     });
   });
 
@@ -166,6 +172,29 @@ describe("a finished setup", () => {
   it("keeps music current that the player added in Settings after the flow, with no record of it", () => {
     const plan = catchUpPlan(PACKS, "en", new Set(["card-art-core"]), new Set(["card-art-core", "music-title"]));
     expect(plan.packs.map((p) => p.name)).toEqual(["card-art-wave2", "music-title", "music-gameplay"]);
+  });
+
+  it("keeps the parts the player chose in the flow, and drops the ones removed in Settings", () => {
+    const chosen = catchUpPlan(PACKS, "en", new Set(["card-art-core"]), new Set(["card-art-core"]), ["music"]);
+    expect(chosen.packs.map((p) => p.name)).toEqual(["card-art-wave2", "music-title", "music-gameplay"]);
+    const removed = catchUpPlan(PACKS, "en", new Set(), new Set(["music-title"]), ["music"], ["music"]);
+    expect(removed.packs.map((p) => p.name)).toEqual(["card-art-core", "card-art-wave2"]);
+  });
+
+  it("records a Settings download and removal of a part", () => {
+    const s = storage();
+    markSetupFinished(new Set(["cards", "music"]), s);
+    markPartChoice("music", false, s);
+    expect(readMediaSetup(s)).toMatchObject({ parts: ["cards"], removed: ["music"] });
+    markPartChoice("music", true, s);
+    expect(readMediaSetup(s)).toMatchObject({ parts: ["cards", "music"], removed: [] });
+  });
+
+  it("opens the language step on the device language when the flow offers it", () => {
+    expect(openingLanguage("en", ["es-MX", "en-US"])).toBe("es");
+    expect(openingLanguage("en", ["fr-FR", "es"])).toBe("es");
+    expect(openingLanguage("es", ["fr-FR"])).toBe("es");
+    expect(openingLanguage("en", [])).toBe("en");
   });
 
   it("asks for the parts a Play now chose even before any of them is installed", () => {

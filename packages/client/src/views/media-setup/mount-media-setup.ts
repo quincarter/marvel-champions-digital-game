@@ -11,7 +11,7 @@
  * under the strip and Settings. A player who chose Play now keeps their original Wi-Fi choice for what is left.
  *
  * A build that ships its pictures and music in the installer (`platform/media-bundled.ts`) has nothing to offer: no flow
- * and no catch-up; Settings still offers the languages the installer does not carry.
+ * and no catch-up, and no other language to download.
  */
 import type Phaser from "phaser";
 import { artLanguageNow } from "../../art/art-source.js";
@@ -21,18 +21,22 @@ import { appRouter, type AppRouter } from "../../router/app-router.js";
 import { SCENES } from "../../scenes/keys.js";
 import { goToScreen } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import { watch } from "../../shared/stores/signals.js";
 import { catchUpPlan, markSetupFinished, missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
 import { startMediaStrip } from "./mount-media-strip.js";
 
 let shown = false;
 let stopWatchingLanguage: (() => void) | null = null;
 let offering = false;
+let stopFinishWatch: (() => void) | null = null;
 
 /** Tests only: forget that the flow was offered. */
 export function resetMediaSetupForTests(): void {
   shown = false;
   stopWatchingLanguage?.();
   stopWatchingLanguage = null;
+  stopFinishWatch?.();
+  stopFinishWatch = null;
   offering = false;
 }
 
@@ -45,8 +49,8 @@ export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
 }
 
 /**
- * For a player who finished the flow: downloads what is missing or updated (the cards of the current language, and the
- * other parts they chose and still have) in the background, Wi-Fi only. Answers whether it started a download.
+ * For a player who finished the flow: downloads what is missing or updated (the cards of the current language, the other
+ * parts they chose in the flow or still have, minus those they removed in Settings) in the background, Wi-Fi only. Answers whether it started a download.
  */
 export async function catchUpMedia(store = mediaDownload()): Promise<boolean> {
   if (!store.available || mediaBundled() || store.running.get()) return false;
@@ -64,12 +68,31 @@ export async function catchUpMedia(store = mediaDownload()): Promise<boolean> {
     lang,
     store.installedNames.get(),
     store.presentNames.get(),
-    resuming ? record.parts : [],
+    record.parts,
+    record.removed,
   );
   if (plan.packs.length === 0) return false;
   // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.
   await store.start(lang, plan.parts, { wifiOnly: resuming ? record.wifiOnly : true });
   return true;
+}
+
+/**
+ * A player who pressed Not now and then downloaded their language's cards from Settings is past the flow: marks it
+ * finished (keeping the parts they chose) once those cards are in, so a new bundle downloads quietly instead of
+ * reopening the full flow. Not while the flow itself is up: it marks its own end.
+ */
+export function finishWhenCardsIn(store: MediaDownloadStore): () => void {
+  const check = (): void => {
+    if (store.mediaState.get() === null || document.querySelector("mc-media-setup-route") !== null) return;
+    const record = readMediaSetup();
+    if (record.finished || record.playNow) return;
+    if (missingCardPacks(store.packs, artLanguageNow(), store.installedNames.get()).length > 0) return;
+    markSetupFinished(new Set(record.parts));
+  };
+  const stop = watch(() => [store.mediaState.get(), store.installedNames.get()], check);
+  check();
+  return stop;
 }
 
 /** Offers the flow now if Title is the screen, else the next time it is. Answers whether it was offered right now. */
@@ -158,7 +181,10 @@ export async function mountMediaSetup(
   const store = mediaDownload();
   // The strip that shows a background download over the pages, whichever way the flow ends.
   startMediaStrip(store);
-  if (store.available) watchLanguage(store);
+  if (store.available && !mediaBundled()) {
+    watchLanguage(store);
+    stopFinishWatch ??= finishWhenCardsIn(store);
+  }
   if (!(await mediaSetupDueOrCaughtUp(store))) return false;
   return offerAtTitle(store, current, router);
 }
