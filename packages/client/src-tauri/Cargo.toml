@@ -44,6 +44,9 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 discord-rich-presence = "1.1"
 # The networks this computer is on, to ask each for LAN games (src/lan.rs).
 if-addrs = "0.16"
+# Media packs in native storage (src/media_packs.rs, #1486 spike).
+sha2 = "0.10"
+zip = { version = "2", default-features = false }
 
 # Exclusive fullscreen: switching the monitor's display mode (src/display_mode.rs).
 [target.'cfg(windows)'.dependencies]

@@ -79,6 +79,8 @@ const CROSSFADE_DURATION_MS = 800;
 
 export interface MusicController {
   playTitle(): void;
+  /** The catalog changed (downloaded music landed, #1486): starts the screen's music when nothing is playing. */
+  catalogChanged?(): void;
   playBattle(context: {
     readonly scenarioId?: string | undefined;
     readonly campaignId?: string | undefined;
@@ -178,6 +180,11 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     // not late while its file loads and decodes (the owner, 2026-10-17: "a bit delayed").
     for (const effect of Object.keys(SOUND_EFFECT_URLS) as SoundEffect[])
       this.#fetch(`sfx:${effect}`, SOUND_EFFECT_URLS[effect]);
+  }
+
+  catalogChanged(): void {
+    if (this.#currentSound?.isPlaying || this.#targetKey !== null) return;
+    this.#ambient?.();
   }
 
   playTitle(): void {

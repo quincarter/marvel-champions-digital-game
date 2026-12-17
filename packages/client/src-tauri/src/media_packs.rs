@@ -1,0 +1,404 @@
+//! Media packs in native storage (issue #1486 spike): the game's music and pictures downloaded after install instead
+//! of carried in the installer.
+//!
+//! The page hands over a list of packs (the media bundles `assets/manifest.json` names: a GitHub release asset, its
+//! size, its SHA-256 and the folder it unpacks into). Rust downloads up to three at once on background tasks, resumes a
+//! cut-off download with a Range request, checks the checksum, unpacks the zip on a blocking thread and only then
+//! records the pack as installed, so a pack is either all there or not listed. The page only gets progress events.
+//!
+//! The files live under the app's local data folder (`%LOCALAPPDATA%\<identifier>\media` on Windows: local, never the
+//! roaming profile) and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
+//! Windows, `mcmedia://localhost/<path>` elsewhere), with `Access-Control-Allow-Origin: *` so a worker's `fetch` and
+//! WebGL accept them from the page's own origin.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+use tauri_plugin_http::reqwest;
+
+/// How many packs download at once.
+const PARALLEL: usize = 3;
+const PROGRESS_EVENT: &str = "media-packs-progress";
+const INSTALLED_FILE: &str = "installed.json";
+
+/// One pack to install, as the page sends it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PackRequest {
+  pub name: String,
+  pub url: String,
+  pub size: u64,
+  pub sha256: String,
+  /// Where its files go, under the media root (`music/scenarios`, `assets/card-art/bundles/cards`).
+  pub dir: String,
+}
+
+/// One installed pack.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InstalledPack {
+  pub name: String,
+  pub sha256: String,
+  pub dir: String,
+  pub bytes: u64,
+  /// Every file, relative to `dir`.
+  pub files: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaState {
+  pub root: String,
+  pub installed: Vec<InstalledPack>,
+  pub running: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+  name: String,
+  /// queued, download, verify, unpack, done, failed
+  phase: &'static str,
+  received: u64,
+  total: u64,
+  error: Option<String>,
+}
+
+static INSTALLED_LOCK: Mutex<()> = Mutex::new(());
+static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
+
+fn running() -> &'static Mutex<bool> {
+  RUNNING.get_or_init(|| Mutex::new(false))
+}
+
+pub fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("media");
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  Ok(dir)
+}
+
+fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
+  fs::read(root.join(INSTALLED_FILE))
+    .ok()
+    .and_then(|bytes| serde_json::from_slice::<Vec<InstalledPack>>(&bytes).ok())
+    .map(|list| list.into_iter().map(|p| (p.name.clone(), p)).collect())
+    .unwrap_or_default()
+}
+
+/// Writes the record beside itself and renames it over, so a crash never leaves half a file.
+fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
+  let list: Vec<&InstalledPack> = map.values().collect();
+  let tmp = root.join(format!("{INSTALLED_FILE}.tmp"));
+  fs::write(&tmp, serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+  fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
+}
+
+/// A relative path with no `..`, root or drive in it, or None.
+fn safe_relative(path: &str) -> Option<PathBuf> {
+  let p = Path::new(path);
+  let mut out = PathBuf::new();
+  for c in p.components() {
+    match c {
+      Component::Normal(part) => out.push(part),
+      Component::CurDir => {}
+      _ => return None,
+    }
+  }
+  if out.as_os_str().is_empty() {
+    None
+  } else {
+    Some(out)
+  }
+}
+
+#[tauri::command]
+pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
+  let root = media_root(&app)?;
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  Ok(MediaState {
+    root: root.to_string_lossy().into_owned(),
+    installed: read_installed(&root).into_values().collect(),
+    running: *running().lock().unwrap(),
+  })
+}
+
+/// Starts installing every pack not already installed at its checksum; answers at once. Progress comes as
+/// `media-packs-progress` events.
+#[tauri::command]
+pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
+  let root = media_root(&app)?;
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("already installing".into());
+    }
+    *run = true;
+  }
+  let installed = {
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    read_installed(&root)
+  };
+  let todo: Vec<PackRequest> = packs
+    .into_iter()
+    .filter(|p| installed.get(&p.name).map(|i| i.sha256 != p.sha256).unwrap_or(true))
+    .collect();
+  for pack in &todo {
+    emit(&app, pack, "queued", 0, None);
+  }
+  let queue = Arc::new(Mutex::new(todo));
+  let left = Arc::new(Mutex::new(PARALLEL));
+  for _ in 0..PARALLEL {
+    let (app, root, queue, left) = (app.clone(), root.clone(), queue.clone(), left.clone());
+    tauri::async_runtime::spawn(async move {
+      let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).build();
+      loop {
+        let next = queue.lock().unwrap().pop();
+        let Some(pack) = next else { break };
+        let result = match &client {
+          Ok(client) => install_one(&app, client, &root, &pack).await,
+          Err(e) => Err(e.to_string()),
+        };
+        if let Err(error) = result {
+          emit(&app, &pack, "failed", 0, Some(error));
+        }
+      }
+      let mut n = left.lock().unwrap();
+      *n -= 1;
+      if *n == 0 {
+        *running().lock().unwrap() = false;
+        let _ = app.emit("media-packs-finished", ());
+      }
+    });
+  }
+  Ok(())
+}
+
+/// Removes a pack's files and its record.
+#[tauri::command]
+pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
+  let root = media_root(&app)?;
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  let mut map = read_installed(&root);
+  if let Some(pack) = map.remove(&name) {
+    write_installed(&root, &map)?;
+    if let Some(dir) = safe_relative(&pack.dir) {
+      for file in &pack.files {
+        if let Some(rel) = safe_relative(file) {
+          let _ = fs::remove_file(root.join(&dir).join(rel));
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+fn emit(app: &tauri::AppHandle, pack: &PackRequest, phase: &'static str, received: u64, error: Option<String>) {
+  let _ = app.emit(
+    PROGRESS_EVENT,
+    Progress { name: pack.name.clone(), phase, received, total: pack.size, error },
+  );
+}
+
+fn hex(bytes: &[u8]) -> String {
+  bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn install_one(
+  app: &tauri::AppHandle,
+  client: &reqwest::Client,
+  root: &Path,
+  pack: &PackRequest,
+) -> Result<(), String> {
+  let dir = safe_relative(&pack.dir).ok_or("bad folder")?;
+  let partial_dir = root.join(".partial");
+  fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
+  let part = partial_dir.join(format!("{}.zip", pack.sha256));
+
+  // Whatever an earlier run left: hash it first, then ask only for the rest.
+  let mut hasher = Sha256::new();
+  let mut have: u64 = 0;
+  if let Ok(mut f) = fs::File::open(&part) {
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+      let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+      if n == 0 {
+        break;
+      }
+      hasher.update(&buf[..n]);
+      have += n as u64;
+    }
+  }
+  if have > pack.size {
+    let _ = fs::remove_file(&part);
+    hasher = Sha256::new();
+    have = 0;
+  }
+
+  if have < pack.size {
+    let mut request = client.get(&pack.url);
+    if have > 0 {
+      request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    }
+    let mut response = request.send().await.map_err(|e| e.to_string())?;
+    let status = response.status();
+    if have > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
+      // The server sent the whole file again: start over.
+      hasher = Sha256::new();
+      have = 0;
+    }
+    if !status.is_success() {
+      return Err(format!("HTTP {status}"));
+    }
+    let mut file = fs::OpenOptions::new().create(true).write(true).open(&part).map_err(|e| e.to_string())?;
+    file.set_len(have).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
+    let mut last = Instant::now();
+    emit(app, pack, "download", have, None);
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+      file.write_all(&chunk).map_err(|e| e.to_string())?;
+      hasher.update(&chunk);
+      have += chunk.len() as u64;
+      if last.elapsed() > Duration::from_millis(250) {
+        last = Instant::now();
+        emit(app, pack, "download", have, None);
+      }
+    }
+    file.flush().map_err(|e| e.to_string())?;
+  }
+
+  emit(app, pack, "verify", have, None);
+  let digest = hex(&hasher.finalize());
+  if digest != pack.sha256.to_ascii_lowercase() {
+    let _ = fs::remove_file(&part);
+    return Err(format!("checksum mismatch ({digest})"));
+  }
+
+  emit(app, pack, "unpack", have, None);
+  let target = root.join(&dir);
+  let part_for_unpack = part.clone();
+  let files = tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &target))
+    .await
+    .map_err(|e| e.to_string())??;
+
+  {
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    let mut map = read_installed(root);
+    map.insert(
+      pack.name.clone(),
+      InstalledPack {
+        name: pack.name.clone(),
+        sha256: pack.sha256.clone(),
+        dir: pack.dir.clone(),
+        bytes: pack.size,
+        files,
+      },
+    );
+    write_installed(root, &map)?;
+  }
+  let _ = fs::remove_file(&part);
+  emit(app, pack, "done", have, None);
+  Ok(())
+}
+
+/// Unpacks every file of the zip under `target`, each through a `.tmp` beside it renamed into place.
+fn unpack(zip_path: &Path, target: &Path) -> Result<Vec<String>, String> {
+  let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
+  let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+  let mut files = Vec::with_capacity(archive.len());
+  for i in 0..archive.len() {
+    let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+    if entry.is_dir() {
+      continue;
+    }
+    let name = entry.name().to_owned();
+    let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
+    let out = target.join(&rel);
+    if let Some(parent) = out.parent() {
+      fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = out.with_extension("mcpart");
+    {
+      let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+      std::io::copy(&mut entry, &mut w).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    files.push(name);
+  }
+  Ok(files)
+}
+
+fn mime_of(path: &Path) -> &'static str {
+  match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+    Some("mp3") => "audio/mpeg",
+    Some("ogg") => "audio/ogg",
+    Some("m4a") => "audio/mp4",
+    Some("webp") => "image/webp",
+    Some("png") => "image/png",
+    Some("jpg") | Some("jpeg") => "image/jpeg",
+    Some("json") => "application/json",
+    _ => "application/octet-stream",
+  }
+}
+
+fn percent_decode(s: &str) -> String {
+  let bytes = s.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut i = 0;
+  while i < bytes.len() {
+    if bytes[i] == b'%' && i + 2 < bytes.len() {
+      if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+        out.push(v);
+        i += 3;
+        continue;
+      }
+    }
+    out.push(bytes[i]);
+    i += 1;
+  }
+  String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The `mcmedia` protocol: a file under the media root, or 404.
+pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+  let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+  let path = percent_decode(request.uri().path().trim_start_matches('/'));
+  let found = media_root(app)
+    .ok()
+    .zip(safe_relative(&path))
+    .map(|(root, rel)| root.join(rel))
+    .and_then(|file| fs::read(&file).ok().map(|bytes| (file, bytes)));
+  match found {
+    Some((file, bytes)) => builder
+      .status(200)
+      .header("Content-Type", mime_of(&file))
+      .header("Cache-Control", "no-cache")
+      .body(bytes)
+      .unwrap(),
+    None => builder.status(404).body(Vec::new()).unwrap(),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn relative_paths_stay_inside_the_root() {
+    assert!(safe_relative("music/scenarios/a.mp3").is_some());
+    assert!(safe_relative("../x").is_none());
+    assert!(safe_relative("/etc/passwd").is_none());
+    assert!(safe_relative("a/../../b").is_none());
+    #[cfg(windows)]
+    assert!(safe_relative("C:\\Windows").is_none());
+  }
+
+  #[test]
+  fn decodes_percent_escapes() {
+    assert_eq!(percent_decode("music/a%20b.mp3"), "music/a b.mp3");
+    assert_eq!(percent_decode("x%"), "x%");
+  }
+}

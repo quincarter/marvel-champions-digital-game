@@ -5,6 +5,7 @@ mod display_mode;
 mod gamepad_bridge;
 mod hang_watchdog;
 mod lan;
+mod media_packs;
 mod native_audio;
 #[cfg(any(target_os = "linux", test))]
 mod native_audio_engine;
@@ -88,6 +89,11 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
     // The Save and Open dialogs behind save_file::save_text_file, save_bytes_file and open_file. No dialog permission
     // in capabilities/default.json: the page only reaches it through that command.
     .plugin(tauri_plugin_dialog::init())
+    // Downloaded music and pictures (media_packs.rs, #1486 spike).
+    .register_asynchronous_uri_scheme_protocol("mcmedia", |ctx, request, responder| {
+      let app = ctx.app_handle().clone();
+      std::thread::spawn(move || responder.respond(media_packs::serve(&app, &request)));
+    })
     .invoke_handler(tauri::generate_handler![
       installer_kind,
       display_mode::display_modes,
@@ -117,6 +123,9 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       lan::lan_host_start,
       lan::lan_host_stop,
       lan::lan_probe,
+      media_packs::media_packs_state,
+      media_packs::media_packs_install,
+      media_packs::media_packs_remove,
       native_audio::native_audio_available,
       native_audio::native_audio_load,
       native_audio::native_audio_play,

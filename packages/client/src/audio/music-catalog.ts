@@ -275,7 +275,12 @@ const files = {
 };
 
 /** Everything in `music/`. */
-export const MUSIC_CATALOG: MusicCatalog = parseMusicCatalog(files);
+export let MUSIC_CATALOG: MusicCatalog = parseMusicCatalog(files);
+
+/** Swaps in the catalog of the music the app downloaded (`platform/native-media.ts`, #1486). */
+export function setMusicCatalog(catalog: MusicCatalog): void {
+  MUSIC_CATALOG = catalog;
+}
 
 /**
  * The campaign's Finale track (`campaigns/<campaignId>/finale`), or null when it has none — the Finale screen then

@@ -58,6 +58,7 @@ import { installVisibleArea } from "./platform/visible-area.js";
 import { installGamepadLive } from "./platform/gamepad-live.js";
 import { linuxAudioContext } from "./platform/linux-audio.js";
 import { startNativeAudio } from "./audio/native-audio.js";
+import { startNativeMedia } from "./platform/native-media.js";
 import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
@@ -167,6 +168,8 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 // The Linux app plays its music and effects natively (`audio/native-audio.ts`); the 48 kHz context above is what Phaser
 // falls back to if the shell cannot reach the audio server.
 void startNativeAudio(inTauri, navigator.userAgent);
+// Downloaded music and pictures, when the app has them (#1486 spike).
+void startNativeMedia();
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>

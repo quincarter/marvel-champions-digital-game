@@ -444,7 +444,14 @@ export function defaultFaceFor(card: AnyCard | undefined): CardFace {
  */
 function source(refPath: string): ArtSource {
   const clean = refPath.replace(/^\/+/, "");
-  return { key: `art:${clean}`, url: `${CARD_ART_ROUTE}${clean}` };
+  return { key: `art:${clean}`, url: `${mediaArtBase ?? CARD_ART_ROUTE}${clean}` };
+}
+
+/** Where installed card pictures are served, when the app downloaded them (`platform/native-media.ts`, #1486). */
+let mediaArtBase: string | null = null;
+
+export function setMediaArtBase(base: string | null): void {
+  mediaArtBase = base;
 }
 
 /**
