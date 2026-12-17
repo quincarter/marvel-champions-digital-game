@@ -373,7 +373,7 @@ import type { EffectSpec } from "../spec.js";
 import { attackPreventedVars, describeFrame, type ReportTarget } from "../stack.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { addFrameVars, eventFrame, type Frame, pushEvents } from "./frames.js";
+import { addFrameVars, eventFrame, type Frame, pushEffects, pushEvents } from "./frames.js";
 import { guardsIgnored, recordKeywordsIgnored } from "./keyword-ignored.js";
 import { markPreThenUnresolved } from "./then.js";
 import { abilityRootFrameId } from "./thwart-session.js";
@@ -1152,6 +1152,80 @@ export function rechooseDepartedOpeningTargets(ctx: Ctx, frame: Frame<"effects">
     );
   }
   return true;
+}
+
+/**
+ * The same ruling (FFG November 17, 2026 - Ruling 1) for an attack its ability's `attack` instruction made itself: one
+ * whose instruction is the first after the ability's opening target choices ("Hero Action (attack): Attack an enemy
+ * for 4": `chooseTarget` then `attack`), so its event, and its "when … attacks" window, carry the chosen enemy (no
+ * attack began before it, `beginLabelAttack`). Called at the attack's apply step, after that window: when the enemy
+ * has left play, the opening choice that named it is asked again among the valid targets now, in a frame pushed on top
+ * of the attack (its answer goes back to the ability's frame), and the attack waits. When the attack is on top again
+ * its target becomes the enemy chosen now (one the attacker may attack, not chosen before); with none, it keeps the
+ * departed one and deals nothing, as before. No second window opens (file header, "No later window opens for that
+ * enemy"). Returns `"asked"` when the choice was pushed, the attack frame with its new target when it was retargeted,
+ * and undefined otherwise. A basic attack is not this case (its target is declared; RRG 1.8 "Consequential Damage",
+ * p. 13), nor a label-only or begun attack (`rechooseDepartedOpeningTargets`).
+ */
+export function rechooseAttackEventTarget(ctx: Ctx, frame: Frame<"event">): "asked" | Frame<"event"> | undefined {
+  const attack = frame.event;
+  if (attack.kind !== "attack" || attack.basic || attack.labeled || attack.begun) return undefined;
+  if (frame.cancelled || frame.attackBegun || frame.attackOf === undefined) return undefined;
+  const target = attack.targetInstanceId;
+  const inPlay = cardsInPlay(ctx.state);
+  if (target === null || inPlay.includes(target) || !inPlay.includes(attack.attackerInstanceId)) return undefined;
+  const root = findFrame(ctx.state, frame.attackOf);
+  if (root?.kind !== "effects" || root.labelAttackMade === true || root.attackCancelled === true) return undefined;
+  // The instruction that made this attack is the first after the ability's opening choices.
+  const began = root.effectBeganAt ?? 0;
+  const opening = root.effects.slice(began, root.cursor - 1);
+  const maker = root.effects[root.cursor - 1];
+  if (opening.length === 0 || maker === undefined || maker.kind === "chooseTarget") return undefined;
+  if (!opening.every((spec) => spec.kind === "chooseTarget")) return undefined;
+  // The choice that named the departed enemy; once asked again, the slot it was asked for (its binding has changed).
+  const asked = frame.attackTargetRechosen;
+  const choice = opening.find(
+    (spec): spec is Extract<EffectSpec, { kind: "chooseTarget" }> =>
+      spec.kind === "chooseTarget" &&
+      (asked === undefined ? (root.bindings[spec.slot] ?? []).includes(target) : spec.slot === asked),
+  );
+  if (choice === undefined) return undefined;
+  if (asked === undefined) {
+    updateFrame(ctx, frame.frameId, (other) =>
+      other.kind === "event" ? { ...other, attackTargetRechosen: choice.slot } : other,
+    );
+    pushEffects(ctx, {
+      effects: [choice],
+      selfInstanceId: root.selfInstanceId,
+      controllerId: root.controllerId,
+      event: root.event,
+      eventFrameId: root.eventFrameId,
+      bindings: root.bindings,
+      vars: root.vars,
+      scopedPlayerId: root.scopedPlayerId,
+      returnBindingsTo: root.frameId,
+      byPlayer: root.byPlayer === true,
+    });
+    return "asked";
+  }
+  const before = new Set(
+    ctx.state.stack.flatMap((other) =>
+      other.kind === "event" && other.event.kind === "attack" && other.attackOf === root.frameId
+        ? [other.event.targetInstanceId]
+        : [],
+    ),
+  );
+  const chosen = (root.bindings[choice.slot] ?? []).find(
+    (id) =>
+      !before.has(id) &&
+      inPlay.includes(id) &&
+      isAttackTarget(ctx.state, id, ctx.deps) &&
+      canAttack(ctx.state, attack.attackerInstanceId, id, ctx.deps, false, attack.ignoresGuard === true),
+  );
+  if (chosen === undefined) return undefined;
+  const retargeted: Frame<"event"> = { ...frame, event: { ...attack, targetInstanceId: chosen } };
+  updateFrame(ctx, frame.frameId, () => retargeted);
+  return retargeted;
 }
 
 /**

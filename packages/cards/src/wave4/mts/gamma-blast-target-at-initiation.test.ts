@@ -145,3 +145,45 @@ describe("Gamma Blast's target is determined as it initiates (FFG ruling Novembe
     expect(inst(state, identityOf(state, P1)).damage).toBe(heroDamage);
   });
 });
+
+/**
+ * The same ruling for the common shape whose `attack` instruction follows the enemy choice directly (`attackAnEnemy`,
+ * ~58 cards): Uppercut (21044, "Hero Action (attack): Deal 5 damage to an enemy"), a copy conjured into Spectrum's hand
+ * by test surgery. Its attack event carries the chosen enemy into its "when … attacks" window, and the choice is asked
+ * again at the attack's damage step if that enemy left play (`rechooseAttackEventTarget`, `resolve/attack-ability.ts`).
+ */
+describe("Uppercut (attackAnEnemy) also determines its target as it initiates (FFG ruling November 17, 2026 - Ruling 1)", () => {
+  function uppercut(state: GameState, pick: Picker) {
+    const deck = playerOf(state, P1).deck;
+    const conjured = patchInstance(state, deck[0]!, { cardId: cardId("21044") });
+    const given = moveToHand(conjured, P1, "21044");
+    const id = given.ids[0]!;
+    return driveEventsPicking(DEPS, given.state, pick, play(P1, id, payWith(given.state, P1, 3, [id])));
+  }
+
+  it("Caught in the Crossfire defeats the chosen minion: Uppercut's 5 damage goes to the villain, which retaliates", () => {
+    const { state: before, villain } = table();
+    const heroDamage = inst(before, identityOf(before, P1)).damage;
+    const targets: InstanceId[][] = [];
+    const { state, events } = uppercut(before, picking(true, targets));
+    expect(locateCard(state, MINION)?.kind).not.toBe("playArea");
+    expect(targets).toHaveLength(2);
+    expect(targets[0]).toEqual(expect.arrayContaining([MINION, villain]));
+    expect(targets[1]).toEqual([villain]);
+    expect(inst(state, villain).damage).toBe(inst(before, villain).damage + 5);
+    expect(attackedCharacters(events)).toEqual([villain]);
+    expect(inst(state, identityOf(state, P1)).damage).toBe(heroDamage + 1);
+  });
+
+  it("control, Caught in the Crossfire declined: the minion is attacked and defeated, the villain is not", () => {
+    const { state: before, villain } = table();
+    const heroDamage = inst(before, identityOf(before, P1)).damage;
+    const targets: InstanceId[][] = [];
+    const { state, events } = uppercut(before, picking(false, targets));
+    expect(targets).toHaveLength(1);
+    expect(attackedCharacters(events)).toEqual([MINION]);
+    expect(locateCard(state, MINION)?.kind).not.toBe("playArea");
+    expect(inst(state, villain).damage).toBe(inst(before, villain).damage);
+    expect(inst(state, identityOf(state, P1)).damage).toBe(heroDamage);
+  });
+});
