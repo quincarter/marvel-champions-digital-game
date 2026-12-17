@@ -40,7 +40,8 @@
  * "Discard the boost card after it is resolved"; MC60 p. 3, "after the basic power resolves"), unless its Boost ability
  * sent it elsewhere: shuffled into another deck, or given back facedown for a later use ("Otherwise, give this card to
  * Elektra as a facedown boost card", the Ninja cards 63002–63004), where it stays; its icons still count for this use
- * (ruling January 11, 2024 #134; owner decision 4, docs/phase7-elektra-iron-fist.md §5). A card this use never reached
+ * (ruling January 11, 2024 #134; owner decision 4, docs/phase7-elektra-iron-fist.md §5), amplify only while it is still
+ * a boost card (ruling December 4, 2026 - Ruling 4). A card this use never reached
  * stays facedown and held for a later use (owner decision 5, the same section; `finishUse`). A character that leaves
  * play first takes its boost cards with it to their discard piles (`effects.ts`).
  */
@@ -458,16 +459,23 @@ export function executeCharacterBoostFrame(ctx: Ctx, frame: Frame<"characterBoos
   }
   // The count: no window opens for it (no character's boost card is an enemy activation's to count). A cancel of the
   // card's icons does not reach those its "Boost" ability gave it (ruling May 10, 2024 #173), as in `enemy-activation.ts`.
+  // Amplify icons give a boost icon only to a card still a boost card at the count: one its own Boost ability moved
+  // away (a Ninja card shuffled into the Ninja deck) gets none, "resolving its ability would cause it to be shuffled
+  // into the Ninja deck before an Amplify icon would give it a boost icon" (ruling December 4, 2026 - Ruling 4). That
+  // ruling outranks owner decision 4 (docs/phase7-elektra-iron-fist.md §5), which counted amplify for such a card; its
+  // own printed icons still count (ruling January 11, 2024 #134, below).
+  const stillABoostCard = locateCard(ctx.state, boost.instanceId)?.kind === "boost";
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, frame.playerId) +
-    characterAmplify(ctx) +
+    (stillABoostCard ? characterAmplify(ctx) : 0) +
     (boost.countAdjust ?? 0);
   const icons = Math.max(0, (boost.iconsCancelled ? 0 : counted) + (boost.boostAbilityAdjust ?? 0));
   setFrame(ctx, { ...frame, boost: null });
   // Its icons count for this use wherever its own Boost ability moved it: shuffled into another deck (the Ninja cards)
   // or attached ("the boost icon(s) on Homo Superior still increases the enemy's ATK", ruling January 11, 2024 #134;
-  // RRG 1.8 "Villainous", p. 47, "apply its boost icons to the character's stats for this use"). One given back
-  // facedown for a later use counts too, and again when it is turned faceup on that later use: owner decision 4
+  // RRG 1.8 "Villainous", p. 47, "apply its boost icons to the character's stats for this use"), though amplify no
+  // longer adds to one moved out of the boost zone (above). One given back facedown for a later use counts too, amplify
+  // included as it is still a boost card, and again when it is turned faceup on that later use: owner decision 4
   // (docs/phase7-elektra-iron-fist.md §5), on ruling January 11, 2024 #134.
   if (icons <= 0) return;
   if (!ctx.state.stack.some((f) => f.frameId === record.useFrameId)) return;

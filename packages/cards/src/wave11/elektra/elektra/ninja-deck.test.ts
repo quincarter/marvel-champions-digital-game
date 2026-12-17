@@ -178,6 +178,25 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
+  it("Ninja Vanish: she gets a tough status card and it shuffles into the Ninja deck (ruling December 4, 2026 - Ruling 5)", () => {
+    const staged = ninjaIntoEncounterDeck(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE), NINJA_VANISH, 0);
+    const before = staged.state.instances[elektra(staged.state)]!.damage;
+    const after = driveEventsPicking(
+      ELEKTRA_DEPS,
+      staged.state,
+      (s) => (s.pendingChoice?.prompt.kind === "declareDefender" ? [elektra(s)] : firstLegal(s)),
+      endTurn(),
+    );
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(after.events).toContainEqual(
+      expect.objectContaining({ type: "statusGiven", instanceId: elektra(after.state), status: "tough" }),
+    );
+    expect(ninjaDeck(after.state)).toContain(staged.id);
+    expect(heldBy(after.state, elektra(after.state))).not.toContain(staged.id);
+    // The tough prevents the attack's damage (ATK 2 against DEF 1: 1 damage otherwise).
+    expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
+  });
+
   it("not defending: its Boost gives it to Elektra to hold instead", () => {
     const staged = ninjaIntoEncounterDeck(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE), NINJA_STARS, 0);
     const after = run(staged.state, endTurn());
