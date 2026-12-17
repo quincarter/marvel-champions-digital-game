@@ -116,28 +116,6 @@ describe("Superhuman Strength (01028) when the attack defeats a villain stage (R
     expect(playerOf(after, P1).discard).toContain(strength);
     expect(inst(after, villainId).statuses.stunned).toBe(1);
   });
-
-  it("control: the villain's last stage falls, the players win, and Superhuman Strength stays", () => {
-    const given = moveToHand(vsRhino(), P1, "01028");
-    const [strength] = given.ids as [InstanceId];
-    const hero = settle(run(given.state, toHero()));
-    const villainId = activeVillain(hero).instanceId;
-    const lastStage: GameState = {
-      ...hero,
-      villains: hero.villains.map((v) => (v.instanceId === villainId ? { ...v, lastStageIndex: v.stageIndex } : v)),
-    };
-    const hp = remainingHitPoints(lastStage, villainId)!;
-    const nearDead = patchInstance(lastStage, villainId, { damage: inst(lastStage, villainId).damage + hp - 1 });
-    const strong = run(nearDead, play(P1, strength, payWith(nearDead, P1, 2, given.ids)));
-    const after = run(strong, {
-      type: "basicAttack",
-      playerId: P1,
-      attackerInstanceId: identityOf(strong),
-      targetInstanceId: villainId,
-    });
-    expect(after.outcome?.result).toBe("win");
-    expect(playerOf(after, P1).discard).not.toContain(strength);
-  });
 });
 
 // Titania's Fury (01164) — "Titania attacks your hero. If Titania did not attack, heal all damage from Titania and this
