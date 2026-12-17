@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const session = vi.hoisted(() => ({ cardLanguagesChanged: vi.fn(), music: undefined }));
+vi.mock("../session.js", () => ({ appSession: () => session }));
 import {
   applyMediaState,
   cardArtGroup,
@@ -278,8 +281,13 @@ describe("applying what is installed", () => {
       ],
     };
     try {
+      session.cardLanguagesChanged.mockClear();
       applyMediaState(state, "http://mcmedia.localhost/");
       expect(artLanguageNow()).toBe("es");
+      // A new language on the device: the default card language is worked out again.
+      expect(session.cardLanguagesChanged).toHaveBeenCalledTimes(1);
+      applyMediaState(state, "http://mcmedia.localhost/");
+      expect(session.cardLanguagesChanged).toHaveBeenCalledTimes(1);
       expect(artFor(card, { kind: "hero" })!.url).toBe(
         "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
       );
