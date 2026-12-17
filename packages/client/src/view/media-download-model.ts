@@ -39,6 +39,22 @@ export function isEnglishFill(name: string): boolean {
   return /^card-art-[a-z]{2}-fill$/.test(name);
 }
 
+/**
+ * The English fill-in packs `installed` makes needless for a player in `lang`: every pack of the whole English set (the
+ * Keep English part) is installed, and that set carries each file of the fill-in. Planning, Settings and the flow all
+ * leave these out, so none offers or fetches the same files twice.
+ */
+export function coveredFills(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  installed: ReadonlySet<string>,
+): Set<string> {
+  const sizes = partSizes(packs, lang);
+  const english = sizes.keepEnglish.packs;
+  if (english.length === 0 || !english.every((pack) => installed.has(pack.name))) return new Set();
+  return new Set(sizes.cards.packs.filter((pack) => isEnglishFill(pack.name)).map((pack) => pack.name));
+}
+
 /** Each part's packs and size, for `lang`. Spanish cards fall back to English per card, so they need the English set. */
 export function partSizes(
   packs: readonly MediaPackRequest[],

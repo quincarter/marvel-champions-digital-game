@@ -72,3 +72,21 @@ describe("roomShort", () => {
     expect(roomShort(100, 0)).toBe(true);
   });
 });
+
+describe("a Spanish player who kept the whole English set", () => {
+  it("shows the Spanish cards complete without the English fill-in the English set carries", () => {
+    const packs = [
+      pack("card-art-core", "assets/card-art/bundles/core"),
+      pack("card-art-es", "assets/card-art-locales/es/bundles/cards"),
+      pack("card-art-es-fill", "assets/card-art/bundles/cards"),
+    ];
+    const parts = mediaSettingsParts(packs, "es", new Set(["card-art-core", "card-art-es"]));
+    const cards = parts.find((p) => p.part === "cards")!;
+    expect(cards.state).toBe("installed");
+    expect(cards.packs).toEqual(["card-art-es"]);
+    // Without the English set, the fill-in is part of the Spanish cards.
+    expect(mediaSettingsParts(packs, "es", new Set(["card-art-es"])).find((p) => p.part === "cards")!.state).toBe(
+      "partial",
+    );
+  });
+});

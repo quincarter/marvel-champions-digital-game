@@ -5,7 +5,7 @@
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
-import { packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
+import { coveredFills, packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
 
 export interface MediaSettingsPart {
   readonly part: MediaPart | "otherCards";
@@ -36,9 +36,11 @@ export function mediaSettingsParts(
   downloading: ReadonlySet<string> = new Set(),
 ): MediaSettingsPart[] {
   const sizes = partSizes(packs, lang);
+  // An English fill-in the installed English set already carries is not part of anything to show or download.
+  const covered = coveredFills(packs, lang, installed);
   const out: MediaSettingsPart[] = [];
   for (const part of ["cards", "keepEnglish", "music"] as const) {
-    const group = sizes[part].packs;
+    const group = sizes[part].packs.filter((p) => !covered.has(p.name));
     if (group.length === 0) continue;
     const installedPacks = group.filter((p) => installed.has(p.name)).map((p) => p.name);
     const missingBytes = group.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);

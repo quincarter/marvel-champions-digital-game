@@ -20,6 +20,7 @@ import {
   INTERRUPTED,
   METERED,
   partProgress,
+  coveredFills,
   planFor,
   secondsLeft,
   smoothedSpeed,
@@ -170,7 +171,7 @@ export class MediaDownloadStore {
       // music downloads from Settings is not covered): else it starts when the run ends.
       const planned = new Set(this.#plan.get().map((p) => p.name));
       const wanted = planFor(this.#packs, lang, parts).filter(
-        (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
+        (p) => !this.#needless(lang).has(p.name) && !options.skip?.has(p.name),
       );
       if (wanted.some((p) => !planned.has(p.name))) this.#queued.push({ lang, parts, options });
       return;
@@ -203,6 +204,12 @@ export class MediaDownloadStore {
     this.#runQueued();
   }
 
+  /** Packs not to fetch for `lang`: those installed, and an English fill-in the installed English set carries. */
+  #needless(lang: CardLanguage): Set<string> {
+    const installed = this.installedNames.get();
+    return new Set([...installed, ...coveredFills(this.#packs, lang, installed)]);
+  }
+
   /** The parts of the run under way (or the last one), and whether it was held to Wi-Fi: a restart keeps both. */
   get runParts(): ReadonlySet<MediaPart> {
     return this.#parts;
@@ -224,7 +231,7 @@ export class MediaDownloadStore {
     await this.#listen(bridge);
     await this.refresh();
     const plan = planFor(this.#packs, lang, parts).filter(
-      (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
+      (p) => !this.#needless(lang).has(p.name) && !options.skip?.has(p.name),
     );
     // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
     if (!options.skip) this.#dropped.clear();

@@ -7,7 +7,7 @@ import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
-import { isEnglishFill, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
+import { coveredFills, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`, so the save-data export carries it with every `mc-*` entry). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
@@ -225,11 +225,8 @@ export function missingCardPacks(
   lang: CardLanguage,
   installed: ReadonlySet<string>,
 ): MediaPackRequest[] {
-  const sizes = partSizes(packs, lang);
-  // The whole English set, installed, carries every file of the fill-in.
-  const wholeEnglish =
-    sizes.keepEnglish.packs.length > 0 && sizes.keepEnglish.packs.every((pack) => installed.has(pack.name));
-  return sizes.cards.packs.filter((pack) => !installed.has(pack.name) && !(wholeEnglish && isEnglishFill(pack.name)));
+  const covered = coveredFills(packs, lang, installed);
+  return partSizes(packs, lang).cards.packs.filter((pack) => !installed.has(pack.name) && !covered.has(pack.name));
 }
 
 /** The parts a player picks from, in order, for `lang`: "keep English" is only for a non-English player. */

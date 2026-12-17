@@ -11,7 +11,7 @@ import Network
 /// Range request. Each is checked against its SHA-256, unpacked, and only then recorded as installed, so a pack is all
 /// there or not listed. A failed pack is tried again after 2, 4 and 8 seconds, each try resuming where the last
 /// stopped. `cancel` stops every download at once and keeps what arrived; `install({ wifiOnly: true })` stops by
-/// itself when the connection turns expensive or constrained (mobile data, Low Data Mode), failing the rest with
+/// itself when the connection turns expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with
 /// "metered". The page gets `progress` and `finished` events and never handles the bytes.
 ///
 /// The files go under Application Support/media, kept out of iCloud backups, and the page reads them through
