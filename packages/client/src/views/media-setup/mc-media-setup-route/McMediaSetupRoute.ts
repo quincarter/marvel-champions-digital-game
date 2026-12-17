@@ -3,6 +3,7 @@ import "../mc-media-setup-page/mc-media-setup-page.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import type { CardLanguage } from "../../../art/card-language.js";
 import { focusStopsOf } from "../../../dom/element-stops.js";
+import { padInputTracked } from "../../../platform/input-device.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import { appRouter } from "../../../router/app-router.js";
@@ -124,7 +125,7 @@ export class McMediaSetupRoute extends McRoutePage {
     this.#host?.leave(SCENES.title, {});
   }
 
-  /** The page's controls as the focus route's stops, in the order they draw; a new step puts the ring on its first one. */
+  /** The page's controls as the focus route's stops, in the order they draw; a new step puts a controller's ring on its first one. */
   #readStops(firstOfStep = false): void {
     const page = this.#page;
     const host = this.#host;
@@ -160,7 +161,8 @@ export class McMediaSetupRoute extends McRoutePage {
       };
       this.#focus.set(stops, handlers);
       const first = order[0];
-      if (firstOfStep && first !== undefined) void this.#focus.focus(first);
+      // Only for a controller: on touch or mouse a ring on a control nobody pressed is noise (Quin, 2026-12-17).
+      if (firstOfStep && first !== undefined && padInputTracked()) void this.#focus.focus(first);
     });
   }
 
