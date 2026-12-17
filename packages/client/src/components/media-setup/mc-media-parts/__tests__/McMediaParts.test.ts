@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "../../mc-media-frame/mc-media-frame.js";
+import "../mc-media-parts.js";
+import type { McMediaParts } from "../McMediaParts.js";
+
+afterEach(() => document.body.replaceChildren());
+
+async function render(set: Partial<McMediaParts> = {}) {
+  const el = document.createElement("mc-media-parts");
+  el.rows = [
+    { id: "cards", name: "Cards", sub: "", size: "450 MB", on: true, required: true },
+    { id: "music", name: "Music", sub: "", size: "696 MB", on: true, required: false },
+  ];
+  el.download = "Download 1 GB";
+  el.waitLabel = "Wait for Wi-Fi";
+  el.laterLabel = "Not now";
+  Object.assign(el, set);
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+describe("mc-media-parts", () => {
+  it("makes a needed part fixed and the others switches", async () => {
+    const el = await render();
+    const root = el.shadowRoot!;
+    expect(root.querySelectorAll("button.part")).toHaveLength(1);
+    const toggles: string[] = [];
+    el.addEventListener("mc-media-toggle", (e) => toggles.push((e as CustomEvent<string>).detail));
+    root.querySelector<HTMLElement>("[data-stop='part:music']")!.click();
+    expect(toggles).toEqual(["music"]);
+  });
+
+  it("starts on any connection, with Not now", async () => {
+    const el = await render();
+    const starts: boolean[] = [];
+    let later = 0;
+    el.addEventListener("mc-media-start", (e) =>
+      starts.push((e as CustomEvent<{ wifiOnly: boolean }>).detail.wifiOnly),
+    );
+    el.addEventListener("mc-media-later", () => (later += 1));
+    const root = el.shadowRoot!;
+    expect(root.querySelector("[data-stop=wifi]")).toBeNull();
+    root.querySelector<HTMLElement>("[data-stop=download]")!.click();
+    root.querySelector<HTMLElement>("[data-stop=later]")!.click();
+    expect(starts).toEqual([false]);
+    expect(later).toBe(1);
+  });
+
+  it("offers Wait for Wi-Fi on mobile data, as a Wi-Fi-only start", async () => {
+    const el = await render({ metered: true, meteredNotice: "You're on mobile data." });
+    const starts: boolean[] = [];
+    el.addEventListener("mc-media-start", (e) =>
+      starts.push((e as CustomEvent<{ wifiOnly: boolean }>).detail.wifiOnly),
+    );
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".notice")!.textContent).toContain("mobile data");
+    root.querySelector<HTMLElement>("[data-stop=wifi]")!.click();
+    expect(starts).toEqual([true]);
+  });
+
+  it("turns Download off when the total does not fit", async () => {
+    const el = await render({ blocked: true, blockedNotice: "Not enough space" });
+    const root = el.shadowRoot!;
+    expect(root.querySelector("[data-stop=download]")!.hasAttribute("disabled")).toBe(true);
+    expect(root.querySelector(".notice")!.textContent).toContain("Not enough space");
+  });
+});

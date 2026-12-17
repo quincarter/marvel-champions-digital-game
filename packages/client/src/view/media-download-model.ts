@@ -19,6 +19,8 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
   // language lacks, unpacked into the English folder, so a card falls back per file. Part of that language's cards.
   const fill = /^card-art-([a-z]{2})-fill$/.exec(pack.name)?.[1];
   if (fill) return fill === lang ? "cards" : null;
+  // Promo scans exist in English only: every language's cards take them.
+  if (pack.dir.startsWith("assets/card-art/promos")) return "cards";
   const locale = /^assets\/card-art-locales\/([a-z]{2})(\/|$)/.exec(pack.dir)?.[1];
   if (locale) return locale === lang ? "cards" : null;
   if (pack.dir.startsWith("assets/card-art")) return lang === "en" ? "cards" : "keepEnglish";
@@ -110,6 +112,47 @@ export function summarize(
     blockingDone,
     finished,
   };
+}
+
+export interface PartProgress {
+  readonly part: MediaPart;
+  readonly packs: number;
+  readonly packsDone: number;
+  readonly bytes: number;
+  readonly doneBytes: number;
+  readonly state: "done" | "active" | "queued" | "failed";
+}
+
+/** Each part of `plan`'s progress, for the splash's per-part list. A part with no pack in the plan is left out. */
+export function partProgress(
+  plan: readonly MediaPackRequest[],
+  progress: ReadonlyMap<string, PackProgress>,
+  lang: CardLanguage,
+): PartProgress[] {
+  const order: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+  const out: PartProgress[] = [];
+  for (const part of order) {
+    const packs = plan.filter((pack) => partOf(pack, lang) === part);
+    if (packs.length === 0) continue;
+    let packsDone = 0;
+    let bytes = 0;
+    let doneBytes = 0;
+    let failed = false;
+    let started = false;
+    for (const pack of packs) {
+      const p = progress.get(pack.name);
+      bytes += pack.size;
+      if (p?.phase === "done") {
+        packsDone += 1;
+        doneBytes += pack.size;
+      } else doneBytes += Math.min(p?.received ?? 0, pack.size);
+      if (p?.phase === "failed") failed = true;
+      if (p && p.phase !== "queued") started = true;
+    }
+    const state = failed ? "failed" : packsDone === packs.length ? "done" : started ? "active" : "queued";
+    out.push({ part, packs: packs.length, packsDone, bytes, doneBytes, state });
+  }
+  return out;
 }
 
 /**

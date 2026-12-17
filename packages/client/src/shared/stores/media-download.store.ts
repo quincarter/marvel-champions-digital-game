@@ -16,12 +16,14 @@ import {
   type NativeMediaBridge,
 } from "../../platform/native-media.js";
 import {
+  partProgress,
   planFor,
   secondsLeft,
   smoothedSpeed,
   summarize,
   type DownloadSummary,
   type MediaPart,
+  type PartProgress,
   type PackProgress,
 } from "../../view/media-download-model.js";
 import { computed, state } from "./signals.js";
@@ -62,6 +64,10 @@ export class MediaDownloadStore {
   readonly speed = computed(() => this.#speed.get());
   readonly summary = computed<DownloadSummary>(() =>
     summarize(this.#plan.get(), this.#progress.get(), this.#lang.get()),
+  );
+  /** Each part's progress, for the splash's list. */
+  readonly parts = computed<PartProgress[]>(() =>
+    partProgress(this.#plan.get(), this.#progress.get(), this.#lang.get()),
   );
   readonly secondsLeft = computed(() => secondsLeft(this.summary.get(), this.#speed.get()));
   /** A download is under way (started here and not finished). */

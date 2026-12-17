@@ -1,0 +1,350 @@
+import { SignalWatcher } from "@lit-labs/signals";
+import { html, LitElement, type PropertyDeclarations, type TemplateResult } from "lit";
+import { BaseStyles } from "@mc/ui";
+import {
+  CARD_LANGUAGES,
+  CARD_LANGUAGE_NAMES,
+  preferredCardLanguage,
+  type CardLanguage,
+} from "../../../art/card-language.js";
+import "../../../components/media-setup/mc-media-frame/mc-media-frame.js";
+import "../../../components/media-setup/mc-media-language/mc-media-language.js";
+import "../../../components/media-setup/mc-media-parts/mc-media-parts.js";
+import "../../../components/media-setup/mc-media-splash/mc-media-splash.js";
+import "../../../components/media-setup/mc-media-why/mc-media-why.js";
+import type {
+  MediaPartRow,
+  MediaSplashPart,
+  MediaStartDetail,
+} from "../../../components/media-setup/media-setup.types.js";
+import { en } from "../../../i18n/en.js";
+import { t, type MessageKey } from "../../../i18n/translate.js";
+import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
+import { partSizes, type MediaPart, type PartProgress } from "../../../view/media-download-model.js";
+import {
+  bytesLabel,
+  currentLabelOf,
+  defaultParts,
+  markWhySeen,
+  minutesLeft,
+  offeredParts,
+  percentLabel,
+  speedLabel,
+} from "../../../view/media-setup-model.js";
+import { McMediaSetupPageStyles } from "./mc-media-setup-page.styles.js";
+
+export type MediaSetupStep = "language" | "why" | "parts" | "splash";
+
+/** How the flow ended: the cards are in, the player left the splash early, or chose Not now. */
+export type MediaSetupExit = "done" | "play" | "later";
+
+/** The "after" bar of the why step: an update that changes no media still ships about this much (Quin's mockup, ~40 MB). */
+export const UPDATE_AFTER_BYTES = 40e6;
+
+/**
+ * # Media setup (page)
+ * The installed app's first launch (#1486), drawn over the Title: Language, then Why it downloads (once, to a player
+ * updating from an older version), then What to download, then the Splash while the cards come in. It composes the
+ * four step elements and holds the step and the parts picked; the download itself is the media store's
+ * (`shared/stores/media-download.store.ts`), so it goes on after the page is gone.
+ *
+ * @element mc-media-setup-page
+ * @prop store - The media download store.
+ * @prop lang - The language the flow opens in; a pick changes it.
+ * @prop showWhy - Show the "why it downloads" step.
+ * @prop setLanguage - Applies a picked language to the app (text and card pictures).
+ * @prop onExit - Called once, with how the flow ended.
+ */
+export class McMediaSetupPage extends SignalWatcher(LitElement) {
+  static override styles = [BaseStyles, McMediaSetupPageStyles];
+
+  static override properties: PropertyDeclarations = {
+    store: { attribute: false },
+    lang: { attribute: false },
+    showWhy: { type: Boolean },
+    step: { state: true },
+    picked: { state: true },
+  };
+
+  declare store: MediaDownloadStore | null;
+  declare lang: CardLanguage;
+  declare showWhy: boolean;
+  declare step: MediaSetupStep;
+  declare picked: ReadonlySet<MediaPart>;
+  setLanguage: (lang: CardLanguage) => void = () => {};
+  onExit: (exit: MediaSetupExit) => void = () => {};
+  #exited = false;
+
+  constructor() {
+    super();
+    this.store = null;
+    this.lang = "en";
+    this.showWhy = false;
+    this.step = "language";
+    this.picked = defaultParts("en");
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.setAttribute("role", "dialog");
+    this.setAttribute("aria-modal", "true");
+    // The table underneath answers keys and pads; while this is up they are the flow's.
+    this.addEventListener("keydown", this.#keep);
+    this.addEventListener("keyup", this.#keep);
+    void this.store?.refresh();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.removeEventListener("keydown", this.#keep);
+    this.removeEventListener("keyup", this.#keep);
+  }
+
+  readonly #keep = (event: Event): void => event.stopPropagation();
+
+  protected override updated(): void {
+    const store = this.store;
+    // The cards are in: on to the Title. Music goes on in the background.
+    if (this.step === "splash" && store && store.plan.get().length > 0 && store.summary.get().blockingDone) {
+      this.#exit("done");
+    }
+    this.#focusFirst();
+  }
+
+  #shownStep: MediaSetupStep | null = null;
+
+  /** The first control of a new step takes focus, so the keyboard and a pad's confirm work at once. */
+  #focusFirst(): void {
+    if (this.#shownStep === this.step) return;
+    this.#shownStep = this.step;
+    const step = this.renderRoot.firstElementChild as HTMLElement | null;
+    step?.shadowRoot?.querySelector<HTMLElement>("[data-stop]:not([disabled])")?.focus({ preventScroll: true });
+  }
+
+  #exit(exit: MediaSetupExit): void {
+    if (this.#exited) return;
+    this.#exited = true;
+    this.onExit(exit);
+  }
+
+  #pickLanguage(id: string): void {
+    const lang = CARD_LANGUAGES.find((l) => l === id);
+    if (!lang) return;
+    this.lang = lang;
+    this.picked = defaultParts(lang);
+    this.setLanguage(lang);
+  }
+
+  #afterLanguage(): void {
+    this.step = this.showWhy ? "why" : "parts";
+  }
+
+  #afterWhy(): void {
+    markWhySeen();
+    this.step = "parts";
+  }
+
+  #toggle(id: string): void {
+    const part = offeredParts(this.lang).find((p) => p === id);
+    if (!part || part === "cards") return;
+    const next = new Set(this.picked);
+    if (next.has(part)) next.delete(part);
+    else next.add(part);
+    this.picked = next;
+  }
+
+  async #start(detail: MediaStartDetail): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    this.step = "splash";
+    await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly });
+    // Everything asked for was installed already: nothing to wait for.
+    if (store.plan.get().length === 0) this.#exit("done");
+  }
+
+  #retry(): void {
+    void this.store?.start(this.lang, this.picked, { wifiOnly: false });
+  }
+
+  /** Words in the language chosen now (it can change under the page, before the app's own language does). */
+  #t(key: MessageKey, params?: Record<string, string | number>): string {
+    return t(key, params, this.lang);
+  }
+
+  /** The bytes a part still needs: its packs not installed at their version. */
+  #remaining(): Record<MediaPart, number> {
+    const store = this.store;
+    const out: Record<MediaPart, number> = { cards: 0, keepEnglish: 0, music: 0 };
+    if (!store) return out;
+    const installed = store.installedNames.get();
+    const sizes = partSizes(store.packs, this.lang);
+    for (const part of Object.keys(out) as MediaPart[]) {
+      out[part] = sizes[part].packs.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);
+    }
+    return out;
+  }
+
+  #languageStep(): TemplateResult {
+    const device = preferredCardLanguage(globalThis.navigator?.languages ?? [], CARD_LANGUAGES);
+    return html`<mc-media-language
+      .kicker=${this.#t("media.language.kicker")}
+      .heading=${this.#t("media.language.title")}
+      .body=${this.#t("media.language.body")}
+      .later=${this.#t("media.language.later")}
+      .cta=${this.#t("media.language.cta")}
+      .picked=${this.lang}
+      .options=${CARD_LANGUAGES.map((id) => ({
+        id,
+        name: CARD_LANGUAGE_NAMES[id],
+        sub: this.#t(`media.language.sub.${id}`) + (id === device ? ` · ${this.#t("media.language.device")}` : ""),
+      }))}
+      @mc-media-pick=${(event: CustomEvent<string>) => this.#pickLanguage(event.detail)}
+      @mc-media-next=${() => this.#afterLanguage()}
+    ></mc-media-language>`;
+  }
+
+  #whyStep(): TemplateResult {
+    const store = this.store;
+    const everything = store ? store.packs.reduce((sum, p) => sum + p.size, 0) : 0;
+    return html`<mc-media-why
+      .stamp=${this.#t("media.why.stamp")}
+      .heading=${this.#t("media.why.title")}
+      .body=${this.#t("media.why.body")}
+      .beforeLabel=${this.#t("media.why.before")}
+      .beforeSize=${bytesLabel(everything, this.lang)}
+      .afterLabel=${this.#t("media.why.after")}
+      .afterSize=${`~${bytesLabel(UPDATE_AFTER_BYTES, this.lang)}`}
+      .afterShare=${everything > 0 ? UPDATE_AFTER_BYTES / everything : 0.04}
+      .points=${[this.#t("media.why.point1"), this.#t("media.why.point2"), this.#t("media.why.point3")]}
+      .cta=${this.#t("media.why.cta")}
+      @mc-media-next=${() => this.#afterWhy()}
+    ></mc-media-why>`;
+  }
+
+  #partsStep(): TemplateResult {
+    const store = this.store;
+    const lang = this.lang;
+    const remaining = this.#remaining();
+    const rows: MediaPartRow[] = [];
+    let total = 0;
+    for (const part of offeredParts(lang)) {
+      const bytes = remaining[part];
+      const on = this.picked.has(part);
+      if (on) total += bytes;
+      if (bytes <= 0 && part !== "cards") continue;
+      const key = part === "cards" ? `media.parts.cards.${lang}` : `media.parts.${part}`;
+      rows.push({
+        id: part,
+        name: this.#t(`${key}.name` as MessageKey),
+        sub: this.#t(`${key}.sub` as MessageKey),
+        size: `${part === "keepEnglish" ? "+" : ""}${bytesLabel(bytes, lang)}`,
+        on,
+        required: part === "cards",
+      });
+    }
+    const free = store?.mediaState.get()?.freeBytes ?? 0;
+    const known = free > 0;
+    return html`<mc-media-parts
+      .heading=${this.#t("media.parts.title")}
+      .body=${this.#t("media.parts.body")}
+      .rows=${rows}
+      .totalLabel=${this.#t("media.parts.total")}
+      .total=${bytesLabel(total, lang)}
+      .freeLabel=${this.#t("media.parts.freeAfter")}
+      .freeAfter=${known ? bytesLabel(Math.max(0, free - total), lang) : "—"}
+      .addShare=${known ? total / free : 0}
+      .metered=${store?.mediaState.get()?.metered === true}
+      .meteredNotice=${this.#t("media.parts.metered")}
+      .blocked=${known && total > free}
+      .blockedNotice=${this.#t("media.parts.noRoom")}
+      .download=${this.#t("media.parts.download", { size: bytesLabel(total, lang) })}
+      .waitLabel=${this.#t("media.parts.waitWifi")}
+      .laterLabel=${this.#t("media.parts.notNow")}
+      @mc-media-toggle=${(event: CustomEvent<string>) => this.#toggle(event.detail)}
+      @mc-media-start=${(event: CustomEvent<MediaStartDetail>) => void this.#start(event.detail)}
+      @mc-media-later=${() => this.#exit("later")}
+    ></mc-media-parts>`;
+  }
+
+  #currentLabel(name: string | null): string {
+    const label = currentLabelOf(name);
+    if (!label || name === null) return this.#t("media.splash.starting");
+    if (label.kind === "music") return this.#t("media.current.music");
+    if (label.kind === "other") return this.#t("media.current.other", { name });
+    if (label.box === null) return this.#t("media.current.cardsPlain");
+    const key = `unlock.name.${label.box}`;
+    const box = key in en ? t(key as MessageKey, undefined, this.lang) : label.box.toUpperCase();
+    return this.#t("media.current.cards", { box });
+  }
+
+  #splashParts(parts: readonly PartProgress[]): MediaSplashPart[] {
+    const lang = this.lang;
+    return parts.map((p) => {
+      const name =
+        p.part === "music"
+          ? this.#t("media.parts.music.name")
+          : this.#t(
+              p.part === "cards" ? (`media.parts.cards.${lang}.name` as MessageKey) : "media.parts.cards.en.name",
+            );
+      const counts = { done: p.packsDone, total: p.packs };
+      const state =
+        p.state === "done"
+          ? this.#t("media.splash.done")
+          : p.state === "failed"
+            ? this.#t("media.splash.failedPart")
+            : p.state === "active"
+              ? this.#t(p.part === "music" ? "media.splash.packs" : "media.splash.boxes", counts)
+              : this.#t(p.part === "music" ? "media.splash.next" : "media.splash.waiting");
+      const size =
+        p.state === "active"
+          ? `${bytesLabel(p.doneBytes, lang).replace(/ (MB|GB)$/, "")} / ${bytesLabel(p.bytes, lang)}`
+          : bytesLabel(p.bytes, lang);
+      return { name, state, size, status: p.state };
+    });
+  }
+
+  #splashStep(): TemplateResult {
+    const store = this.store;
+    const lang = this.lang;
+    const summary = store?.summary.get();
+    const speed = store?.speed.get() ?? null;
+    const secs = store?.secondsLeft.get() ?? null;
+    const minutes = secs === null ? null : minutesLeft(secs);
+    const failed = summary?.failed ?? [];
+    const waitingWifi = failed.length > 0 && failed.every((f) => f.error === "metered");
+    const failure =
+      failed.length === 0 ? "" : waitingWifi ? this.#t("media.splash.waitingWifi") : this.#t("media.splash.failed");
+    const fraction = summary?.fraction ?? 0;
+    return html`<mc-media-splash
+      .heading=${this.#t("media.splash.title")}
+      .percent=${percentLabel(fraction, lang)}
+      .doneLabel=${`${bytesLabel(summary?.doneBytes ?? 0, lang)} / ${bytesLabel(summary?.totalBytes ?? 0, lang)}`}
+      .fraction=${fraction}
+      .progressLabel=${this.#t("media.splash.title")}
+      .speed=${speed === null ? "" : speedLabel(speed, lang)}
+      .left=${secs === null ? "" : minutes === null ? this.#t("media.splash.leftSoon") : this.#t("media.splash.left", { minutes })}
+      .nowLabel=${this.#t("media.splash.now")}
+      .current=${this.#currentLabel(summary?.current ?? null)}
+      .parts=${this.#splashParts(store?.parts.get() ?? [])}
+      .failure=${failure}
+      .retryLabel=${this.#t("media.splash.retry")}
+      .play=${this.#t("media.splash.play")}
+      .playNote=${this.#t("media.splash.playNote")}
+      @mc-media-play=${() => this.#exit("play")}
+      @mc-media-retry=${() => this.#retry()}
+    ></mc-media-splash>`;
+  }
+
+  override render() {
+    switch (this.step) {
+      case "language":
+        return this.#languageStep();
+      case "why":
+        return this.#whyStep();
+      case "parts":
+        return this.#partsStep();
+      default:
+        return this.#splashStep();
+    }
+  }
+}

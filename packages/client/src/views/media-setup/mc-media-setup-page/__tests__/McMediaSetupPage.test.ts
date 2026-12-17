@@ -1,0 +1,190 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import type {
+  MediaPackRequest,
+  MediaProgress,
+  MediaState,
+  NativeMediaBridge,
+} from "../../../../platform/native-media.js";
+import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
+import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
+import "../mc-media-setup-page.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const PACKS: MediaPackRequest[] = [
+  { name: "card-art-core", dir: "assets/card-art/bundles/core", size: 450e6, url: "", sha256: "aa" },
+  { name: "card-art-es", dir: "assets/card-art-locales/es", size: 525e6, url: "", sha256: "bb" },
+  { name: "music-title", dir: "music/title", size: 696e6, url: "", sha256: "dd" },
+];
+
+function setup(state: Partial<MediaState> = {}) {
+  let progress: (p: MediaProgress) => void = () => {};
+  const installs: { names: string[]; wifiOnly: boolean | undefined }[] = [];
+  const bridge: NativeMediaBridge = {
+    state: async () => ({ root: "/m", installed: [], running: false, freeBytes: 18e9, metered: false, ...state }),
+    install: async (packs, options) =>
+      void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
+    cancel: async () => {},
+    remove: async () => {},
+    urlBase: () => "/",
+    onProgress: async (l) => ((progress = l), () => {}),
+    onFinished: async () => () => {},
+  };
+  const store = new MediaDownloadStore(bridge, PACKS);
+  const languages: string[] = [];
+  const exits: MediaSetupExit[] = [];
+  const page = document.createElement("mc-media-setup-page") as McMediaSetupPage;
+  page.store = store;
+  page.lang = "en";
+  page.setLanguage = (l) => languages.push(l);
+  page.onExit = (e) => exits.push(e);
+  return { page, store, installs, languages, exits, emit: (p: MediaProgress) => progress(p) };
+}
+
+const settle = async (page: McMediaSetupPage) => {
+  await new Promise((r) => setTimeout(r, 0));
+  await page.updateComplete;
+};
+const step = (page: McMediaSetupPage) => page.shadowRoot!.firstElementChild as HTMLElement;
+const inside = (page: McMediaSetupPage, selector: string) =>
+  step(page).shadowRoot!.querySelector<HTMLElement>(selector)!;
+
+describe("mc-media-setup-page", () => {
+  it("opens on the language, and a pick sets the app language and the next screen's words", async () => {
+    const { page, languages } = setup();
+    document.body.append(page);
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-language");
+    inside(page, "[data-stop='language:es']").click();
+    await settle(page);
+    expect(languages).toEqual(["es"]);
+    expect(inside(page, "h1").textContent).toBe("Elige tu idioma");
+  });
+
+  it("goes straight to the parts for a new player, and to the why note for an updater", async () => {
+    const fresh = setup();
+    document.body.append(fresh.page);
+    await settle(fresh.page);
+    inside(fresh.page, "[data-stop=next]").click();
+    await settle(fresh.page);
+    expect(step(fresh.page).localName).toBe("mc-media-parts");
+    fresh.page.remove();
+
+    const updater = setup();
+    updater.page.showWhy = true;
+    document.body.append(updater.page);
+    await settle(updater.page);
+    inside(updater.page, "[data-stop=next]").click();
+    await settle(updater.page);
+    expect(step(updater.page).localName).toBe("mc-media-why");
+    inside(updater.page, "[data-stop=next]").click();
+    await settle(updater.page);
+    expect(step(updater.page).localName).toBe("mc-media-parts");
+  });
+
+  it("totals the parts, and a toggle changes the total", async () => {
+    const { page } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    // English: the cards (450 MB) and the music (696 MB).
+    expect(inside(page, ".amount").textContent).toBe("1.1 GB");
+    inside(page, "[data-stop='part:music']").click();
+    await settle(page);
+    expect(inside(page, ".amount").textContent).toBe("450 MB");
+    expect(inside(page, ".free .value").textContent).toBe("17.6 GB");
+  });
+
+  it("offers English alongside only in Spanish, off, and counts it when turned on", async () => {
+    const { page } = setup();
+    page.lang = "es";
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const keep = inside(page, "[data-stop='part:keepEnglish']");
+    expect(keep.getAttribute("aria-checked")).toBe("false");
+    // Spanish cards (525) + music (696).
+    expect(inside(page, ".amount").textContent).toBe("1,2 GB");
+    keep.click();
+    await settle(page);
+    expect(inside(page, ".amount").textContent).toBe("1,7 GB");
+  });
+
+  it("starts the download on any connection and moves to the splash", async () => {
+    const { page, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-splash");
+    expect(installs).toEqual([{ names: ["card-art-core", "music-title"], wifiOnly: false }]);
+  });
+
+  it("asks on mobile data, and Wait for Wi-Fi starts a Wi-Fi-only download", async () => {
+    const { page, installs } = setup({ metered: true });
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(inside(page, ".notice")).not.toBeNull();
+    inside(page, "[data-stop=wifi]").click();
+    await settle(page);
+    expect(installs[0]!.wifiOnly).toBe(true);
+  });
+
+  it("leaves on Not now", async () => {
+    const { page, exits, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=later]").click();
+    expect(exits).toEqual(["later"]);
+    expect(installs).toEqual([]);
+  });
+
+  it("shows the splash numbers, and leaves once the cards are in while the music goes on", async () => {
+    const { page, exits, emit } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "card-art-core", phase: "download", received: 225e6, total: 450e6 });
+    await settle(page);
+    // 225 of 1146 MB.
+    expect(inside(page, ".pct").textContent).toBe("20%");
+    expect(inside(page, ".done").textContent).toBe("225 MB / 1.1 GB");
+    expect(inside(page, ".current").textContent).toBe("Cards · Core Set");
+    expect(inside(page, ".parts").children).toHaveLength(2);
+    expect(exits).toEqual([]);
+    emit({ name: "card-art-core", phase: "done", received: 450e6, total: 450e6 });
+    emit({ name: "music-title", phase: "download", received: 1, total: 696e6 });
+    await settle(page);
+    expect(exits).toEqual(["done"]);
+  });
+
+  it("says a failure with Try again, and Play now leaves early", async () => {
+    const { page, exits, emit, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "network" });
+    await settle(page);
+    expect(inside(page, ".failure")).not.toBeNull();
+    inside(page, "[data-stop=retry]").click();
+    await settle(page);
+    expect(installs).toHaveLength(2);
+    inside(page, "[data-stop=play]").click();
+    expect(exits).toEqual(["play"]);
+  });
+});

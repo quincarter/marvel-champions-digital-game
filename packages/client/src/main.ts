@@ -169,7 +169,12 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 void startNativeAudio(inTauri, navigator.userAgent);
 // Downloaded music and card pictures, when the installed app has them (#1486).
 // Loaded on demand: the web build never needs it, nor the media list it carries.
-void import("./platform/native-media.js").then((media) => media.startNativeMedia());
+// The first launch then offers the downloads (language, what to download, the splash), over the Title (`views/media-setup/`).
+void import("./platform/native-media.js")
+  .then((media) => media.startNativeMedia())
+  .then(() => import("./views/media-setup/mount-media-setup.js"))
+  .then((setup) => setup.mountMediaSetup())
+  .catch((error: unknown) => console.warn("media setup", error));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
