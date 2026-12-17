@@ -1,3 +1,3 @@
-kind: Added
-body: 'The Windows and Android apps can download their card pictures and music after install, in English or Spanish, and keep them on the device (groundwork for smaller installers, #1486).'
+kind: Changed
+body: 'Groundwork for smaller installers (#1486): the desktop and Android apps gain a downloader for card pictures and music packs, used by the first-launch screens that follow.'
 time: 2026-12-17T10:51:40.3261699-05:00

@@ -41,6 +41,15 @@ const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
 const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
 
+/// True for a release asset of the content repo: under `RELEASES`, as one tag and one file, with no `..`, escapes,
+/// query or fragment that could reach another path once the URL is resolved.
+fn from_releases(url: &str) -> bool {
+  let Some(rest) = url.strip_prefix(RELEASES) else { return false };
+  let parts: Vec<&str> = rest.split('/').collect();
+  parts.len() == 2
+    && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(['%', '?', '#', '\\']))
+}
+
 /// One pack to install, as the page sends it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PackRequest {
@@ -199,7 +208,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   let root = media_root(&app)?;
   // Packs come only from the content repo's releases (`assets/manifest.json` `repo`): the page names them, but the
   // shell fetches nothing else, whatever it is sent.
-  if let Some(bad) = packs.iter().find(|p| !p.url.starts_with(RELEASES)) {
+  if let Some(bad) = packs.iter().find(|p| !from_releases(&p.url)) {
     return Err(format!("not a media release: {}", bad.url));
   }
   if let Some(bad) = packs.iter().find(|p| !valid_sha256(&p.sha256)) {
@@ -685,6 +694,15 @@ mod tests {
     assert!(check_digest(&part, &digest, &digest.to_ascii_uppercase()).is_ok());
     assert!(part.exists());
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn takes_only_a_release_asset_of_the_content_repo() {
+    assert!(from_releases(&format!("{RELEASES}media-abc/card-art-core.zip")));
+    assert!(!from_releases(&format!("{RELEASES}../../../other/repo/x.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/%2e%2e/x.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/x.zip?y=1")));
+    assert!(!from_releases("https://example.com/x.zip"));
   }
 
   #[test]

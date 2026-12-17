@@ -38,6 +38,16 @@ public class MediaPacksPluginTest {
     }
 
     @Test
+    public void takesOnlyAReleaseAssetOfTheContentRepo() {
+        String r = MediaPacksPlugin.RELEASES;
+        assertTrue(MediaPacksPlugin.fromReleases(r + "media-abc/card-art-core.zip"));
+        assertFalse(MediaPacksPlugin.fromReleases(r + "../../../other/repo/x.zip"));
+        assertFalse(MediaPacksPlugin.fromReleases(r + "tag/%2e%2e/x.zip"));
+        assertFalse(MediaPacksPlugin.fromReleases(r + "tag/x.zip?y=1"));
+        assertFalse(MediaPacksPlugin.fromReleases("https://example.com/x.zip"));
+    }
+
+    @Test
     public void acceptsOnlyAFullChecksum() {
         assertTrue(MediaPacksPlugin.SHA256.matcher("a".repeat(64)).matches());
         assertFalse(MediaPacksPlugin.SHA256.matcher("a".repeat(63)).matches());

@@ -197,7 +197,7 @@ public class MediaPacksPlugin extends Plugin {
             // Every pack is checked before any starts.
             for (int i = 0; i < packs.length(); i++) {
                 JSONObject pack = packs.getJSONObject(i);
-                if (!pack.getString("url").startsWith(RELEASES)) {
+                if (!fromReleases(pack.getString("url"))) {
                     running.set(false);
                     call.reject("not a media release: " + pack.getString("url"));
                     return;
@@ -382,6 +382,20 @@ public class MediaPacksPlugin extends Plugin {
     }
 
     /** `rel` under `parent`, refusing anything that climbs out of it. */
+    /**
+     * True for a release asset of the content repo: under {@link #RELEASES}, as one tag and one file, with no `..`,
+     * escapes, query or fragment that could reach another path once the URL is resolved.
+     */
+    static boolean fromReleases(String url) {
+        if (url == null || !url.startsWith(RELEASES)) return false;
+        String[] parts = url.substring(RELEASES.length()).split("/", -1);
+        if (parts.length != 2) return false;
+        for (String p : parts) {
+            if (p.isEmpty() || p.equals(".") || p.equals("..") || p.matches(".*[%?#\\\\].*")) return false;
+        }
+        return true;
+    }
+
     static File safeChild(File parent, String rel) throws Exception {
         File child = new File(parent, rel);
         String base = parent.getCanonicalPath() + File.separator;
