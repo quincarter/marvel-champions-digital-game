@@ -139,8 +139,10 @@ export const PHOENIX_EVENTS = defineAbilities({
     confuse(chosen("enemy")),
   ),
 
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "34033.psychic-misdirection-interrupt": heroInterrupt(
-    on.enemyAttacks({ categories: ["enemy"] }, { againstYou: true }),
+    on.enemyAttacks({ categories: ["enemy"] }, { againstYourIdentity: true }),
     { label: "defense" },
     chooseTarget("enemy", query("enemy", { excluding: eventSource })),
     modifyAttack({ damageTo: chosen("enemy") }),

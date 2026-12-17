@@ -1,4 +1,9 @@
-import { activeEncounterDeck } from "@mc/engine";
+import { cardId } from "@mc/content";
+import { activeEncounterDeck, type EngineDeps } from "@mc/engine";
+import { forcedInterrupt, on, retargetAttack, self } from "../../dsl/index.js";
+import { driveEventsPicking } from "../../testing/staging.js";
+import { stagedInPlay } from "../../wave9/falcon/testing.js";
+import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
   answer,
@@ -12,6 +17,7 @@ import {
   patchInstance,
   payWith,
   picking,
+  type Picker,
   play,
   playerOf,
   putOnTopOfDeck,
@@ -50,6 +56,40 @@ describe("Spider-Man kit", () => {
     const atDefense = settleUntil(answer(offered, [sense]), "declareDefender");
     expect(playerOf(atDefense, P1).hand.length).toBe(handBefore + 1);
     expect(inst(atDefense, identityOf(atDefense)).damage).toBe(0);
+  });
+
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  it("Spider-Sense is not offered once another 'would' redirect moved the attack onto an ally (Ruling 2, November 17, 2026)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on a Mockingbird (01083) relabeled
+    // from a deck card and put into play.
+    const double: EngineDeps = {
+      ...CORE_DEPS,
+      abilities: {
+        ...CORE_DEPS.abilities,
+        "01083.mockingbird-response": forcedInterrupt(
+          on.villainAttacks({ againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const base = run(spiderManVsRhino(), toHero());
+    const impostor = playerOf(base, P1).deck.find((id) => inst(base, id).cardId !== cardId("01001"))!;
+    const relabeled = patchInstance(base, impostor, { cardId: cardId("01083") });
+    const staged = stagedInPlay(relabeled, "01083");
+    const offered: string[] = [];
+    const redirectFirst: Picker = (state) => {
+      const choice = state.pendingChoice!;
+      const ids = choice.options.map((o) => o.optionId as string);
+      offered.push(...ids);
+      if (choice.prompt.kind === "orderTriggers") {
+        return [...ids.filter((i) => i.includes("01083")), ...ids.filter((i) => !i.includes("01083"))];
+      }
+      return firstLegal(state);
+    };
+    const run1 = driveEventsPicking(double, staged.state, redirectFirst, endTurn());
+    expect(run1.events.filter((e) => e.type === "attackRetargeted").length).toBeGreaterThan(0);
+    expect(offered.some((id) => id.includes("01001a.spider-sense"))).toBe(false);
   });
 
   it("Backflip: prevents all of the damage from an attack, and is discarded", () => {

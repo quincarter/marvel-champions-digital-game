@@ -242,6 +242,95 @@ describe("64013 Helpful Bystander", () => {
   });
 });
 
+describe("64013 Helpful Bystander with Amadeus Cho (FFG ruling November 17, 2026 - Ruling 2)", () => {
+  const CHO = "59008";
+  const MINION = "m-sandman-a" as InstanceId;
+  /** Demoralize makes Sandman attack P1's identity while both Cho and Bystander are in play. */
+  const setup = () => {
+    const { state, id } = coreGame(DEMORALIZE, PROTECTION_HERO);
+    const bystander = inPlay(engageMinion(state, SANDMAN, MINION), BYSTANDER);
+    const cho = inPlay(bystander.state, CHO);
+    return { state: cho.state, id, bystander: bystander.id, cho: cho.id, hero: identityOf(cho.state, P1) };
+  };
+  /** Takes the interrupt order choice naming `first`'s card, Sandman as Demoralize's enemy. */
+  const first =
+    (code: string): Picker =>
+    (s) => {
+      const choice = s.pendingChoice!;
+      if (choice.prompt.kind !== "orderTriggers") return taking(MINION)(s);
+      const ids = choice.options.map((o) => o.optionId as string);
+      return [...ids.filter((i) => i.includes(code)), ...ids.filter((i) => !i.includes(code))];
+    };
+
+  it('Amadeus Cho takes the attack first (his printed "would attack you" resolves before Bystander\'s "when"): Bystander cannot take it from him', () => {
+    const t = setup();
+    // Cho is a would-interrupt, so there is no order to choose: he always goes first.
+    const after = drive(t.state, first(CHO), play(P1, t.id, []));
+    expect(damageOf(after, t.bystander)).toBe(0);
+    expect(playerOf(after, P1).playArea).toContain(t.bystander);
+    expect(playerOf(after, P1).playArea.includes(t.cho) ? damageOf(after, t.cho) : 1).toBeGreaterThan(0);
+  });
+});
+
+describe("sequential redirects read your identity (FFG ruling November 17, 2026 - Ruling 2; wave 7 Q6 = B)", () => {
+  const MORLOCK = "40079";
+  const INVISIBILITY_GEAR = "51019";
+  const MINION = "m-sandman-a" as InstanceId;
+  const tableWith = (...codes: readonly string[]) => {
+    let { state, id } = coreGame(DEMORALIZE, PROTECTION_HERO);
+    state = engageMinion(state, SANDMAN, MINION);
+    const ids: Record<string, InstanceId> = {};
+    for (const code of codes) {
+      const staged = inPlay(state, code);
+      state = staged.state;
+      ids[code] = staged.id;
+    }
+    return { state, id, ids };
+  };
+  const first =
+    (code: string): Picker =>
+    (s) => {
+      const choice = s.pendingChoice!;
+      if (choice.prompt.kind !== "orderTriggers") return taking(MINION)(s);
+      const ids = choice.options.map((o) => o.optionId as string);
+      return [...ids.filter((i) => i.includes(code)), ...ids.filter((i) => !i.includes(code))];
+    };
+  /** An ally that took the hit has damage, or was defeated by it (Sandman's 2 ATK). */
+  const tookTheAttack = (s: GameState, id: InstanceId) => !playerOf(s, P1).playArea.includes(id) || damageOf(s, id) > 0;
+
+  it("Helpful Bystander takes the attack, then Morlock does not redirect it again", () => {
+    const t = tableWith(BYSTANDER, MORLOCK);
+    const after = drive(t.state, first(BYSTANDER), play(P1, t.id, []));
+    // Bystander's overkill lets the excess reach the hero; Morlock is untouched.
+    expect(damageOf(after, t.ids[MORLOCK]!)).toBe(0);
+    expect(tookTheAttack(after, t.ids[BYSTANDER]!)).toBe(true);
+  });
+
+  it("Morlock takes the attack first, then Helpful Bystander cannot take it from him", () => {
+    const t = tableWith(BYSTANDER, MORLOCK);
+    const after = drive(t.state, first(MORLOCK), play(P1, t.id, []));
+    expect(damageOf(after, t.ids[BYSTANDER]!)).toBe(0);
+    expect(damageOf(after, identityOf(after, P1))).toBe(0);
+    expect(tookTheAttack(after, t.ids[MORLOCK]!)).toBe(true);
+  });
+
+  it("Amadeus Cho (would, forced) goes first and moves the attack: Invisibility Gear does not make the enemy scheme instead", () => {
+    const t = tableWith("59008", INVISIBILITY_GEAR);
+    const threat = inst(t.state, t.state.mainScheme.instanceId).threat;
+    const after = drive(t.state, taking(MINION, "51019.invisibility-gear-interrupt"), play(P1, t.id, []));
+    expect(tookTheAttack(after, t.ids["59008"]!)).toBe(true);
+    expect(playerOf(after, P1).playArea).toContain(t.ids[INVISIBILITY_GEAR]!);
+    expect(inst(after, after.mainScheme.instanceId).threat).toBe(threat);
+  });
+
+  it("Invisibility Gear against an attack on your identity still makes the enemy scheme instead", () => {
+    const t = tableWith(INVISIBILITY_GEAR);
+    const after = drive(t.state, taking(MINION, "51019.invisibility-gear-interrupt"), play(P1, t.id, []));
+    expect(damageOf(after, identityOf(after, P1))).toBe(0);
+    expect(playerOf(after, P1).playArea).not.toContain(t.ids[INVISIBILITY_GEAR]!);
+  });
+});
+
 describe("64014 Iron Fist (ally)", () => {
   const REF = "64014.iron-fist-response";
   const MINION = "m-sandman-a" as InstanceId;

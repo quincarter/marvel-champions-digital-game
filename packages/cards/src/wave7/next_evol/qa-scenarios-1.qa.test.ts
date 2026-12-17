@@ -919,7 +919,9 @@ describe("Juggernaut: whole games under every invariant", () => {
       scenario: "juggernaut",
       mode: "expert",
       players: 1,
-      seed: 11,
+      // Seed 11 lost in round 2 once Spider-Sense stopped drawing for an attack on Hope Summers (an ally, not the
+      // identity: FFG ruling November 17, 2026 - Ruling 2; #1535); seed 8 plays five rounds.
+      seed: 8,
       thwartFirst: true,
       rounds: 6,
       minRounds: 3,

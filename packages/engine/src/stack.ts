@@ -441,6 +441,12 @@ export type StackFrame =
        */
       readonly attackOf?: FrameId;
       /**
+       * With `attackOf`: the enemy this attack was made against left play in its "when … attacks" window, and the
+       * opening choice that named it was asked again (`rechooseAttackEventTarget`, FFG ruling November 17, 2026 -
+       * Ruling 1): the slot of that choice. Asked once per attack.
+       */
+      readonly attackTargetRechosen?: string;
+      /**
        * With `attackOf`: this attack has dealt its own damage and is waiting beneath its ability's root frame for the
        * rest of the ability. Damage the ability deals to enemies meanwhile is this attack's. Once the ability's
        * frame is gone the attack finishes: every enemy attacked (`attacked`), then "after … attacks", then "at the

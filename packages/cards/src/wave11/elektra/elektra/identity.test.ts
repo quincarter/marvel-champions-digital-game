@@ -3,10 +3,11 @@
  * 2026-11-14, provisional), Killer Instinct (RRG 1.8 "Interrupt", p. 25; "'Then'", p. 44). Hero face: ATK 1, THW 0,
  * DEF 1, villainous.
  */
-import { activeEncounterDeck, locateCard, type GameState, type InstanceId } from "@mc/engine";
+import { PLAYABLE_CARDS, cardId } from "@mc/content";
+import { activeEncounterDeck, locateCard, type EngineDeps, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
-import { P1, identityOf, playerOf, stackEncounterDeck } from "../../../testing/harness.js";
+import { P1, identityOf, patchInstance, playerOf, stackEncounterDeck } from "../../../testing/harness.js";
 import { driveEventsPicking } from "../../../testing/staging.js";
 import {
   ADVANCE,
@@ -21,6 +22,7 @@ import {
   triggerOption,
   withAmplifyIcon,
 } from "./elektra.testing.js";
+import { FNE_ASPECT_BASIC_BASIC } from "../../fne/aspect-basic/basic.js";
 import { ELEKTRA_ELEKTRA_IDENTITY, ELEKTRA_ELEKTRA_IDENTITY_SKIPPED } from "./identity.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -193,5 +195,99 @@ describe("Killer Instinct: cancel a boost card's Boost ability, then it gains [b
       thwart(s),
     );
     expect(offered).toBe(0);
+  });
+});
+
+describe("Amplify and a boost card its own Boost moves away (ruling December 4, 2026 - Ruling 4)", () => {
+  /** Elektra in hero form holding Ninja Stars (0 printed icons), Advance (0 icons, no Boost) on top for villainous. */
+  const staged = (amplify: boolean) => {
+    const held = holdingNinja(elektraHeroGame(), NINJA_STARS);
+    const state = stackEncounterDeck(held.state, ADVANCE);
+    return { state: amplify ? withAmplifyIcon(state) : state, ninja: held.id };
+  };
+  const thwarted = (s: GameState, killerInstinct: boolean) => {
+    const before = s.instances[s.mainScheme.instanceId]!.threat;
+    const after = driveEventsPicking(
+      ELEKTRA_DEPS,
+      s,
+      picking((st) => (killerInstinct ? triggerOption(st, KILLER_INSTINCT) : undefined)),
+      {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: identityOf(s),
+        schemeInstanceId: s.mainScheme.instanceId,
+      },
+    );
+    return { after, removed: before - after.state.instances[after.state.mainScheme.instanceId]!.threat };
+  };
+
+  it("its Boost resolves and shuffles it into the Ninja deck: amplify adds nothing to it, only to Advance", () => {
+    const { state, ninja } = staged(true);
+    const { after, removed } = thwarted(state, false);
+    expect(ninjaDeck(after.state)).toContain(ninja);
+    // THW 0 + Ninja Stars (0 printed, no amplify: shuffled away first) + Advance (0 printed + 1 amplify).
+    expect(removed).toBe(1);
+    expect(thwarted(staged(false).state, false).removed).toBe(0);
+  });
+
+  it("its Boost cancelled (Killer Instinct), the card stays a boost card: amplify still adds to it", () => {
+    const { state, ninja } = staged(true);
+    const { after, removed } = thwarted(state, true);
+    expect(locateCard(after.state, ninja)?.kind).toBe("encounterDiscard");
+    // THW 0 + Ninja Stars (0 printed + 1 gained + 1 amplify) + Advance (0 printed + 1 amplify); 1 without amplify.
+    expect(removed).toBe(3);
+    expect(thwarted(staged(false).state, true).removed).toBe(1);
+  });
+});
+
+describe("Stick with her villainous keyword (ruling December 4, 2026 - Ruling 1)", () => {
+  const STICK = "60029";
+  const STICK_INTERRUPT = "60029.stick-interrupt";
+  const DEPS: EngineDeps = { abilities: { ...ELEKTRA_DEPS.abilities, ...FNE_ASPECT_BASIC_BASIC } };
+
+  /** Stick (a deck card re-carded, the card added to the pool) ready in Elektra's play area; Advance on top. */
+  const withStick = () => {
+    const s = stackEncounterDeck(elektraHeroGame(), ADVANCE);
+    const id = playerOf(s, P1).deck[0]!;
+    const stick = PLAYABLE_CARDS.find((c) => c.id === cardId(STICK))!;
+    const placed = patchInstance(s, id, { cardId: cardId(STICK), faceup: true, controllerId: P1, exhausted: false });
+    const state: GameState = {
+      ...placed,
+      cardPool: { ...placed.cardPool, [stick.id]: stick },
+      players: placed.players.map((p) =>
+        p.playerId === P1 ? { ...p, deck: p.deck.filter((i) => i !== id), playArea: [...p.playArea, id] } : p,
+      ),
+    };
+    return { state, villainousCard: activeEncounterDeck(state).deck[0]! };
+  };
+
+  it("is offered after the facedown boost card is dealt and before it is revealed", () => {
+    const { state, villainousCard } = withStick();
+    const seen: { held: boolean; faceup: boolean | undefined }[] = [];
+    const after = driveEventsPicking(
+      DEPS,
+      state,
+      picking((st) => {
+        const option = triggerOption(st, STICK_INTERRUPT);
+        if (option) {
+          seen.push({
+            held: st.instances[identityOf(st)]!.boostCards.includes(villainousCard),
+            faceup: st.instances[villainousCard]?.faceup,
+          });
+        }
+        return option;
+      }),
+      {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: identityOf(state),
+        schemeInstanceId: state.mainScheme.instanceId,
+      },
+    );
+    expect(seen).toEqual([{ held: true, faceup: false }]);
+    // It is revealed afterwards, as the thwart resolves.
+    expect(after.events).toContainEqual(
+      expect.objectContaining({ type: "characterBoostCardFlipped", instanceId: villainousCard }),
+    );
   });
 });

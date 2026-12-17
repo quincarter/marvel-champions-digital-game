@@ -81,8 +81,11 @@ import { giftCardsYouControl } from "./identity.js";
  * replaces owner answer 31B (2026-10-12, docs/phase7-wave10.md §4.0).
  */
 export const HERCULES_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities({
+  // "Attacks you" is your identity (FFG ruling November 17, 2026 - Ruling 2): once Cho moves the attack onto himself,
+  // Helpful Bystander cannot take it from him, and vice versa.
   "59008.amadeus-cho-forced-interrupt": forcedInterrupt(
-    on.enemyAttacks(query("minion"), { againstYou: true }),
+    on.enemyAttacks(query("minion"), { againstYourIdentity: true }),
+    { would: true }, // printed "When a minion would attack you": resolves before the plain "when" redirects (RRG 1.8 p. 48)
     retargetAttack(self),
   ),
   "59008.amadeus-cho-action": action({ cost: exhaustThis }, draw(1)),

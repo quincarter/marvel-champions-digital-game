@@ -116,8 +116,10 @@ export const HULKLING_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities
   "56034.armored-shape-response": heroResponse(AFTER_YOU_PLAY_AN_EVENT, SHAPE_RESPONSE, heal(2, yourIdentity)),
 
   "56035.imitation-shape-constant": constant(gets("thw", 2, YOUR_HERO)),
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "56035.imitation-shape-forced-interrupt": forcedInterrupt(
-    on.enemyAttacks(query("enemy"), { againstYou: true }),
+    on.enemyAttacks(query("enemy"), { againstYourIdentity: true }),
     { would: true },
     instead(enemyScheme(eventSource)),
   ),

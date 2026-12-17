@@ -1,10 +1,10 @@
 # Marvel Champions LCG: Latest FFG Rulings (Post-RRG 1.7 & 1.8)
 
 > **Source:** [Hall of Heroes](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-7/)  
-> **Coverage:** Official FFG rulings from December 17, 2025 through October 12, 2026 (post-RRG 1.7 & 1.8), 88 rulings.  
+> **Coverage:** Official FFG rulings from December 17, 2025 through December 4, 2026 (post-RRG 1.7 & 1.8), 98 rulings.  
 > **Rulings Specialist:** Alex Werner, FFG Game Rules Specialist.  
 > **Contact / Submissions:** `hallofheroescontact(at)gmail.com`  
-> **Regenerated:** 2026-11-14, by script from the live page. Each ruling's question and answer text is the page's own, converted to Markdown and not edited; Hall of Heroes is the transcriber, not the authority (CLAUDE.md, rules authority order).  
+> **Regenerated:** 2026-12-16, by script from the live page. Each ruling's question and answer text is the page's own, converted to Markdown and not edited; Hall of Heroes is the transcriber, not the authority (CLAUDE.md, rules authority order).  
 > **Headings:** each ruling is headed by the date on its signature line and numbered in page order within that date (the two February 20, 2026 rulings keep the numbers 3 and 4 that the repo already cites). Cite a ruling by its heading, e.g. "January 17, 2026 - Ruling 3".  
 > **Regenerate:** `uv run scripts/scrape_rulings_markdown.py --target newer` (do not edit by hand).
 
@@ -12,7 +12,7 @@
 
 ## Reference Guides & Resources
 
-On this page you’ll find some of the latest FFG rulings for Marvel Champions post-RRG 1.7 (the week of December 17, 2025). [All prior 1.0-1.4 questions and responses can be found on this main page, along with errata](https://hallofheroeslcg.com/official-ffg-rulings/). All [1.5 and beyond questions can be found here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-5/). All 1.6 questions [can be found here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-6/).
+On this page you’ll find some of the latest FFG rulings for Marvel Champions post-RRG 1.7 (the week of December 17, 2025). [All prior 1.0-1.4 questions and responses can be found on this main page, along with errata](https://hallofheroeslcg.com/official-ffg-rulings/). All [1.5 and beyond questions can be found here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-5/). All 1.6 questions [can be found here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-6/). All [1.7 and 1.8 answers are here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-7/).
 
 To create a link to a specific ruling, [just use this format](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-6/#1) and note the number at the start of the question. Note that some numbers may not be accounted for as a result of being pulled for [outdated/legacy rulings](https://hallofheroeslcg.com/marvel-champions-lcg-legacy-rulings/).
 
@@ -26,8 +26,7 @@ If you have a verifiable answer from FFG for this page, email us at hallofheroes
 - [France RRG](https://hallofheroeslcg.com/wp-content/uploads/2021/05/rrgfrance.pdf)
 - [Spanish RRG](https://hallofheroeslcg.com/wp-content/uploads/2021/05/rrgspanish.pdf)
 - [Italian RRG](https://hallofheroeslcg.com/wp-content/uploads/2021/05/rrgitalian.pdf)
-- [Legacy (outdated) rulings](https://hallofheroeslcg.com/marvel-champions-lcg-legacy-rulings/) (1.0-1.4) | [1.5](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-5/)
-- [Rulings from 2024 to 2025 can be found here](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-6/)
+- [1.0-1.4](https://hallofheroeslcg.com/marvel-champions-lcg-legacy-rulings/) | [1.5](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-5/) | [1.6](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-6/) | [1.7-1.8](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-7/)
 
 ---
 
@@ -131,6 +130,18 @@ If you have a verifiable answer from FFG for this page, email us at hallofheroes
   - [October 12, 2026 - Ruling 3](#october-12-2026---ruling-3): If I defeat a minion using “Coup de Grâce”, since no excess damage are dealt, is the minion exactly defeated? …
   - [October 12, 2026 - Ruling 4](#october-12-2026---ruling-4): I’m wondering if a basic defense required to exactly defend; let’s take an example: “Redirection Mastery” is …
   - [October 12, 2026 - Ruling 5](#october-12-2026---ruling-5): I have some questions regarding Rules Reference 1.8. 1.Is to a maximum \[game element\] of X only applicable to …
+- [November, 2026](#november-2026)
+  - [November 5, 2026 - Ruling 1](#november-5-2026---ruling-1): So, just to clarify, does this bullet under “prevent” apply only specifically to the word prevent or only to …
+  - [November 17, 2026 - Ruling 1](#november-17-2026---ruling-1): I have a question regarding the timing of the “target declaration” of an “attack” labeled event. I’m debating …
+  - [November 17, 2026 - Ruling 2](#november-17-2026---ruling-2): When \[enemy\] attacks you,” you refers to the player or to the identity? Let’s take an example: Amadeus Cho …
+  - [November 17, 2026 - Ruling 3](#november-17-2026---ruling-3): I have a rules question regarding Public Support (High) (\#163B) from the Fear No Evil expansion, specifically …
+- [December, 2026](#december-2026)
+  - [December 4, 2026 - Ruling 1](#december-4-2026---ruling-1): If Elektra attacks, thwarts or defends and she has Stick in play, when can she trigger Sticks interrupt? I …
+  - [December 4, 2026 - Ruling 2](#december-4-2026---ruling-2): There is some community disagreement around the card Show of Empathy. If the last threat is removed from it …
+  - [December 4, 2026 - Ruling 3](#december-4-2026---ruling-3): How do the new overkill rules work with Ultron stage 3? Can he take overkill damage when the last drone is …
+  - [December 4, 2026 - Ruling 4](#december-4-2026---ruling-4): Since boost effects happen before damage is calculated, if Elektra triggers the boost ability on one of her …
+  - [December 4, 2026 - Ruling 5](#december-4-2026---ruling-5): If the Villain reveals Ninja vanish as a boost card while Elektra is defending what happens? Does Elektra get …
+  - [December 4, 2026 - Ruling 6](#december-4-2026---ruling-6): If Morlun (Silk’s Nemesis) is defeated and I discard 1 Hunting the Spider-Bride tucked under Silk, does the …
 
 ---
 
@@ -1401,3 +1412,119 @@ Yes, to “exactly defend” a hero must be making a basic defense, whether by e
 - Although the language of Overkill was updated, there was no change in resolving the Damage sequence step by step for both targets simultaneously.
 
 **-Alex – October 12, 2026**
+
+---
+
+## November, 2026
+
+### November 5, 2026 - Ruling 1
+
+> So, just to clarify, does this bullet under “prevent” apply only specifically to the word prevent or only to costs? That’s the specific part of the rules interaction that is tripping me up -When an effect prevents damage dealt to a character, the amount of damage that character “takes” is reduced, but the amount of damage “dealt” is not reduced.
+
+We’re likely to adjust that bullet under “Prevent” to better reflect damage prevention effects in the game. Most damage prevention effects in the game trigger off of damage taken and reduce damage taken, and even the few exceptions like Metal Bracer are not well represented in the current wording. The proposed change is this: “When an effect prevents damage that would be taken by a character, the amount of damage that character “takes” is reduced, but the amount of damage “dealt” is not reduced.” Preventing damage a target takes should not affect the amount dealt by the source (unless explicitly stated otherwise).
+
+If damage dealt is reduced, such as by Metal Bracer, the damage taken by the target will be affected, though this likely does not need to be explicitly stated in this section. How preventing the dealing or taking of damage affects a cost is still addressed toward the end of the “Prevent” section, that a cost that deals damage is still paid if that damage is prevented, but a cost requiring taking damage would not be paid if that damage is prevented. Also, to address one question from your other email, we are very likely to change Aerial Evacuation to trigger off of damage taken, not dealt, to make it match most damage-prevention effects mentioned earlier. With that understanding, an attack with Piercing would discard any Tough statuses from the attacked character before Aerial Evacuation’s interrupt could trigger. Piercing removes the Tough when damage is dealt, AE triggers when damage would be taken. We hope that answers most of your questions, but please let us know if you have any more!
+
+**-Alex – November 5, 2026**
+
+---
+
+### November 17, 2026 - Ruling 1
+
+> I have a question regarding the timing of the “target declaration” of an “attack” labeled event. I’m debating this subject with other people on discords and it’s not really clear to me in the rule at which point you’re supposed to “lock” the target of the attack event card you’re playing. When reading the rules regarding “Initiating abilities”, to me there’s three possible interpretation of the rules regarding WHEN you decide the target of your event card : First possibility : during the “intent” : “that player first declares their intent” right before step 1 Second Possibility : during the verification of targets step 2 : “If the card or ability specifies one or more targets, check that it has at least one valid target.” Third Possibility : During the step 7 : “The card is played or the ability (if not canceled in the previous step) resolves.” Depending on the actual truth it plays really differently.
+
+When you play an attack event, during step 1 you declare intent of what card you’re playing or ability you’re resolving by revealing or indicating it, and during step 2 you determine if you have a valid target for that card/ability. You are not required to “lock in” the target at this time, you just need to determine “if” there is a valid target available. Then, you determine costs and whether you can pay them, then you modify and pay those costs, and upon doing so you can initiate the ability. You determine the target(s) for the ability as you’re resolving it.
+
+Assuming you completed up to step 5 to play Gamma Blast, then before initiating its ability you could trigger Caught in the Crossfire on an attached minion. If you do, that minion would be defeated and leave play, and would not be a valid target for Gamma Blast. At this point you’d initiate Gamma Blast and determine its target, which has to be the villain if no other enemy is in play, and which would trigger the villain’s Retaliate.
+
+There is not a way in this sequence to both trigger Caught in the Crossfire to defeat the minion, and also deal all 7 damage from Gamma Blast to the villain while avoiding triggering Retaliate. You’d probably want to skip triggering Caught in the Crossfire, attack the minion with it attached, and deal 6 damage to the villain via overkill instead.
+
+**-Alex – November 17, 2026**
+
+---
+
+### November 17, 2026 - Ruling 2
+
+> When [enemy] attacks you,” you refers to the player or to the identity? Let’s take an example: Amadeus Cho and Helpful Bystander are in play under my control, and a minion attacks me. Both allies have a forced interrupt ability, the trigger condition is nearly the same (“when [enemy] attacks you”), but it has a “would” on Amadeus. So Amadeus ability trigger first. Then Helpful Bystander ability might or not trigger, depending on whether “you” means the player or the identity, because the minion is still attacking me (the player) but not my identity any more, he now attacks the character Amadeus. Please help me with this sequencing.
+
+The abilities of Amadeus Cho and Helpful Bystander both reference “you” to mean specifically your identity, not you as a player. Though enemy attacks target both the player and identity, these abilities do not take that into account, and are not exceptions to the general rule of “you” in abilities meaning “your identity” when able. If Amadeus Cho changes the target of the attack from your identity to himself, Helpful Bystander cannot change the target of the attack from Amadeus Cho to itself.
+
+**-Alex – November 17, 2026**
+
+---
+
+### November 17, 2026 - Ruling 3
+
+> I have a rules question regarding Public Support (High) (#163B) from the Fear No Evil expansion, specifically whether its Interrupt can be triggered when there are fewer support counters available than the amount it instructs players to remove.
+>
+> The card reads: Interrupt: “When an enemy would be given a facedown boost card, remove 1 [per hero] support counters from here instead.” Example: In a two-player game, the ability instructs us to remove 2 support counters to replace an enemy receiving a facedown boost card. Consider these three situations: 1. Public Support has 2 or more counters. The player triggers the Interrupt, removes 2 counters, and the enemy does not receive the boost card. This case seems straightforward. 2. Public Support has exactly 1 counter. Can the player trigger the Interrupt, remove the single available counter, and still prevent the enemy from receiving its boost card? Or must the full 2 counters be available for the replacement to occur? 3. Public Support has 0 counters. Can the Interrupt still replace the boost card even though no counters can be removed, or is the ability ineligible to trigger because its replacement effect cannot change the game state? The rules ambiguity: Under Rules Reference v1.8, the removal of support counters appears to be an effect, not a cost, because there is no cost arrow (→) in the ability.
+>
+> The Replacement Effect entry (p. 37) explains that a replacement substitutes one effect for another, but it is unclear whether the replacement must be fully executable to replace the original effect. The question is whether the normal principle of resolving effects as fully as possible permits removing fewer counters than instructed, while still replacing the boost card. Could you please confirm which interpretation is correct?
+
+No, you are not able to resolve the Interrupt on Public Support (High) unless you can remove 1 per player support counters from it. The full effect needs to be resolved for the replacement to take place. We will consider whether we want to update the Replacement Effects section to better clarify this.
+
+**-Alex – November 17, 2026**
+
+---
+
+## December, 2026
+
+### December 4, 2026 - Ruling 1
+
+> If Elektra attacks, thwarts or defends and she has Stick in play, when can she trigger Sticks interrupt? I know villainous is a forced response so the boost card will be dealt to her before Stick can trigger but does she get to flip the boost cards and look at it’s icons before she decides if she is going to trigger Stick?
+
+No; Elektra can trigger Stick’s ability after being dealt a facedown boost card, but before revealing that boost card.
+
+**-Alex – December 4, 2026**
+
+---
+
+### December 4, 2026 - Ruling 2
+
+> There is some community disagreement around the card Show of Empathy. If the last threat is removed from it and that threat is placed on a minion who now has threat equal to or greater than its hit points, Show of Empathy is put into the Victory Display by its forced interrupt.
+>
+> Can effects that trigger off a side scheme being defeated (such as Skilled Investigator) still be used in this case since the last threat was removed from the scheme, or does the interrupt moving it to the victory display invalidate that?
+
+As long as all threat was removed from Show of Empathy before it’s placed in the victory display, it is still “defeated” and can trigger abilities such as Skilled Investigator.
+
+**-Alex – December 4, 2026**
+
+---
+
+### December 4, 2026 - Ruling 3
+
+> How do the new overkill rules work with Ultron stage 3? Can he take overkill damage when the last drone is defeated or is overkill damage still dealt simultaneous meaning Ultron can’t be dealt it because the defeated drone is still in play when the damage is dealt?
+
+No. Damage dealt via overkill is still dealt simultaneously; if a Drone minion is defeated by an attack with overkill, Ultron III would not take any excess damage.
+
+**-Alex – December 4, 2026**
+
+---
+
+### December 4, 2026 - Ruling 4
+
+> Since boost effects happen before damage is calculated, if Elektra triggers the boost ability on one of her Ninja cards during an activation does she lose out on any boost icons which may have been added by amplify icons.
+
+Correct. If Elektra’s boost card is a Ninja card, resolving its ability would cause it to be shuffled into the Ninja deck before an Amplify icon would give it a boost icon to apply to Elektra’s activation.
+
+**-Alex – December 4, 2026**
+
+---
+
+### December 4, 2026 - Ruling 5
+
+> If the Villain reveals Ninja vanish as a boost card while Elektra is defending what happens? Does Elektra get a tough because she was using a basic power when the card was flipped face up or is the card dealt to Elektra as a facedown boost because it was revealed as part of the villains activation?
+
+If Elektra defends and Ninja Vanish is the villain’s boost card, you’d resolve it by giving Elektra a tough status card and shuffling it into the Ninja deck.
+
+**-Alex – December 4, 2026**
+
+---
+
+### December 4, 2026 - Ruling 6
+
+> If Morlun (Silk’s Nemesis) is defeated and I discard 1 Hunting the Spider-Bride tucked under Silk, does the Forced Response trigger since Morlun is not a player card?
+
+No; if Morlun is defeated and each tucked copy of Hunting the Spider-Bride is discarded, the Forced Response on them will not trigger.
+
+**-Alex – December 4, 2026**

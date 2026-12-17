@@ -67,7 +67,8 @@ export const MSM_PACK_CARDS = defineAbilities({
   // Nova — Interrupt: When an enemy initiates an attack against you, spend a [energy] resource → deal 2 damage to
   // that enemy.
   "05012.nova-interrupt": interrupt(
-    when.enemyAttacks(query("enemy"), { againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.enemyAttacks(query("enemy"), { againstYourIdentity: true }),
     { cost: spend({ energy: 1 }) },
     dealDamage(2, eventSource),
   ),

@@ -1,4 +1,7 @@
 import { activeVillain, hasKeyword, restrictedLimitFor, type GameState, type InstanceId } from "@mc/engine";
+import { forcedInterrupt, on, retargetAttack, self } from "../../dsl/index.js";
+import { driveEventsPicking } from "../../testing/staging.js";
+import { stagedInPlay } from "../../wave9/falcon/testing.js";
 import {
   answer,
   endTurn,
@@ -193,6 +196,45 @@ describe("Venom's hero kit", () => {
     );
     expect(inst(settled, identity).damage).toBe(beforeDamage); // the attack was cancelled
     expect((inst(settled, villain).statuses.stunned ?? 0) > 0).toBe(true); // paid with only physical
+  });
+
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  it("Grasping Tendrils is not offered once another 'would' redirect moved the attack onto an ally (Ruling 2, November 17, 2026)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on Jack Flag (20011).
+    const double = {
+      ...WAVE3_DEPS,
+      abilities: {
+        ...WAVE3_DEPS.abilities,
+        "20011.jack-flag-response": forcedInterrupt(
+          on.villainAttacks({ againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const hero = runWave3(venomVsRhino(1), toHero());
+    const { state: withHand } = moveToHand(hero, P1, "20003", "20019");
+    const staged = stagedInPlay(withHand, "20011");
+    const identity = identityOf(staged.state);
+    const offered: string[] = [];
+    const redirectFirst: Picker = (state) => {
+      const choice = state.pendingChoice!;
+      const ids = choice.options.map((o) => o.optionId as string);
+      offered.push(...ids);
+      if (choice.prompt.kind === "orderTriggers") {
+        return [...ids.filter((i) => i.includes("20011")), ...ids.filter((i) => !i.includes("20011"))];
+      }
+      return acceptingAndPaying("20003.grasping-tendrils-interrupt")(state);
+    };
+    const run = driveEventsPicking(double, staged.state, redirectFirst, endTurn());
+    // Rhino attacks twice here (his own activation and a revealed treachery's attack); both are moved to the ally.
+    const retargets = run.events.filter((e) => e.type === "attackRetargeted").map((e) => e.targetInstanceId);
+    expect(retargets.length).toBeGreaterThan(0);
+    expect(new Set(retargets)).toEqual(new Set([staged.id]));
+    expect(offered.some((id) => id.includes("20003"))).toBe(false);
+    expect(run.events.filter((e) => e.type === "abilityResolved" && e.abilityId.includes("20003"))).toEqual([]);
+    expect(inst(run.state, activeVillain(run.state).instanceId).statuses.stunned).toBe(0);
+    expect(inst(run.state, identity).damage).toBe(0);
   });
 
   /** Pays Grasping Tendrils (cost 2) with Symbiotic Bond's [wild] and the hand card `with`. */

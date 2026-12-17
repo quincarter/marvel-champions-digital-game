@@ -82,7 +82,8 @@ export const STORM_EVENTS = defineAbilities({
   ),
 
   "36012.flash-freeze-interrupt": heroInterrupt(
-    when.villainAttacks({ againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.villainAttacks({ againstYourIdentity: true }),
     { label: "defense" },
     modifyStatOf(
       "atk",

@@ -1,0 +1,3 @@
+kind: Changed
+body: '"When an enemy attacks you" cards that move or replace an attack (Morlock, Protect Humanity, Invisibility Gear, Psychic Misdirection and others) now only act on an attack against your hero, so none of them takes an attack another card already moved; attack events like Uppercut also pick a new target when theirs leaves play first (FFG ruling Nov 17, 2026; #1535)'
+time: 2026-12-16T21:09:21.4913427-05:00
