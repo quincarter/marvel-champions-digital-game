@@ -2,12 +2,14 @@
 const SCAN_EXTENSIONS = [".png", ".webp", ".jpg", ".jpeg", ".avif"] as const;
 
 /**
- * The normal scans a Balanced scan stands in for, in the order to try them: `bundles/cards/16106a-balanced-nokree.png`
- * gives `bundles/cards/16106a.png`, then the other image types, because a normal scan need not be a PNG. Empty for any
- * other path. Plain and import-free: `vite-card-art.ts` runs it in the build's Node process.
+ * The normal scans an edited scan stands in for, in the order to try them: a Balanced scan
+ * (`bundles/cards/16106a-balanced-nokree.png`, `balanced-scans.ts`) or a Core Set V2-style scan
+ * (`bundles/cards/01001a-v2.png`, `core-v2-scans.ts`) gives `bundles/cards/16106a.png` or `bundles/cards/01001a.png`,
+ * then the other image types, because a normal scan need not be a PNG. Empty for any other path. Plain and
+ * import-free: `vite-card-art.ts` runs it in the build's Node process.
  */
 export function normalScansFor(relative: string): readonly string[] {
-  const match = /^(.*)-balanced(?:-[a-z]+)?\.[a-z]+$/.exec(relative);
+  const match = /^(.*)-(?:balanced(?:-[a-z]+)?|v2)\.[a-z]+$/.exec(relative);
   if (!match) return [];
   return SCAN_EXTENSIONS.map((extension) => `${match[1]}${extension}`);
 }

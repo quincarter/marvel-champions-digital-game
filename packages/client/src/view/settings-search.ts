@@ -95,6 +95,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
     "modify",
   ],
   "confirm-end-turn": ["end turn", "accidental", "prompt", "are you sure"],
+  "core-art": ["core set", "v2", "version 2", "style", "frame", "border", "scans", "new look", "original", "bluefire"],
   "card-size": ["zoom", "bigger", "smaller", "scale", "readable", "tiny"],
   "large-card-text": ["font", "text size", "readable", "accessibility", "bigger text"],
   "reduced-motion": ["animation", "motion sickness", "accessibility", "faster", "skip animation"],

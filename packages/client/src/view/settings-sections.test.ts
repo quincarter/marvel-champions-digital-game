@@ -19,6 +19,7 @@ describe("settingsSectionsOf", () => {
       "scheme-fan-background",
       "threat-meter-style",
       "hero-art",
+      "core-art",
       "online-name",
       "room-server",
       "server-branding",

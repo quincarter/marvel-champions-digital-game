@@ -10,6 +10,7 @@
  */
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
+import { CORE_ART_STYLES } from "./art/core-v2-scans.js";
 import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import {
   ACHIEVEMENT_POPUP_PLACE_VALUES,
@@ -114,6 +115,8 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (placement !== undefined) out.customPlacement = placement;
   const heroArtValue = HERO_ART_VALUES.find((value) => value === source["heroArt"]);
   if (heroArtValue !== undefined) out.heroArt = heroArtValue;
+  const coreArtValue = CORE_ART_STYLES.find((value) => value === source["coreArt"]);
+  if (coreArtValue !== undefined) out.coreArt = coreArtValue;
   const promoArt = source["promoArt"];
   if (Array.isArray(promoArt)) out.promoArt = promoArt.filter((id): id is string => typeof id === "string");
   const houseRulesDefault = source["houseRulesDefault"];

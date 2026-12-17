@@ -3262,6 +3262,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.heroArt.title": "Arte de héroe",
   "settings.heroArt.detail":
     "La imagen de cada héroe al tomar asiento. El arte promocional aparece en los héroes cuya promo has ganado.",
+  "settings.coreArt.title": "Arte de la Caja básica",
+  "settings.coreArt.detail":
+    "Cómo se ven las cartas de la Caja básica en todo el juego: la impresión original o el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica.",
+  "settings.coreArt.original": "Original",
+  "settings.coreArt.v2": "Estilo versión 2",
   "settings.displayMode.title": "Modo de ventana",
   "settings.displayMode.detail":
     "En ventana es una ventana normal. Sin bordes llena la pantalla con una ventana de la que puedes salir al momento. Pantalla completa es la pantalla completa propia de tu equipo.",
