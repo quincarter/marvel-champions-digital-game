@@ -8,30 +8,34 @@ The desktop app can host a room on your own network, with no internet and no pas
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.8.0/index.es.html)**
 
-![The numbers: 37 changes, 5 players who asked, and no internet needed for a LAN game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-01-the-numbers.jpg)
+![The numbers: 44 changes, 6 players who asked, and no internet needed for a LAN game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-01-the-numbers.jpg)
 
-![Play on your own network: LAN games in Play online, and the QR code a phone scans to join](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-02-play-on-your-own-network.jpg)
+![Play on your own network: LAN games in Play online, and the QR code a phone scans to join](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-02-play-on-your-own-network.jpg)
 
-![Accounts in every app: the app sends you to the browser to sign in and brings you back](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-03-accounts-in-every-app.jpg)
+![Accounts in every app: the app sends you to the browser to sign in and brings you back](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-03-accounts-in-every-app.jpg)
 
-![Your server, your rules: a lobby with its server's own logo, and the admin panel's People page](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-04-your-server-your-rules.jpg)
+![Your server, your rules: a lobby with its server's own logo, and the admin panel's People page](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-04-your-server-your-rules.jpg)
 
-![Everyone ready?: the ready check in the lobby and over the table](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-05-everyone-ready.jpg)
+![Everyone ready?: the ready check in the lobby and over the table](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-05-everyone-ready.jpg)
 
-![Encounter cards in the spotlight: a facedown encounter card, then Vulture turned over](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-06-encounter-cards-in-the-spotlight.jpg)
+![Encounter cards in the spotlight: a facedown encounter card, then Vulture turned over](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-06-encounter-cards-in-the-spotlight.jpg)
 
-![Finish a campaign in style: Age of Apocalypse unlocked, and the Finale's Your run panel](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-07-finish-a-campaign-in-style.jpg)
+![Finish a campaign in style: Age of Apocalypse unlocked, and the Finale's Your run panel](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-07-finish-a-campaign-in-style.jpg)
 
-![Read the table at a glance: card icons explained, swiping through the hand and ready cards counted off screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-08-read-the-table-at-a-glance.jpg)
+![Read the table at a glance: card icons explained, swiping through the hand and ready cards counted off screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-08-read-the-table-at-a-glance.jpg)
 
-![Bluefire's mod toolbox: a Showcase picture, Lost Traits as a printing and a mod setting checklist](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-09-bluefire-s-mod-toolbox.jpg)
+![Bluefire's mod toolbox: a Showcase picture, Lost Traits as a printing and a mod setting checklist](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-09-bluefire-s-mod-toolbox.jpg)
 
-![You asked, we fixed: Take a Stand, FFG's email rulings, the enlarged card over the top bar, and Killer Instinct with the log open](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-10-you-asked-we-fixed.jpg)
+![The Core Set, version 2 style: the same hand in the original and version 2 style scans, and Inspect showing the new wording with the text the game plays](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-10-the-core-set-version-2-style.jpg)
 
-![Also in v1.8.0: the Linux AppImage is the game, a table setup fix and new card pictures for 20 Mod Store packs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-11-also-in-v1-8-0.jpg)
+![The latest from FFG: "you" means your hero, a new target for attack events, Elektra's Ninjas and Show of Empathy](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-11-the-latest-from-ffg.jpg)
 
-![Thank you to @bluefireF5ran, @GarethMagi, @zackburnley, kitkat, @FirePenguin17 and TwitchyFrost](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-12-thank-you.jpg)
+![You asked, we fixed: Take a Stand, FFG's email rulings, the enlarged card over the top bar, and Killer Instinct with the log open](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-12-you-asked-we-fixed.jpg)
 
-![Code shipped since v1.7.0: 34 pull requests, 1,122 files, 59,836 lines added and 2,469 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0c1b2179a31686bf0cdec8de49e35ca329ed8a37/docs/screenshots/releases/v1.8.0/v1-8-0-release-13-code-shipped.jpg)
+![Also in v1.8.0: the Linux AppImage is the game, a table setup fix and new card pictures for 20 Mod Store packs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-13-also-in-v1-8-0.jpg)
+
+![Thank you to @bluefireF5ran, @GarethMagi, @zackburnley, kitkat, @FirePenguin17 and TwitchyFrost](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-14-thank-you.jpg)
+
+![Code shipped since v1.7.0: 36 pull requests, 1,194 files, 62,528 lines added and 2,651 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/224fba797b91d6bbd7e60e877e18d5162cb6cbca/docs/screenshots/releases/v1.8.0/v1-8-0-release-15-code-shipped.jpg)
 
 ---
