@@ -456,6 +456,14 @@ public class MediaPacksPlugin extends Plugin {
      * An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
      * out of step with the release), so trying again would only download the whole pack again.
      */
+    /**
+     * A mismatch over bytes that include an earlier run's partial is tried again (the partial is gone by then, so the
+     * next try downloads it all): only a mismatch over one whole fresh download is final.
+     */
+    static String retryableIf(boolean fromPartial, String error) {
+        return fromPartial ? "damaged partial download, starting over (" + error + ")" : error;
+    }
+
     static boolean isFinal(String error) {
         return error.startsWith(CHECKSUM_MISMATCH) || error.startsWith(SIZE_MISMATCH);
     }
@@ -587,6 +595,9 @@ public class MediaPacksPlugin extends Plugin {
             }
         }
 
+        // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
+        // power cut mid-write), which a fresh download mends, not a bad release file.
+        boolean fromPartial = have > 0;
         if (have < size) {
             HttpURLConnection conn = (HttpURLConnection) new URL(pack.getString("url")).openConnection();
             // Joined before connecting, so Cancel also ends a connect or a wait for headers.
@@ -602,6 +613,7 @@ public class MediaPacksPlugin extends Plugin {
                 if (have > 0 && status != 206) {
                     digest.reset();
                     have = 0;
+                    fromPartial = false;
                 }
                 // A response that can't add up to the pack's size fails at once, before a byte of it is read.
                 long length = conn.getContentLengthLong();
@@ -638,6 +650,8 @@ public class MediaPacksPlugin extends Plugin {
                 OPEN.remove(conn);
                 conn.disconnect();
             }
+            // Ended cleanly but short (a connection some servers close politely): kept, and the next try resumes it.
+            if (have < size) throw new Exception("incomplete (" + have + " of " + size + " bytes)");
         }
 
         emit(pack, "verify", have, null);
@@ -645,7 +659,7 @@ public class MediaPacksPlugin extends Plugin {
         if (!got.equals(sha)) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            throw new Exception(CHECKSUM_MISMATCH + " (" + got + ")");
+            throw new Exception(retryableIf(fromPartial, CHECKSUM_MISMATCH + " (" + got + ")"));
         }
 
         emit(pack, "unpack", have, null);

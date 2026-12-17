@@ -216,6 +216,16 @@ fn is_final(error: &str) -> bool {
   error.starts_with(CHECKSUM_MISMATCH) || error.starts_with(SIZE_MISMATCH)
 }
 
+/// A mismatch over bytes that include an earlier run's partial is tried again (the partial is gone by now, so the next try
+/// downloads it all): only a mismatch over one whole fresh download is final.
+fn retryable_if(from_partial: bool, error: String) -> String {
+  if from_partial {
+    format!("damaged partial download, starting over ({error})")
+  } else {
+    error
+  }
+}
+
 /// Compares a finished download's digest with the one the page gave; on a mismatch the partial goes, so the next try
 /// starts over rather than resuming bad bytes.
 fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String> {
@@ -494,6 +504,9 @@ async fn install_one(
     have = 0;
   }
 
+  // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a power
+  // cut mid-write), which a fresh download mends, not a bad release file.
+  let mut from_partial = have > 0;
   if have < pack.size {
     let mut request = client.get(&pack.url);
     if have > 0 {
@@ -513,6 +526,7 @@ async fn install_one(
       // The server sent the whole file again: start over.
       hasher = Sha256::new();
       have = 0;
+      from_partial = false;
     }
     if !status.is_success() {
       return Err(format!("HTTP {status}"));
@@ -554,10 +568,14 @@ async fn install_one(
       }
     }
     file.flush().map_err(|e| e.to_string())?;
+    // Ended cleanly but short (a dropped connection some servers close politely): kept, and the next try resumes it.
+    if have < pack.size {
+      return Err(format!("incomplete ({have} of {} bytes)", pack.size));
+    }
   }
 
   emit(app, pack, "verify", have, None);
-  check_digest(&part, &hex(&hasher.finalize()), &pack.sha256)?;
+  check_digest(&part, &hex(&hasher.finalize()), &pack.sha256).map_err(|e| retryable_if(from_partial, e))?;
 
   emit(app, pack, "unpack", have, None);
   let part_for_unpack = part.clone();
@@ -879,6 +897,12 @@ mod tests {
     assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("mine.mp3")));
     drop(other);
     let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_mismatch_over_a_resumed_partial_is_tried_again() {
+    assert!(is_final(&retryable_if(false, "checksum mismatch (ab)".into())));
+    assert!(!is_final(&retryable_if(true, "checksum mismatch (ab)".into())));
   }
 
   #[test]
