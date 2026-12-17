@@ -14,6 +14,9 @@
  * under its own setting (`encounterSpotlight`, #1531): it comes facedown out of the encounter deck (from the bottom of
  * the screen on a phone), turns over at a press and goes at the next (`ui/encounter-spotlight.ts`).
  *
+ * Once a card's face is up, its Inspect button (or Y, or the Inspect key) opens the card's Inspect sheet over this, and
+ * Auto stops so the card is still there when the sheet closes.
+ *
  * The table under it already shows what the command did (the damage, the boost card in the encounter discard pile), so
  * a near-opaque scrim covers it from the first frame, with a window left over the card the number flies to.
  */
@@ -32,10 +35,12 @@ import {
   screenHoverArea,
 } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
+import type { McButton } from "../ui/widgets.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
 import type { SpotlightTiming } from "../view/boost-spotlight.js";
 import {
   cardSpotlightEndAt,
+  cardSpotlightInspect,
   cardSpotlightPress,
   cardSpotlightTimingOf,
   encounterFrameAt,
@@ -99,7 +104,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     bindExtraInput(this, {
       keys: { enter: press, escape: press, " ": press },
       keysOncePerPress: true,
-      intents: { activate: press, cancel: press },
+      shortcuts: { inspect: () => this.#inspect() },
+      intents: { activate: press, cancel: press, inspect: () => this.#inspect() },
     });
     this.scale.on("resize", this.#draw, this);
     // The card's picture can arrive after its first frame: redraw with it, as the villain phase does.
@@ -201,6 +207,26 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#draw();
   }
 
+  /**
+   * The Inspect button, Y or the Inspect key: opens the spotlit card's Inspect sheet once its face is up, by its printed
+   * card (an encounter card can still be facedown in the game the table draws), and stops Auto (`cardSpotlightHeld`).
+   */
+  #inspect(): void {
+    const playing = this.#playing;
+    const game = appSession().store.state.game;
+    if (playing === null || !game) return;
+    const elapsed = this.time.now - playing.startedAt;
+    const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
+    if (press === null) return;
+    const { cardId, timing } = press;
+    if (timing !== playing.timing) {
+      this.#playing = { ...playing, timing };
+      this.#arm();
+      this.#draw();
+    }
+    this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+  }
+
   #draw(): void {
     destroyChildren(this);
     resetHoverCards(this);
@@ -210,6 +236,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const { spot, startedAt, timing } = playing;
     const { width, height } = this.scale.gameSize;
     const board = this.#board();
+    // The Inspect button, for the debug hooks: its rect while it shows.
+    let inspect: McButton | null = null;
     // A boost card's number goes to its enemy's ATK or its scheme; an encounter card has no number and points nowhere.
     const aim = spot.kind === "boost" && spot.target.kind !== "unknown" ? spot.target : null;
     const target = aim
@@ -241,6 +269,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
           if (now?.spot.key !== spot.key || now.spot.kind !== "encounter") return null;
           return encounterFrameAt(this.time.now - now.startedAt, now.timing as EncounterTiming, now.spot.faceUp).turned;
         },
+        inspectRect: () => (inspect?.container.visible ? inspect.rect : null),
       };
       hooks.__mcBoostSpotlightDebug = spot.kind === "boost" ? shown : null;
       hooks.__mcEncounterSpotlightDebug = spot.kind === "encounter" ? shown : null;
@@ -249,7 +278,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const name = cardName(game, spot.card);
     const elapsedMs = this.time.now - startedAt;
     if (spot.kind === "boost")
-      drawBoostSpotlight(this, {
+      inspect = drawBoostSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -258,9 +287,10 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         elapsedMs,
         timing: timing as SpotlightTiming,
         onContinue: () => this.#continue(),
-      });
+        onInspect: () => this.#inspect(),
+      }).inspect;
     else
-      drawEncounterSpotlight(this, {
+      inspect = drawEncounterSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -271,7 +301,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
         elapsedMs,
         timing: timing as EncounterTiming,
         onPress: () => this.#continue(),
-      });
+        onInspect: () => this.#inspect(),
+      }).inspect;
     this.#hover?.onDraw();
   }
 

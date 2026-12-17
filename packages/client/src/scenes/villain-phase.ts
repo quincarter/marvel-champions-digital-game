@@ -231,6 +231,7 @@ import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
 import {
   cardSpotlightEndAt,
+  cardSpotlightInspect,
   cardSpotlightPress,
   cardSpotlightTimingOf,
   encounterFrameAt,
@@ -610,8 +611,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       onView: () => this.padPeek(),
       onLog: () => this.toggleLog(),
-      // Y / the Inspect key in the log view opens the card name the log marks (#1340), wherever the focus is.
-      onInspect: () => this.#spotlight === null && this.#logView && this.#logPanel.inspectCued(),
+      // Y / the Inspect key over a spotlit card opens its Inspect sheet; in the log view it opens the card name the log
+      // marks (#1340), wherever the focus is.
+      onInspect: () =>
+        this.#spotlight !== null ? this.#inspectSpotlight() : this.#logView && this.#logPanel.inspectCued(),
       // Left and right step the marked name.
       onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
       onExpand: () => this.padExpand(),
@@ -1874,6 +1877,28 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#draw();
   }
 
+  /**
+   * The spotlight's Inspect button, Y or the Inspect key: opens the spotlit card's Inspect sheet once its face is up.
+   * Auto stops, so the card waits for the player when the sheet closes (`cardSpotlightHeld`). The sheet shows the
+   * printed card by its id: an encounter card can still be facedown in the game the table draws.
+   */
+  #inspectSpotlight(): boolean {
+    const playing = this.#spotlight;
+    const game = this.#latest?.game;
+    if (playing === null || !game) return false;
+    const elapsed = this.time.now - playing.startedAt;
+    const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
+    if (press === null) return false;
+    const { cardId, timing } = press;
+    if (timing !== playing.timing) {
+      this.#spotlight = { ...playing, timing };
+      this.#armSpotlightEnd();
+      this.#draw();
+    }
+    this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+    return true;
+  }
+
   /** The spotlight has played (or the player tapped past it): the phase carries on from the boost card's beat. */
   #endSpotlight(): void {
     this.#spotlightTimer?.remove();
@@ -1948,10 +1973,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const art = artFor(cardOf(state.game, spot.card), { kind: "front" });
     const name = cardName(state.game, spot.card);
     const elapsedMs = this.time.now - startedAt;
+    // The Inspect button, for the debug hooks: its rect while it shows.
+    let inspect: McButton | null = null;
+    const inspectRect = (): Rect | null => (inspect?.container.visible ? inspect.rect : null);
     if (spot.kind === "boost") {
       const target = this.#spotlightTarget(spot, state.game);
-      debug({ ...spot, name, targetRect: target });
-      drawBoostSpotlight(this, {
+      debug({ ...spot, name, targetRect: target, inspectRect });
+      inspect = drawBoostSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -1960,7 +1988,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         elapsedMs,
         timing: timing as SpotlightTiming,
         onContinue: () => this.#continueSpotlight(),
-      });
+        onInspect: () => this.#inspectSpotlight(),
+      }).inspect;
     } else {
       const pile = this.#encounterPile(spot);
       const encounterTiming = timing as EncounterTiming;
@@ -1977,8 +2006,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           return encounterFrameAt(this.time.now - now.startedAt, now.timing as EncounterTiming, spot.faceUp).turned;
         },
         hover: () => this.#hover?.shownKey ?? null,
+        inspectRect,
       });
-      drawEncounterSpotlight(this, {
+      inspect = drawEncounterSpotlight(this, {
         spotlight: spot,
         art,
         name,
@@ -1988,7 +2018,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         elapsedMs,
         timing: encounterTiming,
         onPress: () => this.#continueSpotlight(),
-      });
+        onInspect: () => this.#inspectSpotlight(),
+      }).inspect;
     }
     // The keys and the pad reach only the spotlight while it plays: Enter / A / Start (its one stop, the primary) and
     // Esc / B skip it. The panel's own stops, picks and toggles come back with the redraw that ends it.
