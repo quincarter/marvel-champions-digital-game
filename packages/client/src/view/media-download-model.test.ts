@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import {
+  formatBytes,
+  packLabel,
+  partSizes,
+  partOf,
+  planFor,
+  secondsLeft,
+  smoothedSpeed,
+  summarize,
+  type PackProgress,
+} from "./media-download-model.js";
+
+const pack = (name: string, dir: string, size: number) => ({ name, dir, size, url: "", sha256: "" });
+const PACKS = [
+  pack("music-title", "music/title", 4),
+  pack("card-art-core", "assets/card-art/bundles/cards", 30),
+  pack("card-art-es", "assets/card-art-locales/es/bundles/cards", 50),
+  pack("card-art-es-fill", "assets/card-art/bundles/cards", 5),
+];
+
+describe("download parts", () => {
+  it("gives an English player the English cards", () => {
+    expect(partOf(PACKS[1]!, "en")).toBe("cards");
+    expect(partOf(PACKS[2]!, "en")).toBeNull();
+    expect(partOf(PACKS[3]!, "en")).toBeNull();
+  });
+
+  it("gives a Spanish player the Spanish cards and their English fill-in, and English as the extra", () => {
+    const sizes = partSizes(PACKS, "es");
+    expect(sizes.cards.packs.map((p) => p.name)).toEqual(["card-art-es", "card-art-es-fill"]);
+    expect(sizes.cards.bytes).toBe(55);
+    expect(sizes.keepEnglish.bytes).toBe(30);
+    expect(sizes.music.bytes).toBe(4);
+  });
+
+  it("downloads the cards first and the music last", () => {
+    expect(planFor(PACKS, "es", new Set(["music", "cards"])).map((p) => p.name)).toEqual([
+      "card-art-es",
+      "card-art-es-fill",
+      "music-title",
+    ]);
+  });
+});
+
+describe("download summary", () => {
+  const plan = planFor(PACKS, "en", new Set(["cards", "music"]));
+
+  it("counts a done pack in full and a running one by what arrived", () => {
+    const progress = new Map<string, PackProgress>([
+      ["card-art-core", { phase: "done", received: 30, total: 30 }],
+      ["music-title", { phase: "download", received: 1, total: 4 }],
+    ]);
+    const s = summarize(plan, progress, "en");
+    expect([s.doneBytes, s.totalBytes, s.current, s.blockingDone, s.finished]).toEqual([
+      31,
+      34,
+      "music-title",
+      true,
+      false,
+    ]);
+  });
+
+  it("waits for the cards, not the music", () => {
+    const s = summarize(plan, new Map([["music-title", { phase: "done", received: 4, total: 4 }]]), "en");
+    expect(s.blockingDone).toBe(false);
+  });
+
+  it("is finished when every pack is done or failed, and lists the failures", () => {
+    const s = summarize(
+      plan,
+      new Map<string, PackProgress>([
+        ["card-art-core", { phase: "done", received: 30, total: 30 }],
+        ["music-title", { phase: "failed", received: 0, total: 4, error: "HTTP 500" }],
+      ]),
+      "en",
+    );
+    expect(s.finished).toBe(true);
+    expect(s.failed).toEqual([{ name: "music-title", error: "HTTP 500" }]);
+  });
+});
+
+describe("speed and time left", () => {
+  it("waits a second for a speed, then smooths it", () => {
+    expect(smoothedSpeed(null, null, { at: 0, bytes: 0 })).toBeNull();
+    expect(smoothedSpeed(null, { at: 0, bytes: 0 }, { at: 500, bytes: 10 })).toBeNull();
+    expect(smoothedSpeed(null, { at: 0, bytes: 0 }, { at: 1000, bytes: 100 })).toBe(100);
+    expect(smoothedSpeed(100, { at: 0, bytes: 0 }, { at: 1000, bytes: 200 })).toBeCloseTo(130);
+  });
+
+  it("rounds the time left up", () => {
+    expect(secondsLeft({ totalBytes: 1000, doneBytes: 0 }, 300)).toBe(4);
+    expect(secondsLeft({ totalBytes: 1000, doneBytes: 0 }, null)).toBeNull();
+  });
+});
+
+describe("labels", () => {
+  it("names a card pack's box and a music pack's kind", () => {
+    expect(packLabel("card-art-gmw")).toEqual({ kind: "cards", box: "gmw" });
+    expect(packLabel("card-art-es")).toEqual({ kind: "cards", box: null });
+    expect(packLabel("music-scenarios")).toEqual({ kind: "music", box: null });
+  });
+
+  it("writes sizes in MB and GB", () => {
+    expect(formatBytes(684_000_000)).toBe("684 MB");
+    expect(formatBytes(1_230_000_000)).toBe("1.2 GB");
+  });
+});

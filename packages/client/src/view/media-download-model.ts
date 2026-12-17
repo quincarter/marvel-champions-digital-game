@@ -1,0 +1,150 @@
+/**
+ * The first-launch download, as numbers a screen shows (#1486): what each part costs, the total, the free space left
+ * after, and while it runs the bytes done, the speed, the time left and what is downloading now. Plain data in, plain
+ * data out: `shared/stores/media-download.store.ts` feeds it the shell's progress events, and the Lit screens draw it.
+ */
+import type { CardLanguage } from "../art/card-language.js";
+import type { MediaPackRequest, MediaProgress } from "../platform/native-media.js";
+
+/** The parts a player picks on the What to download screen, in the order they download. */
+export type MediaPart = "cards" | "keepEnglish" | "music";
+
+/** The parts the game needs before it feels whole (Quin, 2026-12-17): the splash waits for these, music does not. */
+export const BLOCKING_PARTS: readonly MediaPart[] = ["cards", "keepEnglish"];
+
+/** Which part a pack belongs to, for a player in `lang`. Null for a pack no part asks for. */
+export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardLanguage): MediaPart | null {
+  if (pack.dir.startsWith("music/")) return "music";
+  // A language's English fill-in (`card-art-<lang>-fill`, Quin's call A, 2026-12-17): the English scans of the cards the
+  // language lacks, unpacked into the English folder, so a card falls back per file. Part of that language's cards.
+  const fill = /^card-art-([a-z]{2})-fill$/.exec(pack.name)?.[1];
+  if (fill) return fill === lang ? "cards" : null;
+  const locale = /^assets\/card-art-locales\/([a-z]{2})(\/|$)/.exec(pack.dir)?.[1];
+  if (locale) return locale === lang ? "cards" : null;
+  if (pack.dir.startsWith("assets/card-art")) return lang === "en" ? "cards" : "keepEnglish";
+  return null;
+}
+
+/** Each part's packs and size, for `lang`. Spanish cards fall back to English per card, so they need the English set. */
+export function partSizes(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+): Record<MediaPart, { readonly packs: readonly MediaPackRequest[]; readonly bytes: number }> {
+  const out: Record<MediaPart, { packs: MediaPackRequest[]; bytes: number }> = {
+    cards: { packs: [], bytes: 0 },
+    keepEnglish: { packs: [], bytes: 0 },
+    music: { packs: [], bytes: 0 },
+  };
+  for (const pack of packs) {
+    const part = partOf(pack, lang);
+    if (!part) continue;
+    out[part].packs.push(pack);
+    out[part].bytes += pack.size;
+  }
+  return out;
+}
+
+/** The packs to install for the parts picked, blocking parts first so the game is whole as soon as it can be. */
+export function planFor(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  picked: ReadonlySet<MediaPart>,
+): MediaPackRequest[] {
+  const order: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+  const sizes = partSizes(packs, lang);
+  return order.filter((part) => picked.has(part)).flatMap((part) => sizes[part].packs);
+}
+
+export interface PackProgress {
+  readonly phase: MediaProgress["phase"];
+  readonly received: number;
+  readonly total: number;
+  readonly error?: string | null;
+}
+
+export interface DownloadSummary {
+  readonly totalBytes: number;
+  readonly doneBytes: number;
+  /** 0 to 1. */
+  readonly fraction: number;
+  /** The pack downloading now, or null between packs. */
+  readonly current: string | null;
+  /** Packs that failed for good, with why. */
+  readonly failed: readonly { readonly name: string; readonly error: string }[];
+  /** Every pack of a blocking part is done (or nothing blocking was asked for). */
+  readonly blockingDone: boolean;
+  /** Every pack is done or failed. */
+  readonly finished: boolean;
+}
+
+/** Adds up `progress` over `plan`. A pack not heard from counts as nothing done; a done pack counts in full. */
+export function summarize(
+  plan: readonly MediaPackRequest[],
+  progress: ReadonlyMap<string, PackProgress>,
+  lang: CardLanguage,
+): DownloadSummary {
+  let totalBytes = 0;
+  let doneBytes = 0;
+  let current: string | null = null;
+  let blockingDone = true;
+  let finished = true;
+  const failed: { name: string; error: string }[] = [];
+  for (const pack of plan) {
+    totalBytes += pack.size;
+    const p = progress.get(pack.name);
+    const done = p?.phase === "done";
+    doneBytes += done ? pack.size : Math.min(p?.received ?? 0, pack.size);
+    if (p?.phase === "failed") failed.push({ name: pack.name, error: p.error ?? "" });
+    if (!done && p?.phase !== "failed") finished = false;
+    if (!done && BLOCKING_PARTS.includes(partOf(pack, lang) ?? "music")) blockingDone = false;
+    if (current === null && (p?.phase === "download" || p?.phase === "verify" || p?.phase === "unpack")) {
+      current = pack.name;
+    }
+  }
+  return {
+    totalBytes,
+    doneBytes,
+    fraction: totalBytes > 0 ? doneBytes / totalBytes : 1,
+    current,
+    failed,
+    blockingDone,
+    finished,
+  };
+}
+
+/**
+ * A speed that holds still enough to read: an exponential average of bytes per second over the samples given, each
+ * `{ at: ms, bytes: doneBytes }`. Null until two samples a second apart.
+ */
+export function smoothedSpeed(
+  previous: number | null,
+  last: { readonly at: number; readonly bytes: number } | null,
+  now: { readonly at: number; readonly bytes: number },
+): number | null {
+  if (!last || now.at - last.at < 1000) return previous;
+  const instant = Math.max(0, (now.bytes - last.bytes) / ((now.at - last.at) / 1000));
+  return previous === null ? instant : previous * 0.7 + instant * 0.3;
+}
+
+/** Seconds left at `speed`, or null when there is no speed yet. */
+export function secondsLeft(
+  summary: Pick<DownloadSummary, "totalBytes" | "doneBytes">,
+  speed: number | null,
+): number | null {
+  if (!speed || speed <= 0) return null;
+  return Math.max(0, Math.ceil((summary.totalBytes - summary.doneBytes) / speed));
+}
+
+/** What a pack is, for "Downloading now": its part and, for card pictures, the box (`unlock.name.<box>`). */
+export function packLabel(name: string): { readonly kind: "cards" | "music" | "other"; readonly box: string | null } {
+  if (name.startsWith("music-")) return { kind: "music", box: null };
+  const box = /^card-art-(.+)$/.exec(name)?.[1] ?? null;
+  if (box !== null) return { kind: "cards", box: /^[a-z]{2}$/.test(box) ? null : box };
+  return { kind: "other", box: null };
+}
+
+/** Bytes as a player reads them: `684 MB`, `1.2 GB`. Decimal units, as phones and Windows' download dialogs show. */
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  return `${Math.max(0, Math.round(bytes / 1e6))} MB`;
+}
