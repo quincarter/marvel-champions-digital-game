@@ -118,6 +118,10 @@ export const McMusicPlayerStyles = css`
     font-size: 13px;
     font-weight: 700;
   }
+  .download-notice {
+    font-size: 12px;
+    color: var(--mc-text-red);
+  }
   .download-actions {
     display: flex;
     flex-wrap: wrap;

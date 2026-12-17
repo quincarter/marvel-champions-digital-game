@@ -9,6 +9,7 @@ import "../../../components/music/mc-player-controls/mc-player-controls.js";
 import "../../../components/music/mc-track-list/mc-track-list.js";
 import { McMusicPlayerStyles } from "./mc-music-player.styles.js";
 import type { MusicPlayerModel } from "./mc-music-player.types.js";
+import { MUSIC_DOWNLOAD_KEYS } from "../../../view/music-download-offer.js";
 
 /**
  * # Music player
@@ -108,6 +109,7 @@ export class McMusicPlayer extends MusicElement {
       ></mc-popup-button>`;
     return html`<div class="download">
       <span class="download-text">${offer.text}</span>
+      ${offer.notice ? html`<span class="download-notice" role="status">${offer.notice}</span>` : nothing}
       ${
         offer.progress
           ? html`<div
@@ -121,8 +123,12 @@ export class McMusicPlayer extends MusicElement {
               </div>
               <span class="download-line">${offer.progress.line}</span>`
           : html`<div class="download-actions">
-              ${offer.download ? button("download", offer.download.label, "primary", offer.download.disabled) : nothing}
-              ${offer.wifi ? button("download-wifi", offer.wifi.label, "secondary") : nothing}
+              ${
+                offer.download
+                  ? button(MUSIC_DOWNLOAD_KEYS.now, offer.download.label, "primary", offer.download.disabled)
+                  : nothing
+              }
+              ${offer.wifi ? button(MUSIC_DOWNLOAD_KEYS.wifi, offer.wifi.label, "secondary") : nothing}
             </div>`
       }
     </div>`;

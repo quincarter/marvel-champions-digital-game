@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { musicDownloadOffer, startMusicDownload } from "./music-download-offer.js";
+import { musicDownloadOffer, pressMusicDownload, startMusicDownload } from "./music-download-offer.js";
 import type { MediaDownloadStore } from "../shared/stores/media-download.store.js";
 
 const PACKS = [
@@ -24,7 +24,8 @@ function storeOf(over: {
     running: value(over.running ?? false),
     removing: value(false),
     plan: value(over.running ? [PACKS[1]] : []),
-    summary: value({ fraction: over.fraction ?? 0 }),
+    summary: value({ fraction: 0.9, failed: over.failed ?? [] }),
+    parts: value(over.music ? [{ part: "music", bytes: 4_000_000, packs: 1, packsDone: 0, ...over.music }] : []),
     mediaState: value({ metered: over.metered ?? false, freeBytes: over.free ?? 1e12 }),
     start,
   } as unknown as MediaDownloadStore;
@@ -62,12 +63,54 @@ describe("the Music player's download offer", () => {
     ]);
   });
 
-  it("shows the progress while the music downloads, and says why Download can't start without room", () => {
-    const running = musicDownloadOffer(storeOf({ running: true, fraction: 0.34 }).store, "en", false)!;
-    expect(running.download).toBeNull();
-    expect(running.progress?.fraction).toBe(0.34);
-    expect(running.progress?.line).toContain("34%");
+  it("shows the music's own progress, queued behind the cards first, and says why Download can't start without room", () => {
+    const queued = musicDownloadOffer(
+      storeOf({ running: true, music: { state: "queued", doneBytes: 0 } }).store,
+      "en",
+      false,
+    )!;
+    expect(queued.download).toBeNull();
+    expect(queued.progress?.fraction).toBe(0);
+    expect(queued.progress?.line).toMatch(/once the cards/);
+    const active = musicDownloadOffer(
+      storeOf({ running: true, music: { state: "active", doneBytes: 1_000_000 } }).store,
+      "en",
+      false,
+    )!;
+    expect(active.progress?.fraction).toBe(0.25);
+    expect(active.progress?.line).toContain("25%");
     const full = musicDownloadOffer(storeOf({ free: 1 }).store, "en", false)!;
     expect(full.download?.disabled).toBeTruthy();
+  });
+
+  it("says it waits for Wi-Fi after Wait for Wi-Fi, and offers Try again after a failure, but nothing after a cancel", () => {
+    const waiting = musicDownloadOffer(
+      storeOf({ metered: true, failed: [{ name: "music-title", error: "metered" }] }).store,
+      "en",
+      false,
+    )!;
+    expect(waiting.notice).toMatch(/Wi-Fi/);
+    expect(waiting.wifi).toBeNull();
+    const failed = musicDownloadOffer(
+      storeOf({ failed: [{ name: "music-title", error: "HTTP 503" }] }).store,
+      "en",
+      false,
+    )!;
+    expect(failed.notice).toMatch(/did not download/);
+    expect(failed.download?.label).toBe("Try again");
+    const cancelled = musicDownloadOffer(
+      storeOf({ failed: [{ name: "music-title", error: "cancelled" }] }).store,
+      "en",
+      false,
+    )!;
+    expect(cancelled.notice).toBe("");
+  });
+
+  it("starts on mobile data from Download, Wi-Fi only from Wait for Wi-Fi, and ignores other keys", () => {
+    const { store, start } = storeOf({ metered: true });
+    expect(pressMusicDownload(store, "en", "download")).toBe(true);
+    expect(pressMusicDownload(store, "en", "download-wifi")).toBe(true);
+    expect(pressMusicDownload(store, "en", "pause")).toBe(false);
+    expect(start.mock.calls.map((call) => (call as unknown[])[2])).toEqual([{ wifiOnly: false }, { wifiOnly: true }]);
   });
 });

@@ -29,7 +29,7 @@ import { artLanguageNow } from "../art/art-source.js";
 import { musicBundled } from "../platform/media-bundled.js";
 import { mediaStoreNow } from "../shared/stores/media-store-loader.js";
 import { watch } from "../shared/stores/signals.js";
-import { musicDownloadOffer, startMusicDownload } from "../view/music-download-offer.js";
+import { musicDownloadOffer, pressMusicDownload } from "../view/music-download-offer.js";
 import type { FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
@@ -101,10 +101,8 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     const music = appSession().music;
     const session = appSession();
     if (key === "close" || key === "outside") this.scene.stop();
-    else if (key === "download" || key === "download-wifi") {
-      const store = mediaStoreNow();
-      if (store) startMusicDownload(store, artLanguageNow(), key === "download-wifi");
-    } else if (key === "shuffle" || key === "next") {
+    else if (pressMusicDownload(mediaStoreNow(), artLanguageNow(), key)) return;
+    else if (key === "shuffle" || key === "next") {
       if (this.#songs.length === 0) return;
       if (key === "next") music?.next();
       else {

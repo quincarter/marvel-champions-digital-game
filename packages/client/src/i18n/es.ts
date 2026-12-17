@@ -5371,6 +5371,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.strip.music": "Descargando música",
   "music.download.text": "La música aún no está descargada.",
   "music.download.downloading": "Descargando la música · {percent}",
+  "music.download.queued": "La música se descarga cuando terminen las cartas.",
   "media.strip.other": "Descargando",
   "settings.section.media": "Contenido descargado",
   "media.settings.detail":

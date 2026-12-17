@@ -123,6 +123,48 @@ describe("mc-music-player", () => {
     expect(raw).toEqual([]);
   });
 
+  it("offers the music download with its notice, and reports Download and Wait for Wi-Fi by their own keys", async () => {
+    const el = await mount(
+      model({
+        download: {
+          text: "The music isn't downloaded yet.",
+          notice: "Some parts did not download.",
+          download: { label: "Try again" },
+          wifi: { label: "Wait for Wi-Fi" },
+          progress: null,
+        },
+      }),
+    );
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".download-text")!.textContent).toContain("isn't downloaded");
+    expect(root.querySelector(".download-notice")!.textContent).toContain("did not download");
+    const seen = heard(el);
+    for (const key of ["download", "download-wifi"])
+      stop(root, key).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "press", key: "download" },
+      { type: "press", key: "download-wifi" },
+    ]);
+  });
+
+  it("shows the music's progress in place of the buttons, and no row without an offer", async () => {
+    const el = await mount(
+      model({
+        download: {
+          text: "x",
+          notice: "",
+          download: null,
+          wifi: null,
+          progress: { fraction: 0.4, line: "Downloading the music · 40%" },
+        },
+      }),
+    );
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".download-bar")!.getAttribute("aria-valuenow")).toBe("40");
+    expect(root.querySelector(".download-actions")).toBeNull();
+    expect((await mount(model())).shadowRoot!.querySelector(".download")).toBeNull();
+  });
+
   it("reports a tap beside the panel as an outside press, and finds the list scroller and slider track", async () => {
     const el = await mount(model());
     const seen = heard(el);
