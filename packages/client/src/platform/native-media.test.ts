@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
-import { artFor, nativeCardArtUrl, setArtLanguage, setNativeCardArt } from "../art/art-source.js";
+import { applyMediaState, cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
+import { artFor, artLanguageNow, nativeCardArtUrl, setArtLanguage, setNativeCardArt } from "../art/art-source.js";
 import { setInstalledCardLanguages } from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { mergeMusicFiles } from "../audio/music-catalog.js";
@@ -212,6 +212,38 @@ describe("a downloaded card picture's texture key", () => {
       setArtLanguage("en");
       setNativeCardArt(null);
       setInstalledCardLanguages([]);
+    }
+  });
+});
+
+describe("applying what is installed", () => {
+  it("turns on a saved language once its pictures install, and draws its cards from the download", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    setArtLanguage("es");
+    const state = {
+      root: "/m",
+      running: false,
+      freeBytes: 1e9,
+      metered: false,
+      installed: [
+        {
+          name: "card-art-es",
+          sha256: "aa",
+          dir: "assets/card-art-locales/es",
+          bytes: 1,
+          files: ["bundles/cards/01001a.png"],
+        },
+      ],
+    };
+    try {
+      applyMediaState(state, "http://mcmedia.localhost/");
+      expect(artLanguageNow()).toBe("es");
+      expect(artFor(card, { kind: "hero" })!.url).toBe(
+        "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
+      );
+    } finally {
+      applyMediaState({ ...state, installed: [] }, "http://mcmedia.localhost/");
+      setArtLanguage("en");
     }
   });
 });

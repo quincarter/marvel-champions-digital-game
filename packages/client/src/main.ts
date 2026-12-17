@@ -71,7 +71,7 @@ import { dismissBootLoaderOnFirstScreen } from "./ui/boot-loader.js";
 import { installDesktopType, setDesktopType } from "./ui/desktop-type.js";
 import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
-import { applyViewportFit } from "./platform/platform.js";
+import { applyViewportFit, detectPlatform } from "./platform/platform.js";
 import { installNativeContextMenuBlock } from "./platform/native-context-menu.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
@@ -169,7 +169,7 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 void startNativeAudio(inTauri, navigator.userAgent);
 // Downloaded music and card pictures, when the installed app has them (#1486).
 // Loaded on demand: the web build never needs it, nor the media list it carries.
-void import("./platform/native-media.js").then((media) => media.startNativeMedia());
+if (detectPlatform() !== "web") void import("./platform/native-media.js").then((media) => media.startNativeMedia());
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
