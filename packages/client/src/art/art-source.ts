@@ -108,6 +108,17 @@ export function setArtLanguage(requested: CardLanguage): void {
   announceLanguageChange();
 }
 
+/**
+ * Words only, for a worker that draws no cards (the settings search index): the language as the page already chose it.
+ * The worker never learns what the installed app downloaded, so `setArtLanguage` there would fall back to the build
+ * language and index Spanish rows in English (#1486). Leaves the language the player asked for alone.
+ */
+export function useTextLanguage(lang: CardLanguage): void {
+  if (lang === artLanguage) return;
+  artLanguage = lang;
+  announceLanguageChange();
+}
+
 /** The language last asked for, which `refreshArtLanguage` tries again once more languages are installed. */
 let requestedArtLanguage: CardLanguage = artLanguage;
 

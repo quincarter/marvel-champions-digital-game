@@ -35,7 +35,8 @@ export const McButtonStyles = css`
     justify-content: center;
     width: 100%;
     height: 100%;
-    padding: 0 6px;
+    /* The room each side of the label. A button sized to its label (a footer's pair) asks for more. */
+    padding: 0 var(--mc-button-pad-inline, 6px);
     background: var(--fill);
     outline: var(--stroke) solid var(--line);
     outline-offset: calc(var(--stroke) / -2);

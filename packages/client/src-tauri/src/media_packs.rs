@@ -35,6 +35,9 @@ const RETRIES: u32 = 3;
 const STALL: Duration = Duration::from_secs(30);
 const CANCELLED: &str = "cancelled";
 
+/// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
+const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
+
 /// One pack to install, as the page sends it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PackRequest {
@@ -132,7 +135,8 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
   }
 }
 
-#[tauri::command]
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   let root = media_root(&app)?;
   let _guard = INSTALLED_LOCK.lock().unwrap();
@@ -147,9 +151,15 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
 
 /// Starts installing every pack not already installed at its checksum; answers at once. Progress comes as
 /// `media-packs-progress` events.
-#[tauri::command]
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
 pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
   let root = media_root(&app)?;
+  // Packs come only from the content repo's releases (`assets/manifest.json` `repo`): the page names them, but the
+  // shell fetches nothing else, whatever it is sent.
+  if let Some(bad) = packs.iter().find(|p| !p.url.starts_with(RELEASES)) {
+    return Err(format!("not a media release: {}", bad.url));
+  }
   {
     let mut run = running().lock().unwrap();
     if *run {
@@ -276,7 +286,8 @@ async fn tokio_sleep(duration: Duration) {
 }
 
 /// Removes a pack's files and its record.
-#[tauri::command]
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
   if *running().lock().unwrap() {
     return Err("installing".into());
@@ -518,6 +529,31 @@ mod tests {
     assert!(safe_relative("a/../../b").is_none());
     #[cfg(windows)]
     assert!(safe_relative("C:\\Windows").is_none());
+  }
+
+  #[test]
+  fn removing_a_pack_keeps_files_another_pack_holds() {
+    // Two packs unpack into one folder (the English cards and a language's English fill-in): a file both list stays.
+    let root = std::env::temp_dir().join(format!("mc-media-test-{}", std::process::id()));
+    let dir = root.join("assets/card-art");
+    fs::create_dir_all(&dir).unwrap();
+    for f in ["a.png", "shared.png"] {
+      fs::write(dir.join(f), b"x").unwrap();
+    }
+    let pack = |name: &str, files: &[&str]| InstalledPack {
+      name: name.into(),
+      sha256: "00".into(),
+      dir: "assets/card-art".into(),
+      bytes: 1,
+      files: files.iter().map(|f| f.to_string()).collect(),
+    };
+    let leaving = pack("card-art-core", &["a.png", "shared.png"]);
+    let mut others = BTreeMap::new();
+    others.insert("card-art-es-fill".to_string(), pack("card-art-es-fill", &["shared.png"]));
+    remove_files(&root, &leaving.dir, leaving.files.iter(), &files_of(&root, &others));
+    assert!(!dir.join("a.png").exists());
+    assert!(dir.join("shared.png").exists());
+    let _ = fs::remove_dir_all(&root);
   }
 
   #[test]

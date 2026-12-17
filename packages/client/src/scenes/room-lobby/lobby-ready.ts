@@ -42,7 +42,10 @@ export function readyCountWords(room: RoomState, now: number = Date.now()): stri
   return view.running ? `${count} · ${t("room.ready.left", { seconds: String(view.secondsLeft) })}` : count;
 }
 
-/** The host's "Ready check" (or "Ask again" while one runs) beside Start; null for anyone who may not ask. */
+/**
+ * The host's "Ready check" (or "Ask again" while one runs) beside Start; null for anyone who may not ask. Its label is the
+ * display face Start's is, so the two read as one pair of buttons (#1544); the ink fill keeps Start the call to action.
+ */
 export function readyButtonModel(room: RoomState, now: number = Date.now()): LobbyButtonModel | null {
   if (!isReadyAsker(room)) return null;
   const running = readyViewOf(room, now)?.running === true;
@@ -52,7 +55,7 @@ export function readyButtonModel(room: RoomState, now: number = Date.now()): Lob
     t(running ? "room.ready.askAgain" : "room.ready.button"),
     "onInk",
     { type: "footer", action: "ready-check" },
-    { enabled: may, ...(may ? {} : { reason: t("room.ready.nobody") }) },
+    { enabled: may, ...(may ? {} : { reason: t("room.ready.nobody") }), display: true },
   );
 }
 

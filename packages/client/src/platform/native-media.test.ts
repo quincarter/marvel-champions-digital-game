@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
-import { artFor, nativeCardArtUrl, setArtLanguage, setNativeCardArt } from "../art/art-source.js";
+import { applyMediaState, cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
+import {
+  artFor,
+  artLanguageNow,
+  nativeCardArtUrl,
+  refreshArtLanguage,
+  setArtLanguage,
+  setNativeCardArt,
+  useTextLanguage,
+} from "../art/art-source.js";
 import { setInstalledCardLanguages } from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { mergeMusicFiles } from "../audio/music-catalog.js";
@@ -78,9 +86,18 @@ describe("media packs to install", () => {
     expect(cardArtGroup("es")).toBe("card-art-es");
   });
 
-  it("only names groups that are in the real manifest", () => {
-    const groups = new Set(mediaPacksFor(["card-art", "card-art-es", "music"]).map((p) => p.dir.split("/")[0]));
-    expect([...groups].sort()).toEqual(["assets", "music"]);
+  it("finds every group it asks for in the real manifest", () => {
+    // A misspelt group would drop its packs silently: each must name at least one.
+    for (const group of ["card-art", "card-art-es", "music"]) expect(mediaPacksFor([group]).length).toBeGreaterThan(0);
+  });
+
+  it("asks only for the content repo's releases, the one place the Windows and Android shells download from", () => {
+    // `RELEASES` in src-tauri/src/media_packs.rs and MediaPacksPlugin.java: change them with the manifest's repo.
+    for (const pack of mediaPacksFor(["card-art", "card-art-es", "music"])) {
+      expect(pack.url.startsWith("https://github.com/quincarter/marvel-champions-content/releases/download/")).toBe(
+        true,
+      );
+    }
   });
 });
 
@@ -212,6 +229,53 @@ describe("a downloaded card picture's texture key", () => {
       setArtLanguage("en");
       setNativeCardArt(null);
       setInstalledCardLanguages([]);
+    }
+  });
+});
+
+describe("applying what is installed", () => {
+  it("turns on a saved language once its pictures install, and draws its cards from the download", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    setArtLanguage("es");
+    const state = {
+      root: "/m",
+      running: false,
+      freeBytes: 1e9,
+      metered: false,
+      installed: [
+        {
+          name: "card-art-es",
+          sha256: "aa",
+          dir: "assets/card-art-locales/es",
+          bytes: 1,
+          files: ["bundles/cards/01001a.png"],
+        },
+      ],
+    };
+    try {
+      applyMediaState(state, "http://mcmedia.localhost/");
+      expect(artLanguageNow()).toBe("es");
+      expect(artFor(card, { kind: "hero" })!.url).toBe(
+        "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
+      );
+    } finally {
+      applyMediaState({ ...state, installed: [] }, "http://mcmedia.localhost/");
+      setArtLanguage("en");
+    }
+  });
+});
+
+describe("the search worker's language", () => {
+  it("takes the page's language even when its module knows of no download, and leaves the player's request alone", () => {
+    setInstalledCardLanguages([]);
+    setArtLanguage("en");
+    try {
+      useTextLanguage("es");
+      expect(artLanguageNow()).toBe("es");
+      refreshArtLanguage();
+      expect(artLanguageNow()).toBe("en");
+    } finally {
+      setArtLanguage("en");
     }
   });
 });
