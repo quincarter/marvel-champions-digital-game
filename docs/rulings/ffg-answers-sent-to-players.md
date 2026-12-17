@@ -1,10 +1,10 @@
-# Marvel Champions LCG: FFG Answers Sent to Players
+# Marvel Champions LCG: FFG Answers to Players
 
 ## About these answers
 
-> **What this is:** answers from FFG's rules team that players emailed to us and that Hall of Heroes has not transcribed yet. Kept by hand, one ruling per heading, with the issue it came in on.  
-> **Authority:** an FFG ruling issued after RRG 1.8 (tier 3 in CLAUDE.md's rules authority order) unless a later rules update contradicts it. FFG calls contact-form answers preliminary until a Rules Reference update includes them.  
-> **Adding one:** put the player's question and FFG's answer as they were sent, the date, who answered, who sent it to us and the issue. Once Hall of Heroes transcribes it into [the post-RRG 1.7 rulings](marvel-champions-rulings-post-rrg-1-7.md), note that here and cite that heading instead.
+Players sometimes ask Fantasy Flight Games a rules question and send us the answer. This book keeps those answers until Hall of Heroes adds them to its list of FFG rulings (the book before this one). The game follows them: an FFG answer given after Rules Reference 1.8 comes ahead of older rulings, and ahead of a Rules Reference line FFG says is out of date.
+
+<!-- For contributors: add each answer as it was sent (question, answer, date, who answered, who sent it, the issue). Once Hall of Heroes transcribes it into marvel-champions-rulings-post-rrg-1-7.md, note that here and cite that heading instead. Authority: tier 3 in CLAUDE.md's order. -->
 
 ## Sending us an answer
 
@@ -14,7 +14,7 @@ Ask FFG through the rules question form on their Marvel Champions page. If the a
 
 ## December, 2026
 
-### December 2026 - Take a Stand and lasting effects
+### Take a Stand (December 2026)
 
 Answered by Alex, FFG. Sent to us by FirePenguin17 on [issue #970](https://github.com/quincarter/marvel-champions-digital-game/issues/970).
 
@@ -32,6 +32,6 @@ I had assumed at first I could play this card during the villain phase after my 
 
 In most cases, Take a Stand will be played during the villain phase, and it will give +1 THW and +1 ATK to allies in the following player phase, for the duration of that player phase. If Take a Stand is played during a player phase, it will give +1 THW and +1 ATK until the end of the current player phase.
 
-### December 2026 - Take a Stand: how this game plays it
+### Take a Stand in this game
 
 RRG 1.8 "Lasting Effects" (p. 26), "A lasting effect that expires at the end of a specified time period can only be initiated during that time period", is no longer applied. An "until the end of the player phase" effect made outside a player phase lasts through the next one. FFG's answer does not cover "until the end of this turn", but the game reads it the same way: made outside any turn (in the villain phase, for example Ant-Man's Giant Strength), it lasts through the next player's turn.

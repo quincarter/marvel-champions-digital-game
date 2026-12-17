@@ -88,8 +88,8 @@ export const BOOKS: readonly BookSpec[] = [
   },
   {
     id: "book:ffg-answers",
-    title: "FFG Answers Sent to Players",
-    subtitle: "Rulings players emailed us, not yet transcribed",
+    title: "FFG Answers to Players",
+    subtitle: "Rulings players sent us from FFG",
     source: "docs/rulings/ffg-answers-sent-to-players.md",
     parse: { splitAt: [1, 2, 3] },
     pdfs: [],

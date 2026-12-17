@@ -2862,10 +2862,21 @@ export function expireLastingEffects(
   for (const effect of [...ctx.state.lastingEffects]) {
     // "Its next basic thwart or attack action this phase" (`nextBasicPower`, §3.39) still waiting ends with the phase.
     const ends =
-      effect.duration.kind === boundary || (boundary === "endOfPhase" && effect.duration.kind === "nextBasicPower");
+      (effect.duration.kind === boundary && !otherTeamsPlayerPhase(ctx.state, effect.duration)) ||
+      (boundary === "endOfPhase" && effect.duration.kind === "nextBasicPower");
     if (ends && effect.kind !== "delayedEffects") endLastingEffect(ctx, effect.id, "expired");
   }
 }
+
+/**
+ * An "until the end of the player phase" effect another team made, as a team's player phase ends: it waits for its own
+ * team's (`LastingDuration endOfPlayerPhase.teamId`).
+ */
+const otherTeamsPlayerPhase = (state: GameState, duration: LastingDuration): boolean =>
+  duration.kind === "endOfPlayerPhase" &&
+  duration.teamId !== undefined &&
+  state.activeTeamId !== undefined &&
+  duration.teamId !== state.activeTeamId;
 
 /** The ability that made a lasting effect: its controller and its card (`EffectContext`). */
 export interface LastingCreator {
@@ -2874,13 +2885,15 @@ export interface LastingCreator {
 }
 
 /**
- * "Until the next villain phase begins" made in a game whose phases a team plays is the creating team's (MC56 pp. 16,
- * 20 + N8, 2026-11-20, settled by the rules expert for PR #923): the team of `creator`, the ability that made it
- * (`creatingTeamOf`), or, with none given, of the nearest effects frame on the stack. Every other duration, and every
- * duration in a game without an active team, is kept as given.
+ * "Until the next villain phase begins" and "until the end of the player phase" made in a game whose phases a team
+ * plays are the creating team's (MC56 pp. 16, 20 + N8, 2026-11-20, settled by the rules expert for PR #923; the second
+ * since #970): the team of `creator`, the ability that made it (`creatingTeamOf`), or, with none given, of the nearest
+ * effects frame on the stack. Every other duration, and every duration in a game without an active team, is kept as
+ * given.
  */
 function withCreatingTeam(state: GameState, duration: LastingDuration, creator?: LastingCreator): LastingDuration {
-  if (duration.kind !== "nextVillainPhaseBegins" || duration.teamId !== undefined) return duration;
+  if (duration.kind !== "nextVillainPhaseBegins" && duration.kind !== "endOfPlayerPhase") return duration;
+  if (duration.teamId !== undefined) return duration;
   if (state.activeTeamId === undefined) return duration;
   const from = creator ?? state.stack.find((candidate) => candidate.kind === "effects");
   const teamId = from

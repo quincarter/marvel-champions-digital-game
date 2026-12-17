@@ -37,8 +37,12 @@ export type LastingDuration =
    * One made by a "when the player phase ends" ability is made after that expiry, so it lasts to the next one's end.
    * FFG's answer on Take a Stand (Alex, FFG, December 2026, issue #970): played in the villain phase it lasts for the
    * following player phase; RRG 1.8 p. 26's "can only be initiated during that time period" is outdated.
+   *
+   * `teamId`, in a game whose phases a team plays: the team that made it, whose own player phase alone ends it, as
+   * for `nextVillainPhaseBegins` (MC56 pp. 16, 20 + N8). Made in team two's villain phase, it lasts through team two's
+   * next player phase, not team one's, which comes first. Absent in every game without teams.
    */
-  | { readonly kind: "endOfPlayerPhase" }
+  | { readonly kind: "endOfPlayerPhase"; readonly teamId?: TeamId }
   /** "Until the end of this turn" / "this turn": the active player's turn (docs/phase7-wave2.md §13). */
   | { readonly kind: "endOfTurn" }
   /** "Until the end of this attack/activation": ends when that event frame finishes. */
