@@ -174,7 +174,7 @@ describe("a finished setup", () => {
     expect(plan.packs.map((p) => p.name)).toEqual(["card-art-wave2", "music-gameplay"]);
   });
 
-  it("leaves a part the player removed removed", () => {
+  it("fetches no music a player never had or chose", () => {
     const plan = catchUpPlan(PACKS, "en", new Set(["card-art-core"]), new Set(["card-art-core"]));
     expect(plan.packs.map((p) => p.name)).toEqual(["card-art-wave2"]);
   });

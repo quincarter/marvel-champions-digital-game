@@ -48,7 +48,7 @@ export function mediaSettingsParts(
       part,
       packs: group.map((p) => p.name),
       installedPacks,
-      bytes: sizes[part].bytes,
+      bytes: group.reduce((sum, p) => sum + p.size, 0),
       missingBytes,
       state: installedPacks.length === group.length ? "installed" : installedPacks.length === 0 ? "missing" : "partial",
       downloading: group.some((p) => downloading.has(p.name)),

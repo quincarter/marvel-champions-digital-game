@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
-import { mediaRow } from "./settings-media-rows.js";
+import { mediaRow, refetchCardsAfterRemoval } from "./settings-media-rows.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
 const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
@@ -132,5 +132,20 @@ describe("the Settings media row", () => {
     expect(stop("cancelled")).toContain("stopped");
     expect(stop("metered")).toContain("Wi-Fi");
     expect(stop("network")).toContain("Check your connection");
+  });
+
+  it("fetches a Spanish player's fill-in over Wi-Fi once the English set it stood in for is removed", async () => {
+    const packs = [
+      pack("card-art-es", "assets/card-art-locales/es/cards"),
+      pack("card-art-es-fill", "assets/card-art"),
+      pack("card-art-core", "assets/card-art/bundles/cards"),
+    ];
+    const start = vi.fn(async () => {});
+    const storeWith = (installed: string[]) =>
+      ({ packs, installedNames: { get: () => new Set(installed) }, start }) as never;
+    await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es");
+    expect(start).not.toHaveBeenCalled();
+    await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es");
+    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true });
   });
 });

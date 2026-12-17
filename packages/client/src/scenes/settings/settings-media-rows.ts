@@ -5,6 +5,7 @@
  * (`settings-watch.ts`).
  */
 import { artLanguageNow } from "../../art/art-source.js";
+import type { CardLanguage } from "../../art/card-language.js";
 import type {
   SettingsMediaAction,
   SettingsMediaInput,
@@ -14,7 +15,14 @@ import { anyMediaDownloadable, mediaBundled, musicBundled, partBundled } from ".
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
-import { bytesLabel, markPartChoice, minutesLeft, percentLabel, speedLabel } from "../../view/media-setup-model.js";
+import {
+  bytesLabel,
+  markPartChoice,
+  minutesLeft,
+  missingCardPacks,
+  percentLabel,
+  speedLabel,
+} from "../../view/media-setup-model.js";
 import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
@@ -79,7 +87,10 @@ export function mediaRow(
     if (remove) {
       press[`media:${id}:remove`] = () => {
         if (part.part !== "otherCards") markPartChoice(part.part, false);
-        void store.remove(part.installedPacks).then(() => host.redraw());
+        void store
+          .remove(part.installedPacks)
+          .then(() => refetchCardsAfterRemoval(store, lang))
+          .then(() => host.redraw());
       };
     }
     return {
@@ -174,4 +185,16 @@ function removeAction(part: MediaSettingsPart, running: boolean): SettingsMediaA
     disabled: running || part.inUse,
     reason: part.inUse ? t("media.settings.inUse") : "",
   };
+}
+
+/**
+ * After a removal, fetches the cards in use that went missing with it, over Wi-Fi only: removing the English set under
+ * Spanish takes the files the English fill-in would have given, and nothing else fetches it before the next launch.
+ */
+export async function refetchCardsAfterRemoval(
+  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start">,
+  lang: CardLanguage,
+): Promise<void> {
+  if (missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) return;
+  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true });
 }

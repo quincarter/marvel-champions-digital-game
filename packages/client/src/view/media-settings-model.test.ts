@@ -84,6 +84,7 @@ describe("a Spanish player who kept the whole English set", () => {
     const cards = parts.find((p) => p.part === "cards")!;
     expect(cards.state).toBe("installed");
     expect(cards.packs).toEqual(["card-art-es"]);
+    expect(cards.bytes).toBe(packs[1]!.size);
     // Without the English set, the fill-in is part of the Spanish cards.
     expect(mediaSettingsParts(packs, "es", new Set(["card-art-es"])).find((p) => p.part === "cards")!.state).toBe(
       "partial",
