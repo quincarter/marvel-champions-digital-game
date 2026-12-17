@@ -10,6 +10,7 @@ import type {
   SettingsMediaInput,
   SettingsMediaPartInput,
 } from "../../components/settings/settings.types.js";
+import { partBundled } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
@@ -51,7 +52,9 @@ export function mediaRow(
   const metered = state?.metered === true;
   const press: Record<string, () => void> = {};
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
-    const download = downloadAction(part, state === null ? null : free, running);
+    // The installer already carries its own languages' cards and the music: only the other languages are offered.
+    const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
+    const download = bundled ? null : downloadAction(part, state === null ? null : free, running);
     const remove = removeAction(part, running);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
@@ -83,7 +86,7 @@ export function mediaRow(
   const secs = store.secondsLeft.get();
   const minutes = secs === null ? null : minutesLeft(secs);
   const failed = !running && summary.failed.length > 0;
-  const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed");
+  const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !running && inputs.some((p) => p.download && !p.download.disabled);
   const notice = failed
     ? noticeAfterStop(summary.failed.map((f) => f.error))

@@ -52,6 +52,8 @@ export class MediaDownloadStore {
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setInterval> | null = null;
+  /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
+  readonly #dropped = new Set<string>();
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
@@ -107,7 +109,11 @@ export class MediaDownloadStore {
    * Downloads the packs of `parts` for a player in `lang` that are not installed yet. `wifiOnly` stops on mobile data
    * (Android). Answers once the download has started.
    */
-  async start(lang: CardLanguage, parts: ReadonlySet<MediaPart>, options: { wifiOnly?: boolean } = {}): Promise<void> {
+  async start(
+    lang: CardLanguage,
+    parts: ReadonlySet<MediaPart>,
+    options: { wifiOnly?: boolean; skip?: ReadonlySet<string> } = {},
+  ): Promise<void> {
     const bridge = this.#bridge;
     if (!bridge) return;
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
@@ -118,7 +124,10 @@ export class MediaDownloadStore {
     this.#progress.set(new Map());
     await this.#listen(bridge);
     await this.refresh();
-    const plan = planFor(this.#packs, lang, parts).filter((p) => !this.installedNames.get().has(p.name));
+    const plan = planFor(this.#packs, lang, parts).filter(
+      (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
+    );
+    this.#dropped.clear();
     const alreadyRunning = this.#state.get()?.running === true;
     this.#lang.set(lang);
     this.#parts = parts;
@@ -167,9 +176,22 @@ export class MediaDownloadStore {
     await this.#bridge?.cancel();
   }
 
+  /**
+   * Ends a wait for Wi-Fi without resuming it (the card language changed under it, so what it waits for is stale):
+   * the plan is dropped and the watch stops. A download that is running is left alone; `cancel()` it first.
+   */
+  cancelWait(): void {
+    if (!this.waitingForWifi.get()) return;
+    this.#stopWifiWatch();
+    this.#plan.set([]);
+    this.#progress.set(new Map());
+  }
+
   /** Removes installed packs (a part the player no longer wants), then points the game at what is left. */
   async remove(names: readonly string[]): Promise<void> {
     if (!this.#bridge) return;
+    // A removed pack is not resumed when Wi-Fi returns.
+    if (this.waitingForWifi.get()) for (const name of names) this.#dropped.add(name);
     try {
       for (const name of names) await this.#bridge.remove(name);
     } catch (error) {
@@ -187,10 +209,16 @@ export class MediaDownloadStore {
       void this.refresh().then(() => {
         if (this.#state.get()?.metered === false && this.waitingForWifi.get()) {
           this.#stopWifiWatch();
-          void this.retry();
+          void this.#resume();
         }
       });
     }, WIFI_CHECK_MS);
+  }
+
+  /** The Wi-Fi came back: the same start, minus the packs the player removed while it waited. */
+  async #resume(): Promise<void> {
+    if (this.running.get()) return;
+    await this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, skip: new Set(this.#dropped) });
   }
 
   #stopWifiWatch(): void {

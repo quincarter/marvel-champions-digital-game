@@ -171,7 +171,39 @@ describe("media download store", () => {
     metered = false;
     await vi.advanceTimersByTimeAsync(5000);
     expect(installs).toEqual([["card-art-core"], ["card-art-core"]]);
-    expect(options.at(-1)).toEqual({ wifiOnly: true });
+    expect(options.at(-1)).toMatchObject({ wifiOnly: true });
+  });
+
+  it("does not resume a pack the player removed while it waited, nor keeps waiting after a language change", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards", "music"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    await store.remove(["music-gameplay"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+
+    // A second wait that the card language ends: nothing resumes.
+    const second = fakeBridge();
+    second.bridge.state = async () => ({ ...(await state()), metered: true });
+    const other = new MediaDownloadStore(second.bridge, PACKS);
+    await other.start("en", new Set(["cards"]), { wifiOnly: true });
+    second.emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    second.finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    other.cancelWait();
+    second.bridge.state = async () => ({ ...(await state()), metered: false });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(second.installs).toHaveLength(1);
+    expect(other.plan.get()).toEqual([]);
   });
 
   it("is unavailable on the web", () => {

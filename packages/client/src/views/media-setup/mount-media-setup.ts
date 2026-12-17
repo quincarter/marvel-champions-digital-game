@@ -7,27 +7,38 @@
  *
  * The flow only ever opens from Title: an app that opened on a link (a room invite, a replay) keeps that screen, and the
  * flow is offered the next time Title shows. A player who already finished the flow once never sees it again: the cards a
- * new release adds or repacks (or a language they switch to) download quietly, Wi-Fi only, under the strip and Settings.
+ * new release adds or repacks (or a language they switch to, from the Title menu or Settings) download quietly, Wi-Fi only,
+ * under the strip and Settings. A player who chose Play now keeps their original Wi-Fi choice for what is left.
+ *
+ * A build that ships its pictures and music in the installer (`platform/media-bundled.ts`) has nothing to offer: no flow
+ * and no catch-up; Settings still offers the languages the installer does not carry.
  */
 import type Phaser from "phaser";
 import { artLanguageNow } from "../../art/art-source.js";
+import { onLanguageChange } from "../../language-change.js";
+import { mediaBundled } from "../../platform/media-bundled.js";
 import { appRouter, type AppRouter } from "../../router/app-router.js";
 import { SCENES } from "../../scenes/keys.js";
 import { goToScreen } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
-import { catchUpPlan, missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
+import { catchUpPlan, markSetupFinished, missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
 import { startMediaStrip } from "./mount-media-strip.js";
 
 let shown = false;
+let stopWatchingLanguage: (() => void) | null = null;
+let offering = false;
 
 /** Tests only: forget that the flow was offered. */
 export function resetMediaSetupForTests(): void {
   shown = false;
+  stopWatchingLanguage?.();
+  stopWatchingLanguage = null;
+  offering = false;
 }
 
 /** Whether the flow is due: a download bridge, and cards missing for the current language. */
 export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
-  if (!store.available) return false;
+  if (!store.available || mediaBundled()) return false;
   await store.refresh();
   if (store.mediaState.get() === null) return false;
   return missingCardPacks(store.packs, artLanguageNow(), store.installedNames.get()).length > 0;
@@ -38,39 +49,101 @@ export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
  * other parts they chose and still have) in the background, Wi-Fi only. Answers whether it started a download.
  */
 export async function catchUpMedia(store = mediaDownload()): Promise<boolean> {
-  if (!store.available || store.running.get()) return false;
+  if (!store.available || mediaBundled() || store.running.get()) return false;
   await store.refresh();
-  if (store.mediaState.get() === null || !readMediaSetup().finished) return false;
+  const record = readMediaSetup();
+  const resuming = record.playNow && !record.finished;
+  if (store.mediaState.get() === null || !(record.finished || resuming)) return false;
+  const lang = artLanguageNow();
+  // A Play now whose cards have come in is a finished flow from here on.
+  if (resuming && missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) {
+    markSetupFinished(new Set(record.parts));
+  }
   const plan = catchUpPlan(
     store.packs,
-    artLanguageNow(),
-    readMediaSetup(),
+    lang,
     store.installedNames.get(),
     store.presentNames.get(),
+    resuming ? record.parts : [],
   );
   if (plan.packs.length === 0) return false;
-  await store.start(artLanguageNow(), plan.parts, { wifiOnly: true });
+  // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.
+  await store.start(lang, plan.parts, { wifiOnly: resuming ? record.wifiOnly : true });
   return true;
 }
 
 /** Offers the flow now if Title is the screen, else the next time it is. Answers whether it was offered right now. */
-function offerAtTitle(current: () => Phaser.Scene | null | undefined, router: Pick<AppRouter, "current" | "onChange">) {
+async function offerAtTitle(
+  store: MediaDownloadStore,
+  current: () => Phaser.Scene | null | undefined,
+  router: Pick<AppRouter, "current" | "onChange">,
+): Promise<boolean> {
   let stop: (() => void) | null = null;
-  const tryOffer = (): boolean => {
-    if (shown || router.current.scene !== SCENES.title) return false;
-    const scene = current();
-    if (!scene) return false;
-    shown = true;
-    stop?.();
-    goToScreen(scene, SCENES.mediaSetup);
-    return true;
+  const tryOffer = async (recheck: boolean): Promise<boolean> => {
+    if (shown || offering || router.current.scene !== SCENES.title) return false;
+    offering = true;
+    try {
+      // Deferred past the launch (a link opened the app elsewhere): the cards may have come in since.
+      if (recheck && !(await flowDue(store))) {
+        stop?.();
+        return false;
+      }
+      const scene = current();
+      if (!scene || shown || router.current.scene !== SCENES.title) return false;
+      shown = true;
+      stop?.();
+      goToScreen(scene, SCENES.mediaSetup);
+      return true;
+    } finally {
+      offering = false;
+    }
   };
-  if (tryOffer()) return true;
+  if (await tryOffer(false)) return true;
   // Not Title (a link opened the app on another screen): wait for Title, out of the commit that brought it.
   stop = router.onChange((change) => {
-    if (change.route.scene === SCENES.title) setTimeout(tryOffer, 0);
+    if (change.route.scene === SCENES.title) setTimeout(() => void tryOffer(true), 0);
   });
   return false;
+}
+
+/** Still due: not finished, not resuming a Play now, and the language's cards still missing. */
+async function flowDue(store: MediaDownloadStore): Promise<boolean> {
+  const record = readMediaSetup();
+  return !record.finished && !record.playNow && (await mediaSetupDue(store));
+}
+
+/** How long a catch-up for the old language gets to wind down after Cancel before the new language starts anyway. */
+const IDLE_WAIT_MS = 5000;
+
+async function idle(store: MediaDownloadStore): Promise<void> {
+  for (let waited = 0; store.running.get() && waited < IDLE_WAIT_MS; waited += 100) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
+ * A card-language change (the Title menu, Settings) for a player past the flow: a wait or a catch-up for the old
+ * language yields, then the new language's cards come in. One handler here, so every way to change language is covered.
+ */
+function watchLanguage(store: MediaDownloadStore): void {
+  if (stopWatchingLanguage) return;
+  let last = artLanguageNow();
+  stopWatchingLanguage = onLanguageChange(() => {
+    const lang = artLanguageNow();
+    if (lang === last) return;
+    last = lang;
+    const record = readMediaSetup();
+    if (!record.finished && !record.playNow) return;
+    void (async () => {
+      store.cancelWait();
+      if (store.running.get()) {
+        await store.cancel();
+        await idle(store);
+      }
+      if (lang !== last) return;
+      await catchUpMedia(store);
+    })().catch(() => undefined);
+  });
 }
 
 /**
@@ -85,16 +158,18 @@ export async function mountMediaSetup(
   const store = mediaDownload();
   // The strip that shows a background download over the pages, whichever way the flow ends.
   startMediaStrip(store);
+  if (store.available) watchLanguage(store);
   if (!(await mediaSetupDueOrCaughtUp(store))) return false;
-  return offerAtTitle(current, router);
+  return offerAtTitle(store, current, router);
 }
 
 /** True only when the first-launch flow is due: a finished player is caught up quietly instead and never sees it. */
 async function mediaSetupDueOrCaughtUp(store: MediaDownloadStore): Promise<boolean> {
-  if (!store.available) return false;
+  if (!store.available || mediaBundled()) return false;
   await store.refresh();
   if (store.mediaState.get() === null) return false;
-  if (readMediaSetup().finished) {
+  const record = readMediaSetup();
+  if (record.finished || record.playNow) {
     await catchUpMedia(store);
     return false;
   }

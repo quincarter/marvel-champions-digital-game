@@ -20,7 +20,7 @@ import type { CardLanguage } from "../art/card-language.js";
 import { surface } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { languageMenuModelOf } from "../view/language-menu-model.js";
-import { isNativeShell, openExternal } from "../platform/platform.js";
+import { openExternal } from "../platform/platform.js";
 import { DOWNLOADS_URL, WEB_VERSION_URL, type LanguagePopupMode } from "../view/language-button.js";
 import { appSession } from "../session.js";
 import { SCENES } from "./keys.js";
@@ -77,11 +77,6 @@ export class LanguagePopupOverlay extends OverlayScene<"mc-language-menu"> {
   #choose(language: CardLanguage): void {
     const session = appSession();
     if (session.settings.cardLanguage !== language) session.settings = { ...session.settings, cardLanguage: language };
-    // The installed app: the cards of a language not downloaded yet start coming in (Wi-Fi only, under the strip and
-    // Settings), for a player who has been through the first-launch flow; the web never loads the downloader.
-    if (isNativeShell()) {
-      void import("../views/media-setup/mount-media-setup.js").then((m) => m.catchUpMedia()).catch(() => undefined);
-    }
     this.scene.stop();
   }
 

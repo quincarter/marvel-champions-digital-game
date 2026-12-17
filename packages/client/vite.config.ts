@@ -111,6 +111,9 @@ export default defineConfig(({ command, mode }) => ({
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
     __CARD_LANGS__: JSON.stringify(carriedLanguages(command, mode).join(",")),
+    // `__MEDIA_BUNDLED__`: whether the installer carries the card pictures and music (a build copying card art into dist/),
+    // so the installed app has nothing to download. Dev and the e2e build count as unbundled, so the flow can be tried.
+    __MEDIA_BUNDLED__: JSON.stringify(command === "build" && mode !== E2E_MODE && bundleMode() !== "none"),
   },
   plugins: [
     artCopyPlugin(),

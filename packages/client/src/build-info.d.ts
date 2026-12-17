@@ -25,6 +25,12 @@ declare const __CARD_LANG__: string;
 declare const __CARD_LANGS__: string;
 
 /**
+ * True when this build ships its card pictures and music inside the installer (`MC_CARD_ART` is not `none`), so the
+ * installed app's media downloader has nothing to offer for them. Read it through `platform/media-bundled.ts`.
+ */
+declare const __MEDIA_BUNDLED__: boolean;
+
+/**
  * Set the same way: a short hash of the rules source (engine, cards, content, mod SDK, client session code) (`rules-fingerprint.ts`), so live rooms
  * can tell two builds with the same version strings but different rules code apart. Read it through
  * `view/app-version.ts`'s `rulesFingerprint()`, which guards for Vitest.

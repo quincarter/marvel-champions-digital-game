@@ -4,6 +4,7 @@ import {
   catchUpPlan,
   defaultParts,
   hasOlderData,
+  markPlayNow,
   markSetupFinished,
   markWhySeen,
   MEDIA_SETUP_KEY,
@@ -30,18 +31,39 @@ function storage(initial: Record<string, string> = {}) {
 describe("media setup record", () => {
   it("is a new install when nothing of the player's is saved, and keeps that answer", () => {
     const s = storage();
-    expect(readMediaSetup(s)).toEqual({ updating: false, whySeen: false, finished: false, parts: [] });
+    expect(readMediaSetup(s)).toEqual({
+      updating: false,
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+    });
     // The language pick writes settings; a relaunch must not turn the player into an updater.
     s.setItem("mc-settings", "{}");
-    expect(readMediaSetup(s)).toEqual({ updating: false, whySeen: false, finished: false, parts: [] });
+    expect(readMediaSetup(s)).toEqual({
+      updating: false,
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+    });
   });
 
   it("is an update when settings or saves were there first", () => {
     const s = storage({ "mc-settings": "{}" });
     expect(hasOlderData(s)).toBe(true);
-    expect(readMediaSetup(s)).toEqual({ updating: true, whySeen: false, finished: false, parts: [] });
+    expect(readMediaSetup(s)).toEqual({
+      updating: true,
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+    });
     markWhySeen(s);
-    expect(JSON.parse(s.getItem(MEDIA_SETUP_KEY)!)).toEqual({
+    expect(JSON.parse(s.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({
       updating: true,
       whySeen: true,
       finished: false,
@@ -95,7 +117,27 @@ describe("a finished setup", () => {
     const s = storage({ "mc-settings": "{}" });
     expect(readMediaSetup(s).finished).toBe(false);
     markSetupFinished(new Set(["cards", "music"]), s);
-    expect(readMediaSetup(s)).toEqual({ updating: true, whySeen: false, finished: true, parts: ["cards", "music"] });
+    expect(readMediaSetup(s)).toEqual({
+      updating: true,
+      whySeen: false,
+      finished: true,
+      parts: ["cards", "music"],
+      playNow: false,
+      wifiOnly: false,
+    });
+  });
+
+  it("records Play now apart from finished, with the Wi-Fi choice, until the cards are in", () => {
+    const s = storage();
+    markPlayNow(new Set(["cards", "music"]), false, s);
+    expect(readMediaSetup(s)).toMatchObject({
+      finished: false,
+      playNow: true,
+      wifiOnly: false,
+      parts: ["cards", "music"],
+    });
+    markSetupFinished(new Set(["cards", "music"]), s);
+    expect(readMediaSetup(s)).toMatchObject({ finished: true, playNow: false });
   });
 
   const pack = (name: string, dir: string) => ({ name, dir, size: 10, url: "", sha256: "aa" });
@@ -107,11 +149,9 @@ describe("a finished setup", () => {
   ];
 
   it("downloads a new or repacked card bundle without the flow, and music only where the player still has some", () => {
-    const record = { parts: ["cards", "music"] as const };
     const plan = catchUpPlan(
       PACKS,
       "en",
-      record,
       new Set(["card-art-core", "music-title"]),
       new Set(["card-art-core", "music-title"]),
     );
@@ -119,13 +159,17 @@ describe("a finished setup", () => {
   });
 
   it("leaves a part the player removed removed", () => {
-    const plan = catchUpPlan(
-      PACKS,
-      "en",
-      { parts: ["cards", "music"] },
-      new Set(["card-art-core"]),
-      new Set(["card-art-core"]),
-    );
+    const plan = catchUpPlan(PACKS, "en", new Set(["card-art-core"]), new Set(["card-art-core"]));
     expect(plan.packs.map((p) => p.name)).toEqual(["card-art-wave2"]);
+  });
+
+  it("keeps music current that the player added in Settings after the flow, with no record of it", () => {
+    const plan = catchUpPlan(PACKS, "en", new Set(["card-art-core"]), new Set(["card-art-core", "music-title"]));
+    expect(plan.packs.map((p) => p.name)).toEqual(["card-art-wave2", "music-title", "music-gameplay"]);
+  });
+
+  it("asks for the parts a Play now chose even before any of them is installed", () => {
+    const plan = catchUpPlan(PACKS, "en", new Set(), new Set(), ["music"]);
+    expect(plan.packs.map((p) => p.name)).toEqual(PACKS.map((p) => p.name));
   });
 });

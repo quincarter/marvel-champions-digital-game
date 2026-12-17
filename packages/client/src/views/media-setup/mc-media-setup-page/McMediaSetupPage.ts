@@ -26,6 +26,7 @@ import {
   bytesLabel,
   currentLabelOf,
   defaultParts,
+  markPlayNow,
   markSetupFinished,
   markWhySeen,
   minutesLeft,
@@ -77,6 +78,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   setLanguage: (lang: CardLanguage) => void = () => {};
   onExit: (exit: MediaSetupExit) => void = () => {};
   #exited = false;
+  /** The Wi-Fi choice the download was started with, kept for a Play now so the resumed download honors it. */
+  #wifiOnly = true;
 
   constructor() {
     super();
@@ -130,8 +133,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #exit(exit: MediaSetupExit): void {
     if (this.#exited) return;
     this.#exited = true;
-    // Done or Play now: the player has been through it, so a later update's cards download without it.
-    if (exit !== "later") markSetupFinished(this.picked);
+    // Done: the cards are in, so a later update's cards download without the flow. Play now: the cards are still on their
+    // way, so the download resumes at the next launches with the same choice (and is finished once they are in).
+    if (exit === "done") markSetupFinished(this.picked);
+    else if (exit === "play") markPlayNow(this.picked, this.#wifiOnly);
     this.onExit(exit);
   }
 
@@ -165,6 +170,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const store = this.store;
     if (!store) return;
     this.step = "splash";
+    this.#wifiOnly = detail.wifiOnly;
     await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly });
     // Everything asked for was installed already: nothing to wait for.
     if (store.plan.get().length === 0) this.#exit("done");
@@ -172,6 +178,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
   #mobileNow(): void {
+    this.#wifiOnly = false;
     void this.store?.start(this.lang, this.picked, { wifiOnly: false });
   }
 

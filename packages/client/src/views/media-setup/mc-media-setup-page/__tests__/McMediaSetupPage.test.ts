@@ -171,6 +171,7 @@ describe("mc-media-setup-page", () => {
   });
 
   it("says a failure with Try again, and Play now leaves early", async () => {
+    localStorage.removeItem("mc-media-setup");
     const { page, exits, emit, installs } = setup();
     document.body.append(page);
     await settle(page);
@@ -189,6 +190,8 @@ describe("mc-media-setup-page", () => {
     expect(installs).toHaveLength(2);
     inside(page, "[data-stop=play]").click();
     expect(exits).toEqual(["play"]);
+    // Play now is not "finished": the cards are still on their way, with the player's Wi-Fi choice kept.
+    expect(JSON.parse(localStorage.getItem("mc-media-setup")!)).toMatchObject({ finished: false, playNow: true });
   });
 
   it("tells its route each step it draws, so the controls become focus stops", async () => {

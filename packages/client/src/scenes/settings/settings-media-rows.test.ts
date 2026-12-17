@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { mediaRow } from "./settings-media-rows.js";
@@ -50,7 +50,18 @@ function rowOf(over: Parameters<typeof fakeStore>[0]) {
   return { item, media: item.row.media, calls };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("the Settings media row", () => {
+  it("offers no Download for what the installer carries, in a build that bundles its media", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__CARD_LANGS__", "en");
+    const { media } = rowOf({});
+    expect(media.parts.map((p) => p.download)).toEqual(media.parts.map(() => null));
+    vi.stubGlobal("__MEDIA_BUNDLED__", false);
+    expect(rowOf({}).media.parts.some((p) => p.download)).toBe(true);
+  });
+
   it("is not there without a store (the web)", () => {
     const items = new Map<string, SettingsItem>();
     mediaRow({ redraw: vi.fn() } as never, items as never, null);

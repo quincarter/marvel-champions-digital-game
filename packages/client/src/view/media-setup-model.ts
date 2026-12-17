@@ -17,8 +17,15 @@ export interface MediaSetupRecord {
   readonly whySeen: boolean;
   /** The player finished the flow once (the cards came in, or Play now): later missing packs download without it. */
   readonly finished: boolean;
-  /** The parts they chose then, for the packs an update adds or repacks. */
+  /** The parts they chose then. */
   readonly parts: readonly MediaPart[];
+  /**
+   * The player chose Play now before the cards were in: the download carries on at the next launches with `parts` and
+   * `wifiOnly` (their original choice, so mobile data is not turned into Wi-Fi only), and `finished` is set once the
+   * cards are in.
+   */
+  readonly playNow: boolean;
+  readonly wifiOnly: boolean;
 }
 
 const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
@@ -53,7 +60,7 @@ export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean 
  * language pick writes settings), and keeps the answer, so a relaunch after "Not now" asks the same.
  */
 export function readMediaSetup(storage: Storage | null = browserStorage()): MediaSetupRecord {
-  if (!storage) return { updating: false, whySeen: true, finished: false, parts: [] };
+  if (!storage) return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false };
   try {
     const raw = storage.getItem(MEDIA_SETUP_KEY);
     if (raw !== null) {
@@ -63,13 +70,22 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
         whySeen: parsed.whySeen === true,
         finished: parsed.finished === true,
         parts: Array.isArray(parsed.parts) ? parsed.parts.filter((p) => PARTS.includes(p)) : [],
+        playNow: parsed.playNow === true,
+        wifiOnly: parsed.wifiOnly === true,
       };
     }
-    const first: MediaSetupRecord = { updating: hasOlderData(storage), whySeen: false, finished: false, parts: [] };
+    const first: MediaSetupRecord = {
+      updating: hasOlderData(storage),
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+    };
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(first));
     return first;
   } catch {
-    return { updating: false, whySeen: true, finished: false, parts: [] };
+    return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false };
   }
 }
 
@@ -83,12 +99,30 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
   }
 }
 
-/** Records that the flow was finished with these parts chosen (the cards came in, or the player chose Play now). */
+/** Records that the flow was finished with these parts chosen: the cards came in. */
 export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
     const now = readMediaSetup(storage);
-    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, finished: true, parts: [...parts] }));
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, finished: true, playNow: false, parts: [...parts] }));
+  } catch {
+    // A full or blocked store: the full flow may show once more.
+  }
+}
+
+/**
+ * Records that the player chose Play now with the cards still on their way: the flow is not shown again, and the
+ * download resumes at the next launches with the same parts and the same Wi-Fi choice until the cards are in.
+ */
+export function markPlayNow(
+  parts: ReadonlySet<MediaPart>,
+  wifiOnly: boolean,
+  storage: Storage | null = browserStorage(),
+): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, playNow: true, wifiOnly, parts: [...parts] }));
   } catch {
     // A full or blocked store: the full flow may show once more.
   }
@@ -96,19 +130,19 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
 
 /**
  * What a player who finished the flow gets without it: the packs of `lang`'s cards that are not installed at the manifest's
- * version (a new box, a repacked bundle, a language switched to), and those of any other part they chose that they still
- * have some of (a part they removed in Settings stays removed).
+ * version (a new box, a repacked bundle, a language switched to), and those of any other part they still have some
+ * of (a part they removed in Settings stays removed, one they added in Settings is kept current). `chosen` adds parts
+ * asked for but not installed yet (a Play now whose download is still on its way).
  */
 export function catchUpPlan(
   packs: readonly MediaPackRequest[],
   lang: CardLanguage,
-  record: Pick<MediaSetupRecord, "parts">,
   installed: ReadonlySet<string>,
   installedAny: ReadonlySet<string>,
+  chosen: readonly MediaPart[] = [],
 ): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
-  const wanted = new Set<MediaPart>(["cards"]);
-  for (const part of record.parts) {
-    if (part === "cards") continue;
+  const wanted = new Set<MediaPart>(["cards", ...chosen]);
+  for (const part of PARTS) {
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }
   return { parts: wanted, packs: planFor(packs, lang, wanted).filter((pack) => !installed.has(pack.name)) };

@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceLanguageChange } from "../../language-change.js";
 import { SCENES } from "../../scenes/keys.js";
 import { MEDIA_SETUP_KEY } from "../../view/media-setup-model.js";
 
+let artLanguage = "en";
+vi.mock("../../art/art-source.js", () => ({ artLanguageNow: () => artLanguage }));
 const goToScreen = vi.fn();
 vi.mock("../../ui/transitions.js", () => ({ goToScreen: (...args: unknown[]) => goToScreen(...args) }));
 vi.mock("./mount-media-strip.js", () => ({ startMediaStrip: () => {} }));
@@ -14,6 +17,8 @@ const fake = {
   installed: [] as { name: string; sha256: string }[],
   started: [] as unknown[],
   running: false,
+  cancelled: 0,
+  waitCancelled: 0,
   state: { installed: [] } as object | null,
 };
 const store = {
@@ -27,6 +32,11 @@ const store = {
   presentNames: { get: () => new Set(fake.installed.map((p) => p.name)) },
   running: { get: () => fake.running },
   start: async (...args: unknown[]) => void fake.started.push(args),
+  cancel: async () => {
+    fake.cancelled += 1;
+    fake.running = false;
+  },
+  cancelWait: () => void (fake.waitCancelled += 1),
 };
 vi.mock("../../shared/stores/media-download.store.js", () => ({ mediaDownload: () => store }));
 
@@ -50,8 +60,19 @@ beforeEach(() => {
   localStorage.clear();
   goToScreen.mockClear();
   resetMediaSetupForTests();
-  Object.assign(fake, { available: true, installed: [], started: [], running: false, state: { installed: [] } });
+  artLanguage = "en";
+  Object.assign(fake, {
+    available: true,
+    installed: [],
+    started: [],
+    running: false,
+    cancelled: 0,
+    waitCancelled: 0,
+    state: { installed: [] },
+  });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("when the media flow is due", () => {
   it("is due only with a bridge and cards missing", async () => {
@@ -91,5 +112,64 @@ describe("when the media flow is due", () => {
     expect(goToScreen).not.toHaveBeenCalled();
     expect(fake.started).toHaveLength(1);
     expect(fake.started[0]).toEqual(["en", new Set(["cards"]), { wifiOnly: true }]);
+  });
+
+  it("offers nothing and catches nothing up in a build that ships its media", async () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    expect(await mediaSetupDue(store as never)).toBe(false);
+    expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    resetMediaSetupForTests();
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(goToScreen).not.toHaveBeenCalled();
+    expect(fake.started).toHaveLength(0);
+  });
+
+  it("drops a deferred offer once the cards have come in meanwhile", async () => {
+    vi.useFakeTimers();
+    const r = router(SCENES.roomLobby);
+    await mountMediaSetup(() => scene, r as never);
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    r.go(SCENES.title);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(goToScreen).not.toHaveBeenCalled();
+    expect(r.listeners.size).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("fetches the new language's cards when the language changes, from any screen, and yields a running catch-up", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+    ];
+    fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(fake.started).toHaveLength(0);
+    fake.running = true;
+    artLanguage = "es";
+    announceLanguageChange();
+    await vi.waitFor(() => expect(fake.started).toHaveLength(1));
+    expect(fake.cancelled).toBe(1);
+    expect(fake.waitCancelled).toBe(1);
+    expect(fake.started[0]).toMatchObject({ 0: "es", 2: { wifiOnly: true } });
+    fake.packs.pop();
+  });
+
+  it("resumes a Play now with the player's own Wi-Fi choice, and marks it finished once the cards are in", async () => {
+    localStorage.setItem(
+      MEDIA_SETUP_KEY,
+      JSON.stringify({ finished: false, playNow: true, wifiOnly: false, parts: ["cards", "music"] }),
+    );
+    expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
+    expect(goToScreen).not.toHaveBeenCalled();
+    expect(fake.started[0]).toEqual(["en", new Set(["cards", "music"]), { wifiOnly: false }]);
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+    ];
+    resetMediaSetupForTests();
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, playNow: false });
   });
 });
