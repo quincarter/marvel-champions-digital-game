@@ -1154,6 +1154,12 @@ export function rechooseDepartedOpeningTargets(ctx: Ctx, frame: Frame<"effects">
   return true;
 }
 
+/** The binding the re-asked choice reads its attacker from (`rechooseAttackEventTarget`). */
+const RECHOSEN_ATTACKER_SLOT = "attack.rechosenBy";
+
+const abilityOf = (deps: EngineDeps, frame: Frame<"effects">): AbilityDefinition | undefined =>
+  frame.abilityId === undefined ? undefined : deps.abilities[frame.abilityId];
+
 /**
  * The same ruling (FFG November 17, 2026 - Ruling 1) for an attack its ability's `attack` instruction made itself: one
  * whose instruction is the first after the ability's opening target choices ("Hero Action (attack): Attack an enemy
@@ -1194,18 +1200,34 @@ export function rechooseAttackEventTarget(ctx: Ctx, frame: Frame<"event">): "ask
     updateFrame(ctx, frame.frameId, (other) =>
       other.kind === "event" ? { ...other, attackTargetRechosen: choice.slot } : other,
     );
+    // Asked as the ability's own choice (its ability id: the "(attack)" label and "this attack ignores guard"), with
+    // the guard minions as its effect was initiated, and offering only enemies this attacker may attack: the same
+    // legality the first ask had (guard, `cannotAttack`; RRG 1.8 "Guard", p. 21), which the rest of the ability, not
+    // in this frame, can no longer supply.
     pushEffects(ctx, {
-      effects: [choice],
+      effects: [
+        {
+          ...choice,
+          query: { ...choice.query, attackableBy: { kind: "slot", slot: RECHOSEN_ATTACKER_SLOT } },
+        },
+      ],
       selfInstanceId: root.selfInstanceId,
       controllerId: root.controllerId,
+      abilityId: root.abilityId,
       event: root.event,
       eventFrameId: root.eventFrameId,
-      bindings: root.bindings,
+      bindings: { ...root.bindings, [RECHOSEN_ATTACKER_SLOT]: [attack.attackerInstanceId] },
       vars: root.vars,
       scopedPlayerId: root.scopedPlayerId,
       returnBindingsTo: root.frameId,
       byPlayer: root.byPlayer === true,
     });
+    const asking = ctx.state.stack[0];
+    if (asking?.kind === "effects") {
+      const { guardsAtInitiation: _now, ...rest } = asking;
+      const snapshot = root.guardsAtInitiation;
+      updateFrame(ctx, asking.frameId, () => (snapshot ? { ...rest, guardsAtInitiation: snapshot } : rest));
+    }
     return "asked";
   }
   const before = new Set(
@@ -1220,7 +1242,15 @@ export function rechooseAttackEventTarget(ctx: Ctx, frame: Frame<"event">): "ask
       !before.has(id) &&
       inPlay.includes(id) &&
       isAttackTarget(ctx.state, id, ctx.deps) &&
-      canAttack(ctx.state, attack.attackerInstanceId, id, ctx.deps, false, attack.ignoresGuard === true),
+      canAttack(
+        ctx.state,
+        attack.attackerInstanceId,
+        id,
+        ctx.deps,
+        false,
+        attack.ignoresGuard === true || attackIgnoringOf(abilityOf(ctx.deps, root)).attackIgnoresGuard === true,
+        root.guardsAtInitiation,
+      ),
   );
   if (chosen === undefined) return undefined;
   const retargeted: Frame<"event"> = { ...frame, event: { ...attack, targetInstanceId: chosen } };

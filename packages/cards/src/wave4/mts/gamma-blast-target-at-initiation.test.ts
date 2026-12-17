@@ -186,4 +186,23 @@ describe("Uppercut (attackAnEnemy) also determines its target as it initiates (F
     expect(inst(state, villain).damage).toBe(inst(before, villain).damage);
     expect(inst(state, identityOf(state, P1)).damage).toBe(heroDamage);
   });
+
+  it("with a guard minion engaged, the choice asked again offers only that minion, not the villain it guards", () => {
+    const GUARD = "guarding-mercenary" as InstanceId;
+    const armed = table();
+    // Hydra Mercenary (01101): 3 hit points, guard (RRG 1.8 "Guard", p. 21).
+    const before = engageMinion(armed.state, "01101", GUARD, P1);
+    const { villain } = armed;
+    const heroDamage = inst(before, identityOf(before, P1)).damage;
+    const targets: InstanceId[][] = [];
+    const { state, events } = uppercut(before, picking(true, targets));
+    expect(locateCard(state, MINION)?.kind).not.toBe("playArea");
+    expect(targets).toHaveLength(2);
+    expect([...targets[0]!].sort()).toEqual([GUARD, MINION].sort());
+    expect(targets[1]).toEqual([GUARD]);
+    expect(attackedCharacters(events)).toEqual([GUARD]);
+    expect(locateCard(state, GUARD)?.kind).not.toBe("playArea");
+    expect(inst(state, villain).damage).toBe(inst(before, villain).damage);
+    expect(inst(state, identityOf(state, P1)).damage).toBe(heroDamage);
+  });
 });
