@@ -1,0 +1,42 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { bundlesWithoutChecksum, checkMediaChecksums, musicFolderHasTracks } from "./media-build-checks.js";
+
+describe("musicFolderHasTracks", () => {
+  it("is false with no music folder or only a README, true with a track", () => {
+    const root = mkdtempSync(join(tmpdir(), "mc-music-"));
+    try {
+      expect(musicFolderHasTracks(root)).toBe(false);
+      mkdirSync(join(root, "music"));
+      writeFileSync(join(root, "music", "README.md"), "x");
+      expect(musicFolderHasTracks(root)).toBe(false);
+      mkdirSync(join(root, "music", "scenarios", "rhino"), { recursive: true });
+      writeFileSync(join(root, "music", "scenarios", "rhino", "a.mp3"), "x");
+      expect(musicFolderHasTracks(root)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("checkMediaChecksums", () => {
+  const bundles = [
+    { name: "card-art-core", dir: "assets/card-art/bundles/cards", sha256: "a" },
+    { name: "card-art-es-fill", dir: "assets/card-art-locales/es/bundles", sha256: undefined },
+    { name: "soundtrack", dir: "music/soundtrack" },
+  ];
+
+  it("names the bundles without a checksum, ignoring the soundtrack copy", () => {
+    expect(bundlesWithoutChecksum(bundles)).toEqual(["card-art-es-fill"]);
+  });
+
+  it("throws on a strict (unbundled) build and only warns otherwise", () => {
+    expect(() => checkMediaChecksums(bundles, true)).toThrow(/card-art-es-fill/);
+    const warn = vi.fn();
+    checkMediaChecksums(bundles, false, warn);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(() => checkMediaChecksums([bundles[0]!], true)).not.toThrow();
+  });
+});

@@ -17,8 +17,9 @@ import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
+import { storedSettingsOverrides } from "../../../settings-store.js";
 import { mediaDownload } from "../../../shared/stores/media-download.store.js";
-import { openingLanguage, readMediaSetup } from "../../../view/media-setup-model.js";
+import { mediaSetupStillDue, openingLanguage, readMediaSetup } from "../../../view/media-setup-model.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -88,8 +89,17 @@ export class McMediaSetupRoute extends McRoutePage {
       return;
     }
     const record = readMediaSetup();
+    // A reload or a restore on this address after the flow ended (or in a build that carries its media): nothing to set up.
+    if (!mediaSetupStillDue(record)) {
+      this.#leave();
+      return;
+    }
     this.#showWhy = record.updating && !record.whySeen;
-    this.#lang = openingLanguage(artLanguageNow(), globalThis.navigator?.languages ?? []);
+    this.#lang = openingLanguage(
+      artLanguageNow(),
+      globalThis.navigator?.languages ?? [],
+      storedSettingsOverrides().cardLanguage,
+    );
     visit.listen(window, PAGE_LIVE_EVENT, () => this.#readStops());
     visit.listen(this, "mc-media-step", (event) => {
       const step = (event as CustomEvent<{ step: string }>).detail.step;

@@ -216,4 +216,29 @@ describe("media download store", () => {
     await Promise.all([store.start("en", new Set(["cards"])), store.start("en", new Set(["cards"]))]);
     expect(installs).toHaveLength(1);
   });
+
+  it("queues a start the running download does not carry, and runs it when that download ends", async () => {
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["music"]));
+    expect(installs).toEqual([["music-gameplay"]]);
+    // The same request follows the run; the cards are not in it, so they wait behind it.
+    await store.start("en", new Set(["music"]));
+    await store.start("en", new Set(["cards"]));
+    expect(installs).toHaveLength(1);
+    emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+    finish();
+    await vi.waitFor(() => expect(installs).toEqual([["music-gameplay"], ["card-art-core"]]));
+  });
+
+  it("does not start a queued request after a cancel", async () => {
+    const { bridge, installs, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["music"]));
+    await store.start("en", new Set(["cards"]));
+    await store.cancel();
+    finish();
+    await tick();
+    expect(installs).toHaveLength(1);
+  });
 });

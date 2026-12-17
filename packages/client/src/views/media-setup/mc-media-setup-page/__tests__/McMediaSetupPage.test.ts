@@ -180,6 +180,22 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual(["done"]);
   });
 
+  it("does not end as done while the run under way (music from Settings) lacks the cards, and ends once they are in", async () => {
+    const { page, exits, emit, store } = setup();
+    document.body.append(page);
+    await settle(page);
+    // The music is already downloading when the player presses Download for the cards and the music.
+    await store.start("en", new Set(["music"]));
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "music-title", phase: "done", received: 696e6, total: 696e6 });
+    await settle(page);
+    expect(exits).toEqual([]);
+    expect(step(page).localName).toBe("mc-media-splash");
+  });
+
   it("says a failure with Try again, and Play now leaves early", async () => {
     localStorage.removeItem("mc-media-setup");
     const { page, exits, emit, installs } = setup();

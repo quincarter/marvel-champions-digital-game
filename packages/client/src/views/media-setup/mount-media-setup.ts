@@ -29,6 +29,7 @@ let shown = false;
 let stopWatchingLanguage: (() => void) | null = null;
 let offering = false;
 let stopFinishWatch: (() => void) | null = null;
+let dropPendingCatchUp: (() => void) | null = null;
 
 /** Tests only: forget that the flow was offered. */
 export function resetMediaSetupForTests(): void {
@@ -37,6 +38,8 @@ export function resetMediaSetupForTests(): void {
   stopWatchingLanguage = null;
   stopFinishWatch?.();
   stopFinishWatch = null;
+  dropPendingCatchUp?.();
+  dropPendingCatchUp = null;
   offering = false;
 }
 
@@ -135,13 +138,25 @@ async function flowDue(store: MediaDownloadStore): Promise<boolean> {
   return !record.finished && !record.playNow && (await mediaSetupDue(store));
 }
 
-/** How long a catch-up for the old language gets to wind down after Cancel before the new language starts anyway. */
-const IDLE_WAIT_MS = 5000;
-
-async function idle(store: MediaDownloadStore): Promise<void> {
-  for (let waited = 0; store.running.get() && waited < IDLE_WAIT_MS; waited += 100) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+/**
+ * Runs `go` once nothing downloads: at once when idle, else when the store reports the run finished (a large pack still
+ * unpacking after Cancel takes as long as it takes, so there is no timeout to outlast). Nothing blocks on it, so it cannot
+ * hang; `go` is only called once, and a newer call replaces this one. Returns the way to drop it.
+ */
+function whenIdle(store: MediaDownloadStore, go: () => void): () => void {
+  if (!store.running.get()) {
+    go();
+    return () => {};
   }
+  const stop = watch(
+    () => store.running.get(),
+    () => {
+      if (store.running.get()) return;
+      stop();
+      go();
+    },
+  );
+  return stop;
 }
 
 /**
@@ -157,14 +172,16 @@ function watchLanguage(store: MediaDownloadStore): void {
     last = lang;
     const record = readMediaSetup();
     if (!record.finished && !record.playNow) return;
+    dropPendingCatchUp?.();
+    dropPendingCatchUp = null;
     void (async () => {
       store.cancelWait();
-      if (store.running.get()) {
-        await store.cancel();
-        await idle(store);
-      }
-      if (lang !== last) return;
-      await catchUpMedia(store);
+      if (store.running.get()) await store.cancel();
+      // The old language's run ends first (the store follows it otherwise, and the new cards would end "interrupted").
+      dropPendingCatchUp = whenIdle(store, () => {
+        dropPendingCatchUp = null;
+        if (lang === last) void catchUpMedia(store).catch(() => undefined);
+      });
     })().catch(() => undefined);
   });
 }

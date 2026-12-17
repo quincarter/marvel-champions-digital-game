@@ -3,6 +3,7 @@
  * (`scenes/settings.ts`) and Pause's search (`scenes/pause.ts`), which finds a Settings row under the tab Settings
  * would draw it on, and leaves out a row Settings would not draw here.
  */
+import { anyMediaDownloadable } from "../platform/media-bundled.js";
 import type Phaser from "phaser";
 import { availableCardLanguages } from "../art/card-language.js";
 import type { Settings } from "../settings.js";
@@ -124,7 +125,8 @@ export function settingsDeviceRowsFor(
   };
   add("game-volume", gameVolumeRowInfoOf(knownMixerVolume() ?? 100));
   add("card-language", cardLanguageRowInfoOf(settings));
-  if (mediaStoreNow()) add("media", { title: t("media.settings.title"), detail: t("media.settings.detail") });
+  if (mediaStoreNow() && anyMediaDownloadable())
+    add("media", { title: t("media.settings.title"), detail: t("media.settings.detail") });
   add("power-saving", powerSavingRowOf(settings, powerSavingState().detected));
   if (screenSettingsShown()) {
     const screen = { width, height, devicePixelRatio: globalThis.devicePixelRatio || 1 };
@@ -171,7 +173,7 @@ export function settingsTabsFor(
     guideRowIds: guideRows.map((row) => row.id),
     cardHover: formFactorFor(width, height) === "desktop",
     cardLanguage: availableCardLanguages().length > 1,
-    media: mediaStoreNow() !== null,
+    media: mediaStoreNow() !== null && anyMediaDownloadable(),
     inspectCard: formFactorFor(width, height) === "phone",
     longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),

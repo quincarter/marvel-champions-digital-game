@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { announceLanguageChange } from "../../language-change.js";
 import { SCENES } from "../../scenes/keys.js";
+import { state } from "../../shared/stores/signals.js";
 import { MEDIA_SETUP_KEY } from "../../view/media-setup-model.js";
 
 let artLanguage = "en";
@@ -10,15 +11,22 @@ const goToScreen = vi.fn();
 vi.mock("../../ui/transitions.js", () => ({ goToScreen: (...args: unknown[]) => goToScreen(...args) }));
 vi.mock("./mount-media-strip.js", () => ({ startMediaStrip: () => {} }));
 
+const runningSignal = state(false);
 const pack = (name: string, dir: string) => ({ name, dir, size: 10, url: "", sha256: "aa" });
 const fake = {
   available: true,
   packs: [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")],
   installed: [] as { name: string; sha256: string }[],
   started: [] as unknown[],
-  running: false,
+  get running() {
+    return runningSignal.get();
+  },
+  set running(value: boolean) {
+    runningSignal.set(value);
+  },
   cancelled: 0,
   waitCancelled: 0,
+  slowCancel: false,
   state: { installed: [] } as object | null,
 };
 const store = {
@@ -34,7 +42,7 @@ const store = {
   start: async (...args: unknown[]) => void fake.started.push(args),
   cancel: async () => {
     fake.cancelled += 1;
-    fake.running = false;
+    if (!fake.slowCancel) fake.running = false;
   },
   cancelWait: () => void (fake.waitCancelled += 1),
 };
@@ -68,6 +76,7 @@ beforeEach(() => {
     running: false,
     cancelled: 0,
     waitCancelled: 0,
+    slowCancel: false,
     state: { installed: [] },
   });
 });
@@ -154,6 +163,33 @@ describe("when the media flow is due", () => {
     expect(fake.waitCancelled).toBe(1);
     expect(fake.started[0]).toMatchObject({ 0: "es", 2: { wifiOnly: true } });
     fake.packs.pop();
+  });
+
+  it("waits for a cancelled run to finish, however long, before the new language's cards start", async () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+      fake.installed = [
+        { name: "card-art-core", sha256: "aa" },
+        { name: "card-art-wave2", sha256: "aa" },
+      ];
+      fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+      await mountMediaSetup(() => scene, router(SCENES.title) as never);
+      fake.running = true;
+      fake.slowCancel = true;
+      artLanguage = "es";
+      announceLanguageChange();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fake.cancelled).toBe(1);
+      expect(fake.started).toHaveLength(0);
+      fake.running = false;
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fake.started).toHaveLength(1);
+      expect(fake.started[0]).toMatchObject({ 0: "es" });
+      fake.packs.pop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("resumes a Play now with the player's own Wi-Fi choice, and marks it finished once the cards are in", async () => {

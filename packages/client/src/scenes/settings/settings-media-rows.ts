@@ -10,7 +10,7 @@ import type {
   SettingsMediaInput,
   SettingsMediaPartInput,
 } from "../../components/settings/settings.types.js";
-import { partBundled } from "../../platform/media-bundled.js";
+import { anyMediaDownloadable, mediaBundled, musicBundled, partBundled } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
@@ -39,14 +39,17 @@ export function mediaRow(
   items: Map<SettingsItemId, SettingsItem>,
   store: MediaDownloadStore | null = mediaStoreNow(),
 ): void {
-  if (!store?.available) return;
+  if (!store?.available || !anyMediaDownloadable()) return;
   const lang = artLanguageNow();
   const state = store.mediaState.get();
   const free = state?.freeBytes ?? 0;
   const running = store.running.get();
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
-  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned);
+  // What the build carries is not listed: its cards (and every other language's, which it does not offer) and its music.
+  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned).filter((part) =>
+    part.part === "music" ? !musicBundled() : !mediaBundled(),
+  );
 
   // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
   const metered = state?.metered === true;

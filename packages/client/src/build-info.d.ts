@@ -31,6 +31,12 @@ declare const __CARD_LANGS__: string;
 declare const __MEDIA_BUNDLED__: boolean;
 
 /**
+ * True when this build carries music tracks in the bundle (the `music/` folder was fetched), so the installed app has no music to download.
+ * Read it through `platform/media-bundled.ts`.
+ */
+declare const __MUSIC_BUNDLED__: boolean;
+
+/**
  * Set the same way: a short hash of the rules source (engine, cards, content, mod SDK, client session code) (`rules-fingerprint.ts`), so live rooms
  * can tell two builds with the same version strings but different rules code apart. Read it through
  * `view/app-version.ts`'s `rulesFingerprint()`, which guards for Vitest.

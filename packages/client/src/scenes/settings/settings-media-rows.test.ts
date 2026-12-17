@@ -57,13 +57,24 @@ afterEach(() => {
 });
 
 describe("the Settings media row", () => {
-  it("offers no Download for what the installer carries, in a build that bundles its media", () => {
+  it("is hidden when the build carries both its cards and its music", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    vi.stubGlobal("__CARD_LANGS__", "en");
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn() } as never, items as never, fakeStore({}).store);
+    expect(items.has("media")).toBe(false);
+  });
+
+  it("lists only the parts the build does not carry", () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
     vi.stubGlobal("__CARD_LANGS__", "en");
-    const { media } = rowOf({});
-    expect(media.parts.map((p) => p.download)).toEqual(media.parts.map(() => null));
+    expect(rowOf({}).media.parts.map((p) => p.id)).toEqual(["music"]);
     vi.stubGlobal("__MEDIA_BUNDLED__", false);
-    expect(rowOf({}).media.parts.some((p) => p.download)).toBe(true);
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    const ids = rowOf({}).media.parts.map((p) => p.id);
+    expect(ids).toContain("cards");
+    expect(ids).not.toContain("music");
   });
 
   it("is not there without a store (the web)", () => {

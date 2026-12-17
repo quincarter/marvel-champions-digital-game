@@ -56,6 +56,8 @@ export class MediaDownloadStore {
   #wifiTimer: ReturnType<typeof setInterval> | null = null;
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
+  /** A start asked for while another run was under way that does not carry its packs: it starts when that run ends. */
+  #queued: { lang: CardLanguage; parts: ReadonlySet<MediaPart>; options: { wifiOnly?: boolean } } | null = null;
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
@@ -120,7 +122,18 @@ export class MediaDownloadStore {
     if (!bridge) return;
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
-    if (this.running.get() || this.#starting) return;
+    if (this.running.get()) {
+      // Following the run is right only when it carries what is asked for (a Download of the cards pressed while the
+      // music downloads from Settings is not covered): else it starts when the run ends.
+      const planned = new Set(this.#plan.get().map((p) => p.name));
+      const wanted = planFor(this.#packs, lang, parts).filter(
+        (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
+      );
+      if (wanted.some((p) => !planned.has(p.name)))
+        this.#queued = { lang, parts, options: options.wifiOnly === undefined ? {} : { wifiOnly: options.wifiOnly } };
+      return;
+    }
+    if (this.#starting) return;
     this.#starting = true;
     try {
       await this.#begin(bridge, lang, parts, options);
@@ -189,6 +202,8 @@ export class MediaDownloadStore {
   });
 
   async cancel(): Promise<void> {
+    // A cancelled run's end must not start what was waiting behind it.
+    this.#queued = null;
     await this.#bridge?.cancel();
   }
 
@@ -237,6 +252,14 @@ export class MediaDownloadStore {
     await this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, skip: new Set(this.#dropped) });
   }
 
+  /** The run that held a start back has ended: that start goes now. */
+  #runQueued(): void {
+    const queued = this.#queued;
+    if (!queued || this.running.get()) return;
+    this.#queued = null;
+    void this.start(queued.lang, queued.parts, queued.options);
+  }
+
   #stopWifiWatch(): void {
     if (this.#wifiTimer !== null) clearInterval(this.#wifiTimer);
     this.#wifiTimer = null;
@@ -267,6 +290,7 @@ export class MediaDownloadStore {
       void this.refresh().then(() => {
         this.#settle();
         this.#watchWifi();
+        this.#runQueued();
       });
     });
   }

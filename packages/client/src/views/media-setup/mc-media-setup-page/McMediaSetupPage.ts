@@ -29,6 +29,7 @@ import {
   markPlayNow,
   markSetupFinished,
   markWhySeen,
+  missingCardPacks,
   minutesLeft,
   offeredParts,
   percentLabel,
@@ -104,7 +105,14 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   protected override updated(): void {
     const store = this.store;
     // The cards are in: on to the Title. Music goes on in the background.
-    if (this.step === "splash" && store && store.plan.get().length > 0 && store.summary.get().blockingDone) {
+    // Only once the cards are in: a run that does not carry them (music started from Settings) ends without them.
+    if (
+      this.step === "splash" &&
+      store &&
+      store.plan.get().length > 0 &&
+      store.summary.get().blockingDone &&
+      this.#cardsIn()
+    ) {
       this.#exit("done");
     }
     this.#focusFirst();
@@ -116,6 +124,14 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
         composed: true,
       }),
     );
+  }
+
+  /** The cards of the language chosen are in: installed, or finished in the run under way (the installed list follows at its end). */
+  #cardsIn(): boolean {
+    const store = this.store;
+    if (!store) return true;
+    if (missingCardPacks(store.packs, this.lang, store.installedNames.get()).length === 0) return true;
+    return store.parts.get().some((p) => p.part === "cards" && p.state === "done");
   }
 
   #shownStep: MediaSetupStep | null = null;
@@ -339,6 +355,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #splashStep(): TemplateResult {
     const store = this.store;
     const lang = this.lang;
+    // Read here so the page redraws, and checks for its end, when the installed list changes.
+    void store?.installedNames.get();
     const summary = store?.summary.get();
     const speed = store?.speed.get() ?? null;
     const secs = store?.secondsLeft.get() ?? null;

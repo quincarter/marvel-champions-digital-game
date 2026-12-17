@@ -4,7 +4,9 @@
  * (`components/media-setup/`, `views/media-setup/`) draw it; nothing here touches the page.
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
+import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
+import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
 import { packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`, so the save-data export carries it with every `mc-*` entry). */
@@ -42,12 +44,6 @@ function browserStorage(): Storage | null {
   }
 }
 
-/**
- * Keys only a player's own play writes: their settings and their unlocks. A fresh boot already writes bookkeeping keys
- * (`mc-rank-seen`, `mc-unlock-splash-seen`, `mc-achievements-seen`), so any `mc-*` entry is not proof of an older install.
- */
-const PLAYER_KEYS: readonly string[] = ["mc-settings", "mc-unlocks"];
-
 /** A player updating from an older version: one who has saved settings or unlocked something. */
 export function hasOlderData(storage: Pick<Storage, "length" | "key">): boolean {
   for (let i = 0; i < storage.length; i += 1) {
@@ -79,7 +75,8 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
       };
     }
     const first: MediaSetupRecord = {
-      updating: hasOlderData(storage),
+      // The browser's own storage is read as it stood at boot (a launch's own writes, like a forced Fullscreen, are not the player's).
+      updating: storage === browserStorage() ? (olderDataAtBoot() ?? hasOlderData(storage)) : hasOlderData(storage),
       whySeen: false,
       finished: false,
       parts: [],
@@ -92,6 +89,14 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
   } catch {
     return { updating: false, whySeen: true, finished: false, parts: [], playNow: false, wifiOnly: false, removed: [] };
   }
+}
+
+/**
+ * Whether the flow is still due for this record: the build does not carry the cards, the player has not finished it and is
+ * not on a Play now. The routed page asks on entry, so a reload or restore of its address after the flow ended goes on to Title.
+ */
+export function mediaSetupStillDue(record: Pick<MediaSetupRecord, "finished" | "playNow">): boolean {
+  return !mediaBundled() && !record.finished && !record.playNow;
 }
 
 export function markWhySeen(storage: Storage | null = browserStorage()): void {
@@ -188,6 +193,9 @@ export function catchUpPlan(
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }
   for (const part of removed) if (part !== "cards") wanted.delete(part);
+  // A part the build carries is never downloaded.
+  for (const part of PARTS)
+    if (part !== "cards" && partBundled(part, part === "keepEnglish" ? "en" : lang)) wanted.delete(part);
   return { parts: wanted, packs: planFor(packs, lang, wanted).filter((pack) => !installed.has(pack.name)) };
 }
 
@@ -202,14 +210,21 @@ export function missingCardPacks(
 
 /** The parts a player picks from, in order, for `lang`: "keep English" is only for a non-English player. */
 export function offeredParts(lang: CardLanguage): readonly MediaPart[] {
-  return lang === "en" ? ["cards", "music"] : ["cards", "keepEnglish", "music"];
+  const parts: readonly MediaPart[] = lang === "en" ? ["cards", "music"] : ["cards", "keepEnglish", "music"];
+  // Not a part the build already carries.
+  return parts.filter((part) => part === "cards" || !partBundled(part, part === "keepEnglish" ? "en" : lang));
 }
 
 /**
- * The language the flow opens on: the device's (the first of `navigator.languages` the app has cards for) when it is one
- * the flow offers, else `current`.
+ * The language the flow opens on: the one the player already chose (`saved`, an explicit language setting), else the
+ * device's (the first of `navigator.languages` the app has cards for) when it is one the flow offers, else `current`.
  */
-export function openingLanguage(current: CardLanguage, deviceLanguages: readonly string[]): CardLanguage {
+export function openingLanguage(
+  current: CardLanguage,
+  deviceLanguages: readonly string[],
+  saved?: CardLanguage,
+): CardLanguage {
+  if (saved) return saved;
   for (const tag of deviceLanguages) {
     const lang = tag.toLowerCase().split("-")[0] ?? "";
     const found = CARD_LANGUAGES.find((l) => l === lang);

@@ -1,0 +1,54 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * Build-time checks for the installed app's media (#1486), run from `vite.config.ts` (Node, never in the bundle).
+ */
+
+const MUSIC_FOLDERS: readonly string[] = ["title", "gameplay", "scenarios", "campaigns", "packs", "outcomes"];
+const TRACK = /\.(mp3|ogg|m4a)$/i;
+
+function hasTracks(dir: string, depth: number): boolean {
+  if (!existsSync(dir)) return false;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && TRACK.test(entry.name)) return true;
+    if (entry.isDirectory() && depth > 0 && hasTracks(join(dir, entry.name), depth - 1)) return true;
+  }
+  return false;
+}
+
+/**
+ * True when the `music/` folder at `root` holds tracks the game's `import.meta.glob` (`audio/music-catalog.ts`) picks up,
+ * so the build ships its music and the installed app has none to download.
+ */
+export function musicFolderHasTracks(root: string): boolean {
+  return MUSIC_FOLDERS.some((folder) =>
+    hasTracks(
+      join(root, "music", folder),
+      folder === "title" || folder === "gameplay" || folder === "outcomes" ? 0 : 1,
+    ),
+  );
+}
+
+/** The names of manifest bundles the installed app would offer (not the soundtrack copy) that have no checksum yet. */
+export function bundlesWithoutChecksum(
+  bundles: readonly { readonly name: string; readonly dir: string; readonly sha256?: unknown }[],
+): string[] {
+  return bundles.filter((b) => b.dir !== "music/soundtrack" && typeof b.sha256 !== "string").map((b) => b.name);
+}
+
+/**
+ * An unbundled build (the installers that download their media) must not ship while a bundle is declared but not
+ * uploaded: the app would silently drop it. Throws with the names; dev and the e2e build pass `strict: false` and warn.
+ */
+export function checkMediaChecksums(
+  bundles: Parameters<typeof bundlesWithoutChecksum>[0],
+  strict: boolean,
+  warn: (message: string) => void = console.warn,
+): void {
+  const missing = bundlesWithoutChecksum(bundles);
+  if (missing.length === 0) return;
+  const message = `assets/manifest.json: ${missing.join(", ")} ha${missing.length === 1 ? "s" : "ve"} no sha256 yet (not uploaded). An installer that downloads its media would drop ${missing.length === 1 ? "it" : "them"} silently: run \`pnpm assets:pack <bundle>\` first.`;
+  if (strict) throw new Error(message);
+  warn(message);
+}
