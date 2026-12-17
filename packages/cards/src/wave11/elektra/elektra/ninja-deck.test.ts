@@ -223,7 +223,7 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
-  it("not defending, with an amplify icon: Ninja Stars given to Elektra adds no amplify to the villain's attack (Dec 4, 2026 R4)", () => {
+  it("not defending, with an amplify icon: Ninja Stars given to Elektra adds no amplify to the villain's attack (owner call 2026-12-17 on Dec 4, 2026 R4's timing)", () => {
     const undefended = (s: GameState) => {
       const after = driveEventsPicking(
         ELEKTRA_DEPS,

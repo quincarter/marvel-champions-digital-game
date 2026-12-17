@@ -787,7 +787,8 @@ function stepFaceupBoostCard(
   // shuffled into the Ninja deck before an Amplify icon would give it a boost icon" (ruling December 4, 2026 - Ruling
   // 4, which outranks owner decision 4 there; `villainous.ts` counts a character's boost card the same way). One given to
   // another card to hold (a Ninja card's "Otherwise, give this card to Elektra") is no longer this enemy's boost card,
-  // so it gets none here either.
+  // so it gets none here either: the owner's call (2026-12-17, #1535) extending that ruling's timing, which names only
+  // the shuffle.
   const countedAt = locateCard(ctx.state, boost.instanceId);
   const stillABoostCard = countedAt?.kind === "boost" && countedAt.hostInstanceId === frame.enemyInstanceId;
   const counted =
