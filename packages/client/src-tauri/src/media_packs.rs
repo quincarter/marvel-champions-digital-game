@@ -385,19 +385,51 @@ pub fn media_packs_cancel() {
   CANCEL.store(true, Ordering::SeqCst);
 }
 
+/// Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped, unless
+/// another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are among its
+/// claims). Gives the pack's claim back once it is recorded.
+fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  // Held through the removal, so no pack claims and writes a file between the check and the delete.
+  let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+  let mut map = read_installed(root);
+  let old = map.remove(&entry.name);
+  map.insert(entry.name.clone(), entry);
+  write_installed(root, &map)?;
+  // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
+  if let Some(old) = old {
+    let mut keep = files_of(root, &map);
+    keep.extend(claimed.keys().cloned());
+    remove_files(root, &old.dir, old.files.iter(), &keep);
+  }
+  // Recorded: installed.json holds these files now.
+  claim.release(&mut claimed);
+  Ok(())
+}
+
 /// Removes a pack's files and its record.
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
-  // Held for the removal, so no install starts and places files this removal then deletes.
-  let running = running().lock().unwrap();
-  if *running {
-    return Err("installing".into());
+  // Marked running for the removal, as on Android: no install starts and places files this removal then deletes, and
+  // the state reports it at once rather than waiting for it.
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("installing".into());
+    }
+    *run = true;
   }
-  let root = media_root(&app)?;
+  let result = remove_pack(&app, &name);
+  *running().lock().unwrap() = false;
+  result
+}
+
+fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
+  let root = media_root(app)?;
   let _guard = INSTALLED_LOCK.lock().unwrap();
   let mut map = read_installed(&root);
-  if let Some(pack) = map.remove(&name) {
+  if let Some(pack) = map.remove(name) {
     write_installed(&root, &map)?;
     let shared = files_of(&root, &map);
     remove_files(&root, &pack.dir, pack.files.iter(), &shared);
@@ -510,34 +542,17 @@ async fn install_one(
     .await
     .map_err(|e| e.to_string())??;
 
-  {
-    let _guard = INSTALLED_LOCK.lock().unwrap();
-    // Held through the removal, so no pack claims and writes a file between the check and the delete.
-    let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
-    let mut map = read_installed(root);
-    // A new version of a pack: the files the old one had and the new one dropped go, unless another pack holds them
-    // or is unpacking them now (this pack's own new files are among its claims).
-    let old = map.remove(&pack.name);
-    map.insert(
-      pack.name.clone(),
-      InstalledPack {
-        name: pack.name.clone(),
-        sha256: pack.sha256.clone(),
-        dir: pack.dir.clone(),
-        bytes: pack.size,
-        files,
-      },
-    );
-    write_installed(root, &map)?;
-    // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
-    if let Some(old) = old {
-      let mut keep = files_of(root, &map);
-      keep.extend(claimed.keys().cloned());
-      remove_files(root, &old.dir, old.files.iter(), &keep);
-    }
-    // Recorded: installed.json holds these files now.
-    claim.release(&mut claimed);
-  }
+  record_installed(
+    root,
+    InstalledPack {
+      name: pack.name.clone(),
+      sha256: pack.sha256.clone(),
+      dir: pack.dir.clone(),
+      bytes: pack.size,
+      files,
+    },
+    &mut claim,
+  )?;
   let _ = fs::remove_file(&part);
   emit(app, pack, "done", have, None);
   Ok(())
@@ -795,12 +810,20 @@ mod tests {
     for f in ["moved.png", "gone.png"] {
       fs::write(dir.join(f), b"x").unwrap();
     }
+    let pack = |sha: &str, files: &[&str]| InstalledPack {
+      name: "card-art-core".into(),
+      sha256: sha.into(),
+      dir: "assets/card-art".into(),
+      bytes: 1,
+      files: files.iter().map(|f| f.to_string()).collect(),
+    };
+    record_installed(&root, pack("old", &["moved.png", "gone.png"]), &mut Claim::take(vec![])).unwrap();
+    // card-art-wave1 is still unpacking moved.png when card-art-core's update, which dropped it, is recorded.
     let claim = Claim::take(vec![dir.join("moved.png")]);
-    let old_files = vec!["moved.png".to_string(), "gone.png".to_string()];
-    let keep: std::collections::BTreeSet<PathBuf> = CLAIMED.lock().unwrap().keys().cloned().collect();
-    remove_files(&root, "assets/card-art", old_files.iter(), &keep);
+    record_installed(&root, pack("new", &[]), &mut Claim::take(vec![])).unwrap();
     assert!(dir.join("moved.png").exists());
     assert!(!dir.join("gone.png").exists());
+    assert_eq!(read_installed(&root)["card-art-core"].sha256, "new");
     // Two claims on one file: it stays claimed until both are given back.
     let second = Claim::take(vec![dir.join("moved.png")]);
     drop(claim);

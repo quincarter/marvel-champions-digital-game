@@ -134,7 +134,7 @@ public class MediaPacksPlugin extends Plugin {
         return dir;
     }
 
-    private JSONArray readInstalled(File root) {
+    static JSONArray readInstalled(File root) {
         File f = new File(root, INSTALLED);
         if (!f.exists()) return new JSONArray();
         try (InputStream in = new FileInputStream(f)) {
@@ -151,14 +151,16 @@ public class MediaPacksPlugin extends Plugin {
         }
     }
 
-    private void writeInstalled(File root, JSONArray list) throws Exception {
+    private static void writeInstalled(File root, JSONArray list) throws Exception {
         File tmp = new File(root, INSTALLED + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(list.toString().getBytes(StandardCharsets.UTF_8));
             out.flush();
             out.getFD().sync();
         }
-        if (!tmp.renameTo(new File(root, INSTALLED))) throw new Exception("could not save the pack list");
+        // Replaces the old list in one step (a plain rename refuses an existing file on some file systems).
+        java.nio.file.Files.move(tmp.toPath(), new File(root, INSTALLED).toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
     }
 
     @PluginMethod
@@ -413,6 +415,32 @@ public class MediaPacksPlugin extends Plugin {
     }
 
     /** `held` plus every file a pack still unpacking claims: what removing an old version's files must keep. */
+    /**
+     * Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped,
+     * unless another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are
+     * among its claims). Gives the pack's claim back once it is recorded, or if recording fails.
+     */
+    static void recordInstalled(File root, JSONObject record, List<String> claimed) throws Exception {
+        synchronized (LOCK) {
+            try {
+                JSONArray list = readInstalled(root);
+                JSONArray kept = new JSONArray();
+                JSONObject old = null;
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.getJSONObject(i);
+                    if (record.getString("name").equals(p.optString("name"))) old = p;
+                    else kept.put(p);
+                }
+                kept.put(record);
+                writeInstalled(root, kept);
+                if (old != null) removeFiles(root, old, keepWith(filesOf(root, kept)));
+            } finally {
+                // Given back under the lock the removals take, so no removal finds a file in neither place.
+                release(claimed);
+            }
+        }
+    }
+
     static Set<String> keepWith(Set<String> held) {
         synchronized (LOCK) {
             Set<String> out = new HashSet<>(held);
@@ -617,33 +645,13 @@ public class MediaPacksPlugin extends Plugin {
             throw e;
         }
 
-        synchronized (LOCK) {
-            try {
-                JSONArray list = readInstalled(root);
-                JSONArray kept = new JSONArray();
-                JSONObject old = null;
-                for (int i = 0; i < list.length(); i++) {
-                    JSONObject p = list.getJSONObject(i);
-                    if (pack.getString("name").equals(p.optString("name"))) old = p;
-                    else kept.put(p);
-                }
-                JSONObject record = new JSONObject();
-                record.put("name", pack.getString("name"));
-                record.put("sha256", sha);
-                record.put("dir", pack.getString("dir"));
-                record.put("bytes", size);
-                record.put("files", files);
-                kept.put(record);
-                writeInstalled(root, kept);
-                // A new version of the pack: the files the old one had and this one dropped go, unless a pack
-                // holds them or is unpacking them now (this pack's own new files are among its claims).
-                if (old != null) removeFiles(root, old, keepWith(filesOf(root, kept)));
-            } finally {
-                // Recorded (or failed): installed.json holds these files now. Given back under the lock the
-                // removals take, so no removal finds a file in neither place.
-                release(claimed);
-            }
-        }
+        JSONObject record = new JSONObject();
+        record.put("name", pack.getString("name"));
+        record.put("sha256", sha);
+        record.put("dir", pack.getString("dir"));
+        record.put("bytes", size);
+        record.put("files", files);
+        recordInstalled(root, record, claimed);
         //noinspection ResultOfMethodCallIgnored
         part.delete();
         emit(pack, "done", have, null);

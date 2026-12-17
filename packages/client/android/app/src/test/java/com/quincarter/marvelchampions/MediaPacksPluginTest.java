@@ -83,4 +83,34 @@ public class MediaPacksPluginTest {
         assertFalse(MediaPacksPlugin.SHA256.matcher("a".repeat(63)).matches());
         assertFalse(MediaPacksPlugin.SHA256.matcher("../../x").matches());
     }
+
+    @Test
+    public void anUpdateKeepsAFileAnotherPackIsStillUnpacking() throws Exception {
+        File root = Files.createTempDirectory("mc-record").toFile();
+        File dir = new File(root, "assets/card-art");
+        assertTrue(dir.mkdirs());
+        for (String f : new String[] { "moved.png", "gone.png" }) Files.write(new File(dir, f).toPath(), new byte[] { 1 });
+        MediaPacksPlugin.recordInstalled(root, record("old", "moved.png", "gone.png"), Collections.emptyList());
+        // card-art-wave1 is still unpacking moved.png when card-art-core's update, which dropped it, is recorded.
+        List<String> wave1 = Collections.singletonList(new File(dir, "moved.png").getCanonicalPath());
+        MediaPacksPlugin.claim(wave1);
+        try {
+            MediaPacksPlugin.recordInstalled(root, record("new"), Collections.emptyList());
+            assertTrue(new File(dir, "moved.png").exists());
+            assertFalse(new File(dir, "gone.png").exists());
+            assertTrue(MediaPacksPlugin.readInstalled(root).toString().contains("\"new\""));
+        } finally {
+            MediaPacksPlugin.release(wave1);
+        }
+    }
+
+    private static org.json.JSONObject record(String sha, String... files) throws Exception {
+        org.json.JSONObject record = new org.json.JSONObject();
+        record.put("name", "card-art-core");
+        record.put("sha256", sha);
+        record.put("dir", "assets/card-art");
+        record.put("bytes", 1);
+        record.put("files", new org.json.JSONArray(java.util.Arrays.asList(files)));
+        return record;
+    }
 }
