@@ -412,6 +412,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "aspect",
   "anyAspect",
   "exhausted",
+  "defeated",
   "hasThreat",
   "hasCounter",
   "hasAccelerationToken",
