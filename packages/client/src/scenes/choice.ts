@@ -256,6 +256,7 @@ import { drawBoardMemberKey, drawEvidenceGrid } from "../ui/evidence-grid.js";
 import { evidenceGridWantedHeight } from "../view/evidence-layout.js";
 import { accuseSheetOf } from "../view/evidence-model.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT, type GuideStripContent, type GuideStripRects } from "../ui/guide-strip.js";
+import { paintCardPanel } from "../ui/card-frame.js";
 
 /** The sheet's title: one line down to a readable 16px, then two lines at up to 17px, never a shrunken single line. */
 function fitBarTitle(title: Phaser.GameObjects.Text, maxWidth: number): void {
@@ -3808,8 +3809,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     // and `#toggle` refuses a tap on one.
     const pending = state?.pendingChoice;
     const capped = !picked && !!pending && cappedOptionIds(pending, this.#selected).has(option.optionId);
+    // Made here, painted once the tile's strips are known, so it stays under everything the tile draws.
     const g = this.add.graphics();
-    paintPanel(g, slot, "card", picked ? "selected" : capped ? "unavailable" : "rest");
+    const frameState = picked ? "selected" : capped ? "unavailable" : "rest";
 
     // A scheme's threat or a character's hit points sit in a strip under the scan, so the bar never covers the
     // card's own text; the scan is drawn in what is left.
@@ -3840,6 +3842,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       width: slot.width - 6,
       height: slot.height - 6 - (bar ? barHeight + 6 : 0) - countersHeight,
     };
+    // A tile that is only the card takes the card's corners; one with strips under the scan stays a square box.
+    if (!bar && countersHeight === 0) paintCardPanel(g, slot, frameState);
+    else paintPanel(g, slot, "card", frameState);
     // Which keyword resolves first, or the order of a card's When Revealed abilities (incite, printed, surge): the card
     // is the one source card beside the sheet, so each option is drawn in words, never a second copy of the same face
     // (`view/keyword-order-choice.ts`).

@@ -42,11 +42,11 @@ const scanAlphas = (page: Page): Promise<ScanAlpha[]> =>
   });
 
 /**
- * What the screen shows around the bottom-most hand card (`snapshotPixel`, in game units): the hand slot's own top-left
- * corner (its frame sits 3 px outside the scan), the table just above the slot, and the card's middle. Read off what the
- * Board scene drew, frame and all, not off the texture alone.
+ * What the screen shows around the first mulligan card (`snapshotPixel`, in game units): the pixels on the diagonal out
+ * from its scan's top-left corner (through the gap and the card frame), the sheet just above the card, and the card's
+ * middle. Read off what the mulligan sheet drew, frame and all, not off the texture alone.
  */
-const handCardPixels = (page: Page): Promise<{ corner: number[]; above: number[]; middle: number[] } | null> =>
+const mulliganCardPixels = (page: Page): Promise<{ diagonal: number[][]; above: number[]; middle: number[] } | null> =>
   page.evaluate(async () => {
     interface Drawn {
       type: string;
@@ -59,7 +59,9 @@ const handCardPixels = (page: Page): Promise<{ corner: number[]; above: number[]
     const game = (
       window as unknown as {
         __mcGame: {
-          scene: { getScene(key: string): { children: { list: Drawn[] } } | null };
+          scene: {
+            getScenes(active: boolean): { sys: { settings: { key: string } }; children: { list: Drawn[] } }[];
+          };
           renderer: { snapshotPixel(x: number, y: number, done: (color: Color) => void): void };
         };
       }
@@ -72,21 +74,22 @@ const handCardPixels = (page: Page): Promise<{ corner: number[]; above: number[]
           found.push(item);
       }
     };
-    walk(game.scene.getScene("Board")?.children.list ?? []);
-    // The hand is the bottom row: the scan lowest on the table, portrait like a card.
+    // The mulligan sheet is drawn over the Board, by a scene of its own.
+    for (const scene of game.scene.getScenes(true)) if (scene.sys.settings.key !== "Board") walk(scene.children.list);
     const card = found
       .filter((item) => item.getBounds().height > item.getBounds().width)
-      .sort((a, b) => b.getBounds().y - a.getBounds().y || a.getBounds().x - b.getBounds().x)[0];
+      .sort((a, b) => a.getBounds().x - b.getBounds().x)[0];
     if (!card) return null;
     const bounds = card.getBounds();
     const at = (x: number, y: number): Promise<number[]> =>
       new Promise((done) =>
         game.renderer.snapshotPixel(Math.floor(x), Math.floor(y), (c) => done([c.red, c.green, c.blue])),
       );
-    const slot = { x: bounds.x - 3, y: bounds.y - 3 };
+    const diagonal: number[][] = [];
+    for (let d = 1; d <= 12; d++) diagonal.push(await at(bounds.x - d, bounds.y - d));
     return {
-      corner: await at(slot.x, slot.y),
-      above: await at(bounds.centerX, slot.y - 3),
+      diagonal,
+      above: await at(bounds.centerX, bounds.y - 16),
       middle: await at(bounds.centerX, bounds.centerY),
     };
   });
@@ -122,24 +125,28 @@ test("saved square corners keep the scans as they come", async ({ page }) => {
   for (const scan of await scanAlphas(page)) expect(scan, scan.key).toMatchObject({ corner: 255, middle: 255 });
 });
 
-test("a rounded hand card is rounded frame and all: the table shows past its corner", async ({ page }) => {
+test("a rounded card is rounded frame and all: the sheet shows past its corner", async ({ page }) => {
   await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await expect.poll(() => handCardPixels(page), { timeout: 30000 }).not.toBeNull();
+  await expect.poll(() => mulliganCardPixels(page), { timeout: 30000 }).not.toBeNull();
   await settle(page);
-  const rounded = (await handCardPixels(page))!;
-  // Past the cut corner is whatever is behind the card, as just above it, not a square frame.
-  expect(near(rounded.corner, rounded.above), JSON.stringify(rounded)).toBe(true);
+  const rounded = (await mulliganCardPixels(page))!;
 
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
     localStorage.setItem("mc-settings", JSON.stringify({ ...saved, version: 1, cardCorners: "square" }));
   });
   await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await expect.poll(() => handCardPixels(page), { timeout: 30000 }).not.toBeNull();
+  await expect.poll(() => mulliganCardPixels(page), { timeout: 30000 }).not.toBeNull();
   await settle(page);
-  const square = (await handCardPixels(page))!;
-  // Square, the frame fills the corner; the card's middle is the same either way.
-  expect(near(square.corner, square.above), JSON.stringify(square)).toBe(false);
+  const square = (await mulliganCardPixels(page))!;
+
+  // Out along the diagonal from the scan's corner, the frame ends where the sheet begins. A square frame reaches out to
+  // its own square corner; a rounded one curves in, so the sheet starts closer to the card.
+  const frameReach = (pixels: { diagonal: number[][]; above: number[] }): number =>
+    pixels.diagonal.findLastIndex((color) => !near(color, pixels.above));
+  const report = JSON.stringify({ square, rounded });
+  expect(frameReach(square), report).toBeGreaterThanOrEqual(0);
+  expect(frameReach(rounded), report).toBeLessThan(frameReach(square));
   expect(square.middle).toEqual(rounded.middle);
 });
 
