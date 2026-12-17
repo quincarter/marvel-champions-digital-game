@@ -7,6 +7,7 @@ import { canvasOf } from "./bitmap-canvas.js";
 import { fromSiteRoot } from "../view/site-root.js";
 import { bakedSizeOf, grayscalePixels, type Size } from "./grayscale.js";
 import { pixelatedSizeOf, type PixelateCrop } from "./pixelate.js";
+import { roundCardCorners } from "./card-corners.js";
 
 export interface BakeRequest {
   readonly id: number;
@@ -17,6 +18,8 @@ export interface BakeRequest {
   readonly gray: boolean;
   /** Baked as a few big cells of one part of the picture (a sealed issue's comic page): see `PixelateCrop`. */
   readonly pixelate?: PixelateCrop;
+  /** A card scan cut with a printed card's rounded corners (`Settings.cardCorners`, `art/card-corners.ts`). */
+  readonly rounded?: boolean;
 }
 
 export interface BakeReply {
@@ -101,6 +104,7 @@ async function bakeOnMain(
   slot: Size,
   gray: boolean,
   pixelate?: PixelateCrop,
+  rounded = false,
 ): Promise<HTMLCanvasElement | null> {
   const source = await decodedSource(url);
   if (!source) return null;
@@ -127,6 +131,7 @@ async function bakeOnMain(
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, size.width, size.height);
   if (!(source instanceof HTMLImageElement)) source.close();
+  if (rounded) roundCardCorners(context, canvas.width, canvas.height);
   if (!gray) return canvas;
   try {
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
@@ -155,8 +160,24 @@ export async function decodedBakedPicture(
   pixelate?: PixelateCrop,
   forPage: boolean = false,
 ): Promise<HTMLCanvasElement | null> {
+  return bake(url, slot, gray, pixelate, forPage, false);
+}
+
+/** A card scan baked for the table (`art/card-art.ts`): as `decodedBakedPicture`, its corners rounded when asked. */
+export function decodedCardScan(url: string, slot: Size, rounded: boolean): Promise<HTMLCanvasElement | null> {
+  return bake(url, slot, false, undefined, false, rounded);
+}
+
+async function bake(
+  url: string,
+  slot: Size,
+  gray: boolean,
+  pixelate: PixelateCrop | undefined,
+  forPage: boolean,
+  rounded: boolean,
+): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
-  if (!baker) return bakeOnMain(url, slot, gray, pixelate);
+  if (!baker) return bakeOnMain(url, slot, gray, pixelate, rounded);
   const id = nextId++;
   const absolute = fromSiteRoot(url, document.baseURI);
   const answer = await new Promise<WorkerAnswer>((resolve) => {
@@ -183,9 +204,10 @@ export async function decodedBakedPicture(
       slot: { width: slot.width, height: slot.height },
       gray,
       ...(pixelate ? { pixelate } : {}),
+      ...(rounded ? { rounded } : {}),
     } satisfies BakeRequest);
   });
-  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate);
+  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate, rounded);
   // The worker's own null is a picture that didn't load (a 404): fetching it again here would fail the same way.
   if (!answer) return null;
   // bakeOnMain's canvases are plain 2D ones already; only the worker's bitmap needs the copy for the page.

@@ -69,6 +69,7 @@ export class McInspectCard extends LitElement {
           card.picture
             ? html`<mc-picture-tile
                 fit="contain"
+                corners
                 ground="parchment"
                 .frame=${0}
                 .picture=${card.picture}

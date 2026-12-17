@@ -34,7 +34,8 @@ import { CARD_BACKS, type ArtSource } from "./art-source.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { currentPackArt, isPackArtKey, leasePackUrl, releasePackArt, type PackUrlLease } from "./pack-art.js";
 import { artBudgetBytes } from "./memory-budget.js";
-import { decodedBakedPicture } from "./picture-bake-client.js";
+import { decodedCardScan } from "./picture-bake-client.js";
+import { cardCorners, onCardCornersChange, type CardCorners } from "./card-corners.js";
 import type { Size } from "./grayscale.js";
 import { currentRenderScale } from "../ui/render-scale.js";
 
@@ -89,16 +90,25 @@ interface DecodeJob {
   readonly key: string;
   readonly url: string;
   readonly slot: Size;
+  /** Cut with rounded corners (`Settings.cardCorners`). */
+  readonly rounded: boolean;
+  /** `CardArt`'s corner generation when it was asked for: a decode from before a corner change is dropped. */
+  readonly generation: number;
 }
 
-/** Fetches and decodes `url` no larger than `slot` (off the main thread where it can), or null for a missing scan. */
-export type ScanDecoder = (url: string, slot: Size) => Promise<HTMLCanvasElement | null>;
+/**
+ * Fetches and decodes `url` no larger than `slot` (off the main thread where it can), its corners rounded when
+ * `rounded`, or null for a missing scan.
+ */
+export type ScanDecoder = (url: string, slot: Size, rounded: boolean) => Promise<HTMLCanvasElement | null>;
 
 export interface CardArtDeps {
   readonly decode?: ScanDecoder;
   readonly budgetBytes?: number;
   /** Device pixels per game unit, read at each draw (Settings > Resolution, the display's scale). */
   readonly renderScale?: () => number;
+  /** The corners scans are cut with, read at each decode (Settings > Card corners). */
+  readonly corners?: () => CardCorners;
 }
 
 export function cardArt(scene: Phaser.Scene): CardArt {
@@ -110,6 +120,8 @@ export function cardArt(scene: Phaser.Scene): CardArt {
   onLanguageChange(() => created.redrawAll());
   // An installed pack's pictures arriving redraws the screens showing art, nothing more.
   onArtChange(() => created.redrawAll());
+  // Square or rounded corners are cut into the decoded scans: decode them all again with the new corners.
+  onCardCornersChange(() => created.recut(scene.game.textures));
   return created;
 }
 
@@ -155,11 +167,15 @@ export class CardArt {
   readonly #decode: ScanDecoder;
   readonly #budget: number;
   readonly #renderScale: () => number;
+  readonly #corners: () => CardCorners;
+  /** Counts corner changes (`recut`), so a decode asked for under the old corners is not kept. */
+  #generation = 0;
 
   constructor(deps: CardArtDeps = {}) {
-    this.#decode = deps.decode ?? ((url, slot) => decodedBakedPicture(url, slot, false));
+    this.#decode = deps.decode ?? decodedCardScan;
     this.#budget = deps.budgetBytes ?? RESIDENT_BUDGET_BYTES;
     this.#renderScale = deps.renderScale ?? currentRenderScale;
+    this.#corners = deps.corners ?? cardCorners;
   }
 
   /**
@@ -257,6 +273,19 @@ export class CardArt {
     this.#fireListeners("all");
   }
 
+  /**
+   * The card corners changed (`Settings.cardCorners`): every scan on hand was cut with the old ones. Drops them all,
+   * the card backs too, forgets every ask and every decode still out, and has the screens redraw at once, so nothing
+   * goes on drawing a dropped texture: they ask again and the scans are decoded with the new corners.
+   */
+  recut(textures: Phaser.Textures.TextureManager): void {
+    this.#generation++;
+    this.#queue = [];
+    for (const key of [...this.#resident.keys(), ...PINNED_KEYS]) this.#drop(textures, key);
+    this.#requested.clear();
+    this.redrawAll();
+  }
+
   /** True when the server has said it has no scan for this key. */
   isMissing(key: string): boolean {
     return this.#missing.has(key);
@@ -284,7 +313,14 @@ export class CardArt {
   #load(textures: Phaser.Textures.TextureManager, key: string, url: string, slot: Size): void {
     if (this.#requested.has(key)) return;
     this.#requested.add(key);
-    this.#queue.push({ textures, key, url, slot });
+    this.#queue.push({
+      textures,
+      key,
+      url,
+      slot,
+      rounded: this.#corners() === "rounded",
+      generation: this.#generation,
+    });
     this.#pump();
   }
 
@@ -302,11 +338,13 @@ export class CardArt {
       this.#decoding++;
       // A pack picture's blob: URL is leased (pack-art.ts owns its lifetime) for as long as this decode reads it.
       const lease: PackUrlLease | null = leasePackUrl(table, { decode: true, takesTexture: table === job.key });
-      this.#decode(job.url, job.slot)
+      this.#decode(job.url, job.slot, job.rounded)
         .then(
           (canvas) => this.#landed(job, canvas),
           // A decode that threw (no answer at all): forget it was asked for, so the next draw asks again.
-          () => this.#requested.delete(job.key),
+          () => {
+            if (job.generation === this.#generation) this.#requested.delete(job.key);
+          },
         )
         .finally(() => {
           this.#decoding--;
@@ -319,6 +357,14 @@ export class CardArt {
   #landed(job: DecodeJob, canvas: HTMLCanvasElement | null): void {
     const { textures, key } = job;
     const full = key.endsWith(FULL_SUFFIX);
+    if (job.generation !== this.#generation) {
+      // Cut with the corners from before a change: the key has been asked for again since, with the new ones.
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return;
+    }
     if (!canvas) {
       // No table copy is a missing scan. A full copy that failed after its table copy loaded is not (its pack URL may
       // have been revoked by an eviction meanwhile): forget it was asked for, and the next hover asks again.
@@ -375,31 +421,36 @@ export class CardArt {
     );
     for (const key of coldestFirst) {
       if (this.residentBytes() <= this.#budget) break;
-      this.#resident.delete(key);
-      this.#lastUsed.delete(key);
-      this.#requested.delete(key);
-      if (textures.exists(key)) {
-        const source = textures.get(key).getSourceImage() as unknown as { width?: number; height?: number };
-        textures.remove(key);
-        // The decoded copy goes with the texture now, not whenever the collector gets to the canvas: an evicted
-        // scan's pixels otherwise outlived it in the WebKit apps.
-        if (typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement) {
-          source.width = 0;
-          source.height = 0;
-        }
-      }
-      const table = key.endsWith(FULL_SUFFIX) ? key.slice(0, -FULL_SUFFIX.length) : key;
-      const url = this.#sources.get(table)?.url;
-      // The source stays while either copy is resident or wanted; past that a redraw that wants it hands it over again.
-      if (!textures.exists(table) && !textures.exists(fullKeyOf(table)) && !this.#requested.has(table)) {
-        this.#sources.delete(table);
-        if (url !== undefined) this.#nativeHeight.delete(url);
-      }
-      if (key.endsWith(FULL_SUFFIX)) continue;
-      // A pack picture was loaded from a blob: URL; revoke it (a later ask reads the store again). A decode still
-      // reading it holds a lease, so pack-art.ts revokes on the last release.
-      if (url !== undefined) releasePackArt(key);
+      this.#drop(textures, key);
     }
+  }
+
+  /** Removes one texture, its decoded copy and what this cache remembers of it; a later ask loads it again. */
+  #drop(textures: Phaser.Textures.TextureManager, key: string): void {
+    this.#resident.delete(key);
+    this.#lastUsed.delete(key);
+    this.#requested.delete(key);
+    if (textures.exists(key)) {
+      const source = textures.get(key).getSourceImage() as unknown as { width?: number; height?: number };
+      textures.remove(key);
+      // The decoded copy goes with the texture now, not whenever the collector gets to the canvas: an evicted
+      // scan's pixels otherwise outlived it in the WebKit apps.
+      if (typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement) {
+        source.width = 0;
+        source.height = 0;
+      }
+    }
+    const table = key.endsWith(FULL_SUFFIX) ? key.slice(0, -FULL_SUFFIX.length) : key;
+    const url = this.#sources.get(table)?.url;
+    // The source stays while either copy is resident or wanted; past that a redraw that wants it hands it over again.
+    if (!textures.exists(table) && !textures.exists(fullKeyOf(table)) && !this.#requested.has(table)) {
+      this.#sources.delete(table);
+      if (url !== undefined) this.#nativeHeight.delete(url);
+    }
+    if (key.endsWith(FULL_SUFFIX)) return;
+    // A pack picture was loaded from a blob: URL; revoke it (a later ask reads the store again). A decode still
+    // reading it holds a lease, so pack-art.ts revokes on the last release.
+    if (url !== undefined) releasePackArt(key);
   }
 
   /**

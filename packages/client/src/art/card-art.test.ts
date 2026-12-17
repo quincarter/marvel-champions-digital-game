@@ -21,6 +21,7 @@ vi.mock("./pack-art.js", () => ({
   isPackArtKey: vi.fn(() => false),
 }));
 import { CARD_BACKS, type ArtSource } from "./art-source.js";
+import type { CardCorners } from "./card-corners.js";
 
 type Size = { readonly width: number; readonly height: number };
 const MB = 1024 * 1024;
@@ -55,12 +56,12 @@ class FakeScene {
 /** Native scan sizes by url; a url with none staged is a 404. Records every decode asked for. */
 class FakeDecoder {
   readonly #sizes = new Map<string, Size>();
-  readonly asked: { url: string; slot: Size }[] = [];
+  readonly asked: { url: string; slot: Size; rounded: boolean }[] = [];
   stage(url: string, size: Size): void {
     this.#sizes.set(url, size);
   }
-  readonly decode: ScanDecoder = async (url, slot) => {
-    this.asked.push({ url, slot });
+  readonly decode: ScanDecoder = async (url, slot, rounded) => {
+    this.asked.push({ url, slot, rounded });
     const size = this.#sizes.get(url);
     if (!size) return null;
     const scale = Math.min(1, Math.max(slot.width / size.width, slot.height / size.height));
@@ -76,12 +77,21 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
-function setup(options: { screenHeight?: number; renderScale?: number; budget?: number; decode?: ScanDecoder } = {}) {
+function setup(
+  options: {
+    screenHeight?: number;
+    renderScale?: number;
+    budget?: number;
+    decode?: ScanDecoder;
+    corners?: () => CardCorners;
+  } = {},
+) {
   const decoder = new FakeDecoder();
   const art = new CardArt({
     decode: options.decode ?? decoder.decode,
     budgetBytes: options.budget ?? BUDGET,
     renderScale: () => options.renderScale ?? 1,
+    ...(options.corners ? { corners: options.corners } : {}),
   });
   const raw = new FakeScene({ height: options.screenHeight ?? 900 });
   const scene = raw as unknown as import("phaser").Scene;
@@ -394,9 +404,9 @@ describe("CardArt decoding", () => {
     const decode: ScanDecoder = (url, slot) =>
       slot.height === 1400
         ? new Promise((resolve) => {
-            hold = () => resolve(fail ? null : decoder.decode(url, slot));
+            hold = () => resolve(fail ? null : decoder.decode(url, slot, false));
           })
-        : decoder.decode(url, slot);
+        : decoder.decode(url, slot, false);
     const { art, scene } = setup({ decode, budget: 2 * 360 * 251 * 4 });
     decoder.stage(urlOf("p"), { width: 627, height: 900 });
     art.request(scene, source("p"));
@@ -444,7 +454,8 @@ describe("CardArt with a pack picture held across an eviction", () => {
     const resolve = vi.mocked(currentPackArt);
     const decoder = new FakeDecoder();
     const gates: (() => void)[] = [];
-    const decode: ScanDecoder = (url, slot) => new Promise((done) => gates.push(() => done(decoder.decode(url, slot))));
+    const decode: ScanDecoder = (url, slot) =>
+      new Promise((done) => gates.push(() => done(decoder.decode(url, slot, false))));
     const { art, scene } = setup({ decode });
     for (const key of ["a", "b", "c", "d"]) {
       decoder.stage(urlOf(key), { width: 627, height: 900 });
@@ -489,7 +500,8 @@ describe("CardArt with a pack picture held across an eviction", () => {
     expect(held).not.toBeNull();
     const decoder = new FakeDecoder();
     const gates: (() => void)[] = [];
-    const decode: ScanDecoder = (url, slot) => new Promise((done) => gates.push(() => done(decoder.decode(url, slot))));
+    const decode: ScanDecoder = (url, slot) =>
+      new Promise((done) => gates.push(() => done(decoder.decode(url, slot, false))));
     const { art, scene } = setup({ decode });
     for (const key of ["a", "b", "c", "d"]) {
       decoder.stage(urlOf(key), { width: 627, height: 900 });
@@ -690,4 +702,76 @@ describe("CardArt and PackLeases share one URL lifetime (pack-art owns it)", () 
       revokeUrl.mockRestore();
     });
   }
+});
+
+describe("CardArt card corners (Settings > Card corners)", () => {
+  it("decodes scans with the corners in force when they are asked for", async () => {
+    let corners: CardCorners = "rounded";
+    const { art, scene, decoder } = setup({ corners: () => corners });
+    decoder.stage(urlOf("a"), { width: 300, height: 419 });
+    art.request(scene, source("a"));
+    await settle();
+    corners = "square";
+    decoder.stage(urlOf("b"), { width: 300, height: 419 });
+    art.request(scene, source("b"));
+    await settle();
+    expect(decoder.asked.map((a) => [a.url, a.rounded])).toEqual([
+      [urlOf("a"), true],
+      [urlOf("b"), false],
+    ]);
+  });
+
+  it("on a corner change drops every scan on hand, the card backs too, and the screens' redraw decodes them again", async () => {
+    let corners: CardCorners = "square";
+    const { art, scene, raw, decoder } = setup({ corners: () => corners });
+    const back = CARD_BACKS.encounter;
+    decoder.stage(back.url, { width: 300, height: 419 });
+    decoder.stage(urlOf("a"), { width: 300, height: 419 });
+    art.request(scene, back);
+    art.request(scene, source("a"));
+    await settle();
+    expect(scene.textures.exists("a")).toBe(true);
+    const redraws: string[] = [];
+    // A screen redraws as soon as it is told, asking again for what it shows.
+    art.onArrived((why) => {
+      redraws.push(why);
+      art.request(scene, back);
+      art.request(scene, source("a"));
+    });
+    corners = "rounded";
+    art.recut(raw.textures as unknown as import("phaser").Textures.TextureManager);
+    expect(redraws).toEqual(["all"]);
+    expect(raw.textures.removed).toEqual(expect.arrayContaining(["a", back.key]));
+    await settle();
+    expect(scene.textures.exists("a")).toBe(true);
+    expect(scene.textures.exists(back.key)).toBe(true);
+    expect(decoder.asked.filter((a) => a.rounded).map((a) => a.url)).toEqual([back.url, urlOf("a")]);
+  });
+
+  it("keeps no scan cut with the old corners that was still decoding when they changed", async () => {
+    let corners: CardCorners = "square";
+    const decoder = new FakeDecoder();
+    decoder.stage(urlOf("a"), { width: 300, height: 419 });
+    const gates: (() => void)[] = [];
+    const asked: boolean[] = [];
+    const decode: ScanDecoder = (url, slot, rounded) => {
+      asked.push(rounded);
+      return new Promise((done) => gates.push(() => done(decoder.decode(url, slot, rounded))));
+    };
+    const { art, scene, raw } = setup({ decode, corners: () => corners });
+    art.request(scene, source("a"));
+    corners = "rounded";
+    art.recut(raw.textures as unknown as import("phaser").Textures.TextureManager);
+    // Asked again under the new corners while the old decode is still out.
+    art.request(scene, source("a"));
+    expect(asked).toEqual([false, true]);
+    // The square decode lands first: it is not kept, and the rounded one still is when it lands.
+    gates[0]!();
+    await settle();
+    expect(scene.textures.exists("a")).toBe(false);
+    gates[1]!();
+    await settle();
+    expect(scene.textures.exists("a")).toBe(true);
+    expect(art.request(scene, source("a"))).toBe("a");
+  });
 });

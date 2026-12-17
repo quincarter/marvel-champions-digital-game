@@ -390,6 +390,16 @@ describe("coreArt (issue #1539)", () => {
   });
 });
 
+describe("cardCorners (Settings > Card corners)", () => {
+  test("defaults to square, the look the game always had, keeps rounded and drops unknown values", () => {
+    expect(defaultSettings().cardCorners).toBe("square");
+    expect(parseSettingsOverrides('{"cardCorners":"rounded"}')).toEqual({ cardCorners: "rounded" });
+    expect(parseSettingsOverrides('{"cardCorners":"oval"}')).toEqual({});
+    const saved = serializeSettingsOverrides({ ...defaultSettings(), cardCorners: "rounded" });
+    expect(parseSettingsOverrides(saved).cardCorners).toBe("rounded");
+  });
+});
+
 describe("custom content settings (issue #734)", () => {
   test("default to the bottom shelf and unlocked, and read back what was saved", () => {
     expect(defaultSettings().customPlacement).toBe("bottom");

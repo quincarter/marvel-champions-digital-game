@@ -27,6 +27,8 @@ import { McPictureTileStyles } from "./mc-picture-tile.styles.js";
  * @attr ground - spent (default) | ink | parchment: what shows behind and round the picture.
  * @attr dim - A gray, faded ghost of the picture on its ground (a locked tile).
  * @attr letter - `missing` is one letter drawn big and faint (a pack initial) rather than a small caption.
+ * @attr corners - The picture is a card scan: fitted whole (`contain`), its own corners are cut round by the
+ *   `--mc-card-corner` token (Settings > Card corners), not the box's.
  * @attr card-id - The card the picture stands for: with one it is a card picture (`watchCard`), a mouse over it raises
  *   `mc-card-hover` and a hold `mc-card-inspect`. Read when the mouse arrives, so a re-render needs no rebinding.
  * @prop cardFace - Which face, when not the card default (a villain stage, a hero side); sent with the card.
@@ -50,6 +52,7 @@ export class McPictureTile extends LitElement {
     ground: { type: String, reflect: true },
     dim: { type: Boolean, reflect: true },
     letter: { type: Boolean },
+    corners: { type: Boolean, reflect: true },
     cardId: { type: String, attribute: "card-id", reflect: true },
     cardFace: { attribute: false },
     failedSrc: { state: true },
@@ -64,6 +67,7 @@ export class McPictureTile extends LitElement {
   declare ground: PictureGround;
   declare dim: boolean;
   declare letter: boolean;
+  declare corners: boolean;
   declare cardId: string;
   declare cardFace: unknown;
   /** The URL that failed to load, so the box says `missing` for it and tries again for a new one. */
@@ -84,6 +88,7 @@ export class McPictureTile extends LitElement {
     this.ground = "spent";
     this.dim = false;
     this.letter = false;
+    this.corners = false;
     this.cardId = "";
     this.cardFace = undefined;
     this.failedSrc = "";
@@ -108,6 +113,15 @@ export class McPictureTile extends LitElement {
     const retry = p?.retry;
     const gone = src === "" || this.failedSrc === src;
     const outline = this.frame > 0 ? `outline-width:${this.frame}px` : "outline:none";
+    // A card scan fitted whole: its corners are rounded where the picture itself sits in the box, which takes its shape.
+    const natural = this.#sizes.get(src);
+    const cut = this.corners && fit === "contain" && natural !== undefined;
+    const imgStyle =
+      fit === "cover"
+        ? `object-fit:cover;object-position:${objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 })}`
+        : cut
+          ? `object-fit:contain;--mc-picture-aspect:${natural.width / natural.height}`
+          : "object-fit:contain";
     return html`<div class="tile" style=${p?.fill ? `${outline};background:${p.fill}` : outline}>
       ${
         gone
@@ -115,17 +129,17 @@ export class McPictureTile extends LitElement {
             ? html`<span class=${this.letter ? "missing letter" : "missing"}>${missing}</span>`
             : nothing
           : html`<img
-              class=${this.dim ? "dim" : ""}
+              class=${[this.dim ? "dim" : "", cut ? "cut" : ""].filter(Boolean).join(" ")}
               src=${src}
               alt=""
               loading="lazy"
               decoding="async"
               draggable="false"
-              style=${fit === "cover" ? `object-fit:cover;object-position:${objectPositionFor(subject, this.#sizes.get(src), { width: this.clientWidth || 1, height: this.clientHeight || 1 })}` : "object-fit:contain"}
+              style=${imgStyle}
               @load=${(event: Event) => {
                 if (retry !== undefined) this.#retried.delete(retry);
                 const img = event.target as HTMLImageElement;
-                if (subject.centered && !this.#sizes.has(src) && img.naturalWidth > 0) {
+                if ((subject.centered || this.corners) && !this.#sizes.has(src) && img.naturalWidth > 0) {
                   this.#sizes.set(src, { width: img.naturalWidth, height: img.naturalHeight });
                   this.requestUpdate();
                 }
