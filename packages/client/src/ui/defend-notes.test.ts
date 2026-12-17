@@ -110,7 +110,8 @@ describe("drawDefendReminders on a narrow card (#1544)", () => {
 
   it("falls back to the short form when the wrapped heading leaves no room for a reminder", () => {
     const { scene, made } = fakeScene();
-    drawDefendReminders(scene, 0, 0, 120, 30, [REMINDER], ["Gather Evidence"], 11);
+    // A one-line reminder in 35px: under a one-line heading it would fit, under the wrapped two-line heading it does not.
+    drawDefendReminders(scene, 0, 0, 120, 35, ["Gather Evidence"], ["Gather Evidence"], 11);
     const heading = made[0]!;
     expect(heading.destroyed).toBe(true);
     const short = made.filter((object) => !object.destroyed);
