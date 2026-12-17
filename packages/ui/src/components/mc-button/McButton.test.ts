@@ -243,6 +243,50 @@ describe("mc-button tap height", () => {
     element.remove();
   });
 
+  describe("fits a label to the room its padding leaves", () => {
+    // The label is 10px wide per px of font, 20px in the stylesheet; the padding is what the button's style says.
+    async function fitted(clientWidth: number, padding: number): Promise<HTMLElement> {
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (element) =>
+          ({
+            fontSize: (element as HTMLElement).style.fontSize || "20px",
+            paddingLeft: `${padding}px`,
+            paddingRight: `${padding}px`,
+            getPropertyValue: () => "8",
+          }) as unknown as CSSStyleDeclaration,
+      );
+      const { element } = await button();
+      element.label = "Open the Briefing";
+      await element.updateComplete;
+      const label = element.shadowRoot!.querySelector<HTMLElement>(".label")!;
+      Object.defineProperty(element, "clientWidth", { value: clientWidth, configurable: true });
+      Object.defineProperty(label, "scrollWidth", {
+        get: () => parseFloat(label.style.fontSize || "20") * 10,
+        configurable: true,
+      });
+      element.label = "Open the briefing";
+      await element.updateComplete;
+      return label;
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.body.replaceChildren();
+    });
+
+    it("keeps 16px to spare with the default padding, as the Phaser button does", async () => {
+      expect((await fitted(216, 6)).style.fontSize).toBe("");
+      expect((await fitted(215, 6)).style.fontSize).toBe("19.5px");
+    });
+
+    it("keeps a wider --mc-button-pad-inline clear, and no more (#1544)", async () => {
+      // 16px a side: a button exactly as wide as its label and padding shows it at full size; a pixel less shrinks it.
+      expect((await fitted(232, 16)).style.fontSize).toBe("");
+      expect((await fitted(231, 16)).style.fontSize).toBe("19.5px");
+      expect((await fitted(220, 16)).style.fontSize).toBe("18.5px");
+    });
+  });
+
   it("is a toggle in the game, and a plain button on an ordinary page unless it is selected", async () => {
     const { element } = await button();
     const pressed = async () => {

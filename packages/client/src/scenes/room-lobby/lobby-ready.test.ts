@@ -72,6 +72,14 @@ describe("the lobby footer's Ready check", () => {
     expect(footer(room()).buttons.map((x) => x.stop)).toEqual(["ready-check", "start"]);
   });
 
+  it("wears Start's display label, on the ink fill, so the pair matches and Start stays the call to action (#1544)", () => {
+    const [ready, start] = footer(room()).buttons;
+    expect(ready!.display).toBe(true);
+    expect(start!.display).toBe(true);
+    expect(ready!.kind).toBe("onInk");
+    expect(start!.kind).toBe("primary");
+  });
+
   it("is absent when the room does not offer it, for a guest, and for an Epic host who is not the organizer", () => {
     expect(readyButton(room({ readyCheckOffered: false }))).toBeUndefined();
     expect(

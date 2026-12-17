@@ -3,6 +3,7 @@ import { clickText, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test } from "./live-room-helpers.js";
+import { expectFooterFits, footerFit } from "./lobby-footer-fit-helpers.js";
 
 /**
  * The room's ready check (#1490): the host's "Ready check" in the lobby's footer asks every seated guest, who answer
@@ -144,6 +145,16 @@ test("the host asks, a seated guest answers Ready, and the host sees it in words
     await expect(toast(guest.page).locator(`[data-row] .who:text-is("${GUEST_NAME}") + .status`)).toHaveText("Waiting");
     // The host sees the check running on its footer.
     await expect(lobby(host.page).locator('[data-key="footer-words"]')).toContainText("1 of 2 ready");
+    // Its button now reads Ask again, still whole inside the footer beside Start (#1544).
+    const asking = await waitFor(
+      async () => {
+        const f = await footerFit(host.page);
+        return f?.buttons[0]?.text === "Ask again" ? f : null;
+      },
+      "Ask again on the host's footer",
+      15000,
+    );
+    expectFooterFits(asking, "running check");
 
     // The guest's seat row still waits (the host's own row reads Ready from the start, so it proves nothing).
     await expect(guestSeatReady(host.page)).toContainText("Waiting", { timeout: 30000 });
