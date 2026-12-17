@@ -28,6 +28,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
  * @attr tabbable - Reached by Tab, with its own focus ring: for a page with no focus route (the room server's panel).
  *   Unless `selected`, it is then read as a plain button, not a toggle.
+ * @cssprop --mc-button-pad-inline - The room each side of the label (6px).
  * @fires mc-press - A tap on an enabled button.
  */
 export class McButton extends LitElement {
@@ -163,9 +164,18 @@ export class McButton extends LitElement {
     this.renderRoot.querySelector<HTMLButtonElement>("button")?.focus(options);
   }
 
+  /** The inner button's padding, left and right, as the stylesheet sets it. */
+  #padding(): number {
+    const button = this.renderRoot.querySelector<HTMLElement>("button");
+    if (!button) return 12;
+    const style = getComputedStyle(button);
+    return (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  }
+
   /**
-   * No label runs past its own button: it shrinks (down to the caption floor) to fit with 16px to spare, as the
-   * client's Phaser `McButton` fits it. What still doesn't fit is cut with an ellipsis by the stylesheet.
+   * No label runs past its own button: it shrinks (down to the caption floor) to fit with 16px to spare, as the client's
+   * Phaser `McButton` fits it, or inside the button's padding where that is wider, so a button as wide as its label and a
+   * wide padding (a footer's pair) shows it at full size. What still doesn't fit is cut with an ellipsis by the stylesheet.
    */
   #fit(): void {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
@@ -178,9 +188,10 @@ export class McButton extends LitElement {
     const floor =
       this.kind === "primary" && this.display ? 14 : parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
     // The room the label really has: a row's text box (the stylesheet has already taken its padding, a glyph's inset and the
-    // chevron out of it), else the button less its padding. No width formula is repeated here.
+    // chevron out of it), else the button less its own padding (`--mc-button-pad-inline` may widen it).
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
-    const room = text ? text.clientWidth : this.clientWidth - 16;
+    // At least 16px, as the client's Phaser button keeps; a wider padding (a footer's label-sized pair) is the room it keeps.
+    const room = text ? text.clientWidth : this.clientWidth - Math.max(16, this.#padding());
     let size = parseFloat(style.fontSize);
     if (this.wrap && this.grow) return;
     if (this.wrap) {
