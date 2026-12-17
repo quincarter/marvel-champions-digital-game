@@ -266,7 +266,6 @@ export async function startNativeMedia(): Promise<void> {
   if (!media) return;
   const apply = refreshNativeMedia;
   try {
-    await apply();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = (): void => {
       clearTimeout(timer);
@@ -279,6 +278,8 @@ export async function startNativeMedia(): Promise<void> {
       if (p.phase === "done") soon();
     });
     await media.onFinished(soon);
+    // Read after the listeners are up, so a pack that finishes in between (a reload mid-install) is still applied.
+    await apply();
   } catch (error) {
     console.warn("native media unavailable", error);
   }
