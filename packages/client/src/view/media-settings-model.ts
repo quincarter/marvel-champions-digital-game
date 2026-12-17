@@ -1,0 +1,74 @@
+/**
+ * The installed app's Settings > Downloaded media section and the progress strip, as plain data (#1486): for each part the
+ * player can have (the cards of the card language, the English cards beside another language, the music) whether it is
+ * installed, what it weighs, whether it can be removed now, and the words of the strip. Nothing here touches the page.
+ */
+import type { CardLanguage } from "../art/card-language.js";
+import type { MediaPackRequest } from "../platform/native-media.js";
+import { packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
+
+export interface MediaSettingsPart {
+  readonly part: MediaPart;
+  /** Every pack of the part. */
+  readonly packs: readonly string[];
+  /** The packs of it that are installed now. */
+  readonly installedPacks: readonly string[];
+  readonly bytes: number;
+  /** Bytes of the packs not installed yet. */
+  readonly missingBytes: number;
+  readonly state: "installed" | "partial" | "missing";
+  /** A download in progress has this part in its plan. */
+  readonly downloading: boolean;
+  /** The cards of the card language in use: they stay while that language is selected. */
+  readonly inUse: boolean;
+}
+
+/**
+ * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the music.
+ * `downloading` holds the pack names of the download under way (empty when none).
+ */
+export function mediaSettingsParts(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  installed: ReadonlySet<string>,
+  downloading: ReadonlySet<string> = new Set(),
+): MediaSettingsPart[] {
+  const sizes = partSizes(packs, lang);
+  const out: MediaSettingsPart[] = [];
+  for (const part of ["cards", "keepEnglish", "music"] as const) {
+    const group = sizes[part].packs;
+    if (group.length === 0) continue;
+    const installedPacks = group.filter((p) => installed.has(p.name)).map((p) => p.name);
+    const missingBytes = group.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);
+    out.push({
+      part,
+      packs: group.map((p) => p.name),
+      installedPacks,
+      bytes: sizes[part].bytes,
+      missingBytes,
+      state: installedPacks.length === group.length ? "installed" : installedPacks.length === 0 ? "missing" : "partial",
+      downloading: group.some((p) => downloading.has(p.name)),
+      inUse: part === "cards",
+    });
+  }
+  return out;
+}
+
+/** What the strip says is downloading: the cards until they are in, then the music; the pack in hand wins when known. */
+export function stripKind(summary: Pick<DownloadSummary, "current" | "blockingDone">): "cards" | "music" | "other" {
+  if (summary.current !== null) return packLabel(summary.current).kind;
+  return summary.blockingDone ? "music" : "cards";
+}
+
+/** The box a cards pack carries (`card-art-<box>`), for the strip's second line; null for a language pack or music. */
+export function stripBox(current: string | null): string | null {
+  return current === null ? null : packLabel(current).box;
+}
+
+/** Unpacking holds the zip and its files at once: a download needs about this many times its size free. */
+export const UNPACK_ROOM_FACTOR = 2;
+
+/** Whether `free` bytes are too few to download and unpack `download` bytes. A free space of 0 is short; only unknown skips the check. */
+export function roomShort(download: number, free: number): boolean {
+  return download * UNPACK_ROOM_FACTOR > free;
+}

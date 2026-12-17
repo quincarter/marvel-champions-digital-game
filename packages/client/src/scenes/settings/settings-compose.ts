@@ -13,6 +13,12 @@ export function firstStopOf(item: SettingsItem, id: string): string {
   const row = item.row;
   if (row.kind === "choice") return `row:${id}:${row.options[0]?.value ?? ""}`;
   if (row.kind === "resolution") return "row:resolution:field";
+  if (row.kind === "media") {
+    const part = row.media.parts.find((p) => p.download?.disabled === false || p.remove?.disabled === false);
+    return part
+      ? `row:media:${part.id}:${part.download?.disabled === false ? "download" : "remove"}`
+      : "row:media:cancel";
+  }
   return `row:${id}`;
 }
 

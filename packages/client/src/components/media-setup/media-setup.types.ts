@@ -34,6 +34,7 @@ export const MEDIA_START_EVENT = "mc-media-start";
 export const MEDIA_LATER_EVENT = "mc-media-later";
 export const MEDIA_PLAY_EVENT = "mc-media-play";
 export const MEDIA_RETRY_EVENT = "mc-media-retry";
+export const MEDIA_MOBILE_EVENT = "mc-media-mobile";
 
 export interface MediaStartDetail {
   /** Stop on mobile data. */

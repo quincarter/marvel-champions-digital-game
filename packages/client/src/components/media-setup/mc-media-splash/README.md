@@ -10,4 +10,6 @@ what is downloading now, a line per part, and Play now. A failure shows a notice
 | `parts`                                                                                                                      | `MediaSplashPart[]`.                      |
 | `failure`                                                                                                                    | A notice with Try again, or empty.        |
 
-Events: `mc-media-play`, `mc-media-retry`. Slots: none. Focus stops: `retry`, `play`.
+`waiting` (with `mobileLabel`): the download waits for Wi-Fi, so the notice offers Download on mobile data now instead of Try again.
+
+Events: `mc-media-play`, `mc-media-retry`, `mc-media-mobile`. Slots: none. Focus stops: `retry`, `mobile`, `play`.

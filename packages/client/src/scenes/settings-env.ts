@@ -15,6 +15,7 @@ import { drawsAtScreenDensity, screenEnvironment } from "../platform/screen-dens
 import { knownSteamInstall } from "../platform/steam-install.js";
 import { knownSteamAdd } from "../platform/steam-add.js";
 import { t } from "../i18n/translate.js";
+import { mediaDownload } from "../shared/stores/media-download.store.js";
 import { couchBaseSize } from "../ui/render-resolution.js";
 import type { CouchSize } from "../view/couch-mode.js";
 import { formFactorFor } from "../view/layout.js";
@@ -123,6 +124,7 @@ export function settingsDeviceRowsFor(
   };
   add("game-volume", gameVolumeRowInfoOf(knownMixerVolume() ?? 100));
   add("card-language", cardLanguageRowInfoOf(settings));
+  if (mediaDownload().available) add("media", { title: t("media.settings.title"), detail: t("media.settings.detail") });
   add("power-saving", powerSavingRowOf(settings, powerSavingState().detected));
   if (screenSettingsShown()) {
     const screen = { width, height, devicePixelRatio: globalThis.devicePixelRatio || 1 };
@@ -169,6 +171,7 @@ export function settingsTabsFor(
     guideRowIds: guideRows.map((row) => row.id),
     cardHover: formFactorFor(width, height) === "desktop",
     cardLanguage: availableCardLanguages().length > 1,
+    media: mediaDownload().available,
     inspectCard: formFactorFor(width, height) === "phone",
     longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),

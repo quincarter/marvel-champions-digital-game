@@ -7,6 +7,7 @@ import {
   preferredCardLanguage,
   type CardLanguage,
 } from "../../../art/card-language.js";
+import { ModalController } from "../../../dom/modal-controller.js";
 import "../../../components/media-setup/mc-media-frame/mc-media-frame.js";
 import "../../../components/media-setup/mc-media-language/mc-media-language.js";
 import "../../../components/media-setup/mc-media-parts/mc-media-parts.js";
@@ -21,6 +22,7 @@ import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import { partSizes, type MediaPart, type PartProgress } from "../../../view/media-download-model.js";
+import { roomShort } from "../../../view/media-settings-model.js";
 import {
   bytesLabel,
   currentLabelOf,
@@ -74,6 +76,19 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   setLanguage: (lang: CardLanguage) => void = () => {};
   onExit: (exit: MediaSetupExit) => void = () => {};
   #exited = false;
+  /**
+   * The flow is a modal over the Title: dialog semantics and a name, everything else on the page inert (no focus, no press,
+   * hidden from assistive technology), focus in and back. Escape does nothing: the flow ends by its own buttons.
+   */
+  readonly #modal = new ModalController(this, {
+    open: () => true,
+    dialog: () => this,
+    label: () => this.#t("media.splash.title"),
+    background: () =>
+      [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el !== this),
+    dismiss: () => {},
+    focusIn: () => this.#firstControl(),
+  });
 
   constructor() {
     super();
@@ -86,8 +101,6 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.setAttribute("role", "dialog");
-    this.setAttribute("aria-modal", "true");
     // The table underneath answers keys and pads; while this is up they are the flow's.
     this.addEventListener("keydown", this.#keep);
     this.addEventListener("keyup", this.#keep);
@@ -109,6 +122,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       this.#exit("done");
     }
     this.#focusFirst();
+    // The step's controls draw inside nested elements: look again for the focus entry.
+    this.#modal.sync();
   }
 
   #shownStep: MediaSetupStep | null = null;
@@ -117,8 +132,12 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #focusFirst(): void {
     if (this.#shownStep === this.step) return;
     this.#shownStep = this.step;
+    this.#firstControl()?.focus({ preventScroll: true });
+  }
+
+  #firstControl(): HTMLElement | null {
     const step = this.renderRoot.firstElementChild as HTMLElement | null;
-    step?.shadowRoot?.querySelector<HTMLElement>("[data-stop]:not([disabled])")?.focus({ preventScroll: true });
+    return step?.shadowRoot?.querySelector<HTMLElement>("[data-stop]:not([disabled])") ?? null;
   }
 
   #exit(exit: MediaSetupExit): void {
@@ -160,6 +179,11 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly });
     // Everything asked for was installed already: nothing to wait for.
     if (store.plan.get().length === 0) this.#exit("done");
+  }
+
+  /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
+  #mobileNow(): void {
+    void this.store?.start(this.lang, this.picked, { wifiOnly: false });
   }
 
   #retry(): void {
@@ -243,8 +267,11 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
         required: part === "cards",
       });
     }
-    const free = store?.mediaState.get()?.freeBytes ?? 0;
-    const known = free > 0;
+    // Unpacking needs the zip and its files at once, so the room needed is about twice the download. A free space of 0 blocks;
+    // only a value the shell did not give skips the check.
+    const stateNow = store?.mediaState.get() ?? null;
+    const free = stateNow?.freeBytes ?? 0;
+    const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}
@@ -253,10 +280,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .total=${bytesLabel(total, lang)}
       .freeLabel=${this.#t("media.parts.freeAfter")}
       .freeAfter=${known ? bytesLabel(Math.max(0, free - total), lang) : "—"}
-      .addShare=${known ? total / free : 0}
+      .addShare=${known && free > 0 ? Math.min(1, total / free) : known ? 1 : 0}
       .metered=${store?.mediaState.get()?.metered === true}
       .meteredNotice=${this.#t("media.parts.metered")}
-      .blocked=${known && total > free}
+      .blocked=${known && roomShort(total, free)}
       .blockedNotice=${this.#t("media.parts.noRoom")}
       .download=${this.#t("media.parts.download", { size: bytesLabel(total, lang) })}
       .waitLabel=${this.#t("media.parts.waitWifi")}
@@ -312,7 +339,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const secs = store?.secondsLeft.get() ?? null;
     const minutes = secs === null ? null : minutesLeft(secs);
     const failed = summary?.failed ?? [];
-    const waitingWifi = failed.length > 0 && failed.every((f) => f.error === "metered");
+    const waitingWifi = store?.waitingForWifi.get() === true;
     const failure =
       failed.length === 0 ? "" : waitingWifi ? this.#t("media.splash.waitingWifi") : this.#t("media.splash.failed");
     const fraction = summary?.fraction ?? 0;
@@ -329,10 +356,13 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .parts=${this.#splashParts(store?.parts.get() ?? [])}
       .failure=${failure}
       .retryLabel=${this.#t("media.splash.retry")}
+      .waiting=${waitingWifi}
+      .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
       .playNote=${this.#t("media.splash.playNote")}
       @mc-media-play=${() => this.#exit("play")}
       @mc-media-retry=${() => this.#retry()}
+      @mc-media-mobile=${() => this.#mobileNow()}
     ></mc-media-splash>`;
   }
 

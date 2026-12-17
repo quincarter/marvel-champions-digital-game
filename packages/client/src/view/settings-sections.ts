@@ -16,6 +16,7 @@ export type SettingsItemId =
   | "threat-meter-style"
   | "card-hover"
   | "card-language"
+  | "media"
   | "inspect-card"
   | "long-press-card"
   | "game-volume"
@@ -74,6 +75,7 @@ export type SettingsSectionId =
   | "sound"
   | "guide"
   | "more"
+  | "media"
   | "cheats"
   | "custom"
   | "achievements"
@@ -122,6 +124,8 @@ export function settingsSectionsOf(input: {
   readonly steamInstall?: boolean;
   /** The desktop app with Steam installed and the game not in it yet: an Add to Steam row under More (#844). */
   readonly steamAdd?: boolean;
+  /** The installed app, which downloads its card pictures and music: a Downloaded media section under More. */
+  readonly media?: boolean;
   /** False for a seated guest in a room game (#904): the Cheats section is left out. Defaults to shown. */
   readonly cheats?: boolean;
 }): readonly SettingsSection[] {
@@ -247,6 +251,15 @@ export function settingsSectionsOf(input: {
         "rules",
       ],
     },
+    ...(input.media
+      ? [
+          {
+            id: "media",
+            title: t("settings.section.media"),
+            items: ["media"],
+          } satisfies SettingsSection,
+        ]
+      : []),
     {
       id: "achievements",
       title: t("settings.section.achievements"),
@@ -292,7 +305,7 @@ const TAB_SECTIONS: readonly {
   { id: "display", label: "settings.tab.display", sections: ["window", "screen", "motion"] },
   { id: "sound", label: "settings.tab.sound", sections: ["sound"] },
   { id: "guide", label: "settings.tab.guide", sections: ["guide"] },
-  { id: "more", label: "settings.tab.more", sections: ["more", "achievements", "custom", "cheats", "earned"] },
+  { id: "more", label: "settings.tab.more", sections: ["more", "media", "achievements", "custom", "cheats", "earned"] },
 ];
 
 /** The Settings panel's tabs (owner, 2026-10-16: one tab at a time instead of one long scroll), built from `settingsSectionsOf`'s sections. */

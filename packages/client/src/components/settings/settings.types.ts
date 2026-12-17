@@ -50,7 +50,51 @@ export type SettingsRowInput =
       /** Tiles with a second line each (the guide level, the villain's auto advance), or plain cells. */
       readonly tiles: boolean;
     }
-  | { readonly kind: "resolution"; readonly resolution: SettingsResolutionInput };
+  | { readonly kind: "resolution"; readonly resolution: SettingsResolutionInput }
+  /** The installed app's Downloaded media: each part with its Download / Remove, and a running download. */
+  | { readonly kind: "media"; readonly media: SettingsMediaInput };
+
+/** One button of a media part: its words, whether it can be pressed now and, when not, why. */
+export interface SettingsMediaAction {
+  readonly label: string;
+  readonly disabled: boolean;
+  /** Said under the part while the button is off ("these are your language's cards"). */
+  readonly reason: string;
+}
+
+/** One downloadable part (the cards, the English cards, the music). `download` / `remove` are null where they make no sense. */
+export interface SettingsMediaPartInput {
+  readonly id: string;
+  readonly name: string;
+  readonly sub: string;
+  /** "Installed · 450 MB", "Not downloaded · 696 MB", "Downloading…". */
+  readonly status: string;
+  readonly state: "installed" | "partial" | "missing";
+  readonly downloading: boolean;
+  readonly download: SettingsMediaAction | null;
+  readonly remove: SettingsMediaAction | null;
+}
+
+/** A download under way: the bar, one line of numbers, Cancel. */
+export interface SettingsMediaProgressInput {
+  readonly fraction: number;
+  readonly percent: string;
+  readonly line: string;
+  readonly label: string;
+  readonly cancelLabel: string;
+}
+
+/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:cancel`. */
+export interface SettingsMediaInput {
+  readonly title: string;
+  readonly detail: string;
+  readonly parts: readonly SettingsMediaPartInput[];
+  readonly progress: SettingsMediaProgressInput | null;
+  /** "Free space: 12.4 GB", or "". */
+  readonly free: string;
+  /** A notice (a failed download, cards missing for the language), or "". */
+  readonly notice: string;
+}
 
 /** The Resolution row: a dropdown field showing the pick, Apply, and the open list. */
 export interface SettingsResolutionInput {

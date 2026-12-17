@@ -2,6 +2,7 @@ import type { McSegmentOption } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../mc-settings-media/mc-settings-media.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
 import { switchRow } from "../../../dom/switch-row.js";
 import type { McSettingsResolution } from "../mc-settings-resolution/McSettingsResolution.js";
@@ -76,6 +77,7 @@ export class McSettingsSections extends LitElement {
         .options=${options}
       ></mc-segments>`;
     }
+    if (row.kind === "media") return html`<mc-settings-media data-row="media" .input=${row.media}></mc-settings-media>`;
     return html`<mc-settings-resolution data-row="resolution" .input=${row.resolution}></mc-settings-resolution>`;
   }
 
@@ -88,7 +90,7 @@ export class McSettingsSections extends LitElement {
           ${section.title ? html`<mc-section-heading onink .label=${section.title}></mc-section-heading>` : nothing}
           ${repeat(
             section.rows,
-            (row) => ("id" in row ? row.id : "resolution"),
+            (row) => ("id" in row ? row.id : row.kind),
             (row) => this.#row(row),
           )}
         </section>`,

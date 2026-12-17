@@ -11,7 +11,38 @@ import { onPowerSavingChange } from "../../platform/power-saving.js";
 import { knownRefreshInfo, readRefreshInfo } from "../../platform/screen-settings.js";
 import { knownSteamAdd, steamAdd } from "../../platform/steam-add.js";
 import { onColorSchemeChange } from "../../view/color-scheme.js";
+import { mediaDownload } from "../../shared/stores/media-download.store.js";
+import { watch } from "../../shared/stores/signals.js";
 import { screenSettingsShown } from "../settings-env.js";
+
+/** The least time between two redraws for a running download: its progress arrives many times a second. */
+const MEDIA_REDRAW_MS = 400;
+
+/** Draws again as the installed app's media download changes (progress, installed, free space); a no-op on the web. */
+export function watchMedia(redraw: () => void): () => void {
+  const store = mediaDownload();
+  if (!store.available) return () => {};
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  const later = (): void => {
+    if (timer !== null || stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (!stopped) redraw();
+    }, MEDIA_REDRAW_MS);
+  };
+  const stop = watch(
+    () => [store.mediaState.get(), store.summary.get(), store.speed.get(), store.running.get()],
+    later,
+  );
+  // What is installed and the free space, read as Settings opens.
+  void store.refresh();
+  return () => {
+    stopped = true;
+    if (timer !== null) clearTimeout(timer);
+    stop();
+  };
+}
 
 /** Draws again when something outside changes a row; returns the function that stops listening. */
 export function watchSettingsEnvironment(redraw: () => void): () => void {
@@ -23,6 +54,7 @@ export function watchSettingsEnvironment(redraw: () => void): () => void {
     onPowerSavingChange(redraw),
     onHardwareChange(redraw),
     onColorSchemeChange(redraw),
+    watchMedia(redraw),
   ];
   // Add to Steam's check (#844) may still be going when Settings opens: once it says the game can be added, More gains the row.
   if (knownSteamAdd() === null) {

@@ -190,4 +190,44 @@ describe("mc-media-setup-page", () => {
     inside(page, "[data-stop=play]").click();
     expect(exits).toEqual(["play"]);
   });
+
+  it("is a named modal: the rest of the page is inert while it is up", async () => {
+    const other = document.createElement("div");
+    document.body.append(other);
+    const { page } = setup();
+    document.body.append(page);
+    await settle(page);
+    expect(page.getAttribute("role")).toBe("dialog");
+    expect(page.getAttribute("aria-modal")).toBe("true");
+    expect(page.getAttribute("aria-label")).toBeTruthy();
+    expect(other.hasAttribute("inert")).toBe(true);
+    page.remove();
+    expect(other.hasAttribute("inert")).toBe(false);
+  });
+
+  it("blocks a download when the free space is 0 or under twice its size", async () => {
+    const { page } = setup({ freeBytes: 0 });
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("waits for Wi-Fi with a mobile data button, which starts the download without the Wi-Fi stop", async () => {
+    const { page, installs, emit } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    await settle(page);
+    expect(inside(page, "[data-stop=retry]")).toBeNull();
+    inside(page, "[data-stop=mobile]").click();
+    await settle(page);
+    expect(installs.at(-1)!.wifiOnly).toBe(false);
+  });
 });

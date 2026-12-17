@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { BaseStyles } from "@mc/ui";
 import { MediaStepStyles } from "../media-setup.styles.js";
-import { MEDIA_PLAY_EVENT, MEDIA_RETRY_EVENT, type MediaSplashPart } from "../media-setup.types.js";
+import { MEDIA_MOBILE_EVENT, MEDIA_PLAY_EVENT, MEDIA_RETRY_EVENT, type MediaSplashPart } from "../media-setup.types.js";
 import { McMediaSplashStyles } from "./mc-media-splash.styles.js";
 
 /**
@@ -14,7 +14,9 @@ import { McMediaSplashStyles } from "./mc-media-splash.styles.js";
  * @prop fraction - 0 to 1.
  * @prop parts - `MediaSplashPart[]`.
  * @fires mc-media-play - Play now was pressed.
+ * @prop waiting - The download waits for Wi-Fi: the failure notice offers `mobileLabel` instead of Try again.
  * @fires mc-media-retry - Try again was pressed.
+ * @fires mc-media-mobile - Download on mobile data now was pressed.
  */
 export class McMediaSplash extends LitElement {
   static override styles = [BaseStyles, MediaStepStyles, McMediaSplashStyles];
@@ -31,6 +33,8 @@ export class McMediaSplash extends LitElement {
     parts: { attribute: false },
     failure: { type: String },
     retryLabel: { type: String },
+    waiting: { type: Boolean },
+    mobileLabel: { type: String },
     play: { type: String },
     playNote: { type: String },
     progressLabel: { type: String },
@@ -47,6 +51,8 @@ export class McMediaSplash extends LitElement {
   declare parts: readonly MediaSplashPart[];
   declare failure: string;
   declare retryLabel: string;
+  declare waiting: boolean;
+  declare mobileLabel: string;
   declare play: string;
   declare playNote: string;
   declare progressLabel: string;
@@ -64,6 +70,8 @@ export class McMediaSplash extends LitElement {
     this.parts = [];
     this.failure = "";
     this.retryLabel = "";
+    this.waiting = false;
+    this.mobileLabel = "";
     this.play = "";
     this.playNote = "";
     this.progressLabel = "";
@@ -119,7 +127,15 @@ export class McMediaSplash extends LitElement {
           this.failure
             ? html`<div class="failure" role="alert">
                 <span>${this.failure}</span>
-                <button data-stop="retry" @click=${() => this.#say(MEDIA_RETRY_EVENT)}>${this.retryLabel}</button>
+                ${
+                  this.waiting
+                    ? html`<button data-stop="mobile" @click=${() => this.#say(MEDIA_MOBILE_EVENT)}>
+                        ${this.mobileLabel}
+                      </button>`
+                    : html`<button data-stop="retry" @click=${() => this.#say(MEDIA_RETRY_EVENT)}>
+                        ${this.retryLabel}
+                      </button>`
+                }
               </div>`
             : nothing
         }

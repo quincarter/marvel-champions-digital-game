@@ -9,6 +9,7 @@ import { appSession } from "../../session.js";
 import { mediaDownload } from "../../shared/stores/media-download.store.js";
 import { missingCardPacks, readMediaSetup } from "../../view/media-setup-model.js";
 import "./mc-media-setup-page/mc-media-setup-page.js";
+import { refreshMediaStrip, startMediaStrip } from "./mount-media-strip.js";
 
 let shown = false;
 
@@ -30,6 +31,8 @@ export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
 export async function mountMediaSetup(): Promise<boolean> {
   if (shown) return false;
   const store = mediaDownload();
+  // The strip that shows a background download over the pages, once the flow is out of the way.
+  startMediaStrip(store);
   if (!(await mediaSetupDue(store))) return false;
   shown = true;
   const record = readMediaSetup();
@@ -38,7 +41,10 @@ export async function mountMediaSetup(): Promise<boolean> {
   page.lang = artLanguageNow();
   page.showWhy = record.updating && !record.whySeen;
   page.setLanguage = applyLanguage;
-  page.onExit = () => page.remove();
+  page.onExit = () => {
+    page.remove();
+    refreshMediaStrip();
+  };
   document.body.append(page);
   return true;
 }
