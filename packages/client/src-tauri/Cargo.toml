@@ -48,6 +48,7 @@ if-addrs = "0.16"
 sha2 = "0.10"
 zip = { version = "2", default-features = false }
 fs4 = "0.13"
+tokio = { version = "1", features = ["time"] }
 
 # Exclusive fullscreen: switching the monitor's display mode (src/display_mode.rs).
 [target.'cfg(windows)'.dependencies]
