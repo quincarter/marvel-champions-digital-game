@@ -503,15 +503,16 @@ test("issue #1549: the boost card's Inspect button opens its sheet, and Auto wai
 }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);
-  await open(page, "auto");
+  // Auto at 5s: the button shows from the turn until Auto would send the card on, long enough to press it reliably.
+  await open(page, "auto", "villain-boost-spotlight", { boostSpotlightTime: "5s" });
   await playUntil(page, "Shocker's spotlight", async () => (await spotlight(page)) !== null);
   const shocker = (await spotlight(page))!;
   const button = await spotlightInspectShown(page, "__mcBoostSpotlightDebug");
   if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-boost-${test.info().project.name}.png` });
   await press(page, button);
   await inspectShows(page, "Shocker");
-  // Well past the 2s Auto time, it is still up under the sheet.
-  await page.waitForTimeout(3500);
+  // Well past the 5s Auto time, it is still up under the sheet.
+  await page.waitForTimeout(6000);
   expect((await spotlight(page))?.card, "Auto stopped while inspecting").toBe(shocker.card);
   await page.keyboard.press("Escape");
   await inspectClosed(page);
