@@ -30,6 +30,7 @@ import {
   bundleOwns,
   installBundle,
   isCurrent,
+  isDerived,
   listFiles,
   mapIncoming,
   placeIncoming,
@@ -133,7 +134,8 @@ for (const bundle of bundles) {
     ),
     copy,
     force,
-    ownedElsewhere: (rel) => manifest.bundles.some((b) => b !== bundle && b.dir === bundle.dir && bundleOwns(b, rel)),
+    ownedElsewhere: (rel) =>
+      manifest.bundles.some((b) => b !== bundle && !isDerived(b) && b.dir === bundle.dir && bundleOwns(b, rel)),
   });
   state.bundles[bundle.name] = { sha256: bundle.sha256, complete: counts.kept.length === 0, files: record };
   await writeState(root, state);

@@ -166,6 +166,13 @@
       "files": 5413
     },
     {
+      "name": "card-art-es-fill",
+      "group": "card-art-es",
+      "dir": "assets/card-art/bundles/cards",
+      "missingFrom": "assets/card-art-locales/es/bundles/cards",
+      "optional": true
+    },
+    {
       "name": "music-soundtrack",
       "group": "music",
       "dir": "music/soundtrack",

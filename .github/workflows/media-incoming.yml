@@ -2,6 +2,9 @@
 # path it belongs at. Pull requests are checked by CI's lint job (netlify-deploy.yml), which runs
 # `node scripts/assets-incoming.mjs --check` under the required "All checks". After the merge, `pack` uploads the bundles those files join to quincarter/marvel-champions-content and opens a
 # pull request that points assets/manifest.json at them and empties incoming/ (its .gitkeep stays).
+# A derived bundle built from those (card-art-es-fill: the English scans of the cards the Spanish set lacks) is packed
+# with them, so a card scan fetches every English and Spanish card bundle first. Run this workflow by hand (Run
+# workflow) to give a derived bundle the manifest names without a sha256 its first release.
 #
 # The upload needs the CONTENT_REPO_TOKEN secret: a fine-grained token with access to marvel-champions-content only,
 # Contents read and write. The pull request is opened with MEDIA_PR_TOKEN if that secret exists (a token that can

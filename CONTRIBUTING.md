@@ -425,6 +425,11 @@ old commit still fetches the media it was built with. A scan whose pack prefix n
 `assets:pack`; add the prefix to its cycle's bundle (or a new bundle) in the manifest. Each bundle must stay under
 GitHub's 2 GiB limit per asset.
 
+`card-art-es-fill` is a derived bundle (`missingFrom` in the manifest): the English scans of the cards the Spanish
+set lacks, which the installed app downloads beside `card-art-es` instead of every English bundle. It is never fetched
+into a checkout. `assets:pack` packs it again whenever it packs an English or Spanish card bundle, from those bundles
+as released (fetched or just packed), and uploads it only when its files or their bytes changed.
+
 The QA and design screenshots in `artifacts/` never ship. They are the `artifacts` archive bundle, fetched only by
 name: `pnpm assets:fetch artifacts`.
 
