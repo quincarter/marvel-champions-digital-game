@@ -56,9 +56,9 @@ const RESIDENT_BUDGET_BYTES = artBudgetBytes();
  * The three card backs are requested constantly (every hidden card in every
  * hand/deck/discard) and are cheap relative to the budget, so they are kept
  * out of eviction accounting entirely rather than fought over with the LRU
- * sweep on every redraw.
+ * sweep on every redraw. Read on each use: a back's key changes once its download lands.
  */
-const PINNED_KEYS: ReadonlySet<string> = new Set(Object.values(CARD_BACKS).map((back) => back.key));
+const pinned = (key: string): boolean => Object.values(CARD_BACKS).some((back) => back.key === key);
 
 /**
  * The share of the screen's height the biggest card on a table takes (the villain, an identity, the main scheme), which
@@ -354,7 +354,7 @@ export class CardArt {
    * least-recently-used ones out if that pushes residency over budget.
    */
   #track(textures: Phaser.Textures.TextureManager, key: string): void {
-    if (PINNED_KEYS.has(key)) return;
+    if (pinned(key)) return;
     if (!textures.exists(key)) return;
     const image = textures.get(key).getSourceImage() as { width?: number; height?: number };
     const bytes = (image.width ?? 0) * (image.height ?? 0) * 4;

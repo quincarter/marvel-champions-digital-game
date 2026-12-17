@@ -206,11 +206,12 @@ export function setShownStandIns(kinds: ReadonlySet<StandIn["kind"]>): void {
 /**
  * The promo pictures this player has earned and chosen (`art/promo-art.ts`), by the normal scan each stands in for. Set
  * by `applyEarnedItems` (`progression/progression.ts`). Empty in the build, so `allArtFor` lists the normal scans.
+ * Kept as paths and resolved on each read, so a promo picture that downloads later (#1486) is drawn from the download.
  */
-let shownPromos: ReadonlyMap<string, ArtSource> = new Map();
+let shownPromos: ReadonlyMap<string, string> = new Map();
 
 export function setShownPromos(promos: ReadonlyMap<string, ArtSource>): void {
-  shownPromos = promos;
+  shownPromos = new Map([...promos].map(([scan, art]) => [scan, artKeyPath(art.key)]));
 }
 
 /**
@@ -370,7 +371,8 @@ function promoOrFace(refPath: string): ArtSource {
     const rebuilt = houseRuleFaces?.face(rule.id, scan, artLanguage, rule.version, rule);
     if (rebuilt) return rebuilt;
   }
-  return shownPromos.get(scan) ?? coreOrFace(refPath);
+  const promo = shownPromos.get(scan);
+  return promo !== undefined ? source(promo) : coreOrFace(refPath);
 }
 
 /** The scan, or its V2-style version when it is a Core Set scan and the player picked that style. */
@@ -546,14 +548,53 @@ function faceSource(refPath: string): ArtSource {
 }
 
 /**
+ * The path under `assets/card-art/` a texture key names, whichever way it was resolved: `art:<path>`, a downloaded
+ * picture's `art:dl:<lang>:<path>`, and either one under a face language (`art:<lang>:…`).
+ */
+export function artKeyPath(key: string): string {
+  return /^art:(?:(?!dl:)[a-z]{2}:)?(?:dl:[a-z]{2}:)?(.*)$/.exec(key)?.[1] ?? key;
+}
+
+const CARD_BACK_PATHS: Readonly<Record<CardBack, string>> = {
+  player: "bundles/cards/marvel-player-back.webp",
+  encounter: "bundles/cards/marvel-encounter-back.webp",
+  villain: "bundles/cards/marvel-villain-back.webp",
+};
+
+/** The backs as last resolved, and what they were resolved against: rebuilt only when the downloads change. */
+let resolvedBacks: {
+  readonly art: NativeCardArt | null;
+  readonly lang: CardLanguage;
+  readonly backs: Record<CardBack, ArtSource>;
+} | null = null;
+
+function cardBack(back: CardBack): ArtSource {
+  const lang = cardLanguage();
+  if (resolvedBacks?.art !== nativeCardArt || resolvedBacks.lang !== lang) {
+    const backs = {} as Record<CardBack, ArtSource>;
+    for (const [name, path] of Object.entries(CARD_BACK_PATHS)) backs[name as CardBack] = source(path);
+    resolvedBacks = { art: nativeCardArt, lang, backs };
+  }
+  return resolvedBacks.backs[back];
+}
+
+/**
  * The three card backs, from `assets/card-art/` like every other scan. They are
  * not `ImageRef`s: no card names them, because in the physical game the back is
- * a property of the deck a card came from, not of the card.
+ * a property of the deck a card came from, not of the card. Resolved on each read
+ * (the same object until the downloads change), so an installer that ships no
+ * pictures draws them from the download once it lands (#1486).
  */
 export const CARD_BACKS: Readonly<Record<CardBack, ArtSource>> = {
-  player: source("bundles/cards/marvel-player-back.webp"),
-  encounter: source("bundles/cards/marvel-encounter-back.webp"),
-  villain: source("bundles/cards/marvel-villain-back.webp"),
+  get player() {
+    return cardBack("player");
+  },
+  get encounter() {
+    return cardBack("encounter");
+  },
+  get villain() {
+    return cardBack("villain");
+  },
 };
 
 /** The picture for a stand-in, from `assets/card-art/stand-ins/`. */
@@ -646,9 +687,13 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
 }
 
 /** Whether this picture is a stand-in (`StandIn`): a hidden card's picture with something to look at, worth a hover. */
+// By path, so the bundle's picture and a downloaded one both count.
 export const isStandInArt = (art: ArtSource | null): boolean =>
-  art !== null && STAND_IN_ART.some((standIn) => standIn.key === art.key);
+  art !== null && STAND_IN_ART.some((standIn) => artKeyPath(standIn.key) === artKeyPath(art.key));
 
-/** Whether this picture is a card back or a stand-in: what a hidden card draws, so no fallback may print its name. */
+/**
+ * Whether this picture is a card back or a stand-in: what a hidden card draws, so no fallback may print its name. By
+ * path, so the bundle's back and a downloaded one both count.
+ */
 export const isHiddenArt = (art: ArtSource | null): boolean =>
-  art !== null && (Object.values(CARD_BACKS).some((back) => back.key === art.key) || isStandInArt(art));
+  art !== null && (Object.values(CARD_BACK_PATHS).includes(artKeyPath(art.key)) || isStandInArt(art));

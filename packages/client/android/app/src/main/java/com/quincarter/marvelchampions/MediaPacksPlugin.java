@@ -25,8 +25,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,6 +65,13 @@ public class MediaPacksPlugin extends Plugin {
     private static final int PARALLEL = 3;
     private static final String INSTALLED = "installed.json";
     private static final Object LOCK = new Object();
+    /**
+     * The files packs still unpacking will write (canonical paths, counted: two packs may write one file), guarded by
+     * {@link #LOCK}. A pack joins installed.json only once unpacked, so a pack update removing its old version's files
+     * keeps these too: a card a manifest update moved to another pack unpacking alongside must not be deleted after
+     * that pack wrote it.
+     */
+    private static final Map<String, Integer> CLAIMED = new HashMap<>();
     /** Tries after the first, after 2, 4 and 8 seconds. */
     private static final int RETRIES = 3;
     static final String CANCELLED = "cancelled";
@@ -359,6 +369,37 @@ public class MediaPacksPlugin extends Plugin {
         return out;
     }
 
+    /** Claims `paths` for a pack about to write them (see {@link #CLAIMED}). */
+    static void claim(List<String> paths) {
+        synchronized (LOCK) {
+            for (String p : paths) CLAIMED.merge(p, 1, Integer::sum);
+        }
+    }
+
+    /** Gives back a claim taken with {@link #claim}. */
+    static void release(List<String> paths) {
+        synchronized (LOCK) {
+            for (String p : paths) CLAIMED.computeIfPresent(p, (k, n) -> n > 1 ? n - 1 : null);
+        }
+    }
+
+    /** `held` plus every file a pack still unpacking claims: what removing an old version's files must keep. */
+    static Set<String> keepWith(Set<String> held) {
+        synchronized (LOCK) {
+            Set<String> out = new HashSet<>(held);
+            out.addAll(CLAIMED.keySet());
+            return out;
+        }
+    }
+
+    /**
+     * The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up
+     * to three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
+     */
+    static File tempFile(File out, String pack) {
+        return new File(out.getParentFile(), out.getName() + "." + pack.replaceAll("[^A-Za-z0-9_-]", "_") + ".mcpart");
+    }
+
     /** Deletes `pack`'s files, except any in `keep`. */
     private static void removeFiles(File root, JSONObject pack, Set<String> keep) throws Exception {
         File dir = safeChild(root, pack.getString("dir"));
@@ -505,7 +546,18 @@ public class MediaPacksPlugin extends Plugin {
 
         emit(pack, "unpack", have, null);
         JSONArray files = new JSONArray();
+        String packName = pack.getString("name");
+        List<String> claimed = new ArrayList<>();
         try (ZipFile zip = new ZipFile(part)) {
+            // Every file is claimed before the first is written, and given back once the pack is recorded (or failed).
+            List<String> paths = new ArrayList<>();
+            Enumeration<? extends ZipEntry> listing = zip.entries();
+            while (listing.hasMoreElements()) {
+                ZipEntry entry = listing.nextElement();
+                if (!entry.isDirectory()) paths.add(safeChild(target, entry.getName()).getCanonicalPath());
+            }
+            claim(paths);
+            claimed.addAll(paths);
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
@@ -513,7 +565,7 @@ public class MediaPacksPlugin extends Plugin {
                 File out = safeChild(target, entry.getName());
                 //noinspection ResultOfMethodCallIgnored
                 out.getParentFile().mkdirs();
-                File tmp = new File(out.getPath() + ".mcpart");
+                File tmp = tempFile(out, packName);
                 try (InputStream in = zip.getInputStream(entry); FileOutputStream o = new FileOutputStream(tmp)) {
                     int n;
                     while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
@@ -523,27 +575,37 @@ public class MediaPacksPlugin extends Plugin {
                 if (!tmp.renameTo(out)) throw new Exception("could not place " + entry.getName());
                 files.put(entry.getName());
             }
+        } catch (Exception e) {
+            release(claimed);
+            throw e;
         }
 
         synchronized (LOCK) {
-            JSONArray list = readInstalled(root);
-            JSONArray kept = new JSONArray();
-            JSONObject old = null;
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject p = list.getJSONObject(i);
-                if (pack.getString("name").equals(p.optString("name"))) old = p;
-                else kept.put(p);
+            try {
+                JSONArray list = readInstalled(root);
+                JSONArray kept = new JSONArray();
+                JSONObject old = null;
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.getJSONObject(i);
+                    if (pack.getString("name").equals(p.optString("name"))) old = p;
+                    else kept.put(p);
+                }
+                JSONObject record = new JSONObject();
+                record.put("name", pack.getString("name"));
+                record.put("sha256", sha);
+                record.put("dir", pack.getString("dir"));
+                record.put("bytes", size);
+                record.put("files", files);
+                kept.put(record);
+                writeInstalled(root, kept);
+                // A new version of the pack: the files the old one had and this one dropped go, unless a pack
+                // holds them or is unpacking them now (this pack's own new files are among its claims).
+                if (old != null) removeFiles(root, old, keepWith(filesOf(root, kept)));
+            } finally {
+                // Recorded (or failed): installed.json holds these files now. Given back under the lock the
+                // removals take, so no removal finds a file in neither place.
+                release(claimed);
             }
-            JSONObject record = new JSONObject();
-            record.put("name", pack.getString("name"));
-            record.put("sha256", sha);
-            record.put("dir", pack.getString("dir"));
-            record.put("bytes", size);
-            record.put("files", files);
-            kept.put(record);
-            writeInstalled(root, kept);
-            // A new version of the pack: the files the old one had and this one dropped go, unless a pack holds them.
-            if (old != null) removeFiles(root, old, filesOf(root, kept));
         }
         //noinspection ResultOfMethodCallIgnored
         part.delete();
