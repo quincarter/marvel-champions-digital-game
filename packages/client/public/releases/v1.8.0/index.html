@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.8.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.8.0 of the fan-made Marvel Champions digital game: LAN games on your own network, accounts in every app, admin tools for self-hosted room servers, a ready check, encounter cards in the spotlight, a campaign finale that shows what it unlocked, and fixes from your reports."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.8.0" />
+    <meta
+      property="og:description"
+      content="Earth's Mightiest Home Network: LAN games, accounts in every app and room servers your way."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.8.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.8.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figure video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--gold);
+        background: #000;
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .stats .tile .n {
+          font-size: 36px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            Earth's Mightiest Home Network<span class="g sub"
+              >LAN games, accounts in every app, room servers your way, and encounter cards in the spotlight</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.8.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1480">#1480</a><br />after v1.7.0
+          (Dec 13)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 17, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.8.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Local Hero</span></div>
+        </div>
+        <p>
+          <b>Bring the game to the table, wherever the table is.</b> The desktop app can host a room on your own
+          network, with no internet and no password. Accounts now work in every app, not only the browser. Room servers
+          get a full set of tools for their owners, hosts can run a ready check, and every revealed encounter card gets
+          its moment. A finished campaign now shows what it opened, bluefireF5ran's mod ideas made it in, and the Core
+          Set can wear its version 2 style. The game also plays FFG's latest rulings.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>Changes</h4>
+          <div class="n">44</div>
+          <p>new features, changes and fixes in one release.</p>
+        </div>
+        <div class="tile">
+          <h4>Players who asked</h4>
+          <div class="n c-blue">6</div>
+          <p>whose ideas and reports shaped this one. They're at the bottom.</p>
+        </div>
+        <div class="tile">
+          <h4>Internet needed</h4>
+          <div class="n">0</div>
+          <p>to play a LAN game in the desktop and Android apps. No account or password either.</p>
+        </div>
+      </section>
+      <div class="notice">
+        <span class="tag">Desktop</span
+        ><span
+          >The Windows, macOS and Linux apps are about <b>35 MB bigger</b>: they carry the small room server that hosts
+          LAN games. The first time you host one, your computer may ask whether to let the game use the network. Allow
+          it.</span
+        >
+      </div>
+
+      <!-- ============ LAN ============ -->
+      <div class="band">
+        <h2>Play on your own network</h2>
+        <div class="lab">Issue #956 · PR #1484</div>
+      </div>
+      <p class="lead">
+        <b>Same house, same Wi-Fi, no internet needed.</b> In the desktop app,
+        <b>Play online ▸ Host on this network</b> opens a room on your own network. Nobody needs an account or a
+        password, and the room server it runs stops once the host leaves.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/lan-games.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Play online with two rooms under LAN games, each with a Join button, and Host on this network beside Host a room"
+          />
+          <figcaption>Rooms on your network show up by themselves</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/lan-qr.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The lobby of a LAN room with Join this LAN game open: the room's code and a QR code"
+          />
+          <figcaption>A phone on the same network scans the code to join</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Host</div>
+          <h3>From the desktop app</h3>
+          <p>
+            The Windows, macOS and Linux apps can host. The room lives on your computer for as long as you play, and
+            goes away when you leave.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Find</div>
+          <h3>LAN games, listed</h3>
+          <p>
+            The desktop and <b>Android</b> apps list the LAN games on your network under <b>LAN games</b> in Play
+            online. Join gets you in, and typing the room's code works too.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Join by link</div>
+          <h3>Chrome and Edge too</h3>
+          <p>
+            The website in <b>Chrome or Edge</b> joins by the room's link or QR code, once you let it use the local
+            network. Firefox and Safari can't join LAN games, and the iPhone app hasn't been tested with them yet.
+          </p>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Good to know</h3>
+        <ul class="ck">
+          <li>
+            Play online has a <b>LAN games: what works where</b> page with a table of which apps and browsers can host,
+            find and join.
+          </li>
+          <li>
+            The Android app, and the website in Chrome or Edge, can now use your own room server at home on a plain
+            <b>http://</b> address.
+          </li>
+          <li>Joining or hosting a LAN game never changes the room server you picked for online play.</li>
+        </ul>
+      </div>
+
+      <!-- ============ ACCOUNTS ============ -->
+      <div class="band gold">
+        <h2>Accounts in every app</h2>
+        <div class="lab">Issue #1482 · PR #1483</div>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/app-sign-in-phone.webp"
+          width="1280"
+          height="569"
+          loading="lazy"
+          alt="Four phone screens: Account with Sign in with your browser, the app waiting, the website signing in for the app, and the website once signed in with a code to type"
+        />
+        <figcaption>The app sends you to the browser and back, signed in</figcaption>
+      </figure>
+      <div class="box">
+        <h3>The same saves, on every device</h3>
+        <ul class="ck">
+          <li>
+            The <b>Android, iOS, Windows, macOS and Linux</b> apps can now sign in to an account, as the website could
+            since v1.7.0.
+          </li>
+          <li>
+            Account ▸ <b>Sign in with your browser</b> opens the game's website, with Google, Discord or email as usual.
+            <b>Return to the game</b> brings you back signed in.
+          </li>
+          <li>
+            If the app doesn't open by itself, the page shows a short code to type in the game. It works once, for ten
+            minutes.
+          </li>
+          <li>An account is still never needed to play, and recovery codes work as before.</li>
+        </ul>
+      </div>
+
+      <!-- ============ SERVER TOOLS ============ -->
+      <div class="band">
+        <h2>Your server, your rules</h2>
+        <div class="lab">Issue #1454 · PRs #1489, #1491, #1492, #1494, #1496, #1501</div>
+      </div>
+      <p class="lead">
+        <b>v1.7.0 let you run your own room server. Now you can run it your way.</b> Its admin panel looks after the
+        people, the rooms, the network and the look of every lobby on it.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/branding.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="A room's lobby on a self-hosted server with the server's own logo and background, and a Hide branding button"
+          />
+          <figcaption>A lobby with its server's own logo and background</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/admin-people.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The admin panel's People page: who is in which room, with Remove and Block, and a list of blocked people"
+          />
+          <figcaption>Everyone on the server, with Remove and Block</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">People</div>
+          <h3>Keep the table friendly</h3>
+          <p>Remove or block a player, take out a chat line or close a room. <b>The game tells players why.</b></p>
+        </div>
+        <div class="paper">
+          <div class="eb">Who can join</div>
+          <h3>A name, a code or an account</h3>
+          <p>
+            Let in anyone with a name, or ask for a <b>recovery code or an account</b>. A block then covers the code or
+            account they came in with too.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Network</div>
+          <h3>Test it from inside</h3>
+          <p>
+            The Network page tests the server's address, gives you the setup to copy for
+            <b>Caddy or a Cloudflare Tunnel</b>, and turns the Live now list and "Behind a proxy" on or off.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Branding</div>
+          <h3>Your logo in every lobby</h3>
+          <p>
+            Pick a logo and a background. The panel shrinks them and takes out location data first. The table stays as
+            it is, and players can turn branding off.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Rooms</div>
+          <h3>Names and passwords</h3>
+          <p>
+            Hosts can give their room a <b>name and a password</b> in the lobby, admins change them in the panel, and
+            the server can ask every room for a password.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Rules for new rooms</div>
+          <h3>Set the limits</h3>
+          <p>
+            People per room, rooms one network can open per day, and room code lookups per hour. Anything set where the
+            server is started still wins.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ READY CHECK ============ -->
+      <div class="band gold">
+        <h2>Everyone ready?</h2>
+        <div class="lab">Issue #1490 · PR #1497</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/ready-lobby.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="A guest in the lobby asked if they're ready to play, with Ready and Not yet buttons and a countdown"
+          />
+          <figcaption>The question reaches every seated player</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/ready-board.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The same question over the table during a game, at the top left"
+          />
+          <figcaption>Even in the middle of a game</figcaption>
+        </figure>
+      </div>
+      <p class="lead">
+        <b>No more "you there?" in the chat.</b> The host presses <b>Ready check</b>, and every seated player gets a
+        <b>Ready / Not yet</b> prompt on whatever room screen they are on. The host sees who answered, and can ask again
+        once time runs out.
+      </p>
+
+      <!-- ============ ENCOUNTER SPOTLIGHT ============ -->
+      <div class="band">
+        <h2>Encounter cards in the spotlight</h2>
+        <div class="lab">Issue #1531 · PR #1532</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/encounter-facedown.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="A facedown encounter card in the middle of the screen in the villain phase, under the heading Encounter card"
+          />
+          <figcaption>It comes in facedown, from the pile it was dealt to</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/encounter-face.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Vulture turned over as Encounter card 2 of 2, a minion, with You revealed Vulture underneath"
+          />
+          <figcaption>A press turns it over, the next moves on</figcaption>
+        </figure>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="800"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="A villain phase on the table: each encounter card comes in facedown, turns over at a press, and the next one follows"
+        >
+          <source src="img/encounter-spotlight.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: one encounter card at a time, a press each</figcaption>
+      </figure>
+      <p class="lead">
+        <b>Boost cards got their moment in v1.7.0. Now encounter cards do too.</b> Each revealed card comes in facedown
+        under an "Encounter card 3 of 7" heading, turns over at a press and goes at the next, in the villain phase and
+        on a player's turn. On a phone it rises from the bottom of the screen. Settings ▸ Game ▸ Villain phase ▸
+        <b>Spotlight encounter cards</b> has Click to continue, Auto or Off. Asked for by a player on Discord.
+      </p>
+
+      <!-- ============ CAMPAIGN ============ -->
+      <div class="band gold">
+        <h2>Finish a campaign in style</h2>
+        <div class="lab">Issues #1521, #1524, #1525</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/unlock-splash.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Unlocked! Age of Apocalypse, with its heroes, some still locked, its scenarios, Expert campaign unlocked and +500 champion points"
+          />
+          <figcaption>The next box breaks its seal and opens</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/finale-run.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The Finale of The Rise of Red Skull with the Your run panel: time to beat, issues won and lost, rewards, champion points and achievements"
+          />
+          <figcaption>The Finale sums up the whole run</figcaption>
+        </figure>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="720"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="A campaign's comic page and its Not over summary, then Unlocked! Age of Apocalypse opens its box, deals out its heroes and scenarios, and goes on to Sign the roster"
+        >
+          <source src="img/unlock-splash.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: from the comic to the next box opening</figcaption>
+      </figure>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1524</div>
+          <h3>See what you opened</h3>
+          <p>
+            <b>Show what I unlocked</b> plays a splash: the next box's seal breaks, and it opens on its heroes and
+            scenarios. Then continue to that campaign or go back to the saga.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1525</div>
+          <h3>Your run, in numbers</h3>
+          <p>
+            How long it took, issues won and lost, rewards and Market buys, champion points,
+            <b>the achievements it earned</b> and the nearest ones in progress.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1521 · reported by @GarethMagi</div>
+          <h3>One menu back</h3>
+          <p>
+            Game Over has <b>Back to villains</b> after a standalone game (also B or Escape), and the Finale has Back to
+            the saga beside Reread the run.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ TABLE ============ -->
+      <div class="band">
+        <h2>Read the table at a glance</h2>
+        <div class="lab">Issues #1498, #1518, #1519</div>
+      </div>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/card-icons.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Inspect on Breakin' and Takin', with a Rules and state panel explaining its hazard icon and its boost icon, and whether each counts right now"
+          />
+          <figcaption>Every icon on a card, explained</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/hand-swipe-phone.webp"
+            width="390"
+            height="844"
+            loading="lazy"
+            alt="The card view on a phone: Card 1 of 6, with arrows and Swipe left or right for the other cards"
+          />
+          <figcaption>Swipe through your hand</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1518 · suggested by kitkat</div>
+          <h3>What's that icon?</h3>
+          <p>
+            Inspect, the card hover and the Rules glossary explain hazard, crisis, acceleration, amplify, boost icons,
+            stars and per player: <b>what each means, when it's used, and whether it counts right now</b>.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1519 · suggested by kitkat</div>
+          <h3>Nothing forgotten off screen</h3>
+          <p>
+            The play area's scroll arrows count the <b>ready cards out of view</b> on that side ("4 › ready"), so a
+            ready ally or support isn't left behind. A screen reader hears the count too.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1498 · suggested by TwitchyFrost</div>
+          <h3>Swipe, don't close</h3>
+          <p>
+            On a phone, <b>swipe left or right</b> in the card view to see the next or previous card in your hand, or in
+            the pile it came from. A stepper shows where you are.
+          </p>
+        </div>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/ready-count.webp"
+          width="880"
+          height="250"
+          loading="lazy"
+          alt="The right end of the play area: an arrow marked 4 ready, for the ready cards scrolled out of view"
+        />
+        <figcaption>Four ready cards past the edge, counted on the arrow</figcaption>
+      </figure>
+
+      <!-- ============ BLUEFIRE ============ -->
+      <div class="band gold">
+        <h2>Bluefire's mod toolbox</h2>
+        <div class="lab">Issue #1443 · PRs #1502 to #1506, #1508, #1513</div>
+      </div>
+      <p class="lead">
+        <b>Another list from @bluefireF5ran, another round of pull requests.</b> Mod makers get settings that do
+        something on their own, and every deck builder gets a picture to share.
+      </p>
+      <div class="shots s-phone">
+        <div class="cards">
+          <div class="paper">
+            <div class="eb">Deck check</div>
+            <h3>Show off your deck</h3>
+            <p>
+              <b>Showcase</b> makes one picture of the whole deck: the hero, its name and aspects, then every card by
+              type. On a computer it is saved and copied, and on a phone it opens the share sheet.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">Mod settings</div>
+            <h3>Settings that act</h3>
+            <p>
+              A switch can <b>hide a pack's modular sets</b>, and a checklist can limit a house rule to the heroes you
+              pick. Hulk's «Don't Make Me Angry!» cards and GMW Fixes' Balanced changes are on checklists too.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">Deck builder</div>
+            <h3>Lost Traits, per deck</h3>
+            <p>
+              Lost Traits and other trait house rules are now an <b>identity printing</b> you choose when you build,
+              like The Thing's. A pack's setting can also open its own cards to more decks.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">The table</div>
+            <h3>On the scheme's row</h3>
+            <p>
+              A player card attached to a scheme now shows <b>on the scheme's own row</b>, where a press opens it and
+              its ability.
+            </p>
+          </div>
+        </div>
+        <figure class="a">
+          <img
+            src="img/showcase-phone.webp"
+            width="640"
+            height="662"
+            loading="lazy"
+            alt="The Showcase picture of Spider-Man's Justice starter deck: the hero, then allies, events, supports, upgrades and resources with their counts"
+          />
+          <figcaption>One picture of the whole deck</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/lost-traits.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The deck builder with Spider-Man's identity printings: the Main printing and Lost Traits, with Lost Traits picked"
+          />
+          <figcaption>Pick the house rule as a printing</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/mod-checklist.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Extras ▸ Mod settings with a checklist of heroes, each with an On or Off switch, Hulk switched off"
+          />
+          <figcaption>A house rule, hero by hero</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ CORE SET V2 ============ -->
+      <div class="band">
+        <h2>The Core Set, version 2 style</h2>
+        <div class="lab">Issue #1539 · PR #1540</div>
+      </div>
+      <p class="lead">
+        <b>@bluefireF5ran redrew every Core Set card in the style of the new Core Set.</b> All 210 faces, in English and
+        Spanish, now ship with the game. Pick them in Settings ▸ Cards ▸ Core Set art.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/core-v2-hand.webp"
+            width="1280"
+            height="594"
+            loading="lazy"
+            alt="The same six cards from Spider-Man's Justice deck twice: the original Core Set scans on top, the version 2 style scans below"
+          />
+          <figcaption>The same hand: original on top, version 2 style below</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/core-v2-inspect.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Breakin' &amp; Takin' inspected in version 2 style: the scan's Hinder wording, with the Core Set text the game plays under it"
+          />
+          <figcaption>The new wording on the card, the rules the game plays under it</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Settings ▸ Cards</div>
+          <h3>Your pick</h3>
+          <p>
+            <b>Original</b> stays the default. Switch to <b>Version 2 style</b> and every screen with card art redraws
+            at once, including the basic cards other packs reprint from the Core Set.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Inspect</div>
+          <h3>New words, same rules</h3>
+          <p>
+            The new scans print the new wording, like Hinder and Toughen. Inspect shows it, with the
+            <b>Core Set text the game plays</b> under it, since the game still plays the original Core Set.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Good to know</div>
+          <h3>A bit bigger</h3>
+          <p>
+            A promo you picked in Extras still wins over either style. The installers grow by about <b>15 MB</b> for
+            each language they carry.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ RULINGS ============ -->
+      <div class="band gold">
+        <h2>The latest from FFG</h2>
+        <div class="lab">Issue #1535 · PR #1536</div>
+      </div>
+      <p class="lead">
+        <b>Ten FFG rulings from November 5 to December 4, 2026</b> are in Extras ▸ Rulebooks, and the game now plays
+        them where it didn't.
+      </p>
+      <div class="cards">
+        <div class="paper">
+          <div class="eb">November 17</div>
+          <h3>"You" means your hero</h3>
+          <p>
+            Cards that move or replace an attack on you, like Morlock, Protect Humanity and Invisibility Gear, now act
+            only on <b>an attack against your hero</b>, so none of them takes an attack another card already moved.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">November 17</div>
+          <h3>A new target</h3>
+          <p>
+            If an attack event's enemy leaves play first, say to Caught in the Crossfire,
+            <b>Gamma Blast or Uppercut picks a new target</b>.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">December 4</div>
+          <h3>Elektra's Ninjas</h3>
+          <p>
+            A Ninja card that its own Boost shuffles away <b>loses its Amplify icon</b>. Its printed boost icons still
+            count.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">December 4</div>
+          <h3>Show of Empathy</h3>
+          <p>
+            When Show of Empathy moves away its last threat, the scheme is <b>defeated</b>, and Skilled Investigator can
+            answer it.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band">
+        <h2>You asked, we fixed</h2>
+        <div class="lab">Issues #970, #1487, #1493, #1511, #1514, #1516, #1523</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/card-over-bar.webp"
+            width="1280"
+            height="711"
+            loading="lazy"
+            alt="Sandman enlarged on the table, drawn over the top bar's buttons"
+          />
+          <figcaption>An enlarged card now covers the top bar, not the other way round</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/killer-instinct.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Elektra's Killer Instinct decision with the game log open beside it, showing Weapons Runner turned up as the boost card"
+          />
+          <figcaption>The log opens beside a decision, and Killer Instinct shows the boost card</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#970 · reported by @FirePenguin17</div>
+          <h3>Take a Stand, as FFG meant it</h3>
+          <p>
+            Take a Stand can be played <b>after your hero defends in the villain phase</b> again, and its +1 THW and +1
+            ATK last through the next player phase. @FirePenguin17 asked FFG, and they answered.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Extras ▸ Rulebooks</div>
+          <h3>Straight from FFG</h3>
+          <p>
+            A new book, <b>FFG Rulings by Email</b>, holds FFG's answers to rules questions sent by email, before Hall
+            of Heroes transcribes them. It starts with Take a Stand and Public Support.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1487 · reported by @zackburnley</div>
+          <h3>Nothing on top</h3>
+          <p>
+            Holding or hovering a card on the table shows the enlarged card <b>over</b> the dark mode, language, music
+            and report buttons, not under them.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1493 · reported by @zackburnley</div>
+          <h3>The other side</h3>
+          <p>
+            The card detail sheet <b>flips every double-sided card</b>: Chief Tactical Officer, upgrades with an
+            improved side and two-sided villains get a button that shows the other side.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1511 · reported by @GarethMagi</div>
+          <h3>Show the boost card</h3>
+          <p>
+            Killer Instinct's decision shows <b>the boost card being turned up</b>, with its hover zoom, instead of
+            Elektra.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1514 · #1516</div>
+          <h3>The log, any time</h3>
+          <p>
+            The log key, the title bar's log line and a held View <b>open the game log while a decision is up</b>, and
+            its card names can be stepped and opened from there.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1523 · reported by @GarethMagi</div>
+          <h3>Older, not newer</h3>
+          <p>
+            Continue on a game an older release saved that no longer loads <b>says so</b>, instead of claiming a newer
+            version saved it.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Rooms</div>
+          <h3>Left on your own</h3>
+          <p>
+            When a room closes in the middle of a game, guests are offered <b>Continue in single player</b> again. The
+            lobby on a phone held sideways shows one panel at a time.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band gold">
+        <h2>Also in v1.8.0</h2>
+        <div class="lab">And there is still more</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>
+            The <b>Linux AppImage</b> on a release is always the game now. v1.7.0's was one of Tauri's build tools, and
+            was replaced on the release by hand.
+          </li>
+          <li>
+            Table setup no longer refuses a deck with other mod pack cards when it also holds a card switched off in Mod
+            settings (#1443).
+          </li>
+          <li>
+            In the Mod Store, @bluefireF5ran fixed the card pictures of <b>20 packs</b>, in English and Spanish: the
+            Fantastic Four packs and heroes, Mephisto, Namor and Odysseus's aspect cards, Punisher, Sentinel and the GMW
+            fixes. Press Update all to get them.
+          </li>
+          <li>This report, in English and Spanish.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>
+              Asked for the Showcase picture, mod settings that act, Lost Traits as a printing and cards on a scheme's
+              row, all in <b>#1443</b>, fixed the card pictures of 20 Mod Store packs, and redrew the whole Core Set in
+              the version 2 style, <b>#1539</b>.
+            </p>
+          </div>
+          <div class="person">
+            <h3>@GarethMagi</h3>
+            <p>
+              Reported Killer Instinct showing Elektra (<b>#1511</b>), asked to go back one menu from Game Over
+              (<b>#1521</b>), and caught Continue calling an old save new (<b>#1523</b>).
+            </p>
+          </div>
+          <div class="person">
+            <h3>@zackburnley</h3>
+            <p>
+              Found the enlarged card hiding under the top bar, <b>#1487</b>, and the missing other side of double-sided
+              cards, <b>#1493</b>.
+            </p>
+          </div>
+          <div class="person">
+            <h3>kitkat</h3>
+            <p>
+              Suggested explaining card icons, <b>#1518</b>, and counting the ready cards out of view, <b>#1519</b>, on
+              Discord.
+            </p>
+          </div>
+          <div class="person">
+            <h3>@FirePenguin17</h3>
+            <p>Asked FFG how Take a Stand should play, and brought back their answer, <b>#970</b>.</p>
+          </div>
+          <div class="person">
+            <h3>TwitchyFrost</h3>
+            <p>Suggested swiping through the hand on a phone, <b>#1498</b>, on Discord.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.7.0</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.7.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">36</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">1,194</div>
+          <p>across the client, the servers, the desktop apps and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">62,528</div>
+          <p>LAN games, the admin panel, app sign-in, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">2,651</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.8.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.8.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
