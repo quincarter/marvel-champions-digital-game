@@ -385,7 +385,12 @@ installIosLaunchRefit(game, (check) => {
 // Deck or Bazzite starts in Fullscreen until the player picks a window mode of their own.
 setRenderSizeHandler((size) => applyRenderSize(game, size));
 void desktopLaunchSettings(settings, storedSettingsOverrides().displayMode !== undefined).then((launch) => {
-  if (launch !== settings) appSession().settings = launch;
+  // Only the window fields: the rest is read now, not from launch, since a download may have moved a default meanwhile
+  // (the card language), and writing the old value back would save it as the player's own choice.
+  if (launch !== settings) {
+    const now = appSession().settings;
+    appSession().settings = { ...now, displayMode: launch.displayMode, resolution: launch.resolution };
+  }
   applyDesktopWindowOnLaunch(launch);
 });
 watchStartup(game);
