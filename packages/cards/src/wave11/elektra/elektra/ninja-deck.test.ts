@@ -223,6 +223,30 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
+  it("not defending, with an amplify icon: Ninja Stars given to Elektra adds no amplify to the villain's attack (Dec 4, 2026 R4)", () => {
+    const undefended = (s: GameState) => {
+      const after = driveEventsPicking(
+        ELEKTRA_DEPS,
+        s,
+        (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : firstLegal(st)),
+        endTurn(),
+      );
+      return { after, taken: after.state.instances[elektra(after.state)]!.damage - s.instances[elektra(s)]!.damage };
+    };
+    const staged = ninjaIntoEncounterDeck(
+      withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE)),
+      NINJA_STARS,
+      0,
+    );
+    const { after, taken } = undefended(staged.state);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(locateCard(after.state, staged.id)).toEqual({ kind: "boost", hostInstanceId: elektra(after.state) });
+    // ATK 2 + Ninja Stars (0 printed, no amplify: no longer Rhino's boost card once given to her).
+    expect(taken).toBe(2);
+    // Control: Advance stays Rhino's boost card, so amplify counts: ATK 2 + 1.
+    expect(undefended(withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE))).taken).toBe(3);
+  });
+
   it("not defending: its Boost gives it to Elektra to hold instead", () => {
     const staged = ninjaIntoEncounterDeck(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE), NINJA_STARS, 0);
     const after = run(staged.state, endTurn());

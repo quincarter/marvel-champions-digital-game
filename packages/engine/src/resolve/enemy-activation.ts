@@ -785,8 +785,11 @@ function stepFaceupBoostCard(
   // Amplify, though, gives icons only to a card still a boost card at the count: one its own Boost ability moved out of
   // the boost zone (a Ninja card shuffled into the Ninja deck) gets none, "resolving its ability would cause it to be
   // shuffled into the Ninja deck before an Amplify icon would give it a boost icon" (ruling December 4, 2026 - Ruling
-  // 4, which outranks owner decision 4 there; `villainous.ts` counts a character's boost card the same way).
-  const stillABoostCard = locateCard(ctx.state, boost.instanceId)?.kind === "boost";
+  // 4, which outranks owner decision 4 there; `villainous.ts` counts a character's boost card the same way). One given to
+  // another card to hold (a Ninja card's "Otherwise, give this card to Elektra") is no longer this enemy's boost card,
+  // so it gets none here either.
+  const countedAt = locateCard(ctx.state, boost.instanceId);
+  const stillABoostCard = countedAt?.kind === "boost" && countedAt.hostInstanceId === frame.enemyInstanceId;
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, playerId) +
     (stillABoostCard ? amplifyIconsInPlay(ctx.state, ctx.deps) : 0) +
