@@ -1131,7 +1131,10 @@ export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>>
   heroes: heroEntriesOf(),
   villains: villainEntriesOf(),
   art: artEntriesOf(),
-  promos: promoEntriesOf(),
+  // Read on each use, like the music: a downloaded promo pack changes where each face's picture comes from.
+  get promos(): readonly ExtrasEntry[] {
+    return promoEntriesOf();
+  },
   get music(): readonly ExtrasEntry[] {
     return currentMusicEntries();
   },
