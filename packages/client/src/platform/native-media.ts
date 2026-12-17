@@ -26,7 +26,7 @@ import {
   type CardLanguage,
 } from "../art/card-language.js";
 import { announceArtChange } from "../language-change.js";
-import { setInstalledMusic } from "../audio/music-catalog.js";
+import { MUSIC_EXTENSIONS, setInstalledMusic } from "../audio/music-catalog.js";
 import { appSession } from "../session.js";
 
 export interface MediaPackRequest {
@@ -204,6 +204,8 @@ export interface InstalledMedia {
 
 const CARD_ART_DIR = "assets/card-art/";
 const LOCALE_DIR = /^assets\/card-art-locales\/([a-z]{2})\//;
+/** The track types the bundled catalog takes: a pack's other files (a cover, a wav) never become tracks. */
+const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
 
 /** Sorts the installed packs' files into what `applyMediaState` hands the game. */
 export function installedMedia(state: Pick<MediaState, "installed">, base: string): InstalledMedia {
@@ -221,7 +223,8 @@ export function installedMedia(state: Pick<MediaState, "installed">, base: strin
       const path = `${dir}${file}`;
       if (path.startsWith(CARD_ART_DIR)) add(BASE_CARD_LANGUAGE, path.slice(CARD_ART_DIR.length));
       else if (locale && isCardLanguage(locale[1]!)) add(locale[1] as CardLanguage, path.slice(locale[0].length));
-      else if (path.startsWith("music/")) music[path] = `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
+      else if (path.startsWith("music/") && MUSIC_FILE.test(path))
+        music[path] = `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
     }
   }
   return { cardArt, music };

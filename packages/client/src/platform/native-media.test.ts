@@ -130,7 +130,13 @@ describe("installed media", () => {
           bytes: 1,
           files: ["bundles/cards/01001a.png"],
         },
-        { name: "music-title", sha256: "c", dir: "music/title", bytes: 1, files: ["Main Title.mp3"] },
+        {
+          name: "music-title",
+          sha256: "c",
+          dir: "music/title",
+          bytes: 1,
+          files: ["Main Title.mp3", "cover.png", "Demo.wav"],
+        },
       ],
     },
     "http://mcmedia.localhost/",
@@ -141,7 +147,7 @@ describe("installed media", () => {
     expect([...media.cardArt.get("es")!]).toEqual(["bundles/cards/01001a.png"]);
   });
 
-  it("serves music by its path under music/, escaped", () => {
+  it("serves music by its path under music/, escaped, and only the track types the catalog takes", () => {
     expect(media.music).toEqual({
       "music/title/Main Title.mp3": "http://mcmedia.localhost/music/title/Main%20Title.mp3",
     });
