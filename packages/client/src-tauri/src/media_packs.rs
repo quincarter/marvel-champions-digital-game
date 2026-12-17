@@ -35,6 +35,9 @@ const RETRIES: u32 = 3;
 const STALL: Duration = Duration::from_secs(30);
 const CANCELLED: &str = "cancelled";
 
+/// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
+const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
+
 /// One pack to install, as the page sends it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PackRequest {
@@ -152,6 +155,11 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
 #[tauri::command(async)]
 pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
   let root = media_root(&app)?;
+  // Packs come only from the content repo's releases (`assets/manifest.json` `repo`): the page names them, but the
+  // shell fetches nothing else, whatever it is sent.
+  if let Some(bad) = packs.iter().find(|p| !p.url.starts_with(RELEASES)) {
+    return Err(format!("not a media release: {}", bad.url));
+  }
   {
     let mut run = running().lock().unwrap();
     if *run {

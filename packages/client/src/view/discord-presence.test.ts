@@ -151,6 +151,9 @@ describe("helpers", () => {
       `${PRESENCE_SITE_URL}/card-art/bundles/cards/01001a.png`,
     );
     expect(publicArtUrl("http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png")).toBe(
+      `${PRESENCE_SITE_URL}/card-art-es/bundles/cards/01001a.png`,
+    );
+    expect(publicArtUrl("mcmedia://localhost/assets/card-art/bundles/cards/01001a.png")).toBe(
       `${PRESENCE_SITE_URL}/card-art/bundles/cards/01001a.png`,
     );
     expect(publicArtUrl(null)).toBeNull();

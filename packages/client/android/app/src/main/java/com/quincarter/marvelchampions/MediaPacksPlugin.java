@@ -54,6 +54,8 @@ public class MediaPacksPlugin extends Plugin {
     private static final int RETRIES = 3;
     static final String CANCELLED = "cancelled";
     static final String METERED = "metered";
+    /** The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`). */
+    static final String RELEASES = "https://github.com/quincarter/marvel-champions-content/releases/download/";
     // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
     // process must see the install still running.
     private static final AtomicBoolean running = new AtomicBoolean(false);
@@ -125,7 +127,9 @@ public class MediaPacksPlugin extends Plugin {
 
     private boolean metered() {
         ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        return cm != null && cm.isActiveNetworkMetered();
+        // No network at all is not mobile data: a short drop while the phone changes access points is left to the
+        // download's own retries, rather than stopping a Wi-Fi-only install as metered.
+        return cm != null && cm.getActiveNetwork() != null && cm.isActiveNetworkMetered();
     }
 
     /** Why downloads should stop now, or null. */
@@ -159,6 +163,11 @@ public class MediaPacksPlugin extends Plugin {
         try {
             for (int i = 0; i < packs.length(); i++) {
                 JSONObject pack = packs.getJSONObject(i);
+                if (!pack.getString("url").startsWith(RELEASES)) {
+                    running.set(false);
+                    call.reject("not a media release: " + pack.getString("url"));
+                    return;
+                }
                 if (!isInstalled(installed, pack)) {
                     queue.add(pack);
                     emit(pack, "queued", 0, null);

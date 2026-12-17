@@ -18,7 +18,7 @@ import {
   type PreparedDocument,
   type SearchDocument,
 } from "./deck-search.js";
-import { artLanguageNow, setArtLanguage } from "../art/art-source.js";
+import { useTextLanguage } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import type { TextRange } from "./settings-search-line.js";
@@ -453,9 +453,8 @@ export class SettingsSearchHost {
 
   index(input: SettingsSearchIndexInput): void {
     const { settings, pad, globalConsent, controls } = input;
-    // In the worker this sets its own copy of the language. Where there is no worker it is the page's own module, already
-    // in that language: setting it again would overwrite the language the player asked for (still downloading, #1486).
-    if (input.language !== artLanguageNow()) setArtLanguage(input.language);
+    // The page's language as it is now, whatever the worker's own module knows is installed (#1486).
+    useTextLanguage(input.language);
     const { family, swap } = controllerStateOf(settings, pad);
     const entries = [
       ...settingsRowEntriesOf(input.tabs, new Map(input.rows)),

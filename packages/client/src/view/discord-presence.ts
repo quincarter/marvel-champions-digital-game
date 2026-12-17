@@ -118,10 +118,11 @@ export function heroesLabel(heroes: readonly string[]): string {
 export function publicArtUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   if (/^https:\/\//i.test(url)) return url;
-  // A picture the installed app downloaded (#1486) is served from the app itself (`http://mcmedia.localhost/...`),
-  // which Discord cannot reach: the site serves the same scan at its card art route.
-  const downloaded = /^https?:\/\/[^/]+\/assets\/card-art(?:-locales\/[a-z]{2})?\/(.+)$/i.exec(url)?.[1];
-  if (downloaded) return `${PRESENCE_SITE_URL}/card-art/${downloaded}`;
+  // A picture the installed app downloaded (#1486) is served by the app itself (`http://mcmedia.localhost/...` on
+  // Windows and Android, `mcmedia://localhost/...` on macOS and Linux), which Discord cannot reach: the site serves the
+  // same scan, English at its card art route and another language at `/card-art-<lang>/`.
+  const downloaded = /^(?:https?|mcmedia):\/\/[^/]+\/assets\/card-art(?:-locales\/([a-z]{2}))?\/(.+)$/i.exec(url);
+  if (downloaded) return `${PRESENCE_SITE_URL}/card-art${downloaded[1] ? `-${downloaded[1]}` : ""}/${downloaded[2]}`;
   if (url.startsWith("/")) return `${PRESENCE_SITE_URL}${url}`;
   return null;
 }
