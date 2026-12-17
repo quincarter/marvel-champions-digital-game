@@ -40,8 +40,7 @@ import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encoun
 import type { SpotlightTiming } from "../view/boost-spotlight.js";
 import {
   cardSpotlightEndAt,
-  cardSpotlightHeld,
-  cardSpotlightInspectable,
+  cardSpotlightInspect,
   cardSpotlightPress,
   cardSpotlightTimingOf,
   encounterFrameAt,
@@ -217,9 +216,9 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const game = appSession().store.state.game;
     if (playing === null || !game) return;
     const elapsed = this.time.now - playing.startedAt;
-    const cardId = cardOf(game, playing.spot.card)?.id;
-    if (!cardId || !cardSpotlightInspectable(playing.spot, playing.timing, elapsed)) return;
-    const timing = cardSpotlightHeld(playing.spot, playing.timing, elapsed);
+    const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
+    if (press === null) return;
+    const { cardId, timing } = press;
     if (timing !== playing.timing) {
       this.#playing = { ...playing, timing };
       this.#arm();

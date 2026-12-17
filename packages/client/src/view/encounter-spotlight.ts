@@ -463,3 +463,19 @@ export function cardSpotlightHeld(
   if (timing.holdMs === null || !cardSpotlightInspectable(spot, timing, elapsedMs)) return timing;
   return { ...timing, holdMs: null };
 }
+
+/**
+ * What a press of the spotlight's Inspect (its button, Y, the Inspect key) does `elapsedMs` in: the printed card to open
+ * Inspect on (by its id: an encounter card can still be facedown in the game the table draws) and the timing to go on
+ * with (`cardSpotlightHeld`), or null when it does nothing (the face is not up, or the card is not known). Both
+ * spotlight scenes act on this.
+ */
+export function cardSpotlightInspect(
+  spot: CardSpotlight,
+  timing: CardSpotlightTiming,
+  elapsedMs: number,
+  cardId: string | null | undefined,
+): { readonly cardId: string; readonly timing: CardSpotlightTiming } | null {
+  if (!cardId || !cardSpotlightInspectable(spot, timing, elapsedMs)) return null;
+  return { cardId, timing: cardSpotlightHeld(spot, timing, elapsedMs) };
+}

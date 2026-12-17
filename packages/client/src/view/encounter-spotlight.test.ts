@@ -6,6 +6,7 @@ import { SessionStore } from "../store/session-store.js";
 import {
   cardSpotlightEndAt,
   cardSpotlightHeld,
+  cardSpotlightInspect,
   cardSpotlightInspectable,
   cardSpotlightPress,
   cardSpotlightTimingFor,
@@ -334,6 +335,21 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     expect(heldEncounter).toMatchObject({ turnMs: autoEncounter.turnMs, holdMs: null, releaseMs: null });
     expect(cardSpotlightEndAt(facedown, heldEncounter)).toBe(Number.POSITIVE_INFINITY);
     expect(cardSpotlightInspectable(facedown, heldEncounter, 60_000)).toBe(true);
+  });
+
+  test("a press of Inspect gives the printed card and the held timing, or nothing", () => {
+    const boost = { kind: "boost" } as never;
+    const auto = cardSpotlightTimingFor(boost, true, 3);
+    expect(cardSpotlightInspect(boost, auto, 1000, "01103")).toEqual({
+      cardId: "01103",
+      timing: { holdMs: null, releaseMs: null },
+    });
+    // Not yet face up, already going, or no card known: nothing opens.
+    expect(cardSpotlightInspect(boost, auto, SPOTLIGHT_INTRO_MS - 1, "01103")).toBeNull();
+    expect(cardSpotlightInspect(boost, { holdMs: null, releaseMs: 1200 }, 1300, "01103")).toBeNull();
+    expect(cardSpotlightInspect(boost, auto, 1000, undefined)).toBeNull();
+    const facedown = { kind: "encounter", faceUp: false } as never;
+    expect(cardSpotlightInspect(facedown, cardSpotlightTimingFor(facedown, false, 3), 60_000, "01103")).toBeNull();
   });
 
   test("it starts on its pile at the pile's size, or just under the screen with no pile", () => {

@@ -231,8 +231,7 @@ import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
 import {
   cardSpotlightEndAt,
-  cardSpotlightHeld,
-  cardSpotlightInspectable,
+  cardSpotlightInspect,
   cardSpotlightPress,
   cardSpotlightTimingOf,
   encounterFrameAt,
@@ -1888,9 +1887,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const game = this.#latest?.game;
     if (playing === null || !game) return false;
     const elapsed = this.time.now - playing.startedAt;
-    const cardId = cardOf(game, playing.spot.card)?.id;
-    if (!cardId || !cardSpotlightInspectable(playing.spot, playing.timing, elapsed)) return false;
-    const timing = cardSpotlightHeld(playing.spot, playing.timing, elapsed);
+    const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
+    if (press === null) return false;
+    const { cardId, timing } = press;
     if (timing !== playing.timing) {
       this.#spotlight = { ...playing, timing };
       this.#armSpotlightEnd();
