@@ -87,7 +87,9 @@ describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG r
 // Issue #1547. RRG 1.8 "Villain Defeat" (p. 47): a next stage with the same title "is considered the same character as
 // the defeated stage for purposes of card abilities", and status cards carry over to it. So a stage She-Hulk's attack
 // defeats is still "the attacked enemy" once Rhino II is revealed: it has not left play, and the Forced Response stuns
-// Rhino II. The May 2023 rulings above (an enemy that left play) do not cover it.
+// Rhino II. FFG ruling November 2024 (docs/rulings/post-rrg-1-6/05-november-2024.md, 34.2) reads Heroic Strike the
+// same way: defeating Venom II still stuns Venom III, "A stage was defeated, but the character was not". The May 2023
+// rulings above cover only an enemy that is itself defeated.
 describe("Superhuman Strength (01028) when the attack defeats a villain stage (RRG 1.8 'Villain Defeat', p. 47; issue #1547)", () => {
   it("Rhino I falls to She-Hulk's attack: Superhuman Strength is discarded and Rhino II is stunned", () => {
     const given = moveToHand(vsRhino(), P1, "01028");

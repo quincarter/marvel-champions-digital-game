@@ -102,14 +102,17 @@ export const SHE_HULK_KIT = defineAbilities({
   // Forced Response: After She-Hulk attacks, discard Superhuman Strength → stun the attacked enemy. The cost needs a
   // valid target for the effect (RRG 1.8 "Cost" p. 14, FAQ #28 p. 57; FFG rulings May 25/30, 2023): an enemy that is
   // gone (defeated), already stunned or stalwart can't take the status, so the ability doesn't resolve and the upgrade stays.
-  // "Gone" is read as out of play, not as "the attack defeated something": a villain stage the attack defeats is followed
-  // by a same-title stage that "is considered the same character as the defeated stage for purposes of card abilities"
-  // (RRG 1.8 "Villain Defeat", p. 47), so Rhino II is still the attacked enemy and is stunned (issue #1547).
+  // "Gone" means the enemy itself was defeated, not that the attack defeated a stage: a same-title next stage "is
+  // considered the same character as the defeated stage for purposes of card abilities" (RRG 1.8 "Villain Defeat",
+  // p. 47; FFG ruling November 2024: Heroic Strike defeating Venom II still stuns Venom III, "A stage was defeated, but
+  // the character was not"), so Rhino II is still the attacked enemy and is stunned (issue #1547). The May 2023 rulings
+  // now cover only an enemy that is defeated: out of play, or a defeated villain still in play (a competitive leader,
+  // MC56 p. 17; one resolving When Defeated, RRG 1.8 p. 48), which `defeated: false` keeps out.
   "01028.superhuman-strength-forced-response": forcedResponse(
     after.attacks(YOUR_HERO),
     {
       cost: discardThis,
-      while: refMatches(eventTarget, query("enemy", canTakeStatus("stunned"))),
+      while: refMatches(eventTarget, query("enemy", { defeated: false, ...canTakeStatus("stunned") })),
     },
     stun(eventTarget),
   ),

@@ -385,3 +385,29 @@ describe("§3.11 canTakeStatus: room for a status card", () => {
     },
   );
 });
+
+// `TargetQuery.defeated`: "stun the attacked enemy" after an attack that defeated the enemy (FFG ruling May 30, 2023,
+// Ruling 14 third bullet) must not reach a villain that is defeated yet still in play: a competitive leader defeated in
+// its opponents' hero phase (MC56 p. 17, `defeatedInPlay`), or one whose When Defeated abilities are resolving (RRG 1.8
+// p. 48). Such a villain still has room for a status card, so `canTakeStatus` alone does not keep it out (issue #1547).
+describe("TargetQuery.defeated: a defeated villain still in play", () => {
+  it("an undefeated villain and a hero are not defeated; a villain marked defeated in play is", () => {
+    const t = table();
+    const villain = t.state.villains[0]!.instanceId;
+    const enemyStillStanding: TargetQuery = { categories: ["enemy"], defeated: false, canTakeStatus: "stunned" };
+    expect(explainQuery(t.state, villain, enemyStillStanding, asPlayer(P1))).toBeNull();
+    expect(explainQuery(t.state, t.hero, { defeated: false }, asPlayer(P1))).toBeNull();
+    expect(explainQuery(t.state, t.hero, { defeated: true }, asPlayer(P1))).toBe("notDefeated");
+
+    const fallen: GameState = {
+      ...t.state,
+      villains: t.state.villains.map((v) =>
+        v.instanceId === villain ? { ...v, defeated: true, defeatedInPlay: true as const } : v,
+      ),
+    };
+    // Still in play and still with room for a stunned card: only the new field tells it apart.
+    expect(can(fallen, villain, "stunned")).toBe(true);
+    expect(explainQuery(fallen, villain, enemyStillStanding, asPlayer(P1))).toBe("defeated");
+    expect(explainQuery(fallen, villain, { defeated: true }, asPlayer(P1))).toBeNull();
+  });
+});

@@ -412,6 +412,13 @@ export interface TargetQuery {
    */
   readonly anyAspect?: readonly string[];
   readonly exhausted?: boolean;
+  /**
+   * A villain marked defeated that is still in play (true) or any other card (false): a competitive leader defeated in
+   * its opponents' hero phase stays in play (MC56 p. 17), and a defeated villain stays while its When Defeated abilities
+   * resolve (RRG 1.8 p. 48). A villain stage that fell to a next stage is not defeated: the new stage "is considered the
+   * same character" (RRG 1.8 "Villain Defeat", p. 47). Only villains carry the mark. Exclusions `defeated`/`notDefeated`.
+   */
+  readonly defeated?: boolean;
   readonly hasThreat?: boolean;
   /**
    * At least one counter of this type is on the card: "the main scheme with the glider counter" (Venom Goblin, MC27
