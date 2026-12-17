@@ -305,7 +305,7 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     const auto = cardSpotlightTimingFor(boost, true, 3);
     expect(cardSpotlightInspectable(boost, auto, SPOTLIGHT_INTRO_MS - 1)).toBe(false);
     expect(cardSpotlightInspectable(boost, auto, SPOTLIGHT_INTRO_MS)).toBe(true);
-    // It keeps working while the card goes, so a late press opens Inspect instead of skipping the card; then it is gone.
+    // On Auto it keeps working while the card goes, so a late press opens Inspect instead of skipping the card.
     expect(cardSpotlightInspectable(boost, auto, 3000 - SPOTLIGHT_OUTRO_MS)).toBe(true);
     expect(cardSpotlightInspectable(boost, auto, 3000)).toBe(false);
     const held = cardSpotlightHeld(boost, auto, 1000);
@@ -313,12 +313,15 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     expect(cardSpotlightEndAt(boost, held)).toBe(Number.POSITIVE_INFINITY);
     // A press still sends it on afterwards, as on Click to continue.
     expect(cardSpotlightPress(boost, held, 9000)).toEqual({ holdMs: null, releaseMs: 9000 });
-    // Too late, or already sent on: it goes on as it was.
-    expect(cardSpotlightHeld(boost, auto, 2500)).toBe(auto);
+    // A late press while Auto sends it on brings it back to wait: nothing plays on under the sheet.
+    const late = cardSpotlightHeld(boost, auto, 2500);
+    expect(late).toEqual({ holdMs: null, releaseMs: null });
+    expect(cardSpotlightEndAt(boost, late)).toBe(Number.POSITIVE_INFINITY);
+    // A card the player sent on has no Inspect any more: it goes on as it was.
     const sent = { holdMs: null, releaseMs: 1200 };
-    expect(cardSpotlightInspectable(boost, sent, 1300)).toBe(true);
+    expect(cardSpotlightInspectable(boost, sent, 1199)).toBe(true);
+    expect(cardSpotlightInspectable(boost, sent, 1300)).toBe(false);
     expect(cardSpotlightHeld(boost, sent, 1300)).toBe(sent);
-    expect(cardSpotlightInspectable(boost, sent, 1200 + SPOTLIGHT_OUTRO_MS)).toBe(false);
     // Already waiting for a press: the same timing, so nothing redraws.
     const click = cardSpotlightTimingFor(boost, false, 3);
     expect(cardSpotlightHeld(boost, click, 1000)).toBe(click);
@@ -349,9 +352,18 @@ describe("an encounter card comes in facedown, turns over at a press and goes at
     });
     // Not yet face up, already going, or no card known: nothing opens.
     expect(cardSpotlightInspect(boost, auto, SPOTLIGHT_INTRO_MS - 1, "01103")).toBeNull();
-    expect(cardSpotlightInspect(boost, { holdMs: null, releaseMs: 1200 }, 2000, "01103")).toBeNull();
-    // A late press while it goes opens Inspect and lets it go on as it was.
-    expect(cardSpotlightInspect(boost, auto, 2500, "01103")).toEqual({ cardId: "01103", timing: auto });
+    expect(cardSpotlightInspect(boost, { holdMs: null, releaseMs: 1200 }, 1300, "01103")).toBeNull();
+    // A late press while Auto sends it on opens Inspect and holds the card.
+    expect(cardSpotlightInspect(boost, auto, 2500, "01103")).toEqual({
+      cardId: "01103",
+      timing: { holdMs: null, releaseMs: null },
+    });
+    // The same for an encounter card: held during its outro, it waits.
+    const encounter = { kind: "encounter", faceUp: true } as never;
+    const autoEncounter = cardSpotlightTimingFor(encounter, true, 3) as EncounterTiming;
+    const outro = cardSpotlightEndAt(encounter, autoEncounter) - 100;
+    const heldEncounter = cardSpotlightInspect(encounter, autoEncounter, outro, "01103")!.timing;
+    expect(cardSpotlightEndAt(encounter, heldEncounter)).toBe(Number.POSITIVE_INFINITY);
     expect(cardSpotlightInspect(boost, auto, 1000, undefined)).toBeNull();
     const facedown = { kind: "encounter", faceUp: false } as never;
     expect(cardSpotlightInspect(facedown, cardSpotlightTimingFor(facedown, false, 3), 60_000, "01103")).toBeNull();

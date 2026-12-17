@@ -443,40 +443,34 @@ export function cardSpotlightPress(
 }
 
 /**
- * True from the moment the spotlit card's face is up until it has gone: its Inspect button shows and works then. That
- * takes in the card's going too, so a press a moment after Auto's read ran out still opens Inspect rather than landing
- * on the screen's own press target and skipping the card.
+ * True while the spotlit card's Inspect button shows and works: from the moment its face is up until it starts to go
+ * because the player sent it on, or, on Auto, until it has gone. A press a moment after Auto's read ran out still opens
+ * Inspect (and brings the card back to wait, `cardSpotlightHeld`) rather than landing on the screen's own press target
+ * and skipping the card.
  */
 export function cardSpotlightInspectable(spot: CardSpotlight, timing: CardSpotlightTiming, elapsedMs: number): boolean {
-  const faceUp =
-    spot.kind === "encounter" && isEncounterTiming(timing)
-      ? elapsedMs >= turnedAt(timing, spot.faceUp)
-      : elapsedMs >= SPOTLIGHT_INTRO_MS;
-  return faceUp && elapsedMs < cardSpotlightEndAt(spot, timing);
-}
-
-/** True once the spotlit card has started to go (a press sent it on, or Auto's read ran out). */
-function cardSpotlightLeaving(spot: CardSpotlight, timing: CardSpotlightTiming, elapsedMs: number): boolean {
-  if (spot.kind === "encounter" && isEncounterTiming(timing)) return elapsedMs >= encounterLeaveAt(timing, spot.faceUp);
-  return elapsedMs >= spotlightLeaveAt(timing as SpotlightTiming);
+  const encounter = spot.kind === "encounter" && isEncounterTiming(timing);
+  const faceUp = encounter ? elapsedMs >= turnedAt(timing, spot.faceUp) : elapsedMs >= SPOTLIGHT_INTRO_MS;
+  if (!faceUp) return false;
+  if (timing.releaseMs !== null)
+    return (
+      elapsedMs < (encounter ? encounterLeaveAt(timing, spot.faceUp) : spotlightLeaveAt(timing as SpotlightTiming))
+    );
+  return elapsedMs < cardSpotlightEndAt(spot, timing);
 }
 
 /**
  * The spotlight's timing once the player opens Inspect on its card `elapsedMs` in: Auto stops, so the card waits for a
- * press as "Click to continue" does, and is still there when Inspect closes. A card already sent on, or whose Auto time
- * has run out, goes on as it was; one already waiting keeps the same timing (the same object).
+ * press as "Click to continue" does, and is still there when Inspect closes. That holds while Auto is already sending it
+ * on too: the card comes back to rest, so nothing plays on under the sheet (the next card would start on Auto there).
+ * A card the player sent on goes on as it was; one already waiting keeps the same timing (the same object).
  */
 export function cardSpotlightHeld(
   spot: CardSpotlight,
   timing: CardSpotlightTiming,
   elapsedMs: number,
 ): CardSpotlightTiming {
-  if (
-    timing.holdMs === null ||
-    !cardSpotlightInspectable(spot, timing, elapsedMs) ||
-    cardSpotlightLeaving(spot, timing, elapsedMs)
-  )
-    return timing;
+  if (timing.holdMs === null || !cardSpotlightInspectable(spot, timing, elapsedMs)) return timing;
   return { ...timing, holdMs: null };
 }
 
