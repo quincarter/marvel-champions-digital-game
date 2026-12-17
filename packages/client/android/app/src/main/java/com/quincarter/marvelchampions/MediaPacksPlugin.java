@@ -1,8 +1,14 @@
 package com.quincarter.marvelchampions;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
+import android.os.Build;
 import android.os.StatFs;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -13,7 +19,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -21,10 +26,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Enumeration;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.json.JSONArray;
@@ -41,6 +49,9 @@ import org.json.JSONObject;
  * connection turns metered (mobile data), failing the rest with {@link #METERED}. The page gets `progress` and
  * `finished` events and never handles the bytes.
  *
+ * While an install runs, {@link MediaDownloadService} holds the app in the foreground with a progress notification, so
+ * switching apps during a 1 GB first-launch download does not freeze the workers.
+ *
  * The files go under the app's files folder, which Android never clears by itself, and the page reads them through
  * Capacitor's own `/_capacitor_file_/` route: the game's own origin, which WebGL needs.
  */
@@ -56,6 +67,13 @@ public class MediaPacksPlugin extends Plugin {
     static final String METERED = "metered";
     /** The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`). */
     static final String RELEASES = "https://github.com/quincarter/marvel-champions-content/releases/download/";
+    /** A SHA-256 in hex. It names the partial file, so nothing else may pass. */
+    private static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
+    /**
+     * A partial download no install asked for in this long is a version that went away; a younger one is a pack the
+     * player stopped and will ask for again, so it stays to resume. The desktop shell uses the same rule.
+     */
+    static final long STALE_PARTIAL_MS = 7L * 24 * 60 * 60 * 1000;
     // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
     // process must see the install still running.
     private static final AtomicBoolean running = new AtomicBoolean(false);
@@ -63,6 +81,19 @@ public class MediaPacksPlugin extends Plugin {
     private static volatile boolean wifiOnly = false;
     /** The plugin of the activity now open: the workers report through it, so a reopened page hears them. */
     private static volatile MediaPacksPlugin current;
+    /** The install's bytes, for the notification's progress: every queued pack's size, and what each has so far. */
+    private static volatile long totalBytes = 0;
+    private static final Map<String, Long> received = new ConcurrentHashMap<>();
+    private static boolean askedToNotify = false;
+
+    /** Stops every download, keeping what arrived: the page's Cancel, or the notification's. */
+    static void cancelAll() {
+        cancel.set(true);
+    }
+
+    static boolean isRunning() {
+        return running.get();
+    }
 
     @Override
     public void load() {
@@ -104,9 +135,10 @@ public class MediaPacksPlugin extends Plugin {
 
     private void writeInstalled(File root, JSONArray list) throws Exception {
         File tmp = new File(root, INSTALLED + ".tmp");
-        try (OutputStream out = new FileOutputStream(tmp)) {
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(list.toString().getBytes(StandardCharsets.UTF_8));
             out.flush();
+            out.getFD().sync();
         }
         if (!tmp.renameTo(new File(root, INSTALLED))) throw new Exception("could not save the pack list");
     }
@@ -141,7 +173,7 @@ public class MediaPacksPlugin extends Plugin {
 
     @PluginMethod
     public void cancel(PluginCall call) {
-        cancel.set(true);
+        cancelAll();
         call.resolve();
     }
 
@@ -161,6 +193,7 @@ public class MediaPacksPlugin extends Plugin {
         JSArray packs = call.getArray("packs");
         ConcurrentLinkedQueue<JSONObject> queue = new ConcurrentLinkedQueue<>();
         try {
+            // Every pack is checked before any starts.
             for (int i = 0; i < packs.length(); i++) {
                 JSONObject pack = packs.getJSONObject(i);
                 if (!pack.getString("url").startsWith(RELEASES)) {
@@ -168,23 +201,36 @@ public class MediaPacksPlugin extends Plugin {
                     call.reject("not a media release: " + pack.getString("url"));
                     return;
                 }
-                if (!isInstalled(installed, pack)) {
-                    queue.add(pack);
-                    emit(pack, "queued", 0, null);
+                if (!SHA256.matcher(pack.optString("sha256")).matches()) {
+                    running.set(false);
+                    call.reject("bad checksum for " + pack.optString("name") + ": " + pack.optString("sha256"));
+                    return;
                 }
+            }
+            for (int i = 0; i < packs.length(); i++) {
+                JSONObject pack = packs.getJSONObject(i);
+                if (!isInstalled(installed, pack)) queue.add(pack);
             }
         } catch (Exception e) {
             running.set(false);
             call.reject(e.getMessage());
             return;
         }
-        // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever.
+        received.clear();
+        long total = 0;
+        for (JSONObject pack : queue) {
+            total += pack.optLong("size");
+            emit(pack, "queued", 0, null);
+        }
+        totalBytes = total;
+        // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the
+        // player stopped and left out of this install is kept, to resume.
         Set<String> wanted = new HashSet<>();
-        for (JSONObject pack : queue) wanted.add(pack.optString("sha256") + ".zip");
-        File[] partials = new File(root, ".partial").listFiles();
-        for (int i = 0; partials != null && i < partials.length; i++) {
-            //noinspection ResultOfMethodCallIgnored
-            if (!wanted.contains(partials[i].getName())) partials[i].delete();
+        for (JSONObject pack : queue) wanted.add(pack.optString("sha256").toLowerCase() + ".zip");
+        prunePartials(new File(root, ".partial"), wanted, System.currentTimeMillis(), STALE_PARTIAL_MS);
+        if (!queue.isEmpty()) {
+            askToNotify();
+            MediaDownloadService.start(getContext());
         }
         AtomicInteger left = new AtomicInteger(PARALLEL);
         for (int t = 0; t < PARALLEL; t++) {
@@ -226,6 +272,7 @@ public class MediaPacksPlugin extends Plugin {
                 }
                 if (left.decrementAndGet() == 0) {
                     running.set(false);
+                    MediaDownloadService.finished();
                     send("finished", new JSObject());
                 }
             }, "media-pack-" + t);
@@ -233,6 +280,35 @@ public class MediaPacksPlugin extends Plugin {
             worker.start();
         }
         call.resolve();
+    }
+
+    /**
+     * Deletes the partial downloads in `dir` that no pack in `wanted` names and that nothing touched for `maxAgeMs`. A
+     * download the player stopped stays, even while another pack installs, so asking for it again resumes it.
+     */
+    static void prunePartials(File dir, Set<String> wanted, long now, long maxAgeMs) {
+        File[] partials = dir.listFiles();
+        for (int i = 0; partials != null && i < partials.length; i++) {
+            File f = partials[i];
+            //noinspection ResultOfMethodCallIgnored
+            if (!wanted.contains(f.getName()) && now - f.lastModified() > maxAgeMs) f.delete();
+        }
+    }
+
+    /**
+     * Android 13+ shows the download's notification only with the player's leave. Asked once a run; refused, the
+     * download still runs in the foreground service, without a notification to see.
+     */
+    private void askToNotify() {
+        if (askedToNotify || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        askedToNotify = true;
+        Activity activity = getActivity();
+        if (activity == null) return;
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        ActivityCompat.requestPermissions(activity, new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1486);
     }
 
     @PluginMethod
@@ -314,6 +390,20 @@ public class MediaPacksPlugin extends Plugin {
         p.put("total", pack.optLong("size"));
         if (error != null) p.put("error", error);
         send("progress", p);
+        notifyProgress(pack, phase, received);
+    }
+
+    /** The notification's share of the install, and which kind of pack is downloading now. */
+    private void notifyProgress(JSONObject pack, String phase, long have) {
+        String name = pack.optString("name");
+        if ("done".equals(phase)) received.put(name, pack.optLong("size"));
+        else if (!"queued".equals(phase) && !"failed".equals(phase) && !"retry".equals(phase)) received.put(name, have);
+        else return;
+        long sum = 0;
+        for (long n : received.values()) sum += n;
+        long total = totalBytes;
+        int share = total > 0 ? (int) Math.min(100, sum * 100 / total) : 0;
+        MediaDownloadService.progress(getContext(), share, pack.optString("dir").startsWith("music"));
     }
 
     private static String hex(byte[] bytes) {
@@ -403,9 +493,11 @@ public class MediaPacksPlugin extends Plugin {
                 //noinspection ResultOfMethodCallIgnored
                 out.getParentFile().mkdirs();
                 File tmp = new File(out.getPath() + ".mcpart");
-                try (InputStream in = zip.getInputStream(entry); OutputStream o = new FileOutputStream(tmp)) {
+                try (InputStream in = zip.getInputStream(entry); FileOutputStream o = new FileOutputStream(tmp)) {
                     int n;
                     while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                    // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
+                    o.getFD().sync();
                 }
                 if (!tmp.renameTo(out)) throw new Exception("could not place " + entry.getName());
                 files.put(entry.getName());
