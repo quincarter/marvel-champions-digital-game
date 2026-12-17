@@ -63,7 +63,8 @@ import { obligation } from "../obligations.js";
 /** Spider-Man (01001a/b) and his hero kit (01002–01009). */
 export const SPIDER_MAN_KIT = defineAbilities({
   // Spider-Sense — Interrupt: When the villain initiates an attack against you, draw 1 card.
-  "01001a.spider-sense": interrupt(when.villainAttacks({ againstYou: true }), draw(1)),
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  "01001a.spider-sense": interrupt(when.villainAttacks({ againstYourIdentity: true }), draw(1)),
   // Scientist — Resource: Generate a [mental] resource. (Limit once per round.)
   "01001b.scientist": resource({ mental: 1 }, { limit: oncePerRound }),
 
