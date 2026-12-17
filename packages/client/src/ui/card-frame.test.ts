@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
-import { cardFrameRadius, fillCardShape, paintCardPanel, strokeCardShape, strokeShape } from "./card-frame.js";
+import {
+  cardFrameRadius,
+  fillCardFoot,
+  fillCardShape,
+  paintCardPanel,
+  strokeCardShape,
+  strokeShape,
+} from "./card-frame.js";
 import { cardCornerRadiusOf, setCardCorners } from "../art/card-corners.js";
 
 afterEach(() => setCardCorners("square"));
@@ -48,9 +55,11 @@ describe("card frames", () => {
     const asGraphics = g as unknown as Phaser.GameObjects.Graphics;
     setCardCorners("rounded");
     const r = cardCornerRadiusOf(100, 140);
+    // The frame's corner is the inset scan's, grown by the inset.
+    const frame = cardCornerRadiusOf(94, 134) + 3;
     paintCardPanel(asGraphics, card, "rest");
-    expect(g.fillRoundedRect).toHaveBeenCalledWith(10, 20, 100, 140, r);
-    expect(g.strokeRoundedRect).toHaveBeenCalledWith(10, 20, 100, 140, r);
+    expect(g.fillRoundedRect).toHaveBeenCalledWith(10, 20, 100, 140, frame);
+    expect(g.strokeRoundedRect).toHaveBeenCalledWith(10, 20, 100, 140, frame);
     strokeShape(asGraphics, card, false, 4);
     expect(g.strokeRect).toHaveBeenCalledWith(6, 16, 108, 148);
     strokeShape(asGraphics, card, true, 4);
@@ -59,5 +68,18 @@ describe("card frames", () => {
     setCardCorners("square");
     paintCardPanel(asGraphics, card, "rest");
     expect(g.fillRect).toHaveBeenCalledWith(10, 20, 100, 140);
+  });
+
+  it("rounds only a foot band's bottom corners, and only while cards are rounded", () => {
+    const g = graphics();
+    const asGraphics = g as unknown as Phaser.GameObjects.Graphics;
+    const band = { x: 10, y: 140, width: 100, height: 20 };
+    setCardCorners("rounded");
+    const r = cardCornerRadiusOf(100, 140);
+    fillCardFoot(asGraphics, band, card);
+    expect(g.fillRoundedRect).toHaveBeenCalledWith(10, 140, 100, 20, { tl: 0, tr: 0, bl: r, br: r });
+    setCardCorners("square");
+    fillCardFoot(asGraphics, band, card);
+    expect(g.fillRect).toHaveBeenCalledWith(10, 140, 100, 20);
   });
 });

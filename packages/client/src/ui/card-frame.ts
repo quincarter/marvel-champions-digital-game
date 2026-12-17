@@ -13,6 +13,9 @@ export function cardFrameRadius(rect: Pick<Rect, "width" | "height">): number {
   return cardCorners() === "rounded" ? cardCornerRadiusOf(rect.width, rect.height) : 0;
 }
 
+/** How far inside a card tile's frame its scan is drawn (the hand, the piles, the mulligan). */
+export const CARD_TILE_INSET = 3;
+
 /** `rect` grown by `by` on every side. */
 function grown(rect: Rect, by: number): Rect {
   return { x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 };
@@ -49,7 +52,21 @@ export function strokeShape(g: Phaser.GameObjects.Graphics, rect: Rect, card: bo
  */
 export function paintCardPanel(g: Phaser.GameObjects.Graphics, rect: Rect, state: WidgetState): void {
   const s = skin("card", state);
-  fillCardShape(g.fillStyle(s.fill, s.fillAlpha), rect);
+  // The tile's scan sits `CARD_TILE_INSET` inside it: the frame's corner is the scan's grown by as much, so the gap
+  // between them is as wide at the corners as along the sides.
+  const scan = grown(rect, -CARD_TILE_INSET);
+  fillCardShape(g.fillStyle(s.fill, s.fillAlpha), scan, CARD_TILE_INSET);
   g.lineStyle(s.strokeWidth, s.stroke, s.fillAlpha);
-  strokeShape(g, rect, true);
+  strokeCardShape(g, scan, CARD_TILE_INSET);
+}
+
+/**
+ * Fills a band laid over the foot of a card drawn in `card` (a caption, a note), with the card's bottom corners, so the
+ * band does not fill the scan's cut corners back in.
+ */
+export function fillCardFoot(g: Phaser.GameObjects.Graphics, band: Rect, card: Rect): Phaser.GameObjects.Graphics {
+  const r = Math.min(cardFrameRadius(card), band.height / 2, band.width / 2);
+  return r > 0
+    ? g.fillRoundedRect(band.x, band.y, band.width, band.height, { tl: 0, tr: 0, bl: r, br: r })
+    : g.fillRect(band.x, band.y, band.width, band.height);
 }

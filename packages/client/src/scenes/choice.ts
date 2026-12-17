@@ -256,7 +256,7 @@ import { drawBoardMemberKey, drawEvidenceGrid } from "../ui/evidence-grid.js";
 import { evidenceGridWantedHeight } from "../view/evidence-layout.js";
 import { accuseSheetOf } from "../view/evidence-model.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT, type GuideStripContent, type GuideStripRects } from "../ui/guide-strip.js";
-import { paintCardPanel } from "../ui/card-frame.js";
+import { fillCardFoot, paintCardPanel } from "../ui/card-frame.js";
 
 /** The sheet's title: one line down to a readable 16px, then two lines at up to 17px, never a shrunken single line. */
 function fitBarTitle(title: Phaser.GameObjects.Text, maxWidth: number): void {
@@ -4033,7 +4033,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: captionHeight,
       };
       const bandG = this.add.graphics();
-      bandG.fillStyle(surface.ink.hex, 0.85).fillRect(band.x, band.y, band.width, band.height);
+      // A tile that is only the card has the card's rounded foot; the band keeps it.
+      fillCardFoot(bandG.fillStyle(surface.ink.hex, 0.85), band, inner);
       scanFoot = Math.min(scanFoot, band.y);
       caption.setPosition(band.x + band.width / 2, band.y + band.height / 2);
       this.children.bringToTop(caption);
@@ -4077,7 +4078,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         width: inner.width,
         height: bandHeight,
       };
-      this.add.graphics().fillStyle(surface.ink.hex, 0.88).fillRect(band.x, band.y, band.width, band.height);
+      fillCardFoot(this.add.graphics().fillStyle(surface.ink.hex, 0.88), band, inner);
       scanFoot = Math.min(scanFoot, band.y);
       let y = band.y + 4;
       for (const line of lines) {
