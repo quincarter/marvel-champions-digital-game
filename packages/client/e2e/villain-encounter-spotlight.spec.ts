@@ -483,7 +483,7 @@ test("issue #1549: a card spotlit on a player's turn has Inspect too", async ({ 
   test.setTimeout(180_000);
   const phone = info.project.name === "phone";
   const errors = trackErrors(page);
-  await startAndEndTurn(page, {}, false, false);
+  await startAndEndTurn(page, {}, true, false);
   const card = await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
       appSession: () => { store: { state: { game: { encounterDecks: Record<string, { deck: string[] }> } } } };
@@ -533,7 +533,21 @@ test("issue #1549: a card spotlit on a player's turn has Inspect too", async ({ 
   await inspectShows(page, printed);
   await pressKey(page, "Escape");
   await inspectClosed(page);
+  // Past the card's 400 ms outro: Escape closed the sheet and did not send the card on.
+  await page.waitForTimeout(1000);
   expect((await spotlight(page))?.key, "the spotlight is still up").toBe(up.key);
+  // This overlay's own Inspect key and pad Y open it too.
+  await pressKey(page, "e");
+  await inspectShows(page, printed);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  await padWake(page);
+  await padTap(page, PAD.y);
+  await inspectShows(page, printed);
+  await pressKey(page, "Escape");
+  await inspectClosed(page);
+  await page.waitForTimeout(1000);
+  expect((await spotlight(page))?.key, "still up after the key and Y").toBe(up.key);
   await press(page, phone, await middle(page));
   await waitFor(
     async () => ((await activeScenes(page)).includes("TurnBoostSpotlightOverlay") ? null : true),

@@ -155,7 +155,7 @@ export function drawBoostSpotlight(scene: Phaser.Scene, draw: BoostSpotlightDraw
     face.setVisible(f.side === "face").setScale(Math.max(0.001, f.turnScaleX), 1);
     words.setAlpha(f.textAlpha);
     inspectable = cardSpotlightInspectable(spotlight, draw.timing, elapsed);
-    inspect.container.setVisible(inspectable).setAlpha(f.textAlpha);
+    inspect.container.setVisible(inspectable).setAlpha(f.cardAlpha);
     if (f.fly !== null && target) {
       const from: Rect = { x: badgeHome.x, y: badgeHome.y, width: 0, height: 0 };
       const at = flightPointAt(from, target, f.fly);

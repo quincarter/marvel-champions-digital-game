@@ -442,12 +442,23 @@ export function cardSpotlightPress(
   return leaving ? "end" : { ...boost, releaseMs: elapsedMs };
 }
 
-/** True once the spotlit card's face is up and still there to read: its Inspect button shows and works then. */
+/**
+ * True from the moment the spotlit card's face is up until it has gone: its Inspect button shows and works then. That
+ * takes in the card's going too, so a press a moment after Auto's read ran out still opens Inspect rather than landing
+ * on the screen's own press target and skipping the card.
+ */
 export function cardSpotlightInspectable(spot: CardSpotlight, timing: CardSpotlightTiming, elapsedMs: number): boolean {
-  if (spot.kind === "encounter" && isEncounterTiming(timing))
-    return elapsedMs >= turnedAt(timing, spot.faceUp) && elapsedMs < encounterLeaveAt(timing, spot.faceUp);
-  const boost = timing as SpotlightTiming;
-  return elapsedMs >= SPOTLIGHT_INTRO_MS && elapsedMs < spotlightLeaveAt(boost);
+  const faceUp =
+    spot.kind === "encounter" && isEncounterTiming(timing)
+      ? elapsedMs >= turnedAt(timing, spot.faceUp)
+      : elapsedMs >= SPOTLIGHT_INTRO_MS;
+  return faceUp && elapsedMs < cardSpotlightEndAt(spot, timing);
+}
+
+/** True once the spotlit card has started to go (a press sent it on, or Auto's read ran out). */
+function cardSpotlightLeaving(spot: CardSpotlight, timing: CardSpotlightTiming, elapsedMs: number): boolean {
+  if (spot.kind === "encounter" && isEncounterTiming(timing)) return elapsedMs >= encounterLeaveAt(timing, spot.faceUp);
+  return elapsedMs >= spotlightLeaveAt(timing as SpotlightTiming);
 }
 
 /**
@@ -460,7 +471,12 @@ export function cardSpotlightHeld(
   timing: CardSpotlightTiming,
   elapsedMs: number,
 ): CardSpotlightTiming {
-  if (timing.holdMs === null || !cardSpotlightInspectable(spot, timing, elapsedMs)) return timing;
+  if (
+    timing.holdMs === null ||
+    !cardSpotlightInspectable(spot, timing, elapsedMs) ||
+    cardSpotlightLeaving(spot, timing, elapsedMs)
+  )
+    return timing;
   return { ...timing, holdMs: null };
 }
 

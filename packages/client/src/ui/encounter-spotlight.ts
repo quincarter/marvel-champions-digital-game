@@ -160,7 +160,7 @@ export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotl
     turnPrompt.setVisible(!f.turned);
     onPrompt.setVisible(f.turned);
     inspectable = cardSpotlightInspectable(spotlight, timing, elapsed);
-    inspect.container.setVisible(inspectable).setAlpha(f.textAlpha);
+    inspect.container.setVisible(inspectable).setAlpha(f.cardAlpha);
     // The hover popover shows the face, so the card registers for it only once it is face up and at rest.
     if (!hoverNoted && draw.cardId && f.turned && f.travel >= 1) {
       hoverNoted = true;
