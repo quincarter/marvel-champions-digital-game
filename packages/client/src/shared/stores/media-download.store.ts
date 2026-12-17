@@ -35,8 +35,32 @@ import { computed, state } from "./signals.js";
 export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "music"];
 
 export { CANCELLED, INTERRUPTED, METERED };
-/** How often a download waiting for Wi-Fi asks whether the connection changed. */
+/** How soon a download waiting for Wi-Fi first asks whether the connection changed; each ask doubles the pause. */
 const WIFI_CHECK_MS = 5000;
+/** The longest pause between two asks while waiting (the browser's `online` and `change` events check at once). */
+const WIFI_CHECK_MAX_MS = 30000;
+
+/** What a state read changes for the screens (a poll that finds the same thing must not re-notify them). */
+function stateKey(s: MediaState | null): string {
+  if (!s) return "";
+  const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
+  return `${s.root}|${s.running}|${s.freeBytes}|${s.metered}|${installed}`;
+}
+
+interface NetworkInfo extends EventTarget {
+  readonly metered?: boolean;
+}
+
+/** The browser's connection object, where it has one (Chromium, so Android's WebView). */
+function connectionOf(): NetworkInfo | null {
+  const nav = typeof navigator === "undefined" ? null : (navigator as Navigator & { connection?: NetworkInfo });
+  return nav?.connection ?? null;
+}
+
+/** The browser says there is a network at all (the shell's `metered` is false with none, so it cannot say). */
+function browserOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
 
 export class MediaDownloadStore {
   readonly #bridge: NativeMediaBridge | null;
@@ -53,7 +77,9 @@ export class MediaDownloadStore {
   #starting = false;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
-  #wifiTimer: ReturnType<typeof setInterval> | null = null;
+  #wifiTimer: ReturnType<typeof setTimeout> | null = null;
+  #wifiDelay = WIFI_CHECK_MS;
+  #wifiStop: (() => void) | null = null;
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   /** A start asked for while another run was under way that does not carry its packs: it starts when that run ends. */
@@ -103,7 +129,8 @@ export class MediaDownloadStore {
   async refresh(): Promise<void> {
     if (!this.#bridge) return;
     try {
-      this.#state.set(await this.#bridge.state());
+      const next = await this.#bridge.state();
+      if (stateKey(next) !== stateKey(this.#state.get())) this.#state.set(next);
     } catch (error) {
       this.#error.set(String(error));
     }
@@ -134,6 +161,11 @@ export class MediaDownloadStore {
       return;
     }
     if (this.#starting) return;
+    // A start while another part waits for Wi-Fi carries the waiting parts with it, not over them.
+    if (this.waitingForWifi.get() && this.#lang.get() === lang) {
+      parts = new Set([...this.#parts, ...parts]);
+      options = { ...options, skip: new Set([...(options.skip ?? []), ...this.#dropped]) };
+    }
     this.#starting = true;
     try {
       await this.#begin(bridge, lang, parts, options);
@@ -156,7 +188,8 @@ export class MediaDownloadStore {
     const plan = planFor(this.#packs, lang, parts).filter(
       (p) => !this.installedNames.get().has(p.name) && !options.skip?.has(p.name),
     );
-    this.#dropped.clear();
+    // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
+    if (!options.skip) this.#dropped.clear();
     const alreadyRunning = this.#state.get()?.running === true;
     this.#lang.set(lang);
     this.#parts = parts;
@@ -232,18 +265,42 @@ export class MediaDownloadStore {
     await this.refresh();
   }
 
-  /** While waiting for Wi-Fi, asks the shell every few seconds whether the connection changed, and resumes when it has. */
+  /**
+   * While waiting for Wi-Fi, asks the shell whether the connection changed (with growing pauses, and at once on the
+   * browser's `online` and connection `change` events), and resumes when a network is up and not metered.
+   */
   #watchWifi(): void {
-    if (this.#wifiTimer !== null || !this.waitingForWifi.get()) return;
-    this.#wifiTimer = setInterval(() => {
-      if (!this.waitingForWifi.get()) return this.#stopWifiWatch();
-      void this.refresh().then(() => {
-        if (this.#state.get()?.metered === false && this.waitingForWifi.get()) {
-          this.#stopWifiWatch();
-          void this.#resume();
-        }
+    if (this.#wifiTimer !== null || this.#wifiStop !== null || !this.waitingForWifi.get()) return;
+    this.#wifiDelay = WIFI_CHECK_MS;
+    const now = () => void this.#checkWifi();
+    const connection = connectionOf();
+    if (typeof window !== "undefined") window.addEventListener("online", now);
+    connection?.addEventListener("change", now);
+    this.#wifiStop = () => {
+      if (typeof window !== "undefined") window.removeEventListener("online", now);
+      connection?.removeEventListener("change", now);
+    };
+    this.#scheduleWifi();
+  }
+
+  #scheduleWifi(): void {
+    this.#wifiTimer = setTimeout(() => {
+      this.#wifiTimer = null;
+      void this.#checkWifi().then(() => {
+        if (this.#wifiStop === null) return;
+        this.#wifiDelay = Math.min(this.#wifiDelay * 2, WIFI_CHECK_MAX_MS);
+        if (this.#wifiTimer === null) this.#scheduleWifi();
       });
-    }, WIFI_CHECK_MS);
+    }, this.#wifiDelay);
+  }
+
+  async #checkWifi(): Promise<void> {
+    if (!this.waitingForWifi.get()) return this.#stopWifiWatch();
+    await this.refresh();
+    if (this.#state.get()?.metered === false && browserOnline() && this.waitingForWifi.get()) {
+      this.#stopWifiWatch();
+      void this.#resume();
+    }
   }
 
   /** The Wi-Fi came back: the same start, minus the packs the player removed while it waited. */
@@ -261,8 +318,10 @@ export class MediaDownloadStore {
   }
 
   #stopWifiWatch(): void {
-    if (this.#wifiTimer !== null) clearInterval(this.#wifiTimer);
+    if (this.#wifiTimer !== null) clearTimeout(this.#wifiTimer);
     this.#wifiTimer = null;
+    this.#wifiStop?.();
+    this.#wifiStop = null;
   }
 
   async #listen(bridge: NativeMediaBridge): Promise<void> {

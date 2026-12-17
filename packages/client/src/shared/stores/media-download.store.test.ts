@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaDownloadStore } from "./media-download.store.js";
 import type { MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
@@ -169,7 +170,7 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(installs).toHaveLength(1);
     metered = false;
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(10000);
     expect(installs).toEqual([["card-art-core"], ["card-art-core"]]);
     expect(options.at(-1)).toMatchObject({ wifiOnly: true });
   });
@@ -188,7 +189,7 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await store.remove(["music-gameplay"]);
     metered = false;
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(10000);
     expect(installs.at(-1)).toEqual(["card-art-core"]);
 
     // A second wait that the card language ends: nothing resumes.
@@ -204,6 +205,71 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(second.installs).toHaveLength(1);
     expect(other.plan.get()).toEqual([]);
+  });
+
+  it("does not resume with no network, backs its checks off, and checks at once on the browser's online event", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let calls = 0;
+    bridge.state = async () => (calls++, { ...(await state()), metered: false });
+    const store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    const online = vi.fn(() => false);
+    vi.stubGlobal("navigator", { onLine: false });
+    Object.defineProperty(navigator, "onLine", { get: online, configurable: true });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(5000 + 10000 + 20000);
+    expect(installs).toHaveLength(1);
+    const before = calls;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(calls - before).toBe(1);
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(installs).toHaveLength(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps a part removed while waiting out of a second resume", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards", "music"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    await store.remove(["music-gameplay"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    metered = true;
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+  });
+
+  it("keeps the cards waiting for Wi-Fi when the music is started meanwhile", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), metered: true });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.start("en", new Set(["music"]), { wifiOnly: false });
+    expect(installs.at(-1)).toEqual(["card-art-core", "music-gameplay"]);
   });
 
   it("is unavailable on the web", () => {

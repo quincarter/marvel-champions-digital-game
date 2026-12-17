@@ -38,7 +38,16 @@ export function bundlesWithoutChecksum(
 }
 
 /**
- * An unbundled build (the installers that download their media) must not ship while a bundle is declared but not
+ * True when this build ships as a native installer: the desktop's `tauri build` sets `TAURI_ENV_PLATFORM` for its
+ * `beforeBuildCommand`, and the Android and iOS build scripts (`scripts/build-android.mjs`, `build-ios.mjs`) set
+ * `MC_INSTALLER=1`. A plain `pnpm build` (the release's checks, the perf build) is not one, whatever its `MC_CARD_ART`.
+ */
+export function isInstallerBuild(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.MC_INSTALLER === "1" || (env.TAURI_ENV_PLATFORM ?? "") !== "";
+}
+
+/**
+ * An unbundled installer build (the installers that download their media) must not ship while a bundle is declared but not
  * uploaded: the app would silently drop it. Throws with the names; dev and the e2e build pass `strict: false` and warn.
  */
 export function checkMediaChecksums(

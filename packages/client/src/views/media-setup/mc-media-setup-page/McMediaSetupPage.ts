@@ -378,7 +378,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .current=${this.#currentLabel(summary?.current ?? null)}
       .parts=${this.#splashParts(store?.parts.get() ?? [])}
       .failure=${failure}
-      .retryLabel=${this.#t("media.splash.retry")}
+      .retryLabel=${store?.running.get() ? "" : this.#t("media.splash.retry")}
       .waiting=${waitingWifi}
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}

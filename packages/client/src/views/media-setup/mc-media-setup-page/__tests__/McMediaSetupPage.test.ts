@@ -20,6 +20,7 @@ const PACKS: MediaPackRequest[] = [
 
 function setup(state: Partial<MediaState> = {}) {
   let progress: (p: MediaProgress) => void = () => {};
+  let finished: () => void = () => {};
   const installs: { names: string[]; wifiOnly: boolean | undefined }[] = [];
   const bridge: NativeMediaBridge = {
     state: async () => ({ root: "/m", installed: [], running: false, freeBytes: 18e9, metered: false, ...state }),
@@ -29,7 +30,7 @@ function setup(state: Partial<MediaState> = {}) {
     remove: async () => {},
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
-    onFinished: async () => () => {},
+    onFinished: async (l) => ((finished = l), () => {}),
   };
   const store = new MediaDownloadStore(bridge, PACKS);
   const languages: string[] = [];
@@ -39,7 +40,7 @@ function setup(state: Partial<MediaState> = {}) {
   page.lang = "en";
   page.setLanguage = (l) => languages.push(l);
   page.onExit = (e) => exits.push(e);
-  return { page, store, installs, languages, exits, emit: (p: MediaProgress) => progress(p) };
+  return { page, store, installs, languages, exits, emit: (p: MediaProgress) => progress(p), finish: () => finished() };
 }
 
 const settle = async (page: McMediaSetupPage) => {
@@ -181,7 +182,7 @@ describe("mc-media-setup-page", () => {
   });
 
   it("does not end as done while the run under way (music from Settings) lacks the cards, and ends once they are in", async () => {
-    const { page, exits, emit, store } = setup();
+    const { page, exits, emit, store, installs, finish } = setup();
     document.body.append(page);
     await settle(page);
     // The music is already downloading when the player presses Download for the cards and the music.
@@ -194,6 +195,31 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     expect(exits).toEqual([]);
     expect(step(page).localName).toBe("mc-media-splash");
+    // The music run ends: the queued cards start, and the flow ends only once they are in.
+    finish();
+    await settle(page);
+    expect(installs.at(-1)?.names).toContain("card-art-core");
+    expect(exits).toEqual([]);
+    emit({ name: "card-art-core", phase: "done", received: 450e6, total: 450e6 });
+    await settle(page);
+    expect(exits).toEqual(["done"]);
+  });
+
+  it("offers Try again only once the run has finished", async () => {
+    const { page, emit } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "network" });
+    await settle(page);
+    expect(inside(page, ".failure")).not.toBeNull();
+    expect(inside(page, "[data-stop=retry]")).toBeNull();
+    emit({ name: "music-title", phase: "done", received: 696e6, total: 696e6 });
+    await settle(page);
+    expect(inside(page, "[data-stop=retry]")).not.toBeNull();
   });
 
   it("says a failure with Try again, and Play now leaves early", async () => {

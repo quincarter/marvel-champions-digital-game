@@ -132,9 +132,11 @@ export class McMediaSplash extends LitElement {
                     ? html`<button data-stop="mobile" @click=${() => this.#say(MEDIA_MOBILE_EVENT)}>
                         ${this.mobileLabel}
                       </button>`
-                    : html`<button data-stop="retry" @click=${() => this.#say(MEDIA_RETRY_EVENT)}>
-                        ${this.retryLabel}
-                      </button>`
+                    : this.retryLabel
+                      ? html`<button data-stop="retry" @click=${() => this.#say(MEDIA_RETRY_EVENT)}>
+                          ${this.retryLabel}
+                        </button>`
+                      : nothing
                 }
               </div>`
             : nothing

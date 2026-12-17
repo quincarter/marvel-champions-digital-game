@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { bundlesWithoutChecksum, checkMediaChecksums, musicFolderHasTracks } from "./media-build-checks.js";
+import {
+  bundlesWithoutChecksum,
+  checkMediaChecksums,
+  isInstallerBuild,
+  musicFolderHasTracks,
+} from "./media-build-checks.js";
 
 describe("musicFolderHasTracks", () => {
   it("is false with no music folder or only a README, true with a track", () => {
@@ -38,5 +43,17 @@ describe("checkMediaChecksums", () => {
     checkMediaChecksums(bundles, false, warn);
     expect(warn).toHaveBeenCalledOnce();
     expect(() => checkMediaChecksums([bundles[0]!], true)).not.toThrow();
+  });
+});
+
+describe("isInstallerBuild", () => {
+  it("is true for a Tauri build or an explicit MC_INSTALLER=1", () => {
+    expect(isInstallerBuild({ TAURI_ENV_PLATFORM: "windows" })).toBe(true);
+    expect(isInstallerBuild({ MC_INSTALLER: "1" })).toBe(true);
+  });
+
+  it("is false for a plain build, even without card art", () => {
+    expect(isInstallerBuild({ MC_CARD_ART: "none" })).toBe(false);
+    expect(isInstallerBuild({ TAURI_ENV_PLATFORM: "" })).toBe(false);
   });
 });

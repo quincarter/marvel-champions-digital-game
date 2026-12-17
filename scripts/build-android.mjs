@@ -12,6 +12,9 @@ import { androidApkName, defaultReleaseDir, writeChecksumManifest } from "./lib/
 import { loadDotenv } from "./lib/env.mjs";
 import { pnpm, run } from "./lib/run.mjs";
 
+// The client build this script makes ships as an installer: vite.config.ts then insists every media bundle has a checksum.
+process.env.MC_INSTALLER = "1";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 loadDotenv(repoRoot);

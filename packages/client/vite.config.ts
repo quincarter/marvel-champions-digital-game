@@ -8,7 +8,7 @@ import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
 import { BOOT_LINES } from "./src/ui/boot-lines.js";
-import { checkMediaChecksums, musicFolderHasTracks } from "./src/media-build-checks.js";
+import { checkMediaChecksums, isInstallerBuild, musicFolderHasTracks } from "./src/media-build-checks.js";
 import mediaManifest from "../../assets/manifest.json" with { type: "json" };
 
 /**
@@ -109,9 +109,9 @@ function shippedBuild(command: string, mode: string): boolean {
 export default defineConfig(({ command, mode }) => {
   const shipped = shippedBuild(command, mode);
   const cardsBundled = shipped && bundleMode() !== "none";
-  // An unbundled shipped build downloads its cards: a bundle with no checksum yet would be dropped silently.
-  if (shipped && !cardsBundled) checkMediaChecksums(mediaManifest.bundles, true);
-  else checkMediaChecksums(mediaManifest.bundles, false);
+  // An unbundled installer downloads its cards: a bundle with no checksum yet would be dropped silently. Other builds
+  // (the release checks, the perf build) only warn.
+  checkMediaChecksums(mediaManifest.bundles, shipped && !cardsBundled && isInstallerBuild());
   const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
   return {
     // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
