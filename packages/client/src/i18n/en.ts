@@ -1915,6 +1915,7 @@ export const en = {
   "villain.boostSpotlight.ability": "★ Its Boost ability resolves first, then its icons count",
   "villain.boostSpotlight.skip": "Tap to continue",
   "villain.boostSpotlight.continue": "Tap or click to continue",
+  "villain.spotlight.inspect": "Inspect",
   "villain.encounterSpotlight.tag": "Encounter card",
   "villain.encounterSpotlight.count": "Encounter card {index} of {total}",
   "villain.encounterSpotlight.typed": "{heading} · {type}",

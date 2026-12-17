@@ -1948,6 +1948,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.boostSpotlight.ability": "★ Primero se resuelve su capacidad de Aumento; después cuentan sus iconos",
   "villain.boostSpotlight.skip": "Toca para continuar",
   "villain.boostSpotlight.continue": "Toca o haz clic para continuar",
+  "villain.spotlight.inspect": "Examinar",
   "villain.encounterSpotlight.tag": "Carta de encuentro",
   "villain.encounterSpotlight.count": "Carta de encuentro {index} de {total}",
   "villain.encounterSpotlight.typed": "{heading} · {type}",
