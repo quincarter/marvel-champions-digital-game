@@ -69,6 +69,12 @@ export const McLobbyFooterStyles = css`
       margin: 0 16px 6px;
       padding: 6px 10px;
     }
+    /* A short screen (a phone held sideways) has no height to stack them in: side by side, wrapping only when the two
+       labels do not fit across. */
+    .buttons {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
     .buttons mc-lobby-button {
       --mc-lobby-button-height: 44px;
     }

@@ -19,6 +19,7 @@ const SIZES = {
     { name: "tablet", width: 1024, height: 768 },
     { name: "tablet-portrait", width: 768, height: 1024 },
     { name: "pixel-landscape", width: 915, height: 412 },
+    { name: "small-landscape", width: 640, height: 360 },
   ],
   phone: [
     { name: "se", width: 375, height: 667 },
@@ -163,6 +164,8 @@ for (const locale of ["en-US", "es-ES"] as const) {
         expect(ready!.size, size.name).toBe(start!.size);
         // At the display size itself: neither label was shrunk to fit its button.
         expect(start!.size, size.name).toBe("22px");
+        // A short screen keeps the pair on one row, where it fits, rather than stacking it into the little height there is.
+        if (size.height <= 480) expect(ready!.top, size.name).toBe(start!.top);
       }
     } finally {
       await context.close();
