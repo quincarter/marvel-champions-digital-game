@@ -931,7 +931,10 @@ function attackYouOf(event: Extract<TriggerEvent, { kind: "enemyAttack" }>, timi
  */
 function attackIsAgainstIdentityOf(state: GameState, event: TriggerEvent, you: PlayerId): boolean {
   const character =
-    event.kind === "enemyAttack" || event.kind === "boostCardTurnedFaceup" || event.kind === "boostCardTurningFaceup"
+    event.kind === "enemyAttack" ||
+    event.kind === "enemyAttackDamageStep" ||
+    event.kind === "boostCardTurnedFaceup" ||
+    event.kind === "boostCardTurningFaceup"
       ? (event.targetInstanceId ?? null)
       : null;
   return character !== null && character === getPlayer(state, you)?.identity.instanceId;

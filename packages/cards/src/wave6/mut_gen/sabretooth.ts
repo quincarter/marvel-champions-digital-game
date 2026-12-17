@@ -196,7 +196,8 @@ export const SABRETOOTH_ABILITIES = defineAbilities({
     // At the attack's damage step, not on its damage, so a tough status card on the identity does not pre-empt it
     // (owner decision 2026-10-16; RRG 1.8 "Attack (Enemy Activation)", pp. 8-9, "Damage", p. 14). The damage is
     // still the attacker's: the log reads "Robert Kelly took 2 damage from Sabretooth".
-    when.enemyAttacks(query("enemy"), { againstYou: true, atDamage: true, undefended: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.enemyAttacks(query("enemy"), { againstYourIdentity: true, atDamage: true, undefended: true }),
     modifyAttack({ damageTo: self }),
   ),
 

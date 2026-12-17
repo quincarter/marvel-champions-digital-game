@@ -140,7 +140,8 @@ export const VENOM_KIT = defineAbilities({
   // Grasping Tendrils — Hero Interrupt (defense): When the villain initiates an attack against you, cancel that
   // attack. If you paid for this card using only [physical] resources, stun the villain.
   "20003.grasping-tendrils-interrupt": heroInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    on.villainAttacks({ againstYourIdentity: true }),
     { label: "defense" },
     cancelIt(),
     ifThen(paidWithOnly("physical"), stun(theVillain)),

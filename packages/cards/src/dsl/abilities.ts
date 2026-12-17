@@ -3649,8 +3649,10 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
     ? pattern(
         "enemyAttackDamageStep",
         asSource(by),
-        opts.againstYou ? { playerIs: "controller" } : {},
+        opts.againstYou || opts.againstYourIdentity ? { playerIs: "controller" } : {},
         opts.undefended ? { eventAtLeast: { undefended: 1 } } : {},
+        // The damage step's target character is the defender, or the identity when undefended or moved to an ally.
+        opts.againstYourIdentity ? { youAreIdentity: true } : {},
       )
     : pattern(
         "enemyAttack",
