@@ -3605,6 +3605,12 @@ export interface EnemyAttackOptions {
   /** "Attacks you": the attacked player. */
   readonly againstYou?: boolean;
   /**
+   * "[Enemy] attacks you" where "you" is your identity, not you as a player: the attack's target character is your
+   * identity, so an attack moved onto an ally (Amadeus Cho) is no longer against it (FFG ruling November 17, 2026 -
+   * Ruling 2; `EventPattern.youAreIdentity`). Implies `againstYou`.
+   */
+  readonly againstYourIdentity?: boolean;
+  /**
    * "After [enemy] attacks and deals damage": the attack's `damage` result (a response). With `againstYou`, to a
    * character you control (Toad's "attacks and damages a character you control").
    */
@@ -3645,7 +3651,7 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
     : pattern(
         "enemyAttack",
         asSource(by),
-        opts.againstYou || opts.damagesYou ? againstYou : {},
+        opts.againstYou || opts.againstYourIdentity || opts.damagesYou ? againstYou : {},
         opts.damages || opts.damagesYou || opts.undefended
           ? {
               requireResults: {
@@ -3654,7 +3660,7 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
               },
             }
           : {},
-        opts.damagesYou ? { youAreIdentity: true } : {},
+        opts.damagesYou || opts.againstYourIdentity ? { youAreIdentity: true } : {},
       );
 
 /** A basic power, as `basicPowerUsing`/`basicPowerUsed` name it. */

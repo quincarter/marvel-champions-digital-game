@@ -61,7 +61,8 @@ import { WAVE10_ABILITIES } from "../../wave10/index.js";
  * **64013.helpful-bystander-forced-interrupt**: Amadeus Cho's shape (hercules 59008) for any enemy. The attack is the
  * same attack redirected (`retargetAttack`): "when it attacks" does not fire again, the ally's controller is the
  * attacked player (wave 7 section 4.1 Q16 A), and the attack gains overkill (RRG 1.8 p. 31). It can still be defended
- * (p. 10); "attacks you" is the attacked player (RRG 1.8 "Attack", p. 8; "You, Your", p. 49).
+ * (p. 10). "Attacks you" is your identity, not you as a player (RRG 1.8 "You, Your", p. 49; FFG ruling November 17,
+ * 2026 - Ruling 2): once Amadeus Cho (or another Bystander) has moved the attack onto an ally, this one lapses.
  *
  * **64014.iron-fist-response**: "an enemy who has been attacked by a hero this phase" reads the phase's attack record
  * (`attackedThisPhase`), the attacker as it was when it attacked, so a hero who has since changed form still counts; his
@@ -92,7 +93,7 @@ import { WAVE10_ABILITIES } from "../../wave10/index.js";
 export const IRON_FIST_PROTECTION: AbilityRegistry = defineAbilities({
   "64013.helpful-bystander-constant": constant(gets("handSize", 1, YOUR_HERO)),
   "64013.helpful-bystander-forced-interrupt": forcedInterrupt(
-    on.enemyAttacks(query("enemy"), { againstYou: true }),
+    on.enemyAttacks(query("enemy"), { againstYourIdentity: true }),
     retargetAttack(self),
     modifyAttack({ overkill: true }),
   ),

@@ -242,6 +242,41 @@ describe("64013 Helpful Bystander", () => {
   });
 });
 
+describe("64013 Helpful Bystander with Amadeus Cho (FFG ruling November 17, 2026 - Ruling 2)", () => {
+  const CHO = "59008";
+  const MINION = "m-sandman-a" as InstanceId;
+  /** Demoralize makes Sandman attack P1's identity while both Cho and Bystander are in play. */
+  const setup = () => {
+    const { state, id } = coreGame(DEMORALIZE, PROTECTION_HERO);
+    const bystander = inPlay(engageMinion(state, SANDMAN, MINION), BYSTANDER);
+    const cho = inPlay(bystander.state, CHO);
+    return { state: cho.state, id, bystander: bystander.id, cho: cho.id, hero: identityOf(cho.state, P1) };
+  };
+  /** Takes the interrupt order choice naming `first`'s card, Sandman as Demoralize's enemy. */
+  const first =
+    (code: string): Picker =>
+    (s) => {
+      const choice = s.pendingChoice!;
+      if (choice.prompt.kind !== "orderTriggers") return taking(MINION)(s);
+      const ids = choice.options.map((o) => o.optionId as string);
+      return [...ids.filter((i) => i.includes(code)), ...ids.filter((i) => !i.includes(code))];
+    };
+
+  it.each([
+    ["Amadeus Cho", CHO, "cho"],
+    ["Helpful Bystander", BYSTANDER, "bystander"],
+  ] as const)("%s takes the attack first: the other cannot take it from him afterwards", (_name, code, who) => {
+    const t = setup();
+    const after = drive(t.state, first(code), play(P1, t.id, []));
+    const taker = who === "cho" ? t.cho : t.bystander;
+    const other = who === "cho" ? t.bystander : t.cho;
+    // Sandman (ATK 2) hits the first taker; the other ally is untouched, still in play and not defeated.
+    expect(damageOf(after, other)).toBe(0);
+    expect(playerOf(after, P1).playArea).toContain(other);
+    expect(playerOf(after, P1).playArea.includes(taker) ? damageOf(after, taker) : 1).toBeGreaterThan(0);
+  });
+});
+
 describe("64014 Iron Fist (ally)", () => {
   const REF = "64014.iron-fist-response";
   const MINION = "m-sandman-a" as InstanceId;
