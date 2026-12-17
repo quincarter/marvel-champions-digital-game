@@ -1,3 +1,0 @@
-kind: Added
-body: 'Self-hosted room server: the admin panel has a Network page, where an owner tests the server''s address from inside, copies the setup for Caddy or a Cloudflare Tunnel, and turns the Live now list and "Behind a proxy" on or off'
-time: 2026-12-13T19:40:46.000000000-05:00
