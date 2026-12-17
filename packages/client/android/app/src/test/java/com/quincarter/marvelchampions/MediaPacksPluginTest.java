@@ -78,6 +78,36 @@ public class MediaPacksPluginTest {
     }
 
     @Test
+    public void aFailedUnpackDropsOnlyTheFilesNothingElseHolds() throws Exception {
+        File root = Files.createTempDirectory("mc-dropped").toFile();
+        File music = new File(root, "music");
+        assertTrue(music.mkdirs());
+        List<String> placed = new java.util.ArrayList<>();
+        for (String name : new String[] {"mine.mp3", "shared.mp3", "claimed.mp3"}) {
+            File f = new File(music, name);
+            Files.write(f.toPath(), new byte[] {1});
+            placed.add(f.getCanonicalPath());
+        }
+        MediaPacksPlugin.recordInstalled(
+                root, record("a", "shared.mp3").put("name", "music-other").put("dir", "music"), Collections.emptyList());
+        List<String> other = Collections.singletonList(placed.get(2));
+        MediaPacksPlugin.claim(other);
+        MediaPacksPlugin.claim(placed);
+        MediaPacksPlugin.dropUnrecorded(root, placed, placed);
+        assertFalse(new File(placed.get(0)).exists());
+        assertTrue(new File(placed.get(1)).exists());
+        assertTrue(new File(placed.get(2)).exists());
+        MediaPacksPlugin.release(other);
+    }
+
+    @Test
+    public void onlyAMismatchIsFinal() {
+        assertTrue(MediaPacksPlugin.isFinal("checksum mismatch (ab)"));
+        assertTrue(MediaPacksPlugin.isFinal("size mismatch (3 bytes, expected 4)"));
+        assertFalse(MediaPacksPlugin.isFinal("HTTP 503"));
+    }
+
+    @Test
     public void acceptsOnlyAFullChecksum() {
         assertTrue(MediaPacksPlugin.SHA256.matcher("a".repeat(64)).matches());
         assertFalse(MediaPacksPlugin.SHA256.matcher("a".repeat(63)).matches());
