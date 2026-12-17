@@ -520,7 +520,11 @@ export function nativeCardArtUrl(
     return `${art.base}${folder}${clean.split("/").map(encodeURIComponent).join("/")}`;
   };
   if (lang === BASE_CARD_LANGUAGE) return at(lang);
-  return at(lang) ?? (bundled.includes(lang) ? null : at(BASE_CARD_LANGUAGE));
+  // Once the language's own pictures are downloaded, a card they lack takes its downloaded English scan: an installer
+  // that ships no pictures has no resolved folder to fall back on. Until then, a bundle that carries the language
+  // keeps its own copy (already resolved to English where the language has no scan).
+  const downloaded = (art.files.get(lang)?.size ?? 0) > 0;
+  return at(lang) ?? (downloaded || !bundled.includes(lang) ? at(BASE_CARD_LANGUAGE) : null);
 }
 
 /**
