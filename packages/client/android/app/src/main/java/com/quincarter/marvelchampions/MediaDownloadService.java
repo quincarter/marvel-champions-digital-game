@@ -67,7 +67,8 @@ public class MediaDownloadService extends Service {
     /** The last worker ended: the notification goes and the service stops. */
     static void finished() {
         main.post(() -> {
-            if (instance != null) instance.finish();
+            // A new install may have started since the last worker ended: its service stays.
+            if (instance != null && !MediaPacksPlugin.isRunning()) instance.finish();
         });
     }
 
