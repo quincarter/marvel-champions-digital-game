@@ -20,6 +20,7 @@ import { refreshArtLanguage, setNativeCardArt } from "../art/art-source.js";
 import {
   BASE_CARD_LANGUAGE,
   isCardLanguage,
+  setCardLanguagesDownloadable,
   setInstalledCardLanguages,
   type CardLanguage,
 } from "../art/card-language.js";
@@ -253,6 +254,7 @@ const APPLY_DELAY_MS = 1500;
 export async function startNativeMedia(): Promise<void> {
   const media = nativeMediaBridge();
   if (!media) return;
+  setCardLanguagesDownloadable(true);
   const apply = refreshNativeMedia;
   try {
     await apply();
