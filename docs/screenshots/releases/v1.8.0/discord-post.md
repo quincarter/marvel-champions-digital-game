@@ -59,7 +59,7 @@ Cada carta de encuentro revelada llega boca abajo y se voltea con un toque. Puls
 
 ## Y más
 
-Una campaña terminada muestra lo que desbloqueó y cómo fue. Los iconos de las cartas explicados, las cartas preparadas contadas fuera de la pantalla, deslizar por tu mano en el teléfono, imágenes de Escaparate de tu mazo y ajustes de mods que hacen más. Take a Stand vuelve a funcionar tras una defensa en la fase del villano, como confirmó FFG por correo, y esas respuestas tienen su propio libro en Extras ▸ Reglamentos. En la Tienda de mods, bluefireF5ran arregló las imágenes de las cartas de 20 paquetes: pulsa Actualizar todo. También redibujó la Caja básica con el estilo nuevo (Ajustes ▸ Cartas ▸ Arte de la Caja básica), y el juego aplica las resoluciones de FFG hasta el 4 de diciembre. Las apps de escritorio pesan unos 35 MB más por el servidor LAN.
+Una campaña terminada muestra lo que desbloqueó y cómo fue. Los iconos de las cartas explicados, las cartas preparadas contadas fuera de la pantalla, deslizar por tu mano en el teléfono, imágenes de Escaparate de tu mazo y ajustes de mods que hacen más. Take a Stand vuelve a funcionar tras una defensa en la fase del villano, como confirmó FFG por correo, y esas respuestas tienen su propio libro en Extras ▸ Reglamentos. En la Tienda de mods, bluefireF5ran arregló las imágenes de las cartas de 20 paquetes: pulsa Actualizar todo. También redibujó la Caja básica con el estilo nuevo (Opciones ▸ Cartas ▸ Arte de la Caja básica), y el juego aplica las resoluciones de FFG hasta el 4 de diciembre. Las apps de escritorio pesan unos 35 MB más por el servidor LAN.
 
 ## Enlaces
 
