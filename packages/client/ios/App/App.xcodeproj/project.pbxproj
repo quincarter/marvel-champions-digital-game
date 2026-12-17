@@ -17,6 +17,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		35C419D5E4AF4ED488F87C20 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77C27F472044A6B8783F7F8 /* App.swift */; };
 		7E5AA68343CE4F399F4925F1 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF730B6794048449CEB3FDF /* CapacitorView.swift */; };
+		B8D42F6A1C3E5A7B9F2D4C6E /* MediaPacksPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +32,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		D77C27F472044A6B8783F7F8 /* App.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		3EF730B6794048449CEB3FDF /* CapacitorView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
+		A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaPacksPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -74,6 +76,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				D77C27F472044A6B8783F7F8 /* App.swift */,
 				3EF730B6794048449CEB3FDF /* CapacitorView.swift */,
+				A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -162,6 +165,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				35C419D5E4AF4ED488F87C20 /* App.swift in Sources */,
 				7E5AA68343CE4F399F4925F1 /* CapacitorView.swift in Sources */,
+				B8D42F6A1C3E5A7B9F2D4C6E /* MediaPacksPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

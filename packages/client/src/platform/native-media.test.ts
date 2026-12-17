@@ -4,6 +4,7 @@ const session = vi.hoisted(() => ({ cardLanguagesChanged: vi.fn(), music: undefi
 vi.mock("../session.js", () => ({ appSession: () => session }));
 import {
   applyMediaState,
+  capacitorMediaBase,
   cardArtGroup,
   enableLanguageDownloads,
   installedMedia,
@@ -154,6 +155,25 @@ describe("installed media", () => {
     expect(media.music).toEqual({
       "music/title/Main Title.mp3": "http://mcmedia.localhost/music/title/Main%20Title.mp3",
     });
+  });
+});
+
+describe("the media folder's URL in the mobile apps", () => {
+  // Capacitor's own convertFileSrc: `file://` becomes the app origin's `/_capacitor_file_` route.
+  const ios = (path: string) => path.replace("file://", "capacitor://localhost/_capacitor_file_");
+  const android = (path: string) => path.replace("file://", "https://localhost/_capacitor_file_");
+
+  it("escapes the space in the iOS app's Application Support folder", () => {
+    const root = "/var/mobile/Containers/Data/Application/ABC/Library/Application Support/media";
+    expect(capacitorMediaBase(root, ios)).toBe(
+      "capacitor://localhost/_capacitor_file_/var/mobile/Containers/Data/Application/ABC/Library/Application%20Support/media/",
+    );
+  });
+
+  it("leaves the Android app's files folder as it is", () => {
+    expect(capacitorMediaBase("/data/user/0/com.quincarter.marvelchampions/files/media", android)).toBe(
+      "https://localhost/_capacitor_file_/data/user/0/com.quincarter.marvelchampions/files/media/",
+    );
   });
 });
 
