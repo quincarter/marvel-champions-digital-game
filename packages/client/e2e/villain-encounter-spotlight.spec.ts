@@ -517,8 +517,20 @@ test("issue #1549: a card spotlit on a player's turn has Inspect too", async ({ 
   await faceShown(page);
   const button = await spotlightInspectShown(page, ENCOUNTER);
   if (SHOT) await page.screenshot({ path: `${SHOT}/spotlight-inspect-turn-${info.project.name}.png` });
+  // The card is still facedown in the game the table draws, so the spotlight's own name for it is "a facedown card":
+  // the sheet shows the printed card.
+  const printed = await page.evaluate(async (id) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { instances: Record<string, { cardId: string }> } } } };
+    };
+    const { currentCardsById } = (await import("/src/content/pool.ts")) as unknown as {
+      currentCardsById: () => ReadonlyMap<string, { name: string }>;
+    };
+    const cardId = appSession().store.state.game.instances[id as string]!.cardId;
+    return currentCardsById().get(cardId)!.name;
+  }, card);
   await press(page, phone, button);
-  await inspectShows(page, up.name);
+  await inspectShows(page, printed);
   await pressKey(page, "Escape");
   await inspectClosed(page);
   expect((await spotlight(page))?.key, "the spotlight is still up").toBe(up.key);
