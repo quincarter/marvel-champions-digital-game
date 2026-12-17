@@ -85,7 +85,8 @@ const hasOverpowering = hasTrait(YOUR_CREEPING_CORRUPTION, OVERPOWERING);
 
 export const SHADOWLAND_BLACK_FLOWER: AbilityRegistry = defineAbilities({
   "65073.aka-interrupt": interrupt(
-    on.enemyAttacks("self", { againstYou: true }),
+    // "would attack you": you = your identity (FFG ruling November 17, 2026, Ruling 2), so an attack another "would" redirect moved off it is not Aka's to cancel.
+    on.enemyAttacks("self", { againstYourIdentity: true }),
     { while: youHaveCreepingCorruption, would: true },
     addCounters(CORRUPTION, 1, YOUR_CREEPING_CORRUPTION, { bind: "placed" }),
     ifThen(varAtLeast("placed.amount", 1), cancelIt()),
