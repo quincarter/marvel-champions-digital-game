@@ -13,7 +13,8 @@ function storeOf(over: {
   running?: boolean;
   metered?: boolean;
   free?: number;
-  fraction?: number;
+  music?: { state: "queued" | "active"; doneBytes: number };
+  failed?: { name: string; error: string }[];
 }) {
   const start = vi.fn(async () => {});
   const value = <T>(v: T) => ({ get: () => v });
