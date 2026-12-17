@@ -207,6 +207,15 @@ fn prune_partials(dir: &Path, wanted: &std::collections::BTreeSet<String>, max_a
   }
 }
 
+const CHECKSUM_MISMATCH: &str = "checksum mismatch";
+const SIZE_MISMATCH: &str = "size mismatch";
+
+/// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest out of
+/// step with the release), so trying again would only download the whole pack again.
+fn is_final(error: &str) -> bool {
+  error.starts_with(CHECKSUM_MISMATCH) || error.starts_with(SIZE_MISMATCH)
+}
+
 /// Compares a finished download's digest with the one the page gave; on a mismatch the partial goes, so the next try
 /// starts over rather than resuming bad bytes.
 fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String> {
@@ -214,7 +223,7 @@ fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String>
     Ok(())
   } else {
     let _ = fs::remove_file(part);
-    Err(format!("checksum mismatch ({digest})"))
+    Err(format!("{CHECKSUM_MISMATCH} ({digest})"))
   }
 }
 
@@ -313,7 +322,9 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
           };
           match result {
             Ok(()) => break,
-            Err(error) if error != CANCELLED && attempt < RETRIES && !CANCEL.load(Ordering::SeqCst) => {
+            Err(error)
+              if error != CANCELLED && !is_final(&error) && attempt < RETRIES && !CANCEL.load(Ordering::SeqCst) =>
+            {
               attempt += 1;
               emit(&app, &pack, "retry", 0, Some(error));
               // In short steps, so a cancel during the pause stops it.
@@ -451,7 +462,8 @@ async fn install_one(
   root: &Path,
   pack: &PackRequest,
 ) -> Result<(), String> {
-  let dir = safe_relative(&pack.dir).ok_or("bad folder")?;
+  // A bad folder fails before anything downloads.
+  safe_relative(&pack.dir).ok_or("bad folder")?;
   let partial_dir = root.join(".partial");
   fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
   let part = partial_dir.join(format!("{}.zip", pack.sha256));
@@ -505,6 +517,13 @@ async fn install_one(
     if !status.is_success() {
       return Err(format!("HTTP {status}"));
     }
+    // A response that can't add up to the pack's size fails at once, before a byte of it is read.
+    if let Some(length) = response.content_length() {
+      if have + length != pack.size {
+        let _ = fs::remove_file(&part);
+        return Err(format!("{SIZE_MISMATCH} ({} bytes, expected {})", have + length, pack.size));
+      }
+    }
     let mut file = fs::OpenOptions::new().create(true).write(true).open(&part).map_err(|e| e.to_string())?;
     file.set_len(have).map_err(|e| e.to_string())?;
     file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
@@ -520,6 +539,12 @@ async fn install_one(
       }
       let Ok(next) = next else { continue };
       let Some(chunk) = next.map_err(|e| e.to_string())? else { break };
+      // Never past the pack's size, whatever the server says it sends.
+      if have + chunk.len() as u64 > pack.size {
+        drop(file);
+        let _ = fs::remove_file(&part);
+        return Err(format!("{SIZE_MISMATCH} (over {} bytes)", pack.size));
+      }
       file.write_all(&chunk).map_err(|e| e.to_string())?;
       hasher.update(&chunk);
       have += chunk.len() as u64;
@@ -535,12 +560,12 @@ async fn install_one(
   check_digest(&part, &hex(&hasher.finalize()), &pack.sha256)?;
 
   emit(app, pack, "unpack", have, None);
-  let target = root.join(&dir);
   let part_for_unpack = part.clone();
-  let tag = pack.name.clone();
-  let (files, mut claim) = tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &target, &tag))
-    .await
-    .map_err(|e| e.to_string())??;
+  let (root_for_unpack, dir_for_unpack, tag) = (root.to_path_buf(), pack.dir.clone(), pack.name.clone());
+  let (files, mut claim) =
+    tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &root_for_unpack, &dir_for_unpack, &tag))
+      .await
+      .map_err(|e| e.to_string())??;
 
   record_installed(
     root,
@@ -571,7 +596,8 @@ fn temp_path(out: &Path, pack: &str) -> PathBuf {
 /// Unpacks every file of the zip under `target`, each through a temporary file beside it (`temp_path`) renamed into
 /// place. Every file is claimed (`Claim`) before the first is written; the caller gives the claim back once the pack is
 /// recorded.
-fn unpack(zip_path: &Path, target: &Path, pack: &str) -> Result<(Vec<String>, Claim), String> {
+fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
+  let target = root.join(safe_relative(dir).ok_or("bad folder")?);
   let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
   let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
   let mut paths = Vec::with_capacity(archive.len());
@@ -584,8 +610,24 @@ fn unpack(zip_path: &Path, target: &Path, pack: &str) -> Result<(Vec<String>, Cl
     let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
     paths.push(target.join(rel));
   }
-  let claim = Claim::take(paths);
+  let mut claim = Claim::take(paths);
   let mut files = Vec::with_capacity(archive.len());
+  match place_all(&mut archive, &target, pack, &mut files) {
+    Ok(()) => Ok((files, claim)),
+    Err(error) => {
+      drop_unrecorded(root, dir, &files, &mut claim);
+      Err(error)
+    }
+  }
+}
+
+/// Writes every file of the zip into place, naming each in `files` once it is there.
+fn place_all(
+  archive: &mut zip::ZipArchive<fs::File>,
+  target: &Path,
+  pack: &str,
+  files: &mut Vec<String>,
+) -> Result<(), String> {
   for i in 0..archive.len() {
     let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
     if entry.is_dir() {
@@ -598,16 +640,33 @@ fn unpack(zip_path: &Path, target: &Path, pack: &str) -> Result<(Vec<String>, Cl
       fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = temp_path(&out, pack);
-    {
-      let mut w = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-      std::io::copy(&mut entry, &mut w).map_err(|e| e.to_string())?;
+    let written = (|| -> std::io::Result<()> {
+      let mut w = fs::File::create(&tmp)?;
+      std::io::copy(&mut entry, &mut w)?;
       // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
-      w.sync_all().map_err(|e| e.to_string())?;
+      w.sync_all()?;
+      drop(w);
+      fs::rename(&tmp, &out)
+    })();
+    if let Err(e) = written {
+      let _ = fs::remove_file(&tmp);
+      return Err(e.to_string());
     }
-    fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     files.push(name);
   }
-  Ok((files, claim))
+  Ok(())
+}
+
+/// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
+/// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives the
+/// claim back.
+fn drop_unrecorded(root: &Path, dir: &str, placed: &[String], claim: &mut Claim) {
+  let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+  let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+  claim.release(&mut claimed);
+  let mut keep = files_of(root, &read_installed(root));
+  keep.extend(claimed.keys().cloned());
+  remove_files(root, dir, placed.iter(), &keep);
 }
 
 fn mime_of(path: &Path) -> &'static str {
@@ -768,8 +827,7 @@ mod tests {
     let dir = temp_dir("climb");
     let zip_path = dir.join("bad.zip");
     write_zip(&zip_path, &[("ok.txt", b"fine"), ("../escape.txt", b"bad")]);
-    let target = dir.join("out");
-    let error = unpack(&zip_path, &target, "bad").err().unwrap();
+    let error = unpack(&zip_path, &dir, "out", "bad").err().unwrap();
     assert!(error.contains("bad entry"), "{error}");
     assert!(!dir.join("escape.txt").exists());
     let _ = fs::remove_dir_all(&dir);
@@ -781,7 +839,7 @@ mod tests {
     let zip_path = dir.join("good.zip");
     write_zip(&zip_path, &[("a.mp3", b"one"), ("sub/b.mp3", b"two")]);
     let target = dir.join("out");
-    let (files, claim) = unpack(&zip_path, &target, "music-core").unwrap();
+    let (files, claim) = unpack(&zip_path, &dir, "out", "music-core").unwrap();
     assert_eq!(files, vec!["a.mp3".to_string(), "sub/b.mp3".to_string()]);
     assert_eq!(fs::read(target.join("sub/b.mp3")).unwrap(), b"two");
     // Claimed until the pack is recorded (or dropped on a failure).
@@ -789,6 +847,46 @@ mod tests {
     drop(claim);
     assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_failed_unpack_drops_only_the_files_nothing_else_holds() {
+    let root = temp_dir("dropped");
+    let target = root.join("music");
+    fs::create_dir_all(&target).unwrap();
+    for name in ["mine.mp3", "shared.mp3", "claimed.mp3"] {
+      fs::write(target.join(name), b"x").unwrap();
+    }
+    let mut map = BTreeMap::new();
+    map.insert(
+      "music-other".to_string(),
+      InstalledPack {
+        name: "music-other".into(),
+        sha256: "a".into(),
+        dir: "music".into(),
+        bytes: 1,
+        files: vec!["shared.mp3".into()],
+      },
+    );
+    write_installed(&root, &map).unwrap();
+    let other = Claim::take(vec![target.join("claimed.mp3")]);
+    let placed: Vec<String> = ["mine.mp3", "shared.mp3", "claimed.mp3"].iter().map(|s| s.to_string()).collect();
+    let mut claim = Claim::take(placed.iter().map(|f| target.join(f)).collect());
+    drop_unrecorded(&root, "music", &placed, &mut claim);
+    assert!(!target.join("mine.mp3").exists());
+    assert!(target.join("shared.mp3").exists());
+    assert!(target.join("claimed.mp3").exists());
+    assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("mine.mp3")));
+    drop(other);
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn only_a_mismatch_is_final() {
+    assert!(is_final("checksum mismatch (ab)"));
+    assert!(is_final("size mismatch (3 bytes, expected 4)"));
+    assert!(!is_final("HTTP 503 Service Unavailable"));
+    assert!(!is_final("operation timed out"));
   }
 
   #[test]

@@ -301,7 +301,7 @@ public class MediaPacksPlugin extends Plugin {
                         } catch (Exception e) {
                             String error = String.valueOf(e.getMessage());
                             boolean stopped = CANCELLED.equals(error) || METERED.equals(error) || stopReason() != null;
-                            if (stopped || attempt >= RETRIES) {
+                            if (stopped || isFinal(error) || attempt >= RETRIES) {
                                 emit(pack, "failed", 0, stopped && stopReason() != null ? stopReason() : error);
                                 break;
                             }
@@ -414,7 +414,6 @@ public class MediaPacksPlugin extends Plugin {
         }
     }
 
-    /** `held` plus every file a pack still unpacking claims: what removing an old version's files must keep. */
     /**
      * Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped,
      * unless another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are
@@ -441,11 +440,39 @@ public class MediaPacksPlugin extends Plugin {
         }
     }
 
+    /** `held` plus every file a pack still unpacking claims: what removing an old version's files must keep. */
     static Set<String> keepWith(Set<String> held) {
         synchronized (LOCK) {
             Set<String> out = new HashSet<>(held);
             out.addAll(CLAIMED.keySet());
             return out;
+        }
+    }
+
+    static final String CHECKSUM_MISMATCH = "checksum mismatch";
+    static final String SIZE_MISMATCH = "size mismatch";
+
+    /**
+     * An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
+     * out of step with the release), so trying again would only download the whole pack again.
+     */
+    static boolean isFinal(String error) {
+        return error.startsWith(CHECKSUM_MISMATCH) || error.startsWith(SIZE_MISMATCH);
+    }
+
+    /**
+     * After an unpack fails partway (a full disk, most likely): deletes the files it placed (canonical paths) that no
+     * installed pack lists and no other pack has claimed, since nothing records them and nothing else could ever reclaim
+     * their space. Gives the claim back.
+     */
+    static void dropUnrecorded(File root, List<String> placed, List<String> claimed) throws Exception {
+        synchronized (LOCK) {
+            release(claimed);
+            Set<String> keep = keepWith(filesOf(root, readInstalled(root)));
+            for (String p : placed) {
+                //noinspection ResultOfMethodCallIgnored
+                if (!keep.contains(p)) new File(p).delete();
+            }
         }
     }
 
@@ -576,6 +603,13 @@ public class MediaPacksPlugin extends Plugin {
                     digest.reset();
                     have = 0;
                 }
+                // A response that can't add up to the pack's size fails at once, before a byte of it is read.
+                long length = conn.getContentLengthLong();
+                if (length >= 0 && have + length != size) {
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    throw new Exception(SIZE_MISMATCH + " (" + (have + length) + " bytes, expected " + size + ")");
+                }
                 try (InputStream in = conn.getInputStream(); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
                     out.setLength(have);
                     out.seek(have);
@@ -583,6 +617,11 @@ public class MediaPacksPlugin extends Plugin {
                     emit(pack, "download", have, null);
                     int n;
                     while ((n = in.read(buf)) > 0) {
+                        // Never past the pack's size, whatever the server says it sends.
+                        if (have + n > size) {
+                            out.setLength(0);
+                            throw new Exception(SIZE_MISMATCH + " (over " + size + " bytes)");
+                        }
                         out.write(buf, 0, n);
                         digest.update(buf, 0, n);
                         have += n;
@@ -606,13 +645,14 @@ public class MediaPacksPlugin extends Plugin {
         if (!got.equals(sha)) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            throw new Exception("checksum mismatch (" + got + ")");
+            throw new Exception(CHECKSUM_MISMATCH + " (" + got + ")");
         }
 
         emit(pack, "unpack", have, null);
         JSONArray files = new JSONArray();
         String packName = pack.getString("name");
         List<String> claimed = new ArrayList<>();
+        List<String> placed = new ArrayList<>();
         try (ZipFile zip = new ZipFile(part)) {
             // Every file is claimed before the first is written, and given back once the pack is recorded (or failed).
             List<String> paths = new ArrayList<>();
@@ -636,12 +676,21 @@ public class MediaPacksPlugin extends Plugin {
                     while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
                     // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
                     o.getFD().sync();
+                } catch (Exception e) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    throw e;
                 }
-                if (!tmp.renameTo(out)) throw new Exception("could not place " + entry.getName());
+                if (!tmp.renameTo(out)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    throw new Exception("could not place " + entry.getName());
+                }
+                placed.add(out.getCanonicalPath());
                 files.put(entry.getName());
             }
         } catch (Exception e) {
-            release(claimed);
+            dropUnrecorded(root, placed, claimed);
             throw e;
         }
 
