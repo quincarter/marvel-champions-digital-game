@@ -137,6 +137,7 @@ impl Drop for Claim {
     }
   }
 }
+/// Whether an install (or a removal) is under way. Lock order: `RUNNING` before `INSTALLED_LOCK`, never the reverse.
 static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
@@ -231,11 +232,14 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   let root = media_root(&app)?;
+  // Read before taking INSTALLED_LOCK: a removal holds `running` then INSTALLED_LOCK, and the two never nest the other
+  // way round.
+  let running = *running().lock().unwrap();
   let _guard = INSTALLED_LOCK.lock().unwrap();
   Ok(MediaState {
     root: root.to_string_lossy().into_owned(),
     installed: read_installed(&root).into_values().collect(),
-    running: *running().lock().unwrap(),
+    running,
     free_bytes: fs4::available_space(&root).unwrap_or(0),
     metered: false,
   })
