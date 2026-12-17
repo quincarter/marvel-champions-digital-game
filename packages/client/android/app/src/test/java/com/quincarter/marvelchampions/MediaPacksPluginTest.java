@@ -46,6 +46,9 @@ public class MediaPacksPluginTest {
         assertTrue(MediaPacksPlugin.fromReleases(r + "media-abc/card-art-core.zip"));
         assertFalse(MediaPacksPlugin.fromReleases(r + "../../../other/repo/x.zip"));
         assertFalse(MediaPacksPlugin.fromReleases(r + "tag/%2e%2e/x.zip"));
+        assertFalse(MediaPacksPlugin.fromReleases(r + "tag/%2E%2E"));
+        assertFalse(MediaPacksPlugin.fromReleases(r + "tag%2f..%2fx/y.zip"));
+        assertTrue(MediaPacksPlugin.fromReleases(r + "tag/cards%20es.zip"));
         assertFalse(MediaPacksPlugin.fromReleases(r + "tag/x.zip?y=1"));
         assertFalse(MediaPacksPlugin.fromReleases("https://example.com/x.zip"));
     }

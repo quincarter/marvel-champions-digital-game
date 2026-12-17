@@ -228,12 +228,18 @@ export function installedMedia(state: Pick<MediaState, "installed">, base: strin
 /** Points the card art, the card languages and the music at the installed packs, and redraws what changed. */
 /** How many downloaded tracks the last `applyMediaState` handed the music, to notice when they are all removed. */
 let appliedMusicCount = 0;
+/** The downloaded card languages the last `applyMediaState` saw, to notice when they change. */
+let appliedLanguages = "";
 
 export function applyMediaState(state: MediaState, base: string): void {
   const { cardArt, music } = installedMedia(state, base);
   setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();
+  // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.
+  const languages = [...cardArt.keys()].sort().join(",");
+  if (languages !== appliedLanguages) appSession().cardLanguagesChanged();
+  appliedLanguages = languages;
   setInstalledMusic(music);
   // Removals too: the shuffle's round still to come may name a track that is gone.
   const musicCount = Object.keys(music).length;

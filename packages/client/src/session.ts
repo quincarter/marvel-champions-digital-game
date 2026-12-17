@@ -61,6 +61,11 @@ export interface AppSession {
    */
   music?: MusicController;
   /**
+   * The card languages on the device changed (a download landed or was removed): a player who never chose one gets
+   * the device's preferred language among them, with its pictures and card text.
+   */
+  cardLanguagesChanged(): void;
+  /**
    * The current game's log, for any scene that needs its history rather than
    * just the latest command's `lastEvents` — Pause's "Jump to a moment"
    * (`scenes/pause.ts`) is the first caller. `scenes/board.ts` is the sole
@@ -195,6 +200,13 @@ export function appSession(): AppSession {
         setColorScheme(colorSchemeOf(next.darkMode));
         // Custom content moved or unlocked: the shelves and locks follow on the next draw.
         setCustomContentPrefs(customContentPrefsOf(next));
+      },
+      cardLanguagesChanged(): void {
+        const before = settingsStore.current.cardLanguage;
+        const now = settingsStore.refreshDefaults().cardLanguage;
+        if (now === before) return;
+        setArtLanguage(now);
+        bringInCardText(now);
       },
       gameLog: emptyLog(),
       villainReview: null,

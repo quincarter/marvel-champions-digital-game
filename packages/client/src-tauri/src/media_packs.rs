@@ -41,13 +41,21 @@ const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
 const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
 
-/// True for a release asset of the content repo: under `RELEASES`, as one tag and one file, with no `..`, escapes,
-/// query or fragment that could reach another path once the URL is resolved.
+/// True for a release asset of the content repo: under `RELEASES`, as one tag and one file, with no `..`, escaped
+/// separators, query or fragment that could reach another path once the URL is resolved.
 fn from_releases(url: &str) -> bool {
   let Some(rest) = url.strip_prefix(RELEASES) else { return false };
   let parts: Vec<&str> = rest.split('/').collect();
   parts.len() == 2
-    && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(['%', '?', '#', '\\']))
+    && parts.iter().all(|p| {
+      // Escapes the page writes (a space) are fine; an escaped dot, slash or backslash could reach another path.
+      let lower = p.to_ascii_lowercase();
+      !p.is_empty()
+        && *p != "."
+        && *p != ".."
+        && !p.contains(['?', '#', '\\'])
+        && !["%2e", "%2f", "%5c"].iter().any(|e| lower.contains(e))
+    })
 }
 
 /// One pack to install, as the page sends it.
@@ -825,6 +833,9 @@ mod tests {
     assert!(from_releases(&format!("{RELEASES}media-abc/card-art-core.zip")));
     assert!(!from_releases(&format!("{RELEASES}../../../other/repo/x.zip")));
     assert!(!from_releases(&format!("{RELEASES}tag/%2e%2e/x.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/%2E%2E")));
+    assert!(!from_releases(&format!("{RELEASES}tag%2f..%2fx/y.zip")));
+    assert!(from_releases(&format!("{RELEASES}tag/cards%20es.zip")));
     assert!(!from_releases(&format!("{RELEASES}tag/x.zip?y=1")));
     assert!(!from_releases("https://example.com/x.zip"));
   }

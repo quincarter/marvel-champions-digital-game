@@ -163,6 +163,11 @@ public class MediaPacksPlugin extends Plugin {
 
     @PluginMethod
     public void state(PluginCall call) {
+        // Off Capacitor's one plugin thread: it may wait on the lock an install holds while it records a pack.
+        new Thread(() -> readState(call), "media-state").start();
+    }
+
+    private void readState(PluginCall call) {
         File root = root();
         JSObject ret = new JSObject();
         ret.put("root", root.getAbsolutePath());
@@ -347,11 +352,14 @@ public class MediaPacksPlugin extends Plugin {
             call.reject("installing");
             return;
         }
-        try {
-            removePack(call);
-        } finally {
-            running.set(false);
-        }
+        // Off Capacitor's one plugin thread: thousands of files to delete would hold every other plugin's calls.
+        new Thread(() -> {
+            try {
+                removePack(call);
+            } finally {
+                running.set(false);
+            }
+        }, "media-remove").start();
     }
 
     private void removePack(PluginCall call) {
@@ -446,14 +454,16 @@ public class MediaPacksPlugin extends Plugin {
     /** `rel` under `parent`, refusing anything that climbs out of it. */
     /**
      * True for a release asset of the content repo: under {@link #RELEASES}, as one tag and one file, with no `..`,
-     * escapes, query or fragment that could reach another path once the URL is resolved.
+     * escaped separators, query or fragment that could reach another path once the URL is resolved.
      */
     static boolean fromReleases(String url) {
         if (url == null || !url.startsWith(RELEASES)) return false;
         String[] parts = url.substring(RELEASES.length()).split("/", -1);
         if (parts.length != 2) return false;
         for (String p : parts) {
-            if (p.isEmpty() || p.equals(".") || p.equals("..") || p.matches(".*[%?#\\\\].*")) return false;
+            if (p.isEmpty() || p.equals(".") || p.equals("..") || p.matches(".*[?#\\\\].*")) return false;
+            // Escapes the page writes are fine; an escaped dot, slash or backslash could still reach another path.
+            if (p.toLowerCase().matches(".*%(2e|2f|5c).*")) return false;
         }
         return true;
     }
