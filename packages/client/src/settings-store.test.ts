@@ -390,6 +390,16 @@ describe("coreArt (issue #1539)", () => {
   });
 });
 
+describe("cardCorners (Settings > Card corners)", () => {
+  test("defaults to rounded (the owner, 2026-12-17), keeps square and drops unknown values", () => {
+    expect(defaultSettings().cardCorners).toBe("rounded");
+    expect(parseSettingsOverrides('{"cardCorners":"square"}')).toEqual({ cardCorners: "square" });
+    expect(parseSettingsOverrides('{"cardCorners":"oval"}')).toEqual({});
+    const saved = serializeSettingsOverrides({ ...defaultSettings(), cardCorners: "square" });
+    expect(parseSettingsOverrides(saved).cardCorners).toBe("square");
+  });
+});
+
 describe("custom content settings (issue #734)", () => {
   test("default to the bottom shelf and unlocked, and read back what was saved", () => {
     expect(defaultSettings().customPlacement).toBe("bottom");

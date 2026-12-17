@@ -34,6 +34,18 @@ export const McPictureTileStyles = css`
     height: 100%;
     user-select: none;
   }
+  /*
+   * A card scan's own corners (the corners attribute): the clip is inset to where the contained picture sits in the box
+   * (the tile is a size container), rounded by --mc-card-corner of the picture's short side. Square leaves a plain inset.
+   */
+  img.cut {
+    --mc-picture-w: min(100cqw, 100cqh * var(--mc-picture-aspect, 1));
+    --mc-picture-h: min(100cqh, 100cqw / var(--mc-picture-aspect, 1));
+    clip-path: inset(
+      calc((100cqh - var(--mc-picture-h)) / 2) calc((100cqw - var(--mc-picture-w)) / 2) round
+        calc(var(--mc-card-corner, 0) * min(var(--mc-picture-w), var(--mc-picture-h)))
+    );
+  }
   img.dim {
     filter: grayscale(1);
     opacity: 0.3;

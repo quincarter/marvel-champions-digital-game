@@ -11,6 +11,7 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
+import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 export function drawCompactIdentity(
   ctx: BoardDrawContext,
@@ -31,9 +32,9 @@ export function drawCompactIdentity(
     width: Math.round((rect.height - 10) * CARD_ASPECT),
     height: rect.height - 10,
   };
-  g.fillStyle(surface.parchment.hex, 1).fillRect(thumb.x, thumb.y, thumb.width, thumb.height);
+  fillCardShape(g.fillStyle(surface.parchment.hex, 1), thumb);
   drawArt(scene, ctx.art.request(scene, panel.art), thumb, { fit: "contain", alpha: 1 });
-  g.lineStyle(2, surface.ink.hex, 1).strokeRect(thumb.x, thumb.y, thumb.width, thumb.height);
+  strokeCardShape(g.lineStyle(2, surface.ink.hex, 1), thumb);
 
   const left = thumb.x + thumb.width + 10;
   const right = rect.x + rect.width - 8;

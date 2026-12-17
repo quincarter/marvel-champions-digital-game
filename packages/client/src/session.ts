@@ -41,6 +41,7 @@ import { defaultSettings, type Settings } from "./settings.js";
 import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
 import { setArtLanguage, setCoreArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
 import { bringInCardText } from "./view/card-text.js";
+import { setCardCorners } from "./art/card-corners.js";
 import { BalancedArtGate } from "./art/balanced-art.js";
 import { HouseRuleArtGate } from "./art/house-rule-art.js";
 import { onLanguageChange } from "./language-change.js";
@@ -174,6 +175,7 @@ export function appSession(): AppSession {
     );
     setArtLanguage(settingsStore.current.cardLanguage);
     setCoreArtStyle(settingsStore.current.coreArt);
+    setCardCorners(settingsStore.current.cardCorners);
     // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
     bringInCardText(settingsStore.current.cardLanguage);
     setColorScheme(colorSchemeOf(settingsStore.current.darkMode));
@@ -191,6 +193,7 @@ export function appSession(): AppSession {
         setPowerSavingIgnored(!next.powerSavingAdjust);
         setArtLanguage(next.cardLanguage);
         setCoreArtStyle(next.coreArt);
+        setCardCorners(next.cardCorners);
         bringInCardText(next.cardLanguage);
         setColorScheme(colorSchemeOf(next.darkMode));
         // Custom content moved or unlocked: the shelves and locks follow on the next draw.

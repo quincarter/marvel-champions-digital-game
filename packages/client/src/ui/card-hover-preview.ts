@@ -74,6 +74,7 @@ import { zoomPlacement } from "../view/inspect-hold.js";
 import { peekCardSize, peekPlacement } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
 import { canvasHidden } from "../dom/canvas-hidden.js";
+import { fillCardShape, strokeCardShape } from "./card-frame.js";
 
 /** Above every other thing the Board draws (the phase band is 1150). */
 const HOVER_DEPTH = 2000;
@@ -906,7 +907,12 @@ export class HoverPreview {
     const band = stripHeight + meterHeight + iconsHeight;
     const card: Rect = { x: 0, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
-    shadow.fillStyle(surface.ink.hex, 0.35).fillRect(5, 6, size.width, size.height + (band > 0 ? STRIP_GAP + band : 0));
+    fillCardShape(shadow.fillStyle(surface.ink.hex, 0.35), {
+      x: 5,
+      y: 6,
+      width: size.width,
+      height: size.height + (band > 0 ? STRIP_GAP + band : 0),
+    });
     container.add(shadow);
     const image = drawArt(this.scene, key, card);
     if (image) container.add(image);
@@ -1042,14 +1048,19 @@ export class HoverPreview {
     const stripHeight = caption.height + 14;
     const card: Rect = { x: 0, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
-    shadow.fillStyle(surface.ink.hex, 0.35).fillRect(5, 6, size.width, size.height + STRIP_GAP + stripHeight);
+    fillCardShape(shadow.fillStyle(surface.ink.hex, 0.35), {
+      x: 5,
+      y: 6,
+      width: size.width,
+      height: size.height + STRIP_GAP + stripHeight,
+    });
     container.add(shadow);
     const image = drawArt(this.scene, key, card);
     if (image) container.add(image);
     else {
       const plain = this.scene.add.graphics();
-      plain.fillStyle(surface.paper.hex, 1).fillRect(0, 0, size.width, size.height);
-      plain.lineStyle(4, surface.ink.hex, 1).strokeRect(2, 2, size.width - 4, size.height - 4);
+      fillCardShape(plain.fillStyle(surface.paper.hex, 1), card);
+      strokeCardShape(plain.lineStyle(4, surface.ink.hex, 1), card, -2);
       container.add(plain);
     }
     const bandTop = size.height + STRIP_GAP;
@@ -1120,7 +1131,7 @@ export class HoverPreview {
     const container = this.scene.add.container(0, 0).setDepth(HOVER_DEPTH);
     const rect: Rect = { x: 0, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
-    shadow.fillStyle(surface.ink.hex, 0.35).fillRect(5, 6, size.width, size.height);
+    fillCardShape(shadow.fillStyle(surface.ink.hex, 0.35), { x: 5, y: 6, width: size.width, height: size.height });
     container.add(shadow);
     const image = drawArt(this.scene, key, rect);
     // No picture (yet): the generated face from the record, so a card of a pack that ships none is still readable.
@@ -1140,7 +1151,7 @@ export class HoverPreview {
   #plainFrame(card: Rect, model: InspectModel): Phaser.GameObjects.Container {
     const frame = this.scene.add.container(0, 0, drawGeneratedFace(this.scene, card, model));
     const border = this.scene.add.graphics();
-    border.lineStyle(4, surface.ink.hex, 1).strokeRect(2, 2, card.width - 4, card.height - 4);
+    strokeCardShape(border.lineStyle(4, surface.ink.hex, 1), card, -2);
     frame.add(border);
     return frame;
   }

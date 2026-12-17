@@ -20,6 +20,7 @@ describe("settingsSectionsOf", () => {
       "threat-meter-style",
       "hero-art",
       "core-art",
+      "card-corners",
       "online-name",
       "room-server",
       "server-branding",

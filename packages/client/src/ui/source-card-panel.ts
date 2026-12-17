@@ -23,6 +23,7 @@ import { bindHoldTarget } from "./hold-target.js";
 import { t } from "../i18n/translate.js";
 import { textStyle } from "./theme.js";
 import { fitText, label, paintPanel } from "./widgets.js";
+import { fillCardShape } from "./card-frame.js";
 
 export function drawSourceCardPanel(
   scene: Phaser.Scene,
@@ -39,7 +40,7 @@ export function drawSourceCardPanel(
   const art = placement.mode === "rail" ? placement.art : placement.thumb;
   if (art.width > 0 && art.height > 0) {
     const artFill = scene.add.graphics();
-    artFill.fillStyle(surface.parchment.hex, 1).fillRect(art.x, art.y, art.width, art.height);
+    fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), art);
     const key = cardArt(scene).request(scene, panel.art);
     if (!drawArt(scene, key, art, { fit: "contain" })) {
       label(

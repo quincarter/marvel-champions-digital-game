@@ -45,6 +45,7 @@ import {
   type LossCalloutWords,
 } from "../../view/loss-callout.js";
 import { peekTopClear } from "../../view/peek-banner.js";
+import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 /** The danger red the callout warns in, one or two cards from the loss. */
 const DANGER = accent.heroRed.hex;
@@ -292,8 +293,8 @@ export class LossCalloutStrip {
       const face = moved?.seen ? defaultFaceFor(card) : faceOf(game, instanceId);
       const image = drawArt(scene, art.request(scene, artFor(card, face)), rect, { fit: "cover" });
       const frame = scene.add.graphics().setDepth(1002);
-      if (!image) frame.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-      frame.lineStyle(2, outline, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+      if (!image) fillCardShape(frame.fillStyle(surface.parchment.hex, 1), rect);
+      strokeCardShape(frame.lineStyle(2, outline, 1), rect);
       if (image) image.setDepth(1002);
       else if (card) {
         const name = scene.add

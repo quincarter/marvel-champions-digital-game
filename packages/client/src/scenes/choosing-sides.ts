@@ -21,6 +21,7 @@ import { clipHoverRect, hoverSlotOf, type HoverCardIdRect } from "../view/card-h
 import type { Rect } from "../view/layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 export interface ChoosingSidesData {
   /** Dev preview: a made-up reward to draw instead of the live game's. */
@@ -141,7 +142,7 @@ export class ChoosingSidesOverlay extends Phaser.Scene {
         width: cardW,
         height: cardH,
       };
-      this.add.graphics().fillStyle(surface.parchment.hex, 1).fillRect(art.x, art.y, art.width, art.height);
+      fillCardShape(this.add.graphics().fillStyle(surface.parchment.hex, 1), art);
       const face = gameCardsById().get(card.cardId);
       const key = face ? cardArt(this).request(this, artFor(face, { kind: "front" })) : null;
       if (!drawArt(this, key, art, { fit: "contain" })) {

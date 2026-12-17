@@ -67,6 +67,7 @@ function fakeScene() {
       setPosition: (x: number, y: number) => Object.assign(self, { x, y }),
       fillStyle: () => self,
       fillRect: () => self,
+      fillRoundedRect: () => self,
       add: () => self,
       destroy: () => undefined,
     };

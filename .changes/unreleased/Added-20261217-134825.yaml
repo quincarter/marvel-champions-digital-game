@@ -1,0 +1,3 @@
+kind: Added
+body: 'Cards now have rounded corners like printed cards, frame, selection ring and hover shadow included; Settings ▸ Cards ▸ Card corners puts them back to square, as the scans come (#1553)'
+time: 2026-12-17T13:48:25.2802943-05:00

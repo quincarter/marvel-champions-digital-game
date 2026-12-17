@@ -88,6 +88,7 @@ import { powerSavingRowNote } from "./power-saving-notice.js";
 import { EARNED_ITEMS, type EarnedItemId } from "../progression/earned-items.js";
 import { HERO_ART_KEYS, heroArtChoicesOf, heroArtInForce } from "./hero-art-choice.js";
 import { CORE_ART_STYLES, type CoreArtStyle } from "../art/core-v2-scans.js";
+import { CARD_CORNERS, type CardCorners } from "../art/card-corners.js";
 
 export type SettingsRowId =
   | "reduced-motion"
@@ -1457,6 +1458,26 @@ export function coreArtRowInfoOf(settings: Settings): AchievementPopupRowInfo<Co
 /** `settings` with the Core Set art style set; a value that is not one of the two changes nothing. */
 export function nextSettingsAfterCoreArt(settings: Settings, value: CoreArtStyle): Settings {
   return CORE_ART_STYLES.includes(value) ? { ...settings, coreArt: value } : settings;
+}
+
+const cardCornerLabels = (): Readonly<Record<CardCorners, string>> => ({
+  square: t("settings.cardCorners.square"),
+  rounded: t("settings.cardCorners.rounded"),
+});
+
+/** "Card corners" under Cards (`art/card-corners.ts`): every card square, as the scans come, or rounded. */
+export function cardCornersRowInfoOf(settings: Settings): AchievementPopupRowInfo<CardCorners> {
+  return {
+    title: t("settings.cardCorners.title"),
+    detail: t("settings.cardCorners.detail"),
+    options: CARD_CORNERS.map((value) => ({ value, label: cardCornerLabels()[value] })),
+    selected: settings.cardCorners,
+  };
+}
+
+/** `settings` with the card corners set; a value that is not one of the two changes nothing. */
+export function nextSettingsAfterCardCorners(settings: Settings, value: CardCorners): Settings {
+  return CARD_CORNERS.includes(value) ? { ...settings, cardCorners: value } : settings;
 }
 
 /** `settings` with the popup's time set; a value that is not one of the seven changes nothing. */
