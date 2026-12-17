@@ -218,6 +218,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      # The link on the pull request's issue.
+      issues: write
     env:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
