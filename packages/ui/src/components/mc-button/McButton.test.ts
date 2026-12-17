@@ -274,16 +274,16 @@ describe("mc-button tap height", () => {
       document.body.replaceChildren();
     });
 
-    it("keeps the size of a label that fits inside the default padding", async () => {
-      expect((await fitted(220, 6)).style.fontSize).toBe("");
+    it("keeps 16px to spare with the default padding, as the Phaser button does", async () => {
+      expect((await fitted(216, 6)).style.fontSize).toBe("");
+      expect((await fitted(215, 6)).style.fontSize).toBe("19.5px");
     });
 
-    it("shrinks it when a wider --mc-button-pad-inline leaves less room", async () => {
-      expect((await fitted(220, 16)).style.fontSize).toBe("18.5px");
-    });
-
-    it("keeps the full size in a button exactly as wide as its label and padding (#1544)", async () => {
+    it("keeps a wider --mc-button-pad-inline clear, and no more (#1544)", async () => {
+      // 16px a side: a button exactly as wide as its label and padding shows it at full size; a pixel less shrinks it.
       expect((await fitted(232, 16)).style.fontSize).toBe("");
+      expect((await fitted(231, 16)).style.fontSize).toBe("19.5px");
+      expect((await fitted(220, 16)).style.fontSize).toBe("18.5px");
     });
   });
 

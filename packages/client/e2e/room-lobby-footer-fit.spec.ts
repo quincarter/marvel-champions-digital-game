@@ -3,6 +3,7 @@ import { activeScenes, settle, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 import { test } from "./live-room-helpers.js";
+import { expectFooterFits, footerFit } from "./lobby-footer-fit-helpers.js";
 
 /**
  * The room lobby's footer fits its buttons (#1544, reported by @GarethMagi): a host with the Ready check beside Open the
@@ -75,44 +76,6 @@ async function hostCampaignRoom(page: Page, phone: boolean): Promise<void> {
   );
 }
 
-/** Each footer button's box, its label's box, whether the label is cut, and its font, read through the shadow roots. */
-const footerFit = (page: Page) =>
-  page.evaluate(() => {
-    const deep = (root: Document | ShadowRoot, selector: string): Element | null => {
-      const hit = root.querySelector(selector);
-      if (hit) return hit;
-      for (const el of root.querySelectorAll("*")) {
-        const found = el.shadowRoot ? deep(el.shadowRoot, selector) : null;
-        if (found) return found;
-      }
-      return null;
-    };
-    const footer = deep(document, "mc-lobby-footer");
-    if (!footer?.shadowRoot) return null;
-    const box = footer.getBoundingClientRect();
-    const buttons = [...footer.shadowRoot.querySelectorAll("mc-lobby-button")].map((b) => {
-      const inner = b.shadowRoot!.querySelector("mc-button")!;
-      const label = inner.shadowRoot!.querySelector<HTMLElement>(".label")!;
-      const r = b.getBoundingClientRect();
-      return {
-        stop: inner.getAttribute("data-key"),
-        text: label.textContent,
-        left: r.left,
-        right: r.right,
-        top: r.top,
-        bottom: r.bottom,
-        cut: label.scrollWidth > label.clientWidth + 0.5,
-        font: getComputedStyle(label).fontFamily,
-        size: getComputedStyle(label).fontSize,
-      };
-    });
-    return {
-      footer: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
-      viewport: { width: innerWidth, height: innerHeight },
-      buttons,
-    };
-  });
-
 for (const locale of ["en-US", "es-ES"] as const) {
   test(`the footer holds Ready check and Open the Briefing whole at every size (${locale})`, async ({
     browser,
@@ -150,14 +113,7 @@ for (const locale of ["en-US", "es-ES"] as const) {
           fit.buttons.map((b) => b.stop),
           size.name,
         ).toEqual(["ready-check", "start"]);
-        for (const b of fit.buttons) {
-          const where = `${size.name}: ${b.stop} "${b.text}"`;
-          expect(b.left, where).toBeGreaterThanOrEqual(fit.footer.left - 0.5);
-          expect(b.right, where).toBeLessThanOrEqual(fit.footer.right + 0.5);
-          expect(b.bottom, where).toBeLessThanOrEqual(fit.footer.bottom + 0.5);
-          expect(fit.footer.right, where).toBeLessThanOrEqual(fit.viewport.width + 0.5);
-          expect(b.cut, where).toBe(false);
-        }
+        expectFooterFits(fit, size.name);
         // One face and size for the pair: Ready check wears Start's display label.
         const [ready, start] = fit.buttons;
         expect(ready!.font, size.name).toBe(start!.font);
@@ -166,6 +122,22 @@ for (const locale of ["en-US", "es-ES"] as const) {
         expect(start!.size, size.name).toBe("22px");
         // A short screen keeps the pair on one row, where it fits, rather than stacking it into the little height there is.
         if (size.height <= 480) expect(ready!.top, size.name).toBe(start!.top);
+      }
+
+      // Leaving asks the host first: the footer turns to Stay and Close room, which fit the same way at every size.
+      await page.keyboard.press("Escape");
+      for (const size of sizes) {
+        await page.setViewportSize({ width: size.width, height: size.height });
+        const fit = await waitFor(
+          async () => {
+            const f = await footerFit(page);
+            const stops = f?.buttons.map((b) => b.stop).join(",");
+            return f && f.viewport.width === size.width && stops === "stay,close" ? f : null;
+          },
+          `Stay and Close room at ${size.name}`,
+          15000,
+        );
+        expectFooterFits(fit, `${size.name} (leaving)`);
       }
     } finally {
       await context.close();

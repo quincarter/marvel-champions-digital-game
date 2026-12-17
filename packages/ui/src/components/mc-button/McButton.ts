@@ -173,9 +173,9 @@ export class McButton extends LitElement {
   }
 
   /**
-   * No label runs past its own button: it shrinks (down to the caption floor) to fit inside the button's padding, which is
-   * the room it keeps each side. A label that already fits keeps its size, so a button as wide as its label (a footer's
-   * pair) shows it at full size. What still doesn't fit is cut with an ellipsis by the stylesheet.
+   * No label runs past its own button: it shrinks (down to the caption floor) to fit with 16px to spare, as the client's
+   * Phaser `McButton` fits it, or inside the button's padding where that is wider, so a button as wide as its label and a
+   * wide padding (a footer's pair) shows it at full size. What still doesn't fit is cut with an ellipsis by the stylesheet.
    */
   #fit(): void {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
@@ -190,7 +190,8 @@ export class McButton extends LitElement {
     // The room the label really has: a row's text box (the stylesheet has already taken its padding, a glyph's inset and the
     // chevron out of it), else the button less its own padding (`--mc-button-pad-inline` may widen it).
     const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
-    const room = text ? text.clientWidth : this.clientWidth - this.#padding();
+    // At least 16px, as the client's Phaser button keeps; a wider padding (a footer's label-sized pair) is the room it keeps.
+    const room = text ? text.clientWidth : this.clientWidth - Math.max(16, this.#padding());
     let size = parseFloat(style.fontSize);
     if (this.wrap && this.grow) return;
     if (this.wrap) {
