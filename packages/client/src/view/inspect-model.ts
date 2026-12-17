@@ -57,6 +57,7 @@ import {
 } from "@mc/engine";
 import { artFor, artLanguageNow, printedFaceCodeOf, type ArtSource, type CardFace } from "../art/art-source.js";
 import { balancedTextOf } from "../art/balanced-art.js";
+import { coreV2TextOf } from "../art/core-v2-text.js";
 import { abilityActionsFor } from "./highlights.js";
 import { qualifiedHeroName } from "./hero-names.js";
 import { abilityLabelOf } from "./ability-label.js";
@@ -235,6 +236,12 @@ export interface InspectModel {
    * hand no longer says what it says on the cardboard.
    */
   readonly printedText: string | null;
+  /**
+   * The wording printed on a Core Set V2-style scan on screen, where it differs from the text the game plays (issue
+   * #1539), ready to show. Only the Inspect card face shows it, with `rulesText` under it as the text the game plays;
+   * every other panel keeps showing `rulesText`, which is what the engine follows.
+   */
+  readonly scanText?: string;
   readonly flavor: string | null;
   readonly resourceIcons: readonly ResourceIconType[];
   readonly stats: readonly StatTile[];
@@ -435,9 +442,9 @@ export function inspectModel(
       liveResourceNote(state, instanceId, card, deps) ??
       resourceAbilityNote(state, instanceId, deps, payment) ??
       notForNote(state, instanceId, deps),
-    // A Balanced scan on screen (issue #609): its own written text, and no errata diff against the printed card.
-    rulesText: cardTextDisplay(balancedTextOf(artFor(card, face)) ?? textOf(card, face).current),
-    printedText: balancedTextOf(artFor(card, face)) === null ? errataDiff(card, face) : null,
+    // A Balanced scan on screen (issue #609): its own written text, and no errata diff against the printed card. A Core
+    // Set V2-style scan with new wording (issue #1539): its wording, and the original text the game plays beside it.
+    ...editedText(card, face, errataDiff(card, face)),
     flavor: flavorOf(card, face),
     resourceIcons: resourceIconList(printedResources(card, face.kind === "flipSide")),
     // The shared builder the board uses, so a buff reads the same in both places.
@@ -814,6 +821,27 @@ function heroFaceOf(card: Extract<AnyCard, { readonly type: "hero_identity" }>, 
   return card.hero;
 }
 
+/**
+ * A face's rules text and the text shown under it: a Balanced scan's own text (issue #609), else the card's current
+ * text with `errata` (its superseded printed wording) under it, plus a Core Set V2-style scan's own wording (issue
+ * #1539) for the Inspect card face.
+ */
+function editedText(
+  card: AnyCard,
+  face: CardFace,
+  errata: string | null,
+): Pick<InspectModel, "rulesText" | "printedText" | "scanText"> {
+  const art = artFor(card, face);
+  const balanced = balancedTextOf(art);
+  if (balanced !== null) return { rulesText: cardTextDisplay(balanced), printedText: null };
+  const v2 = coreV2TextOf(art);
+  return {
+    rulesText: cardTextDisplay(textOf(card, face).current),
+    printedText: errata,
+    ...(v2 === null ? {} : { scanText: cardTextDisplay(v2) }),
+  };
+}
+
 /** Every card kind's text, since the schema keeps it in a different place per kind. */
 function textOf(
   card: AnyCard,
@@ -970,11 +998,7 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
     currentCost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
     priceNote: null,
     resourceNote: null,
-    rulesText: cardTextDisplay(balancedTextOf(artFor(card, face)) ?? text.current),
-    printedText:
-      balancedTextOf(artFor(card, face)) === null && text.printed && text.printed !== text.current
-        ? text.printed
-        : null,
+    ...editedText(card, face, text.printed && text.printed !== text.current ? text.printed : null),
     flavor: flavorOf(card, face),
     resourceIcons: resourceIconList(printedResources(card, face.kind === "flipSide")),
     stats: [],
@@ -1020,8 +1044,11 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
  * name (a qualifier such as "(Peter Parker)" stays). A Balanced scan keeps its own written text, and so does a face
  * with errata (below). Display only: the notes above were worked out from the English data.
  */
-function localizedSheet(sheet: InspectModel, card: AnyCard, face: CardFace): InspectModel {
+function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
+  // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
+  const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
+  const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
   // The face's scan names its MarvelCDB code, mostly: Vision's Intangible scans as 26002a where MarvelCDB says 26002,
   // so the code without its letter is tried too, then the card's own id.
   const stem = printedFaceCodeOf(card, face);

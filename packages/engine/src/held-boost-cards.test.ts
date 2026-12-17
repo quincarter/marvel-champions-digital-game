@@ -456,6 +456,34 @@ describe("a Boost ability that sends its own card elsewhere (the Ninja cards' 'O
   });
 });
 
+describe("amplify and a held card its own Boost gives away (the owner's call, 2026-12-17, #1535, on Dec 4, 2026 R4)", () => {
+  it("given back to the character using it: still that character's boost card, so amplify adds to it", () => {
+    const { state, scheme } = holding(1, copiesOf(BOOMERANG.id, 20));
+    const hero = identity(state);
+    const [card] = heldBoostCardsOf(state, hero);
+    const amplified = encounterCardInVillainArea(state, VENDETTA.id, 2).state;
+    const after = run(amplified, [thwart(hero, scheme)]);
+    expect(heldBoostCardsOf(after.state, hero)).toEqual([card]);
+    // THW 2 + 2 + 1 amplify.
+    expect(mustInstance(after.state, scheme).threat).toBe(4);
+  });
+
+  it("given to another character to hold (an ally's card going to the hero): amplify adds nothing to it", () => {
+    const s = start(copiesOf(BOOMERANG.id, 20));
+    const ally = playerCardIntoPlay(s.state, ALLY.id, P1);
+    const given = run(ally.state, [use(s.desk, GIVE_ALLY)]);
+    const [card] = heldBoostCardsOf(given.state, ally.id);
+    expect(mustInstance(given.state, card!).cardId).toBe(BOOMERANG.id);
+    const thwarted = (state: GameState) => run(state, [thwart(ally.id, s.scheme)]);
+    const amplified = thwarted(encounterCardInVillainArea(given.state, VENDETTA.id, 2).state);
+    const hero = identity(amplified.state);
+    expect(locateCard(amplified.state, card!)).toEqual({ kind: "boost", hostInstanceId: hero });
+    // THW 1 + 2 printed, no amplify: no longer the ally's boost card once given to the hero. The same without amplify.
+    expect(mustInstance(amplified.state, s.scheme).threat).toBe(6);
+    expect(mustInstance(thwarted(given.state).state, s.scheme).threat).toBe(6);
+  });
+});
+
 describe("a card the use never reached stays held (owner decision 5, docs/phase7-elektra-iron-fist.md §5)", () => {
   it("a basic defense whose attack the villain's own boost card cancels first: her cards stay, facedown and held", () => {
     const s = holding(1, [QUITTER.id, ...copiesOf(PLAIN.id, 20)]);

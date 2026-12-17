@@ -12,6 +12,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { SABRETOOTH_ABILITIES } from "./sabretooth.js";
 import { WAVE6_DEPS } from "../index.js";
+import { forcedInterrupt, on, retargetAttack, self } from "../../dsl/index.js";
+import { stagedInPlay } from "../../wave9/falcon/testing.js";
 import {
   firstLegal,
   identityOf,
@@ -672,6 +674,41 @@ describe("Robert Kelly (32066)", () => {
       expect(inst(state, me).damage).toBe(0);
       expect(inst(state, me).statuses.tough).toBe(1);
     });
+  });
+
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  it("is not triggered once another 'would' redirect moved the undefended attack onto an ally (Ruling 2, November 17, 2026)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on Daredevil (01058).
+    const double = {
+      ...WAVE6_DEPS,
+      abilities: {
+        ...WAVE6_DEPS.abilities,
+        "01058.daredevil-response": forcedInterrupt(
+          on.enemyAttacks({ categories: ["villain"] }, { againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const staged = stagedInPlay(detached(), "01058");
+    const me = identityOf(staged.state);
+    const redirectFirst: Picker = (state) => {
+      const choice = state.pendingChoice!;
+      if (choice.prompt.kind === "orderTriggers") {
+        const ids = choice.options.map((o) => o.optionId as string);
+        return [...ids.filter((i) => i.includes("01058")), ...ids.filter((i) => !i.includes("01058"))];
+      }
+      return firstLegal(state);
+    };
+    const { state, events } = driveEventsPicking(double, stackEncounterDeck(staged.state, ...FILLER), redirectFirst, {
+      type: "endTurn",
+      playerId: P1,
+    });
+    expect(events.filter((e) => e.type === "attackRetargeted").map((e) => e.targetInstanceId)).toEqual([staged.id]);
+    expect(events.filter((e) => e.type === "abilityResolved" && (e.abilityId as string).includes("32066"))).toEqual([]);
+    expect(inst(state, kellyOf(state)).damage).toBe(0);
+    expect(inst(state, me).damage).toBe(0);
+    expect(attacks(events)).toMatchObject([{ targetInstanceId: staged.id }]);
   });
 
   it("Q4: an undefended attack against another player is not redirected, only his controller's is", () => {

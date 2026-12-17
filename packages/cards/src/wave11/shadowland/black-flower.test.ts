@@ -2,6 +2,7 @@ import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { activeEncounterDeck } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { abilityRefIds } from "../../ability-refs.js";
+import { forcedInterrupt, on, retargetAttack, self } from "../../dsl/index.js";
 import { validateDefinition } from "../../dsl/validate.js";
 import {
   P1,
@@ -16,9 +17,10 @@ import {
   stackEncounterDeck,
 } from "../../testing/harness.js";
 import { defeatWithAttack, driveEventsPicking, encounterCardInVillainArea, withForm } from "../../testing/staging.js";
-import { engageMinion } from "../../wave9/falcon/testing.js";
+import { engageMinion, stagedInPlay } from "../../wave9/falcon/testing.js";
 import { CAPTAIN_MARVEL, SPIDER_MAN } from "../../wave9/testing.js";
 import { WAVE11_CARDS } from "../cards.js";
+import { WAVE11_DEPS } from "../index.js";
 import {
   ADVANCE,
   ASSAULT,
@@ -140,6 +142,41 @@ describe("Aka 65073", () => {
     const run = villainPhase(start({ corruption: false }), fill, recording(accept, log));
     expect(log.flatMap((l) => l.ids).some((id) => id.includes("65073"))).toBe(false);
     expect(attacksBy(run.events).map((e) => e.damageDealt)).toEqual([3]);
+  });
+
+  it("interrupt: not offered once another 'would' redirect moved the attack off your identity (FFG ruling November 17, 2026, Ruling 2)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on Daredevil (01058).
+    const double = {
+      ...WAVE11_DEPS,
+      abilities: {
+        ...WAVE11_DEPS.abilities,
+        "01058.daredevil-response": forcedInterrupt(
+          on.enemyAttacks({ categories: ["minion"] }, { againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const staged = stagedInPlay(start(), "01058");
+    const log: Parameters<typeof recording>[1] = [];
+    const redirectFirst: Parameters<typeof recording>[0] = (st) => {
+      const choice = st.pendingChoice!;
+      if (choice.prompt.kind === "orderTriggers") {
+        const ids = choice.options.map((o) => o.optionId as string);
+        return [...ids.filter((i) => i.includes("01058")), ...ids.filter((i) => !i.includes("01058"))];
+      }
+      return choice.prompt.kind === "declareDefender" ? ["decline"] : accept(st);
+    };
+    const run = driveEventsPicking(
+      double,
+      stackEncounterDeck(staged.state, ...fill),
+      recording(redirectFirst, log),
+      endTurn(P1),
+    );
+    expect(ofType(run.events, "attackRetargeted").map((e) => e.targetInstanceId)).toEqual([staged.id]);
+    expect(log.flatMap((l) => l.ids).some((id) => id.includes("65073"))).toBe(false);
+    expect(corruption(run.state)).toBe(0);
+    expect(attacksBy(run.events).map((e) => e.targetInstanceId)).toEqual([staged.id]);
   });
 
   it("boost: place a counter, or discard 1 random card from your hand", () => {

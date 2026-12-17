@@ -199,6 +199,7 @@ import {
   cancelledWithAbilityAttack,
   skippedWithRetargetedAttack,
   pushAttackedByAbility,
+  rechooseAttackEventTarget,
   recordAttackDamagePrevented,
   waitBeneathAbility,
 } from "./attack-ability.js";
@@ -487,6 +488,14 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // Engine reading (no source on non-enemy attack order): by analogy with RRG 1.8 "Attack (Enemy Activation)" p. 8
       // and FAQ Spider-Man (#1A) p. 57, "when attacks" interrupts resolve before the Declare Defender step; ruling Oct
       // 26, 2023 (102) allows defending.
+      // An "(attack)" ability's attack whose chosen enemy left play in its window chooses again (FFG ruling November 17,
+      // 2026 - Ruling 1; `rechooseAttackEventTarget`).
+      const rechosen = rechooseAttackEventTarget(ctx, frame);
+      if (rechosen === "asked") return;
+      if (rechosen !== undefined) {
+        executeEventFrame(ctx, rechosen);
+        return;
+      }
       if (declareFriendlyDefender(ctx, frame)) return;
       // A divided basic attack's first share: its division is settled from the ATK it deals now (issue #1012 §5).
       if (settleBasicAttackDivision(ctx, frame)) return;

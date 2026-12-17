@@ -153,8 +153,10 @@ export const COMPETITIVE_LEADER_CARDS: AbilityRegistry = defineAbilities({
   "56132.suit-up-response": response(on.youSpendThis(), giveTough(yourLeader)),
 
   // ---- Captain Marvel ----
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "56133.provoked-response-forced-interrupt": forcedInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    on.villainAttacks({ againstYourIdentity: true }),
     { would: true },
     // "would" interrupt resolves before the attack initiates (RRG v1.8 Interrupt p. 24), so no boost is dealt yet;
     // redirected attack resolves per MC56 p. 16 (one boost from the leader's deck, turned by the defending leader's
@@ -187,8 +189,10 @@ export const COMPETITIVE_LEADER_CARDS: AbilityRegistry = defineAbilities({
   "56136.raw-power-response": response(on.youSpendThis(), addCounters(ENERGY, 2, each(YOUR_ENERGY_CHANNEL))),
 
   // ---- Captain America ----
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "56207.no-you-move-forced-interrupt": forcedInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    on.villainAttacks({ againstYourIdentity: true }),
     { would: true },
     // Cap's Shield is on the other side of the table, which the card names (MC56 p. 16).
     attachCard(each(query("attachment", { name: "Cap's Shield", anyGameArea: true })), yourLeader),

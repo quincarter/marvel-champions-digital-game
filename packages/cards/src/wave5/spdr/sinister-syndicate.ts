@@ -99,8 +99,10 @@ export const SPDR_SINISTER_SYNDICATE = defineAbilities({
   // (`wave2/trors/crossbones.ts` 04064/04067) for "discard X cards equal to ATK, indirect damage per boost icon
   // discarded", wrapped in `instead(...)` on the attack itself (Risky Business's own "…instead" shape,
   // `wave1/gob/risky-business.ts`) since this replaces the attack rather than following it.
+  // "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+  // character is no longer against it, so a second redirect or replacement does not apply.
   "31033.hobgoblin-forced-interrupt": forcedInterrupt(
-    when.enemyAttacks("self", { againstYou: true }),
+    when.enemyAttacks("self", { againstYourIdentity: true }),
     { would: true },
     instead(
       discardEncounterCards(statOf(self, "atk"), { bind: "d" }),

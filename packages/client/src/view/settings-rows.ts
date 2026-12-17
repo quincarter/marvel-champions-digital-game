@@ -87,6 +87,7 @@ import { FIRST_PLAYER_TOKEN_MOTION_KEYS } from "./first-player-token-motion.js";
 import { powerSavingRowNote } from "./power-saving-notice.js";
 import { EARNED_ITEMS, type EarnedItemId } from "../progression/earned-items.js";
 import { HERO_ART_KEYS, heroArtChoicesOf, heroArtInForce } from "./hero-art-choice.js";
+import { CORE_ART_STYLES, type CoreArtStyle } from "../art/core-v2-scans.js";
 
 export type SettingsRowId =
   | "reduced-motion"
@@ -1436,6 +1437,26 @@ export function heroArtRowInfoOf(settings: Settings, promoShown: boolean): Achie
 /** `settings` with the hero art set; a value that is not one of the three changes nothing. */
 export function nextSettingsAfterHeroArt(settings: Settings, value: HeroArt): Settings {
   return HERO_ART_VALUES.includes(value) ? { ...settings, heroArt: value } : settings;
+}
+
+const coreArtLabels = (): Readonly<Record<CoreArtStyle, string>> => ({
+  original: t("settings.coreArt.original"),
+  v2: t("settings.coreArt.v2"),
+});
+
+/** "Core Set art" under Cards (issue #1539): the original Core Set scans or bluefireF5ran's V2-style ones. */
+export function coreArtRowInfoOf(settings: Settings): AchievementPopupRowInfo<CoreArtStyle> {
+  return {
+    title: t("settings.coreArt.title"),
+    detail: t("settings.coreArt.detail"),
+    options: CORE_ART_STYLES.map((value) => ({ value, label: coreArtLabels()[value] })),
+    selected: settings.coreArt,
+  };
+}
+
+/** `settings` with the Core Set art style set; a value that is not one of the two changes nothing. */
+export function nextSettingsAfterCoreArt(settings: Settings, value: CoreArtStyle): Settings {
+  return CORE_ART_STYLES.includes(value) ? { ...settings, coreArt: value } : settings;
 }
 
 /** `settings` with the popup's time set; a value that is not one of the seven changes nothing. */

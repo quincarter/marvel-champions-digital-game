@@ -88,7 +88,8 @@ export const MARIA_HILL_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbiliti
   ),
 
   "50010.life-model-decoy-interrupt": interrupt(
-    when.enemyAttacks({ categories: ["enemy"] }, { againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    when.enemyAttacks({ categories: ["enemy"] }, { againstYourIdentity: true }),
     { cost: discardThis },
     modifyAttack({ preventAllDamage: true }),
   ),

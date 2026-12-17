@@ -22,6 +22,7 @@ import {
   patchInstance,
   payWith,
   picking,
+  type Picker,
   play,
   playerOf,
   putOnTopOfDeck,
@@ -32,7 +33,9 @@ import {
   toHero,
   use,
 } from "../../testing/harness.js";
-import { stackSetAside, stackSetAsideBehindBoost } from "../../testing/staging.js";
+import { driveEventsPicking, stackSetAside, stackSetAsideBehindBoost } from "../../testing/staging.js";
+import { forcedInterrupt, on, retargetAttack, self } from "../../dsl/index.js";
+import { stagedInPlay } from "../../wave9/falcon/testing.js";
 import { expectResolved, traceAbilities } from "../../testing/trace.js";
 import { wave2Scenario } from "../setup.js";
 import { runWave2, startWave2Game, WAVE2_DEPS } from "../testing.js";
@@ -165,6 +168,41 @@ describe("Hawkeye kit", () => {
     // Mockingbird is back in hand (returned as the interrupt's own cost); the villain's attack dealt no damage.
     expect(playerOf(settled, P1).hand).toContain(mockingbird);
     expect(inst(settled, identity).damage).toBe(before);
+  });
+
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  it("Mockingbird: is not offered once another 'would' redirect moved the villain's attack onto an ally (Ruling 2, November 17, 2026)", () => {
+    // Test double of a "would attack you -> change the target to this ally" redirect, on Goliath (04013).
+    const double = {
+      ...WAVE2_DEPS,
+      abilities: {
+        ...WAVE2_DEPS.abilities,
+        "04013.goliath-action": forcedInterrupt(
+          on.villainAttacks({ againstYourIdentity: true }),
+          { would: true },
+          retargetAttack(self),
+        ),
+      },
+    };
+    const start = startWave2Game(
+      wave2Scenario("rhino", { players: [{ starterDeckId: "hawkeye-leadership" }], seed: 1 }),
+    );
+    const hero = runWave2(start, toHero());
+    const withMockingbird = stagedInPlay(hero, "04004");
+    const staged = stagedInPlay(withMockingbird.state, "04013");
+    const offered: string[] = [];
+    const redirectFirst: Picker = (state) => {
+      const choice = state.pendingChoice!;
+      const ids = choice.options.map((o) => o.optionId as string);
+      offered.push(...ids);
+      if (choice.prompt.kind === "orderTriggers") {
+        return [...ids.filter((i) => i.includes("04013")), ...ids.filter((i) => !i.includes("04013"))];
+      }
+      return firstLegal(state);
+    };
+    const run = driveEventsPicking(double, staged.state, redirectFirst, endTurn());
+    expect(run.events.filter((e) => e.type === "attackRetargeted").length).toBeGreaterThan(0);
+    expect(offered.some((id) => id.includes("04004.mockingbird-interrupt"))).toBe(false);
   });
 
   it("Cable Arrow: an (thwart) event — exhausts Hawkeye's Bow, removes 3 threat from a scheme, ignoring crisis icons", () => {

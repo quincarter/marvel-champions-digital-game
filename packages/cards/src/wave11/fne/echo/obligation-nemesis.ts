@@ -101,6 +101,8 @@ export const FNE_ECHO_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilities({
     ifThen(valueAtLeast(threatOn(self), 4), moveCards(cards(self), "removedFromGame")),
   ),
 
+  // Prints "the Maya Lopez player", not "you", so FFG's November 17, 2026 ruling (Ruling 2, "you" means your identity)
+  // does not reach it: it keeps the attacked-player reading.
   "60061.kingpin-forced-interrupt": forcedInterrupt(
     on.enemyAttacks("self", { againstYou: true }),
     { would: true },

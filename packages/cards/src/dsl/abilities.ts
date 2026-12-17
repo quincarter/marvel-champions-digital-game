@@ -3605,6 +3605,16 @@ export interface EnemyAttackOptions {
   /** "Attacks you": the attacked player. */
   readonly againstYou?: boolean;
   /**
+   * "[Enemy] attacks you" where "you" is your identity, not you as a player: the attack's target character is your
+   * identity, so an attack moved onto an ally (Amadeus Cho) is no longer against it (FFG ruling November 17, 2026 -
+   * Ruling 2; `EventPattern.youAreIdentity`). Implies `againstYou`. For every "When [enemy] (would) attack(s) you" that
+   * redirects or replaces the attack (attacks X / schemes instead / discards instead). Tension: RRG v1.8 p. 8
+   * ("regardless of which character they control was attacked") and p. 10 ("resolve against the attacked player")
+   * read "you" as the player, but the ruling and p. 49 ("You, Your": your identity) settle it for "when". "After
+   * [enemy] attacks you" consequence triggers keep the attacked-player reading (`againstYou`; wave 7 Q5 = A).
+   */
+  readonly againstYourIdentity?: boolean;
+  /**
    * "After [enemy] attacks and deals damage": the attack's `damage` result (a response). With `againstYou`, to a
    * character you control (Toad's "attacks and damages a character you control").
    */
@@ -3639,13 +3649,15 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
     ? pattern(
         "enemyAttackDamageStep",
         asSource(by),
-        opts.againstYou ? { playerIs: "controller" } : {},
+        opts.againstYou || opts.againstYourIdentity ? { playerIs: "controller" } : {},
         opts.undefended ? { eventAtLeast: { undefended: 1 } } : {},
+        // The damage step's target character is the defender, or the identity when undefended or moved to an ally.
+        opts.againstYourIdentity ? { youAreIdentity: true } : {},
       )
     : pattern(
         "enemyAttack",
         asSource(by),
-        opts.againstYou || opts.damagesYou ? againstYou : {},
+        opts.againstYou || opts.againstYourIdentity || opts.damagesYou ? againstYou : {},
         opts.damages || opts.damagesYou || opts.undefended
           ? {
               requireResults: {
@@ -3654,7 +3666,7 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
               },
             }
           : {},
-        opts.damagesYou ? { youAreIdentity: true } : {},
+        opts.damagesYou || opts.againstYourIdentity ? { youAreIdentity: true } : {},
       );
 
 /** A basic power, as `basicPowerUsing`/`basicPowerUsed` name it. */

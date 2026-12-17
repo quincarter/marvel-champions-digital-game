@@ -838,6 +838,13 @@ describe("51017.show-of-empathy-forced-interrupt: threat removed from it lands o
     const given = played(withMinion, EMPATHY, {});
     return { ...given, state: patchInstance(given.state, given.id, { threat: left }) };
   }
+  /** Skilled Investigator (04047) in P1's play area, ready (a surgery instance: the precon deck does not hold it). */
+  const INVESTIGATOR = "m-investigator" as InstanceId;
+  const withInvestigator = (state: GameState) => {
+    const base = engaged(state, "04047", INVESTIGATOR);
+    const placed = patchInstance(base, INVESTIGATOR, { engagedWith: null, controllerId: P1, ownerId: P1 });
+    return { id: INVESTIGATOR, state: placed };
+  };
   const redemptions = (s: GameState) => Object.values(s.instances).filter((i) => i.cardId === "51036");
 
   it("played for 0 it enters with 6 threat (not per player); a set-aside Redemption exists for the deck that holds it", () => {
@@ -846,11 +853,14 @@ describe("51017.show-of-empathy-forced-interrupt: threat removed from it lands o
     expect(redemptions(given.state)).toHaveLength(1);
     expect(given.state.encounterSetAside).toContain(redemptions(given.state)[0]!.instanceId);
   });
-  it("a thwart for 2 on a minion with 2 hit points remaining: 2 threat on the minion; the scheme goes to the victory display and Redemption attaches", () => {
-    const s = staged(SHOCKER, 1);
+  // FFG ruling "December 4, 2026 - Ruling 2" (docs/rulings/marvel-champions-rulings-post-rrg-1-7.md): the last threat
+  // placed on a minion whose threat reaches its remaining HP: the scheme is still defeated, then goes to the victory display.
+  it("the LAST threat (2 left, THW 2) on a minion with 2 hit points remaining: the scheme is defeated and goes to the victory display, Redemption attaches (ruling Dec 4, 2026)", () => {
+    const s = staged(SHOCKER, 1, 2);
     const r = scripted(s.state, [basicThwart(s.state, s.id)]);
-    // The interrupt sends the scheme to the victory display before the thwart removes its threat: no tokens are left on it.
-    expect(types(r.events, "threatRemoved").filter((e) => e.schemeInstanceId === s.id)).toHaveLength(0);
+    expect(types(r.events, "threatRemoved").filter((e) => e.schemeInstanceId === s.id)).toHaveLength(1);
+    expect(types(r.events, "schemeDefeated").filter((e) => e.instanceId === s.id)).toHaveLength(1);
+    expect(inst(r.state, s.id).threat).toBe(0);
     expect(inst(r.state, M).threat).toBe(2);
     expect(r.state.victoryDisplay).toContain(s.id);
     const [redemption] = redemptions(r.state);
@@ -858,6 +868,32 @@ describe("51017.show-of-empathy-forced-interrupt: threat removed from it lands o
     expect(inst(r.state, M).attachments).toContain(redemption!.instanceId);
     expect(r.state.encounterSetAside).not.toContain(redemption!.instanceId);
     expect(redemptions(r.state)).toHaveLength(1);
+  });
+  it("with Skilled Investigator in play, the defeat on the last threat offers its response, which draws a card (ruling Dec 4, 2026)", () => {
+    const s = staged(SHOCKER, 1, 2);
+    const withInv = withInvestigator(s.state);
+    const handBefore = playerOf(withInv.state, P1).hand.length;
+    const r = scripted(withInv.state, [basicThwart(withInv.state, s.id)], {
+      accept: ["04047.skilled-investigator-response"],
+    });
+    expect(types(r.events, "schemeDefeated").filter((e) => e.instanceId === s.id)).toHaveLength(1);
+    expect(inst(r.state, withInv.id).exhausted).toBe(true);
+    expect(playerOf(r.state, P1).hand.length).toBe(handBefore + 1);
+    expect(r.state.victoryDisplay).toContain(s.id);
+  });
+  it("a thwart for 2 with threat remaining (3 left) and 2 hit points remaining: to the victory display with 1 threat on it, NOT defeated, Redemption attaches (ruling Dec 4, 2026)", () => {
+    const s = staged(SHOCKER, 1, 3);
+    const withInv = withInvestigator(s.state);
+    const handBefore = playerOf(withInv.state, P1).hand.length;
+    const r = scripted(withInv.state, [basicThwart(withInv.state, s.id)], {
+      accept: ["04047.skilled-investigator-response"],
+    });
+    expect(types(r.events, "schemeDefeated").filter((e) => e.instanceId === s.id)).toHaveLength(0);
+    expect(inst(r.state, withInv.id).exhausted).toBe(false);
+    expect(playerOf(r.state, P1).hand.length).toBe(handBefore);
+    expect(r.state.victoryDisplay).toContain(s.id);
+    expect(inst(r.state, M).threat).toBe(2);
+    expect(inst(r.state, redemptions(r.state)[0]!.instanceId).attachedTo).toBe(M);
   });
   it("with more hit points remaining (3) the same thwart only places the threat: 4 on the scheme, 2 on the minion, nothing flips, Redemption stays set aside", () => {
     const s = staged(SHOCKER, 0);

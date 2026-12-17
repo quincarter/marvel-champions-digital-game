@@ -54,7 +54,9 @@ import {
 import { vi, afterEach } from "vitest";
 import {
   cardLanguageRowInfoOf,
+  coreArtRowInfoOf,
   nextSettingsAfterCardLanguage,
+  nextSettingsAfterCoreArt,
   nextSettingsAfterUndoPastTurn,
   undoPastTurnRowInfoOf,
   cheatUnlockWarningOf,
@@ -120,6 +122,7 @@ const BASE: Settings = {
   promoArt: [],
   promoArtOn: true,
   heroArt: "game",
+  coreArt: "original",
   firstPlayerTokenMotion: "toss",
   displayMode: "windowed",
   resolution: "native",
@@ -202,6 +205,7 @@ describe("settingsRowInfoOf", () => {
       promoArt: [],
       promoArtOn: true,
       heroArt: "game",
+      coreArt: "v2",
       firstPlayerTokenMotion: "toss",
       displayMode: "windowed",
       resolution: "native",
@@ -586,6 +590,29 @@ describe("card size on hover row", () => {
     expect(nextSettingsAfterCardHover(BASE, "off").cardHoverScale).toBe("off");
     expect(nextSettingsAfterCardHover(BASE, "1.5x").cardHoverScale).toBe("1.5x");
     expect(nextSettingsAfterCardHover(BASE, "9x" as never)).toBe(BASE);
+  });
+});
+
+describe("Core Set art row (#1539)", () => {
+  test("offers the original and the version 2 style, in English and Spanish, with the selected one marked", () => {
+    const info = coreArtRowInfoOf({ ...BASE, coreArt: "v2" });
+    expect(info.title).toBe("Core Set art");
+    expect(info.options.map((o) => o.value)).toEqual(["original", "v2"]);
+    expect(info.options.map((o) => o.label)).toEqual(["Original", "Version 2 style"]);
+    expect(info.selected).toBe("v2");
+    useSpanish();
+    try {
+      expect(coreArtRowInfoOf(BASE).title).toBe("Arte de la Caja básica");
+      expect(coreArtRowInfoOf(BASE).options.map((o) => o.label)).toEqual(["Original", "Estilo versión 2"]);
+    } finally {
+      useEnglish();
+    }
+  });
+
+  test("a choice sets it, and a bad value changes nothing", () => {
+    expect(nextSettingsAfterCoreArt(BASE, "v2").coreArt).toBe("v2");
+    expect(nextSettingsAfterCoreArt({ ...BASE, coreArt: "v2" }, "original").coreArt).toBe("original");
+    expect(nextSettingsAfterCoreArt(BASE, "v3" as never)).toBe(BASE);
   });
 });
 

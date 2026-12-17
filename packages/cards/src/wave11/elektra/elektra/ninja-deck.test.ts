@@ -9,6 +9,7 @@
 import { locateCard, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
+import { intoPlay } from "../../../testing/qa-bench.js";
 import {
   P1,
   P2,
@@ -31,6 +32,7 @@ import {
   ninjaDealtTo,
   ninjaDeck,
   ninjaIntoEncounterDeck,
+  withAmplifyIcon,
 } from "./elektra.testing.js";
 import { ELEKTRA_ELEKTRA_NINJA_DECK, ELEKTRA_ELEKTRA_NINJA_DECK_SKIPPED } from "./ninja-deck.js";
 
@@ -176,6 +178,102 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     const plain = stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE);
     const control = defend(plain);
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
+  });
+
+  it("Ninja Vanish: she gets a tough status card and it shuffles into the Ninja deck (ruling December 4, 2026 - Ruling 5)", () => {
+    const staged = ninjaIntoEncounterDeck(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE), NINJA_VANISH, 0);
+    const before = staged.state.instances[elektra(staged.state)]!.damage;
+    const after = driveEventsPicking(
+      ELEKTRA_DEPS,
+      staged.state,
+      (s) => (s.pendingChoice?.prompt.kind === "declareDefender" ? [elektra(s)] : firstLegal(s)),
+      endTurn(),
+    );
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(after.events).toContainEqual(
+      expect.objectContaining({ type: "statusGiven", instanceId: elektra(after.state), status: "tough" }),
+    );
+    expect(ninjaDeck(after.state)).toContain(staged.id);
+    expect(heldBy(after.state, elektra(after.state))).not.toContain(staged.id);
+    // The tough prevents the attack's damage (ATK 2 against DEF 1: 1 damage otherwise).
+    expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
+  });
+
+  it("with an amplify icon in play, Ninja Stars shuffled away gets no amplify icon (ruling December 4, 2026 - Ruling 4)", () => {
+    const defend = (s: GameState) =>
+      driveEventsPicking(
+        ELEKTRA_DEPS,
+        s,
+        (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? [elektra(st)] : firstLegal(st)),
+        endTurn(),
+      );
+    const staged = ninjaIntoEncounterDeck(
+      withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE)),
+      NINJA_STARS,
+      0,
+    );
+    const before = staged.state.instances[elektra(staged.state)]!.damage;
+    const after = defend(staged.state);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(ninjaDeck(after.state)).toContain(staged.id);
+    // ATK 2 + Ninja Stars (0 printed, no amplify: shuffled away first) against DEF 1 + Advance (0 + 1 amplify): none.
+    expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
+    // Control: Advance as the villain's card stays a boost card, so amplify counts: ATK 2 + 1 against DEF 2, 1 damage.
+    const plain = withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE));
+    const control = defend(plain);
+    expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
+  });
+
+  it("not defending, with an amplify icon: Ninja Stars given to Elektra adds no amplify to the villain's attack (owner call 2026-12-17 on Dec 4, 2026 R4's timing)", () => {
+    const undefended = (s: GameState) => {
+      const after = driveEventsPicking(
+        ELEKTRA_DEPS,
+        s,
+        (st) => (st.pendingChoice?.prompt.kind === "declareDefender" ? ["decline"] : firstLegal(st)),
+        endTurn(),
+      );
+      return { after, taken: after.state.instances[elektra(after.state)]!.damage - s.instances[elektra(s)]!.damage };
+    };
+    const staged = ninjaIntoEncounterDeck(
+      withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE)),
+      NINJA_STARS,
+      0,
+    );
+    const { after, taken } = undefended(staged.state);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    expect(locateCard(after.state, staged.id)).toEqual({ kind: "boost", hostInstanceId: elektra(after.state) });
+    // ATK 2 + Ninja Stars (0 printed, no amplify: no longer Rhino's boost card once given to her).
+    expect(taken).toBe(2);
+    // Control: Advance stays Rhino's boost card, so amplify counts: ATK 2 + 1.
+    expect(undefended(withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE))).taken).toBe(3);
+  });
+
+  it("Black Cat's villainous boost card, with an amplify icon: given to Elektra, it adds no amplify to Black Cat's thwart (owner call 2026-12-17 on Dec 4, 2026 R4's timing)", () => {
+    // Black Cat (63016), a villainous ally, thwarts; her boost card is Ninja Stars, and as Elektra is not using a basic
+    // power its Boost gives it to her. Only a card still Black Cat's boost card at the count gets the amplify icon.
+    const thwarted = (top: string) => {
+      const base = withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE));
+      const staged = top === NINJA_STARS ? ninjaIntoEncounterDeck(base, NINJA_STARS, 0) : { state: base, id: null };
+      const cat = intoPlay(staged.state, "63016");
+      const before = threat(cat.state);
+      const after = run(cat.state, {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: cat.id,
+        schemeInstanceId: cat.state.mainScheme.instanceId,
+      });
+      return { after, ninja: staged.id, removed: before - threat(after.state) };
+    };
+    const ninja = thwarted(NINJA_STARS);
+    expect(ninja.after.events).toContainEqual(
+      expect.objectContaining({ type: "characterBoostCardFlipped", instanceId: ninja.ninja }),
+    );
+    expect(locateCard(ninja.after.state, ninja.ninja!)).toEqual({
+      kind: "boost",
+      hostInstanceId: elektra(ninja.after.state),
+    });
+    // Control: Advance (0 icons) stays Black Cat's boost card, so amplify adds 1 to it; Ninja Stars (0 icons) gets none.
+    expect(ninja.removed).toBe(thwarted(ADVANCE).removed - 1);
   });
 
   it("not defending: its Boost gives it to Elektra to hold instead", () => {

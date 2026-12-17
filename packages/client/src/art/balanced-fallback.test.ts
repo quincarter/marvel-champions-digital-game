@@ -16,6 +16,10 @@ describe("normalScansFor", () => {
     expect(normalScansFor("bundles/cards/16106a-balanced-nokree.png")[0]).toBe("bundles/cards/16106a.png");
   });
 
+  it("names the original scan a Core Set V2-style scan stands in for", () => {
+    expect(normalScansFor("bundles/cards/01097b-v2.png")[0]).toBe("bundles/cards/01097b.png");
+  });
+
   it("has nothing for any other path", () => {
     expect(normalScansFor("bundles/cards/16070.png")).toEqual([]);
   });

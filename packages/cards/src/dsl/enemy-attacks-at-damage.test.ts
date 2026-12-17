@@ -20,6 +20,16 @@ describe("`on.enemyAttacks` at the damage step", () => {
     });
   });
 
+  it("atDamage + againstYourIdentity: the damage-step event, the controller's player and the identity as the target", () => {
+    expect(on.enemyAttacks(query("enemy"), { againstYourIdentity: true, atDamage: true, undefended: true })).toEqual({
+      on: "enemyAttackDamageStep",
+      sourceIs: query("enemy"),
+      playerIs: "controller",
+      eventAtLeast: { undefended: 1 },
+      youAreIdentity: true,
+    });
+  });
+
   it("without atDamage, undefended is the finished attack's result (a response)", () => {
     expect(on.enemyAttacks("self", { undefended: true })).toEqual({
       on: "enemyAttack",

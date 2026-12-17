@@ -49,6 +49,7 @@ import {
   gameVolumeRowInfoOf,
   guideRowDetailOf,
   heroArtRowInfoOf,
+  coreArtRowInfoOf,
   inspectCardRowInfoOf,
   longPressCardRowInfoOf,
   liveWatchRowInfoOf,
@@ -71,6 +72,7 @@ import {
   nextSettingsAfterFadeColor,
   nextSettingsAfterFrameRate,
   nextSettingsAfterHeroArt,
+  nextSettingsAfterCoreArt,
   nextSettingsAfterInspectCard,
   nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
@@ -323,6 +325,9 @@ export class SettingsItems {
     );
     choice("hero-art", heroArtRowInfoOf(settings, heroPromoShown(earnedPromoSets(), settings.promoArtOn)), (v) =>
       this.#set(nextSettingsAfterHeroArt(appSession().settings, v)),
+    );
+    choice("core-art", coreArtRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterCoreArt(appSession().settings, v)),
     );
     choice("custom-placement", customPlacementRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCustomPlacement(appSession().settings, v)),

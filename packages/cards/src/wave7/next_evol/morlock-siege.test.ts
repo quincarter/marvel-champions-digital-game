@@ -722,17 +722,18 @@ describe("Morlock (40079)", () => {
     const run = round(base, { plan: { targets: [first!, second!] } });
     const attacks = attackResolved(run.events, villainId(base));
     expect(attacks).toHaveLength(1);
-    // Each Morlock has the interrupt: the second one redirects the attack that now aims at another Morlock you control
-    // (Q6 = A), so the last choice is where it lands.
-    expect(attacks[0]!.targetInstanceId).toBe(second);
-    expect(run.prompts.filter((p) => p.kind === "chooseTarget")).toHaveLength(2);
-    for (const prompt of run.prompts.filter((p) => p.kind === "chooseTarget")) {
+    // Each Morlock has the interrupt, but "you" is your identity (Q6 = B, FFG ruling November 17, 2026 - Ruling 2): the
+    // first redirect moves the attack onto a Morlock, so the other Morlock's interrupt does not apply. One choice.
+    expect(attacks[0]!.targetInstanceId).toBe(first);
+    const prompts = run.prompts.filter((p) => p.kind === "chooseTarget");
+    expect(prompts).toHaveLength(1);
+    for (const prompt of prompts) {
       expect(prompt.player).toBe(P1);
       expect(prompt.labels).toEqual(["Morlock", "Morlock"]);
     }
-    expect(damageOn(run.state, second!)).toBeGreaterThan(0);
-    expect(damageOn(run.state, second!)).toBe(attacks[0]!.damageDealt);
-    expect(damageOn(run.state, first!)).toBe(0);
+    expect(damageOn(run.state, first!)).toBeGreaterThan(0);
+    expect(damageOn(run.state, first!)).toBe(attacks[0]!.damageDealt);
+    expect(damageOn(run.state, second!)).toBe(0);
     expect(damageOn(run.state, identityOf(run.state, P1))).toBe(0);
   });
 

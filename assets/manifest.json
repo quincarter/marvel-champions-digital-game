@@ -7,11 +7,11 @@
       "group": "card-art",
       "dir": "assets/card-art/bundles/cards",
       "prefixes": ["01"],
-      "tag": "card-art-core-7c7ca580ae2b",
+      "tag": "card-art-core-50993195ac3f",
       "file": "card-art-core.zip",
-      "size": 15779450,
-      "sha256": "7c7ca580ae2b906df2b35eaa989291d07eb862b9a37fbef32919a176b56bb6c0",
-      "files": 210
+      "size": 30797158,
+      "sha256": "50993195ac3f51e49419b76d8b516872cecb70ae773b3ccf49f98bf8c7a83e11",
+      "files": 420
     },
     {
       "name": "card-art-wave1",
@@ -159,11 +159,11 @@
       "name": "card-art-es",
       "group": "card-art-es",
       "dir": "assets/card-art-locales/es/bundles/cards",
-      "tag": "card-art-es-b7c1f8dc8faa",
+      "tag": "card-art-es-c549d3534ea5",
       "file": "card-art-es.zip",
-      "size": 469874782,
-      "sha256": "b7c1f8dc8faa0ba26f10b47ea8e0634a22f083c0b9f5012cf0788c6a0c47a33c",
-      "files": 5203
+      "size": 485422434,
+      "sha256": "c549d3534ea54d53844d8c096df62746628aae212dcfa8e5d36e0cca0bb003c9",
+      "files": 5413
     },
     {
       "name": "music-soundtrack",

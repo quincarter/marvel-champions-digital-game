@@ -38,8 +38,14 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
             caption: perPlayer ? t("inspect.perPlayerCaption", { rate: perPlayer.rate }) : null,
           },
     stats: model.stats.length > 0 ? statLineOf(model.stats) : null,
-    rulesText: model.rulesText,
-    printed: model.printedText ? { label: t("inspect.printedText"), text: model.printedText } : null,
+    // A Core Set V2-style scan's wording (issue #1539), with the text the game plays under it.
+    rulesText: model.scanText ?? model.rulesText,
+    printed:
+      model.scanText !== undefined
+        ? { label: t("inspect.originalText"), text: model.rulesText }
+        : model.printedText
+          ? { label: t("inspect.printedText"), text: model.printedText }
+          : null,
     flavor: model.flavor,
     pips:
       model.resourceIcons.length > 0

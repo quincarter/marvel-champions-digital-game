@@ -131,9 +131,11 @@ const untouchable = () =>
 /**
  * "[star] Forced Interrupt: When Kingpin would attack you, he schemes instead." (As Echo's Kingpin 60061, for every
  * player.) */
+// "You" is your identity (FFG ruling November 17, 2026 - Ruling 2): an attack already moved onto another
+// character is no longer against it, so a second redirect or replacement does not apply.
 const schemesInstead = () =>
   forcedInterrupt(
-    on.enemyAttacks("self", { againstYou: true }),
+    on.enemyAttacks("self", { againstYourIdentity: true }),
     { would: true },
     instead(enemyScheme(self, { against: you })),
   );

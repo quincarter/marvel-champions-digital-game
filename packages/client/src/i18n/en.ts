@@ -3205,6 +3205,11 @@ export const en = {
   "settings.heroArt.title": "Hero art",
   "settings.heroArt.detail":
     "The picture on each hero when you take your seats. Promo art shows on heroes whose promo you've earned.",
+  "settings.coreArt.title": "Core Set art",
+  "settings.coreArt.detail":
+    "How the Core Set's cards look everywhere in the game: the original printing, or bluefireF5ran's version 2 style, the same cards in the new Core Set's frame.",
+  "settings.coreArt.original": "Original",
+  "settings.coreArt.v2": "Version 2 style",
   "settings.displayMode.title": "Window mode",
   "settings.displayMode.detail":
     "Windowed is a normal window. Borderless fills the screen with a window you can switch away from at once. Fullscreen is your computer's own full screen.",
@@ -4688,6 +4693,7 @@ export const en = {
   "inspect.facedown": "facedown",
   "inspect.noScan": "no scan",
   "inspect.printedText": "printed text (superseded by errata)",
+  "inspect.originalText": "Core Set text the game plays",
   "inspect.pips": "generates {list} when spent",
   "inspect.hint.stepper": "◂ previous card · next ▸ · ",
   "inspect.hint.stepperSwipe": "swipe for the previous or next card · ",

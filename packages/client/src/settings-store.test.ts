@@ -380,6 +380,16 @@ describe("glyphSource", () => {
   });
 });
 
+describe("coreArt (issue #1539)", () => {
+  test("defaults to the original scans, keeps the V2 style and drops unknown values", () => {
+    expect(defaultSettings().coreArt).toBe("original");
+    expect(parseSettingsOverrides('{"coreArt":"v2"}')).toEqual({ coreArt: "v2" });
+    expect(parseSettingsOverrides('{"coreArt":"v3"}')).toEqual({});
+    const saved = serializeSettingsOverrides({ ...defaultSettings(), coreArt: "v2" });
+    expect(parseSettingsOverrides(saved).coreArt).toBe("v2");
+  });
+});
+
 describe("custom content settings (issue #734)", () => {
   test("default to the bottom shelf and unlocked, and read back what was saved", () => {
     expect(defaultSettings().customPlacement).toBe("bottom");

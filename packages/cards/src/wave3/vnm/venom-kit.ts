@@ -140,7 +140,8 @@ export const VENOM_KIT = defineAbilities({
   // Grasping Tendrils — Hero Interrupt (defense): When the villain initiates an attack against you, cancel that
   // attack. If you paid for this card using only [physical] resources, stun the villain.
   "20003.grasping-tendrils-interrupt": heroInterrupt(
-    on.villainAttacks({ againstYou: true }),
+    // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+    on.villainAttacks({ againstYourIdentity: true }),
     { label: "defense" },
     cancelIt(),
     ifThen(paidWithOnly("physical"), stun(theVillain)),
@@ -198,7 +199,8 @@ export const VENOM_KIT = defineAbilities({
   "20008.multi-gun-constant-3": partOf("20008.multi-gun-action"),
 
   // Spider-Sense — Hero Interrupt: When the villain initiates an attack against you, draw 1 card.
-  "20009.spider-sense-interrupt": heroInterrupt(on.villainAttacks({ againstYou: true }), draw(1)),
+  // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.
+  "20009.spider-sense-interrupt": heroInterrupt(on.villainAttacks({ againstYourIdentity: true }), draw(1)),
 
   // Venom's Pistol — Restricted. Hero Interrupt: When you use one of Venom's basic powers, exhaust Venom's Pistol
   // → Venom gets +1 to that power for this use.

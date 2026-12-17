@@ -26,9 +26,10 @@
 
 import type { AnyCard, ArtRef, ImageRef } from "@mc/content";
 import { availableCardLanguages, cardLanguage, type CardLanguage } from "./card-language.js";
-import { announceLanguageChange } from "../language-change.js";
+import { announceArtChange, announceLanguageChange } from "../language-change.js";
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
+import { coreV2PathOf, type CoreArtStyle } from "./core-v2-scans.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
 export const CARD_ART_ROUTE = "/card-art/";
@@ -197,6 +198,19 @@ export function setShownBalancedScans(scans: ReadonlySet<string>): void {
   shownBalanced = scans;
 }
 
+/**
+ * Which Core Set scans card faces show (`Settings.coreArt`, `art/core-v2-scans.ts`, issue #1539): the original scans
+ * until the session applies the setting.
+ */
+let coreArtStyle: CoreArtStyle = "original";
+
+/** Switches the Core Set's faces to `style` and has every screen showing art draw them again. */
+export function setCoreArtStyle(style: CoreArtStyle): void {
+  if (style === coreArtStyle) return;
+  coreArtStyle = style;
+  announceArtChange();
+}
+
 /** The stem of the normal scan a Balanced picture stands in for, or null when this picture is not a Balanced one. */
 export function balancedScanOf(art: ArtSource | null): string | null {
   const found = art ? /\/bundles\/cards\/(\w+)-balanced(?:-(\w+))?\.png$/.exec(art.url) : null;
@@ -305,7 +319,11 @@ function stagePictureCodes(card: AnyCard, face: CardFace): readonly string[] {
   return own === id ? [id] : [own, id];
 }
 
-/** The promo picture chosen for this scan, else the scan. A promo is the same picture in every card language. */
+/**
+ * The picture chosen for this scan: a Balanced scan or a house rule's rebuilt face while a game shows one, else a promo
+ * the player picked, else the scan in the Core Set style they picked (`coreOrFace`). A promo is the same picture in
+ * every card language.
+ */
 function promoOrFace(refPath: string): ArtSource {
   const scan = refPath.slice(refPath.lastIndexOf("/") + 1).replace(/\.\w+$/, "");
   const balanced = BALANCED_SCANS.find((entry) => entry.scan === scan && shownBalanced.has(entry.id));
@@ -326,7 +344,13 @@ function promoOrFace(refPath: string): ArtSource {
     const rebuilt = houseRuleFaces?.face(rule.id, scan, artLanguage, rule.version, rule);
     if (rebuilt) return rebuilt;
   }
-  return shownPromos.get(scan) ?? faceSource(refPath);
+  return shownPromos.get(scan) ?? coreOrFace(refPath);
+}
+
+/** The scan, or its V2-style version when it is a Core Set scan and the player picked that style. */
+function coreOrFace(refPath: string): ArtSource {
+  const v2 = coreArtStyle === "v2" ? coreV2PathOf(refPath) : null;
+  return faceSource(v2 ?? refPath);
 }
 
 /**
@@ -515,6 +539,13 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
       const balanced = faceSource(entry.path);
       byKey.set(balanced.key, balanced);
     }
+  }
+  // The V2-style versions of this card's Core Set scans, which the build carries so the Core Set art setting can show them.
+  for (const art of [...byKey.values()]) {
+    const v2 = coreV2PathOf(artPathOf(art));
+    if (v2 === null) continue;
+    const versioned = faceSource(v2);
+    byKey.set(versioned.key, versioned);
   }
   // A separated identity's other sides (SP//dr Suit's support side, the SP//dr pilot upgrade) are cards in play the pool
   // never lists: the engine makes them from these fields, so without this no build carries their scans (issue #599).
