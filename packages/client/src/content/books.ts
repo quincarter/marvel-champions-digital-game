@@ -1,5 +1,5 @@
 /**
- * The rulebooks Extras can open: the Rules Reference, FFG's rulings since RRG 1.7, FFG answers players sent us, and
+ * The rulebooks Extras can open: the Rules Reference, FFG's rulings since RRG 1.7, FFG rulings received by email, and
  * every campaign box's
  * rulebook. Each reads as plain text from the repo's markdown conversion (`view/book-model.ts`), shows a rulebook's
  * all-art pages (its cover, its comic) as the box's own page pictures (`pageArtId`), and links out to the original
@@ -87,10 +87,10 @@ export const BOOKS: readonly BookSpec[] = [
     pdfs: [],
   },
   {
-    id: "book:ffg-answers",
-    title: "FFG Answers to Players",
-    subtitle: "Rulings players sent us from FFG",
-    source: "docs/rulings/ffg-answers-sent-to-players.md",
+    id: "book:ffg-email",
+    title: "FFG Rulings by Email",
+    subtitle: "Not yet transcribed",
+    source: "docs/rulings/ffg-rulings-by-email.md",
     parse: { splitAt: [1, 2, 3] },
     pdfs: [],
   },
@@ -168,7 +168,7 @@ const SOURCES = import.meta.glob(
   [
     "../../../../docs/rules/mc_rulesreference_v18_compressed.md",
     "../../../../docs/rulings/marvel-champions-rulings-post-rrg-1-7.md",
-    "../../../../docs/rulings/ffg-answers-sent-to-players.md",
+    "../../../../docs/rulings/ffg-rulings-by-email.md",
     "../../../../docs/campaign-modes/markdown/mc*.md",
   ],
   { query: "?raw", import: "default" },
