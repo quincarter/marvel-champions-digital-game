@@ -352,8 +352,8 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
   Mental: "Mental",
   Energy: "Energía",
   "Discard an upgrade from your hand": "Descarta una Mejora de tu mano",
-  "Put it on top of the show deck": "Ponla en la parte superior del mazo de Espectáculo",
-  "Put it on the bottom of the show deck": "Ponla en la parte inferior del mazo de Espectáculo",
+  "Put it on top of the show deck": "Ponla en la parte superior del mazo de series",
+  "Put it on the bottom of the show deck": "Ponla en la parte inferior del mazo de series",
   "Spend 2 different resources": "Gasta 2 recursos distintos",
   "Mojo schemes": "Mojo ejecuta el Plan",
   "Take 1 damage for each threat on your identity": "Sufre 1 de Daño por cada Amenaza que haya sobre tu identidad",
@@ -377,7 +377,7 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
     "Descarta la Mejora o el Apoyo que controles con el coste más alto",
   "Place 1 momentum counter on Juggernaut": "Coloca 1 contador de Inercia sobre Juggernaut",
   "Do not spend resources: deal that damage to the friendly character with the fewest remaining hit points":
-    "No gastes recursos: inflige ese Daño al personaje aliado con menos Vida restante",
+    "No gastes recursos: inflige ese Daño al personaje amigo con menos Vida restante",
   "Confuse a character you control": "Confunde a un personaje que controles",
   "Arclight gets +2 ATK for this attack": "Arco Voltaico recibe +2 ATQ para este ataque",
   "Confuse the character you control with the highest THW": "Confunde al personaje que controles con la INT más alta",
@@ -539,7 +539,7 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
     "Añade 1 de Amenaza al Plan principal para buscar en tu mazo un Apoyo de Agresividad y añadirlo a tu mano",
   "Heal 2 damage from the villain": "Cura 2 de Daño al Villano",
   "Deal 1 damage to the friendly character with the fewest remaining hit points":
-    "Inflige 1 de Daño al personaje aliado con menos Vida restante",
+    "Inflige 1 de Daño al personaje amigo con menos Vida restante",
   "Deal 5 damage to an enemy": "Inflige 5 de Daño a un enemigo",
   "Remove 4 threat from a scheme": "Quita 4 de Amenaza de un Plan",
   "Place threat on your suit form upgrade": "Coloca Amenaza sobre tu Mejora de forma de traje",
