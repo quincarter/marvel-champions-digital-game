@@ -249,6 +249,9 @@ const resync = createCopyResync({
       setRoomBoundRunId(visibleBound(roomState()));
     }
     reconciler.reconcile();
+    // A host back in its room with the copy already current (a reload or app close at Game over, a handed-back room): the
+    // result to record is read here, since nothing is published.
+    void refreshResultToRecord(record);
   },
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
@@ -283,8 +286,8 @@ let resultReads = 0;
 /**
  * Host only (issue #1568): whether the bound run's issue was already played to the end and waits to be folded (the table left
  * Game over by Back to title, or the app closed there). The lobby then says so instead of naming that issue as the next one;
- * Open the Briefing folds it (`scenes/campaign/unfolded-game-route.ts`). Read again with every record the room is sent, so a fold
- * clears it.
+ * Open the Briefing folds it (`scenes/campaign/unfolded-game-route.ts`). Read again with every record the room is sent or
+ * adopts as current, so a fold clears it.
  */
 async function refreshResultToRecord(record: CampaignRecord): Promise<void> {
   const read = ++resultReads;

@@ -41,7 +41,11 @@ async function resultsToRecord(summaries: readonly CampaignSummary[]): Promise<M
   const found = new Map<string, UnfoldedResult>();
   const withAttempt = summaries.filter((summary) => summary.status === "active");
   if (withAttempt.length === 0) return found;
-  const saves = await appSession().store.listSaves();
+  // Saves that cannot be read only lose the note: the runs are still listed and can be chosen.
+  const saves = await appSession()
+    .store.listSaves()
+    .catch(() => null);
+  if (!saves) return found;
   for (const summary of withAttempt) {
     const record = await campaignService()
       .load(summary.id)
