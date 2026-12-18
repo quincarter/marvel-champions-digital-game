@@ -47,8 +47,15 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
     this.layout = "stack";
   }
 
+  /** The control that had focus when the layout changed, focused again once the new layout has drawn it. */
+  #refocus: string | null = null;
+
   #onShape = (): void => {
-    this.layout = this.#query?.matches ? "side" : "stack";
+    const layout = this.#query?.matches ? "side" : "stack";
+    if (layout === this.layout) return;
+    // Each layout draws its own controls: the focused one is replaced, so its key is kept to focus the new one.
+    this.#refocus = this.shadowRoot?.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? null;
+    this.layout = layout;
   };
 
   override connectedCallback(): void {
@@ -66,6 +73,15 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
 
   protected override updated(): void {
     super.updated();
+    const key = this.#refocus;
+    this.#refocus = null;
+    const target = key ? this.shadowRoot?.querySelector<HTMLElement>(`[data-key="${key}"]`) : null;
+    // A new control takes focus once it has drawn its own parts (a button's focus goes to the one inside it).
+    if (target) {
+      void Promise.resolve((target as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete).then(() => {
+        if (target.isConnected) target.focus({ preventScroll: true });
+      });
+    }
     this.emitRendered();
   }
 

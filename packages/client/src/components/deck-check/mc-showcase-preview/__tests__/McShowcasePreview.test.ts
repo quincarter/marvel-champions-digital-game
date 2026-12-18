@@ -141,6 +141,40 @@ describe("mc-showcase-preview", () => {
       el.remove();
     });
 
+    it("keeps focus on the same control when the phone turns and the layout changes", async () => {
+      let side = false;
+      const listeners: (() => void)[] = [];
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        get matches() {
+          return side && query === SHOWCASE_SIDE_QUERY;
+        },
+        addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+        removeEventListener: () => {},
+      }));
+      const el = await mount(model);
+      const focusedKey = (): string | null =>
+        el.shadowRoot!.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? null;
+      const before = stop(el, "showcase-copy")!;
+      before.focus();
+      expect(focusedKey()).toBe("showcase-copy");
+      side = true;
+      for (const listener of listeners) listener();
+      await el.updateComplete;
+      await (stop(el, "showcase-copy") as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+      expect(el.getAttribute("layout")).toBe("side");
+      const after = stop(el, "showcase-copy")!;
+      expect(after).not.toBe(before);
+      expect(el.shadowRoot!.activeElement).toBe(after);
+      // And back again.
+      side = false;
+      for (const listener of listeners) listener();
+      await el.updateComplete;
+      await (stop(el, "showcase-copy") as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+      expect(el.getAttribute("layout")).toBe("stack");
+      expect(focusedKey()).toBe("showcase-copy");
+      el.remove();
+    });
+
     it("stacks the controls under the picture everywhere else", async () => {
       shaped(false);
       const el = await mount(model);
