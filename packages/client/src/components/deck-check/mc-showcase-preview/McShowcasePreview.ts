@@ -9,14 +9,24 @@ import type {
 } from "./mc-showcase-preview.types.js";
 
 /**
+ * A short, wide screen (a phone held sideways): the picture would get a sliver of height over the stacked controls, so
+ * it takes the full height on the left and the title, the switch and the buttons stack on its right.
+ */
+export const SHOWCASE_SIDE_QUERY = "(orientation: landscape) and (max-height: 500px)";
+
+/**
  * # Showcase preview
  * The deck picture (#1556), shown before it leaves the game: the picture whole, the "Show usage" switch, and the
  * hand-out buttons (Save and Copy on a computer, Share on a phone), with Close. A shared `mc-dialog`: its scrim takes
  * every press, a tap on it (or a swipe down from the grab handle) closes the preview, and the dialog owns the modal's
  * role, focus entry and restore. Deck check's focus route keeps Tab; each control is a focus stop
- * (`showcase-usage`, `showcase-save`, `showcase-copy`, `showcase-share`, `showcase-close`).
+ * (`showcase-usage`, `showcase-save`, `showcase-copy`, `showcase-share`, `showcase-retry`, `showcase-close`).
+ *
+ * On a short, wide screen (`SHOWCASE_SIDE_QUERY`) it lays out side by side (`layout="side"`): the picture on the left at
+ * the full height, the title and controls on the right. Elsewhere (`layout="stack"`) the controls sit under it.
  *
  * @element mc-showcase-preview
+ * @attr layout - stack | side, set from the screen's shape (read only).
  * @fires mc-deck-check - `{ type: "showcase-preview", action }`.
  */
 export class McShowcasePreview extends DeckCheckElement implements McShowcasePreviewProps {
@@ -24,13 +34,34 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
 
   static override properties: PropertyDeclarations = {
     preview: { attribute: false },
+    layout: { type: String, reflect: true },
   };
 
   declare preview: ShowcasePreviewModel | null;
+  declare layout: "stack" | "side";
+  #query: MediaQueryList | null = null;
 
   constructor() {
     super();
     this.preview = null;
+    this.layout = "stack";
+  }
+
+  #onShape = (): void => {
+    this.layout = this.#query?.matches ? "side" : "stack";
+  };
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#query = typeof matchMedia === "function" ? matchMedia(SHOWCASE_SIDE_QUERY) : null;
+    this.#query?.addEventListener?.("change", this.#onShape);
+    this.#onShape();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#query?.removeEventListener?.("change", this.#onShape);
+    this.#query = null;
   }
 
   protected override updated(): void {
@@ -61,68 +92,78 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
     </div>`;
   }
 
+  /** The switch, the hand-out buttons, Close and the status line: under the picture, or beside it. */
+  #controls(preview: ShowcasePreviewModel) {
+    return html`<mc-switch-row
+        onpaper
+        data-stop="showcase-usage"
+        data-key="showcase-usage"
+        title-text=${preview.usage.title}
+        detail=${preview.usage.detail}
+        state=${preview.usage.state}
+        ?on=${preview.usage.on}
+        ?unavailable=${preview.busy || preview.holding}
+        .action=${"usage"}
+        @mc-pressed=${(event: Event) => {
+          event.stopPropagation();
+          this.#act("usage");
+        }}
+      ></mc-switch-row>
+      <div class="buttons">
+        ${preview.buttons.map(
+          (button) =>
+            html`<mc-button
+              kind="primary"
+              data-stop=${`showcase-${button.id}`}
+              data-key=${`showcase-${button.id}`}
+              .label=${button.label}
+              ?disabled=${preview.busy || preview.src === ""}
+              @mc-press=${() => this.#act(button.id)}
+            ></mc-button>`,
+        )}
+        <mc-button
+          kind="secondary"
+          data-stop="showcase-close"
+          data-key="showcase-close"
+          .label=${preview.closeLabel}
+          @mc-press=${() => this.#act("close")}
+        ></mc-button>
+      </div>
+      <!-- Always in the tree, only out of sight when empty: a live region that appears and fills in one update is
+        skipped by some screen readers (VoiceOver). -->
+      <p class="status" role="status" aria-live="polite" data-tone=${preview.tone} ?data-empty=${preview.status === ""}>
+        ${preview.status}
+      </p>`;
+  }
+
   override render() {
     const preview = this.preview;
     if (!preview) return nothing;
+    const side = this.layout === "side";
+    const frame = html`<div class="frame" ?data-busy=${preview.busy}>${this.#frame(preview)}</div>`;
     return html`<mc-dialog
       tall
-      .width=${1200}
-      .heading=${preview.heading}
+      .width=${side ? 4000 : 1200}
+      .heading=${side ? "" : preview.heading}
+      .label=${preview.heading}
       @mc-dialog-dismiss=${(event: Event) => {
         event.stopPropagation();
         this.#act("close");
       }}
       @mc-dialog-tab=${(event: Event) => event.preventDefault()}
     >
-      <div class="frame" ?data-busy=${preview.busy}>${this.#frame(preview)}</div>
-      <div slot="footer" class="footer">
-        <mc-switch-row
-          onpaper
-          data-stop="showcase-usage"
-          data-key="showcase-usage"
-          title-text=${preview.usage.title}
-          detail=${preview.usage.detail}
-          state=${preview.usage.state}
-          ?on=${preview.usage.on}
-          ?unavailable=${preview.busy || preview.holding}
-          .action=${"usage"}
-          @mc-pressed=${(event: Event) => {
-            event.stopPropagation();
-            this.#act("usage");
-          }}
-        ></mc-switch-row>
-        <div class="buttons">
-          ${preview.buttons.map(
-            (button) =>
-              html`<mc-button
-                kind="primary"
-                data-stop=${`showcase-${button.id}`}
-                data-key=${`showcase-${button.id}`}
-                .label=${button.label}
-                ?disabled=${preview.busy || preview.src === ""}
-                @mc-press=${() => this.#act(button.id)}
-              ></mc-button>`,
-          )}
-          <mc-button
-            kind="secondary"
-            data-stop="showcase-close"
-            data-key="showcase-close"
-            .label=${preview.closeLabel}
-            @mc-press=${() => this.#act("close")}
-          ></mc-button>
-        </div>
-        <!-- Always in the tree, only out of sight when empty: a live region that appears and fills in one update is
-          skipped by some screen readers (VoiceOver). -->
-        <p
-          class="status"
-          role="status"
-          aria-live="polite"
-          data-tone=${preview.tone}
-          ?data-empty=${preview.status === ""}
-        >
-          ${preview.status}
-        </p>
-      </div>
+      ${
+        side
+          ? html`<div class="side-by-side">
+              ${frame}
+              <div class="side">
+                <h2 class="title">${preview.heading}</h2>
+                ${this.#controls(preview)}
+              </div>
+            </div>`
+          : html`${frame}
+              <div slot="footer" class="footer">${this.#controls(preview)}</div>`
+      }
     </mc-dialog>`;
   }
 }

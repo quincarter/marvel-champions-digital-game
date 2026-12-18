@@ -2,6 +2,8 @@
 
 The Showcase deck picture (#1556) in a shared `mc-dialog`, before it leaves the game: the picture whole, the "Show usage" switch (`mc-switch-row`), the hand-out buttons (Save and Copy on a computer; Share on a phone whose share sheet takes files, else Save) and Close. A tap on the scrim, or a swipe down from the grab handle, closes it. While the picture is made the frame says so; when none could be made it says that instead and offers Try again.
 
+On a short, wide screen (`SHOWCASE_SIDE_QUERY`: landscape and at most 500px tall, a phone held sideways) it lays out side by side, reflected as `layout="side"`: the picture on the left at the full height, the title, the switch, the buttons and the status line stacked on the right (the dialog draws no heading of its own, and keeps the title as its `label`). Everywhere else (`layout="stack"`) the controls sit in the dialog's footer under the picture.
+
 ## Properties
 
 | Name      | Type                           | Meaning                                                |

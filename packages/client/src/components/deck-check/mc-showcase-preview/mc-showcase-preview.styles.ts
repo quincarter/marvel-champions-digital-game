@@ -46,6 +46,38 @@ export const McShowcasePreviewStyles = css`
     min-width: 180px;
     height: 48px;
   }
+  /* A phone held sideways: the picture at the full height on the left, the title and controls stacked on its right. */
+  .side-by-side {
+    box-sizing: border-box;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+    gap: 12px;
+  }
+  .side {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+  .title {
+    margin: 0;
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 20px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .side .buttons {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .side .buttons mc-button {
+    flex: none;
+    height: 44px;
+  }
   .footer {
     display: flex;
     flex-direction: column;

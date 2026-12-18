@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import type { McDialog } from "@mc/ui";
 import "../mc-showcase-preview.js";
-import type { McShowcasePreview } from "../McShowcasePreview.js";
+import { SHOWCASE_SIDE_QUERY, type McShowcasePreview } from "../McShowcasePreview.js";
 import type { ShowcasePreviewModel } from "../mc-showcase-preview.types.js";
 
 const model: ShowcasePreviewModel = {
@@ -110,6 +110,46 @@ describe("mc-showcase-preview", () => {
     expect(retry.disabled).toBe(true);
     expect((stop(el, "showcase-usage") as HTMLElement & { unavailable: boolean }).unavailable).toBe(true);
     el.remove();
+  });
+
+  describe("on a short, wide screen (a phone held sideways)", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const shaped = (side: boolean): void => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: side && query === SHOWCASE_SIDE_QUERY,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    };
+
+    it("lays the picture out beside the title and controls, with nothing in the footer", async () => {
+      shaped(true);
+      const el = await mount(model);
+      expect(el.getAttribute("layout")).toBe("side");
+      const row = el.shadowRoot!.querySelector(".side-by-side")!;
+      expect(row.querySelector(".frame img.picture")).not.toBeNull();
+      const side = row.querySelector(".side")!;
+      expect(side.querySelector(".title")!.textContent).toBe("Deck picture");
+      for (const key of ["showcase-usage", "showcase-save", "showcase-copy", "showcase-close"]) {
+        expect(side.querySelector(`[data-stop="${key}"]`)).not.toBeNull();
+      }
+      expect(el.shadowRoot!.querySelector('[slot="footer"]')).toBeNull();
+      // The dialog's own heading would take height from the picture: the title moves beside it, the name stays.
+      const dialog = el.shadowRoot!.querySelector<McDialog>("mc-dialog")!;
+      expect(dialog.heading).toBe("");
+      expect(dialog.label).toBe("Deck picture");
+      el.remove();
+    });
+
+    it("stacks the controls under the picture everywhere else", async () => {
+      shaped(false);
+      const el = await mount(model);
+      expect(el.getAttribute("layout")).toBe("stack");
+      expect(el.shadowRoot!.querySelector(".side-by-side")).toBeNull();
+      expect(el.shadowRoot!.querySelector('[slot="footer"] [data-stop="showcase-close"]')).not.toBeNull();
+      expect(el.shadowRoot!.querySelector<McDialog>("mc-dialog")!.heading).toBe("Deck picture");
+      el.remove();
+    });
   });
 
   it("a tap on the scrim closes it, Tab is left to the screen's route, and the status line speaks", async () => {
