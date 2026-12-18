@@ -11,6 +11,7 @@ import { languageNow } from "../i18n/translate.js";
 import { OPTION_LABEL_TEMPLATES_ES, OPTION_LABELS_ES } from "../i18n/option-labels-es.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
+import { cardWord, namingCardsAsWords } from "./log-words.js";
 
 /** A card's Spanish name by its English one, or null when it has none (the English stays). */
 export type CardNameIn = (english: string) => string | null;
@@ -106,7 +107,9 @@ export function localizedShownLabel(
 
 /**
  * Card names in `lang` for the cards of this game, by their English name: the Spanish card-name table where it has the
- * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one.
+ * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one. Worded
+ * for a log line (`namingCardsAsWords`), a card is named by `cardWord` instead, so the line names it (and links it) in
+ * the language it is read in, once that language's names are loaded (#1573 review).
  */
 export function cardNameResolverOf(
   state: GameState | null | undefined,
@@ -115,6 +118,10 @@ export function cardNameResolverOf(
   let byName: Map<string, string> | null = null;
   return (english) => {
     if (!state || lang === "en") return null;
+    if (namingCardsAsWords()) {
+      const card = Object.values(state.cardPool).find((c) => c.name === english);
+      return card ? cardWord(card.id as string, english) : null;
+    }
     if (!byName) {
       byName = new Map();
       for (const card of Object.values(state.cardPool)) {

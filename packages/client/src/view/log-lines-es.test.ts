@@ -384,4 +384,25 @@ describe("printed ability names and option labels in a line, worded when drawn (
     expect(shownLine(entry).text).toContain(spanishLabel);
     expect(shownLine(entry).text).not.toContain("Remove 1 threat from a scheme");
   });
+  test("a card named in an option label is named in the language the line is read in, once its names load", async () => {
+    const rhinoName = cardOf(state, rhino)!.name;
+    const label = `${rhinoName} (take 2 damage)`;
+    const event = {
+      type: "optionChosen",
+      label,
+      index: 0,
+      onlyOption: true,
+      unavailable: { chooserId: null, sourceInstanceId: null, abilityId: null, options: [] },
+    };
+    // Logged in English, before any Spanish names are in.
+    const entry = lineOf(event);
+    expect(shownLine(entry).text).toContain(label);
+    useSpanish();
+    // Every card printed "Rhino" (each villain stage) has the one Spanish name.
+    const rhinos = Object.values(state.cardPool).filter((c) => c.name === rhinoName);
+    await loadCardNames("es", async () => Object.fromEntries(rhinos.map((c) => [c.id as string, "Rinoceronte"])));
+    expect(shownLine(entry).text).toContain("Rinoceronte (sufre 2 de Daño)");
+    useEnglish();
+    expect(shownLine(entry).text).toContain(label);
+  });
 });

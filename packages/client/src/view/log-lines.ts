@@ -30,7 +30,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { gameEncounterSetName } from "../content/game-deps.js";
-import { type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
@@ -1910,7 +1910,8 @@ function describe(
       if (String(event.abilityId) === "keyword:temporary") return null;
       // "Remove each energy counter" (Bishop) is labelled with a stand-in count, and the `counterRemoved` beside it says
       // how many really came off (#1006 1.4): that line stays, the label drops its counter clause.
-      if (!withoutCounterClause(short, event.instanceId, burst)) return null;
+      // Kept or dropped the same in every language: the counter clause is matched in English.
+      if (!inLanguage("en", () => withoutCounterClause(shortIn() ?? "", event.instanceId, burst))) return null;
       const label = helperWords(() => withoutCounterClause(shortIn() ?? "", event.instanceId, burst));
       // A Special that blanked a text box (Blizzard) names whose, from the lasting effect it just added.
       // A per-player blank (`forPlayers`) is blank to those players only, and the line says whose.
@@ -2646,7 +2647,7 @@ function describe(
       // (Under Attack 01151), and an unnamed "Only option left" read as the first player's pick being forced on them.
       const chooser = event.unavailable.chooserId;
       // The option as the choice sheet's notice words it, in each language (option-notice.ts).
-      const label = perLanguage((lang) => localizedOptionLabel(event.label, lang, cardNameResolverOf(state, lang)));
+      const label = helperWords(() => localizedOptionLabel(event.label, undefined, cardNameResolverOf(state)));
       const params = { label, why: why.join(" ") };
       return {
         text:
