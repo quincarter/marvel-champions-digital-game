@@ -12,14 +12,11 @@ import { cardName } from "./names.js";
 import {
   abilityRefsOf,
   cardOf,
-  categoriesOf,
-  controllerOf,
   getPlayer,
-  statusActive,
+  labelStatusesCancelling,
   type Command,
   type EngineDeps,
   type GameState,
-  type InstanceId,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 
@@ -31,18 +28,6 @@ export interface StatusCancelWarning {
   readonly title: string;
   /** The full sentence the dialog shows. */
   readonly sentence: string;
-}
-
-/** The status card on `characterId` that cancels an ability with these labels, if any (the engine's order). */
-function cancellingStatus(
-  state: GameState,
-  deps: EngineDeps,
-  characterId: InstanceId,
-  labels: readonly string[] | undefined,
-): "stunned" | "confused" | null {
-  if (labels?.includes("attack") && statusActive(state, characterId, "stunned", deps)) return "stunned";
-  if (labels?.includes("thwart") && statusActive(state, characterId, "confused", deps)) return "confused";
-  return null;
 }
 
 /** `null` unless `command` would pay for a labelled ability a status card on its character cancels whole. */
@@ -66,16 +51,15 @@ export function statusCancelWarningOf(
           ? [command.abilityId as string]
           : abilityRefsOf(card).map((ref) => ref.id as string);
   if (abilityIds.length === 0) return null;
-  // An ally's own labelled ability is the ally's attack or thwart; every other one is the identity's (`labelCancels`).
-  const characterId =
-    command.type === "useAbility" &&
-    controllerOf(state, command.cardInstanceId) === command.playerId &&
-    categoriesOf(state, command.cardInstanceId).includes("ally")
-      ? command.cardInstanceId
-      : player.identity.instanceId;
-  const statuses = abilityIds.map((id) => cancellingStatus(state, deps, characterId, deps.abilities[id]?.label));
-  const status = statuses[0] ?? null;
-  if (status === null || statuses.some((other) => other !== status)) return null;
+  // The engine's own reading (`labelCancels`): an ally's own labelled ability reads the ally, any other the identity.
+  const cancels = abilityIds.map((id) =>
+    labelStatusesCancelling(state, deps, command.playerId, deps.abilities[id]?.label ?? [], command.cardInstanceId),
+  );
+  const characterId = cancels[0]!.characterId;
+  // Stunned first when both would go (an "attack/thwart" ability): the attack is the part a player looks for.
+  const firstOf = (statuses: readonly ("stunned" | "confused")[]) => statuses[0] ?? null;
+  const status = firstOf(cancels[0]!.statuses);
+  if (status === null || cancels.some((cancel) => firstOf(cancel.statuses) !== status)) return null;
 
   const characterName = cardName(state, characterId);
   const name = cardName(state, command.cardInstanceId);

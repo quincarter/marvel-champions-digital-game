@@ -4,17 +4,21 @@
  * engine's own tests' business (`labelCancels`).
  */
 import { beforeAll, describe, expect, test } from "vitest";
+import { abilityId as abilityIdOf, type AbilityId } from "@mc/content";
 import {
   abilityRefsOf,
+  applyCommand,
+  instanceId,
   type AbilityLabel,
   cardOf,
   getPlayer,
   type Command,
+  type EngineDeps,
   type GameState,
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import { POOL_DEPS } from "../content/pool.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { statusCancelWarningOf } from "./status-cancel-warning.js";
@@ -44,9 +48,8 @@ function identityOf(state: GameState): InstanceId {
   return getPlayer(state, me)!.identity.instanceId;
 }
 
-/** `state` with `count` of `status` on the player's identity. */
-function withStatus(state: GameState, status: "stunned" | "confused", count = 1): GameState {
-  const id = identityOf(state);
+/** `state` with `count` of `status` on the player's identity (or on `id`). */
+function withStatus(state: GameState, status: "stunned" | "confused", count = 1, id = identityOf(state)): GameState {
   const instance = state.instances[id]!;
   return {
     ...state,
@@ -120,5 +123,108 @@ describe("statusCancelWarningOf", () => {
   test("is quiet for commands that are not plays or ability uses", () => {
     const command: Command = { type: "endTurn", playerId: me };
     expect(statusCancelWarningOf(withStatus(base, "stunned"), POOL_DEPS, command)).toBeNull();
+  });
+});
+
+/**
+ * A pool ally given an attack-labelled Action of its own. No playable ally prints one yet; community packs can (owner
+ * decision 2026-12-05, PR #1210), and `labelCancels` reads the ally's own status for it.
+ */
+const ALLY_ATTACK = "status-warning-test.ally-attack";
+const DEPS: EngineDeps = {
+  ...POOL_DEPS,
+  abilities: {
+    ...POOL_DEPS.abilities,
+    [ALLY_ATTACK]: POOL_DEPS.abilities["01054.uppercut-action"]!,
+  },
+};
+
+function withAttackAlly(state: GameState): { state: GameState; allyId: InstanceId; abilityId: AbilityId } {
+  const printed = POOL_CARDS.find((card) => card.type === "ally");
+  if (!printed) throw new Error("no ally in the pool");
+  const ally = { ...printed, abilities: [{ id: ALLY_ATTACK }] } as unknown as typeof printed;
+  const abilityId = abilityIdOf(ALLY_ATTACK);
+  const allyId = instanceId("status-warning-test-ally");
+  const next: GameState = {
+    ...state,
+    cardPool: { ...state.cardPool, [ally.id]: ally },
+    players: state.players.map((p) => (p.playerId === me ? { ...p, playArea: [...p.playArea, allyId] } : p)),
+    instances: {
+      ...state.instances,
+      [allyId]: {
+        ...state.instances[identityOf(state)]!,
+        instanceId: allyId,
+        cardId: ally.id,
+        ownerId: me,
+        controllerId: me,
+        home: { kind: "playerDeck", playerId: me },
+        flipped: false,
+        statuses: { stunned: 0, confused: 0, tough: 0 },
+        counters: {},
+        attachments: [],
+        attachedTo: null,
+      },
+    },
+  } as GameState;
+  return { state: next, allyId, abilityId };
+}
+
+describe("an ally's own labelled ability reads the ally (`labelCancels`)", () => {
+  test("a stunned ally is warned before its own attack ability", () => {
+    const { state, allyId, abilityId } = withAttackAlly(base);
+    const command: Command = {
+      type: "useAbility",
+      playerId: me,
+      cardInstanceId: allyId,
+      abilityId,
+      payment: [],
+    };
+    const warning = statusCancelWarningOf(withStatus(state, "stunned", 1, allyId), DEPS, command);
+    expect(warning?.status).toBe("stunned");
+    expect(warning?.characterName).toBe(cardOf(state, allyId)!.name);
+    expect(warning?.sentence).toContain("ability would still be paid for");
+  });
+
+  test("a stunned hero is not warned before a ready ally's own attack ability", () => {
+    const { state, allyId, abilityId } = withAttackAlly(base);
+    const command: Command = {
+      type: "useAbility",
+      playerId: me,
+      cardInstanceId: allyId,
+      abilityId,
+      payment: [],
+    };
+    expect(statusCancelWarningOf(withStatus(state, "stunned"), DEPS, command)).toBeNull();
+  });
+});
+
+describe("the warning agrees with the engine", () => {
+  test("the warned play resolves nothing and spends the stunned card; unwarned, it asks for a target", () => {
+    // Hero form, so a Hero Action event can be played.
+    const flipped = applyCommand(base, { type: "changeForm", playerId: me }, POOL_DEPS);
+    expect(flipped.ok).toBe(true);
+    const hero = (flipped as { state: GameState }).state;
+    /** `playOf`'s command, paid with the fewest other hand cards the engine accepts. */
+    const paidPlay = (state: GameState) => {
+      const { state: moved, command } = playOf(state, "attack");
+      const others = getPlayer(moved, me)!.hand.filter(
+        (id) => id !== (command as { cardInstanceId: InstanceId }).cardInstanceId,
+      );
+      for (let count = 0; count <= others.length; count++) {
+        const paid = { ...command, payment: others.slice(0, count).map((id) => ({ fromHand: id })) } as Command;
+        const result = applyCommand(moved, paid, POOL_DEPS);
+        if (result.ok) return { moved, paid, result };
+      }
+      throw new Error("the starting hand cannot pay for the attack event");
+    };
+
+    const stunned = paidPlay(withStatus(hero, "stunned"));
+    expect(statusCancelWarningOf(stunned.moved, POOL_DEPS, stunned.paid)).not.toBeNull();
+    expect(stunned.result.state.instances[identityOf(hero)]!.statuses.stunned).toBe(0);
+    expect(stunned.result.state.pendingChoice).toBeNull();
+
+    const clear = paidPlay(hero);
+    expect(statusCancelWarningOf(clear.moved, POOL_DEPS, clear.paid)).toBeNull();
+    expect(clear.result.state.pendingChoice).not.toBeNull();
   });
 });
