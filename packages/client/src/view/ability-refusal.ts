@@ -37,6 +37,7 @@ import {
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
 import { languageNow, t, type MessageKey } from "../i18n/translate.js";
+import { artLanguageNow } from "../art/art-source.js";
 import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
