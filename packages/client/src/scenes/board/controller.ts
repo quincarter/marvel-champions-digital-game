@@ -90,7 +90,7 @@ import { activeSeat } from "../../platform/seat-play.js";
 import { bindUndo } from "../../view/undo-binding.js";
 import { seatOfPlayerIn } from "../../live/room-state.js";
 import { seatContext, seatNoRewind } from "../../view/seat-context.js";
-import { t } from "../../i18n/translate.js";
+import { t, type MessageKey } from "../../i18n/translate.js";
 import {
   undoOf,
   undoStepsOf,
@@ -2862,5 +2862,8 @@ function targetPromptFor(who: string | null, action: BasicAction | null): string
   if (who && action === "attack") return t("board.aim.attack", { who });
   if (who && action === "thwart") return t("board.aim.thwart", { who });
   // Recover and a form change rarely take a target: the card's name says enough.
-  return who ? t("board.aim.forCard", { name: who }) : t("choice.title.chooseTarget");
+  if (who) return t("board.aim.forCard", { name: who });
+  return t(
+    action ? (`board.aim.to${action.charAt(0).toUpperCase()}${action.slice(1)}` as MessageKey) : "board.aim.toAct",
+  );
 }

@@ -23,16 +23,13 @@ import {
   type LegalAction,
   type PlayerId,
 } from "@mc/engine";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { faceUpName } from "./names.js";
 
 /** What each part asks of whoever pays it, as the prompt's title and as the bar's line. */
-const PART_WORDS: Readonly<Record<DelegableCostPart, { readonly ask: string; readonly did: string }>> = {
-  damageSelf: { ask: "takes the damage", did: "the damage" },
-  indirectDamage: { ask: "takes the indirect damage", did: "the indirect damage" },
-  discardFromDeck: { ask: "discards from their deck", did: "the discard from their deck" },
-  discardRandomFromHand: { ask: "discards at random from their hand", did: "the random discard from their hand" },
-  dealEncounterCards: { ask: "is dealt the encounter card", did: "the encounter card dealt" },
-};
+/** What a delegable part of a cost asks of a helper, and what they agreed to: `board.costPart.<part>.{ask,did}`. */
+const partWord = (part: DelegableCostPart, which: "ask" | "did"): string =>
+  t(`board.costPart.${part}.${which}` as MessageKey);
 
 export interface CostHelpOption {
   readonly playerId: PlayerId;
@@ -71,7 +68,7 @@ export function costHelpPromptsFor(state: GameState, entry: LegalAction, deps?: 
     .filter((help) => help.payers.some((payer) => payer !== userId))
     .map((help) => ({
       part: help.part,
-      title: `Who ${PART_WORDS[help.part].ask}?`,
+      title: t("board.costPart.who", { ask: partWord(help.part, "ask") }),
       options: help.payers.map((playerId) => ({
         playerId,
         label: playerId === userId ? "You" : nameOf(state, playerId),
@@ -169,7 +166,7 @@ export function consentHelpersOf(
 }
 
 /** "the damage", "the random discard from their hand": what a helper agrees to pay, for the consent bar. */
-export const costPartDid = (part: DelegableCostPart): string => PART_WORDS[part].did;
+export const costPartDid = (part: DelegableCostPart): string => partWord(part, "did");
 
 /**
  * `selection` with `payer` paying `part`: named in `paidBy` when they are not the user, removed from it when they
@@ -208,8 +205,10 @@ export function costHelpLines(
   userId: PlayerId,
   selection: CostSelection | undefined,
 ): readonly string[] {
-  return costHelpersOf(state, userId, selection).map(
-    (helper) =>
-      `Helped by ${nameOf(state, helper.playerId)}: ${helper.parts.map((part) => PART_WORDS[part].did).join(", ")}`,
+  return costHelpersOf(state, userId, selection).map((helper) =>
+    t("board.costPart.helpedBy", {
+      name: nameOf(state, helper.playerId),
+      parts: helper.parts.map((part) => partWord(part, "did")).join(", "),
+    }),
   );
 }

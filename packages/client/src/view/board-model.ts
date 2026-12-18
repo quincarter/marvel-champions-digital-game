@@ -2528,11 +2528,14 @@ function playableOutsideHandOf(
   const attached = cardsInPlay(state).flatMap((host) =>
     (getInstance(state, host)?.attachments ?? [])
       .filter((id) => playableOutsideHand(state, deps, playerId, id))
-      .map((id) => ({ id, from: `on ${cardOf(state, host)?.name ?? "a card in play"}` })),
+      .map((id) => ({
+        id,
+        from: t("board.from.onCard", { name: cardOf(state, host)?.name ?? t("board.from.aCardInPlay") }),
+      })),
   );
   const discard = player.discard
     .filter((id) => playableOutsideHand(state, deps, playerId, id))
-    .map((id) => ({ id, from: "in your discard" }));
+    .map((id) => ({ id, from: t("board.from.inDiscard") }));
   return [...attached, ...discard];
 }
 

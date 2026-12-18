@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { changeFormButtonLabel } from "../view/change-form-label.js";
 import { choicePeekLabel } from "../view/choice-peek.js";
 import { commitLabelOf } from "../view/choice-focus.js";
+import { costPartDid } from "../view/cost-help-model.js";
 import { handTagWord } from "../view/hand-reason.js";
 import { bindStageWords } from "../view/villain-tile-layout.js";
 import { sourceTagText, underNoteFor, type PaymentSourceView } from "../view/payment-model.js";
@@ -93,5 +94,14 @@ describe("bindStageWords in Spanish (#1579)", () => {
     expect(bindStageWords("Villain · Stage I")).toBe("Villain · Stage\u00a0I");
     // Inside a longer word it is not the stage word.
     expect(bindStageWords("Encara A")).toBe("Encara A");
+  });
+});
+
+describe("a helper's part of a cost in Spanish (#1579)", () => {
+  it("fills the approval bar with Spanish words", () => {
+    expect(costPartDid("damageSelf")).toBe("the damage");
+    useSpanish();
+    expect(costPartDid("damageSelf")).toBe("el daño");
+    expect(costPartDid("discardRandomFromHand")).toBe("el descarte al azar de su mano");
   });
 });

@@ -2504,7 +2504,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       type: typeRole.barTitle,
       rect: layout.commit,
       enabled: this.#selected.length === 1,
-      reason: t("choice.chooseToContinue", { count: 1 }),
+      reason: t("choice.chooseOneOption"),
       onClick: () => void this.#confirm(),
     });
     this.#buttons.push(defendCommit);

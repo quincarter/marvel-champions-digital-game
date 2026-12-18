@@ -1359,7 +1359,7 @@ function outstandingTypes(
       wild -= covered;
       missing -= covered;
     }
-    if (missing > 0) short.push(`${missing} ${type}`);
+    if (missing > 0) short.push(t("board.bar.missing", { count: missing, type: t(`board.bar.resource.${type}`) }));
   }
   return short;
 }

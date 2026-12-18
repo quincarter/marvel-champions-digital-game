@@ -843,7 +843,7 @@ export function defenderLineOf(state: GameState, activation: ActivationBeat): st
 
 /** RRG "Peril": no table talk, and nobody else may act while it is open. */
 const perilNote = (state: GameState, playerId: PlayerId): string =>
-  ` · Peril — only ${playerName(state, playerId)} may decide`;
+  ` · ${t("villain.pause.peril", { name: playerName(state, playerId) })}`;
 
 /**
  * The same decision, worded for the auto-advancing villain-phase screen. Only
