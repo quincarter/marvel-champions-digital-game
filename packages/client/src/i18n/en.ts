@@ -1641,6 +1641,17 @@ export const en = {
   "confirm.guardAttackAnyway": "Pay anyway",
   "confirm.guardAttack":
     "Guard: you can't attack {villain} while {minion} is engaged with you. You can still attack minions.",
+  "confirm.stunnedTitle": "{character} is stunned",
+  "confirm.confusedTitle": "{character} is confused",
+  "confirm.statusCancelAnyway": "Pay anyway",
+  "confirm.stunnedEvent":
+    "Stunned cancels {character}'s next attack. {card} would still be played and paid for, but it would do nothing, and the stunned card would be removed.",
+  "confirm.stunnedAbility":
+    "Stunned cancels {character}'s next attack. {card}'s ability would still be paid for, but it would do nothing, and the stunned card would be removed.",
+  "confirm.confusedEvent":
+    "Confused cancels {character}'s next thwart. {card} would still be played and paid for, but it would do nothing, and the confused card would be removed.",
+  "confirm.confusedAbility":
+    "Confused cancels {character}'s next thwart. {card}'s ability would still be paid for, but it would do nothing, and the confused card would be removed.",
   "confirm.wontCountTitle": "This game won't count",
   "confirm.wontCountWarning":
     "If you go ahead, this game will no longer count toward your stats or achievements, even if you win.",
