@@ -19,21 +19,22 @@ import type { PictureSource } from "@mc/ui";
 import type { CoreAspect, Deck } from "@mc/content";
 import { POOL_VERSION, currentCardsById, currentDeps, currentPool } from "../content/pool.js";
 import { artLanguageNow, type ArtSource } from "../art/art-source.js";
-import { renderShowcase } from "../art/deck-showcase-client.js";
-import { deckShowcaseSpec, showcaseFileName } from "../view/deck-showcase-model.js";
+import { startShowcase } from "../art/deck-showcase-client.js";
+import { cardCorners } from "../art/card-corners.js";
+import { deckShowcaseSpec, showcaseFileName, showcaseMarks, type ShowcaseUsage } from "../view/deck-showcase-model.js";
 import { deckOptionOf } from "../view/deck-list-model.js";
 import { identityLabelOf } from "../view/deck-names.js";
+import { deckInsightsNow } from "../progression/card-play.js";
+import { deckKeyToString } from "../view/results-history.js";
+import { keyOf } from "./decks/decks-list-model.js";
 import {
-  canShareFile,
+  canSharePictures,
   copyPicture,
-  saveAndCopy,
-  saveAndCopyMessage,
   savePicture,
   sharePicture,
   sharesLikeAPhone,
-  type SaveResult,
-  type ShowcaseMessageKey,
 } from "../save-data/picture-out.js";
+import { ShowcasePreviewController, showcaseStateOf, type PreviewJob } from "../view/showcase-preview-controller.js";
 import { PackLeases, isPackArtKey, leasePackUrl, refreshPackArt, type PackUrlLease } from "../art/pack-art.js";
 import { nextDeckListSort, type DeckListSort, type PlayerCardType } from "../view/deck-stats.js";
 import { addCommunityDeck, testedEntryOf } from "../view/community-decks-model.js";
@@ -42,12 +43,7 @@ import { testedCatalog } from "../view/seatable-decks.js";
 import type { CampaignDeckVerdict } from "../view/campaign-deck-edit-model.js";
 import { deckCheckFocusOrder } from "../view/screen-focus.js";
 import { deckCheckLayout, type DeckCheckTab } from "../view/deck-check-layout.js";
-import {
-  TYPE_FILTERS,
-  deckCheckPageModel,
-  type DeckCheckModelResult,
-  type ShowcaseState,
-} from "../view/deck-check-page-model.js";
+import { TYPE_FILTERS, deckCheckPageModel, type DeckCheckModelResult } from "../view/deck-check-page-model.js";
 import { appSession } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
 import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
@@ -59,7 +55,7 @@ import type { DeckBuilderSceneData } from "./deck-builder.js";
 import type { AspectLessonSceneData } from "./aspect-lesson.js";
 import { SCENES, type SceneKey } from "./keys.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { t, type MessageKey } from "../i18n/translate.js";
+import { t } from "../i18n/translate.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
@@ -124,10 +120,8 @@ export class DeckCheckScene extends Phaser.Scene {
   #deckSort: DeckListSort = "aspect";
   #onStartGame: ((from: Phaser.Scene) => void) | undefined;
   #verdict: DeckCheckSceneData["verdict"];
-  /** The Showcase picture (#1443): being made, ready to share, and what came of the last one. */
-  #showcase: ShowcaseProgress = { phase: "idle" };
-  /** Bumped by each press and each visit, so a picture finished after it was left says nothing. */
-  #showcaseGeneration = 0;
+  /** The Showcase preview (#1443, #1556): open or shut, its picture, and what came of the last press in it. */
+  #showcase: ShowcasePreviewController = this.#showcaseController();
   #activeTab: DeckCheckTab = "curve";
   /** Wide only: the rail's own type filter, applied to the cards (a display filter, never a deckbuilding rule). */
   #typeFilter: PlayerCardType | null = null;
@@ -164,8 +158,7 @@ export class DeckCheckScene extends Phaser.Scene {
     this.#deckSort = deckBuilderView().deckSort;
     this.#onStartGame = data.onStartGame;
     this.#verdict = data.verdict;
-    this.#showcase = { phase: "idle" };
-    this.#showcaseGeneration++;
+    this.#showcase = this.#showcaseController();
     this.#activeTab = data.tab ?? "curve";
     this.#typeFilter = null;
     this.#openTip = null;
@@ -183,6 +176,7 @@ export class DeckCheckScene extends Phaser.Scene {
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#showcase.dispose();
       this.scale.off("resize", this.#compose, this);
       artOff();
       languageOff();
@@ -200,12 +194,15 @@ export class DeckCheckScene extends Phaser.Scene {
       ring: domFocusRing,
       blocked: () => this.scene.isActive(SCENES.inspect),
       onCancel: () => {
-        // An open aspect tip closes first; the next B leaves.
-        if (this.#openTip !== null) this.#closeTip();
+        // The Showcase preview closes first, then an open aspect tip; the next B leaves.
+        if (this.#showcase.isOpen) this.#showcase.close();
+        else if (this.#openTip !== null) this.#closeTip();
         else this.#stops.get("back")?.activate();
       },
       // LB / RB step Curve, Cards and Aspect on a narrow screen; the wide layout has no strip, so they page the cards.
+      // None of the screen's own keys reach it under the Showcase preview, which shows its picture whole.
       onTab: (direction) => {
+        if (this.#showcase.isOpen) return;
         if (this.#wide()) {
           this.#pageBy(direction);
           return;
@@ -214,10 +211,14 @@ export class DeckCheckScene extends Phaser.Scene {
         const next = order[order.indexOf(this.#activeTab) + direction];
         if (next) this.#setTab(next);
       },
-      onScroll: (_dx, dy) => this.#page?.element.cardScroller?.scrollBy({ top: dy }),
+      onScroll: (_dx, dy) => {
+        if (!this.#showcase.isOpen) this.#page?.element.cardScroller?.scrollBy({ top: dy });
+      },
       onPage: (direction) => this.#pageBy(direction),
-      onHomeEnd: (edge) =>
-        this.#page?.element.cardScroller?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
+      onHomeEnd: (edge) => {
+        if (this.#showcase.isOpen) return;
+        this.#page?.element.cardScroller?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER });
+      },
     });
     this.#compose();
     fadeScreenIn(this);
@@ -246,6 +247,7 @@ export class DeckCheckScene extends Phaser.Scene {
   }
 
   #pageBy(direction: 1 | -1): void {
+    if (this.#showcase.isOpen) return;
     const scroller = this.#page?.element.cardScroller;
     scroller?.scrollBy({ top: direction * scroller.clientHeight * PAGE });
   }
@@ -273,7 +275,9 @@ export class DeckCheckScene extends Phaser.Scene {
       case "start":
         return this.#start();
       case "showcase":
-        return this.#onShowcase();
+        return this.#showcase.open();
+      case "showcase-preview":
+        return this.#showcase.press(detail.action);
       case "sort":
         this.#deckSort = nextDeckListSort(this.#deckSort);
         rememberDeckListSort(this.#deckSort);
@@ -325,69 +329,42 @@ export class DeckCheckScene extends Phaser.Scene {
     this.#onStartGame(this);
   }
 
-  /**
-   * The Showcase press (#1443). On a computer: the picture is made, saved and copied to the clipboard (the copy started
-   * in this press, which Safari asks for). On a phone: the picture is made, then the button offers the share sheet,
-   * which only opens in a press of its own; a phone with no share sheet for files saves it instead.
-   */
-  #onShowcase(): void {
-    const showcase = this.#showcase;
-    if (showcase.phase === "busy") return;
-    if (showcase.phase === "ready") return this.#share(showcase.file);
-    const generation = ++this.#showcaseGeneration;
-    const current = (): boolean => this.#alive && generation === this.#showcaseGeneration;
-    const picture = this.#renderShowcase();
-    const phone = sharesLikeAPhone();
-    const copying = phone ? null : copyPicture(picture);
-    this.#setShowcase({ phase: "busy" });
-    const name = showcaseFileName(this.#deck.name);
-    const dialog = { title: t("showcase.dialogTitle"), filterName: t("showcase.filterName"), extension: "png" };
-    if (copying) {
-      void saveAndCopy(name, picture, copying, dialog).then((result) => {
-        if (!current()) return;
-        const message = saveAndCopyMessage(result);
-        this.#setShowcase(message ? { phase: "idle", message: message.key, tone: message.tone } : { phase: "idle" });
-      });
-      return;
-    }
-    void picture.then(async (blob) => {
-      if (!current()) return;
-      if (!blob) return this.#setShowcase({ phase: "idle", message: "failed", tone: "error" });
-      const file = new File([blob], name, { type: "image/png" });
-      if (canShareFile(file)) return this.#setShowcase({ phase: "ready", file, message: "ready", tone: "success" });
-      const saved = await savePicture(name, blob, dialog);
-      if (current()) this.#setShowcase(savedState(saved));
+  /** The Showcase preview's run (`view/showcase-preview-controller.ts`), wired to this deck and this screen. */
+  #showcaseController(): ShowcasePreviewController {
+    const name = (): string => showcaseFileName(this.#deck.name);
+    return new ShowcasePreviewController({
+      phone: sharesLikeAPhone,
+      canShare: canSharePictures,
+      usage: () => this.#deckUsage(),
+      start: (usage, keepForPng) => this.#startShowcase(usage, keepForPng),
+      objectUrl: (blob) => URL.createObjectURL(blob),
+      revokeUrl: (url) => URL.revokeObjectURL(url),
+      copy: copyPicture,
+      save: (jpeg, share) => savePicture(name(), jpeg, SHOWCASE_DIALOG(), share),
+      share: (jpeg) => sharePicture(new File([jpeg], name(), { type: "image/jpeg" })),
+      changed: () => {
+        if (this.#alive) this.#compose();
+      },
     });
   }
 
-  /** The phone's second press: the share sheet, or a save where the device won't open it. */
-  #share(file: File): void {
-    const generation = this.#showcaseGeneration;
-    const current = (): boolean => this.#alive && generation === this.#showcaseGeneration;
-    void sharePicture(file).then(
-      async (result) => {
-        if (!current()) return;
-        if (result === "shared") return this.#setShowcase({ phase: "idle", message: "shared", tone: "success" });
-        // Closing the sheet keeps the picture ready for another try.
-        if (result === "closed") return;
-        this.#setShowcase({ phase: "busy" });
-        // The sheet refused (no user activation left): save by any other route, never the sheet again.
-        const saved = await savePicture(
-          file.name,
-          file,
-          { title: t("showcase.dialogTitle"), filterName: t("showcase.filterName"), extension: "png" },
-          false,
-        );
-        if (current()) this.#setShowcase(savedState(saved));
-      },
-      () => {
-        if (current()) this.#setShowcase({ phase: "idle", message: "failed", tone: "error" });
-      },
-    );
+  /** This deck's games, as the stats worker folds them (`view/deck-insights.ts`); null with none finished. */
+  async #deckUsage(): Promise<ShowcaseUsage | null> {
+    try {
+      const insights = await deckInsightsNow(() => appSession().store.listSaves());
+      const play = insights.decks[deckKeyToString(keyOf(this.#deck))];
+      return play && play.games > 0 ? play : null;
+    } catch {
+      return null;
+    }
   }
 
-  /** The deck's picture, made in a worker; the pack pictures it shows are held until it is made. */
-  #renderShowcase(): Promise<Blob | null> {
+  /**
+   * The deck's picture, made in a worker. A computer's job keeps its painted picture for Copy, and the pack pictures it
+   * shows are held until the job is done (`ShowcaseJob.done`: cancelled, or its PNG made), since a failed PNG paints the
+   * picture again from the same URLs; a phone's shares the JPEG and lets them go once it is made.
+   */
+  #startShowcase(usage: ShowcaseUsage | null, keepForPng: boolean): PreviewJob {
     const deck = this.#deck;
     const language = artLanguageNow();
     const held: PackUrlLease[] = [];
@@ -397,6 +374,8 @@ export class DeckCheckScene extends Phaser.Scene {
       cardsById: currentCardsById(),
       heroName: identityLabelOf(deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps()), language) ?? deck.name,
       language,
+      corners: cardCorners(),
+      usage,
       urlOf: (source) => {
         if (!source) return null;
         if (!isPackArtKey(source.key)) return source.url;
@@ -406,16 +385,13 @@ export class DeckCheckScene extends Phaser.Scene {
         return lease?.url ?? source.url;
       },
     });
-    const picture = renderShowcase(spec);
-    void picture.finally(() => {
+    const job = startShowcase(spec, { keepForPng });
+    const marks = showcaseMarks(spec);
+    const picture = job.picture.then((made) => (made ? { picture: made, marks } : null));
+    void job.done.then(() => {
       for (const lease of held) lease.release();
     });
-    return picture;
-  }
-
-  #setShowcase(state: ShowcaseProgress): void {
-    this.#showcase = state;
-    if (this.#alive) this.#compose();
+    return { picture, cancel: job.cancel };
   }
 
   /** A tap on a card cell (`card:<id>`) or a face tile (`face:<id>`) opens Inspect on it. */
@@ -449,7 +425,7 @@ export class DeckCheckScene extends Phaser.Scene {
     this.#result = deckCheckPageModel({
       deck: this.#deck,
       verdict: this.#verdict,
-      showcase: showcaseStateOf(this.#showcase),
+      showcase: showcaseStateOf(this.#showcase.state),
       wide: layout.wide,
       inFlow: this.#returnTo.scene === SCENES.seats,
       canStart: this.#onStartGame !== undefined,
@@ -505,6 +481,14 @@ export class DeckCheckScene extends Phaser.Scene {
       if (key.startsWith("card:") || key.startsWith("face:")) stops.set(key, { ...stop, inspect: stop.activate });
     }
     this.#stops = stops;
+    // The Showcase preview covers the screen: its controls are the only stops while it is open.
+    if (this.#showcase.isOpen) {
+      this.#route.set(
+        SHOWCASE_STOPS.filter((key) => stops.has(key)),
+        stops,
+      );
+      return;
+    }
     const wide = this.#wide();
     // An open tip's "Aspects ▸" link is the first stop, as Seats has it.
     const tipLink = wide && this.#openTip !== null && stops.has("aspect-tip-link") ? ["aspect-tip-link"] : [];
@@ -525,34 +509,19 @@ export class DeckCheckScene extends Phaser.Scene {
   }
 }
 
-type ShowcaseProgress =
-  | { readonly phase: "idle"; readonly message?: ShowcaseMessageKey; readonly tone?: "success" | "error" }
-  | { readonly phase: "busy" }
-  | { readonly phase: "ready"; readonly file: File; readonly message: ShowcaseMessageKey; readonly tone: "success" };
+/** The Showcase preview's focus stops, in order (`mc-showcase-preview`). */
+const SHOWCASE_STOPS: readonly string[] = [
+  "showcase-usage",
+  "showcase-save",
+  "showcase-copy",
+  "showcase-share",
+  "showcase-retry",
+  "showcase-close",
+];
 
-const SHOWCASE_MESSAGES: Readonly<Record<ShowcaseMessageKey, MessageKey>> = {
-  savedCopied: "deckCheck.showcaseSavedCopied",
-  saved: "deckCheck.showcaseSaved",
-  copied: "deckCheck.showcaseCopied",
-  copiedNotSaved: "deckCheck.showcaseCopiedNotSaved",
-  saveFailed: "deckCheck.showcaseSaveFailed",
-  shared: "deckCheck.showcaseShared",
-  ready: "deckCheck.showcaseReady",
-  failed: "deckCheck.showcaseFailed",
-};
-
-/** What the page shows for the Showcase: worded now, so a language switch rewords it. */
-function showcaseStateOf(progress: ShowcaseProgress): ShowcaseState {
-  const message = progress.phase === "busy" ? undefined : progress.message;
-  return {
-    busy: progress.phase === "busy",
-    ready: progress.phase === "ready",
-    status: message ? t(SHOWCASE_MESSAGES[message]) : "",
-    tone: (progress.phase !== "busy" && progress.tone) || "",
-  };
-}
-
-function savedState(saved: SaveResult): ShowcaseProgress {
-  if (saved === "saved") return { phase: "idle", message: "saved", tone: "success" };
-  return saved === "closed" ? { phase: "idle" } : { phase: "idle", message: "saveFailed", tone: "error" };
-}
+/** The save dialog's words, read now so a language switch rewords them. */
+const SHOWCASE_DIALOG = () => ({
+  title: t("showcase.dialogTitle"),
+  filterName: t("showcase.filterName"),
+  extension: "jpg",
+});
